@@ -216,6 +216,10 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * are 531 references of NPSP, 426 of EDA, 16 of Outbound Funds and 6 of PMM, with the `via` `tag`, `attribute`,
  * `merge-field` (a label in an expression) and `text` (a label, a method of the controller, a component or an event
  * in a string), and the `NAME_NOT_READ` of NPSP and EDA, where the code asks for `$Label` alone. `AURA` below counts them by origin.
+ *
+ * Since 1 December 2026 it also reads the first element of Visualforce pages (decision record 0096). Theirs are 101
+ * references of NPSP, 21 of Volunteers for Salesforce, 2 of Nebula Logger and 1 each of Coral Cloud and EDA, with the
+ * `via` `attribute`. `PAGES` below counts them.
  */
 interface Expected {
   readonly components: number;
@@ -258,6 +262,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     references: {
       action: 1,
       'action-override': 10,
+      attribute: 2,
       call: 13_771,
       'controlling-field': 3,
       declaration: 45,
@@ -290,7 +295,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       action: 6,
       'action-override': 12,
       assignment: 19,
-      attribute: 61,
+      attribute: 162,
       call: 35_618,
       'controlling-field': 5,
       declaration: 407,
@@ -362,6 +367,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       action: 10,
       'action-override': 2,
       assignment: 2,
+      attribute: 21,
       call: 1239,
       declaration: 9,
       'display-field': 7,
@@ -423,7 +429,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       action: 1,
       'action-override': 5,
       assignment: 10,
-      attribute: 7,
+      attribute: 8,
       call: 39,
       dml: 27,
       field: 228,
@@ -452,7 +458,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     withFormula: 90,
     references: {
       'action-override': 10,
-      attribute: 61,
+      attribute: 62,
       call: 12_705,
       declaration: 380,
       'display-field': 2,
@@ -829,6 +835,50 @@ const AURA: Readonly<Record<string, ExpectedAura>> = {
   },
 };
 
+/**
+ * What the Visualforce pages of the package folders name in their first element, read on 1 December 2026 (decision
+ * record 0096): the class of `controller`, each class of `extensions` and the object of `standardController`. Every
+ * page starts with `apex:page`, every file is read to its end, and no name is of a form that is not known. Every class
+ * is one the codebase defines. An `external` object is one every org has (`Account`, `Contact`, `Opportunity`,
+ * `Campaign` and `Lead`, 14 references of NPSP) or one of a package that NPSP builds on
+ * (`npe03__Recurring_Donation__c` and `npo02__Household__c`, 3 references). Three pages name none of the three: two
+ * of NPSP and one of Volunteers for Salesforce. A script that searched the first tag of each file for the three
+ * attributes found the same names as the references of the analysis, in each of the 103 files. Apex Recipes, PMM and
+ * Outbound Funds hold no page. The Visualforce components of NPSP (19) and of Volunteers for Salesforce (6) are not
+ * read.
+ */
+interface ExpectedPages {
+  readonly pages: number;
+  readonly references: Readonly<Record<string, number>>;
+}
+const NO_PAGES: ExpectedPages = { pages: 0, references: {} };
+const PAGES: Readonly<Record<string, ExpectedPages>> = {
+  'coral-cloud': { pages: 1, references: { 'parser:markup references ApexClass resolved confirmed': 1 } },
+  eda: { pages: 1, references: { 'parser:markup references ApexClass resolved confirmed': 1 } },
+  'nebula-logger': {
+    pages: 1,
+    references: {
+      'parser:markup references ApexClass resolved confirmed': 1,
+      'parser:markup references CustomObject resolved confirmed': 1,
+    },
+  },
+  npsp: {
+    pages: 79,
+    references: {
+      'parser:markup references ApexClass resolved confirmed': 76,
+      'parser:markup references CustomObject external confirmed': 17,
+      'parser:markup references CustomObject resolved confirmed': 8,
+    },
+  },
+  'volunteers-for-salesforce': {
+    pages: 21,
+    references: {
+      'parser:markup references ApexClass resolved confirmed': 20,
+      'parser:markup references CustomObject resolved confirmed': 1,
+    },
+  },
+};
+
 const counted = (values: readonly string[]): Record<string, number> => {
   const counts: Record<string, number> = {};
   for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
@@ -917,10 +967,12 @@ describe('the analysis of the public codebases', () => {
         expect(apex.filter((one) => one.attrs === null).map((one) => one.key)).toEqual([]);
         expect(analysis.work[3]?.components).toBe(apex.length);
         expect(analysis.work[3]?.texts).toEqual(TEXTS[name]);
-        // What the Lightning web components import and hold and what the Aura components name, and that every file of
-        // them was read as a whole. Each reader counts the components of both kinds.
+        // What the Lightning web components import and hold, what the Aura components name and what the Visualforce
+        // pages name, and that every file of them was read as a whole. Each reader counts the components of every
+        // kind it reads.
         const lightning = LIGHTNING[name] ?? NO_LIGHTNING;
         const aura = AURA[name] ?? NO_AURA;
+        const pages = PAGES[name] ?? NO_PAGES;
         const said = (type: string): { bundles: number; references: unknown; issues: unknown } => {
           const bundles = analysis.components.filter((one) => one.key.startsWith(`${type}:`));
           return {
@@ -945,9 +997,10 @@ describe('the analysis of the public codebases', () => {
           references: aura.references,
           issues: aura.issues,
         });
+        expect(said('ApexPage')).toEqual({ bundles: pages.pages, references: pages.references, issues: {} });
         expect([analysis.work[4]?.components, analysis.work[5]?.components]).toEqual([
           lightning.scripts + aura.scripts,
-          lightning.templates + aura.markup,
+          lightning.templates + aura.markup + pages.pages,
         ]);
         // Every name of a formula was found or has a key: none is unresolved, and none is less than confirmed.
         const inFormulas = references.filter((one) => one.origin === 'parser:formula');

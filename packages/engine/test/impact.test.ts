@@ -170,12 +170,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         (['extends', 'implements', 'uses-type', 'triggers-on', 'calls'].includes(reference.kind) ||
           ['field', 'token', 'dml', 'soql', 'sosl'].includes(reference.via) ||
           ofText(reference));
-      const ofLightningSoFar = (reference: KeyReference): boolean => /\/(?:lwc|aura)\//.test(reference.file);
+      const ofMarkupSoFar = (reference: KeyReference): boolean => /\/(?:lwc|aura|pages)\//.test(reference.file);
       const tierOf = tierInRepository(answers);
       const keyed = answers.references
         .filter(
           (reference) =>
-            reference.phase === 1 || reference.phase === 2 || ofApexSoFar(reference) || ofLightningSoFar(reference),
+            reference.phase === 1 || reference.phase === 2 || ofApexSoFar(reference) || ofMarkupSoFar(reference),
         )
         .map((reference) => ({ ...reference, tier: tierOf(reference) }));
       const placeOf = (step: {
@@ -205,7 +205,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       for (const one of keyed.flatMap((reference) => [reference.from, reference.to])) asked.add(one);
       for (const one of answers.components) {
         if (
-          /^(?:ApexClass|ApexTrigger|AuraDefinitionBundle|CustomObject|CustomField|CustomMetadata|EmailTemplate|FieldSet|Flow|LightningComponentBundle|QuickAction|RecordType|ReportType|ValidationRule|Workflow[A-Za-z]*)$/.test(
+          /^(?:ApexClass|ApexPage|ApexTrigger|AuraDefinitionBundle|CustomObject|CustomField|CustomMetadata|EmailTemplate|FieldSet|Flow|LightningComponentBundle|QuickAction|RecordType|ReportType|ValidationRule|Workflow[A-Za-z]*)$/.test(
             one.type,
           )
         ) {
@@ -277,9 +277,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // triggers, the members the key names and the inner classes they are in added 109 and 101, what their code
       // reads, writes and names 29 and 198, what their queries and searches read 6 and 90, their calls 12 and 177,
       // the names in their texts 5 and 51, and the names that a record of custom metadata and a field set hold 0 and
-      // 18. The two Lightning web components added 2 and 25, and the Aura component 1 and 23.
-      expect(asked.size).toBe(345);
-      expect(results).toBe(1354);
+      // 18. The two Lightning web components added 2 and 25, the Aura component 1 and 23, and the two Visualforce
+      // pages 2 and 4.
+      expect(asked.size).toBe(347);
+      expect(results).toBe(1358);
 
       // The fields the key lists as referred to by nothing have an empty answer.
       for (const component of answers.unreferenced) {

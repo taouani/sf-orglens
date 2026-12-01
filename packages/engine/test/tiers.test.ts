@@ -6,13 +6,18 @@ import { join } from 'node:path';
 import { RegistryAccess } from '@salesforce/source-deploy-retrieve';
 import { describe, expect, it } from 'vitest';
 import { logicTierTypes, tierOf, tierOfAny } from '../src/core/tiers.ts';
+import { parseKey } from '../src/core/keys.ts';
 import { analyseSource } from '../src/extraction/analyse.ts';
-import { FIXTURES_DIR } from './helpers/answer-key.ts';
+import { loadApexReader } from '../src/extraction/apex-reader.ts';
+import { readFolders } from '../src/sources/folder.ts';
+import { resolveComponents } from '../src/sources/resolve.ts';
+import { FIXTURES_DIR, loadAnswerKey } from './helpers/answer-key.ts';
 
 describe('the logic tier', () => {
-  it('is the list of record 0004 with the types records 0038, 0068 and 0077 add', () => {
+  it('is the list of record 0004 with the types records 0038, 0068, 0077 and 0096 add', () => {
     expect(logicTierTypes()).toEqual([
       'ApexClass',
+      'ApexPage',
       'ApexTrigger',
       'AuraDefinitionBundle',
       'CustomField',
@@ -57,6 +62,19 @@ describe('the logic tier', () => {
     expect(read.filter((type) => tierOf(type) !== 'logic')).toEqual([]);
   });
 
+  it('holds the type of every component of the fixture project that the analysis gives a reference', async () => {
+    // Apex, the Lightning components and the pages are not yet among the types an answer counts as read, so the
+    // test above does not see them. A component with a reference is one an analyser read.
+    const tree = readFolders(join(FIXTURES_DIR, loadAnswerKey().project), ['force-app']).tree;
+    const { components } = await resolveComponents(tree, ['force-app']);
+    const analysis = analyseSource(tree, components, { apex: await loadApexReader() });
+    const read = new Set(
+      analysis.components.filter((one) => one.references.length > 0).map((one) => parseKey(one.key).type),
+    );
+    expect([...read]).toContain('ApexPage');
+    expect([...read].filter((type) => tierOf(type) !== 'logic')).toEqual([]);
+  });
+
   it('holds only names the Salesforce library knows as metadata types', () => {
     const registry = new RegistryAccess();
     for (const type of logicTierTypes()) expect(registry.getTypeByName(type).name).toBe(type);
@@ -78,6 +96,9 @@ describe('the logic tier', () => {
     // The maintainer chose that a missing folder of email templates stays a warning (decision record 0077).
     expect(tierOf('EmailTemplate')).toBe('logic');
     expect(tierOf('EmailFolder')).toBe('other');
+    // A Visualforce page is read, and a Visualforce component is not (decision records 0079 and 0096).
+    expect(tierOf('ApexPage')).toBe('logic');
+    expect(tierOf('ApexComponent')).toBe('other');
   });
 
   it('counts what can be of a type of the tier, and what nothing tells the type of, against the tier', () => {

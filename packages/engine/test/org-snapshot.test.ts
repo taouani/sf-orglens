@@ -644,7 +644,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(20);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(874);
+      expect(org.references).toHaveLength(878);
       // The classes and triggers among them: 30 with 138 members, and 517 references of them, which the answer key
       // holds, three of them a stretch (`extraction-apex-resolver.test.ts`). Six are tests, and the store keeps the
       // mark: two test classes and their four methods.
@@ -723,16 +723,17 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const texts = { written: 15, metadata: 5, built: 26, possible: 7, pathsNotFollowed: 7 };
       const apex = { components: 168, failedFiles: 0, references: 517, unresolved: 0, pathsNotFollowed: 8, texts };
       // Of the two Lightning web components, 8 references of the imports of their JavaScript and 4 of their templates.
-      // Of the Aura component, 3 references of the strings of its JavaScript and 8 of its markup.
+      // Of the Aura component, 3 references of the strings of its JavaScript and 8 of its markup. Of the two
+      // Visualforce pages, 4 references of their markup.
       const lightning = { components: 3, failedFiles: 0, unresolved: 0, pathsNotFollowed: 0, texts: null };
       const script = { origin: 'parser:javascript', references: 11, ...lightning };
-      const markup = { origin: 'parser:markup', references: 12, ...lightning };
+      const markup = { origin: 'parser:markup', references: 16, ...lightning, components: 5 };
       expect(ofReading(fromOrg)).toEqual([]);
       expect(fromOrg.analysis).toEqual({
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
         components: 352,
-        references: 874,
+        references: 878,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 101, ...xml },
@@ -745,7 +746,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       expect(fromFolder.analysis).toMatchObject({
         components: 345,
-        references: 874,
+        references: 878,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 99, ...xml },

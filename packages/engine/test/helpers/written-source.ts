@@ -147,6 +147,20 @@ export class Source {
     return folder;
   }
 
+  /**
+   * A Visualforce page: its file of markup and its file of metadata. `null`: the page has no file of markup.
+   */
+  page(name: string, markup: string | Uint8Array | null): string {
+    const path = `pages/${name}.page`;
+    const meta = this.file(`${path}-meta.xml`, xml('ApexPage', '<apiVersion>65.0</apiVersion>', '<label>Page</label>'));
+    this.listed.push({
+      type: 'ApexPage',
+      fullName: name,
+      files: markup === null ? [meta] : [this.file(path, markup), meta],
+    });
+    return path;
+  }
+
   get tree(): SourceTree {
     return {
       files: [...this.files.keys()].sort(),
