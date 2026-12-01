@@ -1,5 +1,234 @@
 # @sf-orglens/engine
 
+## 0.1.0-next.3
+
+The fourth pre-release, made at the close of Phase 3. What this version does as a whole, what it does not
+do and what is not verified is in its
+[release notes](https://github.com/taouani/sf-orglens/blob/main/docs/releases/v0.1.0-next.3.md).
+
+The entries are in the order in which their pull requests were merged, under each heading, and each says what
+was true on that day. Where one says that something is not done yet, or was not verified on an org, a later one
+may say otherwise.
+
+### Patch Changes
+
+- c65141c: `orglens --help` and the READMEs of the two packages name every type an impact answer covers since Phase 2: objects,
+  fields, validation rules, formulas, flows, workflow rules, record types, field sets, records of custom metadata types,
+  email templates, report types and quick actions. Until now the help named only the first four, and the READMEs left
+  out the last three.
+- 28c78b9: The engine uses `@salesforce/core` 9.6.0, `@jsforce/jsforce-node` 3.13.4 and `undici` 8.13.1, where it used 9.5.0,
+  3.13.1 and 8.12.4. OrgLens is not known to behave differently with them. Between 3.13.1 and 3.13.4,
+  `@jsforce/jsforce-node` changes one line of code, in a way of renewing a login that OrgLens does not use:
+  `@salesforce/core` renews a login with code of its own, which has not changed. Its description of the Metadata API,
+  which the table of what a type can name is held against, is the same file as before. The new `@salesforce/core` adds a
+  message about creating scratch orgs, and the new `undici` fixes how connections are reused and how a waiting request
+  is stopped. These versions were tested against the mock org of the tests, not against an org.
+- 6465627: `orglens impact Invoice_After_Save` answers about the flow in a snapshot of an org, where it ended with
+  `COMPONENT_AMBIGUOUS` and the exit code `2`: an org lists a definition of every flow under the name of the flow, and a
+  name alone that fits the flow and its definition and nothing else now means the flow. `sameName` names the definition,
+  and the text says that the answer is about the flow. The reader of flows reads two more kinds of names: a flow refers
+  to the flow it overrides (`overriddenFlow`), and an action of a generic Apex class refers to the object it is given
+  records of (`dataTypeMappings`). A path of which only the field `Id` was not followed no longer gives the warning
+  `PATH_NOT_FOLLOWED`, since `Id` gives no reference where its object is known. For the same reason, a record of a
+  custom metadata type whose value `Id` names the definition of a field no longer refers to the field `Id`. A snapshot
+  analysed by an older version keeps its references and warnings until it is analysed again (`orglens analyse`).
+  Decision record 0082 has the details.
+- 96e0fda: The analysis of a snapshot parses the code of every Apex class and trigger. A file that the parser cannot read is the
+  error `APEX_MALFORMED` of its class or trigger, with the line and the column where the parser stops, and the analysis
+  is incomplete, so `orglens snapshot` ends with the exit code `5` where it ended with `0`, and so does `orglens impact`
+  on that snapshot. A file of a class that holds more than the one class it declares, such as a statement beside it, is
+  such an error too. Nothing else of Apex is read yet: what a class refers to comes later in this phase. The parser is
+  loaded only by the analysis of a snapshot that holds Apex, so the other commands do not start slower. A snapshot
+  analysed by an older version keeps its issues until it is analysed again (`orglens analyse`). Decision record 0083
+  has the details.
+- 3a099c3: The analysis reads the declarations of every Apex class and trigger. Each method, constructor, property, member
+  variable, initialiser and inner class is a component below its class, and a class declared in a trigger is below the
+  trigger. A class refers to the class it extends and the interfaces it implements, a trigger to its object with its
+  events, and a member to the classes and objects it uses as a type, also through `new` of an object and, as
+  `probable`, through `Type.forName('Name')`. A test class, its members and a test method are marked as tests in their
+  attributes. A class whose code is `(hidden)`, or that has no file of code, is not analysed, with the new warning
+  `APEX_NO_CODE`. What the code of a class reads, writes and calls is not read yet: `orglens impact` still names
+  `ApexClass` and `ApexTrigger` among the types that are not analysed, now "or only in part", and their rows of the
+  Dependency API are not compared. The reports of `snapshot`, `analyse` and `coverage` have a line for `parser:apex`.
+  A snapshot analysed by an older version shows none of this until it is analysed again (`orglens analyse`). Decision
+  record 0084 has the details.
+- 08cbd85: `orglens snapshot` of an org or a sandbox asks the REST API of the org for the description of each object the snapshot
+  holds a file of, standard objects among them, after the cross-check and also with `--no-cross-check`: one request for
+  each object, `GET /services/data/v<version>/sobjects/<object>/describe`, four at once. Of each answer it keeps the
+  fields with their types, the objects a lookup points at, the names of the relationships and the child relationships, and
+  nothing else, so that a later analysis of Apex can check a name against the org without the org. Nothing reads them yet.
+  An object the org does not know or does not describe leaves the new warning `DESCRIPTIONS_PARTIAL`, which names them and
+  neither fails the snapshot nor makes it partial. A refusal that holds for every request, such as a used-up limit of
+  requests, stops the reading. The progress on the standard error stream says how many objects are asked for and how many
+  are done. The report of `snapshot`, `analyse` and `coverage` ends with a line about the descriptions and how long they
+  took, and its JSON output has the new field `descriptions`, `null` for a snapshot of a repository and for one an older
+  version took. The workspace database moves to schema version 12: `orglens snapshot` or `orglens analyse` migrates it. A
+  snapshot taken before is not described until a new one is taken. Decision records 0085 and 0086 have the details.
+- a41db8c: The analysis reads what the code of an Apex class or trigger reads and writes: the fields of records, also through
+  relationships and child relationships, the variables and properties of classes, of a class they extend and of a class
+  around them, the tokens of objects and fields with `get` and `put`, the object in front of a token, a describe and a
+  method of a custom setting or a custom metadata type, and the objects that DML writes, with what it does (`op`) and the
+  field an `upsert` tells records apart by. So `orglens impact` of a field now holds the members of classes and triggers
+  that read or write it, and of an object those that write its records. Each name is checked against the files of the
+  snapshot and, in a snapshot of an org, against the descriptions of its objects: a name that neither defines, and an
+  object that not every org has, is `probable`, also a standard field such as `Contact.AccountId`, and a use of such an
+  object as a type, which was `confirmed`. A field that an object the org described lacks is `unresolved`, with the new
+  warning `FIELD_NOT_DESCRIBED`. A `__r` name that nothing defines is taken for its lookup field, with the new warning
+  `RELATIONSHIP_GUESSED`, unless the code uses it as a list. The warning `PATH_NOT_FOLLOWED` now also says where a
+  relationship of Apex leads to no known object, where a child relationship nothing defines is not followed, and where
+  DML writes records of no known object (`details.op`). Queries, calls and names in texts are not read yet, so `ApexClass`
+  and `ApexTrigger` stay among the types that are not analysed. A snapshot analysed by an older version shows none of this
+  until it is analysed again (`orglens analyse`). Decision record 0087 has the details.
+- d19143f: The analysis reads the queries and searches of an Apex class or trigger: the object after `FROM` and every field a
+  query names in any clause, also through relationships, in a subquery through a child relationship, which refers to the
+  lookup field behind it, in a subquery of the filter and after `WHEN` of a `TYPEOF`, what a query binds, and the objects
+  and fields of a search. Their references have the `via` `soql` or `sosl`. So `orglens impact` of a field or an object now
+  holds the members that query it. The warning `PATH_NOT_FOLLOWED` now also says where a subquery goes through a child
+  relationship that nothing defines, where the fields after `ELSE` of a `TYPEOF` are of objects that nothing says, and
+  where `FIELDS(ALL)`, `FIELDS(CUSTOM)` or `FIELDS(STANDARD)` reads fields that the query does not name. Calls and names
+  in texts, such as a query in a string, are not read yet, so `ApexClass` and `ApexTrigger` stay among the types that are
+  not analysed. A snapshot analysed by an older version shows none of this until it is analysed again (`orglens analyse`).
+  Decision record 0088 has the details.
+- aa58570: The analysis reads the calls of an Apex class or trigger. A call of a method of the project refers to the method that
+  the number and the types of its arguments choose, with the `via` `call`, and is `probable` to each method that a class
+  the value can be of runs in its place, and wherever the types do not tell the methods apart. A `new` of a class calls
+  the constructor its arguments choose, or the class where it declares none, with the `via` `new`; an exception has the
+  constructors of Salesforce too. `this(...)` and `super(...)` call a constructor as well, with the `via` `call`. A call
+  into a class whose code is hidden refers to the class, and the analysis keeps the name of the method. A value of an
+  enum that the code names, also after `when` in a `switch`, reads the enum. So
+  `orglens impact` of a field or an object now holds what calls the members that read or write it. Names in texts, such
+  as a query in a string, are not read yet, so `ApexClass` and `ApexTrigger` stay among the types that are not
+  analysed. A snapshot analysed by an older version shows none of this until it is analysed again (`orglens analyse`).
+  Decision record 0089 has the details.
+- bc0e6d0: The analysis reads the names that the code of an Apex class or trigger holds in texts: the text of a query or a search
+  that `Database` or `Search` runs, the field that `get` and `put` of a record name, the relationship of `getSObject`, the
+  field of the map of fields of a describe, the object of `Schema.getGlobalDescribe()` and `Schema.describeSObjects`, and
+  the class of `Type.forName`. It follows how a member builds such a text, with `+`, `+=`, branches and loops, the
+  constants it uses, `String.join`, `String.format` and the other methods of `String` that keep names, and the texts that
+  methods of the project give back. Each name stands where its characters stand in the code, with the `via` `text`, and is
+  `probable` at most. A part of a text that is not known is a `possible` reference to its object, or the warning
+  `PATH_NOT_FOLLOWED`, which says what is not known. So `orglens impact` of a field or an object now holds what names it
+  in a text, and an answer can say that warnings of Apex bear on it. `ApexClass` and `ApexTrigger` stay among the types
+  that are not analysed until the answers take Apex in. A snapshot analysed by an older version shows none of this until
+  it is analysed again (`orglens analyse`). Decision record 0090 has the details.
+- f55328a: The analysis follows a text that an Apex method is handed as a `String` from each call of the method: what the method
+  does with the text, as a field of a record that `get` or `put` names, the object of a query it builds or a class of
+  `Type.forName`, is read again at the call with the text the call gives, and the call refers to what the text names.
+  So `orglens impact` of a field now holds the code that hands its name to a helper. A method that only calls of the
+  project reach says nothing of such a parameter: a `possible` reference to the object, or a warning
+  `PATH_NOT_FOLLOWED` where the object is not known either, stands at the call that hands it a text that is not known.
+  A method still says what it does not know itself, and one that calls itself, also through other methods, keeps its
+  warnings. So does a method that code outside the project can call, such as one that is `global` or `@AuraEnabled`,
+  a public method of a class that implements an interface of Salesforce, or a setter that a Visualforce page calls. A
+  snapshot analysed by an older version shows none of this until it is analysed again (`orglens analyse`). Decision
+  record 0091 has the details.
+- 2f1fb99: The analysis reads the names that records of custom metadata types and field sets hold, where Apex reads them. A field
+  of a record that holds a text, such as `Billing_Rule__mdt.getInstance('Invoice_Late_Fee').Field_Name__c`, gives the
+  values that the records of the project give it: of the records the code names with `getInstance` or `getAll().get`, and
+  of every record of the type where it names none. A name in such a value stands where the code reads the field, with the
+  `via` `text`, and is `probable` at most, and the code refers to each record it names. A field set that the code names,
+  as `Schema.SObjectType.Invoice__c.fieldSets.getMap().get('Invoice_Summary')` or by its token, is referred to where its
+  name stands, and the code reads there each field it shows, also through a relationship. A record or a field set that the
+  project does not hold, and a record the code makes, give a `possible` reference to the object that the name would be of,
+  or the warning `PATH_NOT_FOLLOWED` where that object is not known either. So `orglens impact` of a field now holds the
+  code that reads it through custom metadata or a field set. A snapshot analysed by an older version shows none of this
+  until it is analysed again (`orglens analyse`). Decision record 0092 has the details.
+- 2f68c98: The coverage counts the names in the texts of Apex by the step that found them: written as one literal, held by
+  metadata, or in a text the code builds, and apart from them the `possible` references and the paths not followed where
+  a part of a text is not known. `orglens snapshot`, `analyse` and `coverage` show them in a line under the table of
+  origins, and `--json` holds them in `texts` of the origin `parser:apex`, which is `null` for the other origins. Each
+  reference of the `via` `text` says its step in `attrs.step`, and a warning `PATH_NOT_FOLLOWED` that a text leads to has
+  `details.via` `text`. The workspace database moves to schema version 13, and an analysis written by an older version
+  counts no names in texts until the snapshot is analysed again (`orglens analyse`). Decision record 0093 has the details.
+- 8d34f57: The analysis reads Lightning web components: what their JavaScript imports and what their templates hold. An import of
+  an Apex method calls it, an import of an object, a field, also across relationships, a label, a custom permission and
+  another component of the project refers to it, a tag `<c-name>` refers to the component, and the literal object and
+  fields that base components name in their attributes are `probable` references. They have two new origins,
+  `parser:javascript` and `parser:markup`, with a row each in the table of origins of `orglens snapshot`, `analyse` and
+  `coverage` and in `--json`, and a module or a tag of a form that is not known is the warning `NAME_NOT_READ`. A file
+  that a reader cannot read to its end is the new warning `FILE_NOT_READ`. Answers find these components by their
+  references, and still name `LightningComponentBundle` among the types they do not cover. The workspace database moves
+  to schema version 14, and an analysis written by an older version has no reference of a Lightning web component until
+  the snapshot is analysed again (`orglens analyse`). Decision record 0094 has the details.
+- 86ce2b3: The analysis reads Aura components: their markup and the strings of their JavaScript. The markup refers to the Apex
+  controller, to the component it extends, the interfaces it implements, the events it handles and registers and the
+  components of the project it holds or needs, to the object of an attribute, to the fields that `force:recordData`
+  lists, to the object and the fields that base components name, and to each label in an expression
+  (`{!$Label.c.Name}`). In the JavaScript, a string `c.name` calls the `@AuraEnabled` method of that name of the
+  controller of the component, or of a component it extends, a string `$Label.c.Name` refers to the label, a string
+  `c:name` to the component and a string `e.c:name` to the event, all `probable`. Their origins are `parser:markup` and `parser:javascript`, whose rows in the table of origins now count
+  Aura components too. A controller, a component or a label of a form that is not known is the warning
+  `NAME_NOT_READ`. Answers find these components by their references, and still name `AuraDefinitionBundle` among the
+  types they do not cover. An analysis written by an older version has no reference of an Aura component until the
+  snapshot is analysed again (`orglens analyse`). Decision record 0095 has the details.
+- 4f6cca1: The analysis reads Visualforce pages: the first element of a page, `apex:page`, refers to the Apex class that
+  `controller` names, to each class of the list in `extensions` and to the object that `standardController` names, with
+  the origin `parser:markup`, whose row in the table of origins now counts pages too. A page of a package, `ns__Page`,
+  names what is of its package without the prefix. A value that is not built like a name, and a page that does not start
+  with `apex:page`, are the warning `NAME_NOT_READ`. Nothing else of a page is read: no expression in braces and no other
+  element, and a Visualforce component is not read. `ApexPage` joins the logic tier: from this version, a page that an
+  org lists and Salesforce does not hand out makes a snapshot of that org partial, and a file `orglens.toml` that names
+  `ApexPage` in `exclude_types` is refused. Answers find a page by its controllers and its object, and still name
+  `ApexPage` among the types they do not cover. An analysis written by an older version has no reference of a page until
+  the snapshot is analysed again (`orglens analyse`). Decision record 0096 has the details.
+- d29298e: The analysis reads callouts and named credentials. Where the address that `setEndpoint` of a request of Apex is given
+  begins with `callout:`, the member refers to the named credential whose name follows, `probable`, with the `via`
+  `credential`. The address is followed as every text of Apex is, through constants, methods and records of custom
+  metadata types, and from each call of a method that is handed it. Where its beginning or the start of the name is not
+  known, the warning `PATH_NOT_FOLLOWED` says so, with the new value `credential` of `details.endsAt`, and bears only on
+  an answer that holds a named credential. A named credential refers to what it signs in or connects with: an external
+  credential, an authentication provider, a certificate or an outbound network connection. `NamedCredential` is among the
+  types an answer counts as read: answers no longer name it as not analysed. The cross-check counts both kinds of pair
+  under the new reason `credential` of `notReported`, since the Dependency API of the test org reports neither. The
+  coverage counts a named credential of an address among the names in texts. Nothing of an external credential is read. An
+  analysis written by an older version has none of this until the snapshot is analysed again (`orglens analyse`). Decision
+  record 0097 has the details.
+- 5b51373: An impact answer takes a class beside its members. Where an answer about what refers to a component finds a method, a
+  constructor, a property, a variable or an inner class, it finds the class it is of too, and for a member of an inner
+  class the class around it, at the same depth and with the reference of the member. The answer goes on from the member
+  only: what refers to the class itself does not run the member, until a reference of the class's own finds it, which
+  gives it that way and that depth. An initialiser brings the constructors of its class, and the answer goes on from them,
+  or from the class where it declares none, and an answer about an initialiser holds what calls them. With `--outgoing`, a
+  class that is found is followed from what all its members refer to. A member is named after its class, alone or after
+  `ApexClass:`: `InvoicePricing.round` is every method of that name, and the answer is about all of them, which the new
+  field `overloads` lists; `InvoicePricing.round(Integer)` is one. A name that fits several components and no object still
+  ends with `COMPONENT_AMBIGUOUS`, and its hint now names each component by its type and its name, or by its key where
+  that would fit more than one. Decision record 0098 has the details.
+- 30f3b68: An impact answer marks its tests. Each result, and the component that was asked about, says in the new field `test`
+  whether it is test code: a class with `@isTest`, a member of one, or a method marked as a test in another class. The
+  new field `testClasses` counts the test classes of the answer, each once, also where the answer holds only members of
+  one. The text says how many results are tests, and the table has a column `TEST` where one is. Tests stay in the
+  answer. Decision record 0099 has the details.
+- e0b9a95: The cross-check compares the rows of the Dependency API from Apex classes, triggers, Lightning web components, Aura
+  components and Visualforce pages, at the level of the class or the component: a reference of a member counts as one
+  of its class. A pair Salesforce reports and the analysis lacks is `REFERENCE_MISSED`. From these five types, which an
+  answer still counts as not analysed, it is a warning, not an error: the analysis stays complete, and an impact answer
+  counts the warning where it holds the component the pair is to, or for `--outgoing` the one it is from. A pair from a
+  page to a field or an object, or from an Aura component to a field, which an expression names and this version does
+  not read, is listed apart in the new field `notRead` and is no issue. The kinds the API does not report get the new
+  reasons `override`, `inherited` and `field-attribute`, and `name-in-text` holds Apex as well. The table of types of a
+  snapshot counts the components and pages that were read. A comparison an earlier version stored is shown as one this
+  version cannot read: `orglens analyse` compares again. Decision record 0100 has the details.
+- adcde29: An impact answer counts Apex classes and triggers as analysed: it no longer names them among the types it does not
+  cover, and a pair the cross-check misses from a class or a trigger is the error `REFERENCE_MISSED` again. Lightning
+  web components, Aura components and Visualforce pages are read in part: an answer names them in
+  `notCovered.notAnalysed`, with the new field `readInPart` set to `true`, only where what is not read of them, an
+  expression or a text, can name what the answer is about. The text has a column `ANALYSED` (`in part` or `no`) and a
+  line that says what is not read. A key takes every type of the logic tier in any case of letters, such as
+  `apexpage:InvoiceList`, and a name alone is looked up among them too, so a name that fits a class and a label that
+  code only names is now `COMPONENT_AMBIGUOUS`. The workspace database moves to schema version 15, and an analysis made
+  by an earlier version counts these types as before until `orglens analyse` runs again. Decision record 0101 has the
+  details.
+- f24b05d: An Apex action of a flow calls the invocable method of its class, beside the class. A parameter of the action writes
+  or reads the invocable variable of its name, with the new way `parameter`, and a name after a result that the action
+  stores is followed from the object the result holds where the class says it, also where an element writes or deletes
+  the record a result holds, which was a path not followed before. So
+  an impact answer about an invocable method, or about what it reads and writes, holds the flows that run it. A snapshot
+  must be analysed again (`orglens analyse`) to get these references. Decision record 0102 has the details.
+- a0a38b8: `SObjectType.Invoice__c.fields.Amount__c`, without `Schema` in front, refers to the object and the field as
+  `Schema.SObjectType.Invoice__c.fields.Amount__c` does. Apex reads it so, and the resolver read nothing of it before.
+  A snapshot must be analysed again (`orglens analyse`) to get these references.
+
 ## 0.1.0-next.2
 
 The third pre-release, made at the close of Phase 2. What this version does as a whole, what it does not
