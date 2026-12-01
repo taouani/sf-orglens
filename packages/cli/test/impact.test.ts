@@ -237,6 +237,23 @@ describe('orglens impact', () => {
         `${file}.cls-meta.xml`,
         '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n    <apiVersion>27.0</apiVersion>\n    <status>Active</status>\n</ApexClass>\n',
       );
+      // Two classes of test data, and a test that calls two methods of the one and one of the other.
+      const classes = {
+        TestFactory:
+          '@isTest\npublic class TestFactory {\n    public static Account account() {\n        return null;\n    }\n    public static Invoice__c invoice() {\n        return null;\n    }\n}\n',
+        LineFactory:
+          '@isTest\npublic class LineFactory {\n    public static Invoice_Line__c line() {\n        return null;\n    }\n}\n',
+        FactoryUserTest:
+          '@isTest\nprivate class FactoryUserTest {\n    @isTest\n    static void uses() {\n        Object made = TestFactory.account();\n        made = TestFactory.invoice();\n        made = LineFactory.line();\n    }\n}\n',
+      };
+      for (const [name, code] of Object.entries(classes)) {
+        const into = join(at, 'project/force-app/main/default/classes', name);
+        writeFileSync(`${into}.cls`, code);
+        writeFileSync(
+          `${into}.cls-meta.xml`,
+          '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n    <apiVersion>62.0</apiVersion>\n    <status>Active</status>\n</ApexClass>\n',
+        );
+      }
     });
     // The method is a test, and its class is none. A method of the fixture project calls the same method.
     const round = (await orglensJson(dir, ['impact', 'InvoicePricing.round(Integer)'])).data as Engine.ImpactReport;
@@ -264,6 +281,19 @@ describe('orglens impact', () => {
     expect(called.results.filter((result) => result.test).map((result) => result.key)).toEqual([
       'ApexClass:invoicepricingtest#method:invoicewithlines()',
     ]);
+    // A test that calls two methods of one class of test data and one of another. The answer holds the methods
+    // without their classes, which are not that of the test, and counts each class once.
+    const factories = (await orglensJson(dir, ['impact', 'FactoryUserTest.uses', '--outgoing', '--depth', '1']))
+      .data as Engine.ImpactReport;
+    expect(factories.results.map((result) => [result.key, result.test])).toEqual([
+      ['ApexClass:linefactory#method:line()', true],
+      ['ApexClass:testfactory#method:account()', true],
+      ['ApexClass:testfactory#method:invoice()', true],
+    ]);
+    expect(factories).toMatchObject({ component: { test: true }, testClasses: 2 });
+    expect((await orglens(dir, ['impact', 'FactoryUserTest.uses', '--outgoing', '--depth', '1'])).stdout).toContain(
+      '\n3 of them are tests, in 2 test classes, and TEST marks them.\n',
+    );
   });
 
   it('says that an answer is complete where every type was analysed and no warning bears on it', async () => {

@@ -300,16 +300,17 @@ export function impactOf(store: Store, source: string, component: string, query:
     [start.key, ...results.map((result) => result.key)].map(flowOf).filter((flow) => flow !== null),
   );
   // A class counts once, whether the answer holds it, members of it or both (decision record 0081). A member of a
-  // test class is a test with its class, so the class of a test is looked up where the answer does not hold it.
+  // test class is a test with its class, so the class of a test is looked up where the answer does not hold it,
+  // once. Apex allows `@isTest` on a top-level class only, so the top-level class is the one that counts.
   const listed = new Map(results.map((result) => [result.key, result]));
-  const testClasses = new Set<string>();
+  const testClasses = new Map<ComponentKey, boolean>();
   for (const result of results) {
     if (!result.test || result.type !== 'ApexClass') continue;
     const hash = result.key.indexOf('#');
     const top = (hash === -1 ? result.key : result.key.slice(0, hash)) as ComponentKey;
+    if (testClasses.has(top)) continue;
     const holder = listed.get(top) ?? graph.find(top);
-    const test = holder === undefined ? false : 'test' in holder ? holder.test : impactComponent(holder).test;
-    if (test) testClasses.add(top);
+    testClasses.set(top, holder === undefined ? false : 'test' in holder ? holder.test : impactComponent(holder).test);
   }
   const isElement = start.key.startsWith('Flow:') && start.key.includes('#element:');
 
@@ -332,7 +333,7 @@ export function impactOf(store: Store, source: string, component: string, query:
     beyondDepth: walk.beyondDepth,
     minConfidence,
     results,
-    testClasses: testClasses.size,
+    testClasses: [...testClasses.values()].filter(Boolean).length,
     packagesLeftOut: found.length - results.length,
     unresolved: walk.unresolved,
     newerVersions: newerVersionsOf(store, snapshot.id, flows),

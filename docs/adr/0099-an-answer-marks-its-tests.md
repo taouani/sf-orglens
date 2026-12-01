@@ -28,14 +28,16 @@ strike any of them.
    class and its members included, and for a method that carries `@isTest` or `testMethod` in a class that is no test
    class, which Apex allowed up to API version 27.0.
 2. **The count is `testClasses`**, a number of the answer. A class counts once, whether `results` holds the class,
-   members of it or both. It counts where the class itself is a test class: a test method of a class that is no test
-   class marks the method, and counts no class. Where `results` holds a member of a test class and not the class,
-   as with `--outgoing`, the class is looked up in the snapshot. A result left out as a component of a managed
-   package is not counted.
-3. **The text says it twice.** Below the count of the results, a line says how many of them are tests, in how many
-   test classes, such as "5 of them are tests, in 2 test classes, and TEST marks them.". The table then has a column
-   `TEST` with `yes` or `no`, after `COMPONENT`, as it has a column `PACKAGE` where a result is of a package. An answer
-   without a test has neither.
+   members of it or both. The class is the top-level one: Apex allows `@isTest` on a top-level class only, and an
+   inner class of a test class is a test with it. It counts where the class itself is a test class: a test method of
+   a class that is no test class marks the method, and counts no class. Where `results` holds a member of a test
+   class and not the class, as with `--outgoing`, the class is looked up in the snapshot. The count is of the
+   results the answer holds, so a result left out as a component of a managed package is not counted.
+3. **The text says it twice.** Below the count of the results, a line says how many of them are tests, and in how
+   many test classes where one of them is of a test class, such as "5 of them are tests, in 2 test classes, and TEST
+   marks them." and "1 of them is a test, and TEST marks it.". The table then has a column `TEST` with `yes` or `no`,
+   after `COMPONENT`, as it has a column `PACKAGE` where a result is of a package. An answer without a test has
+   neither. The text marks the results: that the component that was asked about is a test stands in the JSON only.
 
 ## Consequences
 
@@ -46,6 +48,7 @@ strike any of them.
   answer about `Account.Tier__c` holds 5 tests in 2 test classes, and the one about `Invoice_Line__c.Quantity__c` 3 in
   1. Every golden answer was held against the one before, with the marks taken away.
 - A test of the command line holds a method of the older form in a class that is no test, marked and not counted,
-  and an answer with `--outgoing` that holds a method of a test class without the class, which counts it.
+  and an answer with `--outgoing` from a test that holds three methods of two other test classes without the
+  classes, which counts each class once.
 - An answer gives no way to leave tests out: that was option (b) of Q3, which the maintainer did not choose.
 - Not verified: no answer about a real org was asked.

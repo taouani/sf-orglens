@@ -922,25 +922,36 @@ components.
 ```
 $ orglens impact Invoice__c.Amount__c
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "repo".
-The answer is not complete: 3 types are not analysed yet, and 1 warning of the analysis bears on the answer. The details are below the answer.
+The answer is not complete: 6 types are not analysed yet, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-28 components refer to it, 26 of them directly.
+89 components refer to it, 65 of them directly.
+5 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
+A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 
-DEPTH  COMPONENT                              CONFIDENCE  KIND   REFERS TO                         WHERE
-1      CustomField:invoice__c.late_fee__c     confirmed   reads  CustomField:invoice__c.amount__c  force-app/…/Late_Fee__c.field-meta.xml:6
-1      CustomField:invoice__c.total__c        confirmed   reads  CustomField:invoice__c.amount__c  force-app/…/Total__c.field-meta.xml:4
+DEPTH  COMPONENT                                               TEST  CONFIDENCE  KIND    REFERS TO                         WHERE
+1      ApexClass:accountinvoices                               no    confirmed   reads   CustomField:invoice__c.amount__c  force-app/…/AccountInvoices.cls:23
+1      ApexClass:accountinvoices#method:goldtotal(account)     no    confirmed   reads   CustomField:invoice__c.amount__c  force-app/…/AccountInvoices.cls:23
 …
-2      CustomField:invoice__c.grand_total__c  confirmed   reads  CustomField:invoice__c.total__c   force-app/…/Grand_Total__c.field-meta.xml:4
+1      ApexClass:invoicepricingtest                            yes   confirmed   writes  CustomField:invoice__c.amount__c  force-app/…/InvoicePricingTest.cls:6
+1      ApexClass:invoicepricingtest#method:invoicewithlines()  yes   confirmed   writes  CustomField:invoice__c.amount__c  force-app/…/InvoicePricingTest.cls:6
+…
+1      CustomField:invoice__c.late_fee__c                      no    confirmed   reads   CustomField:invoice__c.amount__c  force-app/…/Late_Fee__c.field-meta.xml:6
+1      CustomField:invoice__c.total__c                         no    confirmed   reads   CustomField:invoice__c.amount__c  force-app/…/Total__c.field-meta.xml:4
+…
+2      CustomField:invoice__c.grand_total__c                   no    confirmed   reads   CustomField:invoice__c.total__c   force-app/…/Grand_Total__c.field-meta.xml:4
 …
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
-TYPE           LISTED  RETRIEVED
-ApexClass      13      13
-ApexTrigger    1       1
-EmailTemplate  1       1
+TYPE                      LISTED  RETRIEVED
+ApexClass                 28      28
+ApexPage                  2       2
+ApexTrigger               2       2
+AuraDefinitionBundle      1       1
+ExternalCredential        1       1
+LightningComponentBundle  2       2
 
-1 warning of the analysis bears on the answer: …
+5 warnings of the analysis bear on the answer: …
 ```
 
 The example is shortened: the command prints every line and every path in full, with the columns as wide as
@@ -1033,9 +1044,10 @@ OrgLens by name is not found by its name alone: name it with its type.
 - Test code stays in the answer, and is marked (decision records
   [0081](adr/0081-a-test-class-stays-in-an-answer-and-is-marked.md) and [0099](adr/0099-an-answer-marks-its-tests.md)):
   a test class, which carries `@isTest`, each of its members, and a method that carries `@isTest` or `testMethod` in
-  another class. Where a result is a test, the line below the count says how many are, and in how many test classes,
-  and the table has a column `TEST` with `yes` or `no`. A class counts once, whether the answer holds the class, members
-  of it or both.
+  another class. Where a result is a test, the line below the count says how many are, and in how many test classes
+  where one of them is of a test class, and the table has a column `TEST` with `yes` or `no`. A class counts once,
+  whether the answer holds the class, members of it or both. The text marks the results. That the component that was
+  asked about is a test stands in the JSON output (`component.test`).
 - A flow whose active version has a newer one beside it, such as a draft, is named in a line below the results when
   it is in the answer: the flow that was asked about, the flow of an element that was asked about, or the flow of a
   result. The snapshot holds the active version, which is the one that runs, and the newer one is not analysed
