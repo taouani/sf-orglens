@@ -72,8 +72,11 @@ const isLetter = (code: number): boolean => (code >= 0x61 && code <= 0x7a) || (c
 const endsName = (code: number): boolean =>
   isSpace(code) || code === 0x3e || code === 0x2f || code === 0x3d || code === 0x22 || code === 0x27;
 
-/** Reads the elements of a text of markup. */
-export function readMarkup(text: string): MarkupReading {
+/**
+ * Reads the elements of a text of markup: all of them, or `first-element` only, where the reader ends after the
+ * start tag of the first element and reads nothing of what follows it.
+ */
+export function readMarkup(text: string, upTo: 'end' | 'first-element' = 'end'): MarkupReading {
   const elements: MarkupElement[] = [];
   const texts: { start: number; text: string }[] = [];
   /** The elements that are open, by their index in `elements`. */
@@ -190,6 +193,7 @@ export function readMarkup(text: string): MarkupReading {
         }
       }
       elements.push({ name: tag, start, attributes, parent: open.at(-1) ?? -1 });
+      if (upTo === 'first-element') return { elements, texts, stop: null };
       const folded = tag.toLowerCase();
       if (RAW.has(folded) && !closed) {
         // Looked for in any case, in the text itself: a text in lower case can be longer than the text.

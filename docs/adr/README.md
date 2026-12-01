@@ -133,10 +133,6 @@ that build them and are not listed.
 - **The mark of a test.** Record [0081](0081-a-test-class-stays-in-an-answer-and-is-marked.md) says what is marked,
   and record [0084](0084-the-members-of-a-class-are-components.md) how the store keeps it. The JSON output comes with
   work package 7.
-- **Visualforce pages in the logic tier.** Record
-  [0079](0079-lightning-components-and-visualforce-pages-in-phase-3.md) adds `ApexPage` to the tier with its
-  analyser, in work package 6. The record written with it changes the list of record 0068, and one more holds the
-  two new origins.
 
 ## Earlier prototypes
 

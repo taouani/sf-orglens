@@ -131,9 +131,10 @@ describe('the analysis of a Visualforce page', () => {
     // A class of a package, named as code names it, and an inner class.
     source.page('Two', '<apex:page controller="pkg.Shared"/>\n');
     source.page('Three', '<apex:page controller="Ctrl.Inner"/>\n');
-    // A class the snapshot does not hold, one of a package it does not hold, and an inner class that is not there.
+    // A class the snapshot does not hold, and one of a package it does not hold.
     source.page('Four', '<apex:page controller="Missing"/>\n');
     source.page('Five', '<apex:page controller="other.Thing"/>\n');
+    // Where the class is there and the inner class is not known, the page refers to the class.
     source.page('Six', '<apex:page controller="Ctrl.Missing"/>\n');
     // The name of a class is read in any case of letters, and so are those of the element and of the attribute.
     source.page('Seven', '<Apex:Page\n    CONTROLLER=" ctrl "\n    showHeader="false">\n</Apex:Page>\n');
@@ -144,12 +145,86 @@ describe('the analysis of a Visualforce page', () => {
       'Four.page:1:24 references null [Missing] confirmed unresolved attribute',
       'One.page:1:24 references ApexClass:ctrl [Ctrl] confirmed resolved attribute',
       'Seven.page:2:18 references ApexClass:ctrl [ctrl] confirmed resolved attribute',
-      'Six.page:1:24 references null [Ctrl.Missing] confirmed unresolved attribute',
+      'Six.page:1:24 references ApexClass:ctrl [Ctrl.Missing] confirmed resolved attribute',
       'Three.page:1:24 references ApexClass:ctrl#inner:inner [Ctrl.Inner] confirmed resolved attribute',
       'Two.page:1:24 references ApexClass:pkg__shared [pkg.Shared] confirmed resolved attribute',
     ]);
     expect(analysis.issues).toEqual([]);
     expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 7, failedFiles: 0 });
+  });
+
+  it('refers to the class of an inner class whose code is not read', () => {
+    const source = project();
+    // A class of a package, whose code Salesforce hides, and one that is no Apex.
+    source.apexClass('pkg__Hidden', '(hidden)');
+    source.apexClass('Torn', 'public class Torn {\n    public class Inner {\n');
+    source.page('One', '<apex:page controller="Ctrl.Inner" extensions="pkg__Hidden.Part, Torn.Inner, pkg.Hidden"/>\n');
+    // Classes that the source lists and holds no file of.
+    source.listed.push({ type: 'ApexClass', fullName: 'Bare', files: [] });
+    source.listed.push({ type: 'ApexClass', fullName: 'pkg__Bare', files: [] });
+    source.page('Two', '<apex:page controller="Bare" extensions="pkg.Bare, Bare.Inner"/>\n');
+    const withReader = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(withReader)).toEqual([
+      'One.page:1:24 references ApexClass:ctrl#inner:inner [Ctrl.Inner] confirmed resolved attribute',
+      'One.page:1:48 references ApexClass:pkg__hidden [pkg__Hidden.Part] confirmed resolved attribute',
+      'One.page:1:66 references ApexClass:torn [Torn.Inner] confirmed resolved attribute',
+      'One.page:1:78 references ApexClass:pkg__hidden [pkg.Hidden] confirmed resolved attribute',
+      'Two.page:1:24 references ApexClass:bare [Bare] confirmed resolved attribute',
+      'Two.page:1:42 references ApexClass:pkg__bare [pkg.Bare] confirmed resolved attribute',
+      'Two.page:1:52 references ApexClass:bare [Bare.Inner] confirmed resolved attribute',
+    ]);
+    // Without a reader of Apex no inner class is known, and each name stands for its class.
+    const without = analyseSource(source.tree, source.listed);
+    expect(said(without)).toEqual([
+      'One.page:1:24 references ApexClass:ctrl [Ctrl.Inner] confirmed resolved attribute',
+      ...said(withReader).slice(1),
+    ]);
+    expect(warned(without)).toEqual([]);
+  });
+
+  it('reads the names of a page of a package in the namespace of the page', () => {
+    const source = project();
+    source.object('ns__Thing__c', '<label>Thing</label>');
+    source.apexClass('ns__Ctrl', 'global class Ctrl {\n    global class Inner {}\n}\n');
+    source.apexClass('ns__Hidden', '(hidden)');
+    // `Ctrl` is the class of the package, also where the org has a class of that name. `Ext` and `Invoice__c` are
+    // of the org and not of the package, and a page of a package names nothing of the org.
+    source.page('ns__One', '<apex:page controller="Ctrl" extensions="Ext, Ctrl.Inner, Hidden.Part, Ext.Inner"/>\n');
+    // An inner class of a class of the org is none of the package either.
+    source.apexClass('Mine', 'public class Mine {\n    public class Part {}\n}\n');
+    source.page('ns__Eight', '<apex:page controller="Mine.Part"/>\n');
+    // A name with a prefix is taken as written: that of the package itself, and that of another.
+    source.page('ns__Two', '<apex:page controller="ns.Ctrl" extensions="pkg.Shared, ns__Hidden, other.Thing"/>\n');
+    source.page('ns__Three', '<apex:page standardController="Thing__c"/>\n');
+    source.page('ns__Four', '<apex:page standardController="Invoice__c"/>\n');
+    source.page('ns__Five', '<apex:page standardController="Account"/>\n');
+    source.page('ns__Six', '<apex:page standardController="ns__Thing__c"/>\n');
+    source.page('ns__Seven', '<apex:page standardController="pkg__Thing__c"/>\n');
+    // A page of the org reads the same names as its own.
+    source.page('Mine', '<apex:page standardController="Thing__c" extensions="Ctrl, Hidden"/>\n');
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    expect(said(analysis)).toEqual([
+      'Mine.page:1:32 references null [Thing__c] confirmed unresolved attribute',
+      'Mine.page:1:54 references ApexClass:ctrl [Ctrl] confirmed resolved attribute',
+      'Mine.page:1:60 references null [Hidden] confirmed unresolved attribute',
+      'ns__Eight.page:1:24 references ApexClass:mine__part [Mine.Part] confirmed external attribute',
+      'ns__Five.page:1:32 references CustomObject:account [Account] confirmed external attribute',
+      'ns__Four.page:1:32 references CustomObject:ns__invoice__c [Invoice__c] confirmed external attribute',
+      'ns__One.page:1:24 references ApexClass:ns__ctrl [Ctrl] confirmed resolved attribute',
+      'ns__One.page:1:42 references ApexClass:ns__ext [Ext] confirmed external attribute',
+      'ns__One.page:1:47 references ApexClass:ns__ctrl#inner:inner [Ctrl.Inner] confirmed resolved attribute',
+      'ns__One.page:1:59 references ApexClass:ns__hidden [Hidden.Part] confirmed resolved attribute',
+      'ns__One.page:1:72 references ApexClass:ext__inner [Ext.Inner] confirmed external attribute',
+      'ns__Seven.page:1:32 references CustomObject:pkg__thing__c [pkg__Thing__c] confirmed external attribute',
+      'ns__Six.page:1:32 references CustomObject:ns__thing__c [ns__Thing__c] confirmed resolved attribute',
+      'ns__Three.page:1:32 references CustomObject:ns__thing__c [Thing__c] confirmed resolved attribute',
+      'ns__Two.page:1:24 references ApexClass:ns__ctrl [ns.Ctrl] confirmed resolved attribute',
+      'ns__Two.page:1:45 references ApexClass:pkg__shared [pkg.Shared] confirmed resolved attribute',
+      'ns__Two.page:1:57 references ApexClass:ns__hidden [ns__Hidden] confirmed resolved attribute',
+      'ns__Two.page:1:69 references ApexClass:other__thing [other.Thing] confirmed external attribute',
+    ]);
+    expect(codes(analysis.issues)).toEqual(['warning APEX_NO_CODE']);
   });
 
   it('refers to each extension of the list, and to the object of the standard controller', () => {
@@ -192,6 +267,9 @@ describe('the analysis of a Visualforce page', () => {
     source.page('Four', '<apex:page controller="" extensions=" , " standardController="  " action="{!init}"/>\n');
     // An attribute without a value.
     source.page('Five', '<apex:page controller extensions standardController>\n</apex:page>\n');
+    // A long value is shown by its start.
+    source.page('Six', `<apex:page controller="{!${'a'.repeat(70)}}"/>\n`);
+    source.page('Seven', `<${'a'.repeat(70)} controller="Ctrl"/>\n`);
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expectNamesAtTheirPlaces(source, analysis);
     expect(said(analysis)).toEqual([
@@ -204,6 +282,8 @@ describe('the analysis of a Visualforce page', () => {
       'NAME_NOT_READ One.page:1:59 "{!ext}" names no Apex class in a form that is known here.',
       'NAME_NOT_READ One.page:1:73 "Ctrl." names no Apex class in a form that is known here.',
       'NAME_NOT_READ One.page:1:80 ".Ext" names no Apex class in a form that is known here.',
+      `NAME_NOT_READ Seven.page:1:2 the first element of the page is "${'a'.repeat(60)}" and not "apex:page", so the controllers it names are not known. Nothing is read of it.`,
+      `NAME_NOT_READ Six.page:1:24 "{!${'a'.repeat(58)}" names no Apex class in a form that is known here.`,
       'NAME_NOT_READ Three.page:1:24 "{!controller}" names no Apex class in a form that is known here.',
       'NAME_NOT_READ Three.page:1:59 "Account, Contact" names no object in a form that is known here.',
       'NAME_NOT_READ Two.page:1:24 "Ctrl, Ext" names no Apex class in a form that is known here.',
@@ -266,12 +346,14 @@ describe('the analysis of a Visualforce page', () => {
     expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 3, failedFiles: 0 });
   });
 
-  it('keeps what it read of a file it cannot read to its end, and counts the file for its reader', () => {
+  it('reads a file up to the end of its first start tag, and says where it could not', () => {
     const source = project();
+    // What is not closed after the first start tag is not read, and stops nothing.
     source.page('One', '<apex:page controller="Ctrl" extensions="Ext">\n    <!-- open\n</apex:page>\n');
-    // The reader stops before any element: its own warning says that nothing was read.
-    source.page('Two', '<!-- open\n<apex:page controller="Ctrl"/>\n');
     source.page('Three', '<div/>\n<!-- open\n');
+    // The reader stops before the end of the first start tag: its own warning says that nothing was read.
+    source.page('Two', '<!-- open\n<apex:page controller="Ctrl"/>\n');
+    source.page('Six', '\n  <apex:page controller="Ctrl" extensions="Ext\n');
     source.page('Four', new Uint8Array([0x61, 0xc3, 0x28, 0x0a]));
     const broken = source.page('Five', '<apex:page controller="Ctrl"/>\n');
     source.broken.add(broken);
@@ -287,12 +369,10 @@ describe('the analysis of a Visualforce page', () => {
       'warning FILE_NOT_READ',
       'warning NAME_NOT_READ',
       'warning FILE_NOT_READ',
-      'warning FILE_NOT_READ',
     ]);
     expect(warned(analysis).slice(2)).toEqual([
-      'FILE_NOT_READ One.page:2:5 a comment is not closed, so the file was not read beyond it. What it names after that is not known.',
+      'FILE_NOT_READ Six.page:2:3 a tag is not closed, so the file was not read beyond it. What it names after that is not known.',
       'NAME_NOT_READ Three.page:1:2 the first element of the page is "div" and not "apex:page", so the controllers it names are not known. Nothing is read of it.',
-      'FILE_NOT_READ Three.page:2:1 a comment is not closed, so the file was not read beyond it. What it names after that is not known.',
       'FILE_NOT_READ Two.page:1:1 a comment is not closed, so the file was not read beyond it. What it names after that is not known.',
     ]);
     // A file that cannot be read, and one that is no UTF-8.
@@ -300,8 +380,8 @@ describe('the analysis of a Visualforce page', () => {
       'pages/Five.page',
       'pages/Four.page',
     ]);
-    // Three pages were read, in part, and no file of the five was read as a whole.
-    expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 3, failedFiles: 5 });
+    // Four pages were read, two of them in part, and two files could not be read at all.
+    expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 4, failedFiles: 4 });
     expect(analysis.work[0]?.failedFiles).toBe(0);
   });
 });

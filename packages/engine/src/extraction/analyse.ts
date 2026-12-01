@@ -69,7 +69,7 @@ import { readQuickAction } from './quick-actions.ts';
 import { resolveReferences, type Unread } from './raw-references.ts';
 import { readReportType } from './report-types.ts';
 import { textOf } from './values.ts';
-import { readPage, resolvePageClasses, type PageFileReading } from './visualforce.ts';
+import { readPage, resolvePage, type PageFileReading } from './visualforce.ts';
 import { readWorkflow, readWorkflowPart, WORKFLOW_PARTS } from './workflows.ts';
 import { childOf, childrenOf, readText, readXml, type XmlDocument, type XmlElement, type XmlReading } from './xml.ts';
 
@@ -112,6 +112,9 @@ const MARKUP_READERS = {
   AuraDefinitionBundle: { files: /\.(?:cmp|app|evt|intf|design)$/, read: readAuraMarkup, script: readAuraScript },
   ApexPage: { files: /\.page$/, read: readPage, script: null },
 } as const;
+
+/** Whether a type is one whose files are markup and JavaScript. */
+const isMarkupType = (type: string): type is keyof typeof MARKUP_READERS => Object.hasOwn(MARKUP_READERS, type);
 
 /** Whether an analysis of these components needs the reader of Apex: whether one of them is a class or a trigger. */
 export const readsApex = (listed: readonly ResolvedComponent[]): boolean =>
@@ -730,7 +733,7 @@ export function analyseSource(
 
     const contents = files.map((file) => ({ file, bytes: bytesOf(file) }));
     const definition = definitionOf(component, contents);
-    if (type === 'LightningComponentBundle' || type === 'AuraDefinitionBundle' || type === 'ApexPage') {
+    if (isMarkupType(type)) {
       const bundle = bundleReadings(key, type, contents);
       for (const { reading } of bundle) {
         // The markup of an Aura component says which class is its controller and which component it extends.
@@ -963,7 +966,7 @@ export function analyseSource(
             references.push(reference);
           }
           if ('page' in reading) {
-            for (const reference of resolvePageClasses(model, apexTypes, { key, file }, reading.page.classes)) {
+            for (const reference of resolvePage(model, apexTypes, { key, name, file }, reading.page)) {
               references.push(reference);
             }
           }

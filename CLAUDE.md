@@ -185,10 +185,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   origin `parser:markup`: of its first element, `apex:page`, the class of `controller`, each class of the list in
   `extensions` and the object of `standardController`, `confirmed`, with the `via` `attribute`. The name of a class is
   read as Apex reads the name of a type, so `Outer.Inner` is the inner class where the snapshot holds a class `Outer`
-  and the class `Outer__Inner` of a package otherwise. A value that is not built like a name and a page that does not
-  start with `apex:page` are `NAME_NOT_READ`. Nothing else of a page is read: no expression in braces and no other
-  element. A Visualforce component (`ApexComponent`) is not read. `ApexPage` is of the logic tier, and stays out of
-  `analysis.types` until work package 7.
+  and the class `Outer__Inner` of a package otherwise, and the class `Outer` where no `Inner` is known in it. A page
+  of a package (`ns__Page`) names what is of its package without the prefix (`resolvePage`). A value that is not
+  built like a name and a page that does not start with `apex:page` are `NAME_NOT_READ`. The reader of markup ends
+  after the first start tag (`readMarkup` with `first-element`). Nothing else of a page is read: no expression in
+  braces and no other element. A Visualforce component (`ApexComponent`) is not read. `ApexPage` is of the logic
+  tier, and stays out of `analysis.types` until work package 7.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the

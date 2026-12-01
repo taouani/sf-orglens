@@ -104,6 +104,24 @@ describe('the reader of markup', () => {
     }
   });
 
+  it('ends after the start tag of the first element where it is asked for that one only', () => {
+    const text = '<?xml version="1.0"?>\n<!-- <b> -->\ntext <a one="1" two>\n  <b/>\n  <!-- open\n';
+    const reading = readMarkup(text, 'first-element');
+    expect(reading.elements.map((one) => [one.name, one.attributes.map((each) => each.name)])).toEqual([
+      ['a', ['one', 'two']],
+    ]);
+    // What is not closed after it stops nothing, and the whole file still stops at it.
+    expect(reading.stop).toBeNull();
+    expect(readMarkup(text).stop).toEqual({ at: text.indexOf('<!-- open'), what: 'comment' });
+    expect(readMarkup(text, 'end')).toEqual(readMarkup(text));
+    // It stops as the whole file does where the first start tag does not end, or a comment before it.
+    for (const broken of ['<a one="1', '<a one="1" ', '<!-- open\n<a/>', '<?xml <a/>']) {
+      expect(readMarkup(broken, 'first-element'), broken).toEqual(readMarkup(broken));
+      expect(readMarkup(broken).stop, broken).not.toBeNull();
+    }
+    expect(readMarkup('no element', 'first-element')).toEqual(readMarkup('no element'));
+  });
+
   it('gives the texts between the tags, each at its place, and none of what is no text', () => {
     const text = [
       '<aura:component>',

@@ -27,9 +27,9 @@ uses them, and adds no reader.
 
 ## Decision
 
-1. **What is read.** The file `.page` of a page is read with the reader of markup, with the origin `parser:markup`.
-   Where its first element is `apex:page`, three attributes of that element are read, each with the `via` `attribute`,
-   the kind `references` and the tier `confirmed`:
+1. **What is read.** The file `.page` of a page is read with the reader of markup, with the origin `parser:markup`,
+   up to the end of the start tag of its first element. Where that element is `apex:page`, three of its attributes
+   are read, each with the `via` `attribute`, the kind `references` and the tier `confirmed`:
    - `controller` names an Apex class, and the page refers to it.
    - `extensions` names a list of classes between commas, and the page refers to each. A class that is named twice is
      referred to twice, each at its place.
@@ -38,68 +38,93 @@ uses them, and adds no reader.
    type (`ApexTypes.find`, record [0084](0084-the-members-of-a-class-are-components.md)): `Name` is the class of the
    snapshot of that name, and `First.Second` the inner class `Second` of the class `First` where the snapshot holds a
    class `First`, and the class `First__Second` of a managed package otherwise, as code names a class of a package. A
-   class that the snapshot does not hold is `unresolved`, or `external` where its name has the prefix of a package. An
-   inner class that a class of the snapshot does not declare is `unresolved`. The reference stands at the first
-   character of the name and holds the name as the page writes it. The class is found also where no reader of Apex is
-   given, by the list of the components.
+   class that the snapshot does not hold is `unresolved`, or `external` where its name has the prefix of a package.
+   Where the snapshot holds the class `First` and knows no `Second` in it, the page refers to the class `First`: the
+   code of a class of a managed package is hidden, a class can hold code that does not parse, and without a reader of
+   Apex no inner class is known. The reference stands at the first character of the name and holds the name as the
+   page writes it. A class is found also where no reader of Apex is given, by the list of the components, and an
+   inner class is then its class.
 3. **The object.** It is one name, resolved as every other reader's: `resolved` where a file defines the object,
    `external` where it is one every org has or one of a package, and `unresolved` otherwise. The tier is `confirmed`
    in each case, since the attribute can hold nothing but an object. That differs from a name in Apex, which is
    `probable` where nothing checks that it is an object (record 0087): there the name could be a class.
-4. **What is not built like a name.** A class of more than two names, a name with a character that no name has, an
+4. **A page of a package.** A page whose own name has the prefix of a package (`ns__Page`) is of that package, and
+   names what is of its package without the prefix, as the code of a package does. In such a page `Name` is the class
+   `ns__Name`, `First.Second` is the inner class `Second` of the class `ns__First` where the snapshot holds that
+   class, and the class `First__Second` otherwise, and the custom object `Thing__c` is the object `ns__Thing__c`. A
+   name with a prefix of its own (`ns__Thing__c`, `other__Thing__c`, `other.Name`) and the name of a standard object
+   are taken as written. So a page of a package refers to nothing of the org that has the same name, and what the
+   snapshot does not hold of the package is `external`. The reference holds the name as the page writes it. A class
+   of three names, as `ns.First.Second`, is not read (point 5). The name of a page of the org holds no two
+   underscores in a row, since Salesforce refuses such a name.
+5. **What is not built like a name.** A class of more than two names, a name with a character that no name has, an
    expression in braces, and a list where one name is asked for (`controller`, `standardController`) are
    `NAME_NOT_READ`, at the place of the value, and give no reference. An empty value and an attribute without a value
    name nothing and give no warning. A name that is `unresolved` gives no warning, as for every other reader.
-5. **`ApexPage` joins the logic tier**, as record 0079 decided. The list of `core/tiers.ts` has 29 names and replaces
+6. **`ApexPage` joins the logic tier**, as record 0079 decided. The list of `core/tiers.ts` has 29 names and replaces
    the list of record [0077](0077-email-templates-report-types-and-quick-actions.md). From this version, a page that
    an org lists and Salesforce does not hand out, a listing of pages the org refuses, a retrieve of pages that fails
    and a file of a page that cannot be read as metadata are an `error`, and the snapshot is `partial`. A snapshot
    keeps the judgement of the version that took it (record 0068). The key `exclude_types` of `orglens.toml` refuses
    `ApexPage` from this version, as it refuses every type of the list: a file that names it was read before and is
    an error now. `ApexComponent` is not on the list.
-6. **Choices of the author, which the maintainer can strike.** Neither the plan nor record 0079 names these:
+7. **Choices of the author, which the maintainer can strike.** Neither the plan nor record 0079 names these:
    - **Two names with a dot.** Record 0079 says "the classes". The rule of point 2 takes `First.Second` for an inner
      class or for a class of a package, as Apex does. Whether Salesforce takes an inner class as the controller of a
      page was not measured against an org. Where it does not, no page that deploys names one, and the rule changes
-     nothing. The public codebases hold no name with a dot.
+     nothing. The rule knows no namespace `c`: `c.Ctrl` is the class `c__Ctrl` of a package, and `external`, where
+     the snapshot holds no class `c`. An inner enum or interface is found as an inner class is, and Salesforce
+     refuses a page that names one. The public codebases hold no name with a dot.
+   - **The class in the place of an inner class that is not known** (point 2). It is given also where the code of the
+     class was read and declares no such inner class. Salesforce refuses such a page, so none that deploys has one.
+   - **The namespace of a page of a package** (point 4). It follows from how Salesforce reads the names in a package,
+     and was not measured against an org with an installed package: what Salesforce hands out as the markup of such a
+     page is not known. Where the names come with the prefix, the rule changes nothing. Where no markup is handed
+     out, each such page gives the warning that it holds no element. The fixture project and the public codebases
+     hold no page of a package. The Lightning components and the classes of a package are not read so
+     ([issue 122](https://github.com/taouani/sf-orglens/issues/122)).
    - **Any case of letters.** The names of the element and of the three attributes are read in any case of letters:
      `standardcontroller` is read as `standardController` is. The author knows Visualforce to read them so, and did
      not measure it against an org. The public codebases write every one of them in the case of the documentation.
    - **A page that does not start with `apex:page`.** Nothing is read of it, and a warning `NAME_NOT_READ` says so,
      at the first element, or at the start of a file that holds no element: an answer about a class could miss such a
-     page. An `apex:page` further down is not looked for. Where the reader of markup stopped before any element, its
-     own warning `FILE_NOT_READ` says that the file was not read, and no second one is given.
+     page. An `apex:page` further down is not looked for.
    - **The object at `confirmed`** also where nothing of the snapshot defines it (point 3).
-7. **Kept and counted.** The references belong to the page. The row of `parser:markup` of the work of the analysis
-   counts the pages whose file was read with the Lightning web components and the Aura components. A file the reader
-   cannot read to its end is `FILE_NOT_READ`, and what it read before is kept, as for a component. A file that is no
-   UTF-8 or cannot be read is an error of the page, as for a component, and counts for the row.
-8. **Not in the answers yet.** As for Apex, Lightning web components and Aura components, the analysis does not list
+8. **Kept and counted.** The references belong to the page. The row of `parser:markup` of the work of the analysis
+   counts the pages whose file was read with the Lightning web components and the Aura components. The reader ends
+   after the first start tag (`readMarkup` with `first-element`), so what is not closed further down, such as a
+   comment, is not read and stops nothing. A file that ends before the end of its first start tag, or in a comment
+   or an instruction before it, is `FILE_NOT_READ` and gives no reference, and no second warning says that the page
+   holds no element. A file that is no UTF-8 or cannot be read is an error of the page, as for a component. Each of
+   these files counts for the row as a file that was not read.
+9. **Not in the answers yet.** As for Apex, Lightning web components and Aura components, the analysis does not list
    `ApexPage` among the types it read. An answer finds a page by its references, and still names the type among those
    it does not cover. Work package 7 keeps it there for the merge expressions of a page. The rows of the Dependency
    API from a page are not compared.
-9. **Not done.**
-   - No expression is read: `{!invoices}`, `{!Invoice__c.Name}` and `action="{!init}"` name no property, no field and
-     no method, and neither do `$Label`, `$Resource`, `$ObjectType`, `$Setup`, `$Permission` and `$RemoteAction`.
-     Record 0079 leaves them to a later phase. The six forbidden places of the answer key are such expressions.
-   - No other element is read: not a Visualforce component of the project (`<c:name>`), a page that is included
-     (`apex:include`), a template (`apex:composition`), a flow (`flow:interview`) or a script.
-   - A Visualforce component (`ApexComponent`) is not read, although it names its controller as a page does. Record
-     0079 keeps it outside. So an answer about a class does not find a component it controls. The type is one an
-     answer names as not analysed. The package folders of the public codebases hold 25 of them, 19 of NPSP and 6 of
-     Volunteers for Salesforce.
-   - The file of metadata of a page is not read.
-   - A page without its file of markup has a row and no reference, and no warning says so. No public codebase holds one.
+10. **Not done.**
+    - No expression is read: `{!invoices}`, `{!Invoice__c.Name}` and `action="{!init}"` name no property, no field and
+      no method, and neither do `$Label`, `$Resource`, `$ObjectType`, `$Setup`, `$Permission` and `$RemoteAction`.
+      Record 0079 leaves them to a later phase. The six forbidden places of the answer key are such expressions.
+    - No other element is read: not a Visualforce component of the project (`<c:name>`), a page that is included
+      (`apex:include`), a template (`apex:composition`), a flow (`flow:interview`) or a script.
+    - A Visualforce component (`ApexComponent`) is not read, although it names its controller as a page does. Record
+      0079 keeps it outside. So an answer about a class does not find a component it controls. The type is one an
+      answer names as not analysed. The package folders of the public codebases hold 25 of them, 19 of NPSP and 6 of
+      Volunteers for Salesforce.
+    - The file of metadata of a page is not read.
+    - A page without its file of markup has a row and no reference, and no warning says so. No public codebase holds
+      one.
 
 ## Consequences
 
 - The fixture project gives the 4 references of its key for its two pages, each at its place and tier, and none at
   the six forbidden places (`extraction-visualforce.test.ts`). The answer key is unchanged. The impact answer about
   `Invoice__c` now holds the page `InvoiceDetail`, and the golden files of that answer, of the engine and of the
-  command line, gain its row and nothing else moves. The test that works out the answer of every component from the
+  command line, gain its row. That of the command line also counts it in its first line, 140 components and 129 of
+  them directly, one more of each. Nothing else moves. The test that works out the answer of every component from the
   key alone takes the 4 references in, and passes. A snapshot of the fixture project holds 878 references, 4 more.
-- On the eight public codebases (`extraction-corpora.test.ts`), every file of a page is read to its end, every page
-  starts with `apex:page`, and no warning comes:
+- On the eight public codebases (`extraction-corpora.test.ts`), the first start tag of every page is read, every
+  page starts with `apex:page`, and no warning comes:
 
   | Codebase                  | Pages | References | To classes | To objects |
   | ------------------------- | ----: | ---------: | ---------: | ---------: |
@@ -119,19 +144,24 @@ uses them, and adds no reader.
   hand one by one beyond that.
 - Everything else the analysis gives on the eight codebases, the references, the issues and the rows of work of every
   component that is no page, is the same as on `main`. Reading the 100 pages of NPSP and of Volunteers for Salesforce
-  takes 8 ms by itself. The analysis of NPSP took 9.2 s and 9.6 s, against 8.7 s and 8.9 s on `main`, and that of
-  Volunteers for Salesforce 0.60 s and 0.42 s, against 0.46 s and 0.48 s, each the median of five runs, in two rounds
-  on one machine: the differences are the noise of the machine.
-- Of 75 faults planted one at a time in the new code and in the choice of a reader for a file, the tests catch 73.
-  The two they miss change nothing for a file that exists: one asks whether a file is markup before it asks whether
-  it is JavaScript, and no file is both, and one reads a file `.cmp` in a Lightning web component as a template,
-  which no Lightning web component holds.
+  takes 3 ms by itself, and took 8 ms while the reader read each file to its end. The analysis of NPSP took 9.2 s and
+  9.6 s, against 8.7 s and 8.9 s on `main`, and that of Volunteers for Salesforce 0.60 s and 0.42 s, against 0.46 s
+  and 0.48 s, each the median of five runs, in two rounds on one machine: the differences are the noise of the
+  machine. These times were taken while the reader read each file to its end, and not again after.
+- Of 102 faults planted one at a time in the new code, in the reader of markup where it ends early and in the choice
+  of a reader for a file, the tests catch 99. The three they miss change nothing for a file that exists: one asks
+  whether a file is markup before it asks whether it is JavaScript, and no file is both, one reads a file `.cmp` in a
+  Lightning web component as a template, which no Lightning web component holds, and one takes the last `apex:page`
+  of the elements, of which the reader gives one.
 - The analysis is held by small pages written in `extraction-visualforce.test.ts`: a class of the snapshot, of a
-  package and an inner class, each also where it is not there, the case of letters, the spaces around a value, a list
-  of extensions with empty items and a class named twice, an object of each resolution, each form that is not read,
-  an empty value and an attribute without one, a page with everything that is not read after its first element, a
-  page that starts with another element or holds none, a page without its file of markup, a Visualforce component, a
-  file that is not read to its end, one that is no UTF-8 and one that cannot be read.
+  package and an inner class, each also where it is not there, an inner class of a class whose code is hidden, does
+  not parse or is not there, with and without a reader of Apex, the pages of a package with each form of a name, the
+  case of letters, the spaces around a value, a list of extensions with empty items and a class named twice, an
+  object of each resolution, each form that is not read, a long value, an empty value and an attribute without one,
+  a page with everything that is not read after its first element, a page that starts with another element or holds
+  none, a page without its file of markup, a Visualforce component, a file with something that is not closed before
+  and after the end of its first start tag, one that is no UTF-8 and one that cannot be read. A test of the logic
+  tier holds that every type of which the fixture project gives a reference is of the tier.
 - `docs/cli.md` lists `ApexPage` in the logic tier, says what is read of a page, and names pages in the rows of
   `NAME_NOT_READ` and `FILE_NOT_READ` and in the row of `parser:markup`. No shape of `--json` changes. An analysis
   written by an older version has no reference of a page until the snapshot is analysed again.
