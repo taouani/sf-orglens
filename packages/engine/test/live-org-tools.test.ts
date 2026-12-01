@@ -490,6 +490,28 @@ describe('where a name stands in the code of a class', () => {
     });
     expect(namePlaces(code, '')).toEqual({ word: 0, beforeDot: 0, inQuotes: 0, inComments: 0, afterFrom: 0 });
   });
+
+  it('tells quotes and comments apart where one holds the marks of the other', () => {
+    const at = (code: string): { inQuotes: number; inComments: number; afterFrom: number } => {
+      const { inQuotes, inComments, afterFrom } = namePlaces(code, 'invoice__c');
+      return { inQuotes, inComments, afterFrom };
+    };
+    const none = { inQuotes: 0, inComments: 0, afterFrom: 0 };
+    // The marks of a comment in a text, and of a block comment after the marks of a line comment.
+    expect(at("@RestResource(urlMapping='/invoices/*')\nglobal class X {\n Invoice__c i;")).toEqual(none);
+    expect(at("req.setEndpoint('https://example.com'); Invoice__c x;")).toEqual(none);
+    expect(at('// see /* below\nInvoice__c i;')).toEqual(none);
+    // A quote in a comment, an escaped quote in a text, and `/*/`, which opens a comment and does not close it.
+    expect(at("// don't touch Invoice__c")).toEqual({ ...none, inComments: 1 });
+    expect(at("/* the owner's Invoice__c */")).toEqual({ ...none, inComments: 1 });
+    expect(at("String s = 'it\\'s'; Invoice__c x;")).toEqual(none);
+    expect(at("String s = 'it\\'s Invoice__c';")).toEqual({ ...none, inQuotes: 1 });
+    expect(at('/*/ Invoice__c */')).toEqual({ ...none, inComments: 1 });
+    // A text ends with its line, and `FROM` counts on the line before.
+    expect(at("String s = 'open\nInvoice__c x;")).toEqual(none);
+    expect(at('[SELECT Id FROM\n    Invoice__c]')).toEqual({ ...none, afterFrom: 1 });
+    expect(at('[SELECT Id, DateFrom Invoice__c]')).toEqual(none);
+  });
 });
 
 describe('the descriptions of the objects, as they are printed', () => {
@@ -2538,38 +2560,68 @@ describe('reading an org that holds more than the fixture project', () => {
       '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata"><apiVersion>65.0</apiVersion><status>Active</status></ApexClass>\n';
     // A class of the org that names its object in a comment and in a text no query runs, and a standard object as
     // a type and before a dot, which the analysis knows as no object: Salesforce reports both, the analysis neither.
+    // It reads a field of the fixture and a variable named like the standard object, which the analysis has.
     const more = await withMore({
       'classes/SecretPlanner.cls': [
         'public class SecretPlanner {',
         '    // Each Secret_Plan__c is planned here.',
         "    public static String kind = 'Secret_Plan__c';",
         '    public static List<Network> places;',
+        '    public static Invoice__c last;',
+        '    public static String network;',
         '    public static Id current() {',
         '        return Network.getNetworkId();',
         '    }',
+        '    public static String where() { return network + last.Status__c; }',
         '}',
         '',
       ].join('\n'),
       'classes/SecretPlanner.cls-meta.xml': meta,
     });
+    // Ten more standard objects the class does not name, so that more pairs are missed than are described.
+    const others = ['Account', 'Asset', 'Campaign', 'Case', 'Contract', 'Idea', 'Lead', 'Order', 'Solution', 'Task'];
     dependencies.rows.push(
       dependencyRow(more, ['ApexClass', 'SecretPlanner'], ['CustomObject', 'Secret_Plan__c']),
       dependencyRow(more, ['ApexClass', 'SecretPlanner'], ['CustomObject', 'Network']),
+      ...others.map((object) => dependencyRow(more, ['ApexClass', 'SecretPlanner'], ['CustomObject', object])),
     );
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
     const output = text();
+    // Each of the ten pairs described says the same of the class, which reads a field and two variables.
+    const theClass = 'ApexClass of the org itself, whose file has 11 lines, with 6 components below it';
+    const issues = '     Issues of the analysis on it and the components below it: REFERENCE_MISSED (12).';
+    const references =
+      '     The analysis has 5 references from them (reads ApexClass (3), reads CustomField (1), uses-type CustomObject (1))';
+    const nowhere =
+      '     The name of the one referred to stands in that file 0 times as a word of its own, 0 of them in quotes and 0 in a comment. Of all of them, 0 stand before a dot and 0 after FROM.';
     expect(output).toContain(
       [
-        '- 2 pairs have a component that is not of the fixture project, and are not named. By the types of their two ends: ApexClass to CustomObject (2).',
-        '  1. ApexClass of the org itself, whose file has 9 lines, with 3 components below it, to CustomObject, no ending of a custom object, which the snapshot does not hold.',
-        '     Issues of the analysis on it and the components below it: REFERENCE_MISSED (2).',
-        '     The name of the one referred to stands in that file 2 times as a word of its own: 1 before a dot, 0 in quotes, 0 in a comment, 0 after FROM.',
-        '     The analysis has 0 references from them, 0 of them to a name that ends as the name of the one referred to.',
-        '  2. ApexClass of the org itself, whose file has 9 lines, with 3 components below it, to CustomObject, ends in __c, which the snapshot holds.',
-        '     Issues of the analysis on it and the components below it: REFERENCE_MISSED (2).',
-        '     The name of the one referred to stands in that file 2 times as a word of its own: 0 before a dot, 1 in quotes, 1 in a comment, 0 after FROM.',
-        '     The analysis has 0 references from them, 0 of them to a name that ends as the name of the one referred to.',
+        '- 12 pairs have a component that is not of the fixture project, and are not named. By the types of their two ends: ApexClass to CustomObject (12).',
+        `  1. ${theClass}, to CustomObject, no ending of a custom object, which the snapshot holds.`,
+        issues,
+        nowhere,
+        `${references}, 0 of them to a name that ends as the name of the one referred to.`,
+        `  2. ${theClass}, to CustomObject, no ending of a custom object, which the snapshot does not hold.`,
+      ].join('\n'),
+    );
+    // The standard object, as a type, before a dot and as the name of a variable, which two references read.
+    expect(output).toContain(
+      [
+        `  8. ${theClass}, to CustomObject, no ending of a custom object, which the snapshot does not hold.`,
+        issues,
+        '     The name of the one referred to stands in that file 4 times as a word of its own, 0 of them in quotes and 0 in a comment. Of all of them, 1 stand before a dot and 0 after FROM.',
+        `${references}, 2 of them to a name that ends as the name of the one referred to (ApexClass resolved (2)).`,
+      ].join('\n'),
+    );
+    // The custom object, in quotes and in a comment.
+    expect(output).toContain(
+      [
+        `  10. ${theClass}, to CustomObject, ends in __c, which the snapshot holds.`,
+        issues,
+        '     The name of the one referred to stands in that file 2 times as a word of its own, 1 of them in quotes and 1 in a comment. Of all of them, 0 stand before a dot and 0 after FROM.',
+        `${references}, 0 of them to a name that ends as the name of the one referred to.`,
+        '  The other 2 pairs are not described.',
       ].join('\n'),
     );
     expect(log.failed).toBe(true);

@@ -1445,9 +1445,10 @@ export function descriptionLines(
 const MISSED_DESCRIBED = 10;
 
 /**
- * How many times a name stands in the code of Apex as a word of its own, in any case: in all, before a dot, in quotes,
- * in a comment, and right after the word `FROM`. A quote or a comment is told by the line alone, after a block
- * comment that ends, so it is a guess where a text holds a quote or the marks of a comment.
+ * How many times a name stands in the code of Apex as a word of its own, in any case: in all, in quotes and in a
+ * comment, and, of all of them, before a dot and after the word `FROM`, also on the line before. One pass over the
+ * code tells apart a text in quotes, with its escapes, a comment to the end of a line and a block comment. A text in
+ * quotes ends with its line, as in Apex.
  */
 export function namePlaces(
   text: string,
@@ -1455,38 +1456,60 @@ export function namePlaces(
 ): { word: number; beforeDot: number; inQuotes: number; inComments: number; afterFrom: number } {
   const places = { word: 0, beforeDot: 0, inQuotes: 0, inComments: 0, afterFrom: 0 };
   if (name === '') return places;
-  const pattern = new RegExp(`(?<!${WORD})${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!${WORD})`, 'giu');
-  let inBlock = false;
-  for (const line of text.split('\n')) {
-    // The parts of the line that are in a block comment, from where it opens or from the start, to where it closes.
-    const blocked: [number, number][] = [];
-    let at = 0;
-    while (at <= line.length) {
-      if (inBlock) {
-        const close = line.indexOf('*/', at);
-        blocked.push([at, close === -1 ? line.length : close + 2]);
-        if (close === -1) break;
-        inBlock = false;
-        at = close + 2;
-      } else {
-        const open = line.indexOf('/*', at);
-        if (open === -1) break;
-        inBlock = true;
-        at = open;
+  // What each character of the code is in: 0 nothing, 1 quotes, 2 a comment.
+  const within = new Uint8Array(text.length);
+  let state: 'code' | 'quotes' | 'line' | 'block' = 'code';
+  for (let at = 0; at < text.length; at += 1) {
+    const one = text[at];
+    const next = text[at + 1];
+    if (state === 'code') {
+      if (one === "'") state = 'quotes';
+      else if (one === '/' && (next === '/' || next === '*')) {
+        state = next === '/' ? 'line' : 'block';
+        within[at] = 2;
+        at += 1;
+      }
+      within[at] = state === 'quotes' ? 1 : state === 'code' ? 0 : 2;
+    } else if (state === 'quotes') {
+      within[at] = 1;
+      if (one === '\\' && next !== undefined && next !== '\n') {
+        within[at + 1] = 1;
+        at += 1;
+      } else if (one === "'" || one === '\n') state = 'code';
+    } else if (state === 'line') {
+      if (one === '\n') state = 'code';
+      else within[at] = 2;
+    } else {
+      within[at] = 2;
+      if (one === '*' && next === '/') {
+        within[at + 1] = 2;
+        at += 1;
+        state = 'code';
       }
     }
-    for (const match of line.matchAll(pattern)) {
-      places.word += 1;
-      const before = line.slice(0, match.index);
-      if (line[match.index + match[0].length] === '.') places.beforeDot += 1;
-      if ((before.match(/'/g) ?? []).length % 2 === 1) places.inQuotes += 1;
-      else if (before.includes('//') || blocked.some(([from, to]) => match.index >= from && match.index < to))
-        places.inComments += 1;
-      if (/(?:^|[^\p{L}\p{N}_])from\s+$/iu.test(before)) places.afterFrom += 1;
+  }
+  const pattern = new RegExp(`(?<!${WORD})${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!${WORD})`, 'giu');
+  for (const match of text.matchAll(pattern)) {
+    places.word += 1;
+    if (within[match.index] === 1) places.inQuotes += 1;
+    else if (within[match.index] === 2) places.inComments += 1;
+    if (text[match.index + match[0].length] === '.') places.beforeDot += 1;
+    // `FROM` as a word of its own, then white space, also the end of a line.
+    let end = match.index;
+    while (end > 0 && /\s/u.test(text[end - 1] ?? '')) end -= 1;
+    const word = text.slice(Math.max(0, end - 4), end);
+    if (end < match.index && /^from$/iu.test(word) && !new RegExp(WORD, 'u').test(text[end - 5] ?? '')) {
+      places.afterFrom += 1;
     }
   }
   return places;
 }
+
+/** How many lines a text has: a line end at its end starts no line. */
+const linesOf = (text: string): number => {
+  const parts = text.split(/\r\n|\r|\n/);
+  return parts.at(-1) === '' ? parts.length - 1 : parts.length;
+};
 
 /** The last part of the name of a key, folded: the object of an object, the field of a field. */
 const lastName = (key: string): string => {
@@ -1515,7 +1538,19 @@ export function missedOutsideLines(
 ): string[] {
   const graph = sqlGraph(store, snapshotId);
   const packages = readPackages(store, snapshotId);
-  const shown = (type: string): string => log.name(type) ?? '(a type that is not shown)';
+  // A type is shown only where it is a type of the Metadata API, which an org cannot name.
+  const types = sourceFormat().types;
+  const shown = (type: string): string => (types.has(type) ? log.name(type) : null) ?? '(a type that is not shown)';
+  // The issues of the analysis, by the key of their component.
+  const issuesOf = new Map<string, string[]>();
+  for (const row of store.all(
+    `SELECT code, component_key FROM snapshot_issue WHERE snapshot_id = ? AND stage = 'analysis'`,
+    snapshotId,
+  )) {
+    const key = row['component_key'];
+    if (typeof key !== 'string') continue;
+    issuesOf.set(key, [...(issuesOf.get(key) ?? []), String(row['code'])]);
+  }
   const fileText = (path: string): string | null => {
     const row = store.get('SELECT blob_id FROM snapshot_file WHERE snapshot_id = ? AND path = ?', snapshotId, path);
     return row === undefined ? null : Buffer.from(getBlob(store, count(row['blob_id']))).toString('utf8');
@@ -1537,7 +1572,7 @@ export function missedOutsideLines(
         ? 'which the snapshot does not hold'
         : code === null
           ? 'of which the snapshot holds no file of code'
-          : `whose file has ${plural(code.split('\n').length, 'line', 'lines')}`,
+          : `whose file has ${plural(linesOf(code), 'line', 'lines')}`,
     );
     const below = source === undefined ? [] : graph.below(source.id);
     said.push(`with ${plural(below.length, 'component', 'components')} below it`);
@@ -1546,16 +1581,11 @@ export function missedOutsideLines(
     const held = target?.version === null || target === undefined ? 'does not hold' : 'holds';
     lines.push(`  ${String(at + 1)}. ${said.join(', ')}, to ${shown(toType)}${kind}, which the snapshot ${held}.`);
     const issues = new Map<string, number>();
-    for (const row of store.all(
-      `SELECT code FROM snapshot_issue WHERE snapshot_id = ? AND stage = 'analysis'
-        AND (component_key = ? OR substr(component_key, 1, length(?) + 1) = ? || '#')`,
-      snapshotId,
-      from,
-      from,
-      from,
-    )) {
-      const issue = log.code(row['code']) ?? '(a code that is not shown)';
-      issues.set(issue, (issues.get(issue) ?? 0) + 1);
+    for (const key of [from, ...graph.components(below).map((one) => one.key)]) {
+      for (const code of issuesOf.get(key) ?? []) {
+        const issue = log.code(code) ?? '(a code that is not shown)';
+        issues.set(issue, (issues.get(issue) ?? 0) + 1);
+      }
     }
     lines.push(
       `     Issues of the analysis on it and the components below it: ${issues.size === 0 ? 'none' : tallied(issues)}.`,
@@ -1563,9 +1593,9 @@ export function missedOutsideLines(
     if (code !== null) {
       const places = namePlaces(code, name);
       lines.push(
-        `     The name of the one referred to stands in that file ${plural(places.word, 'time', 'times')} as a word of its own: ` +
-          `${String(places.beforeDot)} before a dot, ${String(places.inQuotes)} in quotes, ${String(places.inComments)} in a comment, ` +
-          `${String(places.afterFrom)} after FROM.`,
+        `     The name of the one referred to stands in that file ${plural(places.word, 'time', 'times')} as a word of its own, ` +
+          `${String(places.inQuotes)} of them in quotes and ${String(places.inComments)} in a comment. ` +
+          `Of all of them, ${String(places.beforeDot)} stand before a dot and ${String(places.afterFrom)} after FROM.`,
       );
     }
     // What the analysis has from the component and the components below it.
