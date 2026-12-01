@@ -367,5 +367,18 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'The analysis has 1 more reference of kinds the API does not report: lookup 1.',
       '',
     ]);
+
+    // Each of the two kinds of pairs that are no error is named alone where the other is not there.
+    const { comparison } = engineState.crossCheck;
+    if (comparison === null) throw new Error('The comparison is set above.');
+    const sentence = async (): Promise<string | undefined> => (await crossCheckLines(dir))[4];
+    engineState.crossCheck = { ...engineState.crossCheck, comparison: { ...comparison, pairs: 2, noMetadata: [] } };
+    expect(await sentence()).toBe(
+      '3 rows were compared. They are 2 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, and does not read 1.',
+    );
+    engineState.crossCheck = { ...engineState.crossCheck, comparison: { ...comparison, pairs: 2, notRead: [] } };
+    expect(await sentence()).toBe(
+      '3 rows were compared. They are 2 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, and gives nothing on purpose for 1 to an object that holds no metadata.',
+    );
   });
 });

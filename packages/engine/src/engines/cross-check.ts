@@ -96,10 +96,10 @@ export interface CrossCheck {
    */
   readonly notRead: readonly CrossCheckPair[];
   /**
-   * Pairs Salesforce reports and the analysis lacks, to a type of Apex that Salesforce reports as a standard object
-   * and that holds no metadata, sorted: `AggregateResult`, the type of the rows of a query with an aggregate function.
-   * The analysis gives nothing for it on purpose (decision record 0087), since nothing can change or delete it. They
-   * are no issue of the analysis (decision record 0110).
+   * Pairs Salesforce reports and the analysis lacks, to a type of Apex that holds no metadata, named as an object,
+   * sorted: `AggregateResult`, the type of the rows of a query with an aggregate function. The analysis gives nothing
+   * for it on purpose: it is no object the analysis knows (decision record 0087). They are no issue of the analysis
+   * (decision record 0110).
    */
   readonly noMetadata: readonly CrossCheckPair[];
   /**

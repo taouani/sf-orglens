@@ -1083,6 +1083,25 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         [component(SERVICE, {}, [code(SERVICE, AGGREGATE, 'declaration', 'uses-type')])],
       );
       expect(agreed).toMatchObject({ pairs: 1, agreed: 1, noMetadata: [] });
+      // A pair the analysis has through a part of the object, and one from a page, which an expression can name, are
+      // counted as before (decision record 0110, point 2).
+      const before = compare(
+        [
+          row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'AggregateResult')),
+          row(end('ApexPage', 'InvoiceList'), end('CustomObject', 'AggregateResult')),
+        ],
+        [
+          component(SERVICE, {}, [code(SERVICE, key('CustomField', 'AggregateResult.Total__c'), 'field')]),
+          component(PAGE, {}),
+        ],
+      );
+      expect(before).toMatchObject({
+        pairs: 2,
+        coveredByPart: 1,
+        notRead: [{ from: PAGE, to: AGGREGATE }],
+        noMetadata: [],
+        missed: [],
+      });
     });
   });
 

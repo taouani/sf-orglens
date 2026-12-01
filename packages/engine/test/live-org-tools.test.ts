@@ -2534,6 +2534,9 @@ describe('reading an org that holds more than the fixture project', () => {
         MetadataComponentType: 'Hidden_Notes',
         MetadataComponentId: 'a0Zxx0000000099AAA',
       },
+      // From a class of the org to the type of the rows of a query with an aggregate function, which holds no
+      // metadata: no error, and counted without a name (decision record 0110).
+      dependencyRow(more, ['ApexClass', 'SecretPlan'], ['CustomObject', 'AggregateResult']),
     );
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
@@ -2545,7 +2548,11 @@ describe('reading an org that holds more than the fixture project', () => {
       'Rows with an end that is no component the org listed: 1. Rows from a component the snapshot does not hold or that was not analysed: 0.',
     );
     expect(output).toContain(
-      'Rows compared: 331, which are 331 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 2 to a type of Apex that holds no metadata, and missed 2.',
+      'Rows compared: 332, which are 332 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, and missed 2.',
+    );
+    // The pair to the type from the class of the org is counted, and neither end is named.
+    expect(output).toContain(
+      '- 1 pair to such a type is from a component that is not of the fixture project, and is not named.\n',
     );
     expect(output).toContain(
       '- 2 pairs have a component that is not of the fixture project, and are not named. By the types of their two ends: ApexClass to CustomField (1), CustomField to CustomField (1).',

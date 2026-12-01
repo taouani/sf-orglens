@@ -877,23 +877,32 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     });
 
     // A version before decision record 0110 counted a pair to an object without metadata in `missed`, and stored no
-    // `noMetadata`. Its comparison is shown as it was, with that list empty.
+    // `noMetadata`. Its comparison is shown as it was, with that list empty, until `analyse` compares again.
     it('shows a comparison an earlier version stored without the pairs to an object without metadata, with none', async () => {
       const dir = workspaceDir();
       const report = await snap(dir);
       const comparison = report.crossCheck?.comparison;
-      expect(comparison?.noMetadata).toHaveLength(2);
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.noMetadata).toHaveLength(2);
+      const earlier = [...comparison.missed, ...comparison.noMetadata].sort((a, b) =>
+        a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0,
+      );
       const store = openStore({ path: databaseOf(dir), driver });
       try {
-        store.run(`UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.noMetadata')`);
+        store.run(
+          `UPDATE snapshot_analysis SET cross_check = json_set(json_remove(cross_check, '$.noMetadata'), '$.missed', json(?))`,
+          JSON.stringify(earlier),
+        );
       } finally {
         store.close();
       }
       const workspace = await openWorkspace({ root: dir, env });
       expect((await workspace.coverage('prod')).crossCheck).toEqual({
         ...report.crossCheck,
-        comparison: { ...comparison, noMetadata: [] },
+        comparison: { ...comparison, missed: earlier, noMetadata: [] },
       });
+      // `analyse` compares again, and the pairs are counted apart.
+      expect((await workspace.analyse('prod')).crossCheck).toEqual(report.crossCheck);
       // A list that is not one is not shown.
       const broken = openStore({ path: databaseOf(dir), driver });
       try {
