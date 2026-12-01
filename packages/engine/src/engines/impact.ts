@@ -55,6 +55,11 @@ export interface ImpactComponent {
   readonly name: string | null;
   /** The file that defines it. `null` for a component no file of the snapshot defines, such as a standard field. */
   readonly file: string | null;
+  /**
+   * Whether it is test code: a test class, a member of one, or a method marked as a test in another class (decision
+   * record 0081).
+   */
+  readonly test: boolean;
 }
 
 /** One reference of a chain: the component it stands in, the component it names, and where it stands. */
@@ -182,6 +187,7 @@ export const impactComponent = (component: GraphComponent): ImpactComponent => (
   type: typeOf(component.key),
   name: component.version?.name ?? null,
   file: component.version?.path ?? null,
+  test: component.version?.attrs?.['test'] === true,
 });
 
 const placeOf = (edge: GraphEdge): Pick<ImpactStep, 'file' | 'line' | 'column'> => ({

@@ -301,7 +301,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   start. For `--outgoing`, a class that is found is walked from all its members, which are no results.
   `InvoicePricing.round` finds every method of that name, and the answer starts from all of them (`overloads`). A name
   that fits several components and no object is `COMPONENT_AMBIGUOUS`, and the hint names each by its type and name
-  where that names it alone, else by its key.
+  where that names it alone, else by its key. Test code stays in an answer: each component says whether it is a test
+  (`test`), and the answer counts the test classes it holds, each once (`testClasses`, decision records 0081 and
+  0099).
 - A component of a snapshot of an org is of a managed package where the org lists it with the prefix of the
   package and a state of an installed one, under the listed name or the name it came back with
   (`store/packages.ts`, decision record 0076). A part the analysis makes of it, such as an element of a flow, is of

@@ -12,6 +12,7 @@
     "type": "CustomField",
     "name": null,
     "file": null,
+    "test": false,
     "package": null
   },
   "sameName": [],
@@ -28,6 +29,7 @@
       "type": "CustomField",
       "name": "Invoice__c.Approver__c",
       "file": "force-app/main/default/objects/Invoice__c/fields/Approver__c.field-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -48,6 +50,7 @@
       "type": "CustomField",
       "name": "Invoice__c.Region__c",
       "file": "force-app/main/default/objects/Invoice__c/fields/Region__c.field-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -68,6 +71,7 @@
       "type": "Flow",
       "name": "Invoice_Before_Save",
       "file": "force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -88,6 +92,7 @@
       "type": "Flow",
       "name": "Invoice_Before_Save.Set_Defaults",
       "file": "force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -108,6 +113,7 @@
       "type": "ValidationRule",
       "name": "Invoice__c.Void_Needs_Admin",
       "file": "force-app/main/default/objects/Invoice__c/validationRules/Void_Needs_Admin.validationRule-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -128,6 +134,7 @@
       "type": "CustomField",
       "name": "Invoice__c.Approver_Backup_Email__c",
       "file": "force-app/main/default/objects/Invoice__c/fields/Approver_Backup_Email__c.field-meta.xml",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -148,6 +155,7 @@
       "type": "WorkflowAlert",
       "name": "Invoice__c.Invoice_Overdue_Alert",
       "file": "force-app/main/default/workflows/Invoice__c.workflow-meta.xml",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -168,6 +176,7 @@
       "type": "Flow",
       "name": "Invoice_After_Save",
       "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+      "test": false,
       "depth": 3,
       "confidence": "confirmed",
       "reference": {
@@ -188,6 +197,7 @@
       "type": "Flow",
       "name": "Invoice_After_Save.Send_Overdue_Alert",
       "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+      "test": false,
       "depth": 3,
       "confidence": "confirmed",
       "reference": {
@@ -208,6 +218,7 @@
       "type": "WorkflowRule",
       "name": "Invoice__c.Remind_When_Sent",
       "file": "force-app/main/default/workflows/Invoice__c.workflow-meta.xml",
+      "test": false,
       "depth": 3,
       "confidence": "confirmed",
       "reference": {
@@ -224,6 +235,7 @@
       "package": null
     }
   ],
+  "testClasses": 0,
   "packagesLeftOut": 0,
   "unresolved": [],
   "newerVersions": [],

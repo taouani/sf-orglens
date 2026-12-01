@@ -12,6 +12,7 @@
     "type": "RecordType",
     "name": "Invoice__c.Credit_Note",
     "file": "force-app/main/default/objects/Invoice__c/recordTypes/Credit_Note.recordType-meta.xml",
+    "test": false,
     "package": null
   },
   "sameName": [],
@@ -28,6 +29,7 @@
       "type": "Flow",
       "name": "Invoice_Review_Screen",
       "file": "force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "probable",
       "reference": {
@@ -48,6 +50,7 @@
       "type": "Flow",
       "name": "Invoice_Review_Screen.Is_Paid_Now",
       "file": "force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "probable",
       "reference": {
@@ -64,6 +67,7 @@
       "package": null
     }
   ],
+  "testClasses": 0,
   "packagesLeftOut": 0,
   "unresolved": [],
   "newerVersions": [],

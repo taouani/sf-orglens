@@ -12,6 +12,7 @@
     "type": "CustomField",
     "name": "Invoice_Line__c.Quantity__c",
     "file": "force-app/main/default/objects/Invoice_Line__c/fields/Quantity__c.field-meta.xml",
+    "test": false,
     "package": null
   },
   "sameName": [],
@@ -28,6 +29,7 @@
       "type": "ApexClass",
       "name": "InvoiceLineService",
       "file": "force-app/main/default/classes/InvoiceLineService.cls-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -48,6 +50,7 @@
       "type": "ApexClass",
       "name": "InvoiceLineService.addLine(Invoice__c, Decimal, Decimal)",
       "file": "force-app/main/default/classes/InvoiceLineService.cls",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -68,6 +71,7 @@
       "type": "ApexClass",
       "name": "InvoiceLineService.billableAmount(Invoice__c)",
       "file": "force-app/main/default/classes/InvoiceLineService.cls",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -88,6 +92,7 @@
       "type": "ApexClass",
       "name": "InvoicePricing",
       "file": "force-app/main/default/classes/InvoicePricing.cls-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -108,6 +113,7 @@
       "type": "ApexClass",
       "name": "InvoicePricing.price(Invoice_Line__c)",
       "file": "force-app/main/default/classes/InvoicePricing.cls",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -128,6 +134,7 @@
       "type": "ApexClass",
       "name": "InvoicePricingTest",
       "file": "force-app/main/default/classes/InvoicePricingTest.cls-meta.xml",
+      "test": true,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -148,6 +155,7 @@
       "type": "ApexClass",
       "name": "InvoicePricingTest.invoiceWithLines()",
       "file": "force-app/main/default/classes/InvoicePricingTest.cls",
+      "test": true,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -168,6 +176,7 @@
       "type": "ApexClass",
       "name": "InvoiceService",
       "file": "force-app/main/default/classes/InvoiceService.cls-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -188,6 +197,7 @@
       "type": "ApexClass",
       "name": "InvoiceService.openInvoices(Id)",
       "file": "force-app/main/default/classes/InvoiceService.cls",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -208,6 +218,7 @@
       "type": "ApexClass",
       "name": "ParserTorture",
       "file": "force-app/main/default/classes/ParserTorture.cls-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -228,6 +239,7 @@
       "type": "ApexClass",
       "name": "ParserTorture.describe(SObject)",
       "file": "force-app/main/default/classes/ParserTorture.cls",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -248,6 +260,7 @@
       "type": "ApexTrigger",
       "name": "InvoiceLineTrigger.LineTotals",
       "file": "force-app/main/default/triggers/InvoiceLineTrigger.trigger",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -268,6 +281,7 @@
       "type": "ApexTrigger",
       "name": "InvoiceLineTrigger.LineTotals.add(Invoice_Line__c)",
       "file": "force-app/main/default/triggers/InvoiceLineTrigger.trigger",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -288,6 +302,7 @@
       "type": "CustomField",
       "name": "Invoice_Line__c.Line_Amount__c",
       "file": "force-app/main/default/objects/Invoice_Line__c/fields/Line_Amount__c.field-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -308,6 +323,7 @@
       "type": "CustomMetadata",
       "name": "Billing_Rule.Line_Quantity",
       "file": "force-app/main/default/customMetadata/Billing_Rule.Line_Quantity.md-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "probable",
       "reference": {
@@ -328,6 +344,7 @@
       "type": "Flow",
       "name": "Invoice_After_Save",
       "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -348,6 +365,7 @@
       "type": "Flow",
       "name": "Invoice_After_Save.Get_Open_Lines",
       "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -368,6 +386,7 @@
       "type": "Flow",
       "name": "Invoice_Recalculate",
       "file": "force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -388,6 +407,7 @@
       "type": "Flow",
       "name": "Invoice_Recalculate.Line_Value",
       "file": "force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -408,6 +428,7 @@
       "type": "Flow",
       "name": "Invoice_Review_Screen",
       "file": "force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -428,6 +449,7 @@
       "type": "Flow",
       "name": "Invoice_Review_Screen.Add_Fee_Line",
       "file": "force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -448,6 +470,7 @@
       "type": "QuickAction",
       "name": "Invoice__c.New_Line",
       "file": "force-app/main/default/quickActions/Invoice__c.New_Line.quickAction-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -468,6 +491,7 @@
       "type": "ReportType",
       "name": "Invoices_with_Lines",
       "file": "force-app/main/default/reportTypes/Invoices_with_Lines.reportType-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -488,6 +512,7 @@
       "type": "ValidationRule",
       "name": "Invoice_Line__c.Quantity_Positive",
       "file": "force-app/main/default/objects/Invoice_Line__c/validationRules/Quantity_Positive.validationRule-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -508,6 +533,7 @@
       "type": "ApexClass",
       "name": "AccountInvoices",
       "file": "force-app/main/default/classes/AccountInvoices.cls-meta.xml",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -528,6 +554,7 @@
       "type": "ApexClass",
       "name": "AccountInvoices.goldTotal(Account)",
       "file": "force-app/main/default/classes/AccountInvoices.cls",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -548,6 +575,7 @@
       "type": "ApexClass",
       "name": "InvoicePricingTest.pricesTheLinesLessTheDiscount()",
       "file": "force-app/main/default/classes/InvoicePricingTest.cls",
+      "test": true,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -568,6 +596,7 @@
       "type": "ApexClass",
       "name": "StandardPricing",
       "file": "force-app/main/default/classes/StandardPricing.cls-meta.xml",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -588,6 +617,7 @@
       "type": "ApexClass",
       "name": "StandardPricing.price(Invoice__c)",
       "file": "force-app/main/default/classes/StandardPricing.cls",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -608,6 +638,7 @@
       "type": "ApexTrigger",
       "name": "InvoiceLineTrigger",
       "file": "force-app/main/default/triggers/InvoiceLineTrigger.trigger-meta.xml",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -628,6 +659,7 @@
       "type": "CustomField",
       "name": "Invoice__c.Lines_Total__c",
       "file": "force-app/main/default/objects/Invoice__c/fields/Lines_Total__c.field-meta.xml",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -648,6 +680,7 @@
       "type": "CustomField",
       "name": "Invoice__c.Open_Billable_Total__c",
       "file": "force-app/main/default/objects/Invoice__c/fields/Open_Billable_Total__c.field-meta.xml",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -668,6 +701,7 @@
       "type": "Flow",
       "name": "Invoice_After_Save.Mark_Line",
       "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -688,6 +722,7 @@
       "type": "Flow",
       "name": "Invoice_After_Save.Recalculate",
       "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -708,6 +743,7 @@
       "type": "CustomField",
       "name": "Invoice__c.Grand_Total__c",
       "file": "force-app/main/default/objects/Invoice__c/fields/Grand_Total__c.field-meta.xml",
+      "test": false,
       "depth": 3,
       "confidence": "confirmed",
       "reference": {
@@ -728,6 +764,7 @@
       "type": "Flow",
       "name": "Invoice_Recalculate.Compare_Totals",
       "file": "force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml",
+      "test": false,
       "depth": 3,
       "confidence": "confirmed",
       "reference": {
@@ -748,6 +785,7 @@
       "type": "ApexClass",
       "name": "InvoiceBatch",
       "file": "force-app/main/default/classes/InvoiceBatch.cls-meta.xml",
+      "test": false,
       "depth": 4,
       "confidence": "confirmed",
       "reference": {
@@ -768,6 +806,7 @@
       "type": "ApexClass",
       "name": "InvoiceBatch.Result",
       "file": "force-app/main/default/classes/InvoiceBatch.cls",
+      "test": false,
       "depth": 4,
       "confidence": "confirmed",
       "reference": {
@@ -788,6 +827,7 @@
       "type": "ApexClass",
       "name": "InvoiceBatch.Result.add(Invoice__c)",
       "file": "force-app/main/default/classes/InvoiceBatch.cls",
+      "test": false,
       "depth": 4,
       "confidence": "confirmed",
       "reference": {
@@ -808,6 +848,7 @@
       "type": "ApexClass",
       "name": "InvoiceBatch.start(Database.BatchableContext)",
       "file": "force-app/main/default/classes/InvoiceBatch.cls",
+      "test": false,
       "depth": 4,
       "confidence": "confirmed",
       "reference": {
@@ -828,6 +869,7 @@
       "type": "ApexClass",
       "name": "InvoiceCalloutService",
       "file": "force-app/main/default/classes/InvoiceCalloutService.cls-meta.xml",
+      "test": false,
       "depth": 4,
       "confidence": "confirmed",
       "reference": {
@@ -848,6 +890,7 @@
       "type": "ApexClass",
       "name": "InvoiceCalloutService.send(Invoice__c)",
       "file": "force-app/main/default/classes/InvoiceCalloutService.cls",
+      "test": false,
       "depth": 4,
       "confidence": "confirmed",
       "reference": {
@@ -868,6 +911,7 @@
       "type": "ApexClass",
       "name": "InvoiceQueries",
       "file": "force-app/main/default/classes/InvoiceQueries.cls-meta.xml",
+      "test": false,
       "depth": 4,
       "confidence": "probable",
       "reference": {
@@ -888,6 +932,7 @@
       "type": "ApexClass",
       "name": "InvoiceQueries.countAbove(Decimal)",
       "file": "force-app/main/default/classes/InvoiceQueries.cls",
+      "test": false,
       "depth": 4,
       "confidence": "probable",
       "reference": {
@@ -908,6 +953,7 @@
       "type": "ApexClass",
       "name": "InvoiceSelector",
       "file": "force-app/main/default/classes/InvoiceSelector.cls-meta.xml",
+      "test": false,
       "depth": 4,
       "confidence": "probable",
       "reference": {
@@ -928,6 +974,7 @@
       "type": "ApexClass",
       "name": "InvoiceSelector.aboveAmount(Decimal)",
       "file": "force-app/main/default/classes/InvoiceSelector.cls",
+      "test": false,
       "depth": 4,
       "confidence": "probable",
       "reference": {
@@ -948,6 +995,7 @@
       "type": "ApexClass",
       "name": "InvoiceBatch.execute(Database.BatchableContext, List<Invoice__c>)",
       "file": "force-app/main/default/classes/InvoiceBatch.cls",
+      "test": false,
       "depth": 5,
       "confidence": "confirmed",
       "reference": {
@@ -964,6 +1012,7 @@
       "package": null
     }
   ],
+  "testClasses": 1,
   "packagesLeftOut": 0,
   "unresolved": [],
   "newerVersions": [],
