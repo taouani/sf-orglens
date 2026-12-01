@@ -213,9 +213,9 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * `LIGHTNING` below counts them by origin.
  *
  * Since 1 December 2026 it reads the markup and the JavaScript of Aura components too (decision record 0095). Theirs
- * are 510 references of NPSP, 412 of EDA, 16 of Outbound Funds and 6 of PMM, with the `via` `tag`, `attribute`,
- * `merge-field` (a label in an expression) and `text` (a label or a method of the controller in a string), and the
- * `NAME_NOT_READ` of NPSP and EDA, where the code asks for `$Label` alone. `AURA` below counts them by origin.
+ * are 531 references of NPSP, 426 of EDA, 16 of Outbound Funds and 6 of PMM, with the `via` `tag`, `attribute`,
+ * `merge-field` (a label in an expression) and `text` (a label, a method of the controller, a component or an event
+ * in a string), and the `NAME_NOT_READ` of NPSP and EDA, where the code asks for `$Label` alone. `AURA` below counts them by origin.
  */
 interface Expected {
   readonly components: number;
@@ -311,13 +311,13 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       summary: 4,
       tag: 222,
       template: 2,
-      text: 1897,
+      text: 1918,
       token: 3827,
       type: 26_036,
       value: 318,
       'value-set': 2,
     },
-    issues: { NAME_NOT_READ: 2, PATH_NOT_FOLLOWED: 1428, RELATIONSHIP_GUESSED: 290 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 1428, RELATIONSHIP_GUESSED: 290 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -467,7 +467,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'record-of': 2,
       soql: 5678,
       tag: 145,
-      text: 645,
+      text: 659,
       token: 508,
       type: 12_910,
     },
@@ -751,11 +751,13 @@ const LIGHTNING: Readonly<Record<string, ExpectedLightning>> = {
  * of NPSP holds only tokens, of which nothing is read. Every tag, every interface and every event is of the project or
  * of a namespace of Salesforce, and each of the project is one the codebase defines: an Aura component, or a
  * Lightning web component for a tag and for what `aura:dependency` names. A call is of a string `c.name` that names
- * an `@AuraEnabled` method of the controller of the component or of a component it extends, as 12 components of EDA
- * do. The 6 strings that name none are actions of the JavaScript that `addHandler` takes (3 each in NPSP and EDA). An
- * `external` label is one of a package that NPSP builds on (`$Label.npo02.Name`). The 3 warnings are of
- * `$A.get('$Label')`, which gives every label, for a name that the code builds. A script that searched the files for
- * `$Label.`, `<c:` and `c:` in an attribute, outside comments, found as many as there are references, in each file.
+ * an `@AuraEnabled` method of the controller of the component or of a component it extends, as 5 components of EDA
+ * do. The 6 strings that name none are actions of the JavaScript that `addHandler` takes, in the component
+ * `autocomplete` of NPSP and of EDA, which has no controller. A string `c:name` or `e.c:name` of the JavaScript names
+ * a component or an event (21 of NPSP, 14 of EDA, each one the codebase defines). An `external` label is one of a
+ * package that NPSP builds on (`$Label.npo02.Name`). The 2 warnings are of `$A.get('$Label')`, which gives every
+ * label, for a name that the code builds. A script that searched the files for `$Label.`, `<c:` and `c:` in an
+ * attribute, outside comments, found as many as there are references of the markup, in each file.
  * Apex Recipes, Nebula Logger, Volunteers for Salesforce and Coral Cloud hold no Aura component in the folders this
  * test reads. These references were not checked by hand one by one.
  */
@@ -774,6 +776,7 @@ const AURA: Readonly<Record<string, ExpectedAura>> = {
     markup: 45,
     references: {
       'parser:javascript calls ApexClass resolved probable': 27,
+      'parser:javascript references AuraDefinitionBundle resolved probable': 14,
       'parser:javascript references CustomLabel resolved probable': 78,
       'parser:markup references ApexClass resolved confirmed': 5,
       'parser:markup references AuraDefinitionBundle resolved confirmed': 102,
@@ -789,8 +792,10 @@ const AURA: Readonly<Record<string, ExpectedAura>> = {
     markup: 53,
     references: {
       'parser:javascript calls ApexClass resolved probable': 54,
+      'parser:javascript references AuraDefinitionBundle resolved probable': 19,
       'parser:javascript references CustomLabel external probable': 1,
       'parser:javascript references CustomLabel resolved probable': 87,
+      'parser:javascript references LightningComponentBundle resolved probable': 2,
       'parser:markup references ApexClass resolved confirmed': 13,
       'parser:markup references AuraDefinitionBundle resolved confirmed': 77,
       'parser:markup references CustomLabel external confirmed': 18,
@@ -798,7 +803,7 @@ const AURA: Readonly<Record<string, ExpectedAura>> = {
       'parser:markup references CustomObject resolved confirmed': 1,
       'parser:markup references LightningComponentBundle resolved confirmed': 37,
     },
-    issues: { NAME_NOT_READ: 2 },
+    issues: { NAME_NOT_READ: 1 },
   },
   'outbound-funds': {
     bundles: 1,

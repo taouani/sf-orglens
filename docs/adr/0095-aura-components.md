@@ -38,30 +38,35 @@ and named credentials.
 2. **What the markup holds.** The files `.cmp`, `.app`, `.evt`, `.intf` and `.design` of a bundle are read, with the
    origin `parser:markup`:
    - The first element, where it is `aura:component`, `aura:application`, `aura:event` or `aura:interface`, names the
-     Apex controller: `controller="Name"` refers to the class, and `controller="ns.Name"` to `ns__Name`, with the `via`
-     `attribute`, `confirmed`. A value of another form is `NAME_NOT_READ`. The first element of a design names none.
+     Apex controller: `controller="Name"` refers to the class, `controller="ns.Name"` to `ns__Name` and
+     `controller="c.Name"` to `Name`, since `c` is the default namespace, with the `via` `attribute`, `confirmed`. A value of another form is `NAME_NOT_READ`. The first element of a design names none.
    - A tag of the namespace `c`, `<c:name>`, refers to the component of the project of that name, with the `via`
      `tag`: an Aura component, or a Lightning web component where the snapshot defines only that, as an object refers
      to the component that overrides one of its actions (record
      [0070](0070-an-object-refers-to-what-overrides-its-actions.md)). So does `resource` of `aura:dependency`, also
      with `markup://` before it, with the `via` `attribute`.
-   - A tag of a namespace of Salesforce gives nothing: `aura`, `chatter`, `clients`, `community`, `design`,
-     `flexipage`, `force`, `forceChatter`, `forceCommunity`, `lightning`, `lightningcommunity`, `lightningsnapin`,
-     `ltng`, `sfdc`, `ui` and `wave`. A tag of any other namespace is `NAME_NOT_READ`: the component it names is of a
-     package, and not known here. A tag without a namespace is HTML.
+   - A tag of a namespace of Salesforce gives nothing: `aura`, `auraStorage`, `chatter`, `clients`, `community`,
+     `design`, `flexipage`, `flowruntime`, `force`, `forceChatter`, `forceCommunity`, `lightning`,
+     `lightningcommunity`, `lightningsnapin`, `ltng`, `salesforceIdentity`, `selfService`, `sfdc`, `siteforce`,
+     `support`, `ui` and `wave`. The list is what the author knows of the namespaces of Salesforce and was held
+     against no list of Salesforce. A tag of any other namespace is `NAME_NOT_READ`: the component it names is of a
+     package or of a namespace of Salesforce the list lacks, and not known here. A tag without a namespace is HTML.
    - The type of `aura:attribute` refers to the object where the model knows the name as one, as `Invoice__c`,
-     `Invoice__c[]`, `List<Invoice__c>` and `Set<Invoice__c>`, with the `via` `attribute`, `confirmed`. Any other type
-     gives nothing: `String`, `Object`, `Map`, and the name of an Apex class, which this part does not read.
+     `Invoice__c[]`, `List<Invoice__c>` and `Set<Invoice__c>`, also with the brackets written as `&lt;` and `&gt;`, as
+     XML asks, with the `via` `attribute`, `confirmed`. Any other type gives nothing: `String`, `Object`, `Map`, and
+     the name of an Apex class, which this part does not read. The public codebases hold no attribute of a list of an
+     object.
    - `force:recordData` refers to each field its literal `fields` names, also across relationships, of the object that
      the attribute it fills is declared with: the attribute of `targetFields`, or of `targetRecord` where there is no
-     `targetFields`, written as `{!v.name}`. The kind is `references`, since the record is read and written, the tier
+     `targetFields`, written as `{!v.name}`. An `aura:attribute` in an `aura:method` is a parameter of the method and
+     no attribute of the component, so it says nothing of `v.name`. The kind is `references`, since the record is read and written, the tier
      `probable`, and the `via` `attribute`. Where that attribute is of no object, is not declared or is not named,
      nothing says which object the fields are of, and each is `PATH_NOT_FOLLOWED`. A field that is not built like a
      name is `NAME_NOT_READ`. `fields` in braces and `layoutType` give nothing.
    - A label in an expression, `{!$Label.c.Name}` or `{#$Label.c.Name}`, in the value of an attribute or in a text
      between the tags, refers to the label `Name`, and `$Label.ns.Name` to `ns__Name`, with the `via` `merge-field`,
      `confirmed`, also inside a longer expression such as `{!format($Label.c.Name, v.count)}`. A string in an
-     expression is no name. `$Label` in another form, as `$Label.c[v.name]`, is `NAME_NOT_READ`. An expression that is
+     expression is no name, also where the markup writes its quotes as entities (`&quot;`, `&apos;`). `$Label` in another form, as `$Label.c[v.name]`, is `NAME_NOT_READ`. An expression that is
      not closed is not read. Nothing else of an expression is read.
 3. **What the JavaScript holds.** Every file `.js` of a bundle is read, with the origin `parser:javascript`:
    - A string that is exactly `c.name` names a method of the Apex controller where the controller is a class of the
@@ -69,11 +74,12 @@ and named credentials.
      `probable`, with the `via` `text`. Each of several overloads of the name is called. Any other such string names an
      action of the JavaScript or nothing known, and gives nothing, without a warning: so does every such string of a
      component without a controller, with a controller that is not in the snapshot, or with one whose code is not read.
-     A string written with an escape, one that a `+` joins with what stands before or after it and the argument of `getReference`, which names an action
-     of the JavaScript, are not taken.
+     A string written with an escape, one that a `+` joins with what stands before or after it and the argument of
+     `getReference`, which names an action of the JavaScript, are not taken.
    - A string that is exactly `$Label.c.Name`, as `$A.get` takes it, refers to the label, at `probable`, with the
-     `via` `text`. `$Label` alone, a string of the labels of another form and one that a `+` joins, as
-     `'$Label.c.' + name`, name the label while the code runs: `NAME_NOT_READ`. So is one written with an escape.
+     `via` `text`. `$Label` alone where `get` takes it, a string of the labels of another form and one that a `+`
+     joins, as `'$Label.c.' + name`, name the label while the code runs: `NAME_NOT_READ`. So is one written with an
+     escape. `$Label` alone elsewhere, as in a comparison, names nothing.
 4. **Choices of the author, which the maintainer can strike.** The plan does not name these:
    - **What a component extends, implements, handles and fires.** `extends` and `implements` of the first element,
      `event` of `aura:handler` and `type` of `aura:registerEvent` refer to the Aura component of the project they
@@ -84,7 +90,7 @@ and named credentials.
    - **The controllers of the components it extends.** A component has the methods of the controller of the component
      it extends too. So a string `c.name` is held against the controller of the component first, then against that of
      the component it extends, and so on, and calls the method of the nearest that has one. EDA needs it: 10 of its
-     components extend `STG_CMP_Base` and call the methods of its controller.
+     components extend `STG_CMP_Base`, and 5 of them call methods of its controller.
    - **Any string, not only the argument of `get`.** The plan says `component.get('c.method')`. The name of the
      variable before `.get` is free, and the codebases also hand such a string to a helper of their own, so the string
      alone is read, wherever it stands. What keeps it right is the rule above: it must name an `@AuraEnabled` method
@@ -94,6 +100,13 @@ and named credentials.
      0094, point 3), by the same code.
    - **The design.** The file `.design` is read for its labels, which its attributes name as `{!$Label.c.Name}`. EDA
      holds 4.
+   - **The components and the events the JavaScript names.** A string that is exactly `c:name`, as
+     `$A.createComponent` and the body of a modal take it, refers to the component of the project, an Aura component
+     or a Lightning web component where the snapshot defines only that. A string that is exactly `e.c:name`, as
+     `$A.get` takes it to fire an event, refers to the Aura event. Both are `probable` with the `via` `text`, and one
+     that names nothing of the snapshot is `unresolved`, as a tag is. One that a `+` joins, is written with an escape
+     or is of another form is `NAME_NOT_READ`. The review of the pull request asked for it: the public codebases hold
+     35 such strings, and 11 of their components are named by nothing else.
 5. **Kept and counted.** The references of every file of a bundle belong to the bundle. The rows of
    `parser:javascript` and `parser:markup` of the work of the analysis count the Aura components with the Lightning
    web components. A file a reader cannot read to its end is `FILE_NOT_READ`, as for a Lightning web component.
@@ -105,9 +118,12 @@ and named credentials.
    - An expression is read for its labels only: `{!v.record.Status__c}` names no field, and `{!c.save}` no method.
    - The JavaScript is not followed. A method whose name the code builds or holds in a variable, as
      `component.get(name)` and `component.get('c.' + name)`, gives nothing and no warning: the string does not say
-     that a method is meant. The public codebases hold 3 such places. `$A.get('e.c:name')`, which fires an event, and
-     `$A.createComponent('c:name', ...)`, which makes a component, give nothing either, and neither does a template in
-     backticks.
+     that a method is meant. The public codebases hold 3 such places. A template in backticks gives nothing, also where
+     it names a label or a component, and neither does a label that a comment names, the form Salesforce documents for
+     a label whose name the code builds. The public codebases hold neither.
+   - The reader of JavaScript takes a regular expression that starts a statement after a `)` or a `}` for a division
+     (record 0094, point 1). Where that makes it stop, the file is `FILE_NOT_READ`. No file of an Aura component of
+     the public codebases is.
    - The type of an attribute that is an Apex class gives no reference.
    - Of a design, `sfdc:object` and the data sources of its attributes are not read.
    - The files `.tokens`, `.auradoc`, `.css` and `.svg` of a bundle are not read.
@@ -124,35 +140,39 @@ and named credentials.
 
   | Codebase       | Bundles | With JavaScript | With markup | References | Warnings |
   | -------------- | ------: | --------------: | ----------: | ---------: | -------: |
-  | EDA            |      45 |              35 |          45 |        412 |        1 |
-  | NPSP           |      54 |              32 |          53 |        510 |        2 |
+  | EDA            |      45 |              35 |          45 |        426 |        1 |
+  | NPSP           |      54 |              32 |          53 |        531 |        1 |
   | Outbound Funds |       1 |               1 |           1 |         16 |        0 |
   | PMM            |       6 |               5 |           6 |          6 |        0 |
 
-  The other four hold none. The bundle of NPSP without markup is a collection of tokens. Of the 944 references, 440
-  are labels of the markup, 166 labels of the JavaScript, 83 calls of methods, 19 controllers, 179 Aura components, 53
-  Lightning web components and 4 objects, and 19 name a label of a package that the codebase does not hold. The three
-  warnings are `NAME_NOT_READ` where the code asks for `$A.get('$Label')`. No tag is of a namespace that is not known.
+  The other four hold none. The bundle of NPSP without markup is a collection of tokens. Of the 979 references, 440
+  are labels of the markup, 166 labels of the JavaScript, 83 calls of methods, 19 controllers, 212 Aura components, 55
+  Lightning web components and 4 objects, and 19 name a label of a package that the codebase does not hold. Of the
+  components, 35 are named by a string of the JavaScript, and each is one the codebase defines. The two warnings are
+  `NAME_NOT_READ` where the code asks for `$A.get('$Label')`. No tag is of a namespace that is not known.
 
 - Three counts of the codebases were held against a search of their text, file by file: the labels in expressions,
-  the tags `<c:` and the names `c:` in attributes. Each agrees. Of the strings `c.name` that named no method, 6
-  remain where a controller is read, and each is an action of the JavaScript handed to `addHandler`. 25 references of
-  NPSP and 22 of EDA, drawn at random, and every one of Outbound Funds and PMM were checked by hand against their
-  code.
+  the tags `<c:` and the names `c:` in attributes. Each agrees. 6 strings `c.name` name no method: each is an action
+  of the JavaScript handed to `addHandler`, in the component `autocomplete` of NPSP and of EDA, which has no
+  controller. A search of the JavaScript for strings that start with `c:` or `e.c:` finds 35, and each is a
+  reference. 25 references of NPSP and 22 of EDA, drawn at random before the strings of components were read, and
+  every one of Outbound Funds and PMM were checked by hand against their code.
 - Everything else the analysis gives on the eight codebases, the references, the issues and the rows of work of every
   component that is no Aura component, is the same as on `main`. The analysis of NPSP took 8.8 s and 9.3 s and that of
   EDA 2.9 s and 2.8 s, against 9.2 s and 8.9 s and 3.1 s and 2.9 s on `main`, each the median of five runs, in two
   rounds on one machine: the reading of the bundles costs less than the noise of the machine.
 - Of 170 faults planted one at a time in the new code, the tests catch 168. The two they miss take an end off the
   pattern that a string `c.name` must fit, which changes nothing the analysis gives: what stands after `c.` must be
-  the name of a method anyway.
+  the name of a method anyway. Of 28 more, planted in what the review of the pull request changed, they catch
+  every one.
 - The analysis is held by small components written in `extraction-aura.test.ts`: the forms of a controller, the rule
   of `@AuraEnabled`, overloads, a method of an inner class, the argument of `getReference`, a string that is joined or
   written with an escape, the controllers of the components a component extends, also where one has none, is of a
   package, is not there, or where components extend each other in a circle, the labels in attributes and texts, in
-  longer expressions, in strings of expressions and in forms that are not known, what a component extends, implements,
-  handles, registers and needs, a tag of each kind of namespace, the types of attributes, `force:recordData` with
-  each kind of target, the base components, an application, an event, an interface and a design, the files that are
+  longer expressions, in strings of expressions, also with their quotes as entities, and in forms that are not known,
+  the components and the events that strings of the JavaScript name, what a component extends, implements, handles,
+  registers and needs, a tag of each kind of namespace, the types of attributes, a parameter of a method of the name
+  of an attribute, `force:recordData` with each kind of target, the base components, an application, an event, an interface and a design, the files that are
   not read, a component below a folder named `__tests__`, a file that is not UTF-8 and a file that is not read to
   its end. `extraction-markup.test.ts` holds the texts between the tags and `extraction-javascript.test.ts` the
   strings.

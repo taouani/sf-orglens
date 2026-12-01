@@ -2,8 +2,8 @@
  * What an Aura component refers to (decision record 0095): its markup for its Apex controller, the components it
  * holds, extends and implements, the events it handles and fires, the objects of its attributes, the fields that
  * `force:recordData` loads, the objects and fields that base components name and the labels of its expressions, and
- * its JavaScript for the methods of its controller and the labels it names. Of an expression only the names of
- * labels are read, and of the JavaScript only its strings.
+ * its JavaScript for the methods of its controller and for the labels, the components and the events it names. Of an
+ * expression only the names of labels are read, and of the JavaScript only its strings.
  *
  * A reader here takes the names with their places out of one file. What a name is depends in part on what the
  * snapshot holds beyond the file: whether the type of an attribute is an object (`auraReferences`), and which method
@@ -67,11 +67,13 @@ export interface AuraFileReading extends BundleFileReading {
  */
 const OF_SALESFORCE: ReadonlySet<string> = new Set([
   'aura',
+  'aurastorage',
   'chatter',
   'clients',
   'community',
   'design',
   'flexipage',
+  'flowruntime',
   'force',
   'forcechatter',
   'forcecommunity',
@@ -79,7 +81,11 @@ const OF_SALESFORCE: ReadonlySet<string> = new Set([
   'lightningcommunity',
   'lightningsnapin',
   'ltng',
+  'salesforceidentity',
+  'selfservice',
   'sfdc',
+  'siteforce',
+  'support',
   'ui',
   'wave',
 ]);
@@ -112,8 +118,12 @@ const NAMING_COMPONENTS: ReadonlyMap<string, readonly string[]> = new Map([
   ['aura:dependency', ['resource']],
 ]);
 
-/** The type of an attribute that can be an object: one name, an array of it, or a list or a set of it. */
-const TYPE = /^\s*(?:(?:list|set)\s*<\s*([A-Za-z][A-Za-z0-9_]*)\s*>|([A-Za-z][A-Za-z0-9_]*)(?:\s*\[\s*\])?)\s*$/di;
+/**
+ * The type of an attribute that can be an object: one name, an array of it, or a list or a set of it. The markup is
+ * XML, so it writes the brackets of a list as `&lt;` and `&gt;`.
+ */
+const TYPE =
+  /^\s*(?:(?:list|set)\s*(?:<|&lt;)\s*([A-Za-z][A-Za-z0-9_]*)\s*(?:>|&gt;)|([A-Za-z][A-Za-z0-9_]*)(?:\s*\[\s*\])?)\s*$/di;
 
 /** A label in an expression or in a string of the JavaScript: `$Label.namespace.Name`. */
 const LABEL = /\$Label\.([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)(?![A-Za-z0-9_.[])/y;
@@ -121,10 +131,27 @@ const LABEL = /\$Label\.([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)(?![A-Za
 /** The name of a method of the controller in a string of the JavaScript: `c.name`. */
 const ACTION = /^c\.[A-Za-z][A-Za-z0-9_]*$/;
 
+/** A component of the project in a string of the JavaScript, `c:name`, or an event of it, `e.c:name`. */
+const NAMED = /^(e\.)?c:([A-Za-z][A-Za-z0-9_]*)$/;
+
+/** The quotes of a string in an expression of the markup, which is XML: the two characters, and their entities. */
+const QUOTES: readonly (readonly [string, number])[] = [
+  ["'", 0x27],
+  ['"', 0x22],
+  ['&apos;', 0x27],
+  ['&quot;', 0x22],
+  ['&#39;', 0x27],
+  ['&#34;', 0x22],
+];
+
+/** The quote that is written at an index of a text of markup, as its character. `0`: none is. */
+const quoteAt = (value: string, at: number): number =>
+  QUOTES.find(([written]) => value.startsWith(written, at))?.[1] ?? 0;
+
 const isNamePart = (code: number): boolean =>
   (code >= 0x61 && code <= 0x7a) || (code >= 0x41 && code <= 0x5a) || (code >= 0x30 && code <= 0x39) || code === 0x5f;
 
-/** The full name of a label of a namespace: `c` is the default namespace, of the project. */
+/** The full name of a label or a class of a namespace: `c` is the default namespace, of the project. */
 const labelName = (namespace: string, name: string): string =>
   foldName(namespace) === 'c' ? name : `${namespace}__${name}`;
 
@@ -155,10 +182,14 @@ export function readAuraMarkup(key: ComponentKey, file: string, document: TextDo
   const loaded: { type: string | null; names: NameAt[] }[] = [];
   let root: { controller: string | null; extends: string | null } | null = null;
 
-  /** The type of each attribute the markup declares, by the folded name of the attribute, where it is one name. */
+  /**
+   * The type of each attribute of the component, by the folded name of the attribute, where it is one name. An
+   * `aura:attribute` in an `aura:method` is a parameter of the method, and no attribute that `v.name` reads.
+   */
   const typeOf = new Map<string, string>();
   for (const element of reading.elements) {
     if (element.name.toLowerCase() !== 'aura:attribute') continue;
+    if (reading.elements[element.parent]?.name.toLowerCase() === 'aura:method') continue;
     const name = valueOf(element, 'name');
     const type = valueOf(element, 'type');
     const named = type === null ? null : TYPE.exec(type.value);
@@ -264,7 +295,8 @@ function namedController(context: MarkupContext, element: MarkupElement): string
     );
     return null;
   }
-  const fullName = second === undefined ? first.name : `${first.name}__${second.name}`;
+  // `c` is the default namespace, of the project, as for a label.
+  const fullName = second === undefined ? first.name : labelName(first.name, second.name);
   const named = second ?? first;
   context.references.push({
     form: 'component',
@@ -300,7 +332,7 @@ function components(context: MarkupContext, value: string, start: number, resour
     }
     const local = bare.slice(colon + 1);
     const how = resource ? 'resource' : 'attribute';
-    const named = component(context, bare.slice(0, colon).toLowerCase(), local, from + colon + 1, name, how);
+    const named = component(context, bare.slice(0, colon).toLowerCase(), local, from + colon + 1, bare, how);
     return named ? [local] : [];
   });
 }
@@ -357,7 +389,7 @@ function component(
 /**
  * Reads the labels in the expressions of a text, `{!...}` and `{#...}`, which refer to them: `$Label.c.Name`, or
  * `$Label.ns.Name` of a namespace. A label of another form is not read, with a warning. A string in an expression is
- * no name, and an expression that is not closed is not read.
+ * no name, also where the markup writes its quotes as entities, and an expression that is not closed is not read.
  */
 function labelsIn(context: MarkupContext, value: string, start: number): void {
   let index = 0;
@@ -371,10 +403,12 @@ function labelsIn(context: MarkupContext, value: string, start: number): void {
     let end = -1;
     for (let at = from + 2; at < value.length; at += 1) {
       const code = value.charCodeAt(at);
+      // The rest of an entity holds nothing that is read, so it is stepped over as any other character.
+      const mark = code === 0x27 || code === 0x22 || code === 0x26 ? quoteAt(value, at) : 0;
       if (quote !== 0) {
         if (code === 0x5c) at += 1;
-        else if (code === quote) quote = 0;
-      } else if (code === 0x27 || code === 0x22) quote = code;
+        else if (mark === quote) quote = 0;
+      } else if (mark !== 0) quote = mark;
       else if (code === 0x7d) {
         end = at;
         break;
@@ -415,8 +449,10 @@ function labelsIn(context: MarkupContext, value: string, start: number): void {
  * Reads the JavaScript of an Aura component: its controller, its helper or its renderer. A string `c.name` can name
  * a method of the Apex controller of the component, and refers to it once the methods are known
  * (`resolveAuraActions`), unless it is the action of the JavaScript that `getReference` takes. A string
- * `$Label.c.Name`, as `$A.get` takes it, refers to the label, `probable`: the code is not followed. A string of the
- * labels of another form, or joined with what stands before or after it, is not read, with a warning.
+ * `$Label.c.Name`, as `$A.get` takes it, refers to the label, a string `c:name`, as `$A.createComponent` takes it, to
+ * the component of the project, and a string `e.c:name`, as `$A.get` takes it, to the event, all `probable`: the code
+ * is not followed. A string of the labels or of a component of another form, or joined with what stands before or
+ * after it, is not read, with a warning.
  */
 export function readAuraScript(key: ComponentKey, file: string, document: TextDocument): AuraFileReading {
   const { text } = document;
@@ -427,7 +463,8 @@ export function readAuraScript(key: ComponentKey, file: string, document: TextDo
   const nameAt = (name: string, index: number): NameAt => ({ name, ...placeOf(document, index) });
   for (const { value, start, end, escaped, argumentOf, joined } of reading.strings) {
     const shown = `"${cut(text.slice(start, end), LONGEST_TEXT_SHOWN)}"`;
-    if (value === '$Label' || value.startsWith('$Label.')) {
+    // `$Label` alone asks for every label where `get` takes it. Elsewhere, as in a comparison, it names nothing.
+    if ((value === '$Label' && argumentOf === 'get') || value.startsWith('$Label.')) {
       LABEL.lastIndex = 0;
       const label = LABEL.exec(value);
       const [namespace, name] = [label?.[1], label?.[2]];
@@ -456,6 +493,35 @@ export function readAuraScript(key: ComponentKey, file: string, document: TextDo
       }
     } else if (ACTION.test(value) && !escaped && !joined && argumentOf !== 'getReference') {
       actions.push(nameAt(value.slice(2), start + 2));
+    } else if (value.startsWith('c:') || value.startsWith('e.c:')) {
+      const named = NAMED.exec(value);
+      const [event, name] = [named?.[1], named?.[2]];
+      if (escaped) {
+        issues.push(
+          notRead(key, file, nameAt('', start), `the string ${shown} is written with an escape, and is not read.`),
+        );
+      } else if (name === undefined || joined) {
+        issues.push(
+          notRead(
+            key,
+            file,
+            nameAt('', start),
+            joined
+              ? `the string ${shown} names a component while the code runs, so which component it names is not known.`
+              : `the string ${shown} names no component in a form that is known here.`,
+          ),
+        );
+      } else {
+        // An event is of Aura. A component the code makes can be a Lightning web component as well.
+        references.push({
+          form: 'component',
+          type: 'AuraDefinitionBundle',
+          ...(event === undefined ? { orType: 'LightningComponentBundle' } : {}),
+          at: nameAt(name, start + value.length - name.length),
+          via: 'text',
+          tier: 'probable',
+        });
+      }
     }
   }
   if (reading.stop !== null) issues.push(stopped(key, file, document, reading.stop.at, NOT_CLOSED[reading.stop.what]));

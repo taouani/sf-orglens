@@ -177,7 +177,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   an expression, `{!$Label.c.Name}` (`merge-field`). Nothing else of an expression is read. In the JavaScript, a string
   `c.name` calls the `@AuraEnabled` method of that name of the controller of the component, or of the nearest
   component it extends that has one, and any other such string gives nothing. A string `$Label.c.Name` refers to the
-  label. Both are `probable` with the `via` `text`, and a label named while the code runs is `NAME_NOT_READ`. A tag,
+  label, a string `c:name` to the component and a string `e.c:name` to the event. All are `probable` with the `via`
+  `text`, and a label or a component named while the code runs is `NAME_NOT_READ`. A tag,
   an interface or an event of a namespace of Salesforce gives nothing, and one of another namespace is `NAME_NOT_READ`.
   The type stays out of `analysis.types` until work package 7.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula

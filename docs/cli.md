@@ -645,8 +645,10 @@ the object of the attribute it fills, `probable`, and the literal object and fie
 a Lightning web component. A label in an expression, as `{!$Label.c.Name}`, refers to the label, with the `via`
 `merge-field`, and nothing else of an expression is read. In the JavaScript, a string `c.name` calls the
 `@AuraEnabled` method of that name of the controller of the component, or of that of a component it extends, and a
-string `$Label.c.Name` refers to the label, both `probable` with the `via` `text`. The JavaScript is not followed: a
-name that the code builds gives no reference, and for a label the warning `NAME_NOT_READ`. An answer names
+string `$Label.c.Name` refers to the label, a string `c:name` to the component of the project that the code makes,
+and a string `e.c:name` to the event it fires, all `probable` with the `via` `text`. The JavaScript is not followed:
+a name of a method that the code builds gives no reference, and a label or a component it builds the warning
+`NAME_NOT_READ`. An answer names
 `AuraDefinitionBundle` among the types that are not analysed, as it does for Lightning web components.
 
 Where the code of the snapshot names something in a text, a line under the table counts those names by the step of
@@ -663,8 +665,8 @@ the code reads the field, uses a constant or a method that gives the text of the
 other is in a text the code builds: a text it joins, also of the text of a field and a literal, a constant, what a
 method gives back or a text a call hands a method, also where each part is a literal. A `possible` reference
 stands where a part of a text is not known, and is not counted among the others. The paths not followed are the
-warnings `PATH_NOT_FOLLOWED` that a text leads to, of those `PATHS NOT FOLLOWED` counts. Each reference of the `via`
-`text` says its step in `attrs.step`: `written`, `metadata` or `built`. The line is left out where every number is 0.
+warnings `PATH_NOT_FOLLOWED` that a text leads to, of those `PATHS NOT FOLLOWED` counts. Each reference of Apex of the
+`via` `text` says its step in `attrs.step`: `written`, `metadata` or `built`. The line is left out where every number is 0.
 
 The issues of the analysis follow, one line per code with their number and the first of them: an org can have
 hundreds. `--json` has every issue. A snapshot without an analysis says so, and names the command that analyses

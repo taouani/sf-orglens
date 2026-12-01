@@ -305,6 +305,8 @@ describe('the analysis of an Aura component', () => {
         '        <p title="{!$Label.c.NotClosed">{!$Label.c.Greeting</p>',
         '        <p title="{!$Label.C.Greeting}">{!$Label.c.Greeting.length} {!$Label.c.Greeting[0]}</p>',
         "        <p>{! 'a\\' $Label.c.InAString ' + $Label.c.Greeting} {! \"it's $Label.c.Quoted\" + $Label.ns.Hello}</p>",
+        '        <p title="{!v.kind == &quot;$Label.c.InAString&quot; ? $Label.c.Greeting : &apos;}&apos;}">x</p>',
+        '        <p title="{!v.kind == &apos;$Label.c.InAString&apos; ? &#39;$Label.c.InAString&#39; : &#34;$Label.c.Quoted&#34;}">{!$Label.ns.Hello}</p>',
         '    </lightning:card>',
         '</aura:component>',
         '',
@@ -321,6 +323,7 @@ describe('the analysis of an Aura component', () => {
         "        var escaped = $A.get('$Label.c.\\x47reeting');",
         "        var deeper = $A.get('$Label.c.Greeting.length');",
         "        var longer = $A.get('$Label.c.Greeting!');",
+        "        var compared = longer.indexOf('$Label') === 0;",
         "        var other = $A.get('$Labels.c.Greeting') + $A.get('$Locale.language') + 'the $Label.c.Greeting';",
         '    }',
         '})',
@@ -341,6 +344,9 @@ describe('the analysis of an Aura component', () => {
       // A string of an expression ends at its own quote, and a backslash keeps the quote after it in the string.
       'panel.cmp:10:52 references CustomLabel:greeting [Greeting] confirmed resolved merge-field',
       'panel.cmp:10:100 references CustomLabel:ns__hello [Hello] confirmed external merge-field',
+      // The markup is XML, and can write the quotes of a string as entities.
+      'panel.cmp:11:73 references CustomLabel:greeting [Greeting] confirmed resolved merge-field',
+      'panel.cmp:12:135 references CustomLabel:ns__hello [Hello] confirmed external merge-field',
       'panelHelper.js:3:36 references CustomLabel:greeting [Greeting] probable resolved text',
       'panelHelper.js:4:37 references CustomLabel:ns__hello [Hello] probable external text',
       'panelHelper.js:5:33 references null [Missing] probable unresolved text',
@@ -357,6 +363,55 @@ describe('the analysis of an Aura component', () => {
       'NAME_NOT_READ panelHelper.js:9:31 the string "$Label.c.\\x47reeting" is written with an escape, and is not read.',
       'NAME_NOT_READ panelHelper.js:10:30 the string "$Label.c.Greeting.length" names the labels while the code runs, so which label it names is not known.',
       'NAME_NOT_READ panelHelper.js:11:30 the string "$Label.c.Greeting!" names the labels while the code runs, so which label it names is not known.',
+    ]);
+  });
+
+  it('refers to the components and the events that the strings of its JavaScript name', () => {
+    const source = project();
+    source.aura('other', { 'other.cmp': '<aura:component/>\n' });
+    source.aura('saved', { 'saved.evt': '<aura:event type="APPLICATION"/>\n' });
+    source.bundle('web', { 'web.js': 'export default 1;\n' });
+    source.aura('panel', {
+      'panel.cmp': '<aura:component/>\n',
+      'panelHelper.js': [
+        '({',
+        '    open: function (component) {',
+        "        $A.createComponent('c:other', {}, function () {});",
+        '        $A.createComponents([["c:web", {}], ["c:missing", {}], ["lightning:button", {}]]);',
+        "        $A.get('e.c:saved').fire();",
+        "        $A.get('e.c:web').fire();",
+        "        $A.get('e.force:refreshView').fire();",
+        "        $A.createComponent('c:' + name, {});",
+        "        $A.createComponent('c:other' + suffix, {});",
+        "        $A.createComponent('c:\\other', {});",
+        "        $A.get('e.c:9');",
+        "        var more = ['c:not c:other', 'c:other and more'];",
+        '        $A.createComponent(`c:other`, {});',
+        "        var style = 'ns:other' + 'markup://c:other';",
+        '    }',
+        '})',
+        '',
+      ].join('\n'),
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    expect(said(analysis, key('AuraDefinitionBundle', 'panel'))).toEqual([
+      'panelHelper.js:3:31 references AuraDefinitionBundle:other [other] probable resolved text',
+      // A component the code makes is a Lightning web component where no Aura component has the name.
+      'panelHelper.js:4:34 references LightningComponentBundle:web [web] probable resolved text',
+      'panelHelper.js:4:49 references null [missing] probable unresolved text',
+      'panelHelper.js:5:21 references AuraDefinitionBundle:saved [saved] probable resolved text',
+      // An event is of Aura, never a Lightning web component.
+      'panelHelper.js:6:21 references null [web] probable unresolved text',
+    ]);
+    // A component and an event of Salesforce, a template and a string that only ends like a component give nothing.
+    expect(warned(analysis)).toEqual([
+      'NAME_NOT_READ panelHelper.js:8:29 the string "c:" names a component while the code runs, so which component it names is not known.',
+      'NAME_NOT_READ panelHelper.js:9:29 the string "c:other" names a component while the code runs, so which component it names is not known.',
+      'NAME_NOT_READ panelHelper.js:10:29 the string "c:\\other" is written with an escape, and is not read.',
+      'NAME_NOT_READ panelHelper.js:11:17 the string "e.c:9" names no component in a form that is known here.',
+      'NAME_NOT_READ panelHelper.js:12:22 the string "c:not c:other" names no component in a form that is known here.',
+      'NAME_NOT_READ panelHelper.js:12:39 the string "c:other and more" names no component in a form that is known here.',
     ]);
   });
 
@@ -383,7 +438,7 @@ describe('the analysis of an Aura component', () => {
         '    <aura:dependency resource="{!v.resource}"/>',
         '    <aura:if isTrue="{!v.shown}">',
         '        <c:other aura:id="one"><C:Web/><c:both/><c:missing/></c:other>',
-        '        <ui:button label="Old"/><lightning:button label="New"/><ltng:require styles="x"/>',
+        '        <ui:button label="Old"/><lightning:button label="New"/><ltng:require styles="x"/><auraStorage:init/>',
         '        <ns:thing/><c:odd-one/><div class="c:other"><svg:path/></div>',
         '    </aura:if>',
         '    <aura:set attribute="extends" value="c:other"/>',
@@ -426,7 +481,7 @@ describe('the analysis of an Aura component', () => {
       'provider.intf:1:37 references null [missing] confirmed unresolved attribute',
     ]);
     expect(warned(analysis)).toEqual([
-      'NAME_NOT_READ panel.cmp:9:43 "markup://c:*" names no component in a form that is known here.',
+      'NAME_NOT_READ panel.cmp:9:43 "c:*" names no component in a form that is known here.',
       'NAME_NOT_READ panel.cmp:15:10 the tag "ns:thing" is of a namespace that is not known here, so the component it names is not known.',
       'NAME_NOT_READ panel.cmp:15:23 the tag "c:odd-one" names no component in a form that is known here.',
       'NAME_NOT_READ panel.cmp:15:54 the tag "svg:path" is of a namespace that is not known here, so the component it names is not known.',
@@ -471,6 +526,7 @@ describe('the analysis of an Aura component', () => {
         '    <Aura:Attribute name="upper" type="List<Invoice__c>"/>',
         '    <force:recordData fields="Amount__c" targetFields="{!v.Upper}"/>',
         '    <aura:attribute name="inner" type="Invoice__c.Row"/>',
+        '    <Aura:Method name="refresh"><aura:attribute name="invoice" type="Account"/></Aura:Method>',
         '</aura:component>',
         '',
       ].join('\n'),
@@ -480,12 +536,16 @@ describe('the analysis of an Aura component', () => {
     expect(said(analysis)).toEqual([
       'panel.cmp:3:42 references CustomObject:invoice__c [Invoice__c] confirmed resolved attribute',
       'panel.cmp:4:44 references CustomObject:invoice__c [Invoice__c] confirmed resolved attribute',
+      // The markup is XML, and writes the brackets of a list as entities.
+      'panel.cmp:5:49 references CustomObject:invoice__c [Invoice__c] confirmed resolved attribute',
       'panel.cmp:6:44 references CustomObject:account [Account] confirmed external attribute',
       // An object that the snapshot lacks is one by its name.
       'panel.cmp:7:43 references null [Remote__c] confirmed unresolved attribute',
       'panel.cmp:8:40 references CustomObject:invoice__c [Invoice__c] confirmed resolved attribute',
       'panel.cmp:15:27 references CustomObject:account [Account] confirmed external attribute',
       'panel.cmp:26:45 references CustomObject:invoice__c [Invoice__c] confirmed resolved attribute',
+      // The parameter of a method is of an object too, and is no attribute that `v.invoice` reads: line 23 stays.
+      'panel.cmp:29:70 references CustomObject:account [Account] confirmed external attribute',
       // The attribute that the fields are loaded into is declared after them, and is of a list of the object.
       'panel.cmp:2:31 references CustomField:invoice__c.amount__c [Amount__c] probable resolved attribute',
       'panel.cmp:2:42 references CustomField:invoice__c.account__c [Account__r] probable resolved attribute',
@@ -641,9 +701,11 @@ describe('the analysis of an Aura component', () => {
     source.aura('third', {
       'third.cmp': '<div controller="Ctrl" extends="c:other"><aura:component controller="Ctrl"/></div>\n',
     });
+    // `c` is the default namespace, of the project.
+    source.aura('fourth', { 'fourth.cmp': '<aura:component controller="c.Ctrl"/>\n' });
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expectNamesAtTheirPlaces(source, analysis);
-    expect(said(analysis)).toEqual([]);
+    expect(said(analysis)).toEqual(['fourth.cmp:1:31 references ApexClass:ctrl [Ctrl] confirmed resolved attribute']);
     expect(warned(analysis)).toEqual([
       'NAME_NOT_READ other.cmp:1:29 "{!v.controller}" names no Apex class in a form that is known here.',
       'NAME_NOT_READ panel.cmp:1:29 "a.b.c" names no Apex class in a form that is known here.',

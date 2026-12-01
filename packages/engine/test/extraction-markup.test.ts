@@ -124,7 +124,7 @@ describe('the reader of markup', () => {
       'tail',
       'end',
     ]);
-    // Each text stands at its place, no two overlap, and with the tags between them they make up the file.
+    // Each text stands at its place, they are in the order of the file, and no two overlap.
     let before = 0;
     for (const one of reading.texts) {
       expect(one.text).not.toBe('');
