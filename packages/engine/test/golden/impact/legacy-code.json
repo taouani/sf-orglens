@@ -12,6 +12,7 @@
     "type": "CustomField",
     "name": "Invoice__c.Legacy_Code__c",
     "file": "force-app/main/default/objects/Invoice__c/fields/Legacy_Code__c.field-meta.xml",
+    "test": false,
     "package": null
   },
   "sameName": [],
@@ -28,6 +29,7 @@
       "type": "ApexClass",
       "name": "DynamicAccess",
       "file": "force-app/main/default/classes/DynamicAccess.cls-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "probable",
       "reference": {
@@ -48,6 +50,7 @@
       "type": "ApexClass",
       "name": "DynamicAccess.legacyCode(Invoice__c)",
       "file": "force-app/main/default/classes/DynamicAccess.cls",
+      "test": false,
       "depth": 1,
       "confidence": "probable",
       "reference": {
@@ -68,6 +71,7 @@
       "type": "ApexClass",
       "name": "DynamicAccess.setLegacyCode(Invoice__c, String)",
       "file": "force-app/main/default/classes/DynamicAccess.cls",
+      "test": false,
       "depth": 1,
       "confidence": "probable",
       "reference": {
@@ -88,6 +92,7 @@
       "type": "ApexClass",
       "name": "InvoiceSelector",
       "file": "force-app/main/default/classes/InvoiceSelector.cls-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "probable",
       "reference": {
@@ -108,6 +113,7 @@
       "type": "ApexClass",
       "name": "InvoiceSelector.withLegacyCode()",
       "file": "force-app/main/default/classes/InvoiceSelector.cls",
+      "test": false,
       "depth": 1,
       "confidence": "probable",
       "reference": {
@@ -128,6 +134,7 @@
       "type": "Flow",
       "name": "Invoice_Before_Save",
       "file": "force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -148,6 +155,7 @@
       "type": "Flow",
       "name": "Invoice_Before_Save.Set_Defaults",
       "file": "force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -168,6 +176,7 @@
       "type": "WorkflowFieldUpdate",
       "name": "Invoice__c.Stamp_Legacy_Code",
       "file": "force-app/main/default/workflows/Invoice__c.workflow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -188,6 +197,7 @@
       "type": "WorkflowRule",
       "name": "Invoice__c.Stamp_Code_When_Paid",
       "file": "force-app/main/default/workflows/Invoice__c.workflow-meta.xml",
+      "test": false,
       "depth": 2,
       "confidence": "confirmed",
       "reference": {
@@ -204,6 +214,7 @@
       "package": null
     }
   ],
+  "testClasses": 0,
   "packagesLeftOut": 0,
   "unresolved": [],
   "newerVersions": [],

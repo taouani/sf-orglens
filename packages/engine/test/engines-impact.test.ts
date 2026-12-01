@@ -156,6 +156,7 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
       type: 'CustomField',
       name: 'THING__C.C__C',
       file: fileOf(C),
+      test: false,
       depth: 2,
       confidence: 'probable',
       // The reference C is found by. Its other end is B, the result before, which holds the next one.

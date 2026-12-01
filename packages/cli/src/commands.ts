@@ -1038,6 +1038,13 @@ function impactLines(report: ImpactReport): string[] {
       `It refers to ${count(results.length, 'component', 'components')}, ${direct === results.length ? 'directly' : `to ${String(direct)} of them directly`}.`,
     );
   }
+  // A test stays in an answer, and is marked (decision records 0081 and 0099).
+  const tests = results.filter((result) => result.test).length;
+  if (tests > 0) {
+    lines.push(
+      `${count(tests, 'of them is a test', 'of them are tests')}${report.testClasses > 0 ? `, in ${count(report.testClasses, 'test class', 'test classes')}` : ''}, and TEST marks ${tests === 1 ? 'it' : 'them'}.`,
+    );
+  }
   // A component of a package is left out as the thing that refers, and never silently (decision record 0076).
   if (leftOut > 0) {
     lines.push(
@@ -1085,7 +1092,7 @@ function impactLines(report: ImpactReport): string[] {
     );
   }
   if (results.length > 0) {
-    // The package of a result is shown where one of them is of a package.
+    // The package of a result is shown where one of them is of a package, and whether it is a test where one is.
     const ofPackages = results.some((result) => result.package !== null);
     lines.push(
       '',
@@ -1093,6 +1100,7 @@ function impactLines(report: ImpactReport): string[] {
         [
           'DEPTH',
           'COMPONENT',
+          ...(tests > 0 ? ['TEST'] : []),
           ...(ofPackages ? ['PACKAGE'] : []),
           'CONFIDENCE',
           'KIND',
@@ -1100,9 +1108,10 @@ function impactLines(report: ImpactReport): string[] {
           'WHERE',
         ],
         // The reference a result is found by: it stands in the result itself, or names it.
-        results.map(({ depth, key, confidence, reference, package: of }) => [
+        results.map(({ depth, key, test, confidence, reference, package: of }) => [
           String(depth),
           key,
+          ...(tests > 0 ? [test ? 'yes' : 'no'] : []),
           ...(ofPackages ? [of ?? 'none'] : []),
           confidence,
           reference.kind,

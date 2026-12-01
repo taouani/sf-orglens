@@ -225,6 +225,77 @@ describe('orglens impact', () => {
     expect(once.filter((line) => line.startsWith('1 '))).toHaveLength(2);
   });
 
+  it('marks a test and counts each test class once, also where the answer holds only a member of it', async () => {
+    // Decision records 0081 and 0099. A class that is no test, with a method of the older form `testMethod`.
+    const dir = await fixtureWorkspace((at) => {
+      const file = join(at, 'project/force-app/main/default/classes/Legacy');
+      writeFileSync(
+        `${file}.cls`,
+        'public class Legacy {\n    static testMethod void check() {\n        Decimal seen = new InvoicePricing().round(1);\n    }\n}\n',
+      );
+      writeFileSync(
+        `${file}.cls-meta.xml`,
+        '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n    <apiVersion>27.0</apiVersion>\n    <status>Active</status>\n</ApexClass>\n',
+      );
+      // Two classes of test data, and a test that calls two methods of the one and one of the other.
+      const classes = {
+        TestFactory:
+          '@isTest\npublic class TestFactory {\n    public static Account account() {\n        return null;\n    }\n    public static Invoice__c invoice() {\n        return null;\n    }\n}\n',
+        LineFactory:
+          '@isTest\npublic class LineFactory {\n    public static Invoice_Line__c line() {\n        return null;\n    }\n}\n',
+        FactoryUserTest:
+          '@isTest\nprivate class FactoryUserTest {\n    @isTest\n    static void uses() {\n        Object made = TestFactory.account();\n        made = TestFactory.invoice();\n        made = LineFactory.line();\n    }\n}\n',
+      };
+      for (const [name, code] of Object.entries(classes)) {
+        const into = join(at, 'project/force-app/main/default/classes', name);
+        writeFileSync(`${into}.cls`, code);
+        writeFileSync(
+          `${into}.cls-meta.xml`,
+          '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n    <apiVersion>62.0</apiVersion>\n    <status>Active</status>\n</ApexClass>\n',
+        );
+      }
+    });
+    // The method is a test, and its class is none. A method of the fixture project calls the same method.
+    const round = (await orglensJson(dir, ['impact', 'InvoicePricing.round(Integer)'])).data as Engine.ImpactReport;
+    expect(round.results.map((result) => [result.key, result.test])).toEqual([
+      ['ApexClass:legacy', false],
+      ['ApexClass:legacy#method:check()', true],
+      ['ApexClass:standardpricing', false],
+      ['ApexClass:standardpricing#method:minimum()', false],
+    ]);
+    expect(round).toMatchObject({ component: { test: false }, testClasses: 0 });
+    const lines = (await orglens(dir, ['impact', 'InvoicePricing.round(Integer)'])).stdout.split('\n');
+    expect(lines).toContain('1 of them is a test, and TEST marks it.');
+    expect(lines.filter((line) => /^1 +ApexClass:legacy#method:check\(\) +yes /.test(line))).toHaveLength(1);
+    // What a test method calls is a method of its test class, which the answer holds without the class.
+    const called = (
+      await orglensJson(dir, [
+        'impact',
+        'ApexClass:invoicepricingtest#method:pricesthelineslessthediscount()',
+        '--outgoing',
+        '--depth',
+        '1',
+      ])
+    ).data as Engine.ImpactReport;
+    expect(called).toMatchObject({ component: { test: true }, testClasses: 1 });
+    expect(called.results.filter((result) => result.test).map((result) => result.key)).toEqual([
+      'ApexClass:invoicepricingtest#method:invoicewithlines()',
+    ]);
+    // A test that calls two methods of one class of test data and one of another. The answer holds the methods
+    // without their classes, which are not that of the test, and counts each class once.
+    const factories = (await orglensJson(dir, ['impact', 'FactoryUserTest.uses', '--outgoing', '--depth', '1']))
+      .data as Engine.ImpactReport;
+    expect(factories.results.map((result) => [result.key, result.test])).toEqual([
+      ['ApexClass:linefactory#method:line()', true],
+      ['ApexClass:testfactory#method:account()', true],
+      ['ApexClass:testfactory#method:invoice()', true],
+    ]);
+    expect(factories).toMatchObject({ component: { test: true }, testClasses: 2 });
+    expect((await orglens(dir, ['impact', 'FactoryUserTest.uses', '--outgoing', '--depth', '1'])).stdout).toContain(
+      '\n3 of them are tests, in 2 test classes, and TEST marks them.\n',
+    );
+  });
+
   it('says that an answer is complete where every type was analysed and no warning bears on it', async () => {
     // A project of one object with two fields, one of which reads the other and follows a path that nothing
     // says where it leads. The path ends in a field named Width__c, which is not what is asked about.
@@ -266,11 +337,12 @@ describe('orglens impact', () => {
   it('says in its first lines that the answer is not complete, before the answer', async () => {
     const dir = await fixtureWorkspace();
     const lines = (await orglens(dir, ['impact', 'Account.Tier__c'])).stdout.split('\n');
-    expect(lines.slice(0, 7)).toEqual([
+    expect(lines.slice(0, 8)).toEqual([
       'What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".',
       'The answer is not complete: 6 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
       '',
       '37 components refer to it, 26 of them directly.',
+      '5 of them are tests, in 2 test classes, and TEST marks them.',
       'A flow is listed with the reference of one of its elements, which is listed after it.',
       'A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.',
       '',

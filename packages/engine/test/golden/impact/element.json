@@ -12,6 +12,7 @@
     "type": "Flow",
     "name": "Invoice_Recalculate.Set_Amount",
     "file": "force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml",
+    "test": false,
     "package": null
   },
   "sameName": [],
@@ -28,6 +29,7 @@
       "type": "Flow",
       "name": "Invoice_After_Save",
       "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -48,6 +50,7 @@
       "type": "Flow",
       "name": "Invoice_After_Save.Recalculate",
       "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
+      "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "reference": {
@@ -64,6 +67,7 @@
       "package": null
     }
   ],
+  "testClasses": 0,
   "packagesLeftOut": 0,
   "unresolved": [],
   "newerVersions": [],

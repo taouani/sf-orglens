@@ -279,7 +279,7 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'the shortest chain of references that leads to it. For an object, the answer is about everything it ' +
         'contains too. A flow runs its elements: where the answer finds an element, it finds the flow too, and ' +
         'what refers to the flow. A method runs alone: where the answer finds a member of a class, it finds the ' +
-        'class too, and not what refers to the class. ' +
+        'class too, and not what refers to the class. Test code stays in the answer, and is marked as a test. ' +
         'A component of a managed package installed in the org is left out of what refers to it, and counted; ' +
         '--packages keeps it. ' +
         'The component is named by its name (Account.Industry, Invoice_After_Save.Update_Account for an ' +

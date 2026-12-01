@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-26
 - Decisions: none (an answer of the maintainer to the Phase 3 plan)
+- Followed by: [0099](0099-an-answer-marks-its-tests.md), which builds the mark and the count: the fields `test` and `testClasses`, and a line and a column `TEST` in the text
 
 ## Context
 

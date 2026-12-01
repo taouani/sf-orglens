@@ -504,6 +504,7 @@
         "beyondDepth",
         "minConfidence",
         "results",
+        "testClasses",
         "packagesLeftOut",
         "unresolved",
         "newerVersions",
@@ -591,7 +592,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["key", "type", "name", "file", "package", "depth", "confidence", "reference"],
+            "required": ["key", "type", "name", "file", "test", "package", "depth", "confidence", "reference"],
             "additionalProperties": false,
             "properties": {
               "key": {
@@ -609,6 +610,10 @@
               "file": {
                 "description": "The file that defines the component, inside the source. Null if no file of the snapshot defines it.",
                 "type": ["string", "null"]
+              },
+              "test": {
+                "description": "As `test` of the component that was asked about. A test stays in an answer.",
+                "type": "boolean"
               },
               "package": {
                 "description": "As `package` of the component that was asked about. For `incoming`, a result of a package is left out unless `impact --packages` keeps it.",
@@ -629,6 +634,11 @@
               }
             }
           }
+        },
+        "testClasses": {
+          "description": "How many test classes `results` holds, each once, whether a result is the class, a member of it or both. A test method of a class that is no test class counts no class.",
+          "type": "integer",
+          "minimum": 0
         },
         "packagesLeftOut": {
           "description": "For `incoming`: how many components of managed packages refer to the component, directly or through other components, and are left out of `results`. The walk goes on through them, so the nearer end of the reference of a result can be such a component. 0 with `impact --packages`, and always 0 for `outgoing`, where a component of a package is a target and stays.",
@@ -802,7 +812,7 @@
     },
     "impactComponent": {
       "type": "object",
-      "required": ["key", "type", "name", "file", "package"],
+      "required": ["key", "type", "name", "file", "test", "package"],
       "additionalProperties": false,
       "properties": {
         "key": {
@@ -820,6 +830,10 @@
         "file": {
           "description": "The file that defines the component, inside the source. Null if no file of the snapshot defines it.",
           "type": ["string", "null"]
+        },
+        "test": {
+          "description": "Whether the component is test code: a test class (`@isTest`), a member of one, or a method marked as a test (`@isTest` or `testMethod`) in another class.",
+          "type": "boolean"
         },
         "package": {
           "description": "The prefix of the managed package installed in the org that the component is of, as the org lists it with the state of an installed package. A part of a component, such as an element of a flow, is of the package of the component. Null for a component of the org's own, also of the org's own namespace, and for every component of a snapshot of a repository.",

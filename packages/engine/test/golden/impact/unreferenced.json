@@ -12,6 +12,7 @@
     "type": "CustomField",
     "name": "Invoice__c.Unused_Field__c",
     "file": "force-app/main/default/objects/Invoice__c/fields/Unused_Field__c.field-meta.xml",
+    "test": false,
     "package": null
   },
   "sameName": [],
@@ -23,6 +24,7 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "results": [],
+  "testClasses": 0,
   "packagesLeftOut": 0,
   "unresolved": [],
   "newerVersions": [],
