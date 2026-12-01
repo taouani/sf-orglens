@@ -20,7 +20,7 @@ one managed package (finding 11), and the test of the trial reads the 14 files t
 | WP7 The answers                                 | 1 December 2026, in four parts. Runs 34 and 36 compared the rows of Apex                   | 0098 to 0101      | 126 to 129         |
 | WP8 Flows and Apex, and what Phase 2 left (Q6)  | Q6 on 26 November 2026, the Apex actions on 1 December 2026. Run 37 read the org with both | 0082, 0102        | 103, 130, 131      |
 | WP9 Proof on public codebases, and measurements | 1 December 2026                                                                            | 0087 (a sentence) | 132                |
-| WP10 Phase close                                | 1 December 2026: the version `0.1.0-next.3` is set. Its publish waits for your word        |                   | 133, and the close |
+| WP10 Phase close                                | 1 December 2026: the version `0.1.0-next.3` is set and published on your word              |                   | 133 to 136         |
 
 Pull request 102 records your answers, and 104 updates a library of Salesforce before the build started.
 
@@ -483,7 +483,8 @@ Accepted when:
 Built on 1 December 2026. The version `0.1.0-next.3` is set, with its release notes, in pull request 133, and run 10
 of the workflow "Pre-release" rehearsed it. The [phase report](../reports/phase-3.md), the
 [test plan](../test-plans/phase-3.md) and the updated overall plan are written, and the draft of the Phase 4 plan
-follows in a pull request of its own. The publish waits for your word.
+is pull request 135. On your word of 1 December 2026 and with your approval, run 11 of the workflow published
+`0.1.0-next.3` on npm and GitHub the same day.
 
 ## 6. How the results are proven
 
