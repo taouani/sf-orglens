@@ -216,6 +216,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       /** The answer for a component, from the key alone: level by level, the most certain way to each. */
       const implied = (start: ComponentKey): unknown[] => {
         const reached = new Map<ComponentKey, { depth: number; tier: ConfidenceTier }>();
+        // The classes found beside a member, which the walk does not go on from until a reference of their own finds
+        // them, at a later level.
+        const beside = new Set<ComponentKey>();
         let level = [...asked].filter((one) => one === start || holders(one).includes(start));
         // What calls the flow of an element runs the element: the flow is part of the start.
         const startFlow = flowOf(start);
@@ -226,7 +229,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           const from = new Set(level);
           for (const reference of keyed) {
             const near = reached.get(reference.to);
-            if (near === undefined || !from.has(reference.to) || reached.has(reference.from)) continue;
+            if (near === undefined || !from.has(reference.to)) continue;
+            if (reached.has(reference.from) && !beside.has(reference.from)) continue;
             const tier = weaker(near.tier, reference.tier);
             const best = found.get(reference.from);
             found.set(reference.from, best === undefined || weaker(best, tier) === best ? tier : best);
@@ -240,7 +244,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           }
           // A class is found beside its members, and the class around an inner class too, as certain as the most
           // certain of them, unless a reference of its own finds it. The walk does not go on from it: a member runs
-          // alone (decision record 0098). The fixture has no initialiser, which brings the constructors of its class.
+          // alone (decision record 0098). A reference of its own that finds it later gives it that depth, and the walk
+          // goes on from it. The fixture has no initialiser, which brings the constructors of its class.
           const classes = new Map<ComponentKey, ConfidenceTier>();
           for (const [one, tier] of found) {
             if (!/^Apex(?:Class|Trigger):/.test(one)) continue;
@@ -251,6 +256,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             }
           }
           for (const [one, tier] of [...found, ...classes]) reached.set(one, { depth, tier });
+          for (const one of found.keys()) beside.delete(one);
+          for (const one of classes.keys()) beside.add(one);
           level = [...found.keys()];
         }
         return [...reached]
@@ -1052,7 +1059,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(await failure(() => workspace.impact('fixture', 'Invoice__c.Nope__c'))).toEqual({
         code: 'COMPONENT_NOT_FOUND',
         message: 'The snapshot knows no component "Invoice__c.Nope__c".',
-        hint: 'Name a component by its name, such as Account.Industry or InvoiceService.recalculate, or by its type and name, such as CustomField:Account.Industry.',
+        hint: 'Name a component by its name, such as Account.Industry or InvoicePricing.round, or by its type and name, such as CustomField:Account.Industry.',
         details: { component: 'Invoice__c.Nope__c', snapshot: 1 },
       });
     });

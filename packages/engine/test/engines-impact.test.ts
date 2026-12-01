@@ -626,15 +626,67 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
       ]);
     });
 
-    it('finds a trigger beside a member of a class it declares', () => {
+    it('finds a trigger beside a member of a class it declares, and by its body where that refers to the member', () => {
       const trigger = apex('ApexTrigger:ThingTrigger');
       const totals = apex('ApexTrigger:ThingTrigger', 'inner:totals');
       const add = apex('ApexTrigger:ThingTrigger', 'inner:totals', 'method:add(thing__c)');
-      const graph = graphOf([holds(A), holds(trigger, calls(add, 3)), holds(totals), holds(add, to(A, 8))]);
+      const graph = graphOf([holds(A), holds(trigger), holds(totals), holds(add, to(A, 8))]);
       expect(outline(walk(graph, A))).toEqual([
         [trigger, 1, 'confirmed', `${add} > ${A}`],
         [totals, 1, 'confirmed', `${add} > ${A}`],
         [add, 1, 'confirmed', `${add} > ${A}`],
+      ]);
+      // The body of the trigger is the trigger itself. Where it calls the method, that call finds the trigger one
+      // level further, and the walk goes on from it, so the trigger is listed with the call.
+      const calling = graphOf([holds(A), holds(trigger, calls(add, 3)), holds(totals), holds(add, to(A, 8))]);
+      expect(outline(walk(calling, A))).toEqual([
+        [totals, 1, 'confirmed', `${add} > ${A}`],
+        [add, 1, 'confirmed', `${add} > ${A}`],
+        [trigger, 2, 'confirmed', `${trigger} > ${add} | ${add} > ${A}`],
+      ]);
+      // An answer that stops at depth 1 keeps it beside the method, and says that references lead further.
+      const near = walk(calling, A, { depth: 1 });
+      expect([outline(near), near.beyondDepth]).toEqual([
+        [
+          [trigger, 1, 'confirmed', `${add} > ${A}`],
+          [totals, 1, 'confirmed', `${add} > ${A}`],
+          [add, 1, 'confirmed', `${add} > ${A}`],
+        ],
+        true,
+      ]);
+    });
+
+    it('walks from a class found beside a member once a reference of its own finds it, at that depth', () => {
+      // An interface, a class that implements it, and a class that extends that class, declares no constructor and
+      // holds a variable of the type of the interface. A trigger makes an object of the last class.
+      const handler = apex('Handler');
+      const base = apex('BaseHandler');
+      const account = apex('AccountHandler');
+      const next = apex('AccountHandler', 'var:next');
+      const trigger = apex('ApexTrigger:AccountTrigger');
+      const graph = graphOf([
+        holds(handler),
+        holds(base, to(handler, 1, { kind: 'implements', origin: 'parser:apex' })),
+        holds(account, to(base, 1, { kind: 'extends', origin: 'parser:apex' })),
+        holds(next, to(handler, 2, { kind: 'uses-type', origin: 'parser:apex', confidence: 'probable' })),
+        holds(trigger, calls(account, 3, { attrs: { via: 'new' } })),
+      ]);
+      // The variable brings its class at depth 1. The class extends a class that is found, which makes it one of
+      // the interface: that reference gives it its depth, and what makes an object of it is found.
+      expect(outline(walk(graph, handler))).toEqual([
+        [next, 1, 'probable', `${next} > ${handler}`],
+        [base, 1, 'confirmed', `${base} > ${handler}`],
+        [account, 2, 'confirmed', `${account} > ${base} | ${base} > ${handler}`],
+        [trigger, 3, 'confirmed', `${trigger} > ${account} | ${account} > ${base} | ${base} > ${handler}`],
+      ]);
+      const near = walk(graph, handler, { depth: 1 });
+      expect([outline(near), near.beyondDepth]).toEqual([
+        [
+          [account, 1, 'probable', `${next} > ${handler}`],
+          [next, 1, 'probable', `${next} > ${handler}`],
+          [base, 1, 'confirmed', `${base} > ${handler}`],
+        ],
+        true,
       ]);
     });
 
@@ -674,6 +726,85 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
         [USER, 2, 'probable', `${user} > ${bare} | ${each} > ${A}`],
         [user, 2, 'probable', `${user} > ${bare} | ${each} > ${A}`],
       ]);
+    });
+
+    it('takes the more certain way of an initialiser for what is walked from, and the class it reaches later', () => {
+      const made = apex('Made');
+      const each = apex('Made', 'init:instance');
+      const madeBy = apex('Made', 'ctor:()');
+      const maker = apex('Maker');
+      const make = apex('Maker', 'method:make()');
+      const bare = apex('Bare');
+      const run = apex('Bare', 'method:run()');
+      const once = apex('Bare', 'init:static');
+      const user = apex('User', 'method:use()');
+      const graph = graphOf([
+        holds(A),
+        holds(B, to(A, 2)),
+        holds(made),
+        holds(each, to(A, 2)),
+        // The constructor refers to the field itself, less certainly than the initialiser.
+        holds(madeBy, tier(A, 'possible', 5)),
+        holds(maker),
+        holds(make, calls(madeBy, 4)),
+        holds(bare),
+        // A method of a class without a constructor is found first, and its static initialiser a level later.
+        holds(run, to(A, 3)),
+        holds(once, to(B, 7)),
+        holds(user, calls(bare, 6, { attrs: { via: 'new' } })),
+      ]);
+      expect(outline(walk(graph, A))).toEqual([
+        [run, 1, 'confirmed', `${run} > ${A}`],
+        [made, 1, 'confirmed', `${each} > ${A}`],
+        [madeBy, 1, 'confirmed', `${each} > ${A}`],
+        [each, 1, 'confirmed', `${each} > ${A}`],
+        [B, 1, 'confirmed', `${B} > ${A}`],
+        // The initialiser gives the class its way, a level further than its method, and the walk goes on from it.
+        [bare, 2, 'confirmed', `${once} > ${B} | ${B} > ${A}`],
+        [once, 2, 'confirmed', `${once} > ${B} | ${B} > ${A}`],
+        [maker, 2, 'confirmed', `${make} > ${madeBy} | ${each} > ${A}`],
+        [make, 2, 'confirmed', `${make} > ${madeBy} | ${each} > ${A}`],
+        [USER, 3, 'confirmed', `${user} > ${bare} | ${once} > ${B} | ${B} > ${A}`],
+        [user, 3, 'confirmed', `${user} > ${bare} | ${once} > ${B} | ${B} > ${A}`],
+      ]);
+    });
+
+    it('starts from the constructors of the class of an initialiser that is asked about, or from the class', () => {
+      const config = apex('Config');
+      const once = apex('Config', 'init:static');
+      const made = apex('Config', 'ctor:()');
+      const make = apex('Maker', 'method:make()');
+      const bare = apex('Bare');
+      const each = apex('Bare', 'init:instance');
+      const user = apex('User', 'method:use()');
+      const graph = graphOf([
+        holds(config),
+        holds(once),
+        holds(made),
+        holds(make, calls(made, 4)),
+        holds(bare),
+        holds(each),
+        holds(user, calls(bare, 6, { attrs: { via: 'new' } })),
+      ]);
+      const fromConfig = walk(graph, once);
+      expect([fromConfig.start, fromConfig.parts, outline(fromConfig)]).toEqual([
+        [once, made].sort(),
+        0,
+        [
+          [apex('Maker'), 1, 'confirmed', `${make} > ${made}`],
+          [make, 1, 'confirmed', `${make} > ${made}`],
+        ],
+      ]);
+      const fromBare = walk(graph, each);
+      expect([fromBare.start, outline(fromBare)]).toEqual([
+        [bare, each].sort(),
+        [
+          [USER, 1, 'confirmed', `${user} > ${bare}`],
+          [user, 1, 'confirmed', `${user} > ${bare}`],
+        ],
+      ]);
+      // What an initialiser refers to is its own.
+      expect(walk(graph, once, { direction: 'outgoing' }).start).toEqual([once]);
     });
 
     it('goes on from every member of a class that a component refers to, which are no results', () => {

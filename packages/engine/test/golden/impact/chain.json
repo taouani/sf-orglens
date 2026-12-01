@@ -244,26 +244,6 @@
       "package": null
     },
     {
-      "key": "ApexTrigger:invoicelinetrigger",
-      "type": "ApexTrigger",
-      "name": "InvoiceLineTrigger",
-      "file": "force-app/main/default/triggers/InvoiceLineTrigger.trigger-meta.xml",
-      "depth": 1,
-      "confidence": "confirmed",
-      "reference": {
-        "from": "ApexTrigger:invoicelinetrigger#inner:linetotals/method:add(invoice_line__c)",
-        "to": "CustomField:invoice_line__c.quantity__c",
-        "kind": "reads",
-        "origin": "parser:apex",
-        "confidence": "confirmed",
-        "resolution": "resolved",
-        "file": "force-app/main/default/triggers/InvoiceLineTrigger.trigger",
-        "line": 6,
-        "column": 27
-      },
-      "package": null
-    },
-    {
       "key": "ApexTrigger:invoicelinetrigger#inner:linetotals",
       "type": "ApexTrigger",
       "name": "InvoiceLineTrigger.LineTotals",
@@ -620,6 +600,26 @@
         "file": "force-app/main/default/classes/StandardPricing.cls",
         "line": 8,
         "column": 22
+      },
+      "package": null
+    },
+    {
+      "key": "ApexTrigger:invoicelinetrigger",
+      "type": "ApexTrigger",
+      "name": "InvoiceLineTrigger",
+      "file": "force-app/main/default/triggers/InvoiceLineTrigger.trigger-meta.xml",
+      "depth": 2,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexTrigger:invoicelinetrigger",
+        "to": "ApexTrigger:invoicelinetrigger#inner:linetotals/method:add(invoice_line__c)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/triggers/InvoiceLineTrigger.trigger",
+        "line": 15,
+        "column": 16
       },
       "package": null
     },

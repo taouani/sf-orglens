@@ -21,8 +21,9 @@
  *
  * A method of Apex runs alone (decision record 0098). Where the walk finds a member of a class, it finds the class
  * beside it, by the same reference, and goes on from the member only: what refers to the class does not run the
- * member. An initialiser runs when an object of its class is made, so the walk goes on from the constructors of its
- * class. Where a walk of what a component refers to finds a class, it goes on from all its members.
+ * member. Where a reference of the class's own reaches it later, the class takes that way, and the walk goes on from
+ * it. Making an object of a class runs its initialisers, so the walk goes on from an initialiser to the constructors
+ * of its class. Where a walk of what a component refers to finds a class, it goes on from all its members.
  */
 import { EngineError } from '../core/errors.ts';
 import {
@@ -132,12 +133,14 @@ export interface ImpactWalk {
   readonly notHeld: number;
   /**
    * The keys of what the walk starts from, sorted: the components asked about, what they contain, and for an
-   * incoming walk from an element of a flow, the flow.
+   * incoming walk from an element of a flow, the flow, and from an initialiser, the constructors of its class, or the
+   * class where it declares none.
    */
   readonly start: readonly ComponentKey[];
   /**
    * For an outgoing walk: the keys of the elements of the flows and of the members of the classes it found, which it
-   * went on from and which are no results, sorted. Always empty for an incoming walk.
+   * went on from, or would have gone on from beyond the depth of the answer, and which are no results, sorted. Always
+   * empty for an incoming walk.
    */
   readonly through: readonly ComponentKey[];
   /** Sorted by depth, then by key. */
@@ -234,10 +237,11 @@ interface Candidate {
  *
  * A member of a class runs alone. For what refers to a component, a member that is found brings the class it is
  * of, and the class around that for a member of an inner class: each is a result beside it, and the walk does not
- * go on from them. An initialiser that is found brings the constructors of its class, which are results beside it
- * and are walked from, or where the class declares none, the class, which is walked from: a `new` of it calls the
- * class. For what a component refers to, a class that is found brings its members, which are walked from and are
- * no results, as the elements of a flow.
+ * go on from them, until a later level finds one by a reference of its own, which gives it that way and that depth.
+ * An initialiser that is found brings the constructors of its class, which are results beside it and are walked
+ * from, or where the class declares none, the class, which is walked from: a `new` of it calls the class. An
+ * initialiser that is asked about brings them into the start. For what a component refers to, a class that is
+ * found brings its members, which are walked from and are no results, as the elements of a flow.
  *
  * A level reads the two ends and the confidence of every reference it meets, which is enough to say what is
  * found and how certain the way to it is. The rest of a reference is read for the references that are kept,
@@ -275,6 +279,35 @@ export function walkImpact(
       for (const component of graph.components([start.parentId])) known.set(component.id, component);
     }
   }
+  // What makes an object of a class runs its initialisers: the constructors of the class of an initialiser, or the
+  // class where it declares none, are of the start too. They are no part of the initialiser, and no result.
+  const classesOfInitialisers = new Set<number>();
+  for (const start of starts) {
+    if (incoming && isMember(start) && memberKindOf(start.key) === 'init' && start.parentId !== null) {
+      classesOfInitialisers.add(start.parentId);
+    }
+  }
+  if (classesOfInitialisers.size > 0) {
+    const constructors = graph.partsOf([...classesOfInitialisers]).filter((part) => memberKindOf(part.key) === 'ctor');
+    for (const at of classesOfInitialisers) {
+      const own = constructors.filter((constructor) => constructor.parentId === at);
+      for (const constructor of own) known.set(constructor.id, constructor);
+      if (own.length === 0) for (const component of graph.components([at])) known.set(component.id, component);
+      for (const id of own.length === 0 ? [at] : own.map((constructor) => constructor.id)) {
+        if (reached.has(id)) continue;
+        reached.set(id, origin);
+        frontier.push(id);
+      }
+    }
+  }
+  /**
+   * The classes the walk found beside a member and does not go on from. A way the walk goes on with that reaches one
+   * later gives it that way and that depth: a reference of its own, or an initialiser where it declares no
+   * constructor. What refers to it is reached through that way, which the answer shows.
+   */
+  const beside = new Set<number>();
+  /** Whether a level can give a component its way: one the walk has not reached, or a class found beside a member. */
+  const open = (id: number): boolean => !reached.has(id) || beside.has(id);
 
   const componentOf = (id: number | null): GraphComponent => {
     const component = id === null ? undefined : known.get(id);
@@ -342,32 +375,31 @@ export function walkImpact(
    * key comes first, with the way and the reference of that member. A class that is reached already keeps its way:
    * one found by a reference of its own at this level is walked from as any result. The classes are not walked from,
    * but for a class without a constructor of which an initialiser is found: it takes the way of the initialiser, as
-   * a constructor would. A constructor is found with the way of the initialiser, and walked from. Gives what the
-   * walk goes on from.
+   * a constructor would, also where it was found beside a member before. A constructor is found with the way of the
+   * initialiser, and walked from. One that this level found by a reference of its own keeps it, unless the way of the
+   * initialiser is more certain. Gives what the walk goes on from that it did not go on from yet.
    */
-  const classesOfMembers = (level: readonly number[]): number[] => {
-    const best = (
-      ways: Map<number, { readonly member: ComponentKey; readonly how: Reached }>,
-      at: number,
-      member: GraphComponent,
-    ): void => {
+  const classesOfMembers = (level: readonly number[], depth: number): number[] => {
+    interface Way {
+      readonly member: ComponentKey;
+      readonly how: Reached;
+    }
+    /** Whether a way through a member is better than another: more certain, then through the first member by key. */
+    const better = (how: Reached, member: ComponentKey, than: Way | undefined): boolean =>
+      than === undefined ||
+      how.confidence < than.how.confidence ||
+      (how.confidence === than.how.confidence && compareText(member, than.member) < 0);
+    const best = (ways: Map<number, Way>, at: number, member: GraphComponent): void => {
       const how = reached.get(member.id);
-      const before = ways.get(at);
       if (how === undefined || reached.has(at)) return;
-      if (
-        before === undefined ||
-        how.confidence < before.how.confidence ||
-        (how.confidence === before.how.confidence && compareText(member.key, before.member) < 0)
-      ) {
-        ways.set(at, { member: member.key, how });
-      }
+      if (better(how, member.key, ways.get(at))) ways.set(at, { member: member.key, how });
     };
     const members: GraphComponent[] = [];
     for (const id of level) {
       const component = known.get(id);
       if (component !== undefined && isMember(component)) members.push(component);
     }
-    const ways = new Map<number, { readonly member: ComponentKey; readonly how: Reached }>();
+    const ways = new Map<number, Way>();
     // Up from each member, one class at a time: an inner class is a member of the class around it.
     let around = members.map((member) => ({ member, at: member.parentId }));
     while (around.length > 0) {
@@ -383,26 +415,43 @@ export function walkImpact(
       }
       around = next;
     }
-    // An initialiser runs when an object of its class is made: its constructors, or the class where it declares none.
+    // Making an object of a class runs its initialisers, an instance initialiser each time and a static one the first
+    // time the class is used: the walk goes on from its constructors, or from the class where it declares none.
     const initialisers = members.filter((member) => memberKindOf(member.key) === 'init');
     const ofInitialisers = new Set<number>();
     for (const { parentId } of initialisers) if (parentId !== null) ofInitialisers.add(parentId);
     const constructors = graph.partsOf([...ofInitialisers]).filter((part) => memberKindOf(part.key) === 'ctor');
-    const made = new Map<number, { readonly member: ComponentKey; readonly how: Reached }>();
+    const made = new Map<number, Way>();
+    const take = (at: number, initialiser: GraphComponent): void => {
+      const how = reached.get(initialiser.id);
+      const before = reached.get(at);
+      if (how === undefined) return;
+      // A way of an earlier level is nearer, and one of this level as certain is kept. A class found beside a member
+      // is not walked from, and takes the way.
+      if (before !== undefined && !beside.has(at) && (before.depth < depth || before.confidence <= how.confidence)) {
+        return;
+      }
+      if (better(how, initialiser.key, made.get(at))) made.set(at, { member: initialiser.key, how });
+    };
     for (const initialiser of initialisers) {
       const at = initialiser.parentId;
       if (at === null) continue;
       const own = constructors.filter((one) => one.parentId === at);
-      for (const constructor of own) best(made, constructor.id, initialiser);
-      if (own.length === 0 && !reached.has(at)) {
-        ways.delete(at);
-        best(made, at, initialiser);
-      }
+      for (const constructor of own) take(constructor.id, initialiser);
+      if (own.length === 0) take(at, initialiser);
     }
-    for (const [id, { how }] of ways) reached.set(id, how);
-    for (const [id, { how }] of made) reached.set(id, how);
+    for (const at of made.keys()) ways.delete(at);
+    const added = [...made.keys()].filter(open);
+    for (const [id, { how }] of ways) {
+      reached.set(id, how);
+      beside.add(id);
+    }
+    for (const [id, { how }] of made) {
+      reached.set(id, how);
+      beside.delete(id);
+    }
     for (const constructor of constructors) known.set(constructor.id, constructor);
-    return [...made.keys()];
+    return added;
   };
 
   /**
@@ -436,7 +485,7 @@ export function walkImpact(
     if (limit !== undefined && depth > limit) {
       beyondDepth = links.some((link) => {
         const id = far(link);
-        return id === null || !reached.has(id);
+        return id === null || open(id);
       });
       break;
     }
@@ -447,7 +496,7 @@ export function walkImpact(
         nameless.push({ link, depth });
         continue;
       }
-      if (reached.has(id)) continue;
+      if (!open(id)) continue;
       const near = incoming ? link.toId : link.fromId;
       const before = near === null ? undefined : reached.get(near);
       if (near === null || before === undefined) continue;
@@ -480,11 +529,12 @@ export function walkImpact(
         if (a !== undefined && b !== undefined && compareEdges(a, b) < 0) link = other;
       }
       reached.set(id, { depth, confidence, link: link ?? null, near });
+      beside.delete(id);
     }
     for (const component of graph.components(frontier)) known.set(component.id, component);
     if (incoming) {
       frontier.push(...flowsOfElements(frontier, depth));
-      frontier.push(...classesOfMembers(frontier));
+      frontier.push(...classesOfMembers(frontier, depth));
     } else {
       frontier.push(...elementsOfFlows(frontier, depth), ...membersOfClasses(frontier, depth));
     }
@@ -619,7 +669,7 @@ function keyOfText(text: string): ComponentKey | null {
   }
 }
 
-/** The types whose members a name can name, as `InvoiceService.recalculate`. */
+/** The types whose members a name can name, as `InvoicePricing.round`. */
 const APEX_TYPES = ['ApexClass', 'ApexTrigger'] as const;
 
 /**
@@ -667,8 +717,8 @@ function signatureInName(component: GraphComponent): string | null {
 }
 
 /**
- * The members of a class or a trigger of the type that a name names: `InvoiceService.recalculate` names every
- * method of that name, `InvoiceService.recalculate(Id)` one of them, `InvoiceService.InvoiceService` every
+ * The members of a class or a trigger of the type that a name names: `InvoicePricing.round` names every
+ * method of that name, `InvoicePricing.round(Integer)` one of them, `InvoiceNotifications.InvoiceNotifications` every
  * constructor, `InvoiceBatch.Result` an inner class and `InvoiceBatch.Result.add` a method of it. A property, a
  * variable or an inner class is named without parentheses. The types of a signature are compared as the key writes
  * them, and as the name of the member writes them: an inner type can be written without its class.
@@ -763,7 +813,7 @@ function candidatesOf(graph: SnapshotGraph, text: string, types: readonly string
  * by its name alone (`Account.Industry`). Case plays no part. An element of a flow is named after its flow,
  * `Invoice_After_Save.Update_Account`, alone or after `Flow:`. Written in lower case after `Flow:`, such a name
  * is also the key of a flow with a dot in its name, which no flow has: it is looked for as an element after that.
- * A member of a class is named after its class, `InvoiceService.recalculate`, alone or after `ApexClass:`, as
+ * A member of a class is named after its class, `InvoicePricing.round`, alone or after `ApexClass:`, as
  * `membersNamed` says. A method named without its parameters is all its overloads, and so is a constructor
  * (decision record 0098).
  *
@@ -778,7 +828,7 @@ export function findComponent(graph: SnapshotGraph, named: string, types: readon
   const text = named.trim();
   const notFound = (): EngineError =>
     new EngineError('COMPONENT_NOT_FOUND', `The snapshot knows no component "${text}".`, {
-      hint: 'Name a component by its name, such as Account.Industry or InvoiceService.recalculate, or by its type and name, such as CustomField:Account.Industry.',
+      hint: 'Name a component by its name, such as Account.Industry or InvoicePricing.round, or by its type and name, such as CustomField:Account.Industry.',
       details: { component: text, snapshot: graph.snapshotId },
     });
   if (text === '') throw notFound();

@@ -283,8 +283,8 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'A component of a managed package installed in the org is left out of what refers to it, and counted; ' +
         '--packages keeps it. ' +
         'The component is named by its name (Account.Industry, Invoice_After_Save.Update_Account for an ' +
-        'element of a flow, or InvoiceService.recalculate for every method of that name, and ' +
-        'InvoiceService.recalculate(Id) for one), by its type and name (CustomField:Account.Industry) or by its key. ' +
+        'element of a flow, or InvoicePricing.round for every method of that name, and ' +
+        'InvoicePricing.round(Integer) for one), by its type and name (CustomField:Account.Industry) or by its key. ' +
         'The first lines say whether the answer is complete, and if not, why: above all the types of the ' +
         'snapshot that are not analysed yet. Reads only. ' +
         'The exit code is 5 if something of the source was not read that the answer claims to cover: a type ' +

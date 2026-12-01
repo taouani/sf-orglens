@@ -295,11 +295,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   version has a newer one beside it (`newerVersions`), and that is no gap.
 - A member of a class runs alone (decision record 0098). A member that is found brings every class around it, results
   of the same depth with the reference of that member, unless a class was found nearer or by its own reference at the
-  same level, and the walk goes on from the member only. An initialiser brings the constructors of its class, which
-  are walked from, or the class where it declares none. For `--outgoing`, a class that is found is walked from all its
-  members, which are no results. `InvoiceService.recalculate` finds every method of that name, and the answer starts
-  from all of them (`overloads`). A name that fits several components and no object is `COMPONENT_AMBIGUOUS`, and the
-  hint names each by its type and name where that names it alone, else by its key.
+  same level, and the walk goes on from the member only. A class found that way that a reference of its own reaches
+  later takes that way and that depth, and is walked from. An initialiser brings the constructors of its class, which
+  are walked from, or the class where it declares none, and an initialiser that is asked about brings them into the
+  start. For `--outgoing`, a class that is found is walked from all its members, which are no results.
+  `InvoicePricing.round` finds every method of that name, and the answer starts from all of them (`overloads`). A name
+  that fits several components and no object is `COMPONENT_AMBIGUOUS`, and the hint names each by its type and name
+  where that names it alone, else by its key.
 - A component of a snapshot of an org is of a managed package where the org lists it with the prefix of the
   package and a state of an installed one, under the listed name or the name it came back with
   (`store/packages.ts`, decision record 0076). A part the analysis makes of it, such as an element of a flow, is of

@@ -988,6 +988,16 @@ function impactLines(report: ImpactReport): string[] {
   if (incoming && report.elementOf !== null) {
     lines.push(`It is an element of ${report.elementOf}. What refers to the flow refers to it too.`);
   }
+  // Making an object of a class runs its initialisers: what calls a constructor of the class runs one (decision record
+  // 0098).
+  const { key: asked } = report.component;
+  const initialiser = /^Apex(?:Class|Trigger):[^#]*#(?:.*\/)?init:(static|instance)$/.exec(asked);
+  if (incoming && initialiser !== null) {
+    const holder = asked.slice(0, Math.max(asked.lastIndexOf('/'), asked.lastIndexOf('#')));
+    lines.push(
+      `It is an initialiser of ${holder}. Making an object of the class runs it, so what calls a constructor of the class refers to it too, or what refers to the class where it declares none.${initialiser[1] === 'static' ? ' A static initialiser also runs when a static member of the class is first used, which is not followed.' : ''}`,
+    );
+  }
 
   // What the answer does not cover comes before the answer: a short list must not be read as a complete one.
   const reasons = gapReasons(notCovered);
@@ -1041,14 +1051,20 @@ function impactLines(report: ImpactReport): string[] {
   if (throughOthers.some((result) => result.type === 'Flow')) {
     lines.push('A flow is listed with the reference of one of its elements, which is listed after it.');
   }
-  if (throughOthers.some((result) => result.type !== 'Flow' && !result.key.includes('#ctor:'))) {
+  const classes = throughOthers.filter((result) => result.type !== 'Flow' && !/[#/]ctor:/.test(result.key));
+  if (classes.length > 0) {
+    // A class without a constructor that an initialiser brings is followed: what makes an object of it runs that.
+    const made = classes.some((result) =>
+      [`${result.key}#init:`, `${result.key}/init:`].some((start) => result.reference.from.startsWith(start)),
+    );
     lines.push(
-      'A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.',
+      `A class is listed with the reference of one of its members, which is listed after it${classes.some((result) => result.type === 'ApexTrigger' && !result.key.includes('#')) ? ', and so is a trigger that declares the class' : ''}. What refers to the class itself is not followed: a member runs alone.${made ? ' But where a class declares no constructor and is listed with the reference of an initialiser, what makes an object of it is followed, since that runs the initialiser.' : ''}`,
     );
   }
-  if (throughOthers.some((result) => result.key.includes('#ctor:'))) {
+  const constructors = throughOthers.filter((result) => /[#/]ctor:/.test(result.key));
+  if (constructors.length > 0) {
     lines.push(
-      'A constructor is listed with the reference of an initialiser of its class, which runs when an object of the class is made.',
+      `A constructor is listed with the reference of an initialiser of its class: making an object of the class runs its initialisers, a static one only the first time.${constructors.some((result) => /[#/]init:static$/.test(result.reference.from)) ? ' A static initialiser also runs when a static member of its class is first used, which is not followed.' : ''}`,
     );
   }
   // Beyond depth 1, the nearer end of a reference is a result, or an element of a flow or a member of a class that

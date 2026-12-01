@@ -958,9 +958,9 @@ their longest value.
 **How the component is named.** By its name (`Account.Industry`), by its type and name (`CustomField:Account.Industry`)
 or by its key (`CustomField:account.industry`). Upper and lower case do not matter. An element of a flow is named by the
 name of the flow and its own, `Invoice_After_Save.Update_Account`, alone or after `Flow:`. A member of an Apex class is
-named by the name of the class and its own, alone or after `ApexClass:`: `InvoiceService.recalculate` is every method of
-that name, and the answer is about all of them, `InvoiceService.recalculate(Id)` is one, with the types of its
-parameters as the class or its name in the answer writes them, `InvoiceService.InvoiceService` is every constructor, and
+named by the name of the class and its own, alone or after `ApexClass:`: `InvoicePricing.round` is every method of
+that name, and the answer is about all of them, `InvoicePricing.round(Integer)` is one, with the types of its
+parameters as the class or its name in the answer writes them, `InvoiceNotifications.InvoiceNotifications` is every constructor, and
 `InvoiceBatch.Result.add` is a method of an inner class. The line below the first one names the other methods of the
 name, which `overloads` lists (decision record [0098](adr/0098-an-answer-takes-a-class-with-its-members.md)). A name
 alone is looked up among the types the snapshot holds and the types OrgLens knows by name. If it fits an object and
@@ -1018,12 +1018,18 @@ OrgLens by name is not found by its name alone: name it with its type.
   class shows the reference of one of its members, chosen as for a flow, and the member has a line of its own after
   it. The answer does not go on with what refers to the class: what uses the class as a type, or another method of
   it, does not run the member. A class that the answer found nearer keeps its line, and so does a class that a
-  reference of its own finds at the same depth, which is then followed as any component. A trigger is found beside a
-  member of a class it declares in the same way. An initialiser runs when an object of its class is made: where the
-  answer finds one, it finds the constructors of its class too, with the reference of the initialiser, and goes on
-  with what calls them, or where the class declares none, with what refers to the class. With `--outgoing`, the
-  answer goes on from a class it finds to what all its members refer to, and the members have no lines. A method
-  that is found is followed from itself only, and does not bring its class.
+  reference of its own finds at the same depth, which is then followed as any component. Where a reference of its own
+  finds a class later, the class takes that line, at that depth, and is followed: what refers to it is reached through
+  its own reference, which the answer must show. So with a smaller `--depth` such a class can stand at the depth of its
+  member. A trigger is found beside a member of a class it declares in the same way, and by its body where that calls
+  the member. Making an object of a class runs its initialisers, an instance initialiser each time and a static one
+  the first time the class is used. Where the answer finds an initialiser, it finds the constructors of its class too,
+  with the reference of the initialiser, unless a constructor is found more certainly at the same depth, and goes on
+  with what calls them, or where the class declares none, with what refers to the class. For an initialiser that is
+  asked about, the answer holds what calls the constructors of its class, or what refers to the class, and the second
+  line says so. A static initialiser also runs when a static member of its class is used first, which the answer does
+  not follow. With `--outgoing`, the answer goes on from a class it finds to what all its members refer to, and the
+  members have no lines. A method that is found is followed from itself only, and does not bring its class.
 - A flow whose active version has a newer one beside it, such as a draft, is named in a line below the results when
   it is in the answer: the flow that was asked about, the flow of an element that was asked about, or the flow of a
   result. The snapshot holds the active version, which is the one that runs, and the newer one is not analysed
@@ -1165,12 +1171,16 @@ needs a complete answer reads `data.complete`: the exit code `0` does not say it
 
 **The chain behind a result.** A result holds one reference and not its whole chain. The nearer end of that
 reference is the key of another result, of the depth before, which holds the next reference. At depth 1 the nearer
-end is the component that was asked about, or something it contains, or the flow of an element that was asked
-about, and the chain ends there. A program follows the chain by looking up that key among the results. Flows add
-two cases. For `incoming`, a flow that is found by one of its elements holds the reference of that element: `from`
-is the element, a result of the same depth, and `to` is the nearer end as for any result. For `outgoing`, the
-nearer end can be an element of a flow that is a result: the element is no result itself, and the chain goes on at
-its flow. An answer with every chain written out grows with the number of results times their depth: the largest
+end is the component that was asked about, or something it contains, the flow of an element that was asked about,
+or a constructor of the class of an initialiser that was asked about, or that class, and the chain ends there. A
+program follows the chain by looking up that key among the results. Flows add two cases. For `incoming`, a flow that
+is found by one of its elements holds the reference of that element: `from` is the element, a result of the same
+depth, and `to` is the nearer end as for any result. For `outgoing`, the nearer end can be an element of a flow that
+is a result: the element is no result itself, and the chain goes on at its flow. Classes add the same two cases
+(decision record [0098](adr/0098-an-answer-takes-a-class-with-its-members.md)). For `incoming`, a class that is found
+by one of its members holds the reference of that member, and a constructor that is found by an initialiser of its
+class holds the reference of the initialiser. For `outgoing`, the nearer end can be a member of a class that is a
+result, and the chain goes on at the class, or at the class around it for a member of an inner class. An answer with every chain written out grows with the number of results times their depth: the largest
 answer that was measured had 104,760 results up to 21 references away, and was 443 MB of JSON that way.
 
 What is not done, and what a user should know:
