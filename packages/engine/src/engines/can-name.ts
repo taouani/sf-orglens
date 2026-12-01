@@ -348,12 +348,13 @@ export const WHAT_IS_NOT_READ_CAN_NAME: ReadonlyMap<string, NotReadLine> = new M
         'CustomMetadata',
         'CustomObject',
         'CustomPermission',
+        'FieldSet',
         'Flow',
         'LightningComponentBundle',
         'LightningMessageChannel',
         'StaticResource',
       ],
-      why: 'Of a page only its first element is read. Its merge fields name fields and objects, also through `$ObjectType`, `$Setup`, `$Action` and `$CustomMetadata`, the properties and the methods of its controller and its extensions, labels, custom permissions, pages, static resources, assets and message channels. Its other elements name pages (`apex:include`), Visualforce components (`c:name`), flows (`flow:interview`) and the Lightning components that `$Lightning.use` and `$Lightning.createComponent` start.',
+      why: 'Of a page only its first element is read. Its merge fields name fields and objects, also through `$ObjectType`, `$Setup`, `$Action` and `$CustomMetadata`, the field sets of an object through `$ObjectType`, the properties and the methods of its controller and its extensions, labels, custom permissions, pages, static resources, assets and message channels. Its other elements name pages (`apex:include`), Visualforce components (`c:name`), flows (`flow:interview`) and the Lightning components that `$Lightning.use` and `$Lightning.createComponent` start.',
     },
   ],
   [
@@ -369,15 +370,17 @@ export const WHAT_IS_NOT_READ_CAN_NAME: ReadonlyMap<string, NotReadLine> = new M
         'Flow',
         'LightningComponentBundle',
         'LightningMessageChannel',
+        'QuickAction',
         'StaticResource',
       ],
-      why: 'Of an expression only the names of labels are read, and of the JavaScript only the strings that name a method of the controller, a label, a component or an event. An expression names fields through the records of attributes, and static resources and assets. The JavaScript can build the name of a method of the controller, a label or a component, and a text of it can name a field, an object or the flow that `lightning:flow` starts. The type of an attribute can be an Apex class, the design can name an object, and `lightning:messageChannel` names a message channel.',
+      why: 'Of an expression only the names of labels are read, and of the JavaScript only the strings that name a method of the controller, a label, a component or an event. An expression names fields through the records of attributes, and static resources and assets. The JavaScript can build the name of a method of the controller, a label or a component, and a text of it can name a field, an object, the flow that `lightning:flow` starts or the quick action that `lightning:quickActionAPI` opens. The type of an attribute can be an Apex class, the design can name an object, and `lightning:messageChannel` names a message channel.',
     },
   ],
   [
     'LightningComponentBundle',
     {
       names: [
+        'ApexClass',
         'AuraDefinitionBundle',
         'ContentAsset',
         'CustomField',
@@ -387,7 +390,7 @@ export const WHAT_IS_NOT_READ_CAN_NAME: ReadonlyMap<string, NotReadLine> = new M
         'LightningMessageChannel',
         'StaticResource',
       ],
-      why: 'Of the JavaScript only what it imports is read, and of a template only its tags and the attributes of the base components that name an object or a field. A text of the JavaScript and an expression of a template name fields and objects, as the fields of a wire adapter or of `lightning-record-form` do, an attribute such as `flow-api-name` names a flow, a navigation names an Aura component, and `import(...)` imports a component while the code runs. An import of a static resource, an asset or a message channel gives nothing, and the targets of the file of metadata of a bundle name objects.',
+      why: 'Of the JavaScript only what it imports is read, and of a template only its tags and the attributes of the base components that name an object or a field. A text of the JavaScript and an expression of a template name fields and objects, as the fields of a wire adapter or of `lightning-record-form` do, an attribute such as `flow-api-name` names a flow, a navigation names an Aura component, and `import(...)` imports a component while the code runs. An import of a static resource, an asset or a message channel gives nothing, and the file of metadata of a bundle, which is not read, names objects in its targets and the Apex class that gives the values of a property (`datasource`).',
     },
   ],
 ]);

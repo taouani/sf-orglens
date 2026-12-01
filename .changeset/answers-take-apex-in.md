@@ -9,5 +9,7 @@ web components, Aura components and Visualforce pages are read in part: an answe
 `notCovered.notAnalysed`, with the new field `readInPart` set to `true`, only where what is not read of them, an
 expression or a text, can name what the answer is about. The text has a column `ANALYSED` (`in part` or `no`) and a
 line that says what is not read. A key takes every type of the logic tier in any case of letters, such as
-`apexpage:InvoiceList`. The workspace database moves to schema version 15, and an analysis made by an earlier version
-counts these types as before until `orglens analyse` runs again. Decision record 0101 has the details.
+`apexpage:InvoiceList`, and a name alone is looked up among them too, so a name that fits a class and a label that
+code only names is now `COMPONENT_AMBIGUOUS`. The workspace database moves to schema version 15, and an analysis made
+by an earlier version counts these types as before until `orglens analyse` runs again. Decision record 0101 has the
+details.

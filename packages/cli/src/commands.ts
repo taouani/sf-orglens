@@ -943,6 +943,19 @@ function onlySource(named: string | undefined, declared: readonly SourceDeclarat
 const place = (step: { readonly file: string | null; readonly line: number | null }): string =>
   step.file === null ? 'no place' : `${step.file}${step.line === null ? '' : `:${String(step.line)}`}`;
 
+/** What is not read of each type an answer reads in part, as the line below the table of an answer says it. */
+const NOT_READ: ReadonlyMap<string, string> = new Map([
+  ['ApexPage', 'Of a Visualforce page, the merge fields and every element after the first are not read.'],
+  [
+    'AuraDefinitionBundle',
+    'Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read.',
+  ],
+  [
+    'LightningComponentBundle',
+    'Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.',
+  ],
+]);
+
 /** The sentences that say why an answer is not complete, each without its full stop. */
 function gapReasons(gaps: ImpactGaps): string[] {
   const reasons: string[] = [];
@@ -951,8 +964,12 @@ function gapReasons(gaps: ImpactGaps): string[] {
   if (notRead > 0) reasons.push(`${count(notRead, 'type is', 'types are')} not analysed yet`);
   // What is not read of a type that is read in part can name what the answer is about (decision record 0101).
   if (inPart > 0) reasons.push(`${count(inPart, 'type is', 'types are')} read only in part`);
-  if (gaps.partial.length > 0) {
-    reasons.push(`the snapshot holds ${count(gaps.partial.length, 'analysed type', 'analysed types')} only in part`);
+  const partial = gaps.partial.filter((gap) => !gap.readInPart).length;
+  if (partial > 0) reasons.push(`the snapshot holds ${count(partial, 'analysed type', 'analysed types')} only in part`);
+  if (gaps.partial.length > partial) {
+    reasons.push(
+      `the snapshot lacks components of ${count(gaps.partial.length - partial, 'type read in part', 'types read in part')}`,
+    );
   }
   if (gaps.readErrors > 0) {
     reasons.push(
@@ -1198,16 +1215,16 @@ function impactLines(report: ImpactReport): string[] {
         ]),
       ),
     );
-    if (notCovered.notAnalysed.some((gap) => gap.readInPart)) {
-      lines.push(
-        'Of a type analysed in part, what an expression or a text names is not read: the merge fields and the elements after the first of a Visualforce page, the expressions of an Aura component but for its labels, and the texts and the expressions of a Lightning web component.',
-      );
-    }
+    const notRead = notCovered.notAnalysed.flatMap((gap) => {
+      const sentence = gap.readInPart ? NOT_READ.get(gap.type) : undefined;
+      return sentence === undefined ? [] : [sentence];
+    });
+    if (notRead.length > 0) lines.push(notRead.join(' '));
   }
   if (notCovered.partial.length > 0) {
     lines.push(
       '',
-      'Analysed, and the snapshot holds less than the source has. The answer may miss a component of these types:',
+      `${notCovered.partial.some((gap) => gap.readInPart) ? 'Analysed, or read in part,' : 'Analysed,'} and the snapshot holds less than the source has. The answer may miss a component of these types:`,
       ...gapTable(notCovered.partial),
     );
   }

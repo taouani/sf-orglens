@@ -57,14 +57,15 @@ describe('the logic tier', () => {
         throw new Error(`The tree holds no file, and ${path} was asked for.`);
       },
     };
-    const read = analyseSource(nothing, []).types;
+    const { types, readInPart } = analyseSource(nothing, []);
+    const read = [...types, ...readInPart];
     expect(read).toContain('WorkflowTask');
+    expect(readInPart).toEqual(['ApexPage', 'AuraDefinitionBundle', 'LightningComponentBundle']);
     expect(read.filter((type) => tierOf(type) !== 'logic')).toEqual([]);
   });
 
   it('holds the type of every component of the fixture project that the analysis gives a reference', async () => {
-    // Apex, the Lightning components and the pages are not yet among the types an answer counts as read, so the
-    // test above does not see them. A component with a reference is one an analyser read.
+    // A component with a reference is one an analyser read, whatever the lists of the analysis say.
     const tree = readFolders(join(FIXTURES_DIR, loadAnswerKey().project), ['force-app']).tree;
     const { components } = await resolveComponents(tree, ['force-app']);
     const analysis = analyseSource(tree, components, { apex: await loadApexReader() });

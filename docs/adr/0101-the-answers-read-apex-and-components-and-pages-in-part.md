@@ -55,36 +55,41 @@ The statements below are choices of the author of this record. The maintainer ca
    where what is not read of it can name a type of the answer. A new table of `engines/can-name.ts`,
    `WHAT_IS_NOT_READ_CAN_NAME`, says what that is for each of the three types, with a sentence that says why:
    - a page: `ApexClass`, `ApexComponent`, `ApexPage`, `AuraDefinitionBundle`, `ContentAsset`, `CustomField`,
-     `CustomLabel`, `CustomMetadata`, `CustomObject`, `CustomPermission`, `Flow`, `LightningComponentBundle`,
-     `LightningMessageChannel` and `StaticResource`, by its merge fields and its elements after the first;
+     `CustomLabel`, `CustomMetadata`, `CustomObject`, `CustomPermission`, `FieldSet`, `Flow`,
+     `LightningComponentBundle`, `LightningMessageChannel` and `StaticResource`, by its merge fields and its elements
+     after the first;
    - an Aura component: `ApexClass`, `AuraDefinitionBundle`, `ContentAsset`, `CustomField`, `CustomLabel`,
-     `CustomObject`, `Flow`, `LightningComponentBundle`, `LightningMessageChannel` and `StaticResource`, by its
-     expressions and by what its JavaScript builds;
-   - a Lightning web component: `AuraDefinitionBundle`, `ContentAsset`, `CustomField`, `CustomObject`, `Flow`,
-     `LightningComponentBundle`, `LightningMessageChannel` and `StaticResource`, by the texts of its JavaScript, the
-     expressions of its templates and its file of metadata. A method it calls and a label it uses are imports, which are
-     read.
+     `CustomObject`, `Flow`, `LightningComponentBundle`, `LightningMessageChannel`, `QuickAction` and `StaticResource`,
+     by its expressions and by what its JavaScript builds;
+   - a Lightning web component: `ApexClass`, `AuraDefinitionBundle`, `ContentAsset`, `CustomField`, `CustomObject`,
+     `Flow`, `LightningComponentBundle`, `LightningMessageChannel` and `StaticResource`, by the texts of its
+     JavaScript, the expressions of its templates and its file of metadata, which names the class that gives the values
+     of a property (`datasource`). A method it calls and a label it uses are imports, which are read.
 
    The plan names "a field or an object, and for a page also a method". The lines name more: a merge field of a page
-   names a label or a custom permission, an Aura component builds the name of a method, a label or a component, and a
-   Lightning web component names a flow in an attribute. Where it was not plain whether a form names a component of a
+   names a label, a custom permission or a field set, an Aura component builds the name of a method, a label or a
+   component and names a quick action to open, and a Lightning web component names a flow in an attribute and a class
+   in its file of metadata. Where it was not plain whether a form names a component of a
    type, the type is in the line. So the three types stay on more lists than the sentence of the plan says, and no
    answer is complete that the plan would leave incomplete. The table of record
    [0073](0073-an-answer-leaves-out-a-type-that-can-name-nothing-of-it.md) stays as it is, without a line for these
    types. Its last rule holds for the types read in part too: once a type stays, every type the analysis reads, also
    in part, is of the answer, since a component of it that is no result can refer through the type that stays.
 
-5. **The text says which.** The table of the types an answer does not cover has the column `ANALYSED`, with `in part`
-   or `no`, and where a type read in part is in it, a line below says what is not read of the three. The first line of
-   an answer counts the types that are not analysed and those read in part apart. For `--outgoing`, the line about the
-   component asked about says which of the two its type is. A pair missed from a type read in part is a warning whose
-   message ends with "An answer counts the type X as read only in part.", and the list of such pairs is under a line
-   that says it.
+5. **The text says which.** The table of the types an answer does not cover has the column `ANALYSED`, with `in part` or
+   `no`, and where a type read in part is in it, a line below says what is not read of each such type in it. The first
+   line of an answer counts the types that are not analysed and those read in part apart. For `--outgoing`, the line
+   about the component asked about says which of the two its type is. A pair missed from a type read in part is a
+   warning whose message ends with "An answer counts the type X as read only in part.", and the list of such pairs is
+   under a line that says it.
 6. **The types a key knows follow the logic tier.** `KNOWN_TYPES` is built from the logic tier of `core/tiers.ts` and the
    five types of the presentation tier it named before: `FlexiPage`, `Layout`, `ListView`, `Report` and
    `SharingRules`. A key takes `apexpage:InvoiceList` as it takes `apexclass:InvoiceService`, and a name alone is looked
-   up among these types also where the snapshot holds no component of them, as for a component it only refers to. A
-   test holds the list against every type of the tier. This closes issue #123.
+   up among these types also where the snapshot holds no component of them, as for a component it only refers to. So
+   a name that fits a class and a label that code only names, such as `Greeting` beside `System.Label.Greeting` in a
+   project without a file of labels, is `COMPONENT_AMBIGUOUS` now, as it was before where the project holds that file:
+   whether the snapshot holds a component or only refers to it no longer changes how a name is read, and the hint
+   names both. A test holds the list against every type of the tier. This closes issue #123.
 
 ## Consequences
 

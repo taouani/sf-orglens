@@ -468,7 +468,7 @@ describe('properties of keys', () => {
     );
   const subComponent = subOf(nameText, methodName);
   const keyParts = fc.record({
-    type: fc.constantFrom(...KNOWN_TYPES, 'CustomLabel', 'apexclass', 'FLOW'),
+    type: fc.constantFrom(...KNOWN_TYPES, 'StaticResource', 'apexclass', 'FLOW'),
     fullName: nameText,
     subs: fc.array(subComponent, { maxLength: 3 }),
   });

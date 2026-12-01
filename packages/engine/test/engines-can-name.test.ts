@@ -182,17 +182,23 @@ describe('the types an answer about what refers to a component does not cover', 
   it('looks a type read in part up in the table of what is not read of it', () => {
     const inPart = (...types: string[]): { type: string; readInPart: boolean }[] =>
       types.map((type) => ({ type, readInPart: true }));
-    // An expression of a template of a Lightning web component can name a field. A component calls a method by an
-    // import, and names a label by one, which are read.
-    expect(namingTypes(inPart('LightningComponentBundle'), field, ANALYSED)).toEqual(
-      inPart('LightningComponentBundle'),
-    );
-    expect(namingTypes(inPart('LightningComponentBundle'), ['ApexClass'], ANALYSED)).toEqual([]);
+    // An expression of a template of a Lightning web component can name a field, and the file of metadata of its
+    // bundle a class. A component names a label by an import, which is read, and it cannot name a trigger.
+    for (const named of [field, ['ApexClass']]) {
+      expect(namingTypes(inPart('LightningComponentBundle'), named, ANALYSED)).toEqual(
+        inPart('LightningComponentBundle'),
+      );
+    }
     expect(namingTypes(inPart('LightningComponentBundle'), ['CustomLabel'], ANALYSED)).toEqual([]);
-    // A merge field of a page can name a method, a label and a permission.
-    for (const named of ['ApexClass', 'CustomLabel', 'CustomPermission']) {
+    expect(namingTypes(inPart('LightningComponentBundle'), ['ApexTrigger'], ANALYSED)).toEqual([]);
+    // A merge field of a page can name a method, a label, a permission and a field set.
+    for (const named of ['ApexClass', 'CustomLabel', 'CustomPermission', 'FieldSet']) {
       expect(namingTypes(inPart('ApexPage'), [named], ANALYSED), named).toEqual(inPart('ApexPage'));
     }
+    // The JavaScript of an Aura component can name the quick action it opens.
+    expect(namingTypes(inPart('AuraDefinitionBundle'), ['QuickAction'], ANALYSED)).toEqual(
+      inPart('AuraDefinitionBundle'),
+    );
     // The table of what a type can name has no line for a page: an entry that is not read in part stays.
     expect(namingTypes(gaps('ApexPage'), ['GlobalValueSet'], [])).toEqual(gaps('ApexPage'));
     expect(namingTypes(inPart('ApexPage'), ['GlobalValueSet'], [])).toEqual([]);
@@ -201,11 +207,11 @@ describe('the types an answer about what refers to a component does not cover', 
   it('keeps a type read in part once another type stays, since what is read of it can refer through that', () => {
     const inPart = (...types: string[]): { type: string; readInPart: boolean }[] =>
       types.map((type) => ({ type, readInPart: true }));
-    // The page stays for a class. A Lightning web component that is no result can hold another, which may be read in
+    // The page stays for a label. A Lightning web component that is no result can hold another, which may be read in
     // part as well: the types read in part are among those that can refer through a type that stays.
     const both = inPart('ApexPage', 'LightningComponentBundle');
-    expect(namingTypes(both, ['ApexClass'], [])).toEqual(inPart('ApexPage'));
-    expect(namingTypes(both, ['ApexClass'], ['LightningComponentBundle'])).toEqual(both);
+    expect(namingTypes(both, ['CustomLabel'], [])).toEqual(inPart('ApexPage'));
+    expect(namingTypes(both, ['CustomLabel'], ['LightningComponentBundle'])).toEqual(both);
   });
 
   it('leaves the entries as they are', () => {

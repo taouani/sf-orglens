@@ -292,10 +292,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   component the snapshot does not hold. A warning bears where the walk went from its component for `--outgoing`,
   and for what refers to a component where its component is not of the start and, for a path that was not
   followed, where its names can be in the answer (`engines/warnings.ts`, decision record 0074). `mayMiss`, which
-  the exit code `5` follows, is true only when something of an analysed type was not read or its analysis had an
-  error. Which types an analysis read is kept with the analysis (`snapshot_analysis.types`), not derived from the
-  version that answers. A statement of the graph that takes many ids starts from that list and walks no table: a
-  test reads every query plan.
+  the exit code `5` follows, is true only when something of an analysed type, or of a type read in part, was not read
+  or the analysis had an error. Which types an analysis read is kept with the analysis (`snapshot_analysis.types`),
+  not derived from the version that answers. A statement of the graph that takes many ids starts from that list and
+  walks no table: a test reads every query plan.
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is
   found brings its flow, a result of the same depth with the reference of that element, unless the flow was found
   nearer, and the walk goes on from the flow. An element that is asked about brings its flow into the start of what

@@ -53,7 +53,7 @@ const NOT_ANALYSED = [
   'AuraDefinitionBundle      1       1          in part',
   'ExternalCredential        1       1          no',
   'LightningComponentBundle  2       2          in part',
-  'Of a type analysed in part, what an expression or a text names is not read: the merge fields and the elements after the first of a Visualforce page, the expressions of an Aura component but for its labels, and the texts and the expressions of a Lightning web component.',
+  'Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.',
 ];
 
 describe('orglens impact', () => {
@@ -458,7 +458,8 @@ describe('orglens impact', () => {
       'Not analysed yet, or only in part. What the components of these types in the answer refer to may be missing:',
       'TYPE      LISTED  RETRIEVED  ANALYSED',
       'ApexPage  2       2          in part',
-      'Of a type analysed in part, what an expression or a text names is not read: the merge fields and the elements after the first of a Visualforce page, the expressions of an Aura component but for its labels, and the texts and the expressions of a Lightning web component.',
+      // Only the type that is listed is said.
+      'Of a Visualforce page, the merge fields and every element after the first are not read.',
       '',
     ]);
   });

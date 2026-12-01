@@ -168,6 +168,28 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(later.snapshot.analysedBy).toBe('0.0.0-older');
     });
 
+    it('answers from an analysis written before the types read in part were kept as it did then', async () => {
+      const { database, workspace } = await setUp();
+      // An analysis of an earlier version: Apex was not among the types it read, and it kept no list of the types it
+      // read in part (decision record 0101).
+      inStore(database, (store) => {
+        const types = JSON.parse(String(store.get('SELECT types FROM snapshot_analysis')?.['types'])) as string[];
+        const before = types.filter((type) => type !== 'ApexClass' && type !== 'ApexTrigger');
+        expect(before).toHaveLength(types.length - 2);
+        store.run('UPDATE snapshot_analysis SET types = ?, read_in_part = NULL', JSON.stringify(before));
+      });
+      const report = await workspace.impact('fixture', 'Invoice__c.Amount__c');
+      expect(report.notCovered.notAnalysed.map(({ type, readInPart }) => [type, readInPart])).toEqual([
+        ['ApexClass', false],
+        ['ApexPage', false],
+        ['ApexTrigger', false],
+        ['AuraDefinitionBundle', false],
+        ['ExternalCredential', false],
+        ['LightningComponentBundle', false],
+      ]);
+      expect(report).toMatchObject({ complete: false, mayMiss: false });
+    });
+
     it('gives every component of the fixture the answer that the answer key implies', async () => {
       const { workspace } = await setUp();
       const answers = loadAnswerKey();
@@ -519,6 +541,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const version = '    <apiVersion>65.0</apiVersion>\n';
       add('classes/Ship.cls', 'public class Ship {\n    public static void go() {}\n}\n');
       add('classes/Ship.cls-meta.xml', xml('ApexClass', `${version}    <status>Active</status>\n`));
+      add('triggers/ParcelTrigger.trigger', 'trigger ParcelTrigger on Parcel__c (before insert) {\n}\n');
+      add('triggers/ParcelTrigger.trigger-meta.xml', xml('ApexTrigger', `${version}    <status>Active</status>\n`));
       add('lwc/parcelCard/parcelCard.html', '<template>\n    <p>{label}</p>\n</template>\n');
       add(
         'lwc/parcelCard/parcelCard.js',
@@ -536,9 +560,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         mayMiss: false,
         notCovered: { ...NOTHING, notAnalysed: [card] },
       });
-      // They cannot name a class: a component calls a method by an import, which is read. The class is analysed.
-      expect(await workspace.impact('work', 'Ship')).toMatchObject({ complete: true, notCovered: NOTHING });
-      expect(await workspace.impact('work', 'Ship.go')).toMatchObject({ complete: true, notCovered: NOTHING });
+      // The file of metadata of a bundle, which is not read, can name a class that gives the values of a property.
+      const ofCard = { complete: false, mayMiss: false, notCovered: { ...NOTHING, notAnalysed: [card] } };
+      expect(await workspace.impact('work', 'Ship')).toMatchObject(ofCard);
+      expect(await workspace.impact('work', 'Ship.go')).toMatchObject(ofCard);
+      // Nothing of a component can name a trigger. The trigger is analysed.
+      expect(await workspace.impact('work', 'ParcelTrigger')).toMatchObject({ complete: true, notCovered: NOTHING });
 
       // A merge field of a page can name a method of a class. Once a type stays, what is read in part can refer
       // through it as well (decision record 0073).

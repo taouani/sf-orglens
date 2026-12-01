@@ -7,9 +7,11 @@ The decision behind the contract is [record 0027](adr/0027-json-envelope-and-exi
 OrgLens is in pre-release. The commands below manage a workspace and its configuration, check the login for an org, take
 snapshots of orgs, sandboxes and repository folders, and analyse them: a snapshot is analysed for its objects, fields,
 validation rules, record types and field sets, with the formulas in them, for its flows, element by element, for its
-workflow rules with their actions, for the records of its custom metadata types, and for its email templates, report
-types and quick actions. `orglens impact` answers what refers to a component from those types alone. Nothing else of a
-snapshot is analysed yet, and an answer names the types it does not cover. Reading an org is tested against a mock org.
+workflow rules with their actions, for the records of its custom metadata types, for its email templates, report types
+and quick actions, for its Apex classes and triggers with their members, and for its named credentials. Its Lightning
+web components, Aura components and Visualforce pages are read in part. `orglens impact` answers what refers to a
+component from those types alone. Nothing else of a snapshot is analysed yet, and an answer names the types it does not
+cover and those it reads only in part. Reading an org is tested against a mock org.
 The code that reads an org was also run against one real Developer Edition org, by a tool of the tests
 ([`real-org.md`](research/phase-0/real-org.md)). The command `orglens snapshot` itself has not been run against
 Salesforce.
@@ -991,7 +993,7 @@ ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
 ExternalCredential        1       1          no
 LightningComponentBundle  2       2          in part
-Of a type analysed in part, what an expression or a text names is not read: …
+Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, …
 
 5 warnings of the analysis bear on the answer: …
 ```
@@ -1020,7 +1022,8 @@ that name, and the answer is about all of them, `InvoicePricing.round(Integer)` 
 parameters as the class or its name in the answer writes them, `InvoiceNotifications.InvoiceNotifications` is every constructor, and
 `InvoiceBatch.Result.add` is a method of an inner class. The line below the first one names the other methods of the
 name, which `overloads` lists (decision record [0098](adr/0098-an-answer-takes-a-class-with-its-members.md)). A name
-alone is looked up among the types the snapshot holds and the types OrgLens knows by name. If it fits an object and
+alone is looked up among the types the snapshot holds and the types OrgLens knows by name, also where the snapshot only
+refers to a component of such a type, such as a label that code names. If it fits an object and
 other components, the answer is about the object, and the line below the first one names the others, which `sameName`
 lists. A file of workflow rules has the name of its object, so `orglens impact Invoice__c` answers for the object on
 every org with workflow rules for it. An org lists a definition of every flow under the name of the flow
@@ -1130,8 +1133,10 @@ the answer says whether it is complete, and if not, why. Below the results it na
   credentials, classes and triggers. Lightning web components, Aura components and Visualforce pages are read in
   part: what they import, their tags and their controllers are read, and what an expression or a text of them names
   is not, which the line below the table says. Such a type is listed where what is not read of it can name what the
-  answer is about, as a field, an object or a flow, and for a page also a class, a label or a custom permission
-  (decision record [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). A type that
+  answer is about: for each of the three a field, an object, a flow, a class, a Lightning web or Aura component, a
+  message channel, a static resource or an asset, for a page and an Aura component also a label, for a page also a
+  page, a Visualforce component, a custom permission, a field set or a record of custom metadata, and for an Aura
+  component also a quick action (decision record [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). A type that
   `exclude_types` leaves out of a snapshot of an org is among them, with `left out` for its number. So is a type
   of which the snapshot holds only components that the source did not list, with `0` for both numbers, which
   count what the source listed;

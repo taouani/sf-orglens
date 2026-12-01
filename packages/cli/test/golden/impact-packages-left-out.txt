@@ -39,6 +39,6 @@ ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
 ExternalCredential        1       1          no
 LightningComponentBundle  2       2          in part
-Of a type analysed in part, what an expression or a text names is not read: the merge fields and the elements after the first of a Visualforce page, the expressions of an Aura component but for its labels, and the texts and the expressions of a Lightning web component.
+Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
 
 4 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

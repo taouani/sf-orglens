@@ -23,5 +23,6 @@ Commands:
 
 Pre-release: an impact answer covers objects, fields, validation rules, flows,
 workflow rules, record types, field sets, records of custom metadata types,
-email templates, report types and quick actions. Apex and the other types are
-not analysed yet. An answer names the types it does not cover.
+email templates, report types, quick actions, Apex classes and triggers, and
+named credentials. It reads Lightning web components, Aura components and
+Visualforce pages in part. An answer names the types it does not cover.

@@ -1009,6 +1009,14 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
     // Every type of the logic tier is one the engine knows (decision record 0101).
     expect(found('Approve')).toBe(permission);
     expect(found('custompermission:APPROVE')).toBe(permission);
+    // So a name that fits a class and a label the class only names fits both, as it does where the snapshot holds the
+    // label: the engine does not choose.
+    const greeting = buildKey({ type: 'ApexClass', fullName: 'Greeting' });
+    const label = buildKey({ type: 'CustomLabel', fullName: 'Greeting' });
+    const named = graphOf([holds(greeting, to(label))]);
+    expect(codeOf(() => findComponent(named, 'Greeting', ['ApexClass']))).toBe('COMPONENT_AMBIGUOUS');
+    expect(findComponent(named, 'ApexClass:Greeting', []).component.key).toBe(greeting);
+    expect(findComponent(named, 'CustomLabel:Greeting', []).component.key).toBe(label);
 
     const failure = (named: string): unknown => {
       try {
