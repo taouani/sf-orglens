@@ -453,7 +453,7 @@
                 "minimum": 0
               },
               "analysed": {
-                "description": "How many components of the type the analysis read something of. 0 for a type that this version does not analyse, and for a snapshot that was not analysed. `ApexClass` and `ApexTrigger` have a number while this version reads them only in part, and an impact answer still names them in `notCovered.notAnalysed`. It can be more than `retrieved`: the analysis also counts what it finds inside the files of other components, such as the fields in the file of an object.",
+                "description": "How many components of the type the analysis read something of. 0 for a type that this version does not analyse, and for a snapshot that was not analysed. `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle` have a number while this version reads them only in part, and an impact answer names them in `notCovered.notAnalysed` where what is not read of them can name what it is about. It can be more than `retrieved`: the analysis also counts what it finds inside the files of other components, such as the fields in the file of an object.",
                 "type": "integer",
                 "minimum": 0
               },
@@ -769,21 +769,21 @@
           "additionalProperties": false,
           "properties": {
             "notAnalysed": {
-              "description": "The types of the snapshot that no analyser read, or that the analysis reads only in part, sorted by type: `ApexClass` and `ApexTrigger`, of which only the types their members use are read (decision record 0084). A component of such a type may refer to the component that was asked about, and not be in the answer. For `incoming`: not a type whose components can name no type of the answer, of the component, of what it contains, of the results or of a type that stays (decision record 0073). For `outgoing`: only the types of the component, of what it contains and of the results, because what a component refers to does not depend on other types.",
+              "description": "The types of the snapshot that no analyser read, and those that the analysis reads only in part (`readInPart`), sorted by type: `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`, of which expressions and names in texts are not read (decision record 0101). A component of such a type may refer to the component that was asked about, and not be in the answer. For `incoming`: not a type whose components can name no type of the answer, of the component, of what it contains, of the results or of a type that stays, and not a type read in part where what is not read of it can name none of them (decision records 0073 and 0101). For `outgoing`: only the types of the component, of what it contains and of the results, because what a component refers to does not depend on other types.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/impactGap"
               }
             },
             "partial": {
-              "description": "The analysed types of which the snapshot holds less than the source has, or whose listing failed, sorted by type. A type the analysis reads is among them also when the snapshot holds nothing of it.",
+              "description": "The analysed types, and those the analysis reads in part, of which the snapshot holds less than the source has, or whose listing failed, sorted by type. A type the analysis reads is among them also when the snapshot holds nothing of it.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/impactGap"
               }
             },
             "readErrors": {
-              "description": "How many errors the reading had, without those that the coverage of their type tells: a type that could not be listed, and components that were not retrieved. A file or a folder could not be read, and what is missing may be of an analysed type. A warning of a snapshot of an org about something outside the logic tier (`details.tier` = `other`) is counted too if one of its `details.types` is a type the answer covers. Every type this version analyses is of the logic tier, and no snapshot is known to hold such a warning.",
+              "description": "How many errors the reading had, without those that the coverage of their type tells: a type that could not be listed, and components that were not retrieved. A file or a folder could not be read, and what is missing may be of an analysed type. A warning of a snapshot of an org about something outside the logic tier (`details.tier` = `other`) is counted too if one of its `details.types` is a type the answer covers, also one it covers in part. Every type this version analyses is of the logic tier, and no snapshot is known to hold such a warning.",
               "type": "integer",
               "minimum": 0
             },
@@ -908,7 +908,7 @@
     },
     "impactGap": {
       "type": "object",
-      "required": ["type", "listed", "retrieved", "listing"],
+      "required": ["type", "listed", "retrieved", "listing", "readInPart"],
       "additionalProperties": false,
       "properties": {
         "type": {
@@ -928,6 +928,10 @@
         "listing": {
           "description": "As in the coverage: `failed` if an org refused to list the type, `unlistable` if Salesforce never lists it, `excluded` if the configuration of the source leaves it out.",
           "enum": ["ok", "failed", "unlistable", "excluded"]
+        },
+        "readInPart": {
+          "description": "True for a type that the analysis reads in part (decision record 0101): `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`. What it read of a component of the type is in the answer, and what it did not read, such as an expression or a name in a text, is not. False for a type that no analyser reads, and for one that is read.",
+          "type": "boolean"
         }
       }
     },
@@ -1198,7 +1202,7 @@
           "minimum": 0
         },
         "missed": {
-          "description": "The pairs Salesforce reports and the analysis lacks, sorted. Each is an issue of the stage `analysis` with the code REFERENCE_MISSED: with the severity `error` where the pair is from a type an answer reads, so the analysis is not complete, and with the severity `warning` where it is from a class, a trigger, a Lightning web component, an Aura component or a page, which an answer counts as not analysed yet.",
+          "description": "The pairs Salesforce reports and the analysis lacks, sorted. Each is an issue of the stage `analysis` with the code REFERENCE_MISSED: with the severity `error` where the pair is from a type an answer reads, so the analysis is not complete, and with the severity `warning` where it is from a Lightning web component, an Aura component or a page, which an answer counts as read only in part (decision record 0101).",
           "type": "array",
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },

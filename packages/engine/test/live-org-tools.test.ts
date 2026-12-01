@@ -2496,9 +2496,9 @@ describe('reading an org that holds more than the fixture project', () => {
     );
     expect(output).not.toContain('- missed');
     // The observations of the analysis name the components in the database. The code is shown, the names are not. The
-    // pair from a class is a warning while an answer does not read classes, and fails the run all the same.
-    expect(output).toContain('- error REFERENCE_MISSED: 1 observation\n');
-    expect(output).toContain('- warning REFERENCE_MISSED: 1 observation\n');
+    // pair from a class is an error as well (decision record 0101).
+    expect(output).toContain('- error REFERENCE_MISSED: 2 observations\n');
+    expect(output).not.toContain('- warning REFERENCE_MISSED');
     expect(log.failed).toBe(true);
     expect(output.split('\n').at(-1)).toBe(
       '::error::The analysis missed a reference that Salesforce reports. The lines above name it where it is of the fixture project.',

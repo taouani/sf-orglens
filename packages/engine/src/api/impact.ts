@@ -265,10 +265,14 @@ export function impactOf(store: Store, source: string, component: string, query:
   const leaveOut = direction === 'incoming' && query.packages !== true;
   const results = leaveOut ? found.filter((result) => result.package === null) : found;
   // What an answer claims to cover: the types the analysis read, or for an analysis that did not keep them, every
-  // type of which it analysed a component (`impactGaps`). A warning of the reading about one of them counts. Every
-  // type this version analyses is of the logic tier (decision record 0068), and no snapshot is known to hold such a
-  // warning: the rule is there for later.
-  const covered = analysis.types ?? types.filter((one) => one.analysed > 0).map((one) => one.type);
+  // type of which it analysed a component (`impactGaps`), and what the analysis read of the types it read in part
+  // (decision record 0101). A warning of the reading about one of them counts. Every type this version analyses is
+  // of the logic tier (decision record 0068), and no snapshot is known to hold such a warning: the rule is there for
+  // later.
+  const covered = [
+    ...(analysis.types ?? types.filter((one) => one.analysed > 0).map((one) => one.type)),
+    ...analysis.readInPart,
+  ];
   // A type of which the snapshot holds components that the source did not list counts, also where the source
   // listed none of it (decision record 0073).
   const unlisted = new Set(
@@ -284,7 +288,9 @@ export function impactOf(store: Store, source: string, component: string, query:
   // packages as the thing that refers counts every one, as it can be a result (decision record 0076).
   const keepsPackages = direction === 'incoming' && query.packages === true;
   const ofPackages = keepsPackages ? new Map<string, number>() : countMissingOfPackagesNothingNames(store, snapshot.id);
-  const gaps = impactGaps(types, issues, analysis.types, unlisted, ofPackages);
+  // A type that is read in part stays among those that are not analysed where what is not read of it can name
+  // what the answer is about (decision record 0101).
+  const gaps = impactGaps(types, issues, analysis.types, unlisted, ofPackages, analysis.readInPart);
   // What a component refers to is known once the component is analysed, whatever else the snapshot holds. For
   // that question, a type counts only if the component, something it contains or a result is of it. And what
   // a component refers to that the snapshot does not hold is not known at all. For what refers to a component,

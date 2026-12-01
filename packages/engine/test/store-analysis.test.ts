@@ -252,11 +252,20 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       references: 5,
       // Sorted, whatever order they were given in.
       types: ['CustomField', 'CustomObject', 'ValidationRule'],
+      // No type is read in part where the analysis does not say one is.
+      readInPart: [],
       crossCheck: null,
     });
     // An analysis that a version before schema 5 wrote kept no list.
     store.write(() => store.run('UPDATE snapshot_analysis SET types = NULL WHERE snapshot_id = ?', id));
     expect(readAnalysis(store, id)?.types).toBeNull();
+    // An analysis that a version before schema 15 wrote read no type in part that an answer counts (decision record
+    // 0101). One that reads some keeps them sorted.
+    store.write(() => store.run('UPDATE snapshot_analysis SET read_in_part = NULL WHERE snapshot_id = ?', id));
+    expect(readAnalysis(store, id)?.readInPart).toEqual([]);
+    writeAnalysis(store, id, analysisOf(project(), { readInPart: ['LightningComponentBundle', 'ApexPage'] }));
+    expect(readAnalysis(store, id)?.readInPart).toEqual(['ApexPage', 'LightningComponentBundle']);
+    store.write(() => store.run('UPDATE snapshot_analysis SET types = NULL WHERE snapshot_id = ?', id));
     store.write(() =>
       store.run(`UPDATE snapshot_analysis SET types = '["CustomField","CustomObject","ValidationRule"]'`),
     );
@@ -968,6 +977,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       components: 4,
       references: 6,
       types: ['CustomField', 'CustomObject', 'ValidationRule'],
+      readInPart: [],
       crossCheck: null,
     });
     expect(readAnalysis(store, first)?.engineVersion).toBe('0.2.0');

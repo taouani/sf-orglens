@@ -145,7 +145,8 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
       rows: readDependencyRows(store, snapshot.id),
       listed: readListedIds(store, snapshot.id),
       components: analysis.components,
-      analysedTypes: analysis.compared,
+      // The types an answer reads, and those it reads in part (decision records 0100 and 0101).
+      analysedTypes: [...analysis.types, ...analysis.readInPart],
       // A row from a flow carries the id of a version, and only the rows of the version the snapshot holds are
       // compared (decision record 0067). Where a newer version is noted, the snapshot holds the active one.
       flowVersions: readFlowVersionIds(store, snapshot.id),
@@ -160,6 +161,7 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
     engineVersion: engineVersion(),
     analysedAt: now(),
     types: analysis.types,
+    readInPart: analysis.readInPart,
     components: analysis.components,
     work: analysis.work,
     issues,

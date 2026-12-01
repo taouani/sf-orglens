@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { EngineError } from '../src/core/errors.ts';
+import { logicTierTypes } from '../src/core/tiers.ts';
 import {
   apexSignature,
   buildKey,
@@ -194,11 +195,11 @@ describe('buildKey', () => {
   });
 
   it('accepts a metadata type it does not know, in the spelling of the Metadata API', () => {
-    expect(buildKey({ type: 'CustomLabel', fullName: 'Greeting' })).toBe('CustomLabel:greeting');
+    expect(buildKey({ type: 'StaticResource', fullName: 'Logo' })).toBe('StaticResource:logo');
   });
 
   it('rejects what cannot be a key', () => {
-    expectInvalid(() => buildKey({ type: 'customLabel', fullName: 'Greeting' }));
+    expectInvalid(() => buildKey({ type: 'staticResource', fullName: 'Logo' }));
     expectInvalid(() => buildKey({ type: 'Custom Label', fullName: 'Greeting' }));
     expectInvalid(() => buildKey({ type: '', fullName: 'Greeting' }));
     expectInvalid(() => buildKey({ type: 'Flow', fullName: '' }));
@@ -243,10 +244,20 @@ describe('canonicalType', () => {
   });
 
   it('keeps a type it does not know exactly as given', () => {
-    expect(canonicalType('CustomLabel')).toBe('CustomLabel');
-    expect(canonicalType('CUSTOMLABEL')).toBe('CUSTOMLABEL');
-    expectInvalid(() => canonicalType('customLabel'));
-    expectInvalid(() => canonicalType('Custom_Label'));
+    expect(canonicalType('StaticResource')).toBe('StaticResource');
+    expect(canonicalType('STATICRESOURCE')).toBe('STATICRESOURCE');
+    expectInvalid(() => canonicalType('staticResource'));
+    expectInvalid(() => canonicalType('Static_Resource'));
+  });
+
+  it('knows every type of the logic tier, and the five of the presentation tier it lists', () => {
+    // A type joins the tier with the version that analyses it, and the list of known types follows (decision record
+    // 0101): `apexpage:InvoiceList` names the page.
+    expect(KNOWN_TYPES).toEqual(
+      [...logicTierTypes(), 'FlexiPage', 'Layout', 'ListView', 'Report', 'SharingRules'].sort(),
+    );
+    for (const type of logicTierTypes()) expect(canonicalType(type.toLowerCase())).toBe(type);
+    expect(buildKey({ type: 'apexpage', fullName: 'InvoiceList' })).toBe('ApexPage:invoicelist');
   });
 });
 

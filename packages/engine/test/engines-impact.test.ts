@@ -983,12 +983,14 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
   it('finds the component a person names, by key, by type and name, and by name alone', () => {
     const same = 'Thing__c.Same';
     const permission = buildKey({ type: 'CustomPermission', fullName: 'Approve' });
+    const resource = buildKey({ type: 'StaticResource', fullName: 'Logo' });
     const graph = graphOf([
       holds(THING),
       holds(A, to(field('Account.Name'), 1, { resolution: 'external' })),
       holds(field(same)),
       holds(rule(same)),
       holds(permission),
+      holds(resource),
     ]);
     const found = (named: string, types: readonly string[] = []): string =>
       findComponent(graph, named, types).component.key;
@@ -1001,9 +1003,12 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
     expect(found('Account.Name')).toBe(field('Account.Name'));
     expect(found('Account')).toBe(object('Account'));
     // A type the engine does not know by name is looked in when the snapshot has it.
-    expect(codeOf(() => found('Approve'))).toBe('COMPONENT_NOT_FOUND');
-    expect(found('Approve', ['CustomPermission', 'CustomField'])).toBe(permission);
-    expect(found('CustomPermission:Approve')).toBe(permission);
+    expect(codeOf(() => found('Logo'))).toBe('COMPONENT_NOT_FOUND');
+    expect(found('Logo', ['StaticResource', 'CustomField'])).toBe(resource);
+    expect(found('StaticResource:Logo')).toBe(resource);
+    // Every type of the logic tier is one the engine knows (decision record 0101).
+    expect(found('Approve')).toBe(permission);
+    expect(found('custompermission:APPROVE')).toBe(permission);
 
     const failure = (named: string): unknown => {
       try {
@@ -1039,32 +1044,35 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
   });
 
   it('takes a name alone that fits an object and more for the object, and names the others', () => {
-    const workflow = buildKey({ type: 'Workflow', fullName: 'Thing__c' });
+    const topics = buildKey({ type: 'TopicsForObjects', fullName: 'Thing__c' });
     const tab = buildKey({ type: 'CustomTab', fullName: 'Thing__c' });
-    const graph = graphOf([holds(THING), holds(workflow), holds(tab)]);
+    const graph = graphOf([holds(THING), holds(topics), holds(tab)]);
     // The two types are looked in because the snapshot has them: the engine does not know them by name.
-    const types = ['CustomTab', 'Workflow'];
+    const types = ['CustomTab', 'TopicsForObjects'];
     expect(findComponent(graph, ' thing__C', types)).toMatchObject({
       component: { key: THING },
-      sameName: [tab, workflow],
+      sameName: [tab, topics],
     });
-    expect(findComponent(graph, 'Thing__c', ['Workflow'])).toMatchObject({ sameName: [workflow] });
+    expect(findComponent(graph, 'Thing__c', ['TopicsForObjects'])).toMatchObject({ sameName: [topics] });
     expect(findComponent(graph, 'Thing__c', [])).toMatchObject({ component: { key: THING }, sameName: [] });
     // An object the snapshot only refers to counts as one the name fits.
-    const account = buildKey({ type: 'Workflow', fullName: 'Account' });
+    const account = buildKey({ type: 'TopicsForObjects', fullName: 'Account' });
     const referred = graphOf([holds(account, to(object('Account'), 1, { resolution: 'external' }))]);
     expect(findComponent(referred, 'Account', types)).toMatchObject({
       component: { key: object('Account'), version: null },
       sameName: [account],
     });
     // Named with its type or by its key, a component is the one asked for, and nothing else is named.
-    expect(findComponent(graph, 'Workflow:Thing__c', [])).toMatchObject({ component: { key: workflow }, sameName: [] });
+    expect(findComponent(graph, 'TopicsForObjects:Thing__c', [])).toMatchObject({
+      component: { key: topics },
+      sameName: [],
+    });
     expect(findComponent(graph, tab, [])).toMatchObject({ component: { key: tab }, sameName: [] });
     // Without an object among them, the name is still an error that lists them.
-    const noObject = graphOf([holds(workflow), holds(tab)]);
+    const noObject = graphOf([holds(topics), holds(tab)]);
     expect(codeOf(() => findComponent(noObject, 'Thing__c', types))).toBe('COMPONENT_AMBIGUOUS');
-    expect(findComponent(noObject, 'Thing__c', ['Workflow'])).toMatchObject({
-      component: { key: workflow },
+    expect(findComponent(noObject, 'Thing__c', ['TopicsForObjects'])).toMatchObject({
+      component: { key: topics },
       sameName: [],
     });
   });
@@ -1184,11 +1192,11 @@ describe('what an answer does not cover', () => {
       READ,
     );
     expect(gaps.notAnalysed).toEqual([
-      { type: 'ApexClass', listed: 5, retrieved: 4, listing: 'ok' },
-      { type: 'Dashboard', listed: 0, retrieved: 0, listing: 'failed' },
-      { type: 'Flow', listed: 3, retrieved: 3, listing: 'ok' },
-      { type: 'Report', listed: 2, retrieved: 0, listing: 'ok' },
-      { type: 'StandardValueSet', listed: 0, retrieved: 0, listing: 'unlistable' },
+      { type: 'ApexClass', listed: 5, retrieved: 4, listing: 'ok', readInPart: false },
+      { type: 'Dashboard', listed: 0, retrieved: 0, listing: 'failed', readInPart: false },
+      { type: 'Flow', listed: 3, retrieved: 3, listing: 'ok', readInPart: false },
+      { type: 'Report', listed: 2, retrieved: 0, listing: 'ok', readInPart: false },
+      { type: 'StandardValueSet', listed: 0, retrieved: 0, listing: 'unlistable', readInPart: false },
     ]);
     expect(gaps.partial).toEqual([]);
     expect([coversEverything(gaps), mayMissSomething(gaps)]).toEqual([false, false]);
@@ -1199,7 +1207,9 @@ describe('what an answer does not cover', () => {
     const types = [type('CustomField'), type('CustomLabels', { listed: 0, retrieved: 0, analysed: 0 })];
     expect(impactGaps(types, none, READ).notAnalysed).toEqual([]);
     const gaps = impactGaps(types, none, READ, new Set(['CustomLabels', 'CustomField']));
-    expect(gaps.notAnalysed).toEqual([{ type: 'CustomLabels', listed: 0, retrieved: 0, listing: 'ok' }]);
+    expect(gaps.notAnalysed).toEqual([
+      { type: 'CustomLabels', listed: 0, retrieved: 0, listing: 'ok', readInPart: false },
+    ]);
     expect(gaps.partial).toEqual([]);
     expect([coversEverything(gaps), mayMissSomething(gaps)]).toEqual([false, false]);
   });
@@ -1219,8 +1229,8 @@ describe('what an answer does not cover', () => {
     expect(gaps).toEqual({
       notAnalysed: [],
       partial: [
-        { type: 'CustomField', listed: 60, retrieved: 54, listing: 'ok' },
-        { type: 'ValidationRule', listed: 3, retrieved: 3, listing: 'failed' },
+        { type: 'CustomField', listed: 60, retrieved: 54, listing: 'ok', readInPart: false },
+        { type: 'ValidationRule', listed: 3, retrieved: 3, listing: 'failed', readInPart: false },
       ],
       ...clean,
     });
@@ -1228,20 +1238,56 @@ describe('what an answer does not cover', () => {
   });
 
   it('counts a type as analysed only where the analysis lists it, and by its analysed components without a list', () => {
-    // Classes are read in part: they have analysed components, and the analysis does not list them (decision record
-    // 0084). A class that is missing is then no gap that makes the answer miss something.
+    // A type of which the analysis read components without listing it, as it did for classes before decision record
+    // 0101, is not covered (decision record 0084). A class that is missing is then no gap that makes the answer miss
+    // something.
     const types = [
       type('ApexClass', { listed: 10, retrieved: 9, analysed: 40 }),
       type('CustomField', { listed: 3, retrieved: 3, analysed: 3 }),
     ];
     const gaps = impactGaps(types, none, READ);
-    expect(gaps.notAnalysed).toEqual([{ type: 'ApexClass', listed: 10, retrieved: 9, listing: 'ok' }]);
+    expect(gaps.notAnalysed).toEqual([
+      { type: 'ApexClass', listed: 10, retrieved: 9, listing: 'ok', readInPart: false },
+    ]);
     expect(gaps.partial).toEqual([]);
     expect(mayMissSomething(gaps)).toBe(false);
     // An analysis that kept no list is judged by what it analysed.
     const old = impactGaps(types, none, null);
     expect(old.notAnalysed).toEqual([]);
-    expect(old.partial).toEqual([{ type: 'ApexClass', listed: 10, retrieved: 9, listing: 'ok' }]);
+    expect(old.partial).toEqual([{ type: 'ApexClass', listed: 10, retrieved: 9, listing: 'ok', readInPart: false }]);
+  });
+
+  it('names a type read in part as not analysed, and as missing something where the snapshot holds less of it', () => {
+    const inPart = ['ApexPage', 'AuraDefinitionBundle', 'LightningComponentBundle'];
+    const types = [
+      type('ApexPage', { listed: 2, retrieved: 2, analysed: 2 }),
+      type('AuraDefinitionBundle', { listed: 0, retrieved: 0, analysed: 0 }),
+      type('CustomField'),
+      type('LightningComponentBundle', { listed: 10, retrieved: 9, analysed: 9 }),
+    ];
+    // What is not read of it can refer to anything, as a type that is not analysed. What is read of it, the answer
+    // claims to cover: a component of it that is missing can refer through that as well (decision record 0101).
+    const gaps = impactGaps(types, none, READ, new Set(), new Map(), inPart);
+    expect(gaps.notAnalysed).toEqual([
+      { type: 'ApexPage', listed: 2, retrieved: 2, listing: 'ok', readInPart: true },
+      { type: 'LightningComponentBundle', listed: 10, retrieved: 9, listing: 'ok', readInPart: true },
+    ]);
+    expect(gaps.partial).toEqual([
+      { type: 'LightningComponentBundle', listed: 10, retrieved: 9, listing: 'ok', readInPart: true },
+    ]);
+    expect([coversEverything(gaps), mayMissSomething(gaps)]).toEqual([false, true]);
+    // Held whole, it makes an answer not complete, and does not make it miss something.
+    const whole = impactGaps(types.slice(0, 3), none, READ, new Set(), new Map(), inPart);
+    expect(whole.partial).toEqual([]);
+    expect([coversEverything(whole), mayMissSomething(whole)]).toEqual([false, false]);
+    // A type the analysis lists and reads in part as well counts as read in part.
+    expect(impactGaps(types, none, [...READ, 'ApexPage'], new Set(), new Map(), inPart).notAnalysed[0]).toEqual({
+      type: 'ApexPage',
+      listed: 2,
+      retrieved: 2,
+      listing: 'ok',
+      readInPart: true,
+    });
   });
 
   it('does not take a type for partial for the components of packages that the answer does not count', () => {
@@ -1259,8 +1305,8 @@ describe('what an answer does not cover', () => {
     ]);
     const gaps = impactGaps(types, none, [...READ, 'Flow'], new Set(), ofPackages);
     expect(gaps.partial).toEqual([
-      { type: 'Flow', listed: 10, retrieved: 8, listing: 'ok' },
-      { type: 'ValidationRule', listed: 4, retrieved: 3, listing: 'failed' },
+      { type: 'Flow', listed: 10, retrieved: 8, listing: 'ok', readInPart: false },
+      { type: 'ValidationRule', listed: 4, retrieved: 3, listing: 'failed', readInPart: false },
     ]);
     const counted = impactGaps(types, none, [...READ, 'Flow']);
     expect(counted.partial.map((gap) => gap.type)).toEqual(['CustomField', 'Flow', 'ValidationRule']);
@@ -1269,13 +1315,17 @@ describe('what an answer does not cover', () => {
   it('names a type the configuration leaves out: as not analysed, or as missing if the analysis reads it', () => {
     const leftOut = type('EmailTemplate', { listed: 0, retrieved: 0, analysed: 0, listing: 'excluded' });
     const notRead = impactGaps([type('CustomField'), leftOut], none, READ);
-    expect(notRead.notAnalysed).toEqual([{ type: 'EmailTemplate', listed: 0, retrieved: 0, listing: 'excluded' }]);
+    expect(notRead.notAnalysed).toEqual([
+      { type: 'EmailTemplate', listed: 0, retrieved: 0, listing: 'excluded', readInPart: false },
+    ]);
     expect(notRead.partial).toEqual([]);
     expect([coversEverything(notRead), mayMissSomething(notRead)]).toEqual([false, false]);
     // Once an analyser reads the type, an answer claims to cover it, and the snapshot holds nothing of it.
     const read = impactGaps([type('CustomField'), leftOut], none, [...READ, 'EmailTemplate']);
     expect(read.notAnalysed).toEqual([]);
-    expect(read.partial).toEqual([{ type: 'EmailTemplate', listed: 0, retrieved: 0, listing: 'excluded' }]);
+    expect(read.partial).toEqual([
+      { type: 'EmailTemplate', listed: 0, retrieved: 0, listing: 'excluded', readInPart: false },
+    ]);
     expect([coversEverything(read), mayMissSomething(read)]).toEqual([false, true]);
   });
 
@@ -1290,10 +1340,10 @@ describe('what an answer does not cover', () => {
     ];
     const gaps = impactGaps(types, none, READ);
     expect(gaps.partial).toEqual([
-      { type: 'CustomObject', listed: 0, retrieved: 0, listing: 'failed' },
-      { type: 'ValidationRule', listed: 4, retrieved: 0, listing: 'ok' },
+      { type: 'CustomObject', listed: 0, retrieved: 0, listing: 'failed', readInPart: false },
+      { type: 'ValidationRule', listed: 4, retrieved: 0, listing: 'ok', readInPart: false },
     ]);
-    expect(gaps.notAnalysed).toEqual([{ type: 'Report', listed: 4, retrieved: 0, listing: 'ok' }]);
+    expect(gaps.notAnalysed).toEqual([{ type: 'Report', listed: 4, retrieved: 0, listing: 'ok', readInPart: false }]);
     expect(mayMissSomething(gaps)).toBe(true);
     // A type that is read and of which the source has nothing misses nothing.
     expect(impactGaps([type('ValidationRule', { listed: 0, retrieved: 0, analysed: 0 })], none, READ)).toEqual({

@@ -1,15 +1,14 @@
 What refers to CustomField:invoice__c.unused_field__c (Invoice__c.Unused_Field__c), in snapshot #1 of "fixture".
-The answer is not complete: 6 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
 Nothing that was analysed refers to it.
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
-TYPE                      LISTED  RETRIEVED
-ApexClass                 28      28
-ApexPage                  2       2
-ApexTrigger               2       2
-AuraDefinitionBundle      1       1
-ExternalCredential        1       1
-LightningComponentBundle  2       2
+TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexPage                  2       2          in part
+AuraDefinitionBundle      1       1          in part
+ExternalCredential        1       1          no
+LightningComponentBundle  2       2          in part
+Of a type analysed in part, what an expression or a text names is not read: the merge fields and the elements after the first of a Visualforce page, the expressions of an Aura component but for its labels, and the texts and the expressions of a Lightning web component.
 
 4 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

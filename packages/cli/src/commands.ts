@@ -641,8 +641,8 @@ function crossCheckLines(report: CoverageReport): string[] {
   }
   const missed = comparison.missed.length;
   const notRead = comparison.notRead.length;
-  // A pair missed from a type an answer counts as not analysed is a warning of the analysis, and not an error
-  // (decision record 0100). The issue says which.
+  // A pair missed from a type an answer reads only in part is a warning of the analysis, and not an error (decision
+  // records 0100 and 0101). The issue says which.
   const warned = new Set(
     report.issues
       .filter(
@@ -672,8 +672,8 @@ function crossCheckLines(report: CoverageReport): string[] {
     ...pairLines(
       missedWarnings,
       missedWarnings.length === 1
-        ? 'Salesforce reports this reference, and the analysis has none. It is from a type that an answer counts as not analysed yet, and is a warning of the analysis:'
-        : 'Salesforce reports these references, and the analysis has none. They are from types that an answer counts as not analysed yet, and each is a warning of the analysis:',
+        ? 'Salesforce reports this reference, and the analysis has none. It is from a type that an answer reads only in part, and is a warning of the analysis:'
+        : 'Salesforce reports these references, and the analysis has none. They are from types that an answer reads only in part, and each is a warning of the analysis:',
     ),
     ...pairLines(
       comparison.notRead,
@@ -946,9 +946,11 @@ const place = (step: { readonly file: string | null; readonly line: number | nul
 /** The sentences that say why an answer is not complete, each without its full stop. */
 function gapReasons(gaps: ImpactGaps): string[] {
   const reasons: string[] = [];
-  if (gaps.notAnalysed.length > 0) {
-    reasons.push(`${count(gaps.notAnalysed.length, 'type is', 'types are')} not analysed yet`);
-  }
+  const notRead = gaps.notAnalysed.filter((gap) => !gap.readInPart).length;
+  const inPart = gaps.notAnalysed.length - notRead;
+  if (notRead > 0) reasons.push(`${count(notRead, 'type is', 'types are')} not analysed yet`);
+  // What is not read of a type that is read in part can name what the answer is about (decision record 0101).
+  if (inPart > 0) reasons.push(`${count(inPart, 'type is', 'types are')} read only in part`);
   if (gaps.partial.length > 0) {
     reasons.push(`the snapshot holds ${count(gaps.partial.length, 'analysed type', 'analysed types')} only in part`);
   }
@@ -1038,10 +1040,13 @@ function impactLines(report: ImpactReport): string[] {
   }
   if (!incoming && component.name === null) {
     lines.push('The snapshot does not hold the component itself: what it refers to is not known.');
-  } else if (!incoming && notCovered.notAnalysed.some((gap) => gap.type === component.type)) {
-    lines.push(
-      `${component.type} is not analysed yet, or only in part: what the component itself refers to may be missing from the answer.`,
-    );
+  } else if (!incoming) {
+    const own = notCovered.notAnalysed.find((gap) => gap.type === component.type);
+    if (own !== undefined) {
+      lines.push(
+        `${component.type} is ${own.readInPart ? 'read only in part' : 'not analysed yet'}: what the component itself refers to may be missing from the answer.`,
+      );
+    }
   }
 
   const direct = results.filter((result) => result.depth === 1).length;
@@ -1183,8 +1188,21 @@ function impactLines(report: ImpactReport): string[] {
       incoming
         ? 'Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:'
         : 'Not analysed yet, or only in part. What the components of these types in the answer refer to may be missing:',
-      ...gapTable(notCovered.notAnalysed),
+      ...table(
+        ['TYPE', 'LISTED', 'RETRIEVED', 'ANALYSED'],
+        notCovered.notAnalysed.map((gap) => [
+          typeShown(gap.type),
+          LISTED[gap.listing](gap.listed),
+          String(gap.retrieved),
+          gap.readInPart ? 'in part' : 'no',
+        ]),
+      ),
     );
+    if (notCovered.notAnalysed.some((gap) => gap.readInPart)) {
+      lines.push(
+        'Of a type analysed in part, what an expression or a text names is not read: the merge fields and the elements after the first of a Visualforce page, the expressions of an Aura component but for its labels, and the texts and the expressions of a Lightning web component.',
+      );
+    }
   }
   if (notCovered.partial.length > 0) {
     lines.push(

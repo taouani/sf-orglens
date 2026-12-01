@@ -4,6 +4,7 @@
 - Date: 2026-12-01
 - Decisions: none (builds the cross-check of part C of work package 7 of the Phase 3 plan and the answer of the
   maintainer to pass mark 3 on 2026-11-26, with the choices the author made in it, which the maintainer can strike)
+- Changed by: [0101](0101-the-answers-read-apex-and-components-and-pages-in-part.md), in points 1, 7 and 9: the list of the types read in part is stored and takes the place of `compared`, a pair missed is a warning only from a Lightning web component, an Aura component or a page, and a pair taken out of a class of the mock org is an error
 
 ## Context
 

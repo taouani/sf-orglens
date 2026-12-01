@@ -91,6 +91,11 @@ export interface Analysis {
    * analysed component, as a type has that no analyser reads. This list tells the two apart.
    */
   readonly types: readonly string[];
+  /**
+   * The metadata types the analysers read in part (decision record 0101). An answer keeps such a type among those
+   * it does not cover where what is not read of it can name what the answer is about. None where it is left out.
+   */
+  readonly readInPart?: readonly string[];
   /** Every component of the snapshot, each key once. It is read once, so it can be made as it is read. */
   readonly components: Iterable<AnalysedComponent>;
   /** One entry for every origin that looked at the snapshot. An origin with references must have one. */
@@ -413,14 +418,16 @@ export function writeAnalysis(store: Store, snapshotId: number, analysis: Analys
       );
     }
     store.run(
-      `INSERT INTO snapshot_analysis (snapshot_id, engine_version, analysed_at, components, refs, types, cross_check)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO snapshot_analysis
+         (snapshot_id, engine_version, analysed_at, components, refs, types, read_in_part, cross_check)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       snapshotId,
       analysis.engineVersion,
       analysis.analysedAt,
       seen.size,
       references,
       JSON.stringify([...new Set(analysis.types)].sort()),
+      JSON.stringify([...new Set(analysis.readInPart ?? [])].sort()),
       analysis.crossCheck === undefined || analysis.crossCheck === null ? null : JSON.stringify(analysis.crossCheck),
     );
 
@@ -442,6 +449,11 @@ export interface AnalysisRecord {
   readonly references: number;
   /** The types the analysers read, sorted. `null` for an analysis that was written before this was kept. */
   readonly types: readonly string[] | null;
+  /**
+   * The types the analysers read in part, sorted (decision record 0101). Empty for an analysis that was written
+   * before this was kept: no type it read in part counted for an answer.
+   */
+  readonly readInPart: readonly string[];
   /** What the comparison with the rows of the Dependency API found, as it was stored. `null`: nothing was compared. */
   readonly crossCheck: Readonly<Record<string, JsonValue>> | null;
 }
@@ -449,7 +461,8 @@ export interface AnalysisRecord {
 /** The analysis of a snapshot, or `undefined` for a snapshot that was not analysed. */
 export function readAnalysis(store: Store, snapshotId: number): AnalysisRecord | undefined {
   const row = store.get(
-    'SELECT engine_version, analysed_at, components, refs, types, cross_check FROM snapshot_analysis WHERE snapshot_id = ?',
+    `SELECT engine_version, analysed_at, components, refs, types, read_in_part, cross_check
+       FROM snapshot_analysis WHERE snapshot_id = ?`,
     snapshotId,
   );
   if (row === undefined) return undefined;
@@ -459,6 +472,7 @@ export function readAnalysis(store: Store, snapshotId: number): AnalysisRecord |
     components: Number(row['components']),
     references: Number(row['refs']),
     types: typeof row['types'] === 'string' ? (JSON.parse(row['types']) as string[]) : null,
+    readInPart: typeof row['read_in_part'] === 'string' ? (JSON.parse(row['read_in_part']) as string[]) : [],
     crossCheck:
       typeof row['cross_check'] === 'string'
         ? (JSON.parse(row['cross_check']) as Readonly<Record<string, JsonValue>>)

@@ -95,14 +95,14 @@ describe('the Visualforce pages of the fixture project', () => {
     expect(analysis.issues.filter((one) => one.componentKey !== null && isPage(one.componentKey))).toEqual([]);
   });
 
-  it('counts the pages for the reader of markup, and leaves the type out of those an answer counts as read', () => {
+  it('counts the pages for the reader of markup, and has the type among those an answer counts as read in part', () => {
     // Two Lightning web components and the Aura component, and for the markup the two pages.
     expect(analysis.work.slice(4)).toEqual([
       { origin: 'parser:javascript', components: 3, failedFiles: 0 },
       { origin: 'parser:markup', components: 5, failedFiles: 0 },
     ]);
     expect(analysis.types).not.toContain('ApexPage');
-    expect(analysis.compared).toContain('ApexPage');
+    expect(analysis.readInPart).toEqual(['ApexPage', 'AuraDefinitionBundle', 'LightningComponentBundle']);
     // A page that was read has an empty set of attributes (decision record 0100).
     expect(analysis.components.find((one) => one.key === key('ApexPage', 'InvoiceList'))?.attrs).toEqual({});
   });

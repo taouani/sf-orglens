@@ -152,8 +152,8 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         agreed: 45,
         coveredByPart: 2,
         missed: [
-          { from: 'ApexClass:invoiceservice', to: 'CustomField:invoice__c.status__c' },
           { from: 'CustomField:invoice__c.total__c', to: 'CustomField:invoice__c.status__c' },
+          { from: 'LightningComponentBundle:invoicesummary', to: 'CustomField:invoice__c.status__c' },
           { from: 'ValidationRule:invoice__c.amount_positive', to: 'CustomField:invoice__c.amount__c' },
         ],
         notRead: [
@@ -167,15 +167,20 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         ],
       },
     };
-    // A pair from a type that an answer does not count as analysed is a warning of the analysis (decision record 0100).
+    // A pair from a type that an answer reads only in part is a warning of the analysis (decision records 0100 and 0101).
     engineState.issues = [
       {
         stage: 'analysis',
         severity: 'warning',
         code: 'REFERENCE_MISSED',
-        message: 'Salesforce reports that ApexClass:invoiceservice refers to CustomField:invoice__c.status__c.',
-        component: 'ApexClass:invoiceservice',
-        details: { from: 'ApexClass:invoiceservice', to: 'CustomField:invoice__c.status__c', origin: 'dependency-api' },
+        message:
+          'Salesforce reports that LightningComponentBundle:invoicesummary refers to CustomField:invoice__c.status__c.',
+        component: 'LightningComponentBundle:invoicesummary',
+        details: {
+          from: 'LightningComponentBundle:invoicesummary',
+          to: 'CustomField:invoice__c.status__c',
+          origin: 'dependency-api',
+        },
       },
     ];
     expect(await crossCheckLines(dir)).toEqual([
@@ -191,9 +196,9 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'CustomField:invoice__c.total__c            CustomField:invoice__c.status__c',
       'ValidationRule:invoice__c.amount_positive  CustomField:invoice__c.amount__c',
       '',
-      'Salesforce reports this reference, and the analysis has none. It is from a type that an answer counts as not analysed yet, and is a warning of the analysis:',
-      'FROM                      TO',
-      'ApexClass:invoiceservice  CustomField:invoice__c.status__c',
+      'Salesforce reports this reference, and the analysis has none. It is from a type that an answer reads only in part, and is a warning of the analysis:',
+      'FROM                                     TO',
+      'LightningComponentBundle:invoicesummary  CustomField:invoice__c.status__c',
       '',
       // What an expression names is no error.
       'Salesforce reports these references, which expressions of Visualforce pages or Aura components name. This version does not read such expressions, and they are no error:',

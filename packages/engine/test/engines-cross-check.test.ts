@@ -936,15 +936,24 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           { reason: 'override', pairs: 2 },
         ],
       });
-      // A class is a type an answer counts as not analysed yet: the pair it lacks is a warning. Once an answer
-      // counts it as read, it is an error.
-      expect(crossCheckIssues(result, TYPES).map(({ severity, componentKey }) => [severity, componentKey])).toEqual([
-        ['warning', SERVICE],
-      ]);
-      expect(crossCheckIssues(result, [...TYPES, 'ApexClass']).map(({ severity }) => severity)).toEqual(['error']);
-      expect(crossCheckIssues(result, TYPES)[0]?.message).toBe(
-        `Salesforce reports that ${SERVICE} refers to ${LOOKUP}, and the analysis found no such reference. An answer counts the type ApexClass as not analysed yet.`,
+      // An answer reads classes (decision record 0101): the pair a class lacks is an error. From a type an answer
+      // reads only in part, it is a warning.
+      expect(
+        crossCheckIssues(result, [...TYPES, 'ApexClass']).map(({ severity, componentKey }) => [severity, componentKey]),
+      ).toEqual([['error', SERVICE]]);
+      expect(crossCheckIssues(result, [...TYPES, 'ApexClass'])[0]?.message).toBe(
+        `Salesforce reports that ${SERVICE} refers to ${LOOKUP}, and the analysis found no such reference.`,
       );
+      const card = key('LightningComponentBundle', 'invoiceCard');
+      expect(crossCheckIssues({ ...result, missed: [{ from: card, to: LOOKUP }] }, [...TYPES, 'ApexClass'])).toEqual([
+        {
+          severity: 'warning',
+          code: 'REFERENCE_MISSED',
+          message: `Salesforce reports that ${card} refers to ${LOOKUP}, and the analysis found no such reference. An answer counts the type LightningComponentBundle as read only in part.`,
+          componentKey: card,
+          details: { from: card, to: LOOKUP, origin: 'dependency-api' },
+        },
+      ]);
     });
 
     it('counts the overrides a call through a base class or an interface reaches, which the code does not name', () => {

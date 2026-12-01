@@ -82,7 +82,7 @@ describe('the Lightning web components of the fixture project', () => {
     expect(analysis.issues.filter((one) => one.componentKey !== null && isBundle(one.componentKey))).toEqual([]);
   });
 
-  it('reads both components with each reader, and leaves the type out of those an answer counts as read', () => {
+  it('reads both components with each reader, and has the type among those an answer counts as read in part', () => {
     // The two Lightning web components, and the Aura component of the project (`extraction-aura.test.ts`). The
     // markup of the two Visualforce pages is counted with theirs (`extraction-visualforce.test.ts`).
     expect(analysis.work.slice(4)).toEqual([
@@ -90,7 +90,7 @@ describe('the Lightning web components of the fixture project', () => {
       { origin: 'parser:markup', components: 5, failedFiles: 0 },
     ]);
     expect(analysis.types).not.toContain('LightningComponentBundle');
-    expect(analysis.compared).toContain('LightningComponentBundle');
+    expect(analysis.readInPart).toContain('LightningComponentBundle');
     // A component that was read has an empty set of attributes, also without references (decision record 0100).
     expect(
       analysis.components.find((one) => one.key === key('LightningComponentBundle', 'invoiceBadge')),

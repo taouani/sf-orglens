@@ -4,6 +4,7 @@
 - Date: 2026-11-24
 - Decisions: none (it builds a choice of the author of the Phase 2 plan, in work package 6, which the maintainer
   can strike, and corrects a gap that the review of a pull request found)
+- Changed by: [0101](0101-the-answers-read-apex-and-components-and-pages-in-part.md): a second table says what is not read of a type the analysis reads in part can name, and the types read in part are among those an answer reads once a type stays
 
 ## Context
 

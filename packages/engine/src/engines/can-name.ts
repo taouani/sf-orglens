@@ -318,16 +318,91 @@ export const WHAT_A_TYPE_CAN_NAME: ReadonlyMap<string, NameableType> = new Map<s
   ],
 ]);
 
+/** A line of the table of what is not read of a type that the analysis reads in part. */
+export interface NotReadLine {
+  /** The types of component that what is not read of a component of the type can name. */
+  readonly names: readonly string[];
+  /** What is not read, and what it can name, in a sentence or two. */
+  readonly why: string;
+}
+
+/**
+ * What is not read of the types the analysis reads in part can name (decision record 0101). An answer about what
+ * refers to a component keeps such a type among those it does not cover where this can name a type of the answer,
+ * as for a type of the table above. The lines are read from what each reader leaves out (decision records 0094 to
+ * 0096) and from the forms Salesforce documents for expressions, global variables and modules, not from a schema:
+ * where it was not plain whether a form names a component of a type, the type is in `names`.
+ */
+export const WHAT_IS_NOT_READ_CAN_NAME: ReadonlyMap<string, NotReadLine> = new Map<string, NotReadLine>([
+  [
+    'ApexPage',
+    {
+      names: [
+        'ApexClass',
+        'ApexComponent',
+        'ApexPage',
+        'AuraDefinitionBundle',
+        'ContentAsset',
+        'CustomField',
+        'CustomLabel',
+        'CustomMetadata',
+        'CustomObject',
+        'CustomPermission',
+        'Flow',
+        'LightningComponentBundle',
+        'LightningMessageChannel',
+        'StaticResource',
+      ],
+      why: 'Of a page only its first element is read. Its merge fields name fields and objects, also through `$ObjectType`, `$Setup`, `$Action` and `$CustomMetadata`, the properties and the methods of its controller and its extensions, labels, custom permissions, pages, static resources, assets and message channels. Its other elements name pages (`apex:include`), Visualforce components (`c:name`), flows (`flow:interview`) and the Lightning components that `$Lightning.use` and `$Lightning.createComponent` start.',
+    },
+  ],
+  [
+    'AuraDefinitionBundle',
+    {
+      names: [
+        'ApexClass',
+        'AuraDefinitionBundle',
+        'ContentAsset',
+        'CustomField',
+        'CustomLabel',
+        'CustomObject',
+        'Flow',
+        'LightningComponentBundle',
+        'LightningMessageChannel',
+        'StaticResource',
+      ],
+      why: 'Of an expression only the names of labels are read, and of the JavaScript only the strings that name a method of the controller, a label, a component or an event. An expression names fields through the records of attributes, and static resources and assets. The JavaScript can build the name of a method of the controller, a label or a component, and a text of it can name a field, an object or the flow that `lightning:flow` starts. The type of an attribute can be an Apex class, the design can name an object, and `lightning:messageChannel` names a message channel.',
+    },
+  ],
+  [
+    'LightningComponentBundle',
+    {
+      names: [
+        'AuraDefinitionBundle',
+        'ContentAsset',
+        'CustomField',
+        'CustomObject',
+        'Flow',
+        'LightningComponentBundle',
+        'LightningMessageChannel',
+        'StaticResource',
+      ],
+      why: 'Of the JavaScript only what it imports is read, and of a template only its tags and the attributes of the base components that name an object or a field. A text of the JavaScript and an expression of a template name fields and objects, as the fields of a wire adapter or of `lightning-record-form` do, an attribute such as `flow-api-name` names a flow, a navigation names an Aura component, and `import(...)` imports a component while the code runs. An import of a static resource, an asset or a message channel gives nothing, and the targets of the file of metadata of a bundle name objects.',
+    },
+  ],
+]);
+
 /**
  * Of the types an answer about what refers to a component does not cover, the ones that matter for it: a type
- * whose components can name a type of the answer, or about which the table says nothing. The types of the answer
+ * whose components can name a type of the answer, or about which the table says nothing. A type the analysis read in
+ * part is looked up in the table of what is not read of it (`WHAT_IS_NOT_READ_CAN_NAME`). The types of the answer
  * are those of the component asked about, of what it contains and of the results, and every type that stays. The
  * last holds for a chain through components that are not analysed: what can name such a component can refer to
  * the component asked about through it. Once a type stays, every type of `analysed` is of the answer too: a
- * component that is analysed and is no result can refer to a component of the type that stays, and through it to
- * the component asked about. The order of `types` is kept.
+ * component that is analysed, or read in part, and is no result can refer to a component of the type that stays, and
+ * through it to the component asked about. The order of `types` is kept.
  */
-export function namingTypes<T extends { readonly type: string }>(
+export function namingTypes<T extends { readonly type: string; readonly readInPart?: boolean }>(
   types: readonly T[],
   answer: Iterable<string>,
   analysed: Iterable<string>,
@@ -338,9 +413,9 @@ export function namingTypes<T extends { readonly type: string }>(
   let more = true;
   while (more) {
     more = false;
-    for (const { type } of types) {
+    for (const { type, readInPart } of types) {
       if (kept.has(type)) continue;
-      const line = WHAT_A_TYPE_CAN_NAME.get(type);
+      const line = readInPart === true ? WHAT_IS_NOT_READ_CAN_NAME.get(type) : WHAT_A_TYPE_CAN_NAME.get(type);
       if (line === undefined || line.names.some((one) => near.has(one))) {
         if (kept.size === 0) for (const one of behind) near.add(one);
         kept.add(type);
