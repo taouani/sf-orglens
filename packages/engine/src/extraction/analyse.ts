@@ -77,15 +77,16 @@ import { childOf, childrenOf, readText, readXml, type XmlDocument, type XmlEleme
 export interface SourceAnalysis {
   /**
    * The metadata types that are read, sorted: an answer counts what refers to a component through them as known. A
-   * component of another type gets a row and nothing else, but for classes and triggers, which are read in part.
+   * component of a type of neither list gets a row and nothing else.
    */
   readonly types: readonly string[];
   /**
-   * The metadata types whose rows of the Dependency API the cross-check compares, sorted: those of `types`, and
-   * classes, triggers, Lightning web components, Aura components and pages, whose references are compared at the
-   * level of the class or the component before an answer counts them as analysed (decision record 0100).
+   * The metadata types that are read in part, sorted: Lightning web components, Aura components and Visualforce
+   * pages, of which the expressions and the names in texts are not read. An answer keeps such a type among those it
+   * does not cover where what is not read of it can name what the answer is about (decision record 0101). The
+   * cross-check compares the rows of the types of both lists.
    */
-  readonly compared: readonly string[];
+  readonly readInPart: readonly string[];
   /** Every component of the source, each key once, sorted by key. */
   readonly components: readonly AnalysedComponent[];
   readonly work: readonly OriginWork[];
@@ -1088,10 +1089,9 @@ export function analyseSource(
     (file) => !flowFiles.has(file) && !apexFiles.has(file) && !scriptFiles.has(file) && !markupFiles.has(file),
   ).length;
   return {
-    // An answer counts classes, triggers, components and pages as not analysed until it takes them in (work package
-    // 7 of the Phase 3 plan). Their rows of the Dependency API are compared (decision record 0100).
-    types: [...ANALYSED].sort(byCodeUnit),
-    compared: [...new Set([...ANALYSED, ...APEX_KINDS, ...Object.keys(MARKUP_READERS)])].sort(byCodeUnit),
+    // An answer takes classes and triggers in, and components and pages in part (decision record 0101).
+    types: [...ANALYSED, ...APEX_KINDS].sort(byCodeUnit),
+    readInPart: Object.keys(MARKUP_READERS).sort(byCodeUnit),
     components,
     work: [
       { origin: 'parser:xml', components: analysed.get('parser:xml') ?? 0, failedFiles: ofXml },

@@ -21,12 +21,14 @@ or a Git repository, builds a dependency graph on your own machine, and answers 
 > What exists on `main`: a workspace with its configuration and its database, logins that reuse the Salesforce
 > CLI, and immutable snapshots of an org, a sandbox or a repository folder. A snapshot is analysed for its objects,
 > fields and validation rules, with the formulas in them, for its flows, element by element, for its workflow
-> rules with their field updates, email alerts, outbound messages and tasks, and for its record types, field sets,
-> records of custom metadata types, email templates, report types and quick actions. A snapshot of an org holds the
-> active version of a flow, and marks the components of managed packages. Nothing else is analysed yet: Apex
-> follows in Phase 3. `orglens impact` shows what refers to a component among those types, and an answer names the
-> types it does not cover. The commands are `init`, `source`, `snapshot`, `analyse`, `coverage`, `impact`, `status`
-> and `doctor`. See [docs/cli.md](docs/cli.md) and [docs/configuration.md](docs/configuration.md).
+> rules with their field updates, email alerts, outbound messages and tasks, for its record types, field sets,
+> records of custom metadata types, email templates, report types and quick actions, for its Apex classes and
+> triggers with their members, and for its named credentials. Its Lightning web components, Aura components and
+> Visualforce pages are read in part. A snapshot of an org holds the active version of a flow, and marks the
+> components of managed packages. Nothing else is analysed yet. `orglens impact` shows what refers to a component
+> among those types, and an answer names the types it does not cover. The commands are `init`, `source`, `snapshot`,
+> `analyse`, `coverage`, `impact`, `status` and `doctor`. See [docs/cli.md](docs/cli.md) and
+> [docs/configuration.md](docs/configuration.md).
 
 ## What it will do
 

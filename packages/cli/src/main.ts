@@ -72,8 +72,9 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
       'after',
       '\nPre-release: an impact answer covers objects, fields, validation rules, flows,\n' +
         'workflow rules, record types, field sets, records of custom metadata types,\n' +
-        'email templates, report types and quick actions. Apex and the other types are\n' +
-        'not analysed yet. An answer names the types it does not cover.',
+        'email templates, report types, quick actions, Apex classes and triggers, and\n' +
+        'named credentials. It reads Lightning web components, Aura components and\n' +
+        'Visualforce pages in part. An answer names the types it does not cover.',
     )
     .helpCommand(false)
     .configureHelp({ showGlobalOptions: true })

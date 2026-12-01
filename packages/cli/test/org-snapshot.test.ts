@@ -509,10 +509,13 @@ describe('orglens snapshot of an org', () => {
     expect(outgoing).toMatchObject({ code: 0, data: { complete: false } });
     const types = (answer: { data: unknown }): unknown =>
       (answer.data as { notCovered: { notAnalysed: unknown[] } }).notCovered.notAnalysed;
-    expect(types(outgoing)).toEqual([{ type: 'CustomLabels', listed: 0, retrieved: 0, listing: 'ok' }]);
-    // What refers to a class: a file of labels can name nothing but a label, so it is no gap of that answer.
+    expect(types(outgoing)).toEqual([
+      { type: 'CustomLabels', listed: 0, retrieved: 0, listing: 'ok', readInPart: false },
+    ]);
+    // What refers to a class: a file of labels can name nothing but a label, so it is no gap of that answer. A class
+    // is analysed (decision record 0101).
     const incoming = await orglensJson(dir, ['impact', 'Greeter']);
-    expect(types(incoming)).toEqual([{ type: 'ApexClass', listed: 2, retrieved: 2, listing: 'ok' }]);
+    expect(types(incoming)).toEqual([]);
   });
 
   it('leaves the Dependency API unasked with --no-cross-check, and says so', async () => {

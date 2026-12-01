@@ -5,6 +5,7 @@
 - Decisions: none (builds part A of work package 6 of the Phase 3 plan, with the choices the author made in it, which
   the maintainer can strike)
 - Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 5: the rows of the Dependency API from a component are compared, a pair it misses is a warning while an answer does not read the type, and a component that was read has an empty set of attributes
+- Changed by: [0101](0101-the-answers-read-apex-and-components-and-pages-in-part.md), in point 5: the analysis lists `LightningComponentBundle` among the types it reads in part, and an answer names the type where what is not read of it can name what the answer is about
 
 ## Context
 

@@ -97,14 +97,14 @@ describe('the Aura component of the fixture project', () => {
     expect(analysis.issues.filter((one) => one.componentKey !== null && isAura(one.componentKey))).toEqual([]);
   });
 
-  it('counts the component for each reader, and leaves the type out of those an answer counts as read', () => {
+  it('counts the component for each reader, and has the type among those an answer counts as read in part', () => {
     // Two Lightning web components and the Aura component, and with their markup that of two Visualforce pages.
     expect(analysis.work.slice(4)).toEqual([
       { origin: 'parser:javascript', components: 3, failedFiles: 0 },
       { origin: 'parser:markup', components: 5, failedFiles: 0 },
     ]);
     expect(analysis.types).not.toContain('AuraDefinitionBundle');
-    expect(analysis.compared).toContain('AuraDefinitionBundle');
+    expect(analysis.readInPart).toContain('AuraDefinitionBundle');
     // A component that was read has an empty set of attributes (decision record 0100).
     expect(analysis.components.find((one) => one.key === key('AuraDefinitionBundle', 'invoicePanel'))?.attrs).toEqual(
       {},

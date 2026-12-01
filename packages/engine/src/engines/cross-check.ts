@@ -86,7 +86,7 @@ export interface CrossCheck {
   readonly coveredByPart: number;
   /**
    * Pairs Salesforce reports and the analysis lacks, sorted. Each is an issue of the analysis: an error from a type an
-   * answer reads, and a warning from another (`crossCheckIssues`, decision record 0100).
+   * answer reads, and a warning from one it reads only in part (`crossCheckIssues`, decision records 0100 and 0101).
    */
   readonly missed: readonly CrossCheckPair[];
   /**
@@ -112,8 +112,8 @@ export interface CrossCheckInput {
   /** The components of the analysis, with their references. */
   readonly components: readonly AnalysedComponent[];
   /**
-   * The types whose rows are compared: those the analysis read, and those whose references it compares at the level
-   * of the class or the component (decision record 0100).
+   * The types whose rows are compared: those the analysis read and those it read in part, whose references it compares
+   * at the level of the class or the component (decision records 0100 and 0101).
    */
   readonly analysedTypes: readonly string[];
   /**
@@ -582,13 +582,14 @@ export function crossCheckIssues(result: CrossCheck, read: readonly string[]): A
   const counted = new Set(read);
   return result.missed.map(({ from, to }) => {
     const type = typeOf(from);
-    // An answer names a type it does not count as read among those it does not cover, so a pair it lacks from such
-    // a type is a warning, which bears only on an answer that holds its target (decision record 0100).
+    // An answer names a type it reads only in part among those it does not cover, where what is not read of it can
+    // name what the answer is about. A pair it lacks from such a type is a warning, which bears only on an answer that
+    // holds an end of it (decision records 0100 and 0101).
     const error = counted.has(type);
     return {
       severity: error ? 'error' : 'warning',
       code: 'REFERENCE_MISSED',
-      message: `Salesforce reports that ${from} refers to ${to}, and the analysis found no such reference.${error ? '' : ` An answer counts the type ${type} as not analysed yet.`}`,
+      message: `Salesforce reports that ${from} refers to ${to}, and the analysis found no such reference.${error ? '' : ` An answer counts the type ${type} as read only in part.`}`,
       componentKey: from,
       details: { from, to, origin: 'dependency-api' } satisfies Record<string, JsonValue>,
     };

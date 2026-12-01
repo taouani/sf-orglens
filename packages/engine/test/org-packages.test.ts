@@ -207,7 +207,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       metadata.withheld.add(`Flow:${RECALCULATE}`);
       const { workspace, report } = await snapshotWith([RECALCULATE]);
       const flows = report.types.find((type) => type.type === 'Flow');
-      const gap = { type: 'Flow', listed: flows?.listed, retrieved: flows?.retrieved, listing: 'ok' };
+      const gap = {
+        type: 'Flow',
+        listed: flows?.listed,
+        retrieved: flows?.retrieved,
+        listing: 'ok',
+        readInPart: false,
+      };
 
       // A flow of the org's own calls it, and the walk goes on through a component of a package: what refers to
       // the field through it is not known. An answer that leaves the components of packages out may miss it too.
@@ -236,7 +242,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(left.mayMiss).toBe(false);
       const kept = await unnamed.workspace.impact('prod', 'Account.Credit_Limit__c', { packages: true });
       expect(kept.notCovered.partial).toEqual([
-        { type: 'Flow', listed: now?.listed, retrieved: now?.retrieved, listing: 'ok' },
+        { type: 'Flow', listed: now?.listed, retrieved: now?.retrieved, listing: 'ok', readInPart: false },
       ]);
       expect(kept.mayMiss).toBe(true);
       const before = await unnamed.workspace.impact('prod', 'Flow:Invoice_Before_Save', { outgoing: true });

@@ -36,6 +36,7 @@
  * producers cannot give one method two keys.
  */
 import { EngineError } from './errors.ts';
+import { logicTierTypes } from './tiers.ts';
 
 /** A component key. Build one with `buildKey`, or check a string with `parseKey`. */
 export type ComponentKey = string & { readonly __componentKey: unique symbol };
@@ -76,33 +77,14 @@ export interface ParsedKey {
  * not listed is accepted only in the spelling the Metadata API uses (an
  * upper-case letter followed by letters and digits) and is kept as given, so
  * that a new Salesforce metadata type never needs a change here to get a key.
+ *
+ * They are the types of the logic tier (`tiers.ts`) and five types of the
+ * presentation tier that the plan covers later, listed so that their keys are
+ * spelled one way from the start (decision record 0101).
  */
-export const KNOWN_TYPES = [
-  // Logic tier, covered by the first release.
-  'CustomObject',
-  'CustomField',
-  'ValidationRule',
-  'RecordType',
-  'FieldSet',
-  'ApexClass',
-  'ApexTrigger',
-  'Flow',
-  'WorkflowRule',
-  'CustomMetadata',
-  'Profile',
-  'PermissionSet',
-  'PermissionSetGroup',
-  'LightningComponentBundle',
-  'AuraDefinitionBundle',
-  'NamedCredential',
-  // Presentation tier, covered later. Listed so that their keys are spelled one way from the start.
-  'Layout',
-  'FlexiPage',
-  'ListView',
-  'Report',
-  'EmailTemplate',
-  'SharingRules',
-] as const;
+export const KNOWN_TYPES: readonly string[] = [
+  ...new Set([...logicTierTypes(), 'FlexiPage', 'Layout', 'ListView', 'Report', 'SharingRules']),
+].sort();
 
 const KNOWN_TYPE_BY_FOLDED_NAME = new Map<string, string>(KNOWN_TYPES.map((type) => [type.toLowerCase(), type]));
 const TYPE_PATTERN = /^[A-Z][A-Za-z0-9]*$/;

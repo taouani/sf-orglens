@@ -7,9 +7,11 @@ The decision behind the contract is [record 0027](adr/0027-json-envelope-and-exi
 OrgLens is in pre-release. The commands below manage a workspace and its configuration, check the login for an org, take
 snapshots of orgs, sandboxes and repository folders, and analyse them: a snapshot is analysed for its objects, fields,
 validation rules, record types and field sets, with the formulas in them, for its flows, element by element, for its
-workflow rules with their actions, for the records of its custom metadata types, and for its email templates, report
-types and quick actions. `orglens impact` answers what refers to a component from those types alone. Nothing else of a
-snapshot is analysed yet, and an answer names the types it does not cover. Reading an org is tested against a mock org.
+workflow rules with their actions, for the records of its custom metadata types, for its email templates, report types
+and quick actions, for its Apex classes and triggers with their members, and for its named credentials. Its Lightning
+web components, Aura components and Visualforce pages are read in part. `orglens impact` answers what refers to a
+component from those types alone. Nothing else of a snapshot is analysed yet, and an answer names the types it does not
+cover and those it reads only in part. Reading an org is tested against a mock org.
 The code that reads an org was also run against one real Developer Edition org, by a tool of the tests
 ([`real-org.md`](research/phase-0/real-org.md)). The command `orglens snapshot` itself has not been run against
 Salesforce.
@@ -377,14 +379,23 @@ documents it attaches. It reads report types: the object, the lookup field behin
 type joins, and each field it lists. It reads quick actions: the object and the record type of the records an
 action creates, each field it sets and the lookup to the record it runs on, the names in the formula of a value it
 sets, the fields its layout shows, which it also sets where the user types in them, the email template it starts
-with, and the flow, component, page or canvas app it opens. The icon of an action is not read. Every other type is
-stored and not analysed yet.
+with, and the flow, component, page or canvas app it opens. The icon of an action is not read. It reads Apex classes
+and triggers: each method, constructor, property, variable and inner class is a component that its class contains,
+with the objects and fields its code reads, writes and queries, also where a query is built from texts, the methods
+and classes it calls, also through an interface or an override, the names of fields and objects in its texts, and the
+named credential of a callout. It reads Lightning web components, Aura components and Visualforce pages in part: what
+a component imports, the tags of its templates and the attributes of base components that name an object or a field,
+the controller, methods, labels and components an Aura component names, and the controller, extensions and standard
+controller of a page. What an expression or a text of them names is not read. Every other type is stored and not
+analysed yet.
 Decision record [0043](adr/0043-a-snapshot-is-analysed-from-its-files.md) has the rules, records
 [0041](adr/0041-components-and-names-written-in-xml.md), [0042](adr/0042-the-names-in-a-formula.md),
 [0061](adr/0061-the-elements-of-a-flow.md), [0063](adr/0063-the-parts-of-a-file-of-workflow-rules.md),
 [0065](adr/0065-record-types-field-sets-and-records-of-custom-metadata.md),
-[0070](adr/0070-an-object-refers-to-what-overrides-its-actions.md) and
-[0077](adr/0077-email-templates-report-types-and-quick-actions.md) say what is read and what is not.
+[0070](adr/0070-an-object-refers-to-what-overrides-its-actions.md),
+[0077](adr/0077-email-templates-report-types-and-quick-actions.md), [0084](adr/0084-the-members-of-a-class-are-components.md)
+to [0097](adr/0097-callouts-and-named-credentials.md) and
+[0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md) say what is read and what is not.
 
 - A snapshot is analysed from the files it holds, not from the source. `orglens snapshot` does it after the
   snapshot is stored, also for a snapshot of an org that was interrupted and continued.
@@ -485,11 +496,13 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
 - **A pair that Salesforce reports and the analysis lacks** is the issue `REFERENCE_MISSED` of the analysis. From a
   component of a type that an answer reads (`types` of the analysis), it has the severity `error`. It makes the
   analysis incomplete: `snapshot` and `analyse` end with the exit code `5`, and an impact answer from the snapshot
-  says that it may miss something. From a class, a trigger, a Lightning web component, an Aura component or a page,
-  which an answer counts as not analysed yet, it has the severity `warning`, and its message says so. It leaves the
-  analysis complete, and an impact answer counts it among its warnings where the answer holds the component the
-  pair is to, or a part of it, and for `--outgoing` where it holds the component the pair is from, or a part of it
-  (decision record [0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)).
+  says that it may miss something. A class and a trigger are of such a type (decision record
+  [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). From a Lightning web component,
+  an Aura component or a page, which an answer reads only in part (`readInPart` of the analysis), it has the severity
+  `warning`, and its message says so. It leaves the analysis complete, and an impact answer counts it among its
+  warnings where the answer holds the component the pair is to, or a part of it, and for `--outgoing` where it holds
+  the component the pair is from, or a part of it (decision record
+  [0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)).
 - A pair to an object counts as found when the analysis has a reference from the same component to a field or
   another part of that object.
 - **A pair that only the analysis has** is no error. It is listed where the API is known to report that kind of
@@ -569,8 +582,9 @@ The first table has one line per metadata type that has components. For an org, 
 `not listed` for a type Salesforce never lists and `left out` for a type that `exclude_types` of the source
 leaves out, and adds `(listing failed)` to the number of a type the org refused to list in whole or in part. The
 column `ANALYSED` says of how many components of the type the analysis read something. It is `0` for a type that
-is not analysed yet. `ApexClass`, `ApexTrigger`, `LightningComponentBundle`, `AuraDefinitionBundle` and `ApexPage`
-have a number while the answers do not take them in, and still count as not analysed (below). It can be larger than
+is not analysed yet. `LightningComponentBundle`, `AuraDefinitionBundle` and `ApexPage` have a number while this version
+reads them only in part, and an answer names them where what it does not read of them can name what the answer is
+about (below). It can be larger than
 `RETRIEVED`: the analysis also counts the fields and rules it finds inside the file of an object, the elements of a flow
 with their flow, and the members of a class or a trigger with it, and a type of which the source lists nothing can have
 a line for that reason. Where the org lists a component of a managed package installed in it, a column `OF PACKAGES`
@@ -737,9 +751,9 @@ FROM                                       TO
 CustomField:invoice__c.total__c            CustomField:invoice__c.status__c
 ValidationRule:invoice__c.amount_positive  CustomField:invoice__c.amount__c
 
-Salesforce reports this reference, and the analysis has none. It is from a type that an answer counts as not analysed yet, and is a warning of the analysis:
-FROM                      TO
-ApexClass:invoiceservice  CustomField:invoice__c.status__c
+Salesforce reports this reference, and the analysis has none. It is from a type that an answer reads only in part, and is a warning of the analysis:
+FROM                                     TO
+LightningComponentBundle:invoicesummary  CustomField:invoice__c.status__c
 
 Salesforce reports these references, which expressions of Visualforce pages or Aura components name. This version does not read such expressions, and they are no error:
 FROM                               TO
@@ -753,8 +767,8 @@ A row from a class or a trigger is met by a reference of the class or of any mem
 names or to any member of it, and a row from a component or a page by a reference of the component. What a merge
 field of a page names, a field or an object, and what the path of an expression of an Aura component names, a field,
 is not read in this version: such a pair is listed apart and is no error (decision record
-[0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). A pair missed from a type that an answer
-counts as not analysed yet is listed apart too, as a warning.
+[0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). A pair missed from a type that an answer reads
+only in part is listed apart too, as a warning.
 
 Several rows can name the same two components, so there are fewer pairs than rows. A list of pairs shows the
 first 20, and `--json` has all of them. A snapshot of an org that was taken with `--no-cross-check`, or before
@@ -792,7 +806,7 @@ In `--json`, `crossCheck` is `null` when the API was not asked. Otherwise it hol
 | `rowsCompared`, `pairs`          | The rows that were compared, and the different pairs of components they are. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed` and `notRead`.                                                                                           |
 | `agreed`                         | Pairs the analysis has as well.                                                                                                                                                                                                                                   |
 | `coveredByPart`                  | Pairs to an object for which the analysis has a reference from the same component to a part of the object, and none to the object.                                                                                                                                |
-| `missed`                         | Pairs Salesforce reports and the analysis lacks, each with the keys `from` and `to`. Each is also an issue `REFERENCE_MISSED`: an error from a type an answer reads, and a warning from one it counts as not analysed yet.                                        |
+| `missed`                         | Pairs Salesforce reports and the analysis lacks, each with the keys `from` and `to`. Each is also an issue `REFERENCE_MISSED`: an error from a type an answer reads, and a warning from one it reads only in part.                                                |
 | `notRead`                        | Pairs Salesforce reports and the analysis lacks, from a Visualforce page to a field or an object or from an Aura component to a field, which an expression names and this version does not read. They are no issue.                                               |
 | `onlyOrgLens`                    | Pairs the analysis has, of a kind the API reports, without a row that was compared.                                                                                                                                                                               |
 | `notReported`                    | Pairs the analysis has without a row, of a kind the API does not report: per `reason`, with `pairs`.                                                                                                                                                              |
@@ -937,7 +951,7 @@ The issue codes of the analysis (`stage` is `analysis`), for every kind of sourc
 | `warning` | `FIELD_NOT_DESCRIBED`                              | Apex names a field that the org described its object without (`details.object`, `details.name`: behind a relationship, the lookup field), and no file of the snapshot defines. The reference is `unresolved`: the org does not know the field, or the user who took the snapshot cannot see it.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `warning` | `MERGE_FIELD_NOT_CLOSED`                           | A merge field in a text of a flow or of an email template is not closed. Nothing is read of it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `warning` | `FILE_NOT_READ`                                    | The reader of the JavaScript or of the markup of a Lightning web component or an Aura component, or of the markup of a Visualforce page, stopped at something that is not closed, such as a string or a comment (`details.path`, `details.line`, `details.column`). What the file names before it is kept, and what it names after it is not known. A page is read up to the end of its first start tag, so nothing of it is kept, and what is not closed after that tag gives no warning.                                                                                                                                                                                                                                                               |
-| `warning` | `REFERENCE_MISSED`                                 | Salesforce reports that a class, a trigger, a Lightning web component, an Aura component or a page refers to another, and the analysis found no such reference, with the details of the error of that code. An answer counts the type as not analysed yet (decision record 0100). An impact answer counts it where it holds the component the pair is to, or for `--outgoing` the one it is from.                                                                                                                                                                                                                                                                                                                                                        |
+| `warning` | `REFERENCE_MISSED`                                 | Salesforce reports that a Lightning web component, an Aura component or a page refers to another, and the analysis found no such reference, with the details of the error of that code. An answer reads the type only in part (decision records 0100 and 0101). An impact answer counts it where it holds the component the pair is to, or for `--outgoing` the one it is from.                                                                                                                                                                                                                                                                                                                                                                          |
 
 An issue of the analysis names the component it is about in `component`, by its key, when it is about one
 component. An issue about a file as a whole, such as one of the three codes of the reader, names the file in
@@ -953,7 +967,7 @@ components.
 ```
 $ orglens impact Invoice__c.Amount__c
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "repo".
-The answer is not complete: 6 types are not analysed yet, and 5 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
 89 components refer to it, 65 of them directly.
 5 of them are tests, in 2 test classes, and TEST marks them.
@@ -974,13 +988,12 @@ DEPTH  COMPONENT                                               TEST  CONFIDENCE 
 …
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
-TYPE                      LISTED  RETRIEVED
-ApexClass                 28      28
-ApexPage                  2       2
-ApexTrigger               2       2
-AuraDefinitionBundle      1       1
-ExternalCredential        1       1
-LightningComponentBundle  2       2
+TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexPage                  2       2          in part
+AuraDefinitionBundle      1       1          in part
+ExternalCredential        1       1          no
+LightningComponentBundle  2       2          in part
+Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, …
 
 5 warnings of the analysis bear on the answer: …
 ```
@@ -998,14 +1011,19 @@ their longest value.
 | `--packages`              | Keeps the components of managed packages among what refers to the component.                       |
 
 **How the component is named.** By its name (`Account.Industry`), by its type and name (`CustomField:Account.Industry`)
-or by its key (`CustomField:account.industry`). Upper and lower case do not matter. An element of a flow is named by the
+or by its key (`CustomField:account.industry`). Upper and lower case do not matter, also in the type for a type that
+OrgLens knows by name: every type it analyses or reads in part, the other types of its logic tier, such as `CustomLabel`
+and `CustomPermission`, and `FlexiPage`, `Layout`, `ListView`, `Report` and `SharingRules`. Any other type is written as
+the Metadata API spells it, as `StaticResource:Logo` (decision record
+[0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). An element of a flow is named by the
 name of the flow and its own, `Invoice_After_Save.Update_Account`, alone or after `Flow:`. A member of an Apex class is
 named by the name of the class and its own, alone or after `ApexClass:`: `InvoicePricing.round` is every method of
 that name, and the answer is about all of them, `InvoicePricing.round(Integer)` is one, with the types of its
 parameters as the class or its name in the answer writes them, `InvoiceNotifications.InvoiceNotifications` is every constructor, and
 `InvoiceBatch.Result.add` is a method of an inner class. The line below the first one names the other methods of the
 name, which `overloads` lists (decision record [0098](adr/0098-an-answer-takes-a-class-with-its-members.md)). A name
-alone is looked up among the types the snapshot holds and the types OrgLens knows by name. If it fits an object and
+alone is looked up among the types the snapshot holds and the types OrgLens knows by name, also where the snapshot only
+refers to a component of such a type, such as a label that code names. If it fits an object and
 other components, the answer is about the object, and the line below the first one names the others, which `sameName`
 lists. A file of workflow rules has the name of its object, so `orglens impact Invoice__c` answers for the object on
 every org with workflow rules for it. An org lists a definition of every flow under the name of the flow
@@ -1108,24 +1126,30 @@ OrgLens by name is not found by its name alone: name it with its type.
 the answer says whether it is complete, and if not, why. Below the results it names what it does not cover:
 
 - the types of the snapshot that no analyser has read yet, or that one reads only in part, with the number of
-  components the source has of each. A component of such a type may refer to the component and not be in the
-  answer. In this pre-release, that is every type except objects, fields, validation rules, flows, workflow rules
-  with their field updates, email alerts, outbound messages and tasks, record types, field sets, records of custom
-  metadata types, email templates, report types and quick actions. Classes and triggers are read only in part: their
-  members and the types those use. A type that
+  components the source has of each, and `in part` or `no` in the column `ANALYSED`. A component of such a type may
+  refer to the component and not be in the answer. In this pre-release, that is every type except objects, fields,
+  validation rules, flows, workflow rules with their field updates, email alerts, outbound messages and tasks, record
+  types, field sets, records of custom metadata types, email templates, report types, quick actions, named
+  credentials, classes and triggers. Lightning web components, Aura components and Visualforce pages are read in
+  part: what they import, their tags and their controllers are read, and what an expression or a text of them names
+  is not, which the line below the table says. Such a type is listed where what is not read of it can name what the
+  answer is about: for each of the three a field, an object, a flow, a class, a Lightning web or Aura component, a
+  message channel, a static resource or an asset, for a page and an Aura component also a label, for a page also a
+  page, a Visualforce component, a custom permission, a field set or a record of custom metadata, and for an Aura
+  component also a quick action (decision record [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). A type that
   `exclude_types` leaves out of a snapshot of an org is among them, with `left out` for its number. So is a type
   of which the snapshot holds only components that the source did not list, with `0` for both numbers, which
   count what the source listed;
-- the analysed types of which the snapshot holds less than the source has, also when it holds nothing of them. A
-  component of a managed package that the org listed and that is not in the snapshot counts here where a
+- the analysed types, and those read in part, of which the snapshot holds less than the source has, also when it
+  holds nothing of them. A component of a managed package that the org listed and that is not in the snapshot counts here where a
   reference of the snapshot names it, by its key or by its type and its name, with or without the prefix of its
   package: a chain of references can go through it, and what it refers to is not known. One that nothing names
   counts only for what refers to a component with `--packages`, where it could be a result. The numbers of such a
   type are those of `coverage`, with the components of packages;
 - how many files or folders could not be read, and how many errors the analysis had, with the command that shows
   them. A warning of an org snapshot about something outside the logic tier is counted with them when it can be
-  about a type the answer covers: a type the analysis read. Every type this version analyses is of the tier, and no
-  snapshot is known to hold such a warning;
+  about a type the answer covers: a type the analysis read, also in part. Every type this version analyses is of the
+  tier, and no snapshot is known to hold such a warning;
 - how many warnings of the analysis can bear on the answer, as said below. A warning says that a name was not
   read, a path of names was not followed to its end, or a part of a file was not found. A reference may be missing
   for each. For an answer that covers flows, the warnings `FLOW_VERSION_UNKNOWN` of the reading count with them:
@@ -1197,27 +1221,27 @@ needs a complete answer reads `data.complete`: the exit code `0` does not say it
 
 **The data of `--json`:**
 
-| Field             | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `snapshot`        | `id`, `source`, `kind`, `status` (`complete` or `partial`), `finishedAt`, and `analysedBy`: the version of the engine that analysed it.                                                                                                                                                                                                                                                                                                                                                    |
-| `component`       | The component that was asked about: `key`, `type`, `name`, `file`, `test` and `package`. `name` and `file` are `null` for a component the snapshot does not hold. `test` is `true` for test code: a test class, a member of one, or a method marked as a test in another class (decision records [0081](adr/0081-a-test-class-stays-in-an-answer-and-is-marked.md) and [0099](adr/0099-an-answer-marks-its-tests.md)). `package` is the prefix of the managed package it is of, or `null`. |
-| `sameName`        | The keys of the other components the name fits, where it was a name alone that fits an object and more, and the answer is about the object, or that fits a flow and its definition, and the answer is about the flow. Empty otherwise.                                                                                                                                                                                                                                                     |
-| `overloads`       | The keys of the other methods of the same name of the class, or of its other constructors, where a method or a constructor was named without its parameters. The answer is about all of them, and `component` is the first by its key. Empty otherwise.                                                                                                                                                                                                                                    |
-| `parts`           | How many components of the snapshot it contains, such as the fields of an object, the elements of a flow or the members of a class. The answer is about them too.                                                                                                                                                                                                                                                                                                                          |
-| `elementOf`       | For an element of a flow, the key of the flow, and `null` for any other component. The flow runs the element, so for `incoming` what refers to the flow is in the answer.                                                                                                                                                                                                                                                                                                                  |
-| `direction`       | `incoming` or `outgoing`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `depth`           | The depth that was asked for, or `null` for no limit.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `beyondDepth`     | `true` if the answer stops at `depth` and references lead further.                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `minConfidence`   | The least confidence that was asked for.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `results`         | Sorted by `depth`, then by `key`. Each has `key`, `type`, `name`, `file`, `test`, `package`, `depth`, `confidence` (the weakest on its chain) and `reference`. Where an element of a flow is a result, so is its flow, unless it is the flow of `elementOf`, and where a member of a class is, so is its class. For `incoming`, a result of a package is there only with `--packages`. A test is a result as any other.                                                                    |
-| `testClasses`     | How many test classes `results` holds, each once, whether a result is the class, a member of it or both. A test method of a class that is no test class counts no class.                                                                                                                                                                                                                                                                                                                   |
-| `packagesLeftOut` | For `incoming` without `--packages`: how many components of managed packages refer to the component and were left out. `0` otherwise.                                                                                                                                                                                                                                                                                                                                                      |
-| `reference`       | The reference a result is found by: `from`, `to`, `kind`, `origin`, `confidence`, `resolution`, `file`, `line`, `column`. For `incoming`, `from` is the result, an element or a member of it, or for a constructor an initialiser of its class, and `to` is one nearer. For `outgoing`, it is the reverse.                                                                                                                                                                                 |
-| `unresolved`      | For `outgoing`: the references to a name without a key. Each has `from`, the `type` and `name` of the target as they were written (for DML of Apex, the name of the object it writes), `kind`, `origin`, `confidence`, `resolution`, `file`, `line`, `column` and `depth`. Empty for `incoming`.                                                                                                                                                                                           |
-| `newerVersions`   | The flows of the answer whose active version has a newer one, such as a draft, by `flow`: `flow`, `active` (the number of the active version) and `newer` (the state of the newer one). Only a snapshot of an org has them.                                                                                                                                                                                                                                                                |
-| `complete`        | `true` if nothing is known to be missing from the answer: both lists of `notCovered` are empty and its four numbers are `0`.                                                                                                                                                                                                                                                                                                                                                               |
-| `notCovered`      | `notAnalysed` and `partial`: lists of types with `type`, `listed`, `retrieved` and `listing`. `notAnalysed` also holds `ApexClass` and `ApexTrigger`, which this version reads only in part. For `incoming`, `notAnalysed` leaves out a type whose components can name no type of the answer (decision record 0073). `readErrors`, `analysisErrors`, `analysisWarnings` and `notHeld`: numbers. `notHeld` is `0` for `incoming`.                                                           |
-| `mayMiss`         | `true` if `partial` is not empty, or `readErrors` or `analysisErrors` is not `0`. This is what the exit code `5` says. `analysisWarnings` and `notHeld` make `complete` false and leave `mayMiss` as it is.                                                                                                                                                                                                                                                                                |
+| Field             | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `snapshot`        | `id`, `source`, `kind`, `status` (`complete` or `partial`), `finishedAt`, and `analysedBy`: the version of the engine that analysed it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `component`       | The component that was asked about: `key`, `type`, `name`, `file`, `test` and `package`. `name` and `file` are `null` for a component the snapshot does not hold. `test` is `true` for test code: a test class, a member of one, or a method marked as a test in another class (decision records [0081](adr/0081-a-test-class-stays-in-an-answer-and-is-marked.md) and [0099](adr/0099-an-answer-marks-its-tests.md)). `package` is the prefix of the managed package it is of, or `null`.                                                                                                                        |
+| `sameName`        | The keys of the other components the name fits, where it was a name alone that fits an object and more, and the answer is about the object, or that fits a flow and its definition, and the answer is about the flow. Empty otherwise.                                                                                                                                                                                                                                                                                                                                                                            |
+| `overloads`       | The keys of the other methods of the same name of the class, or of its other constructors, where a method or a constructor was named without its parameters. The answer is about all of them, and `component` is the first by its key. Empty otherwise.                                                                                                                                                                                                                                                                                                                                                           |
+| `parts`           | How many components of the snapshot it contains, such as the fields of an object, the elements of a flow or the members of a class. The answer is about them too.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `elementOf`       | For an element of a flow, the key of the flow, and `null` for any other component. The flow runs the element, so for `incoming` what refers to the flow is in the answer.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `direction`       | `incoming` or `outgoing`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `depth`           | The depth that was asked for, or `null` for no limit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `beyondDepth`     | `true` if the answer stops at `depth` and references lead further.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `minConfidence`   | The least confidence that was asked for.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `results`         | Sorted by `depth`, then by `key`. Each has `key`, `type`, `name`, `file`, `test`, `package`, `depth`, `confidence` (the weakest on its chain) and `reference`. Where an element of a flow is a result, so is its flow, unless it is the flow of `elementOf`, and where a member of a class is, so is its class. For `incoming`, a result of a package is there only with `--packages`. A test is a result as any other.                                                                                                                                                                                           |
+| `testClasses`     | How many test classes `results` holds, each once, whether a result is the class, a member of it or both. A test method of a class that is no test class counts no class.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `packagesLeftOut` | For `incoming` without `--packages`: how many components of managed packages refer to the component and were left out. `0` otherwise.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `reference`       | The reference a result is found by: `from`, `to`, `kind`, `origin`, `confidence`, `resolution`, `file`, `line`, `column`. For `incoming`, `from` is the result, an element or a member of it, or for a constructor an initialiser of its class, and `to` is one nearer. For `outgoing`, it is the reverse.                                                                                                                                                                                                                                                                                                        |
+| `unresolved`      | For `outgoing`: the references to a name without a key. Each has `from`, the `type` and `name` of the target as they were written (for DML of Apex, the name of the object it writes), `kind`, `origin`, `confidence`, `resolution`, `file`, `line`, `column` and `depth`. Empty for `incoming`.                                                                                                                                                                                                                                                                                                                  |
+| `newerVersions`   | The flows of the answer whose active version has a newer one, such as a draft, by `flow`: `flow`, `active` (the number of the active version) and `newer` (the state of the newer one). Only a snapshot of an org has them.                                                                                                                                                                                                                                                                                                                                                                                       |
+| `complete`        | `true` if nothing is known to be missing from the answer: both lists of `notCovered` are empty and its four numbers are `0`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `notCovered`      | `notAnalysed` and `partial`: lists of types with `type`, `listed`, `retrieved`, `listing` and `readInPart`. `notAnalysed` also holds `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`, which this version reads only in part, with `readInPart` `true` (decision record 0101). For `incoming`, `notAnalysed` leaves out a type whose components can name no type of the answer, and a type read in part where what is not read of it can name none (decision records 0073 and 0101). `readErrors`, `analysisErrors`, `analysisWarnings` and `notHeld`: numbers. `notHeld` is `0` for `incoming`. |
+| `mayMiss`         | `true` if `partial` is not empty, or `readErrors` or `analysisErrors` is not `0`. This is what the exit code `5` says. `analysisWarnings` and `notHeld` make `complete` false and leave `mayMiss` as it is.                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 **The chain behind a result.** A result holds one reference and not its whole chain. The nearer end of that
 reference is the key of another result, of the depth before, which holds the next reference. At depth 1 the nearer

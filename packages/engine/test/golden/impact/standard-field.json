@@ -243,40 +243,32 @@
   "notCovered": {
     "notAnalysed": [
       {
-        "type": "ApexClass",
-        "listed": 28,
-        "retrieved": 28,
-        "listing": "ok"
-      },
-      {
         "type": "ApexPage",
         "listed": 2,
         "retrieved": 2,
-        "listing": "ok"
-      },
-      {
-        "type": "ApexTrigger",
-        "listed": 2,
-        "retrieved": 2,
-        "listing": "ok"
+        "listing": "ok",
+        "readInPart": true
       },
       {
         "type": "AuraDefinitionBundle",
         "listed": 1,
         "retrieved": 1,
-        "listing": "ok"
+        "listing": "ok",
+        "readInPart": true
       },
       {
         "type": "ExternalCredential",
         "listed": 1,
         "retrieved": 1,
-        "listing": "ok"
+        "listing": "ok",
+        "readInPart": false
       },
       {
         "type": "LightningComponentBundle",
         "listed": 2,
         "retrieved": 2,
-        "listing": "ok"
+        "listing": "ok",
+        "readInPart": true
       }
     ],
     "partial": [],

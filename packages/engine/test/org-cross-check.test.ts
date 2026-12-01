@@ -59,6 +59,9 @@ const ONLY_ORGLENS = [
 const HANDLER = 'ApexClass:invoicetriggerhandler';
 const HANDLER_FILE = 'main/default/classes/InvoiceTriggerHandler.cls';
 const TAKEN_FROM_CLASS = 'CustomField:account.risk_score__c';
+const SUMMARY = 'LightningComponentBundle:invoicesummary';
+const SUMMARY_FILE = 'main/default/lwc/invoiceSummary/invoiceSummary.js';
+const TAKEN_FROM_COMPONENT = 'CustomField:invoice__c.amount__c';
 /** The file of the flow that some orgs of these tests hold a draft of, beside its active version. */
 const DRAFTED_FILE = `main/default/flows/${FLOW_WITH_DRAFT}.flow-meta.xml`;
 
@@ -403,16 +406,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(ofAnalysis(again)).toEqual(['error REFERENCE_MISSED']);
     });
 
-    it('finds a pair that is taken out of a class on purpose, as a warning while an answer does not read classes', async () => {
+    it('finds a pair that is taken out of a class on purpose, and calls the analysis incomplete', async () => {
       // The org hands out the class with a write of another field of the account. Its Dependency API still reports
       // the field the class of the project writes. Rows name a class, so the pair is of the class, not of its method.
-      // An answer counts classes as not analysed yet, so the pair is a warning (decision record 0100).
-      const questions = ['Account.Risk_Score__c', 'Invoice__c.Status__c'];
-      const whole = await openWorkspace({ root: workspaceDir(), env });
-      await whole.snapshot('prod');
-      const warningsBefore = await Promise.all(
-        questions.map(async (question) => (await whole.impact('prod', question)).notCovered.analysisWarnings),
-      );
+      // An answer counts classes as analysed, so the pair is an error (decision record 0101).
       const copy = join(copies.next(), 'force-app');
       cpSync(WHOLE, copy, { recursive: true });
       const file = join(copy, HANDLER_FILE);
@@ -424,30 +421,76 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       dependencies = mockDependencies(rowsOf(metadata));
       mock.dependencies = dependencies;
 
-      const dir = workspaceDir();
-      const workspace = await openWorkspace({ root: dir, env });
+      const workspace = await openWorkspace({ root: workspaceDir(), env });
       const report = await workspace.snapshot('prod');
       expect(report.snapshot.status).toBe('complete');
       expect(ofReading(report)).toEqual([]);
-      expect(report.analysis?.complete).toBe(true);
+      expect(report.analysis?.complete).toBe(false);
       expect(report.crossCheck?.comparison).toMatchObject({
         missed: [{ from: HANDLER, to: TAKEN_FROM_CLASS }],
         onlyOrgLens: ONLY_ORGLENS,
       });
-      const missedIssue = {
-        stage: 'analysis',
-        severity: 'warning',
-        code: 'REFERENCE_MISSED',
-        message: `Salesforce reports that ${HANDLER} refers to ${TAKEN_FROM_CLASS}, and the analysis found no such reference. An answer counts the type ApexClass as not analysed yet.`,
-        component: HANDLER,
-        details: { from: HANDLER, to: TAKEN_FROM_CLASS, origin: 'dependency-api' },
-      };
-      expect(report.issues.filter((issue) => issue.code === 'REFERENCE_MISSED')).toEqual([missedIssue]);
-      // The warning bears on an answer about the field, which does not show the class as found, and not on one about
-      // another field. Neither says that it may miss something of a type it covers.
+      expect(report.issues.filter((issue) => issue.code === 'REFERENCE_MISSED')).toEqual([
+        {
+          stage: 'analysis',
+          severity: 'error',
+          code: 'REFERENCE_MISSED',
+          message: `Salesforce reports that ${HANDLER} refers to ${TAKEN_FROM_CLASS}, and the analysis found no such reference.`,
+          component: HANDLER,
+          details: { from: HANDLER, to: TAKEN_FROM_CLASS, origin: 'dependency-api' },
+        },
+      ]);
+      // An answer about the field says that it can miss something, and does not show the class as found. An error of
+      // the analysis bears on every answer.
+      const answer = await workspace.impact('prod', 'Account.Risk_Score__c');
+      expect(answer).toMatchObject({ complete: false, mayMiss: true, notCovered: { analysisErrors: 1 } });
+      expect(answer.results.map((result) => result.key)).not.toContain(HANDLER);
+      expect(await workspace.impact('prod', 'Invoice__c.Status__c')).toMatchObject({
+        mayMiss: true,
+        notCovered: { analysisErrors: 1 },
+      });
+    });
+
+    it('finds a pair that is taken out of a Lightning web component on purpose, as a warning that bears where its target is', async () => {
+      // The org hands out the component with an import of the object in place of the field. Its Dependency API still
+      // reports the field. An answer reads the type only in part, so the pair is a warning (decision record 0101).
+      const questions = ['Invoice__c.Amount__c', 'Invoice__c.Status__c'];
+      const whole = await openWorkspace({ root: workspaceDir(), env });
+      await whole.snapshot('prod');
+      const warningsBefore = await Promise.all(
+        questions.map(async (question) => (await whole.impact('prod', question)).notCovered.analysisWarnings),
+      );
+      const copy = join(copies.next(), 'force-app');
+      cpSync(WHOLE, copy, { recursive: true });
+      const file = join(copy, SUMMARY_FILE);
+      const code = readFileSync(file, 'utf8');
+      expect(code.split('Invoice__c.Amount__c')).toHaveLength(2);
+      writeFileSync(file, code.replace("'@salesforce/schema/Invoice__c.Amount__c'", "'@salesforce/schema/Invoice__c'"));
+      metadata = await metadataFromSource(copy);
+      mock.metadata = metadata;
+      dependencies = mockDependencies(rowsOf(metadata));
+      mock.dependencies = dependencies;
+
+      const workspace = await openWorkspace({ root: workspaceDir(), env });
+      const report = await workspace.snapshot('prod');
+      expect(report.snapshot.status).toBe('complete');
+      expect(report.analysis?.complete).toBe(true);
+      expect(report.crossCheck?.comparison).toMatchObject({ missed: [{ from: SUMMARY, to: TAKEN_FROM_COMPONENT }] });
+      expect(report.issues.filter((issue) => issue.code === 'REFERENCE_MISSED')).toEqual([
+        {
+          stage: 'analysis',
+          severity: 'warning',
+          code: 'REFERENCE_MISSED',
+          message: `Salesforce reports that ${SUMMARY} refers to ${TAKEN_FROM_COMPONENT}, and the analysis found no such reference. An answer counts the type LightningComponentBundle as read only in part.`,
+          component: SUMMARY,
+          details: { from: SUMMARY, to: TAKEN_FROM_COMPONENT, origin: 'dependency-api' },
+        },
+      ]);
+      // The warning bears on an answer about the field, which finds the component only through the methods it calls, and
+      // not on one about another field. Neither says that it may miss something of a type it covers.
       const [answer, other] = await Promise.all(questions.map(async (question) => workspace.impact('prod', question)));
       expect([answer?.mayMiss, other?.mayMiss]).toEqual([false, false]);
-      expect(answer?.results.map((result) => result.key)).not.toContain(HANDLER);
+      expect(answer?.results.find((result) => result.key === SUMMARY)?.depth).toBeGreaterThan(1);
       expect([answer?.notCovered.analysisWarnings, other?.notCovered.analysisWarnings]).toEqual([
         (warningsBefore[0] ?? 0) + 1,
         warningsBefore[1],

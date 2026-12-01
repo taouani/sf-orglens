@@ -900,13 +900,19 @@ export interface ImpactGap {
    * configuration of the source leaves it out.
    */
   readonly listing: 'ok' | 'failed' | 'unlistable' | 'excluded';
+  /**
+   * Whether the analysis read the type in part (decision record 0101): what it read of a component of the type is in
+   * the answer, and what it did not read is not. False for a type no analyser read, and for one that is read.
+   */
+  readonly readInPart: boolean;
 }
 
 /** What an answer does not cover. */
 export interface ImpactGaps {
   /**
-   * The types of the snapshot that no analyser read. A component of such a type can refer to anything, and no
-   * reference of it is in the answer.
+   * The types of the snapshot that no analyser read, and those the analysis read in part. A component of a type that
+   * is not read can refer to anything, and no reference of it is in the answer. Of a component of a type that is read
+   * in part, what is not read can name something, and no reference it makes is in the answer.
    */
   readonly notAnalysed: readonly ImpactGap[];
   /** The analysed types of which the snapshot holds less than the source has. */
@@ -946,6 +952,10 @@ export interface ImpactGaps {
  * `ofPackages` counts per type the components of managed packages that the source listed and the snapshot does
  * not hold, where the answer does not count them: they make no type partial (decision record 0076).
  *
+ * `readInPart` are the types the analysis read in part (decision record 0101). Such a type is among those that are
+ * not analysed, where it is held, for `namingTypes` to narrow, and among those of which the snapshot holds less, as
+ * an analysed type is: what is missing of it can refer through what is read of it as well.
+ *
  * `notHeld` is 0 here. It is known from a walk.
  */
 export function impactGaps(
@@ -954,18 +964,28 @@ export function impactGaps(
   analysedTypes: readonly string[] | null,
   unlisted: ReadonlySet<string> = new Set(),
   ofPackages: ReadonlyMap<string, number> = new Map(),
+  readInPart: readonly string[] = [],
 ): ImpactGaps {
-  const gap = ({ type, listed, retrieved, listing }: TypeCount): ImpactGap => ({ type, listed, retrieved, listing });
+  const inPart = new Set(readInPart);
+  const gap = ({ type, listed, retrieved, listing }: TypeCount): ImpactGap => ({
+    type,
+    listed,
+    retrieved,
+    listing,
+    readInPart: inPart.has(type),
+  });
   const sorted = [...types].sort((a, b) => compareText(a.type, b.type));
   const read = new Set(analysedTypes);
   const analysed = (type: TypeCount): boolean => (analysedTypes === null ? type.analysed > 0 : read.has(type.type));
   const held = (type: TypeCount): boolean => type.listed > 0 || type.retrieved > 0 || unlisted.has(type.type);
   return {
-    notAnalysed: sorted.filter((type) => !analysed(type) && (held(type) || type.listing !== 'ok')).map(gap),
+    notAnalysed: sorted
+      .filter((type) => (inPart.has(type.type) || !analysed(type)) && (held(type) || type.listing !== 'ok'))
+      .map(gap),
     partial: sorted
       .filter(
         (type) =>
-          analysed(type) &&
+          (analysed(type) || inPart.has(type.type)) &&
           (type.retrieved + (ofPackages.get(type.type) ?? 0) < type.listed ||
             type.listing === 'failed' ||
             type.listing === 'excluded'),
