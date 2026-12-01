@@ -124,11 +124,13 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
       analysedAt: T0,
       types: ['CustomField', 'CustomObject', 'ValidationRule'],
       components,
-      work: (['parser:xml', 'parser:formula', 'parser:flow', 'dependency-api'] as const).map((origin) => ({
-        origin,
-        components: components.length,
-        failedFiles: 0,
-      })),
+      work: (['parser:xml', 'parser:formula', 'parser:flow', 'parser:apex', 'dependency-api'] as const).map(
+        (origin) => ({
+          origin,
+          components: components.length,
+          failedFiles: 0,
+        }),
+      ),
       issues: [],
     });
     return sqlGraph(store, id);
@@ -539,6 +541,377 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
     });
   });
 
+  describe('a class and its members, which run alone', () => {
+    /** The key of a class or a trigger, or of a member below it, such as `apex('Svc', 'method:run(id)')`. */
+    const apex = (name: string, ...subs: string[]): ComponentKey => {
+      const [type, fullName] = name.includes(':') ? name.split(':') : ['ApexClass', name];
+      return buildKey({
+        type: type ?? 'ApexClass',
+        fullName: fullName ?? name,
+        subs: subs.map((sub) => {
+          const colon = sub.indexOf(':');
+          return { kind: sub.slice(0, colon) as 'method', name: sub.slice(colon + 1) };
+        }),
+      });
+    };
+    const calls = (target: ComponentKey, line: number, more: Partial<Reference> = {}) =>
+      to(target, line, { kind: 'calls', origin: 'parser:apex', ...more });
+    const SVC = apex('Svc');
+    const RUN = apex('Svc', 'method:run(id)');
+    const RUN_LIST = apex('Svc', 'method:run(list<id>)');
+    const HELPER = apex('Svc', 'inner:helper');
+    const ADD = apex('Svc', 'inner:helper', 'method:add(thing__c)');
+    const CALLER = apex('Caller');
+    const GO = apex('Caller', 'method:go()');
+    const USER = apex('User');
+    const USES_SVC = apex('User', 'var:svc');
+    /** A field that a method and a method of an inner class read, a method that calls the first, and a variable of the class. */
+    const classes = (): AnalysedComponent[] => [
+      holds(A),
+      holds(SVC),
+      holds(RUN, to(A, 4, { origin: 'parser:apex' })),
+      holds(RUN_LIST, calls(RUN, 7)),
+      holds(HELPER),
+      holds(ADD, tier(A, 'probable', 9)),
+      holds(CALLER),
+      holds(GO, calls(RUN, 3)),
+      holds(USER),
+      holds(USES_SVC, to(SVC, 2, { kind: 'uses-type', origin: 'parser:apex' })),
+    ];
+
+    it('finds a class beside a member that refers to the component, and goes on from the member only', () => {
+      expect(outline(walk(graphOf(classes()), A))).toEqual([
+        // The class is found by its most certain member, by the reference of that member. The inner class is found
+        // by its member, and the class around it too.
+        [SVC, 1, 'confirmed', `${RUN} > ${A}`],
+        [HELPER, 1, 'probable', `${ADD} > ${A}`],
+        [ADD, 1, 'probable', `${ADD} > ${A}`],
+        [RUN, 1, 'confirmed', `${RUN} > ${A}`],
+        [CALLER, 2, 'confirmed', `${GO} > ${RUN} | ${RUN} > ${A}`],
+        [GO, 2, 'confirmed', `${GO} > ${RUN} | ${RUN} > ${A}`],
+        // The other method of Svc calls one that is found. The variable of User names the class, which runs no
+        // member, and is not found.
+        [RUN_LIST, 2, 'confirmed', `${RUN_LIST} > ${RUN} | ${RUN} > ${A}`],
+      ]);
+      // A depth stops at a class as it stops at its members.
+      const one = walk(graphOf(classes()), A, { depth: 1 });
+      expect([one.results.map((result) => result.key), one.beyondDepth]).toEqual([[SVC, HELPER, ADD, RUN], true]);
+    });
+
+    it('keeps the way of a class that a reference of its own finds, at the same level or before, and walks from it', () => {
+      const own = apex('Own');
+      const ownRun = apex('Own', 'method:run()');
+      const sub = apex('Sub');
+      const early = apex('Early');
+      const late = apex('Early', 'method:late()');
+      const graph = graphOf([
+        holds(A),
+        holds(B, to(A, 2)),
+        // A class that refers to the field less certainly than its method: its own reference is kept, since what
+        // refers to the class refers to it through that reference.
+        holds(own, tier(A, 'probable', 1)),
+        holds(ownRun, to(A, 5)),
+        holds(sub, to(own, 1, { kind: 'extends', origin: 'parser:apex' })),
+        // A class found a level before its member.
+        holds(early, to(A, 1)),
+        holds(late, to(B, 7)),
+      ]);
+      expect(outline(walk(graph, A))).toEqual([
+        [early, 1, 'confirmed', `${early} > ${A}`],
+        [own, 1, 'probable', `${own} > ${A}`],
+        [ownRun, 1, 'confirmed', `${ownRun} > ${A}`],
+        [B, 1, 'confirmed', `${B} > ${A}`],
+        [late, 2, 'confirmed', `${late} > ${B} | ${B} > ${A}`],
+        [sub, 2, 'probable', `${sub} > ${own} | ${own} > ${A}`],
+      ]);
+    });
+
+    it('finds a trigger beside a member of a class it declares, and by its body where that refers to the member', () => {
+      const trigger = apex('ApexTrigger:ThingTrigger');
+      const totals = apex('ApexTrigger:ThingTrigger', 'inner:totals');
+      const add = apex('ApexTrigger:ThingTrigger', 'inner:totals', 'method:add(thing__c)');
+      const graph = graphOf([holds(A), holds(trigger), holds(totals), holds(add, to(A, 8))]);
+      expect(outline(walk(graph, A))).toEqual([
+        [trigger, 1, 'confirmed', `${add} > ${A}`],
+        [totals, 1, 'confirmed', `${add} > ${A}`],
+        [add, 1, 'confirmed', `${add} > ${A}`],
+      ]);
+      // The body of the trigger is the trigger itself. Where it calls the method, that call finds the trigger one
+      // level further, and the walk goes on from it, so the trigger is listed with the call.
+      const calling = graphOf([holds(A), holds(trigger, calls(add, 3)), holds(totals), holds(add, to(A, 8))]);
+      expect(outline(walk(calling, A))).toEqual([
+        [totals, 1, 'confirmed', `${add} > ${A}`],
+        [add, 1, 'confirmed', `${add} > ${A}`],
+        [trigger, 2, 'confirmed', `${trigger} > ${add} | ${add} > ${A}`],
+      ]);
+      // An answer that stops at depth 1 keeps it beside the method, and says that references lead further.
+      const near = walk(calling, A, { depth: 1 });
+      expect([outline(near), near.beyondDepth]).toEqual([
+        [
+          [trigger, 1, 'confirmed', `${add} > ${A}`],
+          [totals, 1, 'confirmed', `${add} > ${A}`],
+          [add, 1, 'confirmed', `${add} > ${A}`],
+        ],
+        true,
+      ]);
+    });
+
+    it('walks from a class found beside a member once a reference of its own finds it, at that depth', () => {
+      // An interface, a class that implements it, and a class that extends that class, declares no constructor and
+      // holds a variable of the type of the interface. A trigger makes an object of the last class.
+      const handler = apex('Handler');
+      const base = apex('BaseHandler');
+      const account = apex('AccountHandler');
+      const next = apex('AccountHandler', 'var:next');
+      const trigger = apex('ApexTrigger:AccountTrigger');
+      const graph = graphOf([
+        holds(handler),
+        holds(base, to(handler, 1, { kind: 'implements', origin: 'parser:apex' })),
+        holds(account, to(base, 1, { kind: 'extends', origin: 'parser:apex' })),
+        holds(next, to(handler, 2, { kind: 'uses-type', origin: 'parser:apex', confidence: 'probable' })),
+        holds(trigger, calls(account, 3, { attrs: { via: 'new' } })),
+      ]);
+      // The variable brings its class at depth 1. The class extends a class that is found, which makes it one of
+      // the interface: that reference gives it its depth, and what makes an object of it is found.
+      expect(outline(walk(graph, handler))).toEqual([
+        [next, 1, 'probable', `${next} > ${handler}`],
+        [base, 1, 'confirmed', `${base} > ${handler}`],
+        [account, 2, 'confirmed', `${account} > ${base} | ${base} > ${handler}`],
+        [trigger, 3, 'confirmed', `${trigger} > ${account} | ${account} > ${base} | ${base} > ${handler}`],
+      ]);
+      const near = walk(graph, handler, { depth: 1 });
+      expect([outline(near), near.beyondDepth]).toEqual([
+        [
+          [account, 1, 'probable', `${next} > ${handler}`],
+          [next, 1, 'probable', `${next} > ${handler}`],
+          [base, 1, 'confirmed', `${base} > ${handler}`],
+        ],
+        true,
+      ]);
+    });
+
+    it('goes on from the constructors of the class of an initialiser, or from the class where it declares none', () => {
+      const config = apex('Config');
+      const once = apex('Config', 'init:static');
+      const made = apex('Config', 'ctor:()');
+      const madeWith = apex('Config', 'ctor:(id)');
+      const maker = apex('Maker');
+      const make = apex('Maker', 'method:make()');
+      const bare = apex('Bare');
+      const each = apex('Bare', 'init:instance');
+      const user = apex('User', 'method:use()');
+      const graph = graphOf([
+        holds(A),
+        holds(config),
+        holds(once, to(A, 2)),
+        holds(made),
+        holds(madeWith),
+        holds(maker),
+        holds(make, calls(made, 4)),
+        holds(bare),
+        holds(each, tier(A, 'probable', 3)),
+        // A `new` of a class that declares no constructor calls the class.
+        holds(user, calls(bare, 6, { attrs: { via: 'new' } })),
+      ]);
+      expect(outline(walk(graph, A))).toEqual([
+        [bare, 1, 'probable', `${each} > ${A}`],
+        [each, 1, 'probable', `${each} > ${A}`],
+        // The constructors are found by the reference of the initialiser, as the class is.
+        [config, 1, 'confirmed', `${once} > ${A}`],
+        [made, 1, 'confirmed', `${once} > ${A}`],
+        [madeWith, 1, 'confirmed', `${once} > ${A}`],
+        [once, 1, 'confirmed', `${once} > ${A}`],
+        [maker, 2, 'confirmed', `${make} > ${made} | ${once} > ${A}`],
+        [make, 2, 'confirmed', `${make} > ${made} | ${once} > ${A}`],
+        [USER, 2, 'probable', `${user} > ${bare} | ${each} > ${A}`],
+        [user, 2, 'probable', `${user} > ${bare} | ${each} > ${A}`],
+      ]);
+    });
+
+    it('takes the more certain way of an initialiser for what is walked from, and the class it reaches later', () => {
+      const made = apex('Made');
+      const each = apex('Made', 'init:instance');
+      const madeBy = apex('Made', 'ctor:()');
+      const maker = apex('Maker');
+      const make = apex('Maker', 'method:make()');
+      const bare = apex('Bare');
+      const run = apex('Bare', 'method:run()');
+      const once = apex('Bare', 'init:static');
+      const user = apex('User', 'method:use()');
+      const graph = graphOf([
+        holds(A),
+        holds(B, to(A, 2)),
+        holds(made),
+        holds(each, to(A, 2)),
+        // The constructor refers to the field itself, less certainly than the initialiser.
+        holds(madeBy, tier(A, 'possible', 5)),
+        holds(maker),
+        holds(make, calls(madeBy, 4)),
+        holds(bare),
+        // A method of a class without a constructor is found first, and its static initialiser a level later.
+        holds(run, to(A, 3)),
+        holds(once, to(B, 7)),
+        holds(user, calls(bare, 6, { attrs: { via: 'new' } })),
+      ]);
+      expect(outline(walk(graph, A))).toEqual([
+        [run, 1, 'confirmed', `${run} > ${A}`],
+        [made, 1, 'confirmed', `${each} > ${A}`],
+        [madeBy, 1, 'confirmed', `${each} > ${A}`],
+        [each, 1, 'confirmed', `${each} > ${A}`],
+        [B, 1, 'confirmed', `${B} > ${A}`],
+        // The initialiser gives the class its way, a level further than its method, and the walk goes on from it.
+        [bare, 2, 'confirmed', `${once} > ${B} | ${B} > ${A}`],
+        [once, 2, 'confirmed', `${once} > ${B} | ${B} > ${A}`],
+        [maker, 2, 'confirmed', `${make} > ${madeBy} | ${each} > ${A}`],
+        [make, 2, 'confirmed', `${make} > ${madeBy} | ${each} > ${A}`],
+        [USER, 3, 'confirmed', `${user} > ${bare} | ${once} > ${B} | ${B} > ${A}`],
+        [user, 3, 'confirmed', `${user} > ${bare} | ${once} > ${B} | ${B} > ${A}`],
+      ]);
+    });
+
+    it('starts from the constructors of the class of an initialiser that is asked about, or from the class', () => {
+      const config = apex('Config');
+      const once = apex('Config', 'init:static');
+      const made = apex('Config', 'ctor:()');
+      const make = apex('Maker', 'method:make()');
+      const bare = apex('Bare');
+      const each = apex('Bare', 'init:instance');
+      const user = apex('User', 'method:use()');
+      const graph = graphOf([
+        holds(config),
+        holds(once),
+        holds(made),
+        holds(make, calls(made, 4)),
+        holds(bare),
+        holds(each),
+        holds(user, calls(bare, 6, { attrs: { via: 'new' } })),
+      ]);
+      const fromConfig = walk(graph, once);
+      expect([fromConfig.start, fromConfig.parts, outline(fromConfig)]).toEqual([
+        [once, made].sort(),
+        0,
+        [
+          [apex('Maker'), 1, 'confirmed', `${make} > ${made}`],
+          [make, 1, 'confirmed', `${make} > ${made}`],
+        ],
+      ]);
+      const fromBare = walk(graph, each);
+      expect([fromBare.start, outline(fromBare)]).toEqual([
+        [bare, each].sort(),
+        [
+          [USER, 1, 'confirmed', `${user} > ${bare}`],
+          [user, 1, 'confirmed', `${user} > ${bare}`],
+        ],
+      ]);
+      // What an initialiser refers to is its own.
+      expect(walk(graph, once, { direction: 'outgoing' }).start).toEqual([once]);
+    });
+
+    it('goes on from every member of a class that a component refers to, which are no results', () => {
+      const found = walk(graphOf(classes()), USES_SVC, { direction: 'outgoing' });
+      expect([found.start, found.through]).toEqual([[USES_SVC], [HELPER, ADD, RUN, RUN_LIST].sort()]);
+      expect(outline(found, true)).toEqual([
+        [SVC, 1, 'confirmed', `${USES_SVC} > ${SVC}`],
+        // Of the two members that refer to the field, the more certain one is kept.
+        [A, 2, 'confirmed', `${USES_SVC} > ${SVC} | ${RUN} > ${A}`],
+      ]);
+      // A method that is called is walked from alone, and does not bring its class.
+      expect(outline(walk(graphOf(classes()), GO, { direction: 'outgoing' }), true)).toEqual([
+        [RUN, 1, 'confirmed', `${GO} > ${RUN}`],
+        [A, 2, 'confirmed', `${GO} > ${RUN} | ${RUN} > ${A}`],
+      ]);
+    });
+
+    it('starts from several components together, such as the overloads of a method', () => {
+      const graph = graphOf(classes());
+      const both = [RUN, RUN_LIST].map((key) => graph.find(key)).filter((one) => one !== undefined);
+      const found = walkImpact(graph, both);
+      expect([found.start, found.parts, found.startTypes]).toEqual([[RUN, RUN_LIST].sort(), 0, ['ApexClass']]);
+      // One overload calls the other, which is of the start, and no result.
+      expect(outline(found)).toEqual([
+        [CALLER, 1, 'confirmed', `${GO} > ${RUN}`],
+        [GO, 1, 'confirmed', `${GO} > ${RUN}`],
+      ]);
+      expect(walkImpact(graph, both, { direction: 'outgoing' }).results.map((result) => result.key)).toEqual([A]);
+    });
+
+    it('finds a member by the name of its class and its own, with or without its parameters', () => {
+      const PROCESS = apex('Svc', 'method:process(svc.helper)');
+      const TOTAL = apex('Svc', 'var:total');
+      const TOTAL_OF = apex('Svc', 'method:total()');
+      const MADE = apex('Svc', 'ctor:()');
+      const MADE_WITH = apex('Svc', 'ctor:(id)');
+      const LIST = apex('InvoiceList');
+      const LIST_LWC = buildKey({ type: 'LightningComponentBundle', fullName: 'invoiceList' });
+      const named = (key: ComponentKey, name: string): AnalysedComponent => ({ ...holds(key), name });
+      const graph = graphOf([
+        named(SVC, 'Svc'),
+        named(RUN, 'Svc.run(Id)'),
+        named(RUN_LIST, 'Svc.run(List<Id>)'),
+        named(HELPER, 'Svc.Helper'),
+        named(ADD, 'Svc.Helper.add(Thing__c)'),
+        // The key writes an inner type after its class, and the name as the source does.
+        named(PROCESS, 'Svc.process(Helper)'),
+        named(TOTAL, 'Svc.total'),
+        named(TOTAL_OF, 'Svc.total()'),
+        named(MADE, 'Svc.Svc()'),
+        named(MADE_WITH, 'Svc.Svc(Id)'),
+        named(LIST, 'InvoiceList'),
+        named(LIST_LWC, 'invoiceList'),
+      ]);
+      const found = (name: string): [string, string[]] => {
+        const { component, overloads } = findComponent(graph, name, []);
+        return [component.key, overloads.map((overload) => overload.key)];
+      };
+      // A method named without its parameters is all its overloads, the first by key and the others.
+      expect(found('Svc.run')).toEqual([RUN, [RUN_LIST]]);
+      expect(found('ApexClass:svc.RUN')).toEqual([RUN, [RUN_LIST]]);
+      expect(found('Svc.run(Id)')).toEqual([RUN, []]);
+      expect(found(' svc.run( List<ID> ) ')).toEqual([RUN_LIST, []]);
+      expect(found('Svc.run(System.Id)')).toEqual([RUN, []]);
+      expect(found('Svc.process(Helper)')).toEqual([PROCESS, []]);
+      expect(found('Svc.process(Svc.Helper)')).toEqual([PROCESS, []]);
+      expect(found('Svc.Svc')).toEqual([MADE, [MADE_WITH]]);
+      expect(found('Svc.Svc(Id)')).toEqual([MADE_WITH, []]);
+      expect(found('Svc.Helper')).toEqual([HELPER, []]);
+      expect(found('Svc.Helper.add')).toEqual([ADD, []]);
+      expect(found('ApexClass:Svc.Helper.add(Thing__c)')).toEqual([ADD, []]);
+      expect(found('Svc')).toEqual([SVC, []]);
+      expect(found(RUN)).toEqual([RUN, []]);
+      for (const name of ['Svc.run(String)', 'Svc.nope', 'Svc.run(', 'Svc.Helper.run', 'Svc..run', 'Nope.run']) {
+        expect(
+          codeOf(() => findComponent(graph, name, [])),
+          name,
+        ).toBe('COMPONENT_NOT_FOUND');
+      }
+
+      const failure = (name: string): unknown => {
+        try {
+          findComponent(graph, name, []);
+        } catch (error) {
+          return (error as { toJSON: () => unknown }).toJSON();
+        }
+        return undefined;
+      };
+      // A method and a variable of one name. The method is named alone by its name with its parameters, and the
+      // variable only by its key.
+      expect(failure('Svc.total')).toEqual({
+        code: 'COMPONENT_AMBIGUOUS',
+        message: `"Svc.total" names 2 components: ${TOTAL_OF}, ${TOTAL}.`,
+        hint: `Name the one you mean by its type and its name, or by its key: ApexClass:Svc.total(), ${TOTAL}.`,
+        details: { component: 'Svc.total', snapshot: graph.snapshotId, candidates: [TOTAL_OF, TOTAL] },
+      });
+      expect(failure('ApexClass:Svc.total')).toMatchObject({ code: 'COMPONENT_AMBIGUOUS' });
+      expect(found('ApexClass:Svc.total()')).toEqual([TOTAL_OF, []]);
+      // A class and a Lightning web component of one name, each named by its type and its name.
+      expect(failure('InvoiceList')).toMatchObject({
+        code: 'COMPONENT_AMBIGUOUS',
+        hint: 'Name the one you mean by its type and its name, or by its key: ApexClass:InvoiceList, LightningComponentBundle:invoiceList.',
+      });
+      expect(found('LightningComponentBundle:invoiceList')).toEqual([LIST_LWC, []]);
+    });
+  });
+
   it('stops at the depth that was asked for, and says whether references lead further', () => {
     const graph = graphOf([holds(A), holds(B, to(A)), holds(C, to(B)), holds(D, to(C))]);
     const keys = (depth: number | undefined): unknown => {
@@ -642,7 +1015,8 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
     expect(failure(same)).toEqual({
       code: 'COMPONENT_AMBIGUOUS',
       message: `"${same}" names 2 components: ${field(same)}, ${rule(same)}.`,
-      hint: `Name the one you mean by its key, such as ${field(same)}.`,
+      // Each is named by its type and its name as the source spells it, which names it alone.
+      hint: 'Name the one you mean by its type and its name, or by its key: CustomField:THING__C.SAME, ValidationRule:THING__C.SAME.',
       details: { component: same, snapshot: graph.snapshotId, candidates: [field(same), rule(same)] },
     });
     expect(found(`ValidationRule:${same}`)).toBe(rule(same));

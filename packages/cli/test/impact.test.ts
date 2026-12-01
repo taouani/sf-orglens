@@ -7,6 +7,7 @@
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type * as Engine from '@sf-orglens/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
 
@@ -140,6 +141,90 @@ describe('orglens impact', () => {
     });
   });
 
+  it('answers for every method of a name, and says which; refuses a name that fits a variable and a class', async () => {
+    // Decision record 0098.
+    const dir = await fixtureWorkspace();
+    const round = (await orglens(dir, ['impact', 'InvoicePricing.round'])).stdout.split('\n');
+    expect(round.slice(0, 2)).toEqual([
+      'What refers to ApexClass:invoicepricing#method:round(decimal) (InvoicePricing.round(Decimal)), in snapshot #1 of "fixture".',
+      'The name also fits ApexClass:invoicepricing#method:round(integer), of the same name. The answer is about it too.',
+    ]);
+    expect((await orglensJson(dir, ['impact', 'InvoicePricing.round'])).data).toMatchObject({
+      component: { key: 'ApexClass:invoicepricing#method:round(decimal)' },
+      overloads: ['ApexClass:invoicepricing#method:round(integer)'],
+      sameName: [],
+    });
+    expect((await orglensJson(dir, ['impact', 'InvoicePricing.round(Integer)'])).data).toMatchObject({
+      component: { key: 'ApexClass:invoicepricing#method:round(integer)' },
+      overloads: [],
+    });
+    // `private Result result`: an inner class and a variable that Apex tells apart, and a name does not.
+    const both = ['ApexClass:invoicebatch#inner:result', 'ApexClass:invoicebatch#var:result'];
+    expect(await orglens(dir, ['impact', 'InvoiceBatch.Result'])).toEqual({
+      code: 2,
+      stdout: '',
+      stderr:
+        `error: "InvoiceBatch.Result" names 2 components: ${both.join(', ')}.\n` +
+        `hint: Name the one you mean by its type and its name, or by its key: ${both.join(', ')}.\n`,
+    });
+    // What the variable refers to: the inner class, and what its members refer to, which have no line.
+    const used = (await orglens(dir, ['impact', both[1] ?? '', '--outgoing'])).stdout.split('\n');
+    expect(used).toContain(
+      'A class refers to what its members refer to: REFERRED TO BY can name a member of a listed class, which is not listed itself.',
+    );
+    expect(
+      used.filter((line) => /^2 .* ApexClass:invoicebatch#inner:result\/method:add\(invoice__c\) /.test(line)),
+    ).toHaveLength(2);
+  });
+
+  it('says how an initialiser is followed, through the constructors of its class or the class', async () => {
+    // Decision record 0098. The fixture project has no initialiser: four classes are written for it. A static
+    // initialiser of a class with a constructor and an instance initialiser of a class without one read a variable.
+    const classes = {
+      Settings: 'public class Settings {\n    public static Integer level = 1;\n}\n',
+      Config:
+        'public class Config {\n    static {\n        Integer seen = Settings.level;\n    }\n    public Config() {\n    }\n}\n',
+      Bare: 'public class Bare {\n    {\n        Integer seen = Settings.level;\n    }\n}\n',
+      Maker:
+        'public class Maker {\n    public static Config make() {\n        return new Config();\n    }\n    public static Bare bare() {\n        return new Bare();\n    }\n}\n',
+    };
+    const dir = await fixtureWorkspace((at) => {
+      for (const [name, code] of Object.entries(classes)) {
+        const file = join(at, 'project/force-app/main/default/classes', name);
+        writeFileSync(`${file}.cls`, code);
+        writeFileSync(
+          `${file}.cls-meta.xml`,
+          '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n    <apiVersion>65.0</apiVersion>\n    <status>Active</status>\n</ApexClass>\n',
+        );
+      }
+    });
+    const level = (await orglens(dir, ['impact', 'Settings.level'])).stdout.split('\n');
+    expect(level).toEqual(
+      expect.arrayContaining([
+        '8 components refer to it, 5 of them directly.',
+        'A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone. But where a class declares no constructor and is listed with the reference of an initialiser, what makes an object of it is followed, since that runs the initialiser.',
+        'A constructor is listed with the reference of an initialiser of its class: making an object of the class runs its initialisers, a static one only the first time. A static initialiser also runs when a static member of its class is first used, which is not followed.',
+      ]),
+    );
+    const results = (await orglensJson(dir, ['impact', 'Settings.level'])).data as Engine.ImpactReport;
+    expect(results.results.map((result) => [result.key, result.depth, result.reference.from])).toEqual([
+      ['ApexClass:bare', 1, 'ApexClass:bare#init:instance'],
+      ['ApexClass:bare#init:instance', 1, 'ApexClass:bare#init:instance'],
+      ['ApexClass:config', 1, 'ApexClass:config#init:static'],
+      ['ApexClass:config#ctor:()', 1, 'ApexClass:config#init:static'],
+      ['ApexClass:config#init:static', 1, 'ApexClass:config#init:static'],
+      ['ApexClass:maker', 2, 'ApexClass:maker#method:bare()'],
+      ['ApexClass:maker#method:bare()', 2, 'ApexClass:maker#method:bare()'],
+      ['ApexClass:maker#method:make()', 2, 'ApexClass:maker#method:make()'],
+    ]);
+    // An initialiser that is asked about: what makes an object of its class runs it.
+    const once = (await orglens(dir, ['impact', 'ApexClass:config#init:static'])).stdout.split('\n');
+    expect(once.slice(1, 2)).toEqual([
+      'It is an initialiser of ApexClass:config. Making an object of the class runs it, so what calls a constructor of the class refers to it too, or what refers to the class where it declares none. A static initialiser also runs when a static member of the class is first used, which is not followed.',
+    ]);
+    expect(once.filter((line) => line.startsWith('1 '))).toHaveLength(2);
+  });
+
   it('says that an answer is complete where every type was analysed and no warning bears on it', async () => {
     // A project of one object with two fields, one of which reads the other and follows a path that nothing
     // says where it leads. The path ends in a field named Width__c, which is not what is asked about.
@@ -181,12 +266,13 @@ describe('orglens impact', () => {
   it('says in its first lines that the answer is not complete, before the answer', async () => {
     const dir = await fixtureWorkspace();
     const lines = (await orglens(dir, ['impact', 'Account.Tier__c'])).stdout.split('\n');
-    expect(lines.slice(0, 6)).toEqual([
+    expect(lines.slice(0, 7)).toEqual([
       'What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".',
       'The answer is not complete: 6 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
       '',
-      '27 components refer to it, 18 of them directly.',
+      '37 components refer to it, 26 of them directly.',
       'A flow is listed with the reference of one of its elements, which is listed after it.',
+      'A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.',
       '',
     ]);
     // Of the warnings of the analysis, a path that ends in a field named Amount__c, the write of records of an object
@@ -211,7 +297,7 @@ describe('orglens impact', () => {
     expect(lines[0]).toBe(
       'What refers to CustomField:invoice_line__c.quantity__c (Invoice_Line__c.Quantity__c), in snapshot #1 of "fixture", to a depth of 2.',
     );
-    expect(lines).toContain('26 components refer to it, 18 of them directly.');
+    expect(lines).toContain('34 components refer to it, 24 of them directly.');
     expect(lines).toContain(
       'The answer stops at depth 2, and references lead further. Ask again with a larger --depth, or without it.',
     );
@@ -223,7 +309,7 @@ describe('orglens impact', () => {
     expect(strict.stdout.split('\n')[0]).toBe(
       `What refers to ${AMOUNT} (Invoice__c.Amount__c), in snapshot #1 of "fixture", to a depth of 1, over references that are at least confirmed.`,
     );
-    expect(strict.stdout).toContain('48 components refer to it, all of them directly.');
+    expect(strict.stdout).toContain('59 components refer to it, all of them directly.');
 
     const quiet = await fixtureWorkspace(withoutTheWarning);
     const outgoing = await orglens(quiet, ['impact', 'Invoice__c.Total__c', '--outgoing']);
@@ -374,10 +460,11 @@ describe('orglens impact', () => {
     expect(lines[1]).toBe(
       'The answer is not complete: 6 types are not analysed yet, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
     );
-    // The 71 of the project without the field that could not be read, without the one that reads it, without the 5
-    // methods that read only those and without the 3 that reach them only through calls of those methods.
+    // The 89 of the project without the field that could not be read, without the one that reads it, without the 5
+    // methods that read only those, without the 3 that reach them only through calls of those methods, and without 3
+    // classes and an inner class of which only such methods were found.
     expect(lines.find((line) => line.endsWith('of them directly.'))).toBe(
-      '61 components refer to it, 51 of them directly.',
+      '75 components refer to it, 64 of them directly.',
     );
     expect(lines.slice(-5)).toEqual([
       '',
@@ -422,14 +509,14 @@ describe('orglens impact', () => {
       stdout: '',
       stderr:
         'error: The snapshot knows no component "Invoice__c.Nope__c".\n' +
-        'hint: Name a component by its name, such as Account.Industry, or by its type and name, such as CustomField:Account.Industry.\n',
+        'hint: Name a component by its name, such as Account.Industry or InvoicePricing.round, or by its type and name, such as CustomField:Account.Industry.\n',
     });
     expect(await orglens(dir, ['impact', 'Invoice__c.Amount__c'])).toEqual({
       code: 2,
       stdout: '',
       stderr:
         `error: "Invoice__c.Amount__c" names 2 components: ${AMOUNT}, ValidationRule:invoice__c.amount__c.\n` +
-        `hint: Name the one you mean by its key, such as ${AMOUNT}.\n`,
+        'hint: Name the one you mean by its type and its name, or by its key: CustomField:Invoice__c.Amount__c, ValidationRule:Invoice__c.Amount__c.\n',
     });
     expect(await orglensJson(dir, ['impact', 'Invoice__c.Amount__c'])).toMatchObject({
       code: 2,

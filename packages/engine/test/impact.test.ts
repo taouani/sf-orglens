@@ -216,6 +216,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       /** The answer for a component, from the key alone: level by level, the most certain way to each. */
       const implied = (start: ComponentKey): unknown[] => {
         const reached = new Map<ComponentKey, { depth: number; tier: ConfidenceTier }>();
+        // The classes found beside a member, which the walk does not go on from until a reference of their own finds
+        // them, at a later level.
+        const beside = new Set<ComponentKey>();
         let level = [...asked].filter((one) => one === start || holders(one).includes(start));
         // What calls the flow of an element runs the element: the flow is part of the start.
         const startFlow = flowOf(start);
@@ -223,9 +226,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         for (const one of level) reached.set(one, { depth: 0, tier: 'confirmed' });
         for (let depth = 1; level.length > 0; depth += 1) {
           const found = new Map<ComponentKey, ConfidenceTier>();
+          const from = new Set(level);
           for (const reference of keyed) {
             const near = reached.get(reference.to);
-            if (near?.depth !== depth - 1 || reached.has(reference.from)) continue;
+            if (near === undefined || !from.has(reference.to)) continue;
+            if (reached.has(reference.from) && !beside.has(reference.from)) continue;
             const tier = weaker(near.tier, reference.tier);
             const best = found.get(reference.from);
             found.set(reference.from, best === undefined || weaker(best, tier) === best ? tier : best);
@@ -237,7 +242,22 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             const best = found.get(of);
             found.set(of, best === undefined || weaker(best, tier) === best ? tier : best);
           }
-          for (const [one, tier] of found) reached.set(one, { depth, tier });
+          // A class is found beside its members, and the class around an inner class too, as certain as the most
+          // certain of them, unless a reference of its own finds it. The walk does not go on from it: a member runs
+          // alone (decision record 0098). A reference of its own that finds it later gives it that depth, and the walk
+          // goes on from it. The fixture has no initialiser, which brings the constructors of its class.
+          const classes = new Map<ComponentKey, ConfidenceTier>();
+          for (const [one, tier] of found) {
+            if (!/^Apex(?:Class|Trigger):/.test(one)) continue;
+            for (const holder of holders(one)) {
+              if (reached.has(holder) || found.has(holder)) continue;
+              const best = classes.get(holder);
+              classes.set(holder, best === undefined || weaker(best, tier) === best ? tier : best);
+            }
+          }
+          for (const [one, tier] of [...found, ...classes]) reached.set(one, { depth, tier });
+          for (const one of found.keys()) beside.delete(one);
+          for (const one of classes.keys()) beside.add(one);
           level = [...found.keys()];
         }
         return [...reached]
@@ -252,13 +272,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect([component, outline(report)]).toEqual([component, implied(component)]);
         // Every reference of every chain is one the key holds, at the place the key gives it. A chain is
         // followed from result to result, and ends at the component, at something it contains or at the flow of
-        // the element it is. A flow is found by the reference of one of its elements.
+        // the element it is. A flow is found by the reference of one of its elements, and a class by the reference
+        // of one of its members.
         for (const result of report.results) {
           const chain = chainOf(report.results, result);
           expect(chain).toHaveLength(result.depth);
           expect(chain.map(placeOf).filter((step) => !places.has(step))).toEqual([]);
           const { from } = result.reference;
-          expect(from === result.key ? from : flowOf(from)).toBe(result.key);
+          const ofApex = /^Apex(?:Class|Trigger):/.test(from) ? holders(from) : [];
+          expect([from, flowOf(from), ...ofApex]).toContain(result.key);
           chain.forEach((step, at) => {
             const next = chain[at + 1]?.from ?? step.to;
             expect(next === step.to ? next : flowOf(next)).toBe(step.to);
@@ -277,9 +299,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // reads, writes and names 29 and 198, what their queries and searches read 6 and 90, their calls 12 and 177,
       // the names in their texts 5 and 51, and the names that a record of custom metadata and a field set hold 0 and
       // 18. The two Lightning web components added 2 and 25, the Aura component 1 and 23, and the two Visualforce
-      // pages 2 and 4.
+      // pages 2 and 4. The classes found beside their members (decision record 0098) added 0 and 422.
       expect(asked.size).toBe(347);
-      expect(results).toBe(1358);
+      expect(results).toBe(1780);
 
       // The fields the key lists as referred to by nothing have an empty answer.
       for (const component of answers.unreferenced) {
@@ -579,8 +601,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // query the formula field `Late_Fee__c` in a text, one of them where a record of custom metadata holds its
       // name, and 4 that read or query `Grand_Total__c`. And 5 members that call one of those, and a trigger that
       // calls one of them. And the Lightning web component that imports the field, and the Aura component that loads
-      // it with `force:recordData`.
-      expect(report.results).toHaveLength(71);
+      // it with `force:recordData`. And beside the members, the 17 classes they are of, and the inner class one of
+      // them is of (decision record 0098).
+      expect(report.results).toHaveLength(89);
       // The error names no type, so nothing says that what is missing is of a type the answer does not cover.
       expect(report).toMatchObject({ complete: false, mayMiss: true, notCovered: { partial: [], readErrors: 1 } });
     });
@@ -595,9 +618,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect([taken.snapshot.status, taken.analysis?.complete]).toEqual(['complete', false]);
       const report = await workspace.impact('fixture', AMOUNT);
       // The field that could not be read, and the one that is reached through it, are not in the answer, and neither
-      // are the 5 methods that read only those fields, and the 3 that reach the field only through calls of them.
+      // are the 5 methods that read only those fields, and the 3 that reach the field only through calls of them,
+      // and 3 classes and an inner class of which only such members were found.
       expect(report.results.map((result) => result.key)).not.toContain('CustomField:invoice__c.total__c');
-      expect(report.results).toHaveLength(61);
+      expect(report.results).toHaveLength(75);
       expect(report).toMatchObject({
         complete: false,
         mayMiss: true,
@@ -858,11 +882,17 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const { workspace } = await setUp();
       const SEND = 'ApexClass:invoicecalloutservice#method:send(invoice__c)';
       const external = await workspace.impact('fixture', 'Billing_Gateway_Auth');
+      // The class of the method is found beside it, by its reference (decision record 0098).
+      const CALLOUTS = 'ApexClass:invoicecalloutservice';
       expect(outline(external)).toEqual([
         ['NamedCredential:billing_gateway', 1, 'confirmed'],
+        [CALLOUTS, 2, 'probable'],
         [SEND, 2, 'probable'],
       ]);
-      expect(outline(await workspace.impact('fixture', 'Billing_Gateway'))).toEqual([[SEND, 1, 'probable']]);
+      expect(outline(await workspace.impact('fixture', 'Billing_Gateway'))).toEqual([
+        [CALLOUTS, 1, 'probable'],
+        [SEND, 1, 'probable'],
+      ]);
       const sure = await workspace.impact('fixture', 'Billing_Gateway', { minConfidence: 'confirmed' });
       expect(sure.results).toEqual([]);
       // The other way round: the named credential is read, and nothing of the external credential is.
@@ -921,22 +951,28 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const all = await workspace.impact('fixture', 'Invoice_Line__c.Quantity__c', { depth: 5 });
       expect(all).toMatchObject({ depth: 5, beyondDepth: false });
       // A formula field and an element of a flow are reached at the third step, five methods that read or query the
-      // formula field at the fourth, two of them in a text, and a method that calls one of them at the fifth.
+      // formula field at the fourth, two of them in a text, with the four classes and the inner class they are of,
+      // and a method that calls one of them at the fifth, whose class is found already.
       expect(all.results.filter((result) => result.depth === 3).map((result) => result.key)).toEqual([
         'CustomField:invoice__c.grand_total__c',
         'Flow:invoice_recalculate#element:compare_totals',
       ]);
       expect(all.results.filter((result) => result.depth === 4).map((result) => result.key)).toEqual([
+        'ApexClass:invoicebatch',
+        'ApexClass:invoicebatch#inner:result',
         'ApexClass:invoicebatch#inner:result/method:add(invoice__c)',
         'ApexClass:invoicebatch#method:start(database.batchablecontext)',
+        'ApexClass:invoicecalloutservice',
         'ApexClass:invoicecalloutservice#method:send(invoice__c)',
+        'ApexClass:invoicequeries',
         'ApexClass:invoicequeries#method:countabove(decimal)',
+        'ApexClass:invoiceselector',
         'ApexClass:invoiceselector#method:aboveamount(decimal)',
       ]);
       expect(all.results.filter((result) => result.depth === 5).map((result) => result.key)).toEqual([
         'ApexClass:invoicebatch#method:execute(database.batchablecontext,list<invoice__c>)',
       ]);
-      expect(all.results).toHaveLength(near.results.length + 8);
+      expect(all.results).toHaveLength(near.results.length + 13);
       expect(await workspace.impact('fixture', 'Invoice_Line__c.Quantity__c', { depth: 4 })).toMatchObject({
         beyondDepth: true,
       });
@@ -946,14 +982,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const strict = await workspace.impact('fixture', 'Invoice_Line__c.Quantity__c', { minConfidence: 'confirmed' });
       expect(strict.minConfidence).toBe('confirmed');
       const record = 'CustomMetadata:billing_rule.line_quantity';
+      // The two methods, and their classes, which are found beside them.
       const inTexts = [
+        'ApexClass:invoicequeries',
         'ApexClass:invoicequeries#method:countabove(decimal)',
+        'ApexClass:invoiceselector',
         'ApexClass:invoiceselector#method:aboveamount(decimal)',
       ];
       expect(outline(all).filter(([key]) => key === record || inTexts.includes(key))).toEqual([
         [record, 1, 'probable'],
-        [inTexts[0], 4, 'probable'],
-        [inTexts[1], 4, 'probable'],
+        ...inTexts.map((key) => [key, 4, 'probable']),
       ]);
       expect(outline(strict)).toEqual(outline(all).filter(([key]) => key !== record && !inTexts.includes(key)));
 
@@ -985,8 +1023,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await workspace.snapshot('fixture');
       const latest = await workspace.impact('fixture', AMOUNT);
       const first = await workspace.impact('fixture', AMOUNT, { snapshot: 1 });
-      expect([latest.snapshot.id, latest.results.length]).toEqual([2, 67]);
-      expect([first.snapshot.id, first.results.length]).toEqual([1, 71]);
+      expect([latest.snapshot.id, latest.results.length]).toEqual([2, 85]);
+      expect([first.snapshot.id, first.results.length]).toEqual([1, 89]);
       // The field is known to the first snapshot only.
       expect((await workspace.impact('fixture', 'Invoice__c.Late_Fee__c', { snapshot: 1 })).component.key).toBe(
         'CustomField:invoice__c.late_fee__c',
@@ -1008,7 +1046,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(await failure(() => workspace.impact('fixture', 'Invoice__c.Amount__c'))).toEqual({
         code: 'COMPONENT_AMBIGUOUS',
         message: `"Invoice__c.Amount__c" names 2 components: ${AMOUNT}, ValidationRule:invoice__c.amount__c.`,
-        hint: `Name the one you mean by its key, such as ${AMOUNT}.`,
+        hint: 'Name the one you mean by its type and its name, or by its key: CustomField:Invoice__c.Amount__c, ValidationRule:Invoice__c.Amount__c.',
         details: {
           component: 'Invoice__c.Amount__c',
           snapshot: 1,
@@ -1021,7 +1059,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(await failure(() => workspace.impact('fixture', 'Invoice__c.Nope__c'))).toEqual({
         code: 'COMPONENT_NOT_FOUND',
         message: 'The snapshot knows no component "Invoice__c.Nope__c".',
-        hint: 'Name a component by its name, such as Account.Industry, or by its type and name, such as CustomField:Account.Industry.',
+        hint: 'Name a component by its name, such as Account.Industry or InvoicePricing.round, or by its type and name, such as CustomField:Account.Industry.',
         details: { component: 'Invoice__c.Nope__c', snapshot: 1 },
       });
     });
@@ -1117,7 +1155,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // It is the latest snapshot of the source, and the one that is named.
       expect(await failure(() => workspace.impact('fixture', AMOUNT))).toEqual(expected);
       expect(await failure(() => workspace.impact('fixture', AMOUNT, { snapshot: old }))).toEqual(expected);
-      expect((await workspace.impact('fixture', AMOUNT, { snapshot: 1 })).results).toHaveLength(71);
+      expect((await workspace.impact('fixture', AMOUNT, { snapshot: 1 })).results).toHaveLength(89);
     });
 
     it('refuses a source without a snapshot, and a snapshot that has not ended or was given up', async () => {

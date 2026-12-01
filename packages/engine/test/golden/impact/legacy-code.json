@@ -15,6 +15,7 @@
     "package": null
   },
   "sameName": [],
+  "overloads": [],
   "parts": 0,
   "elementOf": null,
   "direction": "incoming",
@@ -22,6 +23,26 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "results": [
+    {
+      "key": "ApexClass:dynamicaccess",
+      "type": "ApexClass",
+      "name": "DynamicAccess",
+      "file": "force-app/main/default/classes/DynamicAccess.cls-meta.xml",
+      "depth": 1,
+      "confidence": "probable",
+      "reference": {
+        "from": "ApexClass:dynamicaccess#method:legacycode(invoice__c)",
+        "to": "CustomField:invoice__c.legacy_code__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/DynamicAccess.cls",
+        "line": 18,
+        "column": 54
+      },
+      "package": null
+    },
     {
       "key": "ApexClass:dynamicaccess#method:legacycode(invoice__c)",
       "type": "ApexClass",
@@ -59,6 +80,26 @@
         "file": "force-app/main/default/classes/DynamicAccess.cls",
         "line": 14,
         "column": 38
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceselector",
+      "type": "ApexClass",
+      "name": "InvoiceSelector",
+      "file": "force-app/main/default/classes/InvoiceSelector.cls-meta.xml",
+      "depth": 1,
+      "confidence": "probable",
+      "reference": {
+        "from": "ApexClass:invoiceselector#method:withlegacycode()",
+        "to": "CustomField:invoice__c.legacy_code__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceSelector.cls",
+        "line": 11,
+        "column": 56
       },
       "package": null
     },

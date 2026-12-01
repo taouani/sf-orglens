@@ -90,6 +90,12 @@ export interface ImpactReport {
    * a name that fits one component, and for a key or a type with a name.
    */
   readonly sameName: readonly ComponentKey[];
+  /**
+   * The keys of the other methods of the same name of the class, or of its other constructors, sorted, where a method
+   * or a constructor was named without its parameters: the answer is about all of them, and `component` is the first
+   * by its key (decision record 0098). Empty for any other name.
+   */
+  readonly overloads: readonly ComponentKey[];
   /** How many components of the snapshot it contains. The answer is about them too. */
   readonly parts: number;
   /**
@@ -234,14 +240,18 @@ export function impactOf(store: Store, source: string, component: string, query:
 
   const types = readCoverage(store, snapshot.id);
   const graph = sqlGraph(store, snapshot.id);
-  const { component: start, sameName } = findComponent(
+  const {
+    component: start,
+    sameName,
+    overloads,
+  } = findComponent(
     graph,
     component,
     types.map((one) => one.type),
   );
   const direction = query.outgoing === true ? 'outgoing' : 'incoming';
   const minConfidence = query.minConfidence ?? 'possible';
-  const walk = walkImpact(graph, start, { direction, depth, minConfidence });
+  const walk = walkImpact(graph, [start, ...overloads], { direction, depth, minConfidence });
   // What refers to a component of the org leaves out a component of a package as the thing that refers, unless
   // the question keeps it. What the walk found through it stays. What a component refers to is a target, which a
   // component of a package stays (decision records 0056 and 0076).
@@ -297,6 +307,7 @@ export function impactOf(store: Store, source: string, component: string, query:
     },
     component: { ...impactComponent(start), package: packages.of(start.key) },
     sameName,
+    overloads: overloads.map((overload) => overload.key),
     parts: walk.parts,
     elementOf: isElement ? (flowOf(start.key) ?? null) : null,
     direction,

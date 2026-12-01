@@ -15,6 +15,7 @@
     "package": null
   },
   "sameName": [],
+  "overloads": [],
   "parts": 0,
   "elementOf": null,
   "direction": "incoming",
@@ -22,6 +23,26 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "results": [
+    {
+      "key": "ApexClass:accountinvoices",
+      "type": "ApexClass",
+      "name": "AccountInvoices",
+      "file": "force-app/main/default/classes/AccountInvoices.cls-meta.xml",
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:accountinvoices#method:goldtotal(account)",
+        "to": "CustomField:account.tier__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/AccountInvoices.cls",
+        "line": 22,
+        "column": 36
+      },
+      "package": null
+    },
     {
       "key": "ApexClass:accountinvoices#method:goldtotal(account)",
       "type": "ApexClass",
@@ -39,6 +60,26 @@
         "file": "force-app/main/default/classes/AccountInvoices.cls",
         "line": 22,
         "column": 36
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicelineservice",
+      "type": "ApexClass",
+      "name": "InvoiceLineService",
+      "file": "force-app/main/default/classes/InvoiceLineService.cls-meta.xml",
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicelineservice#method:billlines(id)",
+        "to": "CustomField:account.tier__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceLineService.cls",
+        "line": 9,
+        "column": 39
       },
       "package": null
     },
@@ -63,6 +104,26 @@
       "package": null
     },
     {
+      "key": "ApexClass:invoicepricing",
+      "type": "ApexClass",
+      "name": "InvoicePricing",
+      "file": "force-app/main/default/classes/InvoicePricing.cls-meta.xml",
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicepricing#method:discount(account)",
+        "to": "CustomField:account.tier__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoicePricing.cls",
+        "line": 12,
+        "column": 24
+      },
+      "package": null
+    },
+    {
       "key": "ApexClass:invoicepricing#method:discount(account)",
       "type": "ApexClass",
       "name": "InvoicePricing.discount(Account)",
@@ -79,6 +140,26 @@
         "file": "force-app/main/default/classes/InvoicePricing.cls",
         "line": 12,
         "column": 24
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicepricingtest",
+      "type": "ApexClass",
+      "name": "InvoicePricingTest",
+      "file": "force-app/main/default/classes/InvoicePricingTest.cls-meta.xml",
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicepricingtest#method:invoicewithlines()",
+        "to": "CustomField:account.tier__c",
+        "kind": "writes",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoicePricingTest.cls",
+        "line": 4,
+        "column": 57
       },
       "package": null
     },
@@ -103,6 +184,26 @@
       "package": null
     },
     {
+      "key": "ApexClass:invoicequeries",
+      "type": "ApexClass",
+      "name": "InvoiceQueries",
+      "file": "force-app/main/default/classes/InvoiceQueries.cls-meta.xml",
+      "depth": 1,
+      "confidence": "probable",
+      "reference": {
+        "from": "ApexClass:invoicequeries#method:summaries()",
+        "to": "CustomField:account.tier__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceQueries.cls",
+        "line": 55,
+        "column": 89
+      },
+      "package": null
+    },
+    {
       "key": "ApexClass:invoicequeries#method:summaries()",
       "type": "ApexClass",
       "name": "InvoiceQueries.summaries()",
@@ -119,6 +220,26 @@
         "file": "force-app/main/default/classes/InvoiceQueries.cls",
         "line": 55,
         "column": 89
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceservice",
+      "type": "ApexClass",
+      "name": "InvoiceService",
+      "file": "force-app/main/default/classes/InvoiceService.cls-meta.xml",
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoiceservice#method:countbytier(string)",
+        "to": "CustomField:account.tier__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceService.cls",
+        "line": 61,
+        "column": 65
       },
       "package": null
     },
@@ -163,6 +284,26 @@
       "package": null
     },
     {
+      "key": "ApexClass:invoiceservicetest",
+      "type": "ApexClass",
+      "name": "InvoiceServiceTest",
+      "file": "force-app/main/default/classes/InvoiceServiceTest.cls-meta.xml",
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoiceservicetest#method:setup()",
+        "to": "CustomField:account.tier__c",
+        "kind": "writes",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceServiceTest.cls",
+        "line": 5,
+        "column": 54
+      },
+      "package": null
+    },
+    {
       "key": "ApexClass:invoiceservicetest#method:setup()",
       "type": "ApexClass",
       "name": "InvoiceServiceTest.setup()",
@@ -179,6 +320,26 @@
         "file": "force-app/main/default/classes/InvoiceServiceTest.cls",
         "line": 5,
         "column": 54
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:parsertorture",
+      "type": "ApexClass",
+      "name": "ParserTorture",
+      "file": "force-app/main/default/classes/ParserTorture.cls-meta.xml",
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:parsertorture#method:search(string)",
+        "to": "CustomField:account.tier__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/ParserTorture.cls",
+        "line": 53,
+        "column": 29
       },
       "package": null
     },
@@ -383,6 +544,26 @@
       "package": null
     },
     {
+      "key": "ApexClass:invoicecontroller",
+      "type": "ApexClass",
+      "name": "InvoiceController",
+      "file": "force-app/main/default/classes/InvoiceController.cls-meta.xml",
+      "depth": 2,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicecontroller#method:recentinvoices(id)",
+        "to": "CustomField:invoice__c.account_tier__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceController.cls",
+        "line": 8,
+        "column": 42
+      },
+      "package": null
+    },
+    {
       "key": "ApexClass:invoicecontroller#method:recentinvoices(id)",
       "type": "ApexClass",
       "name": "InvoiceController.recentInvoices(Id)",
@@ -419,6 +600,26 @@
         "file": "force-app/main/default/classes/InvoicePricingTest.cls",
         "line": 20,
         "column": 39
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:standardpricing",
+      "type": "ApexClass",
+      "name": "StandardPricing",
+      "file": "force-app/main/default/classes/StandardPricing.cls-meta.xml",
+      "depth": 2,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:standardpricing#method:discount(account)",
+        "to": "ApexClass:invoicepricing#method:discount(account)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/StandardPricing.cls",
+        "line": 14,
+        "column": 30
       },
       "package": null
     },
