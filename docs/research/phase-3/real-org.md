@@ -22,8 +22,8 @@ In short:
 - The org lists and hands out all 148. In run 31 the cross-check of the engine compared 139 rows, and the analysis
   missed none.
 - **Since the rows of Apex, of the components and of the pages are compared, runs 34, 36 and 37 compare 330 pairs, and
-  the analysis misses 2** (section 10), from two classes of the org that are not of the fixture project, to a standard
-  object the snapshot does not hold. Every pair from the fixture project is found.
+  the analysis misses 2** (section 10), from two classes of the fixture project to a standard object that is not of
+  it and that the snapshot does not hold, which I read as `AggregateResult`. Every other pair is found.
 - The Dependency API reports 185 of the 244 pairs of the answer key for the entries of Phase 3, and 109 of the 147
   of them that key v2 does not hold.
 - **From Apex to a field it reports every pair where the code names a custom field (91 of 91), none where only a
@@ -369,34 +369,33 @@ they differ, each run is named.
 - **Rows compared: 331, which are 330 pairs. The analysis has 319, has 6 as a reference to a part of the object
   Salesforce names, does not read 3, and missed 2.** The 3 are the pairs of section 3 from the page `InvoiceList` to
   `Invoice__c.Amount__c` and to its object, and from the Aura component `invoicePanel` to `Invoice__c.Status__c`, which
-  expressions name and which the maintainer chose on 26 November 2026 to count apart. Every pair from the fixture
-  project is found.
-- **The 2 missed pairs are from two classes of the org that are not of the fixture project, to a standard object that
-  the snapshot does not hold.** The log describes them by their form only (pull request 131): files of 61 and of 97
-  lines, with 5 and 16 components below them. In each, the name of the object stands once as a word of its own, not
-  in quotes, not in a comment, not before a dot and not after `FROM`, and the analysis has no reference from them to a
-  name that ends as it does. With part D of work package 7 such a pair is the error `REFERENCE_MISSED`, so the analysis
-  of the test org is incomplete and the step fails.
-- What I think the cause is `[unverified]`: the classes use the object as a type, in a declaration, a list or a
-  parameter. The object has no file in the snapshot, so it has no description either, and it is not among the objects
-  the analysis knows every org has. Point 2 of record
-  [0087](../../adr/0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md) then takes the name for a type
-  of Salesforce that is no object, and gives nothing. Run 31 already saw 2 rows of the Phase 3 types that the log did
-  not name (section 3), and these are them `[my reading]`. The two classes are the org's own, so the maintainer can
-  look at them in Setup, which settles the cause. I asked on 1 December 2026.
-- The log of run 37 points the same way `[my reading]`. It says that no row has an end that is no component the org
-  listed, so the object is one the org listed. Of the objects the org listed, the snapshot lacks only the 2 of 399
-  that did not come back, both without the ending of a custom object, and Salesforce remarked of both that it could
-  not retrieve their file. They are among the six components that make the snapshot partial. If one of them is the
-  object, an object the org lists could be taken as an object also where no file of it came back. That is not built.
+  expressions name and which the maintainer chose on 26 November 2026 to count apart.
+- **The 2 missed pairs are from two classes of the fixture project, `InvoiceTriggerHandler` and `ParserTorture`, to
+  `AggregateResult`** `[my reading]`. The log describes them by their form only (pull request 131): files of 61 and
+  of 97 lines, with 5 and 16 components below them. In each, the name of the object stands once as a word of its own,
+  not in quotes, not in a comment, not before a dot and not after `FROM`, and the analysis has no reference from them
+  to a name that ends as it does. `InvoiceTriggerHandler` has 61 lines and 5 methods, `ParserTorture` 97 lines, and
+  each names `AggregateResult` once, as the type of the rows of a query that groups: `for (AggregateResult row : [`
+  and `AggregateResult row = [`. No other name of an object in them fits. With part D of work package 7 such a pair is
+  the error `REFERENCE_MISSED`, so the analysis of the test org is incomplete and the step fails.
+- I first read the pairs as from two classes of the org outside the fixture project, and asked the maintainer on 1
+  December 2026 to look at them in Setup. The log says that a component of each pair is not of the project: that is
+  the object, not the class. The maintainer looked the same day: the four classes of the org outside the project are
+  all of the installed package, and Setup shows the code of none of them.
+- Why the analysis misses them: `AggregateResult` is a type of Salesforce that is no object of the metadata of an org,
+  and point 2 of record [0087](../../adr/0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md) gives
+  nothing for it, on purpose. Salesforce reports it as a standard object. Run 31 already saw 2 rows of the Phase 3
+  types that the log did not name (section 3), and these are them `[my reading]`. The log of run 37 says that no row
+  has an end that is no component the org listed, so the org may list `AggregateResult` as an object, one of the 2 of
+  399 that did not come back `[unverified]`. Work package 1 of the Phase 4 plan counts such a pair apart.
 - 4 references of the analysis have no row: from `DynamicAccess` to `Invoice__c.Amount__c`, through the token of
   another class, from `ParserTorture` to `Invoice_Line__c`, the type of a `when` in a `switch` on a type, both as
   section 3 found, and 2 from email templates of the org to fields, which are not named. A pair only the analysis has
   is no error.
 - 496 references are of kinds the API does not report, among them 354 to standard fields and 23 names in texts.
-- 3 warnings `APEX_NO_CODE`: 3 classes or triggers that come back without code. The log does not name them. That they
-  are of the installed package, whose 78 components the snapshot counts, is my guess `[unverified]`. The count is not
-  understood: the org lists 32 classes and 2 triggers, the 28 classes and the 2 triggers of the fixture project came
-  back with their code, and so did the 2 classes of the missed pairs, which the log describes with their lines. That
-  leaves 2 classes, not 3 `[my reading]`.
+- 3 warnings `APEX_NO_CODE`: 3 classes or triggers that come back without code. The log does not name them. The org
+  lists 32 classes and 2 triggers. The 28 classes and the 2 triggers of the fixture project came back with their code,
+  and the other 4 classes are of the installed package, as the maintainer saw in Setup. So 3 of the 4 came back
+  without code and 1 with code `[my reading]`. Which one, the log does not say. Setup shows one of them as global, and
+  Salesforce may hand out the signatures of a global class of a package `[unverified]`.
 
