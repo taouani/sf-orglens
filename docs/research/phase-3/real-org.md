@@ -375,19 +375,23 @@ they differ, each run is named.
   of 97 lines, with 5 and 16 components below them. In each, the name of the object stands once as a word of its own,
   not in quotes, not in a comment, not before a dot and not after `FROM`, and the analysis has no reference from them
   to a name that ends as it does. `InvoiceTriggerHandler` has 61 lines and 5 methods, `ParserTorture` 97 lines, and
-  each names `AggregateResult` once, as the type of the rows of a query that groups: `for (AggregateResult row : [`
-  and `AggregateResult row = [`. No other name of an object in them fits. With part D of work package 7 such a pair is
-  the error `REFERENCE_MISSED`, so the analysis of the test org is incomplete and the step fails.
+  each names `AggregateResult` once, as the type of the rows of a query with an aggregate function:
+  `for (AggregateResult row : [` and `AggregateResult row = [`. No other name of an object in them fits. The
+  references the log counts from them, kind by kind, are those answer key v3 holds for the two classes, 37 and 46, and
+  `ParserTorture` has 16 members by record 0084. "Of the org itself" in the log means of no package, which leaves out
+  the four classes of the org outside the project. With part D of work package 7 such a pair is the error
+  `REFERENCE_MISSED`, so the analysis of the test org is incomplete and the step fails.
 - I first read the pairs as from two classes of the org outside the fixture project, and asked the maintainer on 1
   December 2026 to look at them in Setup. The log says that a component of each pair is not of the project: that is
   the object, not the class. The maintainer looked the same day: the four classes of the org outside the project are
   all of the installed package, and Setup shows the code of none of them.
 - Why the analysis misses them: `AggregateResult` is a type of Salesforce that is no object of the metadata of an org,
   and point 2 of record [0087](../../adr/0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md) gives
-  nothing for it, on purpose. Salesforce reports it as a standard object. Run 31 already saw 2 rows of the Phase 3
-  types that the log did not name (section 3), and these are them `[my reading]`. The log of run 37 says that no row
-  has an end that is no component the org listed, so the org may list `AggregateResult` as an object, one of the 2 of
-  399 that did not come back `[unverified]`. Work package 1 of the Phase 4 plan counts such a pair apart.
+  nothing for it, on purpose, in a snapshot that holds no file of it. Salesforce reports it as a standard object
+  `[my reading]`. Run 31 already saw 2 rows of the Phase 3 types that the log did not name (section 3), and these are
+  them `[my reading]`. Whether the org lists it is not known: a standard object is matched by its name whether or not
+  the org lists it, so the count of rows with an end the org did not list says nothing about it. The draft Phase 4 plan
+  proposes, in work package 1, to count such a pair apart.
 - 4 references of the analysis have no row: from `DynamicAccess` to `Invoice__c.Amount__c`, through the token of
   another class, from `ParserTorture` to `Invoice_Line__c`, the type of a `when` in a `switch` on a type, both as
   section 3 found, and 2 from email templates of the org to fields, which are not named. A pair only the analysis has
@@ -396,6 +400,5 @@ they differ, each run is named.
 - 3 warnings `APEX_NO_CODE`: 3 classes or triggers that come back without code. The log does not name them. The org
   lists 32 classes and 2 triggers. The 28 classes and the 2 triggers of the fixture project came back with their code,
   and the other 4 classes are of the installed package, as the maintainer saw in Setup. So 3 of the 4 came back
-  without code and 1 with code `[my reading]`. Which one, the log does not say. Setup shows one of them as global, and
-  Salesforce may hand out the signatures of a global class of a package `[unverified]`.
+  without code and 1 with code `[my reading]`. Which one, the log does not say.
 

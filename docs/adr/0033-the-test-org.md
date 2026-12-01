@@ -153,7 +153,7 @@ Phase 2 added to what a step may do, on 23 November 2026.
   differ. A name that only the org has stays counted and not shown. Of a type of a field, the log shows the type where it has the form of a name, which is a word of the
   REST API. The rule above is widened by this to the names the repository writes for its mock org, and to nothing
   else.
-- Phase 3 added, when the cross-check missed two pairs from classes of the test org that are not of the fixture
+- Phase 3 added, when the cross-check missed two pairs with a component that is not of the fixture
   project, a description of such a pair by its form (`missedOutsideLines` of `test/live/read-org.ts`): the types of
   its ends where they are types of the Metadata API, whether the component that refers is of a package, numbers of
   its file, of the components below it and of the places where the name of the one referred to stands in the file,
