@@ -3483,9 +3483,9 @@ class Resolver implements ApexResolver {
         if (!this.methodSays(found.unknown)) this.nameNotKnown(found.unknown, sink, 'named credential');
         continue;
       }
-      // Read again at a call, the name is the caller's where a character of it, or of the `callout:` that makes it a
-      // name, is. What a call adds behind a name that the method writes leaves the name the method's, which reports
-      // it where it stands.
+      // Read again at a call, the name is the caller's where the call gives a part of the text up to the end of the
+      // name: a character of `callout:` or of the name, or an empty text before the name. What a call adds behind a
+      // name that the method writes leaves the name the method's, which reports it where it stands.
       this.own(found.of);
       const name = Resolver.named(found.name, sink);
       this.add(name, 'references', this.schema.credential(name.text), 'credential', { tier: 'probable' });

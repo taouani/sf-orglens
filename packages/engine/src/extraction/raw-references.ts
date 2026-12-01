@@ -95,8 +95,8 @@ export type Via =
   /** An object or a field that an attribute of a base component in markup names. */
   | 'attribute'
   /**
-   * The named credential that the address of a request of Apex names after `callout:`, and the external credential a
-   * named credential signs in with.
+   * The named credential that the address of a request of Apex names after `callout:`, and what a named credential
+   * signs in or connects with: an external credential, an authentication provider, a certificate, a connection.
    */
   | 'credential';
 

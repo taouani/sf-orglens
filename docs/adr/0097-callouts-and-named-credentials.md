@@ -18,7 +18,7 @@ key holds both references with the `via` `credential`, the first at `probable`.
 credential had a row and nothing else, and every answer named the type among those that are not analysed. An external
 credential (`ExternalCredential`) is outside the tier and is a target only.
 
-Apex has one way to give a request its address: `setEndpoint` of `HttpRequest`. Where the address begins with
+A request that Apex makes with `HttpRequest` gets its address from `setEndpoint`. Where the address begins with
 `callout:`, Salesforce takes the name after it for a named credential and sends the request to the address the named
 credential holds, with what follows the name added. The resolver of Apex follows how a member builds a text since
 record [0090](0090-the-resolver-of-apex-reads-names-in-texts.md), reads again at each call what a method does with a
@@ -46,8 +46,10 @@ credentials, both of the older kind, which names no external credential.
    such as `/` or `?`, to the end of the text, or to a part of the text that is not known. So
    `'callout:Billing_Gateway/invoices'` and `'callout:Billing_Gateway' + path` both name `Billing_Gateway`. The
    member refers to the named credential, with the kind `references`, the `via` `credential`, the origin
-   `parser:apex` and the tier `probable`, as every name in a text (record 0090). The reference stands where the first
-   character of the name stands in the code and holds the name as the code writes it. It is `resolved` where the
+   `parser:apex` and the tier `probable`, as every name in a text (record 0090). The reference stands where records
+   0090 and 0091 put a name in a text: at the first character of the name where the member writes it, and otherwise
+   where the part that gives it enters the text, such as a constant or the text of a call. It holds the name as the
+   text gives it. It is `resolved` where the
    snapshot holds a named credential of that name, in any case of letters, `external` where the name has the prefix
    of a package and the snapshot does not hold it, and `unresolved` otherwise. `attrs.step` says which step found the
    name, as for a name in a text (record [0093](0093-the-coverage-counts-the-names-in-texts.md)): `written` where
@@ -62,26 +64,33 @@ credentials, both of the older kind, which names no external credential.
    address, no reference is made. The warning `PATH_NOT_FOLLOWED` says that the address of the request is a text that
    is not known here, so the named credential it can name was not followed. It stands where the part that is not
    known enters the address, with `details.via` `text`, an empty `details.notFollowed` and the new end
-   `details.endsAt` `credential`.
+   `details.endsAt` `credential`. A part that is not known and is a number, a date or a time can neither be of
+   `callout:` nor start a name, and gives neither. A Boolean, `true` or `false`, can only start a name, and is warned
+   about only there.
 5. **A text from a call, a constant or a record.** The address is a text as any other of record 0090: a constant, a
    variable, a text another method gives back, a format and a text put together of pieces are followed. What a
    method does with an address it is handed as a `String` is read again at each call, as record 0091 says: the call
    reports the named credential its text names, at its own place, and the method says nothing of the parameter where
-   every call of it is known. A call reports a name only where a character of the name, or of the `callout:` that
-   makes it one, is its own. A method that writes both itself, as in `setEndpoint('callout:Billing' + path)`,
-   reports the name once, where it stands, and a call that gives the path says nothing. A field of a record of a
+   every call of it is known. A call reports a name only where it gives a part of the text up to the end of the name:
+   a character of `callout:` or of the name, or an empty text before the name. A method that writes both itself, as
+   in `setEndpoint('callout:Billing' + path)`, reports the name once, where it stands, and a call that gives the path
+   says nothing. A field of a record of a
    custom metadata type that holds a text gives the addresses its records hold, at the place where the code reads the
    field (record 0092).
 6. **Counted with the names in texts.** The row of `parser:apex` of the coverage counts a named credential among the
    names in texts, by its step, and the warning of point 4 among the paths not followed that a text leads to (record
    0093). No new number is added.
-7. **A named credential is read as XML**, with the origin `parser:xml` (`extraction/named-credentials.ts`). Each of
-   its parameters (`namedCredentialParameters`) that names an external credential (`externalCredential`) refers to
-   it, with the kind `references`, the `via` `credential` and the tier `confirmed`, at the place of the name. The name
-   is read as the file writes it, as in every file of XML: `resolved` where the snapshot holds the external
-   credential, `external` where the name has the prefix of a package, `unresolved` otherwise. A value that is not
-   built like a name is `NAME_NOT_READ`. A named credential of the older kind, which holds its address and its
-   sign-in itself, has no such parameter and refers to nothing.
+7. **A named credential is read as XML**, with the origin `parser:xml` (`extraction/named-credentials.ts`). It
+   refers to each component it signs in or connects with, with the kind `references`, the `via` `credential` and the
+   tier `confirmed`, at the place of the name. One of the newer kind names them in its parameters
+   (`namedCredentialParameters`): the external credential (`externalCredential`), a certificate (`certificate`) and
+   an outbound network connection (`outboundNetworkConnection`). One of the older kind, which holds its address and
+   its sign-in itself, names them in its own elements: the authentication provider (`authProvider`), a certificate
+   (`certificate`), the certificate that signs a token (`jwtSigningCertificate`) and the outbound network connection
+   (`outboundNetworkConnection`). These are the elements that the documentation of the Metadata API describes as
+   naming a component. The name is read as the file writes it, as in every file of XML: `resolved` where the
+   snapshot holds the component, `external` where the name has the prefix of a package, `unresolved` otherwise. A
+   value that is not built like a name is `NAME_NOT_READ`.
 8. **`NamedCredential` is among the types the analysis read** (`analysis.types`) from this version. An answer no
    longer names it among the types that are not analysed, the coverage counts its components as analysed, and its
    rows of the Dependency API are compared. The logic tier is unchanged, with 29 names: the type was of it already.
@@ -95,9 +104,11 @@ credentials, both of the older kind, which names no external credential.
    not know for one that bears on every answer.
 10. **The cross-check counts both pairs with a reason.** A pair whose every reference has the `via` `credential` and
     that no row of the Dependency API reports is counted under the new reason `credential` of `notReported`, and not
-    listed among the pairs only OrgLens has: the test org reported neither pair. The contract of the output says that
-    a later version can add a reason. A row for such a pair, should an org report one, is compared as any other. The
-    rows from classes are not compared before work package 7, so today only the pair of a named credential shows.
+    listed among the pairs only OrgLens has: the test org reported neither pair. Whether the Dependency API reports
+    a named credential to an authentication provider, a certificate or a connection was not measured: the named
+    credential of the test org names none. The contract of the output says that a later version can add a reason. A
+    row for such a pair, should an org report one, is compared as any other. The rows from classes are not compared
+    before work package 7, so today only the pairs of a named credential show.
 11. **Choices of the author, which the maintainer can strike.** The plan does not name these:
     - **The address of a request, and not any text of a method that makes a request.** The plan says "a text that
       begins with `callout:` in a method that makes a request". This part reads the text where a request is given it,
@@ -120,13 +131,17 @@ credentials, both of the older kind, which names no external credential.
       a name. Where every call gives a beginning that is no `callout:`, that warning is one too many, and where a call
       does not know the beginning either, the request has two warnings, one in the method and one at the call. NPSP
       has one such method.
-    - **Every parameter that names an external credential is read**, whatever `parameterType` it has. Salesforce
-      writes the name in the parameter of the type `Authentication`.
-    - **The tier `confirmed` of the reference of a named credential** also where the snapshot does not hold the
-      external credential: the element can hold nothing else.
-    - **`NamedCredential` counts as read now**, although not everything of its file is read (point 12). It is read
-      as XML and for what the plan asks, as the other types of `analysis.types` are, and none of its references waits
-      for the answers of work package 7.
+    - **Every element of a parameter that names a component is read**, whatever `parameterType` the parameter has.
+      Salesforce writes the external credential in the parameter of the type `Authentication`, the certificate in
+      one of the type `ClientCertificate` and the connection in one of the type `OutboundNetworkConnection`.
+    - **`privateConnection` is not read.** The Salesforce library declares it for a named credential of the older
+      kind, and the documentation of the Metadata API does not list it. No named credential of an org was read with
+      it, nor with any of the elements of point 7 other than `externalCredential`.
+    - **The tier `confirmed` of the references of a named credential** also where the snapshot does not hold what
+      they name: each element can hold nothing else.
+    - **`NamedCredential` counts as read now**, and not with work package 7. Every element of its file that names a
+      component is read (point 7), so an answer that holds a named credential, or a component it names, misses
+      nothing of it.
 12. **Not done.**
     - Nothing of an external credential is read: not the authentication provider or the certificate it names, and not
       its principals, which permission sets grant. `ExternalCredential` stays among the types an answer names as not
@@ -134,9 +149,6 @@ credentials, both of the older kind, which names no external credential.
       [0073](0073-an-answer-leaves-out-a-type-that-can-name-nothing-of-it.md) (`engines/can-name.ts`) gets no line
       for it: each line is held against the types that `@jsforce/jsforce-node` declares, and the library declares no
       `ExternalCredential`. `NamedCredential` needs no line any more.
-    - Of a named credential, the certificate and the authentication provider that one of the older kind names
-      (`certificate`, `authProvider`, `jwtSigningCertificate`), and the parameters of the newer kind that name a
-      certificate, are not read.
     - A merge field of a credential in a header or a body, as `{!$Credential.Billing_Gateway_Auth.Token}`, is not
       read.
     - The address of a class that `WSDL2Apex` generates, which a member variable `endpoint_x` holds, is not read.
@@ -188,24 +200,30 @@ credentials, both of the older kind, which names no external credential.
 - Faults were planted in the code of this part, one at a time, and the tests run against each. In a first round, 9
   of 81 faults were not caught. Six asked for tests, which were added, and one of them showed that a method that
   writes `'callout:Billing' + path` made each call that gives the path repeat its reference: a call now reports a
-  name only where a character of the name, or of `callout:`, is its own (point 5). In a second round, on the final
-  code, the tests catch 87 of 90 faults. The three others change nothing the analysis gives: attributes `null` in
-  place of `{}` for the reading of a named credential, which the analysis merges as nothing; the place of a name set
-  at every piece before its first character, where the last one set is the same; and a request of a type of any
-  kind, where only a named type can be `HttpRequest`.
+  name only where it gives a part of the text up to the end of the name (point 5). In a second round the tests caught
+  87 of 90 faults. The three others change nothing the analysis gives: attributes `null` in place of `{}` for the
+  reading of a named credential, which the analysis merges as nothing; the place of a name set at every piece before
+  its first character, where the last one set is the same; and a request of a type of any kind, where only a named
+  type can be `HttpRequest`. After the review, a third round on the reader of an address and of a named credential
+  as they now are caught 53 of 54 faults; the other is the same `null` attributes.
+- The sub-agent review of the pull request found that `NamedCredential` would count as read while the authentication
+  provider and the certificates of a named credential were not: an answer about what a named credential of the older
+  kind refers to was `complete` and empty. Point 7 reads them now. It also found that a call that gives an empty text
+  before the name lost the reference, and that a part of a number or a date was warned about: both are fixed (points 4
+  and 5).
 - The analysis is held by small classes and files written in `extraction-credentials.test.ts`: an address that is a
-  literal, with and without a path, in pieces, through a constant, a variable, a method, a format and a record of
-  custom metadata, in another case of letters, on a request that is a member, a list item, a cast and what a method
-  gives, a named credential the snapshot does not hold and one of a package, each address of a value that can be
-  two, every form that names nothing, every place where the beginning or the name is not known, a private and a
-  public method that are handed the address, with calls of the same and of another class, a method that writes the
-  name and is handed what follows it, one that is handed `callout:` or a part of the name, and a class of the
-  snapshot that has the name of the type of the request; and a named credential with one external credential, with
-  several, of each resolution, of a package, of the older kind, without a parameter, with an empty value, with an
-  element of the name outside a parameter, with a value that is no name, and a file that is no XML. The reader of an
-  address is held piece by piece in `extraction-apex-texts.test.ts`, the warnings that bear in
-  `engines-warnings.test.ts` and `impact.test.ts`, the end the store reads in `store-analysis.test.ts`, and the reason
-  of the cross-check in `engines-cross-check.test.ts`.
+  literal, with and without a path, in pieces, through a constant, a variable, a method, a format and a record of custom
+  metadata, in another case of letters, on a request that is a member, a list item, a cast and what a method gives, a
+  named credential the snapshot does not hold and one of a package, each address of a value that can be two, every form
+  that names nothing, every place where the beginning or the name is not known, a private and a public method that are
+  handed the address, with calls of the same and of another class, a method that writes the name and is handed what
+  follows it, one that is handed `callout:` or a part of the name, and a class of the snapshot that has the name of the
+  type of the request; and a named credential with one external credential, with several, of each resolution, of a
+  package, of the older kind with and without each element that names a component, with a certificate and a connection
+  in parameters, without a parameter, with an empty value, with an element of the name outside a parameter, with a value
+  that is no name, and a file that is no XML. The reader of an address is held piece by piece in
+  `extraction-apex-texts.test.ts`, the warnings that bear in `engines-warnings.test.ts` and `impact.test.ts`, the end
+  the store reads in `store-analysis.test.ts`, and the reason of the cross-check in `engines-cross-check.test.ts`.
 - `docs/cli.md` says what is read of a callout and of a named credential, names the `via` `credential`, the end
   `credential` of a `PATH_NOT_FOLLOWED` and the answers it bears on, and the reason `credential` of the cross-check,
   and `packages/cli/schemas/output.schema.json` names the reason. No shape of `--json` changes: `details.endsAt` and

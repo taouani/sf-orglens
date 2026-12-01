@@ -251,6 +251,13 @@ describe('the address of a request of Apex', () => {
         calls('after(String rest)', "'callout:Bill' + rest"),
         // An address that is not known on one way does not hide the named credential of the other.
         calls('unsure(Boolean b, String n)', "b ? n : 'callout:Billing'"),
+        // A number, a date and a time can neither be part of `callout:` nor start a name, and a Boolean, `true` or
+        // `false`, can start a name only.
+        calls('count(Integer n)', "'callout:' + n + '/x'"),
+        calls('day(Date d)', "'callout:' + d"),
+        calls('flag(Boolean f)', "f + '/x'"),
+        calls('scheme(Boolean f)', "'call' + f"),
+        calls('named(Boolean f)', "'callout:' + f"),
       ),
     );
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
@@ -267,6 +274,7 @@ describe('the address of a request of Apex', () => {
       'PATH_NOT_FOLLOWED method:field(account) C.cls:6:80 ends at credential',
       'PATH_NOT_FOLLOWED method:method() C.cls:7:92 ends at credential',
       'PATH_NOT_FOLLOWED method:unsure(boolean,string) C.cls:9:93 ends at credential',
+      'PATH_NOT_FOLLOWED method:named(boolean) C.cls:14:91 ends at credential',
     ]);
     const [first] = analysis.issues;
     expect(first).toMatchObject({
@@ -323,6 +331,8 @@ describe('the address of a request of Apex', () => {
         "private HttpRequest part(String rest) { HttpRequest r = new HttpRequest(); r.setEndpoint('callout:Bill' + rest); return r; }",
         "private HttpRequest scheme(String scheme) { HttpRequest r = new HttpRequest(); r.setEndpoint(scheme + 'Billing/x'); return r; }",
         "private HttpRequest colon(String colon) { HttpRequest r = new HttpRequest(); r.setEndpoint('callout' + colon + 'Billing/x'); return r; }",
+        "private HttpRequest pre(String pre) { HttpRequest r = new HttpRequest(); r.setEndpoint(pre + 'callout:Billing/x'); return r; }",
+        "static final String NONE = '';",
         // What a call adds behind the name leaves the name the method's: the call says nothing.
         "void one() { to('/x'); }",
         'void two(String x) { to(x); }',
@@ -342,21 +352,28 @@ describe('the address of a request of Apex', () => {
         "void eleven() { scheme('https://example.com/'); }",
         "void twelve() { colon(':'); }",
         "void thirteen() { colon('/'); }",
+        // A call that gives an empty text before the name, as such or by a constant, makes the address what the method
+        // writes: the name is the call's, since the method does not know it.
+        "void fourteen() { pre(''); }",
+        'void fifteen() { pre(NONE); }',
+        "void sixteen() { pre('https://example.com/'); }",
       ),
     );
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expect(said(analysis).sort()).toEqual([
-      'method:eight() H.cls:15:35 NamedCredential:billing [Billing] probable resolved built',
-      'method:four() H.cls:11:19 NamedCredential:billing [Billing] probable resolved built',
+      'method:eight() H.cls:17:35 NamedCredential:billing [Billing] probable resolved built',
+      'method:fifteen() H.cls:24:22 NamedCredential:billing [Billing] probable resolved built',
+      'method:four() H.cls:13:19 NamedCredential:billing [Billing] probable resolved built',
+      'method:fourteen() H.cls:23:23 NamedCredential:billing [Billing] probable resolved built',
       'method:part(string) H.cls:5:103 null [Bill] probable unresolved built',
-      'method:ten() H.cls:17:18 NamedCredential:billing [Billing] probable resolved built',
-      'method:three() H.cls:10:20 NamedCredential:billingmore [BillingMore] probable resolved built',
+      'method:ten() H.cls:19:18 NamedCredential:billing [Billing] probable resolved built',
+      'method:three() H.cls:12:20 NamedCredential:billingmore [BillingMore] probable resolved built',
       'method:to(string) H.cls:3:101 NamedCredential:billing [Billing] probable resolved built',
-      'method:twelve() H.cls:19:21 NamedCredential:billing [Billing] probable resolved built',
+      'method:twelve() H.cls:21:21 NamedCredential:billing [Billing] probable resolved built',
     ]);
     expect(warned(analysis)).toEqual([
       'PATH_NOT_FOLLOWED method:based(string) H.cls:4:95 ends at credential',
-      'PATH_NOT_FOLLOWED method:nine(string) H.cls:16:33 ends at credential',
+      'PATH_NOT_FOLLOWED method:nine(string) H.cls:18:33 ends at credential',
     ]);
   });
 
@@ -503,7 +520,64 @@ describe('the analysis of a named credential', () => {
     expect(analysis.work[0]).toEqual({ origin: 'parser:xml', components: 3, failedFiles: 0 });
   });
 
-  it('refers to nothing where no parameter names one: a named credential of the older kind, and an empty one', () => {
+  it('refers to what it signs in or connects with, of the older kind and in the parameters of the newer', () => {
+    const source = withExternal();
+    source.namedCredential(
+      'Legacy',
+      '<authProvider>Gateway_Provider</authProvider>',
+      '<certificate>Client_Cert</certificate>',
+      '<endpoint>https://example.com</endpoint>',
+      '<jwtSigningCertificate>Signing_Cert</jwtSigningCertificate>',
+      '<label>Legacy</label>',
+      '<outboundNetworkConnection>Private_Link</outboundNetworkConnection>',
+      '<principalType>NamedUser</principalType>',
+      // The Salesforce library declares this element, and the documentation of the Metadata API does not: not read.
+      '<privateConnection>Other_Link</privateConnection>',
+      '<protocol>Oauth</protocol>',
+    );
+    // Each element of a parameter that names a component is read, whatever the type of the parameter.
+    source.namedCredential(
+      'Newer',
+      '<namedCredentialParameters>',
+      '    <certificate>Client_Cert</certificate>',
+      '    <parameterName>ClientCertificate</parameterName>',
+      '    <parameterType>ClientCertificate</parameterType>',
+      '</namedCredentialParameters>',
+      '<namedCredentialParameters>',
+      '    <outboundNetworkConnection>Private_Link</outboundNetworkConnection>',
+      '    <parameterName>OutboundNetworkConnection</parameterName>',
+      '    <parameterType>OutboundNetworkConnection</parameterType>',
+      '</namedCredentialParameters>',
+      ...authentication('Auth'),
+    );
+    const analysis = source.analyse();
+    expectNamesAtTheirPlaces(source, analysis);
+    expect(said(analysis)).toEqual([
+      'NamedCredential:legacy Legacy.namedCredential-meta.xml:3:19 null [Gateway_Provider] confirmed unresolved',
+      'NamedCredential:legacy Legacy.namedCredential-meta.xml:4:18 null [Client_Cert] confirmed unresolved',
+      'NamedCredential:legacy Legacy.namedCredential-meta.xml:6:28 null [Signing_Cert] confirmed unresolved',
+      'NamedCredential:legacy Legacy.namedCredential-meta.xml:8:32 null [Private_Link] confirmed unresolved',
+      'NamedCredential:newer Newer.namedCredential-meta.xml:4:22 null [Client_Cert] confirmed unresolved',
+      'NamedCredential:newer Newer.namedCredential-meta.xml:9:36 null [Private_Link] confirmed unresolved',
+      'NamedCredential:newer Newer.namedCredential-meta.xml:14:29 ExternalCredential:auth [Auth] confirmed resolved',
+    ]);
+    expect(credentials(analysis).map((one) => one.toType)).toEqual([
+      'AuthProvider',
+      'Certificate',
+      'Certificate',
+      'OutboundNetworkConnection',
+      'Certificate',
+      'OutboundNetworkConnection',
+      'ExternalCredential',
+    ]);
+    for (const reference of credentials(analysis)) {
+      expect(reference).toMatchObject({ kind: 'references', origin: 'parser:xml' });
+      expect(reference.attrs).toEqual({ via: 'credential' });
+    }
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('refers to nothing where nothing names a component: a named credential of the older kind, and an empty one', () => {
     const source = withExternal();
     source.namedCredential(
       'Legacy',

@@ -407,9 +407,10 @@ const NAME_CHARACTERS = /^[A-Za-z0-9_]*/;
  * What the address of a request names (decision record 0097): the named credential, where the text begins with
  * `callout:`, in any case of letters, and a name stands after it. The name is the characters of a name that stand
  * there, up to the first character that is none, such as `/`, or to a part that is not known. `of` are the pieces of
- * the text that hold a character of `callout:` or of the name. It gives the place of what is not known where the text
- * can begin with `callout:` and its beginning, or the start of the name, is not known. `null` for a text that begins
- * with something else, or with `callout:` and no name.
+ * the text up to the start of the name, also an empty one, and those that hold a character of the name. It gives the
+ * place of what is not known where the text can begin with `callout:` and its beginning, or the start of the name, is
+ * not known. A number, a date and a time can be neither, and a Boolean is no part of `callout:`. `null` for a text
+ * that begins with something else, or with `callout:` and no name.
  */
 export function credentialIn(
   text: Text,
@@ -422,16 +423,18 @@ export function credentialIn(
     if (piece.k === 'hole') {
       // A part that is not known within `callout:`, or where the name starts. After a name it is what follows it.
       if (name !== '') break;
-      return { unknown: piece.at };
+      if (piece.of === 'text' || (piece.of === 'boolean' && begins.length === CALLOUT.length)) {
+        return { unknown: piece.at };
+      }
+      return null;
     }
     // What the piece gives of `callout:`, and after it of the name. A piece that ends within `callout:` gives none.
     const missing = CALLOUT.length - begins.length;
-    const scheme = piece.text.slice(0, missing);
-    begins += scheme;
+    begins += piece.text.slice(0, missing);
     if (!CALLOUT.startsWith(begins.toLowerCase())) return null;
     const [characters = ''] = NAME_CHARACTERS.exec(piece.text.slice(missing)) ?? [];
     if (name === '' && characters !== '') at = placeIn(piece, missing);
-    if (scheme !== '' || characters !== '') of.push(piece);
+    if (name === '' || characters !== '') of.push(piece);
     name += characters;
     // The name ends within the piece, at a character that is none of a name.
     if (missing + characters.length < piece.text.length) break;

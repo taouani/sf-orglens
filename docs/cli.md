@@ -675,17 +675,19 @@ with `callout:`, the member refers to the named credential whose name follows, `
 `credential`. The name ends at the first character that is none of a name, such as `/`, or where the text is not known
 any further. The address is followed as every text of Apex is: through constants, the texts that methods give back
 and the texts that records of custom metadata types hold, and from each call of a method that is handed it. A call
-reports the name where a character of the name, or of the `callout:` before it, is its own, and the method that
-writes both reports it otherwise, once. An address that begins with something else, such as `https://`, names
-nothing. Where the beginning of the address, or the start of the name, is not known, the warning `PATH_NOT_FOLLOWED`
-says so, with `details.endsAt` `credential`. A text that begins with `callout:` and that no request is given is not
-read.
+reports the name where it gives a part of the text up to the end of the name, a character of `callout:` or of the
+name or an empty text before the name, and the method that writes both reports it otherwise, once. An address that
+begins with something else, such as `https://`, names nothing. Where the beginning of the address, or the start of
+the name, is not known, the warning `PATH_NOT_FOLLOWED` says so, with `details.endsAt` `credential`, unless what is
+not known is a number, a date or a time, which can be neither. A text that begins with `callout:` and that no request
+is given is not read.
 
-Of a named credential, this version reads the external credential that a parameter of it names: the named credential
-refers to it, `confirmed`, with the origin `parser:xml` and the `via` `credential`. A named credential of the older
-kind, which holds its address and its sign-in itself, refers to nothing. `NamedCredential` is among the types an
-answer counts as read. Nothing of an external credential is read, and an answer names `ExternalCredential` among the
-types that are not analysed.
+Of a named credential, this version reads what it signs in or connects with: the named credential refers to it,
+`confirmed`, with the origin `parser:xml` and the `via` `credential`. One of the newer kind names in its parameters
+an external credential, a certificate and an outbound network connection. One of the older kind, which holds its
+address and its sign-in itself, names an authentication provider, a certificate, a certificate that signs a token and
+an outbound network connection. `NamedCredential` is among the types an answer counts as read. Nothing of an external
+credential is read, and an answer names `ExternalCredential` among the types that are not analysed.
 
 Where the code of the snapshot names something in a text, a line under the table counts those names by the step of
 decision record [0012](adr/0012-dynamic-references-and-confidence.md) that found them, and the places where a part of

@@ -151,9 +151,18 @@ describe('a text of Apex', () => {
     };
     expect(held(pieces)).toBe('callout:Billing/');
     expect(held([...literalText(at, 'callout:'), ...literalText(at, 'B'), ...literalText(at, '/x')])).toBe('callout:B');
-    expect(held([...literalText(at, 'callout:B'), ...literalText(at, ''), ...literalText(at, '/x')])).toBe('callout:B');
-    // An empty piece is passed over.
-    expect(said([...literalText(at, ''), ...literalText(at, 'callout:'), ...literalText(at, 'A')])).toBe('A 1:2');
+    // An empty piece, such as the mark of an empty text a call gives, is of the name before it starts, and not after.
+    const empty: Text = [{ k: 'chars', text: '', at: { line: 9, column: 9 } }];
+    const pieceCount = (text: Text): number | undefined => {
+      const found = credentialIn(text);
+      return found !== null && 'name' in found ? found.of.length : undefined;
+    };
+    expect(pieceCount([...empty, ...literalText(at, 'callout:B'), ...empty, ...literalText(at, '/x')])).toBe(2);
+    expect(pieceCount([...literalText(at, 'callout:'), ...empty, ...literalText(at, 'B')])).toBe(3);
+    expect(pieceCount([...literalText(at, 'callout:B'), ...empty, ...literalText(at, 'C/x')])).toBe(2);
+    // An empty piece gives nothing else.
+    expect(said([...empty, ...literalText(at, 'callout:'), ...empty, ...literalText(at, 'A')])).toBe('A 1:2');
+    expect(said([...literalText(at, 'callout:B'), ...empty, ...literalText(at, 'C/x')])).toBe('BC 1:10');
     // What is not known after a name ends the name. Before one, and within the scheme, it is what is not known.
     expect(said([...literalText(at, 'callout:Bill'), ...hole, ...literalText(at, 'ing')])).toBe('Bill 1:10');
     expect(said([...literalText(at, 'callout:'), ...hole, ...literalText(at, '/x')])).toEqual({
@@ -162,6 +171,17 @@ describe('a text of Apex', () => {
     expect(said([...literalText(at, 'call'), ...hole])).toEqual({ unknown: { line: 4, column: 8 } });
     expect(said(hole)).toEqual({ unknown: { line: 4, column: 8 } });
     expect(said(holeText(undefined, 'text'))).toEqual({ unknown: undefined });
+    // A number, a date and a time are no part of `callout:` and start no name. A Boolean can start a name only.
+    for (const of of ['number', 'date', 'datetime'] as const) {
+      expect(said([...literalText(at, 'callout:'), ...holeText({ line: 4, column: 8 }, of)])).toBeNull();
+      expect(said(holeText({ line: 4, column: 8 }, of))).toBeNull();
+    }
+    expect(said([...literalText(at, 'callout:'), ...holeText({ line: 4, column: 8 }, 'boolean')])).toEqual({
+      unknown: { line: 4, column: 8 },
+    });
+    expect(said([...literalText(at, 'call'), ...holeText({ line: 4, column: 8 }, 'boolean')])).toBeNull();
+    expect(said(holeText({ line: 4, column: 8 }, 'boolean'))).toBeNull();
+    expect(said([...literalText(at, 'callout:B'), ...holeText({ line: 4, column: 8 }, 'number')])).toBe('B 1:10');
     // Another beginning names nothing, whatever follows, and nor does a scheme without a name behind it.
     expect(said([...literalText(at, 'https://'), ...hole])).toBeNull();
     expect(said([...literalText(at, 'cab'), ...hole])).toBeNull();

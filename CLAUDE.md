@@ -199,11 +199,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   known is a `PATH_NOT_FOLLOWED` with `details.endsAt` `credential`, which bears only on an answer that holds a named
   credential (`engines/warnings.ts`). The address is a text as any other: it is followed through constants, methods
   and records of custom metadata, and read again at each call of a method that is handed it. A call reports the name
-  only where a character of the name, or of the `callout:` before it, is its own (`of` of `credentialIn`), and the
-  method that writes both reports it once. The coverage counts it with the names in texts. A named credential refers
-  to the external credential that a parameter of it names, `confirmed`, with the origin `parser:xml`, and
-  `NamedCredential` is in `analysis.types`. Nothing of an external credential is read. The Dependency API of the test
-  org reports neither pair, so the cross-check counts them with the reason `credential`.
+  only where it gives a part of the text up to the end of the name, a character or an empty text (`of` of
+  `credentialIn`), and the method that writes both reports it once. The coverage counts it with the names in texts. A
+  named credential refers to what it signs in or connects with, `confirmed`, with the origin `parser:xml`: in the
+  parameters of the newer kind an external credential, a certificate and an outbound network connection, and in the
+  elements of the older kind an authentication provider, two certificates and a connection. `NamedCredential` is in
+  `analysis.types`. Nothing of an external credential is read. The Dependency API of the test org reports no pair of
+  either kind, so the cross-check counts them with the reason `credential`.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the
