@@ -453,8 +453,11 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
 - The rows are compared with every analysis of the snapshot. `orglens analyse` compares again from the rows the
   snapshot holds, without asking the org: an update of OrgLens that analyses more is measured against the same
   rows.
-- Only rows from a component of a type that is analysed are compared. A row from a class is counted and not
-  compared in this version.
+- Only rows from a component of a type that is analysed are compared, and those from classes, triggers, Lightning
+  web components, Aura components and Visualforce pages, which the answers do not take in yet. A row names a class
+  and not a member of it, so a reference of a member is compared as one of its class
+  ([record 0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). A row from a type that is not
+  read, such as a Visualforce component or a layout, is counted and not compared.
 - A row from a flow carries the id of a version of the flow, and the org lists a flow with the id of its latest
   version. So a snapshot of an org that lists a flow asks the Tooling API once more, before the rows, for the object
   `FlowDefinition`, which names the active and the latest version of each flow
@@ -479,9 +482,14 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   a component is compared, also in an org without packages, and where the analysis names the component by the
   name the org lists it with, the pair is `REFERENCE_MISSED`. A snapshot taken before that record keeps no such
   name, and a row from such a component is counted as one from a component the snapshot does not hold.
-- **A pair that Salesforce reports and the analysis lacks** is the issue `REFERENCE_MISSED` of the analysis, with
-  the severity `error`. It makes the analysis incomplete: `snapshot` and `analyse` end with the exit code `5`,
-  and an impact answer from the snapshot says that it may miss something.
+- **A pair that Salesforce reports and the analysis lacks** is the issue `REFERENCE_MISSED` of the analysis. From a
+  component of a type that an answer reads (`types` of the analysis), it has the severity `error`. It makes the
+  analysis incomplete: `snapshot` and `analyse` end with the exit code `5`, and an impact answer from the snapshot
+  says that it may miss something. From a class, a trigger, a Lightning web component, an Aura component or a page,
+  which an answer counts as not analysed yet, it has the severity `warning`, and its message says so. It leaves the
+  analysis complete, and an impact answer counts it among its warnings where the answer holds the component the
+  pair is to, or a part of it, and for `--outgoing` where it holds the component the pair is from, or a part of it
+  (decision record [0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)).
 - A pair to an object counts as found when the analysis has a reference from the same component to a field or
   another part of that object.
 - **A pair that only the analysis has** is no error. It is listed where the API is known to report that kind of
@@ -561,13 +569,14 @@ The first table has one line per metadata type that has components. For an org, 
 `not listed` for a type Salesforce never lists and `left out` for a type that `exclude_types` of the source
 leaves out, and adds `(listing failed)` to the number of a type the org refused to list in whole or in part. The
 column `ANALYSED` says of how many components of the type the analysis read something. It is `0` for a type that
-is not analysed yet. `ApexClass` and `ApexTrigger` have a number while they are read only in part, and still count
-as not analysed (below). It can be larger than `RETRIEVED`: the analysis also counts the fields and rules it finds
-inside the file of an object, the elements of a flow with their flow, and the members of a class or a trigger with
-it, and a type of which the source lists nothing can have a line for that reason. Where the org lists a component of
-a managed package installed in it, a column `OF PACKAGES` after `LISTED` says how many of the listed components of
-each type are of one (decision record [0076](adr/0076-a-component-is-of-a-package-where-the-org-lists-it-as-one.md)).
-A snapshot of a repository and of an org without packages has no such column.
+is not analysed yet. `ApexClass`, `ApexTrigger`, `LightningComponentBundle`, `AuraDefinitionBundle` and `ApexPage`
+have a number while the answers do not take them in, and still count as not analysed (below). It can be larger than
+`RETRIEVED`: the analysis also counts the fields and rules it finds inside the file of an object, the elements of a flow
+with their flow, and the members of a class or a trigger with it, and a type of which the source lists nothing can have
+a line for that reason. Where the org lists a component of a managed package installed in it, a column `OF PACKAGES`
+after `LISTED` says how many of the listed components of each type are of one (decision record
+[0076](adr/0076-a-component-is-of-a-package-where-the-org-lists-it-as-one.md)). A snapshot of a repository and of an org
+without packages has no such column.
 
 The custom labels have two lines, because they are two types of the Metadata API: `CustomLabel` counts the labels,
 and `CustomLabels` is the component that holds them. Its line says so: `CustomLabels (holds the labels)`. The table
@@ -716,20 +725,36 @@ which version of the engine.
 The cross-check of a snapshot of an org comes next:
 
 ```
-Cross-check: the Dependency API of Salesforce reports 136 rows. No answer shows that a row is missing.
-61 rows are from a component of a type whose rows this version does not compare: ApexClass 60, CustomMetadata 1.
+Cross-check: the Dependency API of Salesforce reports 412 rows. No answer shows that a row is missing.
+12 rows are from a component of a type whose rows this version does not compare: ApexComponent 3, Layout 9.
 1 row names a component the org did not list, and is not compared.
 2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.
 16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.
-56 rows were compared. They are 50 pairs of components: the analysis has 46 of them, has 2 as a reference to a part of the object Salesforce names, and missed 2.
+381 rows were compared. They are 340 pairs of components: the analysis has 332 of them, has 3 as a reference to a part of the object Salesforce names, missed 3, and does not read 2.
 
 Salesforce reports these references, and the analysis has none. Each is an error of the analysis:
 FROM                                       TO
 CustomField:invoice__c.total__c            CustomField:invoice__c.status__c
 ValidationRule:invoice__c.amount_positive  CustomField:invoice__c.amount__c
 
-The analysis has 38 more references of kinds the API does not report: lookup 7, standard-field 31.
+Salesforce reports this reference, and the analysis has none. It is from a type that an answer counts as not analysed yet, and is a warning of the analysis:
+FROM                      TO
+ApexClass:invoiceservice  CustomField:invoice__c.status__c
+
+Salesforce reports these references, which expressions of Visualforce pages or Aura components name. This version does not read such expressions, and they are no error:
+FROM                               TO
+ApexPage:invoicelist               CustomField:invoice__c.amount__c
+AuraDefinitionBundle:invoicepanel  CustomField:invoice__c.status__c
+
+The analysis has 162 more references of kinds the API does not report: inherited 1, lookup 7, name-in-text 22, override 1, standard-field 131.
 ```
+
+A row from a class or a trigger is met by a reference of the class or of any member of it, to the component the row
+names or to any member of it, and a row from a component or a page by a reference of the component. What a merge
+field of a page names, a field or an object, and what the path of an expression of an Aura component names, a field,
+is not read in this version: such a pair is listed apart and is no error (decision record
+[0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). A pair missed from a type that an answer
+counts as not analysed yet is listed apart too, as a warning.
 
 Several rows can name the same two components, so there are fewer pairs than rows. A list of pairs shows the
 first 20, and `--json` has all of them. A snapshot of an org that was taken with `--no-cross-check`, or before
@@ -757,32 +782,37 @@ In `--json`, `crossCheck` is `null` when the API was not asked. Otherwise it hol
 
 `comparison` holds:
 
-| Field                            | Meaning                                                                                                                                                                                                                                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rows`                           | The rows that were looked at.                                                                                                                                                                                                                                                                              |
-| `rowsNotAnalysed`, `notAnalysed` | Rows from a component of a type the analysis does not read, or reads only in part (`ApexClass` and `ApexTrigger`), in all and per `type`, with `rows`. The type is the metadata type where the row was matched, `CustomMetadata` for a record of a custom metadata type, and else the type the API writes. |
-| `rowsNotMatched`                 | Rows with an end that is no component the org listed.                                                                                                                                                                                                                                                      |
-| `rowsNotHeld`                    | Rows from a component of an analysed type that the snapshot does not hold or whose analysis failed.                                                                                                                                                                                                        |
-| `rowsOtherVersion`               | Rows from a version of a flow that is not the one the snapshot holds: a draft beside the active version, or a version that is neither active nor the latest, such as one a deploy left behind (decision record 0078).                                                                                      |
-| `rowsCompared`, `pairs`          | The rows that were compared, and the different pairs of components they are.                                                                                                                                                                                                                               |
-| `agreed`                         | Pairs the analysis has as well.                                                                                                                                                                                                                                                                            |
-| `coveredByPart`                  | Pairs to an object for which the analysis has a reference from the same component to a part of the object, and none to the object.                                                                                                                                                                         |
-| `missed`                         | Pairs Salesforce reports and the analysis lacks, each with the keys `from` and `to`. Each is also an issue `REFERENCE_MISSED`.                                                                                                                                                                             |
-| `onlyOrgLens`                    | Pairs the analysis has, of a kind the API reports, without a row that was compared.                                                                                                                                                                                                                        |
-| `notReported`                    | Pairs the analysis has without a row, of a kind the API does not report: per `reason`, with `pairs`.                                                                                                                                                                                                       |
+| Field                            | Meaning                                                                                                                                                                                                                                                           |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rows`                           | The rows that were looked at.                                                                                                                                                                                                                                     |
+| `rowsNotAnalysed`, `notAnalysed` | Rows from a component of a type whose rows this version does not compare, in all and per `type`, with `rows`. The type is the metadata type where the row was matched, `CustomMetadata` for a record of a custom metadata type, and else the type the API writes. |
+| `rowsNotMatched`                 | Rows with an end that is no component the org listed.                                                                                                                                                                                                             |
+| `rowsNotHeld`                    | Rows from a component of an analysed type that the snapshot does not hold or whose analysis failed.                                                                                                                                                               |
+| `rowsOtherVersion`               | Rows from a version of a flow that is not the one the snapshot holds: a draft beside the active version, or a version that is neither active nor the latest, such as one a deploy left behind (decision record 0078).                                             |
+| `rowsCompared`, `pairs`          | The rows that were compared, and the different pairs of components they are. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed` and `notRead`.                                                                                           |
+| `agreed`                         | Pairs the analysis has as well.                                                                                                                                                                                                                                   |
+| `coveredByPart`                  | Pairs to an object for which the analysis has a reference from the same component to a part of the object, and none to the object.                                                                                                                                |
+| `missed`                         | Pairs Salesforce reports and the analysis lacks, each with the keys `from` and `to`. Each is also an issue `REFERENCE_MISSED`: an error from a type an answer reads, and a warning from one it counts as not analysed yet.                                        |
+| `notRead`                        | Pairs Salesforce reports and the analysis lacks, from a Visualforce page to a field or an object or from an Aura component to a field, which an expression names and this version does not read. They are no issue.                                               |
+| `onlyOrgLens`                    | Pairs the analysis has, of a kind the API reports, without a row that was compared.                                                                                                                                                                               |
+| `notReported`                    | Pairs the analysis has without a row, of a kind the API does not report: per `reason`, with `pairs`.                                                                                                                                                              |
 
 The values of `reason` are `standard-field`, `standard-object`, `inactive-rule`, `lookup`, `lookup-filter`,
-`roll-up-summary`, `controlling-field`, `value-set`, `display-field`, `default-value`, `workflow-rule` (a reference
-of a workflow rule), `workflow-action` (a reference of an email alert, an outbound message or a task),
-`field-update` (a reference of a field update that is not in its formula), `custom-metadata` (a reference of a
-record of a custom metadata type that is not to the type of the record), `record-type` (a reference of a record
-type), `subflow` (a reference of a flow to a flow it starts or overrides), `name-in-text` (a reference of a flow that
-only a text names), `global-variable` (a reference of a flow to a field of a custom setting or a custom permission that
-only its formulas name), `action-override` (a reference of an object to a Visualforce page, a Lightning component or
-an s-control that overrides one of its actions), `report-type` (a reference of a report type), `quick-action` (a
-reference of a quick action), `credential` (a reference to a named credential that the address of a request names,
-or of a named credential to its external credential) and `other`. A pair to a standard field or a standard object has
-one of the first two, from any component. A later version can add one.
+`roll-up-summary`, `controlling-field`, `value-set`, `display-field`, `default-value`, `workflow-rule` (a reference of a
+workflow rule), `workflow-action` (a reference of an email alert, an outbound message or a task), `field-update` (a
+reference of a field update that is not in its formula), `custom-metadata` (a reference of a record of a custom metadata
+type that is not to the type of the record), `record-type` (a reference of a record type), `subflow` (a reference of a
+flow to a flow it starts or overrides), `name-in-text` (a reference of a flow or of Apex that only a text names),
+`global-variable` (a reference of a flow to a field of a custom setting or a custom permission that only its formulas
+name), `action-override` (a reference of an object to a Visualforce page, a Lightning component or an s-control that
+overrides one of its actions), `report-type` (a reference of a report type), `quick-action` (a reference of a quick
+action), `credential` (a reference to a named credential that the address of a request names, or of a named credential
+to its external credential), `override` (a call of an Apex class to a class below it or below a class or an interface
+it refers to, whose override of a method the call can reach), `inherited` (a reference of an Apex class to a class above
+another one it refers to, such as the class that declares a method that the code calls on a class below it, which
+Salesforce reports in its place), `field-attribute` (a reference of a Lightning web component or an Aura component to a
+field that only an attribute names) and `other`. A pair to a standard field or a standard object has one of the first
+two, from any component. A later version can add one.
 
 Last comes how the org described the objects of a snapshot of an org:
 
@@ -893,7 +923,7 @@ The issue codes of the analysis (`stage` is `analysis`), for every kind of sourc
 | `error`   | `KEY_INVALID`, `KEY_COLLISION`                     | The name of a component gives no key, or two components give the same key.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `error`   | `ANALYSIS_FAILED`                                  | The analysis of one component failed. The component is kept, without attributes and references. This points at a bug.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `error`   | `RESOLVE_FAILED`                                   | A file of the snapshot could not be read as metadata by the Salesforce library.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `error`   | `REFERENCE_MISSED`                                 | Salesforce reports that a component refers to another, and the analysis found no such reference (`details.from`, `details.to`, and `details.origin`, which is `dependency-api`). Only a snapshot of an org that was cross-checked can have it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `error`   | `REFERENCE_MISSED`                                 | Salesforce reports that a component of a type an answer reads refers to another, and the analysis found no such reference (`details.from`, `details.to`, and `details.origin`, which is `dependency-api`). Only a snapshot of an org that was cross-checked can have it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `error`   | `FILES_NOT_PLACED`                                 | Files of the snapshot belong to no component (`details.count`, `details.paths`): another file of their component is missing, such as the `-meta.xml` file of a class that went away while the source was read, or this version places them differently.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `error`   | `APEX_MALFORMED`                                   | The parser of Apex cannot read a class or a trigger, or the file holds more than the one it declares (`details.line` and `details.column` of the first place), or is not text in UTF-8 (both null). Nothing of its Apex is analysed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `warning` | `NAME_NOT_READ`                                    | A value that should be a name is not built like one, an action of a workflow rule or an override of an action of an object has a type that is not known here, or none, a merge field of an email template or a name in a formula of a quick action starts with a name that is not known there, a Lightning web component imports a module or holds a tag of a form that is not known here, or imports a module while its code runs, or an Aura component names a controller, a component or a label in a form that is not known here, or a label while its code runs, or a Visualforce page names a controller, an extension or a standard controller in a form that is not known here, or does not start with `apex:page`. No reference is made for it. |
@@ -907,6 +937,7 @@ The issue codes of the analysis (`stage` is `analysis`), for every kind of sourc
 | `warning` | `FIELD_NOT_DESCRIBED`                              | Apex names a field that the org described its object without (`details.object`, `details.name`: behind a relationship, the lookup field), and no file of the snapshot defines. The reference is `unresolved`: the org does not know the field, or the user who took the snapshot cannot see it.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `warning` | `MERGE_FIELD_NOT_CLOSED`                           | A merge field in a text of a flow or of an email template is not closed. Nothing is read of it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `warning` | `FILE_NOT_READ`                                    | The reader of the JavaScript or of the markup of a Lightning web component or an Aura component, or of the markup of a Visualforce page, stopped at something that is not closed, such as a string or a comment (`details.path`, `details.line`, `details.column`). What the file names before it is kept, and what it names after it is not known. A page is read up to the end of its first start tag, so nothing of it is kept, and what is not closed after that tag gives no warning.                                                                                                                                                                                                                                                               |
+| `warning` | `REFERENCE_MISSED`                                 | Salesforce reports that a class, a trigger, a Lightning web component, an Aura component or a page refers to another, and the analysis found no such reference, with the details of the error of that code. An answer counts the type as not analysed yet (decision record 0100). An impact answer counts it where it holds the component the pair is to, or for `--outgoing` the one it is from.                                                                                                                                                                                                                                                                                                                                                        |
 
 An issue of the analysis names the component it is about in `component`, by its key, when it is about one
 component. An issue about a file as a whole, such as one of the three codes of the reader, names the file in

@@ -54,13 +54,14 @@ function setUp(): { dir: string; env: Record<string, string> } {
     Greeter: "public class Greeter {\n    public String greet() { return 'Hello'; }\n}\n",
     GreeterTest: '@IsTest\nprivate class GreeterTest {}\n',
   };
-  // The test class refers to the class it tests. The ids are the ones the org lists the two classes with.
+  // A Visualforce component, which the org does not list here, has the class as its controller. The id of the class
+  // is the one the org lists it with.
   mock.dependencies = [
     {
-      MetadataComponentId: '01pxx0000000001AAA',
-      MetadataComponentName: 'GreeterTest',
+      MetadataComponentId: '099xx0000000001AAA',
+      MetadataComponentName: 'GreeterBadge',
       MetadataComponentNamespace: null,
-      MetadataComponentType: 'ApexClass',
+      MetadataComponentType: 'ApexComponent',
       RefMetadataComponentId: '01pxx0000000000AAA',
       RefMetadataComponentName: 'Greeter',
       RefMetadataComponentNamespace: null,
@@ -100,12 +101,12 @@ const classesAnalysed = (components: number): string[] => [
 ];
 
 /**
- * What the cross-check says: the one row is from a class, and the rows of classes are not compared yet, so it is
- * counted and not compared.
+ * What the cross-check says: the one row is from a Visualforce component, which is not analysed, so it is counted
+ * and not compared.
  */
 const CROSS_CHECKED = [
   'Cross-check: the Dependency API of Salesforce reports 1 row. No answer shows that a row is missing.',
-  '1 row is from a component of a type whose rows this version does not compare: ApexClass 1.',
+  '1 row is from a component of a type whose rows this version does not compare: ApexComponent 1.',
   'No row was compared.',
   '',
 ];
@@ -193,7 +194,7 @@ describe('orglens snapshot of an org', () => {
           comparison: {
             rows: 1,
             rowsNotAnalysed: 1,
-            notAnalysed: [{ type: 'ApexClass', rows: 1 }],
+            notAnalysed: [{ type: 'ApexComponent', rows: 1 }],
             rowsNotMatched: 0,
             rowsNotHeld: 0,
             rowsCompared: 0,
@@ -201,6 +202,7 @@ describe('orglens snapshot of an org', () => {
             agreed: 0,
             coveredByPart: 0,
             missed: [],
+            notRead: [],
             onlyOrgLens: [],
             notReported: [],
           },

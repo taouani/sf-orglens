@@ -1499,7 +1499,8 @@ export function crossCheckLines(
   );
   log.say(
     `Rows compared: ${String(comparison.rowsCompared)}, which are ${plural(comparison.pairs, 'pair', 'pairs')} of components. ` +
-      `The analysis has ${String(comparison.agreed)} of them, has ${String(comparison.coveredByPart)} as a reference to a part of the object Salesforce names, and missed ${String(comparison.missed.length)}.`,
+      `The analysis has ${String(comparison.agreed)} of them, has ${String(comparison.coveredByPart)} as a reference to a part of the object Salesforce names, ` +
+      `does not read ${String(comparison.notRead.length)} that an expression of a Visualforce page or an Aura component names, and missed ${String(comparison.missed.length)}.`,
   );
 
   const fixture = fixtureKeys();
@@ -1522,6 +1523,7 @@ export function crossCheckLines(
       );
     }
   };
+  list(comparison.notRead, 'not read');
   list(comparison.missed, 'missed');
   log.say(
     `References of the analysis of a kind Salesforce reports, for which it has no row: ${String(comparison.onlyOrgLens.length)}.`,

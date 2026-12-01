@@ -15,6 +15,7 @@ import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
 const engineState = vi.hoisted(() => ({
   crossCheck: undefined as Engine.CrossCheckReport | null | undefined,
   analysed: true,
+  issues: [] as Engine.SnapshotIssue[],
 }));
 
 vi.mock('@sf-orglens/engine', async (original) => {
@@ -24,7 +25,7 @@ vi.mock('@sf-orglens/engine', async (original) => {
     openWorkspace: async (locator?: Engine.WorkspaceLocator): Promise<Engine.Workspace> => {
       const workspace = await engine.openWorkspace(locator);
       if (engineState.crossCheck === undefined) return workspace;
-      const { crossCheck, analysed } = engineState;
+      const { crossCheck, analysed, issues } = engineState;
       return {
         ...workspace,
         coverage: async (source, options) => {
@@ -34,7 +35,7 @@ vi.mock('@sf-orglens/engine', async (original) => {
             snapshot: { ...report.snapshot, kind: 'org', commit: null, apiVersion: '66.0' },
             analysis: analysed ? report.analysis : null,
             crossCheck,
-            issues: [],
+            issues,
           };
         },
       };
@@ -46,6 +47,7 @@ const dirs = tempDirs();
 afterEach(() => {
   engineState.crossCheck = undefined;
   engineState.analysed = true;
+  engineState.issues = [];
   dirs.cleanUp();
 });
 
@@ -91,6 +93,7 @@ const NOTHING: Engine.CrossCheck = {
   agreed: 38,
   coveredByPart: 0,
   missed: [],
+  notRead: [],
   onlyOrgLens: [],
   notReported: [],
 };
@@ -138,19 +141,24 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         rows: 136,
         rowsNotAnalysed: 61,
         notAnalysed: [
-          { type: 'ApexClass', rows: 60 },
           { type: 'CustomMetadata', rows: 1 },
+          { type: 'Layout', rows: 60 },
         ],
         rowsNotMatched: 1,
         rowsNotHeld: 2,
         rowsOtherVersion: 16,
         rowsCompared: 56,
-        pairs: 50,
-        agreed: 46,
+        pairs: 52,
+        agreed: 45,
         coveredByPart: 2,
         missed: [
+          { from: 'ApexClass:invoiceservice', to: 'CustomField:invoice__c.status__c' },
           { from: 'CustomField:invoice__c.total__c', to: 'CustomField:invoice__c.status__c' },
           { from: 'ValidationRule:invoice__c.amount_positive', to: 'CustomField:invoice__c.amount__c' },
+        ],
+        notRead: [
+          { from: 'ApexPage:invoicelist', to: 'CustomField:invoice__c.amount__c' },
+          { from: 'AuraDefinitionBundle:invoicepanel', to: 'CustomField:invoice__c.status__c' },
         ],
         onlyOrgLens: only,
         notReported: [
@@ -159,18 +167,39 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         ],
       },
     };
+    // A pair from a type that an answer does not count as analysed is a warning of the analysis (decision record 0100).
+    engineState.issues = [
+      {
+        stage: 'analysis',
+        severity: 'warning',
+        code: 'REFERENCE_MISSED',
+        message: 'Salesforce reports that ApexClass:invoiceservice refers to CustomField:invoice__c.status__c.',
+        component: 'ApexClass:invoiceservice',
+        details: { from: 'ApexClass:invoiceservice', to: 'CustomField:invoice__c.status__c', origin: 'dependency-api' },
+      },
+    ];
     expect(await crossCheckLines(dir)).toEqual([
       'Cross-check: the Dependency API of Salesforce reports 136 rows. No answer shows that a row is missing.',
-      '61 rows are from a component of a type whose rows this version does not compare: ApexClass 60, CustomMetadata 1.',
+      '61 rows are from a component of a type whose rows this version does not compare: CustomMetadata 1, Layout 60.',
       '1 row names a component the org did not list, and is not compared.',
       '2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.',
       '16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.',
-      '56 rows were compared. They are 50 pairs of components: the analysis has 46 of them, has 2 as a reference to a part of the object Salesforce names, and missed 2.',
+      '56 rows were compared. They are 52 pairs of components: the analysis has 45 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, and does not read 2.',
       '',
       'Salesforce reports these references, and the analysis has none. Each is an error of the analysis:',
       'FROM                                       TO',
       'CustomField:invoice__c.total__c            CustomField:invoice__c.status__c',
       'ValidationRule:invoice__c.amount_positive  CustomField:invoice__c.amount__c',
+      '',
+      'Salesforce reports this reference, and the analysis has none. It is from a type that an answer counts as not analysed yet, and is a warning of the analysis:',
+      'FROM                      TO',
+      'ApexClass:invoiceservice  CustomField:invoice__c.status__c',
+      '',
+      // What an expression names is no error.
+      'Salesforce reports these references, which expressions of Visualforce pages or Aura components name. This version does not read such expressions, and they are no error:',
+      'FROM                               TO',
+      'ApexPage:invoicelist               CustomField:invoice__c.amount__c',
+      'AuraDefinitionBundle:invoicepanel  CustomField:invoice__c.status__c',
       '',
       // One row names a component the org did not list, so a pair without a row can be the pair of that row.
       'The analysis has 22 references of a kind Salesforce reports, without a row that was compared. Either the analysis is wrong there, or the API left them out, or their rows are among those that are missing or not compared:',
@@ -283,27 +312,32 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     const dir = await snapshotTaken();
     engineState.crossCheck = {
       ...READ,
-      rows: 4,
+      rows: 5,
       comparison: {
         ...NOTHING,
-        rows: 4,
+        rows: 5,
         rowsNotAnalysed: 1,
-        notAnalysed: [{ type: 'ApexClass', rows: 1 }],
+        notAnalysed: [{ type: 'Layout', rows: 1 }],
         rowsNotHeld: 1,
         rowsOtherVersion: 1,
-        rowsCompared: 1,
-        pairs: 1,
+        rowsCompared: 2,
+        pairs: 2,
         agreed: 1,
+        notRead: [{ from: 'ApexPage:invoicelist', to: 'CustomObject:invoice__c' }],
         onlyOrgLens: [{ from: 'CustomField:a__c.b__c', to: 'CustomField:a__c.c__c' }],
         notReported: [{ reason: 'lookup', pairs: 1 }],
       },
     };
     expect(await crossCheckLines(dir)).toEqual([
-      'Cross-check: the Dependency API of Salesforce reports 4 rows. No answer shows that a row is missing.',
-      '1 row is from a component of a type whose rows this version does not compare: ApexClass 1.',
+      'Cross-check: the Dependency API of Salesforce reports 5 rows. No answer shows that a row is missing.',
+      '1 row is from a component of a type whose rows this version does not compare: Layout 1.',
       '1 row is from a component the snapshot does not hold or that was not analysed, and is not compared.',
       '1 row is from a version of a flow that the snapshot does not hold, such as a draft, and is not compared.',
-      '1 row was compared. It is 1 pair of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, and missed 0.',
+      '2 rows were compared. They are 2 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, and does not read 1.',
+      '',
+      'Salesforce reports this reference, which an expression of a Visualforce page or an Aura component names. This version does not read such an expression, and it is no error:',
+      'FROM                  TO',
+      'ApexPage:invoicelist  CustomObject:invoice__c',
       '',
       'The analysis has 1 reference of a kind Salesforce reports, without a row. Either the analysis is wrong there, or the API left it out:',
       'FROM                   TO',

@@ -80,6 +80,12 @@ export interface SourceAnalysis {
    * component of another type gets a row and nothing else, but for classes and triggers, which are read in part.
    */
   readonly types: readonly string[];
+  /**
+   * The metadata types whose rows of the Dependency API the cross-check compares, sorted: those of `types`, and
+   * classes, triggers, Lightning web components, Aura components and pages, whose references are compared at the
+   * level of the class or the component before an answer counts them as analysed (decision record 0100).
+   */
+  readonly compared: readonly string[];
   /** Every component of the source, each key once, sorted by key. */
   readonly components: readonly AnalysedComponent[];
   readonly work: readonly OriginWork[];
@@ -985,7 +991,9 @@ export function analyseSource(
         for (const origin of new Set(entry.bundle.map((one) => one.origin))) {
           analysed.set(origin, (analysed.get(origin) ?? 0) + 1);
         }
-        return { key, name, definition, attrs: null, references };
+        // A bundle has no attributes of its own. That a reader read a file of it is what its empty set of them says:
+        // the cross-check compares its rows, and the coverage of the snapshot counts it (decision record 0100).
+        return { key, name, definition, attrs: entry.bundle.length > 0 ? {} : null, references };
       } catch (error) {
         failed(key, entry.type, entry.bundle[0]?.file ?? null, error);
         return bare;
@@ -1080,10 +1088,10 @@ export function analyseSource(
     (file) => !flowFiles.has(file) && !apexFiles.has(file) && !scriptFiles.has(file) && !markupFiles.has(file),
   ).length;
   return {
-    // Classes and triggers are read in part: what their members use as a type, and not yet what their code refers
-    // to. An answer counts them as not analysed, and the cross-check does not compare their rows (decision record
-    // 0084).
+    // An answer counts classes, triggers, components and pages as not analysed until it takes them in (work package
+    // 7 of the Phase 3 plan). Their rows of the Dependency API are compared (decision record 0100).
     types: [...ANALYSED].sort(byCodeUnit),
+    compared: [...new Set([...ANALYSED, ...APEX_KINDS, ...Object.keys(MARKUP_READERS)])].sort(byCodeUnit),
     components,
     work: [
       { origin: 'parser:xml', components: analysed.get('parser:xml') ?? 0, failedFiles: ofXml },

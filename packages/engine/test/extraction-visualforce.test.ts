@@ -102,7 +102,9 @@ describe('the Visualforce pages of the fixture project', () => {
       { origin: 'parser:markup', components: 5, failedFiles: 0 },
     ]);
     expect(analysis.types).not.toContain('ApexPage');
-    expect(analysis.components.find((one) => one.key === key('ApexPage', 'InvoiceList'))?.attrs).toBeNull();
+    expect(analysis.compared).toContain('ApexPage');
+    // A page that was read has an empty set of attributes (decision record 0100).
+    expect(analysis.components.find((one) => one.key === key('ApexPage', 'InvoiceList'))?.attrs).toEqual({});
   });
 
   it('gives the same references where the code of the classes is not read', async () => {

@@ -1134,7 +1134,7 @@
       }
     },
     "crossCheckComparison": {
-      "description": "A row names two components. It is matched to two components of the snapshot by the ids the org listed them with. A name is taken only where there is no id: for a standard object, which the API names in the place of an id, and for a component the org listed without one. A row from a flow carries the id of a version of the flow: it is matched by the ids the org named for the versions of each flow, the active, the latest and every other one, and else by the id it listed the flow with, which is that of its latest version. `rows` is the sum of `rowsNotAnalysed`, `rowsNotMatched`, `rowsNotHeld`, `rowsOtherVersion` and `rowsCompared`. `pairs` is the sum of `agreed`, `coveredByPart` and the length of `missed`.",
+      "description": "A row names two components. It is matched to two components of the snapshot by the ids the org listed them with. A name is taken only where there is no id: for a standard object, which the API names in the place of an id, and for a component the org listed without one. A row from a flow carries the id of a version of the flow: it is matched by the ids the org named for the versions of each flow, the active, the latest and every other one, and else by the id it listed the flow with, which is that of its latest version. A row names a class, not a member of it, and the references of a member are compared as references of its class. `rows` is the sum of `rowsNotAnalysed`, `rowsNotMatched`, `rowsNotHeld`, `rowsOtherVersion` and `rowsCompared`. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed` and `notRead`.",
       "type": "object",
       "required": [
         "rows",
@@ -1148,6 +1148,7 @@
         "agreed",
         "coveredByPart",
         "missed",
+        "notRead",
         "onlyOrgLens",
         "notReported"
       ],
@@ -1155,7 +1156,7 @@
       "properties": {
         "rows": { "description": "The rows of the API the snapshot holds.", "type": "integer", "minimum": 0 },
         "rowsNotAnalysed": {
-          "description": "The rows from a component of a type this analysis did not read, or read only in part, as `ApexClass` and `ApexTrigger`. They are not compared.",
+          "description": "The rows from a component of a type this analysis does not read. They are not compared. The rows of classes, triggers, Lightning web components, Aura components and pages are compared.",
           "type": "integer",
           "minimum": 0
         },
@@ -1197,7 +1198,12 @@
           "minimum": 0
         },
         "missed": {
-          "description": "The pairs Salesforce reports and the analysis lacks, sorted. Each is an issue of the stage `analysis` with the severity `error` and the code REFERENCE_MISSED, so the analysis is not complete.",
+          "description": "The pairs Salesforce reports and the analysis lacks, sorted. Each is an issue of the stage `analysis` with the code REFERENCE_MISSED: with the severity `error` where the pair is from a type an answer reads, so the analysis is not complete, and with the severity `warning` where it is from a class, a trigger, a Lightning web component, an Aura component or a page, which an answer counts as not analysed yet.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/crossCheckPair" }
+        },
+        "notRead": {
+          "description": "The pairs Salesforce reports and the analysis lacks, of a kind this version does not read, sorted: a field or an object that an expression of a Visualforce page names, and a field that an expression of an Aura component names. They are no issues.",
           "type": "array",
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },
@@ -1215,7 +1221,7 @@
             "additionalProperties": false,
             "properties": {
               "reason": {
-                "description": "`standard-field`, `standard-object`: the reference is to something Salesforce provides. `inactive-rule`: it is from a validation rule that is not active. `default-value`: it is in the default value of a field. `lookup`, `lookup-filter`, `roll-up-summary`, `controlling-field`, `value-set`, `display-field`: it is that part of the definition of a field or an object. `workflow-rule`: it is from a workflow rule. `workflow-action`: it is from an email alert, an outbound message or a task of a workflow rule. `field-update`: it is from a field update, and not in its formula. `custom-metadata`: it is from a record of a custom metadata type, and not to the type of the record. `record-type`: it is from a record type. `subflow`: it is from a flow, to a flow it starts or overrides. `name-in-text`: it is from a flow, and only a text names it, such as the name of a record type a condition compares a text with. `global-variable`: it is from a flow, to a field of a custom setting or a custom permission that only formulas of the flow name. `action-override`: it is from an object, to a Visualforce page, a Lightning component or an s-control that overrides one of its actions. `report-type`: it is from a report type. `quick-action`: it is from a quick action. `credential`: it is to a named credential that the address of a request names, or from a named credential to its external credential. `other`: any other reference from the definition of a component. Reasons can be added.",
+                "description": "`standard-field`, `standard-object`: the reference is to something Salesforce provides. `inactive-rule`: it is from a validation rule that is not active. `default-value`: it is in the default value of a field. `lookup`, `lookup-filter`, `roll-up-summary`, `controlling-field`, `value-set`, `display-field`: it is that part of the definition of a field or an object. `workflow-rule`: it is from a workflow rule. `workflow-action`: it is from an email alert, an outbound message or a task of a workflow rule. `field-update`: it is from a field update, and not in its formula. `custom-metadata`: it is from a record of a custom metadata type, and not to the type of the record. `record-type`: it is from a record type. `subflow`: it is from a flow, to a flow it starts or overrides. `name-in-text`: only a text names it: of a flow, such as the name of a record type a condition compares a text with, and of Apex, such as a query built as a string or a name handed to a describe. `global-variable`: it is from a flow, to a field of a custom setting or a custom permission that only formulas of the flow name. `action-override`: it is from an object, to a Visualforce page, a Lightning component or an s-control that overrides one of its actions. `report-type`: it is from a report type. `quick-action`: it is from a quick action. `credential`: it is to a named credential that the address of a request names, or from a named credential to its external credential. `override`: it is from an Apex class to a class below it or below a class or an interface it refers to, whose override of a method a call of the class can reach. `inherited`: it is from Apex to a class above another one it refers to, such as the class that declares a method the code calls on a class below it, which Salesforce reports in its place. `field-attribute`: it is from a Lightning web component or an Aura component, to a field that only an attribute names, such as `field-name` of a field of a form or `fields` of `force:recordData`. `other`: any other reference from the definition of a component. Reasons can be added.",
                 "type": "string"
               },
               "pairs": { "type": "integer", "minimum": 1 }

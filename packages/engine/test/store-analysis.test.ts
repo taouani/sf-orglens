@@ -1324,6 +1324,11 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
           warning('PATH_NOT_FOLLOWED', TOTAL, { notFollowed: ['Amount__c'] }),
           warning('PATH_NOT_FOLLOWED', TOTAL, { notFollowed: ['Amount__c'], endsAt: 'record' }),
           warning('PATH_NOT_FOLLOWED', TOTAL, { notFollowed: ['Amount__c'], endsAt: ['field'] }),
+          // A pair the analysis missed from a type an answer does not count as read keeps its target (decision
+          // record 0100). The target of another code is not read.
+          warning('REFERENCE_MISSED', TOTAL, { from: TOTAL, to: AMOUNT, origin: 'dependency-api' }),
+          warning('REFERENCE_MISSED', TOTAL, { from: TOTAL, to: 7 }),
+          warning('ELEMENT_NOT_READ', TOTAL, { to: AMOUNT }),
         ],
       }),
     );
@@ -1347,6 +1352,9 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       { code: 'PATH_NOT_FOLLOWED', componentKey: TOTAL, notFollowed: ['Amount__c'], endsAt: null },
       { code: 'PATH_NOT_FOLLOWED', componentKey: TOTAL, notFollowed: ['Amount__c'], endsAt: null },
       { code: 'PATH_NOT_FOLLOWED', componentKey: TOTAL, notFollowed: ['Amount__c'], endsAt: null },
+      { code: 'REFERENCE_MISSED', componentKey: TOTAL, notFollowed: null, endsAt: null, missedTo: AMOUNT },
+      { code: 'REFERENCE_MISSED', componentKey: TOTAL, notFollowed: null, endsAt: null },
+      { code: 'ELEMENT_NOT_READ', componentKey: TOTAL, notFollowed: null, endsAt: null },
     ]);
     expect(readAnalysisWarnings(store, 123_456)).toEqual([]);
     store.close();

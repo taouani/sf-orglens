@@ -155,8 +155,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   name in a text says in `attrs.step` which step of decision record 0012 found it, `written`, `metadata` or `built`, a
   `PATH_NOT_FOLLOWED` that a text leads to has `details.via` `text`, and the coverage of `parser:apex` counts both
   (`texts`, decision record 0093). The analysis does not list `ApexClass` and `ApexTrigger` among the types it read
-  until the answers take Apex in (work package 7 of the Phase 3 plan), so an answer names them as not analysed, and
-  their rows of the Dependency API are not compared.
+  until the answers take Apex in (work package 7 of the Phase 3 plan), so an answer names them as not analysed. Their
+  rows of the Dependency API are compared all the same (`analysis.compared`, decision record 0100).
 - A Lightning web component is read by `extraction/lightning.ts` (decision record 0094), with two readers of the
   engine that are no parsers: `extraction/javascript.ts` reads what a module imports, stepping over comments, strings,
   templates and regular expressions, and `extraction/markup.ts` the elements of a template with their attributes. An
@@ -166,7 +166,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   literal `object-api-name` of a base component and `field-name` of an input or an output field in a form refer to the
   object and the field, `probable` (`attribute`), with the origin `parser:markup`. A module or a tag of a form not known
   is `NAME_NOT_READ`, a file a reader cannot read to its end `FILE_NOT_READ`, and the files below `__tests__` are not
-  read. The type stays out of `analysis.types` until the answers take it in (work package 7).
+  read. The type stays out of `analysis.types` until the answers take it in (work package 7), and its rows of the
+  Dependency API are compared. A bundle or a page of which a reader read a file has the attributes `{}`, which tells
+  the cross-check that it was read (decision record 0100).
 - An Aura component is read by `extraction/aura.ts` (decision record 0095), with the same two readers and origins:
   `markup.ts` also gives the texts between the tags, and `javascript.ts` the strings of a file (`readStrings`). The
   markup (`.cmp`, `.app`, `.evt`, `.intf`, `.design`) refers to the Apex class of `controller`, to the component it
@@ -180,7 +182,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   label, a string `c:name` to the component and a string `e.c:name` to the event. All are `probable` with the `via`
   `text`, and a label or a component named while the code runs is `NAME_NOT_READ`. A tag,
   an interface or an event of a namespace of Salesforce gives nothing, and one of another namespace is `NAME_NOT_READ`.
-  The type stays out of `analysis.types` until work package 7.
+  The type stays out of `analysis.types` until work package 7, and its rows are compared.
 - A Visualforce page is read by `extraction/visualforce.ts` (decision record 0096), with the reader of markup and the
   origin `parser:markup`: of its first element, `apex:page`, the class of `controller`, each class of the list in
   `extensions` and the object of `standardController`, `confirmed`, with the `via` `attribute`. The name of a class is
@@ -190,7 +192,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   built like a name and a page that does not start with `apex:page` are `NAME_NOT_READ`. The reader of markup ends
   after the first start tag (`readMarkup` with `first-element`). Nothing else of a page is read: no expression in
   braces and no other element. A Visualforce component (`ApexComponent`) is not read. `ApexPage` is of the logic
-  tier, and stays out of `analysis.types` until work package 7.
+  tier, and stays out of `analysis.types` until work package 7, and its rows are compared.
 - A callout is read by the resolver of Apex, and a named credential by `extraction/named-credentials.ts` (decision
   record 0097). The text that `setEndpoint` of an `HttpRequest` is given is an address. Where it begins with
   `callout:`, the member refers to the named credential whose name follows, `probable`, with the `via` `credential`
@@ -322,7 +324,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the id of its latest version: so the snapshot asks the org for the ids of the active and the latest version of each
   flow, and of every other version, and keeps them with the rows (decision records 0067 and 0078). A name is taken only
   where there is no id: for a standard object, and for a component the org listed without one. A pair Salesforce reports
-  and the analysis lacks is the error `REFERENCE_MISSED` of the analysis. A pair only the analysis has is no error. An
+  and the analysis lacks is the error `REFERENCE_MISSED` of the analysis. A pair only the analysis has is no error.
+  The types whose rows are compared are `analysis.compared`: those of `analysis.types`, and classes, triggers,
+  Lightning web components, Aura components and pages, compared at the level of the class or the component, since a
+  row never names a member (decision record 0100). A pair missed from a type that is not in `analysis.types` is a
+  warning, which bears on an answer that holds its target, or for `--outgoing` its component (`missedTo`,
+  `engines/warnings.ts`). A pair from a page to a field or an object, or from an Aura component to a field, that the
+  analysis lacks is what an expression names, which is not read: it is counted in `notRead` and is no issue.
+  A pair the API does not report, as the test org showed, gets a reason and is not listed (`notReported`). An
   answer that Salesforce cut off can hold fewer rows than the limit, so the query for every row never stands for the
   org: the rows are always asked for per type, then whatever is of another type, and each type that shows there by name.
   An answer that holds half the limit or more is asked for in parts. An answer of fewer rows, of which every page came,

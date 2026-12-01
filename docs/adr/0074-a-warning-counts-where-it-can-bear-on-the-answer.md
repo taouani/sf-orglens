@@ -5,6 +5,7 @@
 - Decisions: none (it builds what record 0061 leaves to work package 6 of the Phase 2 plan, as a choice of the
   author, which the maintainer can strike)
 - Changed by: [0082](0082-what-phase-2-left-open-about-flows-comes-first.md), in one point, built in the first pull request of Phase 3: a path of which only the field `Id` is not followed has no warning, so point 3 holds for every other path
+- Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in points 1 and 5, for one code: a `REFERENCE_MISSED` that is a warning, from a type an answer does not read, counts for what refers to a component only where the answer holds the component the pair is to or a part of it, and for what a component refers to also where the walk went from a part of the component the pair is from
 
 ## Context
 

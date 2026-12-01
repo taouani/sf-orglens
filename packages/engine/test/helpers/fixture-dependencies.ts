@@ -2,13 +2,13 @@
  * What the Dependency API of a mock org that holds the fixture project reports.
  *
  * The rows are made from the answer key of the project, which is written by hand: every reference the key has
- * for a formula or for the filter of a roll-up summary, and every reference it has for Apex, where the target
- * is something the project defines. A row names a class and a flow, not a member or an element of one, at either
- * end. What the API reports from a Lightning component, an Aura component, a Visualforce page and a named credential
- * was not measured, and the mock reports nothing from them. To these come three rows to an object that the probe of
+ * for a formula or for the filter of a roll-up summary, where the target is something the project defines, and of
+ * Apex, the Lightning components and the Visualforce pages what the test org reports. A row names a class and a
+ * flow, not a member or an element of one, at either end. To these come three rows to an object that the probe of
  * the test org saw (`docs/research/phase-1/real-org.md`, section 4, and `docs/research/phase-2/real-org.md`,
- * section 3) and that the key has no entry for. The rows are written the way Salesforce writes them
- * (`mock-dependencies.ts`).
+ * section 3) and that the key has no entry for, and six rows from Apex, a page and an Aura component that the test
+ * org reported and the key has no entry for (`docs/research/phase-3/real-org.md`, section 3). The rows are written
+ * the way Salesforce writes them (`mock-dependencies.ts`).
  *
  * Of the files of Phase 2, the mock reports what the test org reports (`docs/research/phase-2/real-org.md`,
  * section 3): of a flow, every custom field and custom object and what an action starts, but not a flow it starts,
@@ -20,11 +20,19 @@
  * action was not measured, and the mock reports nothing of them. A row from a flow carries the id the org lists
  * the flow with, which is that of its latest version: the project has one version of each flow.
  *
+ * Of Apex, the mock reports what the test org reported in run 31 of "Live org" (`docs/research/phase-3/real-org.md`,
+ * section 3): what the code names, a standard object among it, but no standard field, no name that only a text holds
+ * and no named credential, and not the four pairs that the run names besides: a base class to the class whose
+ * override it calls, a trigger to the class that declares the method it calls on a class below it, a field whose
+ * token another class holds and a describe names, and an object that is only the type of a `when`. Of a Lightning web
+ * component and an Aura component, everything but a standard field and a field that only an attribute names, and of
+ * a page everything. Of a named credential, nothing.
+ *
  * The mock reports more than Salesforce does in two places that the engine treats as "not reported": the
  * formula of a rule that is not active, and the formula in a default value. A test that needs the difference
  * takes rows out.
  */
-import { loadAnswerKey } from './answer-key.ts';
+import { loadAnswerKey, type KeyReference } from './answer-key.ts';
 import { dependencyRow, type MockDependencyRow, type MockEnd } from './mock-dependencies.ts';
 import type { MockMetadata } from './mock-metadata.ts';
 
@@ -34,11 +42,50 @@ const SUMMARIES: ReadonlySet<string> = new Set([
   'CustomField:invoice__c.open_billable_total__c',
 ]);
 
-/** A pair of components of the project that the mock org reports. `apex`: the one that refers is Apex. */
+/**
+ * A pair of components that the mock org reports. `phase`: the phase whose types the one that refers is of, 3 for
+ * Apex, the Lightning components and the pages.
+ */
 export interface KeyedPair {
   readonly from: MockEnd;
   readonly to: MockEnd;
-  readonly apex: boolean;
+  readonly phase: number;
+}
+
+/** The types of Phase 3 that refer to something. */
+const OF_PHASE_3: ReadonlySet<string> = new Set([
+  'ApexClass',
+  'ApexTrigger',
+  'LightningComponentBundle',
+  'AuraDefinitionBundle',
+  'ApexPage',
+]);
+
+/**
+ * The pairs of the key from Apex that the test org did not report, though no rule above leaves them out
+ * (`docs/research/phase-3/real-org.md`, section 3).
+ */
+const APEX_NOT_REPORTED: ReadonlySet<string> = new Set([
+  'ApexClass:triggerhandler ApexClass:invoicetriggerhandler',
+  'ApexTrigger:invoicetrigger ApexClass:triggerhandler',
+  'ApexClass:dynamicaccess CustomField:invoice__c.amount__c',
+  'ApexClass:parsertorture CustomObject:invoice_line__c',
+]);
+
+/**
+ * Whether the test org reports a pair of Phase 3, from all the references the key has for it. `standard`: whether
+ * the target is something Salesforce provides.
+ */
+function reportedOfPhase3(from: string, to: string, references: readonly KeyReference[], standard: boolean): boolean {
+  const type = from.slice(0, from.indexOf(':'));
+  const field = to.startsWith('CustomField:');
+  if (standard && field) return false;
+  const all = (via: string): boolean => references.every((reference) => reference.via === via);
+  if (type === 'ApexClass' || type === 'ApexTrigger') {
+    return !all('text') && !all('credential') && !APEX_NOT_REPORTED.has(`${from} ${to}`);
+  }
+  if (type === 'ApexPage') return true;
+  return !(field && all('attribute'));
 }
 
 /** The custom setting of the project. A flow reads its fields through `$Setup`. */
@@ -66,26 +113,43 @@ const reportedOfPhase2 = (reference: { readonly from: string; readonly to: strin
 export function keyedPairs(): KeyedPair[] {
   const key = loadAnswerKey();
   const components = new Map(key.components.map((one) => [one.key as string, one]));
+  const standard = new Set<string>(key.standard);
   const endOf = (componentKey: string): MockEnd | undefined => {
     const component = components.get(componentKey);
-    return component === undefined ? undefined : [component.type, component.fullName];
+    if (component !== undefined) return [component.type, component.fullName];
+    // A standard object, which Salesforce names by its name, as the key does in lower case: `Account`.
+    if (!standard.has(componentKey) || !componentKey.startsWith('CustomObject:')) return undefined;
+    const name = componentKey.slice(componentKey.indexOf(':') + 1);
+    return ['CustomObject', `${name.charAt(0).toUpperCase()}${name.slice(1)}`];
   };
+  // Salesforce counts a class, not a method of it, and a flow, not an element of it, at either end of a row.
+  const whole = (key: string): string => (key.includes('#') ? key.slice(0, key.indexOf('#')) : key);
   const pairs = new Map<string, KeyedPair>();
+  const ofPhase3 = new Map<string, { from: string; to: string; references: KeyReference[] }>();
   for (const reference of key.references) {
+    const from = whole(reference.from);
+    const to = whole(reference.to);
+    if (from === to) continue;
+    if (OF_PHASE_3.has(from.slice(0, from.indexOf(':')))) {
+      const pair = ofPhase3.get(`${from} ${to}`) ?? { from, to, references: [] };
+      pair.references.push(reference);
+      ofPhase3.set(`${from} ${to}`, pair);
+      continue;
+    }
     if (reference.phase === 2 && !reportedOfPhase2(reference)) continue;
-    // Salesforce counts a class, not a method of it, and a flow, not an element of it, at either end of a row.
-    const whole = (key: string): string => (key.includes('#') ? key.slice(0, key.indexOf('#')) : key);
-    const from = endOf(whole(reference.from));
-    const to = endOf(whole(reference.to));
-    if (from === undefined || to === undefined) continue;
-    const apex = from[0] === 'ApexClass' || from[0] === 'ApexTrigger';
     const reported =
       reference.phase === 2 ||
       reference.via === 'formula' ||
       (reference.via === 'filter' && SUMMARIES.has(reference.from));
-    if (!apex && !reported) continue;
-    if (from[0] === to[0] && from[1] === to[1]) continue;
-    pairs.set(`${from.join(':')} ${to.join(':')}`, { from, to, apex });
+    const ends = [endOf(from), endOf(to)] as const;
+    if (!reported || ends[0] === undefined || ends[1] === undefined || standard.has(to)) continue;
+    pairs.set(`${from} ${to}`, { from: ends[0], to: ends[1], phase: reference.phase });
+  }
+  for (const { from, to, references } of ofPhase3.values()) {
+    const ends = [endOf(from), endOf(to)] as const;
+    if (ends[0] === undefined || ends[1] === undefined) continue;
+    if (!reportedOfPhase3(from, to, references, standard.has(to))) continue;
+    pairs.set(`${from} ${to}`, { from: ends[0], to: ends[1], phase: 3 });
   }
   return [...pairs.values()];
 }
@@ -109,10 +173,48 @@ const TO_AN_OBJECT: readonly (readonly [MockEnd, MockEnd])[] = [
   ],
 ];
 
+/**
+ * The rows from Apex, a page and an Aura component that the test org reported and the key has no entry for
+ * (`docs/research/phase-3/real-org.md`, section 3).
+ */
+const NOT_IN_THE_KEY: readonly (readonly [MockEnd, MockEnd])[] = [
+  // The objects that a path across relationships passes: the key has the lookups and the field at the end.
+  [
+    ['ApexClass', 'InvoiceBatch'],
+    ['CustomObject', 'Account'],
+  ],
+  [
+    ['ApexClass', 'InvoiceBatch'],
+    ['CustomObject', 'Contact'],
+  ],
+  [
+    ['ApexClass', 'InvoiceLineService'],
+    ['CustomObject', 'Account'],
+  ],
+  // What a merge field of a column of a page names, and the object of the records of its table.
+  [
+    ['ApexPage', 'InvoiceList'],
+    ['CustomField', 'Invoice__c.Amount__c'],
+  ],
+  [
+    ['ApexPage', 'InvoiceList'],
+    ['CustomObject', 'Invoice__c'],
+  ],
+  // What the path of an attribute in an expression of an Aura component names.
+  [
+    ['AuraDefinitionBundle', 'invoicePanel'],
+    ['CustomField', 'Invoice__c.Status__c'],
+  ],
+];
+
+/** How many rows the mock org has besides those of the pairs of the key. */
+export const BESIDES_THE_KEY = TO_AN_OBJECT.length + NOT_IN_THE_KEY.length;
+
 /** The rows, with the ids the mock org lists the components with. */
 export function fixtureDependencyRows(metadata: MockMetadata): MockDependencyRow[] {
   return [
     ...keyedPairs().map(({ from, to }) => dependencyRow(metadata, from, to)),
     ...TO_AN_OBJECT.map(([from, to]) => dependencyRow(metadata, from, to)),
+    ...NOT_IN_THE_KEY.map(([from, to]) => dependencyRow(metadata, from, to)),
   ];
 }

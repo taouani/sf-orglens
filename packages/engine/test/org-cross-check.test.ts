@@ -20,7 +20,7 @@ import { openStore } from '../src/store/open.ts';
 import { addIssue } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
-import { fixtureDependencyRows, keyedPairs } from './helpers/fixture-dependencies.ts';
+import { BESIDES_THE_KEY, fixtureDependencyRows, keyedPairs } from './helpers/fixture-dependencies.ts';
 import { besidesKnownGap } from './helpers/known-gap.ts';
 import {
   dependencyRow,
@@ -46,6 +46,19 @@ const TAKEN_OUT = 'CustomField:invoice__c.tax_code_name__c';
 const FLOW = 'Flow:invoice_before_save';
 const FLOW_FILE = 'main/default/flows/Invoice_Before_Save.flow-meta.xml';
 const TAKEN_FROM_FLOW = 'CustomField:invoice__c.legacy_code__c';
+/**
+ * The two pairs of the analysis that the mock org does not report, as the test org did not, though they are of a kind
+ * it reports: a field whose token another class holds and a describe names, and an object that is only the type of a
+ * `when` (decision record 0100).
+ */
+const ONLY_ORGLENS = [
+  { from: 'ApexClass:dynamicaccess', to: 'CustomField:invoice__c.amount__c' },
+  { from: 'ApexClass:parsertorture', to: 'CustomObject:invoice_line__c' },
+];
+/** The class whose file another org of these tests hands out without one of its fields, and that field. */
+const HANDLER = 'ApexClass:invoicetriggerhandler';
+const HANDLER_FILE = 'main/default/classes/InvoiceTriggerHandler.cls';
+const TAKEN_FROM_CLASS = 'CustomField:account.risk_score__c';
 /** The file of the flow that some orgs of these tests hold a draft of, beside its active version. */
 const DRAFTED_FILE = `main/default/flows/${FLOW_WITH_DRAFT}.flow-meta.xml`;
 
@@ -191,8 +204,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const workspace = await openWorkspace({ root: dir, env });
       const report = await workspace.snapshot('prod');
       const pairs = keyedPairs();
-      const apex = pairs.filter((pair) => pair.apex).length;
-      const compared = pairs.length - apex;
+      const ofPhase3 = pairs.filter((pair) => pair.phase === 3);
+      // The three rows to an object that the key has no entry for, and the six of Phase 3.
+      const rows = pairs.length + BESIDES_THE_KEY;
+      expect(BESIDES_THE_KEY).toBe(9);
 
       expect(report.snapshot.status).toBe('complete');
       expect(besidesKnownGap(report.issues)).toEqual([]);
@@ -211,38 +226,51 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         state: 'whole',
         readAt: expect.stringMatching(UTC) as string,
         requests: QUERIES_FOR_VERSIONS + QUERIES_FOR_ROWS,
-        rows: pairs.length + 3,
+        rows,
         queriesCutOff: 0,
         queriesFailed: 0,
         queriesNotProven: 0,
         code: null,
         comparison: {
-          rows: pairs.length + 3,
-          // The rows of Apex, which this phase does not analyse.
-          rowsNotAnalysed: apex,
-          notAnalysed: [
-            { type: 'ApexClass', rows: pairs.filter((pair) => pair.from[0] === 'ApexClass').length },
-            { type: 'ApexTrigger', rows: pairs.filter((pair) => pair.from[0] === 'ApexTrigger').length },
-          ],
-          // Every end of a row is a component the org listed, found by its id.
+          rows,
+          // Every row is from a type whose rows are compared: Apex, the components and the pages as well
+          // (decision record 0100).
+          rowsNotAnalysed: 0,
+          notAnalysed: [],
+          // Every end of a row is a component the org listed, found by its id, or a standard object by its name.
           rowsNotMatched: 0,
           rowsNotHeld: 0,
           // The project has one version of each flow, which is the one the snapshot holds.
           rowsOtherVersion: 0,
-          rowsCompared: compared + 3,
-          pairs: compared + 3,
-          agreed: compared,
-          // The two rows from a rule to an object, where the analysis has the field and the record of it, and the
-          // row from the email template to the object whose fields it names.
-          coveredByPart: 3,
+          rowsCompared: rows,
+          pairs: rows,
+          agreed: pairs.length,
+          // The two rows from a rule to an object, where the analysis has the field and the record of it, the row
+          // from the email template to the object whose fields it names, and the three rows from Apex to an object
+          // that a path passes, where the analysis has a field of it.
+          coveredByPart: 6,
           missed: [],
-          onlyOrgLens: [],
+          // What a merge field of a page and an expression of an Aura component name, which is not read.
+          notRead: [
+            { from: 'ApexPage:invoicelist', to: 'CustomField:invoice__c.amount__c' },
+            { from: 'ApexPage:invoicelist', to: 'CustomObject:invoice__c' },
+            { from: 'AuraDefinitionBundle:invoicepanel', to: 'CustomField:invoice__c.status__c' },
+          ],
+          onlyOrgLens: ONLY_ORGLENS,
           notReported: expect.any(Array) as unknown[],
         },
       });
-      // The fixture project is made to have something of every kind.
-      expect(apex).toBeGreaterThan(20);
-      expect(compared).toBeGreaterThan(40);
+      // The fixture project is made to have something of every kind. The pairs of Phase 3 are those the test org
+      // reported in run 31 of "Live org" (`docs/research/phase-3/real-org.md`, section 3).
+      const from = (type: string): number => ofPhase3.filter((pair) => pair.from[0] === type).length;
+      expect([
+        from('ApexClass'),
+        from('ApexTrigger'),
+        from('LightningComponentBundle'),
+        from('AuraDefinitionBundle'),
+        from('ApexPage'),
+      ]).toEqual([161, 6, 8, 4, 4]);
+      expect(pairs.length - ofPhase3.length).toBeGreaterThan(40);
       expect(pairs.filter((pair) => pair.from[0] === 'Flow').length).toBeGreaterThan(40);
       // What the analysis has and the API never reports is counted by its reason, and is no issue. The mock org
       // reports every formula, also the one of a rule that is not active and the one in a default value. Of the
@@ -251,17 +279,21 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // the test org reports: not a flow it starts, not a record type a condition names in a text, and not a field
       // of a custom setting or a custom permission that only a formula names. Of an email template, its custom
       // fields and their object. Of a report type and a quick action, nothing: that was not measured. Of a named
-      // credential, nothing, as the test org (decision record 0097).
+      // credential, nothing, as the test org (decision record 0097). Of Apex, the components and the pages, what the
+      // test org reports (decision record 0100).
       const reasons = report.crossCheck?.comparison?.notReported.map((one) => one.reason);
       expect(reasons).toEqual([
         'controlling-field',
         'credential',
         'custom-metadata',
+        'field-attribute',
         'field-update',
         'global-variable',
+        'inherited',
         'lookup',
         'lookup-filter',
         'name-in-text',
+        'override',
         'quick-action',
         'record-type',
         'report-type',
@@ -273,6 +305,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'workflow-action',
         'workflow-rule',
       ]);
+      // The two fields a Lightning web component names in `field-name` and the two of `force:recordData` of the Aura
+      // component, `TriggerHandler` to the handler whose override it calls, and the trigger to `TriggerHandler`.
+      const pairsOf = (reason: string): number | undefined =>
+        report.crossCheck?.comparison?.notReported.find((one) => one.reason === reason)?.pairs;
+      expect([pairsOf('field-attribute'), pairsOf('override'), pairsOf('inherited')]).toEqual([4, 1, 1]);
 
       // Only metadata is read: three objects of the Tooling API are queried, the versions of the flows first, and
       // nothing else is.
@@ -289,7 +326,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(queryPaths()).toEqual(['/services/data/v66.0/tooling/query']);
 
       // The rows are kept as Salesforce wrote them, and none of them became a reference.
-      expect(count(dir, 'SELECT count(*) AS n FROM snapshot_dependency')).toBe(pairs.length + 3);
+      expect(count(dir, 'SELECT count(*) AS n FROM snapshot_dependency')).toBe(rows);
       expect(count(dir, `SELECT count(*) AS n FROM reference WHERE origin = 'dependency-api'`)).toBe(0);
       // The coverage of the snapshot says the same later.
       expect(await workspace.coverage('prod')).toEqual(report);
@@ -338,7 +375,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.snapshot.status).toBe('complete');
       expect(ofReading(report)).toEqual([]);
       expect(report.analysis?.complete).toBe(false);
-      expect(report.crossCheck?.comparison).toMatchObject({ missed: [{ from: RULE, to: TAKEN_OUT }], onlyOrgLens: [] });
+      expect(report.crossCheck?.comparison).toMatchObject({
+        missed: [{ from: RULE, to: TAKEN_OUT }],
+        onlyOrgLens: ONLY_ORGLENS,
+      });
       expect(besidesKnownGap(report.issues.filter((issue) => issue.stage === 'analysis'))).toEqual([
         {
           stage: 'analysis',
@@ -361,6 +401,57 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(mock.requests.length).toBe(asked);
       expect(again.crossCheck).toEqual(report.crossCheck);
       expect(ofAnalysis(again)).toEqual(['error REFERENCE_MISSED']);
+    });
+
+    it('finds a pair that is taken out of a class on purpose, as a warning while an answer does not read classes', async () => {
+      // The org hands out the class with a write of another field of the account. Its Dependency API still reports
+      // the field the class of the project writes. Rows name a class, so the pair is of the class, not of its method.
+      // An answer counts classes as not analysed yet, so the pair is a warning (decision record 0100).
+      const questions = ['Account.Risk_Score__c', 'Invoice__c.Status__c'];
+      const whole = await openWorkspace({ root: workspaceDir(), env });
+      await whole.snapshot('prod');
+      const warningsBefore = await Promise.all(
+        questions.map(async (question) => (await whole.impact('prod', question)).notCovered.analysisWarnings),
+      );
+      const copy = join(copies.next(), 'force-app');
+      cpSync(WHOLE, copy, { recursive: true });
+      const file = join(copy, HANDLER_FILE);
+      const code = readFileSync(file, 'utf8');
+      expect(code.split('Risk_Score__c')).toHaveLength(2);
+      writeFileSync(file, code.replace('Risk_Score__c = score', 'Name = String.valueOf(score)'));
+      metadata = await metadataFromSource(copy);
+      mock.metadata = metadata;
+      dependencies = mockDependencies(rowsOf(metadata));
+      mock.dependencies = dependencies;
+
+      const dir = workspaceDir();
+      const workspace = await openWorkspace({ root: dir, env });
+      const report = await workspace.snapshot('prod');
+      expect(report.snapshot.status).toBe('complete');
+      expect(ofReading(report)).toEqual([]);
+      expect(report.analysis?.complete).toBe(true);
+      expect(report.crossCheck?.comparison).toMatchObject({
+        missed: [{ from: HANDLER, to: TAKEN_FROM_CLASS }],
+        onlyOrgLens: ONLY_ORGLENS,
+      });
+      const missedIssue = {
+        stage: 'analysis',
+        severity: 'warning',
+        code: 'REFERENCE_MISSED',
+        message: `Salesforce reports that ${HANDLER} refers to ${TAKEN_FROM_CLASS}, and the analysis found no such reference. An answer counts the type ApexClass as not analysed yet.`,
+        component: HANDLER,
+        details: { from: HANDLER, to: TAKEN_FROM_CLASS, origin: 'dependency-api' },
+      };
+      expect(report.issues.filter((issue) => issue.code === 'REFERENCE_MISSED')).toEqual([missedIssue]);
+      // The warning bears on an answer about the field, which does not show the class as found, and not on one about
+      // another field. Neither says that it may miss something of a type it covers.
+      const [answer, other] = await Promise.all(questions.map(async (question) => workspace.impact('prod', question)));
+      expect([answer?.mayMiss, other?.mayMiss]).toEqual([false, false]);
+      expect(answer?.results.map((result) => result.key)).not.toContain(HANDLER);
+      expect([answer?.notCovered.analysisWarnings, other?.notCovered.analysisWarnings]).toEqual([
+        (warningsBefore[0] ?? 0) + 1,
+        warningsBefore[1],
+      ]);
     });
 
     it('finds a pair that is taken out of a flow on purpose, and calls the analysis incomplete', async () => {
@@ -386,7 +477,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.crossCheck?.comparison).toMatchObject({
         rowsOtherVersion: 0,
         missed: [{ from: FLOW, to: TAKEN_FROM_FLOW }],
-        onlyOrgLens: [],
+        onlyOrgLens: ONLY_ORGLENS,
       });
       expect(besidesKnownGap(report.issues.filter((issue) => issue.stage === 'analysis'))).toEqual([
         {
@@ -409,7 +500,6 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(activeId).not.toBe(metadata.idOf('Flow', FLOW_WITH_DRAFT));
       expect(ofActive.length).toBeGreaterThan(5);
       const pairs = keyedPairs();
-      const apex = pairs.filter((pair) => pair.apex).length;
       const dir = workspaceDir();
       const workspace = await openWorkspace({ root: dir, env });
       const report = await workspace.snapshot('prod');
@@ -421,19 +511,19 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.crossCheck).toMatchObject({
         state: 'whole',
         requests: QUERIES_FOR_VERSIONS + QUERIES_FOR_ROWS,
-        rows: pairs.length + 3 + ofDraft.length,
+        rows: pairs.length + BESIDES_THE_KEY + ofDraft.length,
         queriesNotProven: 0,
         comparison: {
-          rows: pairs.length + 3 + ofDraft.length,
-          rowsNotAnalysed: apex,
+          rows: pairs.length + BESIDES_THE_KEY + ofDraft.length,
+          rowsNotAnalysed: 0,
           rowsNotMatched: 0,
           rowsNotHeld: 0,
           // The rows of the draft, also the one to the field only the draft reads, which is no error.
           rowsOtherVersion: ofDraft.length,
           // The rows of the active version are compared in the place of those the project has.
-          rowsCompared: pairs.length - apex + 3,
+          rowsCompared: pairs.length + BESIDES_THE_KEY,
           missed: [],
-          onlyOrgLens: [],
+          onlyOrgLens: ONLY_ORGLENS,
         },
       });
       // The ids are kept with the snapshot, so that an analysis compares again without the org.
@@ -445,7 +535,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // answer off at 20 rows, and the reader is given twice that: it takes an answer of half its limit as near it.
       dependencies.limit = 20;
       const parts = await snap(workspaceDir(), { tuning: { dependencies: { rowsPerQuery: 40 } } });
-      expect(parts.crossCheck).toMatchObject({ state: 'whole', rows: pairs.length + 3 + ofDraft.length });
+      expect(parts.crossCheck).toMatchObject({ state: 'whole', rows: pairs.length + BESIDES_THE_KEY + ofDraft.length });
       expect(parts.crossCheck?.comparison).toEqual(report.crossCheck?.comparison);
       expect(
         dependencies.queries.some((soql) => soql.includes('MetadataComponentId IN (') && soql.includes(activeId)),
@@ -486,8 +576,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         comparison: { rowsNotMatched: ofActive.length, rowsOtherVersion: ofDraft.length, missed: [] },
       });
       const only = report.crossCheck?.comparison?.onlyOrgLens ?? [];
-      expect(only.length).toBeGreaterThan(0);
-      expect(only.filter((pair) => pair.from !== `Flow:${FLOW_WITH_DRAFT.toLowerCase()}`)).toEqual([]);
+      expect(only.length).toBeGreaterThan(ONLY_ORGLENS.length);
+      expect(only.filter((pair) => pair.from !== `Flow:${FLOW_WITH_DRAFT.toLowerCase()}`)).toEqual(ONLY_ORGLENS);
       expect(report.analysis?.complete).toBe(true);
 
       // An org that holds no newer version of a flow has its rows compared by the listed ids all the same.
@@ -502,7 +592,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         rowsNotMatched: 0,
         rowsOtherVersion: 0,
         missed: [],
-        onlyOrgLens: [],
+        onlyOrgLens: ONLY_ORGLENS,
       });
     });
 
@@ -653,7 +743,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.crossCheck).toMatchObject({
         state: 'whole',
         requests: QUERIES_FOR_VERSIONS + QUERIES_FOR_ROWS,
-        comparison: { rowsNotMatched: 0, rowsOtherVersion: ofOld.length, missed: [], onlyOrgLens: [] },
+        comparison: { rowsNotMatched: 0, rowsOtherVersion: ofOld.length, missed: [], onlyOrgLens: ONLY_ORGLENS },
       });
       // The id is kept with the snapshot, so that an analysis compares again without the org.
       expect(count(dir, 'SELECT count(*) AS n FROM snapshot_flow_other_version')).toBe(1);
@@ -715,14 +805,19 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(prefixed.crossCheck?.comparison).toEqual(plain.crossCheck?.comparison);
     });
 
-    it('shows a comparison an earlier version stored without the rows of another version as one it cannot read', async () => {
+    // What a version before decision record 0067 stored, without the number of rows of another version, and one
+    // before decision record 0100, which did not compare the rows of classes, components and pages.
+    it.each([
+      ['the rows of another version', 'rowsOtherVersion'],
+      ['the pairs it does not read', 'notRead'],
+    ])('shows a comparison an earlier version stored without %s as one it cannot read', async (_, field) => {
       const dir = workspaceDir();
       const report = await snap(dir);
       expect(report.crossCheck?.comparison).toMatchObject({ rowsOtherVersion: 0, missed: [] });
-      // What a version before decision record 0067 stored: the same comparison, without that number.
+      expect(report.crossCheck?.comparison).toHaveProperty(field);
       const store = openStore({ path: databaseOf(dir), driver });
       try {
-        store.run("UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.rowsOtherVersion')");
+        store.run(`UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.${field}')`);
       } finally {
         store.close();
       }
