@@ -136,13 +136,16 @@ const textOf = (tree: SourceTree, file: string): string =>
     .toString('utf8')
     .replace(/^\uFEFF/, '');
 
+/** The lines of a text: its line ends, and one more where its last line has none. */
+const linesOf = (text: string): number => (text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0));
+
 async function counts(names: readonly string[]): Promise<void> {
   for (const corpus of corporaOf(names)) {
     const of = await analysed(corpus);
     const units = of.analysis.components.filter((one) => /^Apex(?:Class|Trigger):[^#]*$/.test(one.key));
     const lines = of.tree.files
       .filter((file) => /\.(?:cls|trigger)$/.test(file))
-      .reduce((sum, file) => sum + textOf(of.tree, file).split('\n').length, 0);
+      .reduce((sum, file) => sum + linesOf(textOf(of.tree, file)), 0);
     const references = ofPhase3(of);
     console.log(
       JSON.stringify({
@@ -510,9 +513,10 @@ function quotesAround(line: string, column: number): { readonly first: number; r
 
 /**
  * The search for missed names of a codebase: every word of its classes and triggers that ends like a custom name and
- * stands outside a comment. A place is covered where a reference of Apex stands at it, or a warning of the analysis
- * (`PATH_NOT_FOLLOWED`, `RELATIONSHIP_GUESSED`, `FIELD_NOT_DESCRIBED`), or where a warning of its line names the word
- * among the names it did not follow.
+ * stands outside a comment. A place is covered where a reference of Apex starts at it, where an issue of the analysis
+ * stands at it (most often `PATH_NOT_FOLLOWED`, `RELATIONSHIP_GUESSED` or `FIELD_NOT_DESCRIBED`), or where an issue
+ * of its line names the word among the names it did not follow. Each place that is not covered gets a reason, and
+ * the counts say how many of each stand in a test class, as the analysis marks it.
  */
 async function missed(names: readonly string[], all: boolean): Promise<void> {
   for (const corpus of corporaOf(names)) {
@@ -550,6 +554,8 @@ async function missed(names: readonly string[], all: boolean): Promise<void> {
       column: number;
       word: string;
       text: string;
+      /** Where the word starts in `text`, which is the line without its leading and trailing blanks. */
+      at: number;
       /** Outside quotes, in a text of which the analysis read another name, or in one of which it read none. */
       where: 'code' | 'read' | 'unread';
     }[] = [];
@@ -573,6 +579,7 @@ async function missed(names: readonly string[], all: boolean): Promise<void> {
             column,
             word: match[0],
             text: text.trim(),
+            at: match.index - (text.length - text.trimStart().length),
             where: quotes === undefined ? 'code' : read ? 'read' : 'unread',
           });
         }
@@ -594,11 +601,22 @@ async function missed(names: readonly string[], all: boolean): Promise<void> {
       ...one,
       reason: reasonOf(one, near(one.where === 'code' ? warnedLines : textLines, one)),
     }));
+    // The files of the classes the analysis marks as tests.
+    const tests = new Set(
+      of.analysis.components.flatMap((one) =>
+        /^ApexClass:[^#]*$/.test(one.key) && one.attrs?.['test'] === true && one.definition !== null
+          ? [one.definition.path.replace(/-meta\.xml$/, '')]
+          : [],
+      ),
+    );
+    const inTests = (list: readonly { file: string }[]): number => list.filter((one) => tests.has(one.file)).length;
     console.log(
-      `# ${corpus.name}: ${String(total)} places, ${String(quoted)} of them in quotes, ${String(left.length)} not covered`,
+      `# ${corpus.name}: ${String(total)} places, ${String(quoted)} of them in quotes, ${String(left.length)} not covered, ` +
+        `${String(inTests(left))} of these in a test class`,
     );
     for (const [reason, count] of Object.entries(counted(reasons.map((one) => one.reason)))) {
-      console.log(`#   ${String(count)} ${reason}`);
+      const tested = inTests(reasons.filter((one) => one.reason === reason));
+      console.log(`#   ${String(count)} ${reason} (${String(tested)} in a test class)`);
     }
     // A sample of each reason, drawn with the seed, for reading.
     const next = random(SEED);
@@ -646,11 +664,12 @@ function reasonOf(
     readonly file: string;
     readonly word: string;
     readonly text: string;
+    readonly at: number;
     readonly where: 'code' | 'read' | 'unread';
   },
   nearWarning: boolean,
 ): string {
-  const at = one.text.indexOf(one.word);
+  const at = one.at;
   const before = one.text.slice(0, at);
   const after = one.text.slice(at + one.word.length);
   if (one.where === 'code') {
@@ -823,7 +842,10 @@ async function calls(file: string): Promise<void> {
   }
   const of = await analysed(corpus);
   const ours = new Set<string>();
-  /** The edges of which every call is `probable`: a call that can reach an override, or one the types do not tell. */
+  /**
+   * The edges of which a call is `confirmed`. Every call of any other edge is `probable`: a call that can reach an
+   * override, or one the types do not tell apart.
+   */
   const confirmed = new Set<string>();
   let recorded = 0;
   for (const one of of.analysis.components.flatMap((component) => component.references)) {
@@ -852,6 +874,7 @@ async function calls(file: string): Promise<void> {
       asEdges: ours.size,
       found: found.length,
       share: Number(((100 * found.length) / Math.max(1, project.length)).toFixed(1)),
+      foundByConfirmedCalls: found.filter((one) => confirmed.has(one)).length,
       onlyApexLs: onlyTheirs.length,
       onlyAnalysis: onlyOurs.length,
     }),

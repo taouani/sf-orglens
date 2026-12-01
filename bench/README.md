@@ -93,9 +93,9 @@ printing:
 - `coverage`;
 - `impact` from the field most components refer to, as text and as JSON, and from the first field that exactly
   one component refers to. It finds the two by asking `impact` for every field, up to 1,000.
-- `impact` from the class most components refer to, as JSON. It finds it by asking `impact` for every class, up to
-  1,000 in the order of their names, and also gives the least, the median, the ninetieth percentile and the most
-  of the lengths of those answers.
+- `impact` from the class most components refer to, as JSON. It finds it by asking `impact` for every class, and
+  also gives the least, the median, the ninetieth percentile and the most of the lengths of those answers. A name
+  that fits two components is not asked.
 
 It prints the least and the most of the runs, the count of files, components and references, whether the analysis
 is complete and how many files of Apex it could not read, and the size of the database. For each command it also

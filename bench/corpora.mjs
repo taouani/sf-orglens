@@ -162,8 +162,11 @@ function fieldsToAsk(workspace, name, fields) {
   return { hub, ordinary };
 }
 
-/** The classes of a codebase by the names of their files, sorted. At most `most` of them. */
-function classesOf(repository, paths, most) {
+/** The lines of a text: its line ends, and one more where its last line has none. */
+const linesOf = (text) => (text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0));
+
+/** Every class of a codebase by the name of its file, sorted. */
+function classesOf(repository, paths) {
   const classes = [];
   const find = (folder) => {
     for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
@@ -173,7 +176,7 @@ function classesOf(repository, paths, most) {
     }
   };
   for (const one of paths) find(path.join(repository, one));
-  return classes.sort().slice(0, most);
+  return classes.sort();
 }
 
 /**
@@ -422,7 +425,7 @@ function withApexCopies(corpus, count) {
   let lines = 0;
   for (let n = 0; n <= count; n++) {
     for (const { file, text, meta } of texts) {
-      lines += text.split('\n').length;
+      lines += linesOf(text);
       if (n === 0) continue;
       const folder = path.join(repository, 'copies', file.endsWith('.cls') ? 'classes' : 'triggers');
       fs.mkdirSync(folder, { recursive: true });
@@ -466,7 +469,7 @@ for (const corpus of asked) {
       repository,
       corpus.paths,
       fieldsOf(repository, corpus.paths, 1000),
-      classesOf(repository, corpus.paths, 1000),
+      classesOf(repository, corpus.paths),
     ),
   );
 }
