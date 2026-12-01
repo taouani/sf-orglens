@@ -6,7 +6,7 @@
  * the walk on graphs written for them.
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ImpactReport } from '../src/api/impact.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
@@ -56,19 +56,20 @@ const timeless = (report: ImpactReport): unknown => ({
 const outline = (report: ImpactReport): (readonly [string, number, string])[] =>
   report.results.map((result) => [result.key, result.depth, result.confidence] as const);
 
-/** The types of the fixture project that no analyser reads yet, with the number of components of each. */
-const NOT_ANALYSED: readonly (readonly [string, number])[] = [
-  ['ApexClass', 28],
-  ['ApexPage', 2],
-  ['ApexTrigger', 2],
-  ['AuraDefinitionBundle', 1],
-  ['CustomLabel', 1],
-  ['CustomLabels', 1],
-  ['CustomPermission', 1],
-  ['EmailFolder', 1],
-  ['ExternalCredential', 1],
-  ['GlobalValueSet', 1],
-  ['LightningComponentBundle', 2],
+/**
+ * The types of the fixture project that no analyser reads yet, and those the analysis reads in part (decision record
+ * 0101), with the number of components of each and whether it is read in part.
+ */
+const NOT_ANALYSED: readonly (readonly [string, number, boolean])[] = [
+  ['ApexPage', 2, true],
+  ['AuraDefinitionBundle', 1, true],
+  ['CustomLabel', 1, false],
+  ['CustomLabels', 1, false],
+  ['CustomPermission', 1, false],
+  ['EmailFolder', 1, false],
+  ['ExternalCredential', 1, false],
+  ['GlobalValueSet', 1, false],
+  ['LightningComponentBundle', 2, true],
 ];
 /** Of them, the types whose components can name no field: the table of `engines/can-name.ts` has a line for each. */
 const NAME_NO_FIELD: readonly string[] = [
@@ -96,6 +97,20 @@ const GOLDEN: readonly (readonly [string, string, string])[] = [
   ['a flow', 'Invoice_Recalculate', 'flow'],
   // An element is named after its flow. What calls the flow runs the element.
   ['an element of a flow', 'Invoice_Recalculate.Set_Amount', 'element'],
+  // The questions of Phase 3. A member is found beside its class, and what refers to the class after it.
+  ['a field a method writes', 'Invoice__c.Paid_Date__c', 'paid-date'],
+  ['a field read only in a dynamic query', 'Invoice__c.Late_Fee__c', 'late-fee'],
+  // What calls the method of the interface can run the method of the class that implements it.
+  ['a method with callers through an interface', 'EmailNotifier.send', 'interface-method'],
+  // A method named without its parameters is every overload of the name.
+  ['a method with overloads', 'InvoicePricing.round', 'overloads'],
+  ['a class', 'InvoiceService', 'class'],
+  ['a trigger', 'InvoiceTrigger', 'trigger'],
+  ['an Apex method a component calls', 'InvoiceController.recentInvoices', 'component-call'],
+];
+/** The questions about what a component refers to whose answers are golden files, as the plan of the phase lists them. */
+const GOLDEN_OUTGOING: readonly (readonly [string, string, string])[] = [
+  ['a method', 'InvoiceService.markPaid', 'mark-paid-outgoing'],
 ];
 
 describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
@@ -135,6 +150,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       );
     });
 
+    it.each(GOLDEN_OUTGOING)('answers what %s refers to as its golden file says', async (_what, component, file) => {
+      const { workspace } = await setUp();
+      const report = await workspace.impact('fixture', component, { outgoing: true });
+      await expect(`${JSON.stringify(timeless(report), null, 2)}\n`).toMatchFileSnapshot(
+        `./golden/impact/${file}.json`,
+      );
+    });
+
     it('says which version of the engine analysed the snapshot, not which one answers', async () => {
       const { database, workspace } = await setUp();
       const report = await workspace.impact('fixture', 'Invoice__c.Amount__c');
@@ -143,6 +166,28 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       inStore(database, (store) => store.run("UPDATE snapshot_analysis SET engine_version = '0.0.0-older'"));
       const later = await workspace.impact('fixture', 'Invoice__c.Amount__c');
       expect(later.snapshot.analysedBy).toBe('0.0.0-older');
+    });
+
+    it('answers from an analysis written before the types read in part were kept as it did then', async () => {
+      const { database, workspace } = await setUp();
+      // An analysis of an earlier version: Apex was not among the types it read, and it kept no list of the types it
+      // read in part (decision record 0101).
+      inStore(database, (store) => {
+        const types = JSON.parse(String(store.get('SELECT types FROM snapshot_analysis')?.['types'])) as string[];
+        const before = types.filter((type) => type !== 'ApexClass' && type !== 'ApexTrigger');
+        expect(before).toHaveLength(types.length - 2);
+        store.run('UPDATE snapshot_analysis SET types = ?, read_in_part = NULL', JSON.stringify(before));
+      });
+      const report = await workspace.impact('fixture', 'Invoice__c.Amount__c');
+      expect(report.notCovered.notAnalysed.map(({ type, readInPart }) => [type, readInPart])).toEqual([
+        ['ApexClass', false],
+        ['ApexPage', false],
+        ['ApexTrigger', false],
+        ['AuraDefinitionBundle', false],
+        ['ExternalCredential', false],
+        ['LightningComponentBundle', false],
+      ]);
+      expect(report).toMatchObject({ complete: false, mayMiss: false });
     });
 
     it('gives every component of the fixture the answer that the answer key implies', async () => {
@@ -327,12 +372,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // Of the types that are not analysed, the answer names those whose components can name a field: a label, the
       // file of labels, a custom permission, a folder and a global value set cannot (decision record 0073). The
       // table has no line for an external credential yet, so it stays. A named credential is read (record 0097).
+      // What is not read of a page and of the two kinds of component can name a field (decision record 0101).
       expect(report.notCovered).toEqual({
-        notAnalysed: NOT_ANALYSED.filter(([type]) => !NAME_NO_FIELD.includes(type)).map(([type, held]) => ({
+        notAnalysed: NOT_ANALYSED.filter(([type]) => !NAME_NO_FIELD.includes(type)).map(([type, held, readInPart]) => ({
           type,
           listed: held,
           retrieved: held,
           listing: 'ok',
+          readInPart,
         })),
         partial: [],
         readErrors: 0,
@@ -480,6 +527,96 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         results: [{ key: 'CustomField:parcel__c.weight__c' }],
         complete: true,
         notCovered: NOTHING,
+      });
+    });
+
+    it('names a type read in part where what is not read of it can name what the answer is about', async () => {
+      const { database, workspace } = await parcels();
+      const root = dirname(dirname(database));
+      const add = (path: string, text: string): void => {
+        const file = join(root, 'force-app', 'main', 'default', path);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, text);
+      };
+      const version = '    <apiVersion>65.0</apiVersion>\n';
+      add('classes/Ship.cls', 'public class Ship {\n    public static void go() {}\n}\n');
+      add('classes/Ship.cls-meta.xml', xml('ApexClass', `${version}    <status>Active</status>\n`));
+      add('triggers/ParcelTrigger.trigger', 'trigger ParcelTrigger on Parcel__c (before insert) {\n}\n');
+      add('triggers/ParcelTrigger.trigger-meta.xml', xml('ApexTrigger', `${version}    <status>Active</status>\n`));
+      add('lwc/parcelCard/parcelCard.html', '<template>\n    <p>{label}</p>\n</template>\n');
+      add(
+        'lwc/parcelCard/parcelCard.js',
+        "import { LightningElement } from 'lwc';\n\nexport default class ParcelCard extends LightningElement {}\n",
+      );
+      add(
+        'lwc/parcelCard/parcelCard.js-meta.xml',
+        xml('LightningComponentBundle', `${version}    <isExposed>false</isExposed>\n`),
+      );
+      await workspace.snapshot('work');
+      const card = { type: 'LightningComponentBundle', listed: 1, retrieved: 1, listing: 'ok', readInPart: true };
+      // An expression of a template and a text of the JavaScript can name a field (decision record 0101).
+      expect(await workspace.impact('work', 'Parcel__c.Weight__c')).toMatchObject({
+        complete: false,
+        mayMiss: false,
+        notCovered: { ...NOTHING, notAnalysed: [card] },
+      });
+      // The file of metadata of a bundle, which is not read, can name a class that gives the values of a property.
+      const ofCard = { complete: false, mayMiss: false, notCovered: { ...NOTHING, notAnalysed: [card] } };
+      expect(await workspace.impact('work', 'Ship')).toMatchObject(ofCard);
+      expect(await workspace.impact('work', 'Ship.go')).toMatchObject(ofCard);
+      // Nothing of a component can name a trigger. The trigger is analysed.
+      expect(await workspace.impact('work', 'ParcelTrigger')).toMatchObject({ complete: true, notCovered: NOTHING });
+
+      // A merge field of a page can name a method of a class. Once a type stays, what is read in part can refer
+      // through it as well (decision record 0073).
+      add('pages/Ships.page', '<apex:page>\n    {!$Label.Ships}\n</apex:page>\n');
+      add('pages/Ships.page-meta.xml', xml('ApexPage', `${version}    <label>Ships</label>\n`));
+      await workspace.snapshot('work');
+      const page = { type: 'ApexPage', listed: 1, retrieved: 1, listing: 'ok', readInPart: true };
+      expect(await workspace.impact('work', 'Ship')).toMatchObject({
+        complete: false,
+        mayMiss: false,
+        notCovered: { ...NOTHING, notAnalysed: [page, card] },
+      });
+      // What a component refers to names a type read in part only where the component or a result is of it.
+      expect(await workspace.impact('work', 'Ship', { outgoing: true })).toMatchObject({ complete: true });
+      expect((await workspace.impact('work', 'ApexPage:Ships', { outgoing: true })).notCovered.notAnalysed).toEqual([
+        page,
+      ]);
+    });
+
+    it('is not complete where a class has no code, and may miss something where a class cannot be parsed', async () => {
+      const { database, workspace } = await parcels();
+      const classes = join(dirname(dirname(database)), 'force-app', 'main', 'default', 'classes');
+      mkdirSync(classes, { recursive: true });
+      const meta = xml('ApexClass', '    <apiVersion>65.0</apiVersion>\n    <status>Active</status>\n');
+      // A class whose code Salesforce hides, as it does for a managed package: what it refers to is not known, which a
+      // warning says.
+      writeFileSync(join(classes, 'Ship.cls'), '(hidden)');
+      writeFileSync(join(classes, 'Ship.cls-meta.xml'), meta);
+      await workspace.snapshot('work');
+      const warned = { ...NOTHING, analysisWarnings: 1 };
+      expect(await workspace.impact('work', 'Parcel__c.Weight__c')).toMatchObject({
+        complete: false,
+        mayMiss: false,
+        notCovered: warned,
+      });
+      expect(await workspace.impact('work', 'Ship', { outgoing: true })).toMatchObject({
+        complete: false,
+        mayMiss: false,
+        notCovered: warned,
+      });
+      // What refers to the class does not depend on its code.
+      expect(await workspace.impact('work', 'Ship')).toMatchObject({ complete: true, notCovered: NOTHING });
+
+      // A class that cannot be parsed is an error: what it refers to is a reference of a type the answer covers.
+      writeFileSync(join(classes, 'Crate.cls'), 'public class Crate {\n    public void pack( {\n}\n');
+      writeFileSync(join(classes, 'Crate.cls-meta.xml'), meta);
+      await workspace.snapshot('work');
+      expect(await workspace.impact('work', 'Parcel__c.Weight__c')).toMatchObject({
+        complete: false,
+        mayMiss: true,
+        notCovered: { ...warned, analysisErrors: 1 },
       });
     });
 
@@ -668,9 +805,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         notCovered: { readErrors: 0 },
       });
       // A list view is outside the logic tier too. Once the analysis says that it read the type, an answer covers
-      // it. Analysed components alone do not make it covered: a class has them while its code is read only in part
-      // (decision record 0084).
-      warn(['ListView', 'Report', 'ApexClass']);
+      // it. Analysed components alone do not make it covered: the analysis does not count them for a type it does not
+      // name (decision record 0084).
+      warn(['ListView', 'Report']);
       inStore(database, (store) => {
         addCoverage(store, 1, { type: 'ListView', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null });
       });
@@ -690,6 +827,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // records 0046 and 0068), so the row is written by hand. An email alert is analysed: every answer covers it.
       warn(['WorkflowAlert']);
       expect(await workspace.impact('fixture', AMOUNT)).toMatchObject({ mayMiss: true, notCovered: { readErrors: 2 } });
+      // An answer covers what the analysis read of a type it reads in part too (decision record 0101).
+      warn(['LightningComponentBundle']);
+      expect(await workspace.impact('fixture', AMOUNT)).toMatchObject({ mayMiss: true, notCovered: { readErrors: 3 } });
     });
 
     it('may miss something when the snapshot holds an analysed type in part', async () => {
@@ -703,13 +843,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       const report = await workspace.impact('fixture', AMOUNT);
       expect(report).toMatchObject({ complete: false, mayMiss: true });
-      expect(report.notCovered.partial).toEqual([{ type: 'CustomField', listed: 65, retrieved: 59, listing: 'ok' }]);
+      expect(report.notCovered.partial).toEqual([
+        { type: 'CustomField', listed: 65, retrieved: 59, listing: 'ok', readInPart: false },
+      ]);
       // A type that is not analysed is named, in part or not. It is not something the answer claims to cover.
       expect(report.notCovered.notAnalysed).toContainEqual({
         type: 'Report',
         listed: 9,
         retrieved: 2,
         listing: 'failed',
+        readInPart: false,
       });
     });
 
@@ -805,12 +948,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(rule.notCovered.notAnalysed.map((gap) => gap.type)).toEqual(['CustomPermission']);
       expect(rule).toMatchObject({ complete: false, mayMiss: false });
 
-      // A class is read in part: the answer holds the objects its members use as a type, and the fields, the
-      // constants and the records its code reads, writes and queries (decision records 0084, 0087 and 0088). It says
-      // that the type of the class is not analysed, since what its calls and the names in its texts refer to is not
-      // read yet.
+      // A class is analysed: the answer holds the objects its members use as a type, and the fields, the constants
+      // and the records its code reads, writes and queries (decision records 0084, 0087 and 0088). No type of the
+      // answer is one the analysis does not read (decision record 0101). The standard object it names has no file.
       const apex = await workspace.impact('fixture', 'InvoiceService', { outgoing: true });
-      expect(apex).toMatchObject({ complete: false, mayMiss: false, component: { key: 'ApexClass:invoiceservice' } });
+      expect(apex).toMatchObject({
+        complete: false,
+        mayMiss: false,
+        component: { key: 'ApexClass:invoiceservice' },
+        notCovered: { notAnalysed: [], notHeld: 1 },
+      });
       expect(apex.results.map((result) => `${result.key} ${result.reference.from}`)).toEqual([
         'ApexClass:invoiceconstants#var:status_draft ApexClass:invoiceservice#method:createdraft(account,decimal)',
         'ApexClass:invoiceconstants#var:status_paid ApexClass:invoiceservice#method:markpaid(id)',
@@ -833,7 +980,6 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'CustomObject:invoice__c ApexClass:invoiceservice#method:countbytier(string)',
         'CustomObject:invoice_line__c ApexClass:invoiceservice#method:openinvoices(id)',
       ]);
-      expect(apex.notCovered.notAnalysed.map((gap) => gap.type)).toEqual(['ApexClass']);
     });
 
     it('goes on through an object that names the page of one of its actions, in both directions', async () => {

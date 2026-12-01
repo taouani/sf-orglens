@@ -6,6 +6,7 @@
   can strike)
 - Changed by: [0087](0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md), in one point: the use of an object as a type is `probable` where no file defines the object and not every org has it
 - Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 7: the rows of the Dependency API from a class or a trigger are compared, at the level of the class, while the analysis still does not list the two types as read, and a pair it misses is a warning until it does
+- Changed by: [0101](0101-the-answers-read-apex-and-components-and-pages-in-part.md), in points 7 and 9: the analysis lists `ApexClass` and `ApexTrigger` among the types it read, and a type is said to be read only in part where it is a Lightning web component, an Aura component or a page
 
 ## Context
 

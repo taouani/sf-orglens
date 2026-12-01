@@ -123,9 +123,10 @@ describe('the Apex of the fixture project', () => {
     }
   });
 
-  it('are counted for the reader of Apex, and are not yet among the types that are read', () => {
-    // An answer counts classes and triggers as not analysed while their code is read only in part.
-    expect(analysis.types.filter((type) => type.startsWith('Apex'))).toEqual([]);
+  it('are counted for the reader of Apex, and are among the types that are read', () => {
+    // An answer takes classes and triggers in (decision record 0101). A page is read in part.
+    expect(analysis.types.filter((type) => type.startsWith('Apex'))).toEqual(['ApexClass', 'ApexTrigger']);
+    expect(analysis.readInPart).toContain('ApexPage');
     expect(analysis.work.find((row) => row.origin === 'parser:apex')).toEqual({
       origin: 'parser:apex',
       components: apex.length,

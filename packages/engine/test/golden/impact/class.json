@@ -1,0 +1,323 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "ApexClass:invoiceservice",
+    "type": "ApexClass",
+    "name": "InvoiceService",
+    "file": "force-app/main/default/classes/InvoiceService.cls-meta.xml",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "overloads": [],
+  "parts": 7,
+  "elementOf": null,
+  "direction": "incoming",
+  "depth": null,
+  "beyondDepth": false,
+  "minConfidence": "possible",
+  "results": [
+    {
+      "key": "ApexClass:invoicecontroller",
+      "type": "ApexClass",
+      "name": "InvoiceController",
+      "file": "force-app/main/default/classes/InvoiceController.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicecontroller#method:pay(id)",
+        "to": "ApexClass:invoiceservice#method:markpaid(id)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceController.cls",
+        "line": 20,
+        "column": 28
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicecontroller#method:pay(id)",
+      "type": "ApexClass",
+      "name": "InvoiceController.pay(Id)",
+      "file": "force-app/main/default/classes/InvoiceController.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicecontroller#method:pay(id)",
+        "to": "ApexClass:invoiceservice#method:markpaid(id)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceController.cls",
+        "line": 20,
+        "column": 28
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicepagecontroller",
+      "type": "ApexClass",
+      "name": "InvoicePageController",
+      "file": "force-app/main/default/classes/InvoicePageController.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicepagecontroller#method:total()",
+        "to": "ApexClass:invoiceservice#method:totaldue(list<invoice__c>)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoicePageController.cls",
+        "line": 12,
+        "column": 31
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicepagecontroller#method:total()",
+      "type": "ApexClass",
+      "name": "InvoicePageController.total()",
+      "file": "force-app/main/default/classes/InvoicePageController.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicepagecontroller#method:total()",
+        "to": "ApexClass:invoiceservice#method:totaldue(list<invoice__c>)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoicePageController.cls",
+        "line": 12,
+        "column": 31
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicepaidaction",
+      "type": "ApexClass",
+      "name": "InvoicePaidAction",
+      "file": "force-app/main/default/classes/InvoicePaidAction.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
+        "to": "ApexClass:invoiceservice#method:markpaid(id)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoicePaidAction.cls",
+        "line": 8,
+        "column": 28
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
+      "type": "ApexClass",
+      "name": "InvoicePaidAction.markPaid(List<Id>)",
+      "file": "force-app/main/default/classes/InvoicePaidAction.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
+        "to": "ApexClass:invoiceservice#method:markpaid(id)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoicePaidAction.cls",
+        "line": 8,
+        "column": 28
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceservicetest",
+      "type": "ApexClass",
+      "name": "InvoiceServiceTest",
+      "file": "force-app/main/default/classes/InvoiceServiceTest.cls-meta.xml",
+      "test": true,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
+        "to": "ApexClass:invoiceservice#method:markpaid(id)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceServiceTest.cls",
+        "line": 15,
+        "column": 24
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
+      "type": "ApexClass",
+      "name": "InvoiceServiceTest.marksAnInvoiceAsPaid()",
+      "file": "force-app/main/default/classes/InvoiceServiceTest.cls",
+      "test": true,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
+        "to": "ApexClass:invoiceservice#method:markpaid(id)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceServiceTest.cls",
+        "line": 15,
+        "column": 24
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicepageextension",
+      "type": "ApexClass",
+      "name": "InvoicePageExtension",
+      "file": "force-app/main/default/classes/InvoicePageExtension.cls-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicepageextension#method:getsummary()",
+        "to": "ApexClass:invoicepagecontroller#method:total()",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoicePageExtension.cls",
+        "line": 19,
+        "column": 84
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicepageextension#method:getsummary()",
+      "type": "ApexClass",
+      "name": "InvoicePageExtension.getSummary()",
+      "file": "force-app/main/default/classes/InvoicePageExtension.cls",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicepageextension#method:getsummary()",
+        "to": "ApexClass:invoicepagecontroller#method:total()",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoicePageExtension.cls",
+        "line": 19,
+        "column": 84
+      },
+      "package": null
+    },
+    {
+      "key": "AuraDefinitionBundle:invoicepanel",
+      "type": "AuraDefinitionBundle",
+      "name": "invoicePanel",
+      "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "probable",
+      "reference": {
+        "from": "AuraDefinitionBundle:invoicepanel",
+        "to": "ApexClass:invoicecontroller#method:pay(id)",
+        "kind": "calls",
+        "origin": "parser:javascript",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/aura/invoicePanel/invoicePanelController.js",
+        "line": 7,
+        "column": 39
+      },
+      "package": null
+    },
+    {
+      "key": "LightningComponentBundle:invoicesummary",
+      "type": "LightningComponentBundle",
+      "name": "invoiceSummary",
+      "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "LightningComponentBundle:invoicesummary",
+        "to": "ApexClass:invoicecontroller#method:pay(id)",
+        "kind": "calls",
+        "origin": "parser:javascript",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/lwc/invoiceSummary/invoiceSummary.js",
+        "line": 4,
+        "column": 60
+      },
+      "package": null
+    }
+  ],
+  "testClasses": 1,
+  "packagesLeftOut": 0,
+  "unresolved": [],
+  "newerVersions": [],
+  "complete": false,
+  "notCovered": {
+    "notAnalysed": [
+      {
+        "type": "ApexPage",
+        "listed": 2,
+        "retrieved": 2,
+        "listing": "ok",
+        "readInPart": true
+      },
+      {
+        "type": "AuraDefinitionBundle",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": true
+      },
+      {
+        "type": "ExternalCredential",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "LightningComponentBundle",
+        "listed": 2,
+        "retrieved": 2,
+        "listing": "ok",
+        "readInPart": true
+      }
+    ],
+    "partial": [],
+    "readErrors": 0,
+    "analysisErrors": 0,
+    "analysisWarnings": 4,
+    "notHeld": 0
+  },
+  "mayMiss": false
+}

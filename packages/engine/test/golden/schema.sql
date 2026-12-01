@@ -169,7 +169,7 @@ CREATE TABLE snapshot_analysis (
   analysed_at    TEXT NOT NULL CHECK (analysed_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z'),
   components     INTEGER NOT NULL CHECK (components >= 0),
   refs           INTEGER NOT NULL CHECK (refs >= 0)
-, types TEXT CHECK (types IS NULL OR (json_valid(types) AND json_type(types) = 'array')), cross_check TEXT CHECK (cross_check IS NULL OR (json_valid(cross_check) AND json_type(cross_check) = 'object'))) STRICT;
+, types TEXT CHECK (types IS NULL OR (json_valid(types) AND json_type(types) = 'array')), cross_check TEXT CHECK (cross_check IS NULL OR (json_valid(cross_check) AND json_type(cross_check) = 'object')), read_in_part TEXT CHECK (read_in_part IS NULL OR (json_valid(read_in_part) AND json_type(read_in_part) = 'array'))) STRICT;
 
 CREATE TABLE snapshot_origin_coverage (
   snapshot_id  INTEGER NOT NULL REFERENCES snapshot (id) ON DELETE CASCADE,

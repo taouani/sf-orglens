@@ -42,18 +42,18 @@ async function fixtureWorkspace(change: (dir: string) => void = () => undefined,
 }
 
 /**
- * The types of the fixture project that no analyser reads yet and that can name a field, as an answer about a
- * field prints them. A label, the file of labels, a custom permission, a folder and a global value set cannot
- * (decision record 0073). The table of the engine has no line for an external credential yet.
+ * The types of the fixture project that no analyser reads yet, or reads only in part, and that can name a field, as
+ * an answer about a field prints them. A label, the file of labels, a custom permission, a folder and a global value
+ * set cannot (decision record 0073). The table of the engine has no line for an external credential yet. What is not
+ * read of a page and of the two kinds of component can name a field (decision record 0101).
  */
 const NOT_ANALYSED = [
-  'TYPE                      LISTED  RETRIEVED',
-  'ApexClass                 28      28',
-  'ApexPage                  2       2',
-  'ApexTrigger               2       2',
-  'AuraDefinitionBundle      1       1',
-  'ExternalCredential        1       1',
-  'LightningComponentBundle  2       2',
+  'TYPE                      LISTED  RETRIEVED  ANALYSED',
+  'ApexPage                  2       2          in part',
+  'AuraDefinitionBundle      1       1          in part',
+  'ExternalCredential        1       1          no',
+  'LightningComponentBundle  2       2          in part',
+  'Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.',
 ];
 
 describe('orglens impact', () => {
@@ -339,7 +339,7 @@ describe('orglens impact', () => {
     const lines = (await orglens(dir, ['impact', 'Account.Tier__c'])).stdout.split('\n');
     expect(lines.slice(0, 8)).toEqual([
       'What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".',
-      'The answer is not complete: 6 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
       '',
       '37 components refer to it, 26 of them directly.',
       '5 of them are tests, in 2 test classes, and TEST marks them.',
@@ -407,16 +407,15 @@ describe('orglens impact', () => {
     expect(called.filter((line) => /^\d+ +Flow:invoice_recalculate#element:/.test(line))).toEqual([]);
     expect(outgoing.stdout).not.toContain('REFERRED TO BY can name');
 
-    // A class is read in part: the answer holds the objects its members use as a type and the fields and constants
-    // their code reads, writes and queries, and says that more may be missing. The name of an invoice is a standard
-    // field, which the snapshot does not hold.
+    // A class is analysed: the answer holds the objects its members use as a type and the fields and constants their
+    // code reads, writes and queries (decision record 0101). The name of an invoice is a standard field, which the
+    // snapshot does not hold.
     const where = 'force-app/main/default/classes/InvoiceService.cls';
     const apex = await orglens(quiet, ['impact', 'InvoiceService', '--outgoing']);
     expect(apex.stdout.split('\n')).toEqual([
       'What ApexClass:invoiceservice (InvoiceService) refers to, in snapshot #1 of "fixture".',
       'It contains 7 components of the snapshot. The answer is about them too.',
-      'The answer is not complete: 1 type is not analysed yet, and the snapshot does not hold 1 component of the answer, so what it refers to is not known. The details are below the answer.',
-      'ApexClass is not analysed yet, or only in part: what the component itself refers to may be missing from the answer.',
+      'The answer is not complete: the snapshot does not hold 1 component of the answer, so what it refers to is not known. The details are below the answer.',
       '',
       'It refers to 20 components, directly.',
       '',
@@ -442,11 +441,25 @@ describe('orglens impact', () => {
       `1      CustomObject:invoice__c                      confirmed   reads       ApexClass:invoiceservice#method:countbytier(string)           ${where}:61`,
       `1      CustomObject:invoice_line__c                 confirmed   reads       ApexClass:invoiceservice#method:openinvoices(id)              ${where}:11`,
       '',
-      'Not analysed yet, or only in part. What the components of these types in the answer refer to may be missing:',
-      'TYPE       LISTED  RETRIEVED',
-      'ApexClass  28      28',
-      '',
       'The snapshot does not hold 1 component of the answer, such as a standard field or a component of a package. What it refers to is not known.',
+      '',
+    ]);
+
+    // A page is read in part: the answer holds its controller, and says what is not read of it.
+    const page = (await orglens(quiet, ['impact', 'ApexPage:InvoiceList', '--outgoing'])).stdout.split('\n');
+    expect(page.slice(0, 4)).toEqual([
+      'What ApexPage:invoicelist (InvoiceList) refers to, in snapshot #1 of "fixture".',
+      'The answer is not complete: 1 type is read only in part, and the snapshot does not hold 1 component of the answer, so what it refers to is not known. The details are below the answer.',
+      'ApexPage is read only in part: what the component itself refers to may be missing from the answer.',
+      '',
+    ]);
+    expect(page.slice(-8, -2)).toEqual([
+      '',
+      'Not analysed yet, or only in part. What the components of these types in the answer refer to may be missing:',
+      'TYPE      LISTED  RETRIEVED  ANALYSED',
+      'ApexPage  2       2          in part',
+      // Only the type that is listed is said.
+      'Of a Visualforce page, the merge fields and every element after the first are not read.',
       '',
     ]);
   });
@@ -511,11 +524,11 @@ describe('orglens impact', () => {
     // records of an object nothing says and for two objects whose names a method is handed, warnings of the code of
     // Apex.
     expect((await orglens(dir, ['impact', 'Invoice__c.Amount__c'])).stdout.split('\n')[1]).toBe(
-      'The answer is not complete: 6 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
     );
     const object = (await orglens(dir, ['impact', 'CustomObject:Invoice_Line__c'])).stdout.split('\n');
     expect(object.find((line) => line.startsWith('The answer is not complete'))).toBe(
-      'The answer is not complete: 6 types are not analysed yet, and 7 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 7 warnings of the analysis bear on the answer. The details are below the answer.',
     );
   });
 
@@ -530,7 +543,7 @@ describe('orglens impact', () => {
     expect(shown).toMatchObject({ code: 5, stderr: '' });
     const lines = shown.stdout.split('\n');
     expect(lines[1]).toBe(
-      'The answer is not complete: 6 types are not analysed yet, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
+      'The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
     );
     // The 89 of the project without the field that could not be read, without the one that reads it, without the 5
     // methods that read only those, without the 3 that reach them only through calls of those methods, and without 3
@@ -559,7 +572,7 @@ describe('orglens impact', () => {
     expect(shown).toMatchObject({ code: 5, stderr: '' });
     const lines = shown.stdout.split('\n');
     expect(lines[1]).toBe(
-      'The answer is not complete: 6 types are not analysed yet, and 1 error of the reading names no type, so what is missing may be of an analysed type, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 1 error of the reading names no type, so what is missing may be of an analysed type, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
     );
     expect(lines.slice(-5)).toEqual([
       '',

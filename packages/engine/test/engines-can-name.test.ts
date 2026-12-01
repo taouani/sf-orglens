@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { RegistryAccess } from '@salesforce/source-deploy-retrieve';
 import { describe, expect, it } from 'vitest';
-import { namingTypes, WHAT_A_TYPE_CAN_NAME } from '../src/engines/can-name.ts';
+import { namingTypes, WHAT_A_TYPE_CAN_NAME, WHAT_IS_NOT_READ_CAN_NAME } from '../src/engines/can-name.ts';
 import { analyseSource } from '../src/extraction/analyse.ts';
 
 const require = createRequire(import.meta.url);
@@ -25,8 +25,8 @@ const NOTHING = {
     throw new Error(`The tree holds no file, and ${path} was asked for.`);
   },
 };
-/** The types an analysis reads. */
-const ANALYSED = analyseSource(NOTHING, []).types;
+/** The types an analysis reads, and those it reads in part. */
+const { types: ANALYSED, readInPart: READ_IN_PART } = analyseSource(NOTHING, []);
 
 interface Declared {
   readonly bases: readonly string[];
@@ -99,9 +99,23 @@ describe('the table of what a type can name', () => {
       expect(registry.getTypeByName(type).name).toBe(type);
       for (const named of line.names) expect(registry.getTypeByName(named).name).toBe(named);
       expect(line.names).toEqual([...new Set(line.names)].sort(byCodeUnit));
-      // A line for a type that is analysed would say nothing: such a type is never among those not covered.
-      expect([type, analysed.has(type)]).toEqual([type, false]);
+      // A line for a type that is analysed would say nothing: such a type is never among those not covered. One
+      // for a type read in part would not be read: the table of what is not read of it is.
+      expect([type, analysed.has(type), READ_IN_PART.includes(type)]).toEqual([type, false, false]);
       expect(line.why).toMatch(/^[A-Z].*\.$/);
+    }
+  });
+
+  it('has a line of what is not read for each type an analysis reads in part, and for no other', () => {
+    const registry = new RegistryAccess();
+    expect(READ_IN_PART).toEqual(['ApexPage', 'AuraDefinitionBundle', 'LightningComponentBundle']);
+    expect([...WHAT_IS_NOT_READ_CAN_NAME.keys()].sort(byCodeUnit)).toEqual(READ_IN_PART);
+    for (const [type, line] of WHAT_IS_NOT_READ_CAN_NAME) {
+      for (const named of line.names) expect(registry.getTypeByName(named).name).toBe(named);
+      expect(line.names).toEqual([...new Set(line.names)].sort(byCodeUnit));
+      expect(line.why).toMatch(/^[A-Z].*\.$/);
+      expect(line.names.length).toBeGreaterThan(0);
+      expect(ANALYSED.includes(type)).toBe(false);
     }
   });
 });
@@ -163,6 +177,41 @@ describe('the types an answer about what refers to a component does not cover', 
     expect(namingTypes(gaps('SharingReason', 'ApexPage'), field, new Set(['CustomObject']))).toEqual(
       gaps('SharingReason', 'ApexPage'),
     );
+  });
+
+  it('looks a type read in part up in the table of what is not read of it', () => {
+    const inPart = (...types: string[]): { type: string; readInPart: boolean }[] =>
+      types.map((type) => ({ type, readInPart: true }));
+    // An expression of a template of a Lightning web component can name a field, and the file of metadata of its
+    // bundle a class. A component names a label by an import, which is read, and it cannot name a trigger.
+    for (const named of [field, ['ApexClass']]) {
+      expect(namingTypes(inPart('LightningComponentBundle'), named, ANALYSED)).toEqual(
+        inPart('LightningComponentBundle'),
+      );
+    }
+    expect(namingTypes(inPart('LightningComponentBundle'), ['CustomLabel'], ANALYSED)).toEqual([]);
+    expect(namingTypes(inPart('LightningComponentBundle'), ['ApexTrigger'], ANALYSED)).toEqual([]);
+    // A merge field of a page can name a method, a label, a permission and a field set.
+    for (const named of ['ApexClass', 'CustomLabel', 'CustomPermission', 'FieldSet']) {
+      expect(namingTypes(inPart('ApexPage'), [named], ANALYSED), named).toEqual(inPart('ApexPage'));
+    }
+    // The JavaScript of an Aura component can name the quick action it opens.
+    expect(namingTypes(inPart('AuraDefinitionBundle'), ['QuickAction'], ANALYSED)).toEqual(
+      inPart('AuraDefinitionBundle'),
+    );
+    // The table of what a type can name has no line for a page: an entry that is not read in part stays.
+    expect(namingTypes(gaps('ApexPage'), ['GlobalValueSet'], [])).toEqual(gaps('ApexPage'));
+    expect(namingTypes(inPart('ApexPage'), ['GlobalValueSet'], [])).toEqual([]);
+  });
+
+  it('keeps a type read in part once another type stays, since what is read of it can refer through that', () => {
+    const inPart = (...types: string[]): { type: string; readInPart: boolean }[] =>
+      types.map((type) => ({ type, readInPart: true }));
+    // The page stays for a label. A Lightning web component that is no result can hold another, which may be read in
+    // part as well: the types read in part are among those that can refer through a type that stays.
+    const both = inPart('ApexPage', 'LightningComponentBundle');
+    expect(namingTypes(both, ['CustomLabel'], [])).toEqual(inPart('ApexPage'));
+    expect(namingTypes(both, ['CustomLabel'], ['LightningComponentBundle'])).toEqual(both);
   });
 
   it('leaves the entries as they are', () => {

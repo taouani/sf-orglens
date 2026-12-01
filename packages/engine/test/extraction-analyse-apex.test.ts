@@ -61,10 +61,11 @@ describe('the analysis of Apex', () => {
     expect(without.components.filter((one) => isApex(one.key)).map((one) => one.attrs)).toEqual(
       Array.from({ length: 30 }, () => null),
     );
-    // Classes and triggers are read in part, and are not among the types an answer counts as read.
+    // Classes and triggers are among the types an answer counts as read (decision record 0101), with the reader or
+    // without it: a source that holds Apex is always analysed with the reader.
     expect(withApex.types).toEqual(without.types);
-    expect(withApex.types).not.toContain('ApexClass');
-    expect(withApex.types).not.toContain('ApexTrigger');
+    expect(withApex.types).toContain('ApexClass');
+    expect(withApex.types).toContain('ApexTrigger');
   });
 
   it('makes a file that does not parse an error of its class, at the first place the parser cannot read', () => {

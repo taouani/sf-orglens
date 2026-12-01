@@ -1,0 +1,147 @@
+{
+  "snapshot": {
+    "id": 1,
+    "source": "fixture",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "TIME",
+    "analysedBy": "VERSION"
+  },
+  "component": {
+    "key": "ApexClass:invoiceservice#method:markpaid(id)",
+    "type": "ApexClass",
+    "name": "InvoiceService.markPaid(Id)",
+    "file": "force-app/main/default/classes/InvoiceService.cls",
+    "test": false,
+    "package": null
+  },
+  "sameName": [],
+  "overloads": [],
+  "parts": 0,
+  "elementOf": null,
+  "direction": "outgoing",
+  "depth": null,
+  "beyondDepth": false,
+  "minConfidence": "possible",
+  "results": [
+    {
+      "key": "ApexClass:invoiceconstants#var:status_paid",
+      "type": "ApexClass",
+      "name": "InvoiceConstants.STATUS_PAID",
+      "file": "force-app/main/default/classes/InvoiceConstants.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoiceservice#method:markpaid(id)",
+        "to": "ApexClass:invoiceconstants#var:status_paid",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceService.cls",
+        "line": 22,
+        "column": 51
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceservice#inner:invoiceexception",
+      "type": "ApexClass",
+      "name": "InvoiceService.InvoiceException",
+      "file": "force-app/main/default/classes/InvoiceService.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoiceservice#method:markpaid(id)",
+        "to": "ApexClass:invoiceservice#inner:invoiceexception",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceService.cls",
+        "line": 23,
+        "column": 23
+      },
+      "package": null
+    },
+    {
+      "key": "CustomField:invoice__c.paid_date__c",
+      "type": "CustomField",
+      "name": "Invoice__c.Paid_Date__c",
+      "file": "force-app/main/default/objects/Invoice__c/fields/Paid_Date__c.field-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoiceservice#method:markpaid(id)",
+        "to": "CustomField:invoice__c.paid_date__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceService.cls",
+        "line": 21,
+        "column": 53
+      },
+      "package": null
+    },
+    {
+      "key": "CustomField:invoice__c.status__c",
+      "type": "CustomField",
+      "name": "Invoice__c.Status__c",
+      "file": "force-app/main/default/objects/Invoice__c/fields/Status__c.field-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoiceservice#method:markpaid(id)",
+        "to": "CustomField:invoice__c.status__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceService.cls",
+        "line": 21,
+        "column": 42
+      },
+      "package": null
+    },
+    {
+      "key": "CustomObject:invoice__c",
+      "type": "CustomObject",
+      "name": "Invoice__c",
+      "file": "force-app/main/default/objects/Invoice__c/Invoice__c.object-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoiceservice#method:markpaid(id)",
+        "to": "CustomObject:invoice__c",
+        "kind": "uses-type",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceService.cls",
+        "line": 21,
+        "column": 9
+      },
+      "package": null
+    }
+  ],
+  "testClasses": 0,
+  "packagesLeftOut": 0,
+  "unresolved": [],
+  "newerVersions": [],
+  "complete": true,
+  "notCovered": {
+    "notAnalysed": [],
+    "partial": [],
+    "readErrors": 0,
+    "analysisErrors": 0,
+    "analysisWarnings": 0,
+    "notHeld": 0
+  },
+  "mayMiss": false
+}

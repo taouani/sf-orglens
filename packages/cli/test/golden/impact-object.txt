@@ -1,7 +1,7 @@
 What refers to CustomObject:invoice__c (Invoice__c), in snapshot #1 of "fixture".
 The name also fits Workflow:invoice__c. The answer is about the object. To ask about the other, name it by its key.
 It contains 44 components of the snapshot. The answer is about them too.
-The answer is not complete: 6 types are not analysed yet, and 8 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 8 warnings of the analysis bear on the answer. The details are below the answer.
 
 168 components refer to it, 155 of them directly.
 6 of them are tests, in 2 test classes, and TEST marks them.
@@ -179,12 +179,11 @@ DEPTH  COMPONENT                                                                
 2      Flow:invoice_review_screen#element:remove_unbillable                                no    confirmed   reads        CustomField:invoice_line__c.invoice__c                                             force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml:158
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
-TYPE                      LISTED  RETRIEVED
-ApexClass                 28      28
-ApexPage                  2       2
-ApexTrigger               2       2
-AuraDefinitionBundle      1       1
-ExternalCredential        1       1
-LightningComponentBundle  2       2
+TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexPage                  2       2          in part
+AuraDefinitionBundle      1       1          in part
+ExternalCredential        1       1          no
+LightningComponentBundle  2       2          in part
+Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
 
 8 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1
