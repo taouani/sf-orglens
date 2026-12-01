@@ -1130,7 +1130,7 @@ function impactLines(report: ImpactReport, calls = true): string[] {
     );
     // A class or a flow is listed with the part it is found by, never alone, so a limit can list more (record 0111).
     if (beyond) {
-      const more = results.length - (report.limit ?? 0);
+      const more = results.length - report.limit;
       lines.push(
         `That is ${count(more, 'more', 'more')} than --limit ${String(report.limit)}: a class or a flow is listed together with the member or element it is listed with, and the answer lists ${more === 1 ? 'that one' : 'those'} too.`,
       );
