@@ -31,15 +31,16 @@ defines is `unresolved`, with a warning, and that the coverage counts both. Find
    extends and the class around it.
 2. **Scopes and types.** A name is a local variable or a parameter, then a variable or a property of its class, of a
    class it extends or of a class around it, then a class, then an object, then one of the namespaces `Schema`,
-   `Trigger`, `Database` and `EventBus`. A local variable of a block hides the variable of a class. The type of an
-   expression is worked out as far as the declarations say: a record of an object, a list or a map, a value of a
-   class of the snapshot, a token and a describe, and nothing is guessed beyond them. A local variable that is never
-   assigned again keeps the type of the value it starts with, so `SObject r = new Invoice__c()` is an invoice. A
-   type of Salesforce that is no class of the snapshot, no object the analysis knows and no primitive type such as
-   `Id` or `String`, such as `PermissionSet`, is kept by its name: DML on it and `new PermissionSet(Name = 'x')` take
-   it as an object, since only an object can be written or made with the values of its fields. Anything else of it
-   gives nothing. What stands after `FROM` in a query is always an object. `Database.delete` and `Database.undelete`
-   also take a list of `Id`, whose records are of an object nothing says.
+   `Trigger`, `Database` and `EventBus`. `SObjectType` alone stands for `Schema.SObjectType`, as in Apex. The resolver
+   reads it so since work package 9, whose search for missed names found it in NPSP. A local variable of a block hides
+   the variable of a class. The type of an expression is worked out as far as the declarations say: a record of an
+   object, a list or a map, a value of a class of the snapshot, a token and a describe, and nothing is guessed beyond
+   them. A local variable that is never assigned again keeps the type of the value it starts with, so
+   `SObject r = new Invoice__c()` is an invoice. A type of Salesforce that is no class of the snapshot, no object the
+   analysis knows and no primitive type such as `Id` or `String`, such as `PermissionSet`, is kept by its name: DML on
+   it and `new PermissionSet(Name = 'x')` take it as an object, since only an object can be written or made with the
+   values of its fields. Anything else of it gives nothing. What stands after `FROM` in a query is always an object.
+   `Database.delete` and `Database.undelete` also take a list of `Id`, whose records are of an object nothing says.
 3. **References.** Each starts at the member, has the origin `parser:apex` and keeps `via`, as the answer key says:
    - `field`: a read and a write of a field of a record (`inv.Amount__c = 1` writes, `+=` reads and writes), of the
      lookup field behind a relationship (`inv.Account__r.Name` reads `Account__c` and the name of the account), of a

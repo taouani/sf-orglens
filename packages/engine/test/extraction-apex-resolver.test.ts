@@ -492,6 +492,7 @@ describe('the resolver of Apex', () => {
           '        SObject made = Invoice__c.SObjectType.newSObject();',
           "        made.put('Amount__c', 1);",
           '        Integer y = inv.Status__c.length();',
+          '        Object s = SObjectType.Invoice__c.fields.Amount__c;',
           '    }',
           '}',
         ),
@@ -525,6 +526,9 @@ describe('the resolver of Apex', () => {
       // A name in a text is read as a name in a text (decision record 0090).
       '16:24 references CustomObject:invoice__c [Invoice__c] token confirmed resolved',
       '18:25 reads CustomField:invoice__c.status__c [Status__c] field confirmed resolved',
+      // `SObjectType` without `Schema` is `Schema.SObjectType`.
+      '19:32 references CustomObject:invoice__c [Invoice__c] token confirmed resolved',
+      '19:50 references CustomField:invoice__c.amount__c [Amount__c] token confirmed resolved',
     ]);
     expect(said(analysis, TEXT)).toEqual([
       '17:19 writes CustomField:invoice__c.amount__c [Amount__c] text probable resolved',

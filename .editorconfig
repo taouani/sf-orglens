@@ -10,3 +10,7 @@ indent_size = 2
 
 [*.md]
 trim_trailing_whitespace = false
+
+[*.tsv]
+# A column of a table can be empty at the end of a line.
+trim_trailing_whitespace = false

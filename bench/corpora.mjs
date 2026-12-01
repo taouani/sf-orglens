@@ -2,14 +2,18 @@
  * Times the commands of OrgLens on the public codebases of fixtures/corpora.toml, as a person would run them:
  * the built command line, a new process for every command, with the start of Node.js and the printing.
  *
- *   node bench/corpora.mjs [name ...] [--runs n] [--copies n] [--out file.json]
+ *   node bench/corpora.mjs [name ...] [--runs n] [--copies n] [--apex-copies n] [--out file.json]
  *
- *   name      the codebases to time. Default: every one that was downloaded (pnpm run corpora:fetch)
- *   --runs    how often each command is run, default 5. The smallest and the largest time are printed
- *   --copies  also time a made-up source: the first named codebase, or the first of the manifest when none is
- *             named, with every object and every flow of it copied n times under another name. It stands for a
- *             repository with very many objects, fields and flows. Nothing of it is real, and it is no org
+ *   name           the codebases to time. Default: every one that was downloaded (pnpm run corpora:fetch)
+ *   --runs         how often each command is run, default 5. The smallest and the largest time are printed
+ *   --copies       also time a made-up source: the first named codebase, or the first of the manifest when none is
+ *                  named, with every object and every flow of it copied n times under another name. It stands for a
+ *                  repository with very many objects, fields and flows. Nothing of it is real, and it is no org
+ *   --apex-copies  also time a made-up source of the same codebase with every class and trigger of it copied n times
+ *                  under another name. It stands for a repository with very much Apex
  *
+ * Every command also gives the most memory its process held (the peak of its resident set), which the largest of
+ * the runs is printed of.
  * It needs a build (pnpm run build) and no network. Every run of a codebase gets a workspace of its own in a
  * temporary folder, so that every snapshot is a first snapshot. The folders are removed at the end, also when
  * the script fails or is interrupted. The codebases are read where they lie and are never changed.
@@ -18,7 +22,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'smol-toml';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,13 +38,20 @@ function option(name, fallback) {
   return value;
 }
 function usage() {
-  console.error('usage: node bench/corpora.mjs [name ...] [--runs n] [--copies n] [--out file.json]');
+  console.error('usage: node bench/corpora.mjs [name ...] [--runs n] [--copies n] [--apex-copies n] [--out file.json]');
   process.exit(2);
 }
 const runs = Number(option('--runs', '5'));
 const copies = Number(option('--copies', '0'));
+const apexCopies = Number(option('--apex-copies', '0'));
 const outFile = option('--out', undefined);
-if (!(Number.isInteger(runs) && runs >= 1) || !(Number.isInteger(copies) && copies >= 0)) usage();
+if (
+  !(Number.isInteger(runs) && runs >= 1) ||
+  !(Number.isInteger(copies) && copies >= 0) ||
+  !(Number.isInteger(apexCopies) && apexCopies >= 0)
+) {
+  usage();
+}
 if (args.some((arg) => arg.startsWith('--'))) usage();
 
 if (!fs.existsSync(bin)) {
@@ -71,19 +82,37 @@ const now = () => Number(process.hrtime.bigint()) / 1e6;
 const seconds = (milliseconds) => +(milliseconds / 1000).toFixed(2);
 const range = (times) => ({ least: seconds(Math.min(...times)), most: seconds(Math.max(...times)) });
 
-/** Runs one command in a workspace and gives its time and what it printed. A command that fails ends the script. */
+/**
+ * A module each command is started with: when the process ends, it writes the most memory the process held, in
+ * kilobytes, to the file the variable names. It is loaded before the command and changes nothing of it.
+ */
+const peakModule = path.join(temporary, 'peak.mjs');
+fs.writeFileSync(
+  peakModule,
+  "import fs from 'node:fs';\n" +
+    "process.on('exit', () => fs.writeFileSync(process.env.ORGLENS_BENCH_PEAK, String(process.resourceUsage().maxRSS)));\n",
+);
+const peakFile = path.join(temporary, 'peak.txt');
+
+/**
+ * Runs one command in a workspace and gives its time, the most memory its process held in megabytes (MiB) and what
+ * it printed. A command that fails ends the script.
+ */
 function orglens(workspace, command, allowed = [0]) {
+  fs.rmSync(peakFile, { force: true });
   const start = now();
-  const result = spawnSync(process.execPath, [bin, ...command], {
+  const result = spawnSync(process.execPath, ['--import', pathToFileURL(peakModule).href, bin, ...command], {
     cwd: workspace,
     encoding: 'utf8',
     maxBuffer: 1 << 30,
+    env: { ...process.env, ORGLENS_BENCH_PEAK: peakFile },
   });
   const milliseconds = now() - start;
   if (!allowed.includes(result.status)) {
     throw new Error(`orglens ${command.join(' ')} ended with ${String(result.status)}: ${result.stderr}`);
   }
-  return { milliseconds, stdout: result.stdout, status: result.status };
+  const megabytes = +(Number(fs.readFileSync(peakFile, 'utf8')) / 1024).toFixed(0);
+  return { milliseconds, megabytes, stdout: result.stdout, status: result.status };
 }
 
 /** A new workspace with one source: folders of a repository, read from disk as they are. */
@@ -133,17 +162,70 @@ function fieldsToAsk(workspace, name, fields) {
   return { hub, ordinary };
 }
 
+/** The classes of a codebase by the names of their files, sorted. At most `most` of them. */
+function classesOf(repository, paths, most) {
+  const classes = [];
+  const find = (folder) => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const at = path.join(folder, entry.name);
+      if (entry.isDirectory()) find(at);
+      else if (entry.name.endsWith('.cls')) classes.push(entry.name.slice(0, -'.cls'.length));
+    }
+  };
+  for (const one of paths) find(path.join(repository, one));
+  return classes.sort().slice(0, most);
+}
+
+/**
+ * The lengths of the answers about what refers to each class, as the least, the median, the ninetieth percentile and
+ * the most of them, and the class with the longest answer.
+ */
+function classesToAsk(workspace, name, classes) {
+  const lengths = [];
+  let hub;
+  for (const one of classes) {
+    const asked = orglens(workspace, ['impact', one, '--source', name, '--json'], [0, 2, 5]);
+    if (asked.status === 2) continue;
+    const count = JSON.parse(asked.stdout).data.results.length;
+    lengths.push(count);
+    if (hub === undefined || count > hub.count) hub = { name: one, count };
+  }
+  lengths.sort((a, b) => a - b);
+  const at = (share) => lengths[Math.min(lengths.length - 1, Math.floor(share * lengths.length))];
+  return {
+    hubClass: hub,
+    classAnswers:
+      lengths.length === 0
+        ? undefined
+        : { asked: lengths.length, least: lengths[0], median: at(0.5), ninetieth: at(0.9), most: lengths.at(-1) },
+  };
+}
+
 /**
  * Times the commands on one source, `runs` times, each in a workspace of its own. `questions` are the fields
- * to ask about, or the list of fields to choose them from.
+ * to ask about, or the list of fields to choose them from, and `classes` the class to ask about, or the list of
+ * classes to choose it from.
  */
-function time(name, repository, paths, questions) {
-  const times = { snapshot: [], analyse: [], coverage: [], impactHub: [], impactOrdinary: [], impactJson: [] };
+function time(name, repository, paths, questions, classes = []) {
+  const times = {
+    snapshot: [],
+    analyse: [],
+    coverage: [],
+    impactHub: [],
+    impactOrdinary: [],
+    impactJson: [],
+    impactClass: [],
+  };
+  const peaks = Object.fromEntries(Object.keys(times).map((command) => [command, 0]));
+  const peak = (command, result) => {
+    peaks[command] = Math.max(peaks[command], result.megabytes);
+    return result;
+  };
   let facts;
   for (let run = 0; run < runs; run++) {
     const workspace = workspaceFor(name, repository, paths);
     // A snapshot that lacks something ends with 5 and is still a snapshot.
-    const snapshot = orglens(workspace, ['snapshot', name, '--json'], [0, 5]);
+    const snapshot = peak('snapshot', orglens(workspace, ['snapshot', name, '--json'], [0, 5]));
     times.snapshot.push(snapshot.milliseconds);
     if (facts === undefined) {
       const { data } = JSON.parse(snapshot.stdout);
@@ -155,22 +237,33 @@ function time(name, repository, paths, questions) {
           components: data.analysis.components,
           references: data.analysis.references,
           analysed: data.types.reduce((sum, type) => sum + type.analysed, 0),
+          analysisComplete: data.analysis.complete,
+          apexFailedFiles: data.analysis.origins.find((one) => one.origin === 'parser:apex')?.failedFiles,
         },
         ...(Array.isArray(questions) ? fieldsToAsk(workspace, name, questions) : questions),
+        ...(Array.isArray(classes) ? classesToAsk(workspace, name, classes) : classes),
       };
     }
-    times.analyse.push(orglens(workspace, ['analyse', name], [0, 5]).milliseconds);
-    times.coverage.push(orglens(workspace, ['coverage', name], [0, 5]).milliseconds);
+    times.analyse.push(peak('analyse', orglens(workspace, ['analyse', name], [0, 5])).milliseconds);
+    times.coverage.push(peak('coverage', orglens(workspace, ['coverage', name], [0, 5])).milliseconds);
     if (facts.hub !== undefined) {
       const ask = ['impact', facts.hub.field, '--source', name];
-      times.impactHub.push(orglens(workspace, ask, [0, 5]).milliseconds);
-      const asJson = orglens(workspace, [...ask, '--json'], [0, 5]);
+      times.impactHub.push(peak('impactHub', orglens(workspace, ask, [0, 5])).milliseconds);
+      const asJson = peak('impactJson', orglens(workspace, [...ask, '--json'], [0, 5]));
       times.impactJson.push(asJson.milliseconds);
       facts.hubResults = JSON.parse(asJson.stdout).data.results.length;
     }
     if (facts.ordinary !== undefined) {
       const ask = ['impact', facts.ordinary.field, '--source', name];
-      times.impactOrdinary.push(orglens(workspace, ask, [0, 5]).milliseconds);
+      times.impactOrdinary.push(peak('impactOrdinary', orglens(workspace, ask, [0, 5])).milliseconds);
+    }
+    if (facts.hubClass !== undefined) {
+      const asked = peak(
+        'impactClass',
+        orglens(workspace, ['impact', facts.hubClass.name, '--source', name, '--json'], [0, 5]),
+      );
+      times.impactClass.push(asked.milliseconds);
+      facts.hubClassResults = JSON.parse(asked.stdout).data.results.length;
     }
     if (run === runs - 1) {
       const database = path.join(workspace, '.orglens/orglens.db');
@@ -184,12 +277,15 @@ function time(name, repository, paths, questions) {
     snapshot: facts.report,
     databaseMegabytes: +(facts.databaseBytes / 1048576).toFixed(1),
     hub: facts.hub === undefined ? undefined : { field: facts.hub.field, results: facts.hubResults },
+    hubClass: facts.hubClass === undefined ? undefined : { class: facts.hubClass.name, results: facts.hubClassResults },
+    classAnswers: facts.classAnswers,
     ordinary: facts.ordinary?.field,
     seconds: Object.fromEntries(
       Object.entries(times)
         .filter(([, list]) => list.length > 0)
         .map(([command, list]) => [command, range(list)]),
     ),
+    peakMegabytes: Object.fromEntries(Object.entries(peaks).filter(([command]) => times[command].length > 0)),
   };
 }
 
@@ -287,6 +383,74 @@ function withCopies(corpus, count) {
   return { repository, paths: [...corpus.paths, 'copies'], objects: objects.length, flows: flows.length };
 }
 
+/**
+ * A copy of a codebase with every class and trigger in it copied `count` times under another name, in a package
+ * folder of its own: `Foo.cls` becomes `Foo_n.cls`, and in each copy every word that is the name of a class or a
+ * trigger of the codebase gets the same ending, in any case, so that a copy calls the classes of its own copy. Objects
+ * and fields keep their names, so every copy reads and writes the fields of the codebase. A word that is a class
+ * name and stands for something else, such as a variable of the same name, is renamed with it, which changes nothing
+ * a parser sees. The copy is a Git repository with one commit, with the project file and the `.forceignore` of the
+ * codebase.
+ */
+function withApexCopies(corpus, count) {
+  const repository = path.join(temporary, `${corpus.name}-apex-copies`);
+  const original = path.join(root, '.corpora', corpus.name);
+  for (const one of corpus.paths) {
+    fs.cpSync(path.join(original, one), path.join(repository, one), { recursive: true });
+  }
+  for (const file of ['sfdx-project.json', '.forceignore']) {
+    if (fs.existsSync(path.join(original, file))) fs.cpSync(path.join(original, file), path.join(repository, file));
+  }
+  const units = [];
+  const find = (folder) => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const at = path.join(folder, entry.name);
+      if (entry.isDirectory()) find(at);
+      else if (/\.(?:cls|trigger)$/.test(entry.name) && fs.existsSync(`${at}-meta.xml`)) units.push(at);
+    }
+  };
+  for (const one of corpus.paths) find(path.join(repository, one));
+  const nameOf = (file) => path.basename(file).replace(/\.(?:cls|trigger)$/, '');
+  // The longest names first, so that a name that starts another is not taken for it.
+  const names = units.map(nameOf).sort((a, b) => b.length - a.length);
+  const word = new RegExp(`\\b(?:${names.join('|')})\\b`, 'gi');
+  const texts = units.map((file) => ({
+    file,
+    text: fs.readFileSync(file, 'utf8'),
+    meta: fs.readFileSync(`${file}-meta.xml`),
+  }));
+  let lines = 0;
+  for (let n = 0; n <= count; n++) {
+    for (const { file, text, meta } of texts) {
+      lines += text.split('\n').length;
+      if (n === 0) continue;
+      const folder = path.join(repository, 'copies', file.endsWith('.cls') ? 'classes' : 'triggers');
+      fs.mkdirSync(folder, { recursive: true });
+      const target = path.join(folder, `${nameOf(file)}_${String(n)}${path.extname(file)}`);
+      fs.writeFileSync(
+        target,
+        text.replace(word, (found) => `${found}_${String(n)}`),
+        { flag: 'wx' },
+      );
+      fs.writeFileSync(`${target}-meta.xml`, meta, { flag: 'wx' });
+    }
+  }
+  git(repository, 'init', '--quiet');
+  git(repository, 'add', '--all');
+  git(
+    repository,
+    '-c',
+    'user.name=bench',
+    '-c',
+    'user.email=bench@example.invalid',
+    'commit',
+    '--quiet',
+    '-m',
+    'copies',
+  );
+  return { repository, paths: [...corpus.paths, 'copies'], units: units.length, lines };
+}
+
 const results = [];
 const asked = manifest.filter((corpus) => args.length === 0 || args.includes(corpus.name));
 for (const corpus of asked) {
@@ -296,25 +460,42 @@ for (const corpus of asked) {
     continue;
   }
   console.error(`${corpus.name}: ${String(runs)} runs`);
-  results.push(time(corpus.name, repository, corpus.paths, fieldsOf(repository, corpus.paths, 1000)));
+  results.push(
+    time(
+      corpus.name,
+      repository,
+      corpus.paths,
+      fieldsOf(repository, corpus.paths, 1000),
+      classesOf(repository, corpus.paths, 1000),
+    ),
+  );
 }
 const first = args.length === 0 ? asked[0] : manifest.find((corpus) => corpus.name === args[0]);
 const base = results.find((result) => result.name === first?.name);
-if (copies > 0 && (first === undefined || base === undefined)) {
-  console.error(`--copies needs the codebase "${first?.name ?? '?'}", which is not downloaded.`);
+if ((copies > 0 || apexCopies > 0) && (first === undefined || base === undefined)) {
+  console.error(`--copies and --apex-copies need the codebase "${first?.name ?? '?'}", which is not downloaded.`);
   process.exitCode = 1;
 }
+// The questions are those of the codebase itself, so that the times can be held side by side.
+const sameQuestions = () => ({
+  hub: base.hub === undefined ? undefined : { field: base.hub.field },
+  ordinary: base.ordinary === undefined ? undefined : { field: base.ordinary },
+});
+const sameClass = () => ({ hubClass: base.hubClass === undefined ? undefined : { name: base.hubClass.class } });
 if (copies > 0 && first !== undefined && base !== undefined) {
   console.error(`${first.name} with ${String(copies)} copies of every object and flow: ${String(runs)} runs`);
   const made = withCopies(first, copies);
-  // The questions are those of the codebase itself, so that the two times can be held side by side.
-  const questions = {
-    hub: base.hub === undefined ? undefined : { field: base.hub.field },
-    ordinary: base.ordinary === undefined ? undefined : { field: base.ordinary },
-  };
   results.push({
-    ...time(`${first.name}-copies`, made.repository, made.paths, questions),
+    ...time(`${first.name}-copies`, made.repository, made.paths, sameQuestions(), sameClass()),
     madeUp: { of: first.name, copies, objects: made.objects, flows: made.flows },
+  });
+}
+if (apexCopies > 0 && first !== undefined && base !== undefined) {
+  console.error(`${first.name} with ${String(apexCopies)} copies of every class and trigger: ${String(runs)} runs`);
+  const made = withApexCopies(first, apexCopies);
+  results.push({
+    ...time(`${first.name}-apex-copies`, made.repository, made.paths, sameQuestions(), sameClass()),
+    madeUp: { of: first.name, apexCopies, classesAndTriggers: made.units, linesOfApex: made.lines },
   });
 }
 

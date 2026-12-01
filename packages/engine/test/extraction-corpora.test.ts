@@ -228,6 +228,12 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * Nebula Logger and 6 of NPSP. The other 10 begin with `https://`. Each of the 18 was read by hand. Each named
  * credential is a component read as XML: those of Apex Recipes and Coral Cloud are of the older kind and refer to
  * nothing.
+ *
+ * Since 1 December 2026 the resolver reads `SObjectType` alone as `Schema.SObjectType`, as Apex does (decision record
+ * 0087). The search for missed names of work package 9 of Phase 3 found it in NPSP. NPSP has 226 more `token` and 7
+ * more `text`, PMM 18 and 12, V4S 14 and 19, and EDA 2 more `token`, of standard objects: no class of EDA names a
+ * custom object so. Each of the new `text` is a field of a field set that the code names through such a token, as
+ * `SObjectType.Volunteer_Hours__c.FieldSets.MassEditVolunteerHours` (`metadata` of `TEXTS`, decision record 0092).
  */
 interface Expected {
   readonly components: number;
@@ -324,8 +330,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       summary: 4,
       tag: 222,
       template: 2,
-      text: 1918,
-      token: 3827,
+      text: 1925,
+      token: 4053,
       type: 26_036,
       value: 318,
       'value-set': 2,
@@ -359,8 +365,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       soql: 752,
       sosl: 4,
       tag: 66,
-      text: 40,
-      token: 878,
+      text: 52,
+      token: 896,
       type: 1816,
       value: 25,
     },
@@ -392,8 +398,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       soql: 1217,
       summary: 24,
       template: 13,
-      text: 178,
-      token: 175,
+      text: 197,
+      token: 189,
       type: 973,
     },
     issues: { PATH_NOT_FOLLOWED: 68 },
@@ -483,7 +489,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       soql: 5678,
       tag: 145,
       text: 659,
-      token: 508,
+      token: 510,
       type: 12_910,
     },
     issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 189 },
@@ -933,10 +939,10 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'coral-cloud': { written: 0, metadata: 0, built: 9, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 175, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 154 },
   'nebula-logger': { written: 39, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 60 },
-  npsp: { written: 488, metadata: 67, built: 931, possible: 269, pathsNotFollowed: 975 },
+  npsp: { written: 488, metadata: 74, built: 931, possible: 269, pathsNotFollowed: 975 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
-  pmm: { written: 0, metadata: 24, built: 16, possible: 0, pathsNotFollowed: 71 },
-  'volunteers-for-salesforce': { written: 11, metadata: 37, built: 85, possible: 45, pathsNotFollowed: 57 },
+  pmm: { written: 0, metadata: 36, built: 16, possible: 0, pathsNotFollowed: 71 },
+  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 85, possible: 45, pathsNotFollowed: 57 },
 };
 
 describe('the analysis of the public codebases', () => {

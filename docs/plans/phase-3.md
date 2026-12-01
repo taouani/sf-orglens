@@ -436,6 +436,15 @@ Accepted when:
 
 - Pass marks 2, 4, 5 and 6 of Q4 hold, or the note says which does not, and why.
 
+Built on 1 December 2026 ([public-codebases.md](../research/phase-3/public-codebases.md)). Pass mark 2 holds: the
+2,155 classes and triggers are read without an error. Pass mark 4 holds for the sample: none of the 400 is wrong, two
+are less precise than they could be. The search for missed names found one form the resolver missed, `SObjectType`
+without `Schema`, corrected (record 0087), and one cause that leaves no warning, names handed to the describe helpers
+of NPSP and EDA, which is not corrected. Pass mark 5 holds with 751 of 766. Pass mark 6 holds for NPSP, 18.8 seconds
+and 694 MiB at most. The made-up source of 1.6 million lines takes 66 seconds and 1,649 MiB, and the answers about
+classes are long (in NPSP a median of 27 results and 4,551 at most): both go to the maintainer at the close of the
+phase.
+
 ### WP10 Phase close
 
 - The overall plan updated, `docs/test-plans/phase-3.md`, a phase report, and the draft of the Phase 4 plan for
