@@ -59,9 +59,10 @@ const tokenOf = (token: FormulaToken): string => {
 const useOf = (use: NameUse): string => {
   if (use.form === 'object') return `object ${use.part.name}@${String(use.part.from)}`;
   if (use.form === 'component') return `${use.type} ${use.fullName}@${String(use.part.from)}`;
-  if (use.form === 'unfollowed') {
+  if (use.form === 'unfollowed' || use.form === 'action-output') {
     const rest = use.parts.map((part) => `${part.name}@${String(part.from)}`);
-    return `after ${use.after.name}@${String(use.after.from)}: ${rest.join(' > ')}`;
+    const result = use.form === 'action-output' ? ` result ${use.variable.name}@${String(use.variable.from)}` : '';
+    return `after ${use.after.name}@${String(use.after.from)}${result}: ${rest.join(' > ')}`;
   }
   const parts = use.parts.map(
     (part) =>

@@ -399,7 +399,8 @@ Build:
   the class of the request: a flow that sets a parameter writes that variable, and one that reads an output reads
   it. A flow then gives the Apex behind it to an answer, and an answer about the Apex names the flows.
 - The output of an Apex action has a known object where the invocable variable has one. The path from it is
-  followed, which Phase 2 could not.
+  followed, which Phase 2 could not. This and the item before it were built on 1 December 2026 (record
+  [0102](../adr/0102-an-apex-action-of-a-flow-calls-its-invocable-method.md)).
 - For answer (a) of Q6, which you gave (record 0082): `overriddenFlow` and `dataTypeMappings` are read, the warning for
   `Id` at the end of a path goes, and a name alone that fits a flow and its definition means the flow. This comes first,
   in the first pull request of the phase, and records 0041, 0061, 0064 and 0074 are completed. It was built on 26

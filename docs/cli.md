@@ -383,7 +383,8 @@ with, and the flow, component, page or canvas app it opens. The icon of an actio
 and triggers: each method, constructor, property, variable and inner class is a component that its class contains,
 with the objects and fields its code reads, writes and queries, also where a query is built from texts, the methods
 and classes it calls, also through an interface or an override, the names of fields and objects in its texts, and the
-named credential of a callout. It reads Lightning web components, Aura components and Visualforce pages in part: what
+named credential of a callout. An Apex action of a flow calls the invocable method of its class, and a parameter of
+the action writes or reads the invocable variable of its name. It reads Lightning web components, Aura components and Visualforce pages in part: what
 a component imports, the tags of its templates and the attributes of base components that name an object or a field,
 the controller, methods, labels and components an Aura component names, and the controller, extensions and standard
 controller of a page. What an expression or a text of them names is not read. Every other type is stored and not
@@ -395,7 +396,8 @@ Decision record [0043](adr/0043-a-snapshot-is-analysed-from-its-files.md) has th
 [0070](adr/0070-an-object-refers-to-what-overrides-its-actions.md),
 [0077](adr/0077-email-templates-report-types-and-quick-actions.md), [0084](adr/0084-the-members-of-a-class-are-components.md)
 to [0097](adr/0097-callouts-and-named-credentials.md) and
-[0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md) say what is read and what is not.
+[0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md) and
+[0102](adr/0102-an-apex-action-of-a-flow-calls-its-invocable-method.md) say what is read and what is not.
 
 - A snapshot is analysed from the files it holds, not from the source. `orglens snapshot` does it after the
   snapshot is stored, also for a snapshot of an org that was interrupted and continued.
@@ -647,8 +649,10 @@ makes (decision record 0091). A field of a record of a custom metadata type that
 the records of the snapshot hold, and a field set that the code names reads the fields it shows (decision record
 0092). Such a name is `probable` at most, and a part of a text that is not known is a `possible` reference to its
 object. A name that no file of the snapshot and no description of the org defines, and an object that not every org
-has, are `probable`. Classes and triggers are not yet taken into the answers, so an answer still names `ApexClass`
-and `ApexTrigger` among the types that are not analysed, also where it holds components of them.
+has, are `probable`. An answer takes classes and triggers in like every analysed type (decision record
+[0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). An Apex action of a flow calls the
+invocable method of its class, and a parameter of the action writes or reads the invocable variable of its name, with
+the `via` `parameter` (decision record [0102](adr/0102-an-apex-action-of-a-flow-calls-its-invocable-method.md)).
 
 Of a Lightning web component, this version reads what its JavaScript imports and what its templates hold (decision
 record [0094](adr/0094-lightning-web-components.md)), with the origins `parser:javascript` and `parser:markup`. An
@@ -658,8 +662,8 @@ component, each with the `via` `import`. A tag of a component of the project (`<
 `tag`. The literal object of a base component (`object-api-name`) and the literal field of an input or an output
 field (`field-name`) refer to the object and to the field of the object of the form around it, `probable`, with the
 `via` `attribute`. An expression in braces is not read. A file below a folder `__tests__` of the bundle is not read. A module or a
-tag of a form that is not known here is the warning `NAME_NOT_READ`. Lightning web components are not yet taken into
-the answers either, so an answer names `LightningComponentBundle` among the types that are not analysed.
+tag of a form that is not known here is the warning `NAME_NOT_READ`. An answer names `LightningComponentBundle` among
+the types read in part, where what it does not read of them can name what the answer is about.
 
 Of an Aura component, this version reads the markup and the strings of the JavaScript (decision record
 [0095](adr/0095-aura-components.md)), with the same two origins. The markup refers to the Apex controller it names
@@ -675,7 +679,7 @@ string `$Label.c.Name` refers to the label, a string `c:name` to the component o
 and a string `e.c:name` to the event it fires, all `probable` with the `via` `text`. The JavaScript is not followed:
 a name of a method that the code builds gives no reference, and a label or a component it builds the warning
 `NAME_NOT_READ`. An answer names
-`AuraDefinitionBundle` among the types that are not analysed, as it does for Lightning web components.
+`AuraDefinitionBundle` among the types read in part, as it does for Lightning web components.
 
 Of a Visualforce page, this version reads the first element, `apex:page` (decision record
 [0096](adr/0096-visualforce-pages.md)), with the origin `parser:markup` and the `via` `attribute`. The page refers to
@@ -689,8 +693,8 @@ are taken as written. A value that is not built like a name, and a page whose fi
 the warning `NAME_NOT_READ`. The file is read up to the end of its first start tag, and one that ends before that is
 the warning `FILE_NOT_READ`. Nothing else of a page is read: no expression in braces, so no field, no label and no method of the controller, and no other
 element, so no Visualforce component and no page it includes. A Visualforce component (`ApexComponent`) is not read.
-An answer finds a page by its controllers and its object, and names `ApexPage` among the types that are not analysed,
-since it can miss what the expressions of a page name.
+An answer finds a page by its controllers and its object, and names `ApexPage` among the types read in part, since it
+can miss what the expressions of a page name.
 
 Of a callout, this version reads the address that a request of Apex is given (decision record
 [0097](adr/0097-callouts-and-named-credentials.md)). Where the text that `setEndpoint` of an `HttpRequest` takes begins

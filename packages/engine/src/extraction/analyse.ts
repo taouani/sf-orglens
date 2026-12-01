@@ -56,6 +56,7 @@ import type { ApexReader, Problem, Span, Unit } from './apex-syntax.ts';
 import { readRecord } from './custom-metadata.ts';
 import { readEmailTemplate } from './email-templates.ts';
 import { readFlow, type FlowReading } from './flows.ts';
+import { buildInvocableActions } from './invocable.ts';
 import {
   apexMethodsOf,
   readLightningScript,
@@ -878,6 +879,9 @@ export function analyseSource(
     ),
   );
   const apexMethods = apexMethodsOf(methodsOfApex);
+  // The invocable method of each class and the variables of its requests and results, which an Apex action of a
+  // flow calls, sets and reads (decision record 0102).
+  const actions = buildInvocableActions(apexUnits, apexTypes);
   const enabledMethods = apexMethodsOf(methodsOfApex.filter((one) => one.auraEnabled));
 
   const analysed = new Map<ReferenceOrigin, number>();
@@ -1021,7 +1025,7 @@ export function analyseSource(
         }
         for (const unread of reading.unread) found.push(notRead(key, entry.type, file, unread, 'the element'));
         const owner = { key, file, object };
-        const resolved = resolveReferences(model, owner, reading.references, origin);
+        const resolved = resolveReferences(model, owner, reading.references, origin, actions);
         // One at a time: a formula can hold more names than a call takes arguments.
         for (const issue of resolved.issues) found.push(issue);
         for (const reference of resolved.references) references.push(reference);
@@ -1042,7 +1046,7 @@ export function analyseSource(
               },
             });
           }
-          const inText = resolveReferences(model, owner, text.references, origin);
+          const inText = resolveReferences(model, owner, text.references, origin, actions);
           for (const issue of inText.issues) found.push(issue);
           for (const reference of inText.references) references.push(reference);
         }
@@ -1060,7 +1064,7 @@ export function analyseSource(
             });
           }
           for (const unread of formula.unread) found.push(notRead(key, entry.type, file, unread, 'the formula in'));
-          const inFormula = resolveReferences(model, owner, formula.references, 'parser:formula');
+          const inFormula = resolveReferences(model, owner, formula.references, 'parser:formula', actions);
           for (const issue of inFormula.issues) found.push(issue);
           for (const reference of inFormula.references) references.push(reference);
         }

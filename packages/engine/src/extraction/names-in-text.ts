@@ -91,6 +91,20 @@ function referencesOf(uses: readonly NameUse[], start: number, at: PlaceOf, said
     if (use.form === 'unfollowed') {
       return { form: 'unfollowed', after: placed(use.after), names: use.parts.map(placed), ...raw };
     }
+    if (use.form === 'action-output') {
+      return {
+        form: 'action-output',
+        action: use.action.name,
+        objects: use.action.objects,
+        after: placed(use.after),
+        variable: placed(use.variable),
+        names: use.parts.map(placed),
+        kind: kind ?? 'reads',
+        ...(and === undefined ? {} : { and }),
+        ...raw,
+        ...(value === undefined ? {} : { value }),
+      };
+    }
     return {
       form: 'path',
       start: use.start,

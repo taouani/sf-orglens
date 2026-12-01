@@ -195,12 +195,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const answers = loadAnswerKey();
       // What the analysers must find so far, which are the references of Phases 1 and 2: of fields and rules, of
       // flows, of workflow rules, of record types, of field sets, of records of custom metadata, of the email
-      // template, of the report type and of the quick action. An entry of Phase 3 in a file of flows is not. Of
-      // classes and triggers, the declarations and the types their members use (decision record 0084), the fields,
-      // variables, tokens and DML of their code (decision record 0087), their queries and searches (decision record
-      // 0088), their calls (decision record 0089) and the names in their texts (decision records 0090 and 0092),
-      // with the tier a repository gives. Of what the key calls a stretch, the three that the analysis finds count
-      // (`extraction-apex-resolver.test.ts`).
+      // template, of the report type and of the quick action. Of the files of flows, the entries of Phase 3 too: the
+      // methods and the variables of the Apex actions (decision record 0102). Of classes and triggers, the
+      // declarations and the types their members use (decision record 0084), the fields, variables, tokens and DML of
+      // their code (decision record 0087), their queries and searches (decision record 0088), their calls (decision
+      // record 0089) and the names in their texts (decision records 0090 and 0092), with the tier a repository gives.
+      // Of what the key calls a stretch, the three that the analysis finds count (`extraction-apex-resolver.test.ts`).
       const stretchFound = new Set([
         'ApexClass:dynamicaccess#method:statusdescribe() CustomField:invoice__c.status__c 45',
         'ApexClass:invoicequeries#method:matching(string,string) CustomObject:invoice__c 20',
@@ -215,11 +215,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           ['field', 'token', 'dml', 'soql', 'sosl'].includes(reference.via) ||
           ofText(reference));
       const ofMarkupSoFar = (reference: KeyReference): boolean => /\/(?:lwc|aura|pages)\//.test(reference.file);
+      const ofFlows = (reference: KeyReference): boolean => reference.file.includes('/flows/');
       const tierOf = tierInRepository(answers);
       const keyed = answers.references
         .filter(
           (reference) =>
-            reference.phase === 1 || reference.phase === 2 || ofApexSoFar(reference) || ofMarkupSoFar(reference),
+            reference.phase === 1 ||
+            reference.phase === 2 ||
+            ofApexSoFar(reference) ||
+            ofMarkupSoFar(reference) ||
+            ofFlows(reference),
         )
         .map((reference) => ({ ...reference, tier: tierOf(reference) }));
       const placeOf = (step: {
@@ -344,9 +349,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // reads, writes and names 29 and 198, what their queries and searches read 6 and 90, their calls 12 and 177,
       // the names in their texts 5 and 51, and the names that a record of custom metadata and a field set hold 0 and
       // 18. The two Lightning web components added 2 and 25, the Aura component 1 and 23, and the two Visualforce
-      // pages 2 and 4. The classes found beside their members (decision record 0098) added 0 and 422.
+      // pages 2 and 4. The classes found beside their members (decision record 0098) added 0 and 422, and the methods
+      // and the variable of the two Apex actions of flows (decision record 0102) 0 and 20.
       expect(asked.size).toBe(347);
-      expect(results).toBe(1780);
+      expect(results).toBe(1800);
 
       // The fields the key lists as referred to by nothing have an empty answer.
       for (const component of answers.unreferenced) {

@@ -124,8 +124,11 @@ const SAME_OBJECT: ReadonlySet<string> = new Set([
  * orchestration runs a flow, and so does the condition of a step that an evaluation flow decides. Those three
  * types are written as the author knows them, and no file here holds one.
  */
-export const STARTS: ReadonlyMap<string, { type: string; kind: 'calls' | 'references'; tier?: 'probable' }> = new Map([
-  ['apex', { type: 'ApexClass', kind: 'calls' }],
+export const STARTS: ReadonlyMap<
+  string,
+  { type: string; kind: 'calls' | 'references'; tier?: 'probable'; invocable?: true }
+> = new Map([
+  ['apex', { type: 'ApexClass', kind: 'calls', invocable: true }],
   ['flow', { type: 'Flow', kind: 'calls' }],
   ['emailAlert', { type: 'WorkflowAlert', kind: 'references' }],
   ['stepInteractive', { type: 'Flow', kind: 'calls', tier: 'probable' }],
@@ -201,6 +204,22 @@ const isLeaf = (element: XmlElement): boolean => element.children.length === 0;
 const fold = (name: string): string => name.toLowerCase();
 
 /**
+ * The objects that the generic types of the results of an Apex action stand for, by the folded name of the result:
+ * the values of `dataTypeMappings` whose type is `U__` and the name of the result. A generic type of a request is
+ * `T__` and its name.
+ */
+function outputObjects(element: XmlElement): Map<string, string> {
+  const objects = new Map<string, string>();
+  for (const mapping of childrenOf(element, 'dataTypeMappings')) {
+    const type = textOf(childOf(mapping, 'typeName'));
+    const object = textOf(childOf(mapping, 'typeValue'));
+    if (type === null || object === null || !type.startsWith('U__') || !NAME.test(object)) continue;
+    objects.set(fold(type.slice('U__'.length)), object);
+  }
+  return objects;
+}
+
+/**
  * What each resource of a flow holds, by its name: a record of an object, something that holds no record, or
  * something of which that is not known. `undefined` for a name the flow does not have.
  *
@@ -270,6 +289,13 @@ function resourcesOf(root: XmlElement): StartOf {
       // The name under which a step that filters a list knows the record it looks at.
       if (group === 'collectionProcessors')
         set(textOf(childOf(element, 'assignNextValueToReference')), ofList(element));
+    } else if (group === 'actionCalls' && textOf(childOf(element, 'actionType')) === 'apex') {
+      // The results of an Apex action, which the analysis of its class knows (decision record 0102).
+      const action = textOf(childOf(element, 'actionName'));
+      set(
+        name,
+        fixed(action === null ? OUTPUTS : { ...OUTPUTS, action: { name: action, objects: outputObjects(element) } }),
+      );
     } else if (group === 'actionCalls' || group === 'apexPluginCalls' || group === 'subflows') {
       set(name, fixed(OUTPUTS));
     } else if (group === 'orchestratedStages' || group === 'dataLookups' || group === 'collectionFilterCriteria') {
@@ -561,9 +587,34 @@ class Reader {
       case 'dataTypeMappings':
         this.object(sink, childOf(group, 'typeValue'), more);
         return null;
+      // A parameter of an Apex action, by its name: an invocable variable of the class (decision record 0102).
+      case 'inputParameters':
+      case 'outputParameters':
+        this.#parameter(sink, parent, group, tier);
+        return null;
       default:
         return SAME_OBJECT.has(group.local) ? of : null;
     }
+  }
+
+  /**
+   * The name of a parameter of an action, in `group`: of an Apex action, a request or a result of its class, which
+   * the flow writes or reads. A name of a parameter of any other action names nothing that is read here.
+   */
+  #parameter(sink: Sink, parent: XmlElement, group: XmlElement, tier: 'probable' | undefined): void {
+    if (parent.local !== 'actionCalls' || textOf(childOf(parent, 'actionType')) !== 'apex') return;
+    const action = textOf(childOf(parent, 'actionName'));
+    const holder = childOf(group, 'name');
+    const value = valueOf(holder);
+    if (action === null || holder === null || value === null) return;
+    if (!NAME.test(value.value)) {
+      this.#refuse(sink, holder, value);
+      return;
+    }
+    const side = group.local === 'inputParameters' ? 'input' : 'output';
+    const at = this.#places(value)(0, value.value.length);
+    const more = tier === undefined ? {} : { tier };
+    sink.references.push({ form: 'action-variable', action, side, at, via: 'parameter', ...more });
   }
 
   /** Reads `child` as the name of a field, if it is an element that holds one. */
@@ -614,10 +665,10 @@ class Reader {
   #started(
     sink: Sink,
     holder: XmlElement,
-    starts: { type: string; kind: 'calls' | 'references'; tier?: 'probable' },
+    starts: { type: string; kind: 'calls' | 'references'; tier?: 'probable'; invocable?: true },
     tier: 'probable' | undefined,
   ): void {
-    const { type, kind } = starts;
+    const { type, kind, invocable } = starts;
     const sure = tier ?? starts.tier;
     const value = valueOf(holder);
     if (value === null) return;
@@ -627,7 +678,17 @@ class Reader {
     if (!/^[A-Za-z][A-Za-z0-9_.]*$/.test(value.value) || at.name === '') this.#refuse(sink, holder, value);
     else {
       const more = sure === undefined ? {} : { tier: sure };
-      sink.references.push({ form: 'component', type, at, fullName: value.value, kind, via: 'action', ...more });
+      const action = invocable === undefined ? {} : { invocable };
+      sink.references.push({
+        form: 'component',
+        type,
+        at,
+        fullName: value.value,
+        kind,
+        via: 'action',
+        ...more,
+        ...action,
+      });
     }
   }
 
