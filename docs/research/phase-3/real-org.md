@@ -9,8 +9,9 @@ kept.
 
 The notes of the earlier phases, [of Phase 0](../phase-0/real-org.md), [of Phase 1](../phase-1/real-org.md) and
 [of Phase 2](../phase-2/real-org.md), describe the org, the steps and the earlier runs. This note says what is new.
-Section 9 adds what run 32 showed of the descriptions of the objects. Claims are marked `[run 31]` or `[run 32]` with
-the run they come from, `[my reading]` where they rest on my reading of the code or the files, or `[unverified]`.
+Section 9 adds what run 32 showed of the descriptions of the objects, and section 10 what runs 34 to 37 showed of the
+cross-check of Apex. Claims are marked `[run 31]` or `[run 32]` with the run they come from, `[my reading]`
+where they rest on my reading of the code or the files, or `[unverified]`.
 
 In short:
 
@@ -18,8 +19,11 @@ In short:
   and the new trigger compile, and the named credential, the external credential, the two pages, the Aura
   component, the two Lightning web components and the number field `Account.Invoices__c`, which has the name of a
   child relationship, are taken as they are. Nothing had to be corrected.
-- The org lists and hands out all 148. The cross-check of the engine compared 139 rows, and the analysis missed
-  none.
+- The org lists and hands out all 148. In run 31 the cross-check of the engine compared 139 rows, and the analysis
+  missed none.
+- **Since the rows of Apex, of the components and of the pages are compared, runs 34, 36 and 37 compare 330 pairs, and
+  the analysis misses 2** (section 10), from two classes of the org that are not of the fixture project, to a standard
+  object the snapshot does not hold. Every pair from the fixture project is found.
 - The Dependency API reports 185 of the 244 pairs of the answer key for the entries of Phase 3, and 109 of the 147
   of them that key v2 does not hold.
 - **From Apex to a field it reports every pair where the code names a custom field (91 of 91), none where only a
@@ -344,3 +348,55 @@ What follows, built by part B of work package 4 (record
   owner for a user.
 - To see the fields of the project in the descriptions, the user of the run would need read access to them. Nothing
   in OrgLens needs that, and the tools of the tests assign no permission, which would write a record of the org.
+
+## 10. The cross-check of Apex (runs 34 to 37)
+
+Runs 34, 36 and 37 of "Live org" read the org with the step "read" only, after work package 7 made the rows of Apex, of
+the components and of the pages compared (records
+[0100](../../adr/0100-the-cross-check-compares-apex-components-and-pages.md) and
+[0101](../../adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)): run 34 on `main` at the commit of
+pull request 128, run 36 at that of 129 and run 37 at that of 131, with work package 8. Run 35 only logged in. The
+fixture project was not deployed again. The three runs give the same numbers but for the times and the memory, and where
+they differ, each run is named.
+
+- The org lists 1,787 components, among them 32 classes and 2 triggers. A snapshot took 162.7 s in run 37, 185.3 s in
+  run 36 and 261.6 s in run 34, and the process at most 627 MB in run 37, 614 MB in run 36 and 605 MB in run 34. 397
+  objects were asked to describe themselves, in 16.5 s in run 37, 19.8 s in run 36 and 16.3 s in run 34, and 350 did.
+- 545 rows, read with 26 requests, and no answer shows that a row is missing. Read once more with every answer cut off
+  at 30 rows: 99 requests and the same 545 rows.
+- Rows not compared: 106 from types that are not analysed (`Layout` 93, `CustomApplication` 9, `LookupFilter` 2,
+  `PromptVersion` 1, `WebLink` 1) and 108 from versions of flows that the snapshot does not hold, as in run 31.
+- **Rows compared: 331, which are 330 pairs. The analysis has 319, has 6 as a reference to a part of the object
+  Salesforce names, does not read 3, and missed 2.** The 3 are the pairs of section 3 from the page `InvoiceList` to
+  `Invoice__c.Amount__c` and to its object, and from the Aura component `invoicePanel` to `Invoice__c.Status__c`, which
+  expressions name and which the maintainer chose on 26 November 2026 to count apart. Every pair from the fixture
+  project is found.
+- **The 2 missed pairs are from two classes of the org that are not of the fixture project, to a standard object that
+  the snapshot does not hold.** The log describes them by their form only (pull request 131): files of 61 and of 97
+  lines, with 5 and 16 components below them. In each, the name of the object stands once as a word of its own, not
+  in quotes, not in a comment, not before a dot and not after `FROM`, and the analysis has no reference from them to a
+  name that ends as it does. With part D of work package 7 such a pair is the error `REFERENCE_MISSED`, so the analysis
+  of the test org is incomplete and the step fails.
+- What I think the cause is `[unverified]`: the classes use the object as a type, in a declaration, a list or a
+  parameter. The object has no file in the snapshot, so it has no description either, and it is not among the objects
+  the analysis knows every org has. Point 2 of record
+  [0087](../../adr/0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md) then takes the name for a type
+  of Salesforce that is no object, and gives nothing. Run 31 already saw 2 rows of the Phase 3 types that the log did
+  not name (section 3), and these are them `[my reading]`. The two classes are the org's own, so the maintainer can
+  look at them in Setup, which settles the cause. I asked on 1 December 2026.
+- The log of run 37 points the same way `[my reading]`. It says that no row has an end that is no component the org
+  listed, so the object is one the org listed. Of the objects the org listed, the snapshot lacks only the 2 of 399
+  that did not come back, both without the ending of a custom object, and Salesforce remarked of both that it could
+  not retrieve their file. They are among the six components that make the snapshot partial. If one of them is the
+  object, an object the org lists could be taken as an object also where no file of it came back. That is not built.
+- 4 references of the analysis have no row: from `DynamicAccess` to `Invoice__c.Amount__c`, through the token of
+  another class, from `ParserTorture` to `Invoice_Line__c`, the type of a `when` in a `switch` on a type, both as
+  section 3 found, and 2 from email templates of the org to fields, which are not named. A pair only the analysis has
+  is no error.
+- 496 references are of kinds the API does not report, among them 354 to standard fields and 23 names in texts.
+- 3 warnings `APEX_NO_CODE`: 3 classes or triggers that come back without code. The log does not name them. That they
+  are of the installed package, whose 78 components the snapshot counts, is my guess `[unverified]`. The count is not
+  understood: the org lists 32 classes and 2 triggers, the 28 classes and the 2 triggers of the fixture project came
+  back with their code, and so did the 2 classes of the missed pairs, which the log describes with their lines. That
+  leaves 2 classes, not 3 `[my reading]`.
+
