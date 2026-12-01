@@ -175,8 +175,8 @@ Since work package 7, its analysis is incomplete too, for the 2 missed pairs.
   project. Part H of the test plan is the first.
 - **The 2 missed pairs of the test org.** They are from `InvoiceTriggerHandler` and `ParserTorture` to
   `AggregateResult`, which each class names once as a type, as I read the log. The analysis gives nothing for it on
-  purpose: it holds no metadata, and nothing can change it. Salesforce reports it as a standard object. The draft
-  Phase 4 plan proposes, in work package 1, to count such a pair apart.
+  purpose: it holds no metadata, and nothing can change it. Salesforce reports it as a standard object. Work
+  package 1 of the Phase 4 plan, which you approved on 1 December 2026, is to count such a pair apart.
 - **The describe helpers** of a codebase: names handed to them are missed without a warning.
 - **The length of the answers about classes**: no limit and no mark of what comes only through calls.
 - **The made-up source of 1.6 million lines** is above both limits of pass mark 6.
@@ -209,12 +209,17 @@ Since work package 7, its analysis is incomplete too, for the 2 missed pairs.
    outside the project are of the installed package, and the log then fits two classes of the project, as said above.
 5. **The made-up source of 1.6 million lines.** It is above both limits of pass mark 6, which were set for NPSP. My
    recommendation: keep the mark for NPSP, and measure an org of yours with much Apex before deciding whether the
-   analysis must hold its memory at that size.
+   analysis must hold its memory at that size. Answered in part with the Phase 4 plan on 1 December 2026 (Q8): the
+   mark stays for NPSP, and an org of yours with much Apex decides the rest.
 6. **Long answers about classes.** My recommendation: build the mark of what comes only through calls and a limit on
    an answer about a class in Phase 4, after part H shows whether such answers are readable on an org of yours.
+   Answered: you chose with the Phase 4 plan on 1 December 2026 (Q8) to build both first, in its work package 1.
+   What part H shows can still change the mark.
 7. **The describe helpers.** My recommendation: an issue now, and a warning where a name reaches a method of the
    snapshot that hands it to a describe it keeps, so that the gap is no longer silent. Reading the helpers fully can
-   wait for the gate.
+   wait for the gate. Answered: you chose the warning with the Phase 4 plan on 1 December 2026 (Q8), in its work
+   package 1.
 8. **How you count the 100,000 components of your targets** (record 0037). Asked on 15 November 2026.
-9. **The draft of the Phase 4 plan** and its ten questions, merged in pull request 135 and put to you for approval.
+9. **The draft of the Phase 4 plan** and its ten questions, merged in pull request 135. Done: you took the
+   recommended answers and approved it on 1 December 2026.
 10. **Choices of mine that are yours to strike.** Records 0083 to 0102 each list the choices their author made.

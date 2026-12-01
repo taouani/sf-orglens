@@ -6,6 +6,8 @@
 - Changed by: [0036](0036-what-a-snapshot-of-an-org-reads.md), which says which types a snapshot of an org reads by default and when it is complete
 - Changed by: [0038](0038-a-snapshot-reads-every-type.md), which supersedes 0036 before it was built: a snapshot keeps reading every type, and "partial" is judged over the logic tier. That a listing the org refuses outside the logic tier is then a warning is a reading of the author of 0038
 - Changed by: [0046](0046-complete-over-the-logic-tier.md), which builds 0038: the four issues that say something is missing are errors in the logic tier and warnings outside it, and the record names the 21 types of the tier
+- Changed by: [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md), which reads profiles and permission sets whole by a retrieve of their own: the consequence that they are incomplete in a snapshot of an org, and the decision it leaves open, no longer hold once that retrieve is built
+- Changed by: [0109](0109-a-refreshed-sandbox-keeps-its-source.md), in one point: a source of the kind `sandbox` takes a new org once `org_id` names it, which answers the open question about a refreshed sandbox
 
 ## Context
 

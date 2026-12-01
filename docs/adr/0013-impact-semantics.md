@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-11
 - Decisions: D3
+- Followed by: [0107](0107-the-rules-of-what-breaks-come-from-the-documentation.md), which takes the rules of a delete and of a change of data type from the documentation of Salesforce, gives each result a verdict, and has the test org validate each rule without making the change
 
 ## Context
 

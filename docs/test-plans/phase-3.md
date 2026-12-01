@@ -318,9 +318,9 @@ and 37 (read). The last is [run 37](https://github.com/taouani/sf-orglens/action
 fixture project, to `AggregateResult`, which each names once as the type of the rows of a query with an aggregate
 function. The analysis gives nothing for it on purpose, and Salesforce reports it as an object. I first read the log as
 naming two classes of the org outside the project, and asked you to look them up: you did on 1 December 2026, and all
-four classes of the org outside the project are of the installed package. The draft Phase 4 plan proposes, in work
-package 1, to count such a pair apart. Until then, the analysis of a snapshot of the test org has the error
-`REFERENCE_MISSED`. The snapshot ends with the exit code `5` anyway, because it is partial for the six components
+four classes of the org outside the project are of the installed package. Work package 1 of the Phase 4 plan, which you
+approved on 1 December 2026, counts such a pair apart. Until then, the analysis of a snapshot of the test org has the
+error `REFERENCE_MISSED`. The snapshot ends with the exit code `5` anyway, because it is partial for the six components
 outside the project that do not come back. [real-org.md](../research/phase-3/real-org.md) holds the numbers of every run
 of the phase.
 
@@ -415,5 +415,6 @@ whatever package has that name.
    pairs are read now as pairs of two classes of the project to `AggregateResult`.
 5. The four questions the report leaves open with you: the made-up source of 1.6 million lines above both limits of pass
    mark 6, the long answers about classes, the describe helpers, and how the 100,000 components of your performance
-   targets are counted (record 0037), asked on 15 November 2026.
-6. The draft of the Phase 4 plan and its questions.
+   targets are counted (record 0037), asked on 15 November 2026. The first three are answered with the Phase 4 plan
+   on 1 December 2026 (Q8), the first of them in part.
+6. The draft of the Phase 4 plan and its questions. Done: you approved it on 1 December 2026.

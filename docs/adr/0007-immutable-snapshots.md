@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-11
 - Decisions: A3
+- Followed by: [0103](0103-a-comparison-compares-what-a-file-means.md), which says what a comparison compares: what a file means, without the defaults an org writes, element by element
 
 ## Context
 

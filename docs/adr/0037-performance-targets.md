@@ -4,6 +4,7 @@
 - Date: 2026-11-15
 - Decisions: none (an answer of the maintainer to the Phase 1 plan)
 - Followed by: [0038](0038-a-snapshot-reads-every-type.md), after which a snapshot does not read fewer types. The first of the two things this record names as a help for the first snapshot is gone. The Phase 1 plan, which this record calls not approved, was approved with one change on the same day
+- Followed by: [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md), which builds a refresh that retrieves the permissions with every object every time, so the target of 5 minutes for a refresh stays open at the size of this record
 
 ## Context
 
