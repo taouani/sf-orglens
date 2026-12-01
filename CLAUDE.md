@@ -232,7 +232,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   it, which gives no reference anyway (decision record 0082). An element of a kind the reader does not know is kept,
   with a warning and its names as `probable`. The analysis has a row of its own for flows (`parser:flow`). A row of the
   Dependency API from a flow is compared where it is from the version the snapshot holds, and counted otherwise
-  (decision records 0067 and 0078).
+  (decision records 0067 and 0078). An Apex action calls the invocable method of its class beside the class, a parameter
+  of it writes or reads the invocable variable of its name (`parameter`), and a name after a result the action stores is
+  followed from the object the result holds, where the analysis of Apex knows the class (`extraction/invocable.ts`,
+  decision record 0102).
 - A file of workflow rules is read by `extraction/workflows.ts` (decision record 0063). The file is a component
   with the name of its object, and so is each rule, field update, email alert, outbound message and task in it,
   under the name Salesforce gives it (`WorkflowRule:Invoice__c.Mark_Overdue`). The file contains them, as an object

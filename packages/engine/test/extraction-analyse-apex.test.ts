@@ -5,6 +5,7 @@
  */
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { Reference } from '../src/core/references.ts';
 import { analyseSource, readsApex } from '../src/extraction/analyse.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';
@@ -38,9 +39,29 @@ describe('the analysis of Apex', () => {
     // with the name of the method, where it is not. An Aura component calls the methods that the strings of its
     // JavaScript name where the code of its controller is read, and none where it is not.
     const isBundle = (key: string): boolean => /^(?:LightningComponentBundle|AuraDefinitionBundle):/.test(key);
-    expect(withApex.components.filter((one) => !isApex(one.key) && !isBundle(one.key))).toEqual(
-      without.components.filter((one) => !isApex(one.key) && !isBundle(one.key)),
-    );
+    const isFlow = (key: string): boolean => key.startsWith('Flow:');
+    const others = (analysis: typeof withApex): typeof withApex.components =>
+      analysis.components.filter((one) => !isApex(one.key) && !isBundle(one.key) && !isFlow(one.key));
+    expect(others(withApex)).toEqual(others(without));
+    // An Apex action of a flow calls the invocable method of its class, and a parameter writes or reads an invocable
+    // variable, where the code of the class is read (decision record 0102). Nothing else of a flow changes.
+    const ofAction = (one: Reference): boolean =>
+      one.attrs?.['via'] === 'parameter' || (one.attrs?.['via'] === 'action' && String(one.to).includes('#method:'));
+    const flows = (analysis: typeof withApex, keep: (one: Reference) => boolean): typeof withApex.components =>
+      analysis.components
+        .filter((one) => isFlow(one.key))
+        .map((one) => ({ ...one, references: one.references.filter(keep) }));
+    expect(flows(withApex, (one) => !ofAction(one))).toEqual(flows(without, () => true));
+    expect(
+      flows(withApex, ofAction).flatMap((one) =>
+        one.references.map((reference) => `${reference.from} ${reference.kind} ${String(reference.to)}`),
+      ),
+    ).toEqual([
+      'Flow:invoice_object_name#element:name_the_object calls ApexClass:recordobjectaction#method:objectof(list<recordobjectaction>)',
+      'Flow:invoice_object_name#element:name_the_object writes ApexClass:recordobjectaction#var:record',
+      'Flow:invoice_review_screen#element:mark_paid calls ApexClass:invoicepaidaction#method:markpaid(list<id>)',
+    ]);
+    expect(flows(without, ofAction).flatMap((one) => one.references)).toEqual([]);
     const calls = (analysis: typeof withApex): string[] =>
       analysis.components
         .filter((one) => isBundle(one.key))

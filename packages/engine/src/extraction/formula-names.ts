@@ -31,7 +31,24 @@ export type NameUse =
    * Names after a first name of which it is not known what record it holds. Nothing can be said of them: they
    * are counted and not followed.
    */
-  | { readonly form: 'unfollowed'; readonly after: NamePart; readonly parts: readonly NamePart[] };
+  | { readonly form: 'unfollowed'; readonly after: NamePart; readonly parts: readonly NamePart[] }
+  /**
+   * A result of an Apex action, `variable`, after the name of the action, `after`, and the names after the
+   * result. Only the analysis of the class of the action knows what the result holds (decision record 0102).
+   */
+  | {
+      readonly form: 'action-output';
+      readonly action: ApexAction;
+      readonly after: NamePart;
+      readonly variable: NamePart;
+      readonly parts: readonly NamePart[];
+    };
+
+/** An Apex action of a flow: the name of its class, and the objects of its generic types by folded name. */
+interface ApexAction {
+  readonly name: string;
+  readonly objects: ReadonlyMap<string, string>;
+}
 
 /** One name between two dots: a name, and after a colon the kind of record a relationship is taken as. */
 const SEGMENT = /^([A-Za-z][A-Za-z0-9_]*)(?::([A-Za-z][A-Za-z0-9_]*))?$/;
@@ -180,10 +197,13 @@ export function usesOfName(name: string, own: string): readonly NameUse[] | null
  * - `{ object: null, notKnown: 'outputs' }`: something that gives values back under names of its own, such as
  *   an action or a subflow of a flow. One name after it is such a value, and gives no reference. More names are
  *   a path from a record of which nothing says the object: they are not followed.
+ * - `{ object: null, notKnown: 'outputs', action }`: an Apex action of a flow. The name after it is a result of
+ *   the action, which the analysis of its class can know, and so can it know the object of the record it holds.
  */
 export interface MergeStart {
   readonly object: string | null;
   readonly notKnown?: 'record' | 'outputs';
+  readonly action?: ApexAction;
 }
 
 /** A name after a dot, where nothing is known of what it names. */
@@ -212,6 +232,19 @@ export function usesOfMergeField(
     if (start.object !== null) return plain(start.object, rest);
     // What stands after a name that holds no record gives no reference, as long as it is built like names.
     if (!rest.every((segment) => PLAIN_NAME.test(segment.text))) return null;
+    const [variable, ...after] = rest;
+    if (start.action !== undefined && variable !== undefined) {
+      const part = (segment: { text: string; from: number }): NamePart => ({ name: segment.text, from: segment.from });
+      return [
+        {
+          form: 'action-output',
+          action: start.action,
+          after: part(first),
+          variable: part(variable),
+          parts: after.map(part),
+        },
+      ];
+    }
     if (start.notKnown === undefined || (start.notKnown === 'outputs' && rest.length === 1)) return [];
     const parts = rest.map((segment): NamePart => ({ name: segment.text, from: segment.from }));
     return [{ form: 'unfollowed', after: { name: first.text, from: first.from }, parts }];

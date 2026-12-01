@@ -644,7 +644,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(20);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(880);
+      expect(org.references).toHaveLength(883);
       // The classes and triggers among them: 30 with 138 members, and 518 references of them, which the answer key
       // holds, three of them a stretch (`extraction-apex-resolver.test.ts`), and one the named credential of a
       // callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark: two test classes
@@ -664,10 +664,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'ApexClass:invoiceservicetest#method:setup()',
       ]);
       expect(tests(folder.components)).toEqual(tests(org.components));
-      // The flows among them: 7 flows with 57 elements, and the 129 references of Phase 2 the answer key holds.
+      // The flows among them: 7 flows with 57 elements, and the 132 references the answer key holds: 129 of Phase 2,
+      // and the two invocable methods and the one variable of Apex actions (decision record 0102).
       const ofFlow = (one: { key?: string; from?: string }): boolean => (one.key ?? one.from ?? '').startsWith('Flow:');
       expect(org.components.filter(ofFlow)).toHaveLength(64);
-      expect(org.references.filter(ofFlow)).toHaveLength(129);
+      expect(org.references.filter(ofFlow)).toHaveLength(132);
       // Every reference has its place in a file of its own snapshot.
       const orgFiles = new Set(stored(dir, 1));
       const folderFiles = new Set(stored(dir, 2));
@@ -707,7 +708,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // signs in with.
       const xml = { failedFiles: 0, references: 111, unresolved: 0, pathsNotFollowed: 0, texts: null };
       // The formulas of 35 fields and rules, of 7 elements of flows, of 2 workflow rules and 2 field updates and of
-      // the quick action: 82 names, 19, 12 and 1. Of the 129 references of flows, the other 110 are of the reader
+      // the quick action: 82 names, 19, 12 and 1. Of the 132 references of flows, the other 113 are of the reader
       // of flows. One path of a flow is not followed.
       const formula = {
         components: 47,
@@ -717,7 +718,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         pathsNotFollowed: 0,
         texts: null,
       };
-      const flow = { components: 64, failedFiles: 0, references: 110, unresolved: 0, pathsNotFollowed: 1, texts: null };
+      const flow = { components: 64, failedFiles: 0, references: 113, unresolved: 0, pathsNotFollowed: 1, texts: null };
       // Of Apex, 136 references of declarations and types, 289 of fields, tokens, DML, queries and searches, 39 of
       // calls, 53 of names in texts and the named credential of a callout. The 8 places that the key calls unknown
       // are not followed: a write by DML of a list of `SObject`, and 7 texts the code does not know. Of the names in
@@ -736,7 +737,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
         components: 352,
-        references: 880,
+        references: 883,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 102, ...xml },
@@ -749,7 +750,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       expect(fromFolder.analysis).toMatchObject({
         components: 345,
-        references: 880,
+        references: 883,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 100, ...xml },

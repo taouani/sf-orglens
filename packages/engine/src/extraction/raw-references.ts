@@ -13,6 +13,7 @@ import { foldName, type ComponentKey } from '../core/keys.ts';
 import { validateReference, type Reference, type ReferenceOrigin } from '../core/references.ts';
 import { cut, type AnalysisIssue } from './analysed.ts';
 import { namesTakenFor } from './formula-names.ts';
+import type { InvocableAction, InvocableActions, InvocableVariable } from './invocable.ts';
 import { holdsText, walkPath, type FieldFacts, type ObjectModel, type PathHint, type Target } from './model.ts';
 import { geolocationField } from './names.ts';
 import type { NameAt } from './values.ts';
@@ -98,7 +99,12 @@ export type Via =
    * The named credential that the address of a request of Apex names after `callout:`, and what a named credential
    * signs in or connects with: an external credential, an authentication provider, a certificate, a connection.
    */
-  | 'credential';
+  | 'credential'
+  /**
+   * In a flow: a parameter of an Apex action, by its name. It is an invocable variable of the class of the requests
+   * or of the results of the action (decision record 0102).
+   */
+  | 'parameter';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';
@@ -128,7 +134,8 @@ export type RawReference = Raw &
        * more than the name at the place: the record of a custom metadata type is named with its type. `kind` is
        * `references` where nothing else is said. `orType` is a second type, where the file does not say which of
        * the two the component is of: it is of `orType` where a file of the snapshot defines it so, and none
-       * defines it as `type`.
+       * defines it as `type`. `invocable`: the class of an Apex action of a flow, which also calls the invocable
+       * method of the class where the snapshot holds it (decision record 0102).
        */
     | {
         readonly form: 'component';
@@ -137,6 +144,40 @@ export type RawReference = Raw &
         readonly at: NameAt;
         readonly fullName?: string;
         readonly kind?: 'references' | 'calls';
+        readonly invocable?: true;
+      }
+    /**
+     * A parameter of the Apex action of the class `action`, by its name at `at`: an invocable variable of the class
+     * of its requests (`input`), which the flow writes, or of its results (`output`), which it reads.
+     */
+    | {
+        readonly form: 'action-variable';
+        readonly action: string;
+        readonly side: 'input' | 'output';
+        readonly at: NameAt;
+      }
+    /**
+     * A name after the name of an Apex action of the class `action`, which the flow stores the results of under
+     * its own name: `variable` is a result, an invocable variable of the class of the results, and `names` a path
+     * from the record it holds, as in `path`. `objects` holds the object a generic type of the action stands for,
+     * by the folded name of the variable (`dataTypeMappings`). Where the variable or its object is not known, the
+     * names after it are not followed. In a record element that names the record a result holds: `record` for that
+     * record, whose names are relationships and whose reference goes to the object at their end, as in `record`, and
+     * `silent` for a field of the element, whose first `silent` names are those relationships, which the reference
+     * of the record reads, as the result itself (decision record 0102).
+     */
+    | {
+        readonly form: 'action-output';
+        readonly action: string;
+        readonly objects: ReadonlyMap<string, string>;
+        readonly after: NameAt;
+        readonly variable: NameAt;
+        readonly names: readonly (NameAt & PathHint)[];
+        readonly kind: 'reads' | 'writes' | 'references';
+        readonly and?: 'writes';
+        readonly value?: string;
+        readonly record?: true;
+        readonly silent?: number;
       }
     /**
      * A path of names from an object: relationships, and a field at the end. Every relationship is a read of
@@ -321,6 +362,7 @@ export function resolveReferences(
   owner: Owner,
   raw: readonly RawReference[],
   origin: ReferenceOrigin,
+  actions: InvocableActions = new Map(),
 ): { references: Reference[]; issues: AnalysisIssue[] } {
   const references: Reference[] = [];
   const issues: AnalysisIssue[] = [];
@@ -558,6 +600,73 @@ export function resolveReferences(
     }
   };
 
+  /** The action of the class of this name, where the snapshot holds the class and it has one. */
+  const actionOf = (name: string): InvocableAction | undefined => {
+    const { to } = model.component('ApexClass', name);
+    return to === null ? undefined : actions.get(to);
+  };
+  const ofVariable = (variable: InvocableVariable): Target => ({
+    to: variable.key,
+    toType: 'ApexClass',
+    resolution: 'resolved',
+  });
+
+  /**
+   * A result of an Apex action and the names after it. The result is read. The names after it are a path from the
+   * object of the record it holds: its type where that is an object, and for a generic type the object the element
+   * maps it to. Where the class, the result or its object is not known, they are not followed, as before
+   * Phase 3 for every action. A record element names the record itself, or a field of it after the relationships
+   * the record is named with (`record` and `silent`).
+   */
+  const actionOutput = (one: Extract<RawReference, { form: 'action-output' }>): void => {
+    const silent = one.silent ?? 0;
+    // What is not followed where the object is not known: the names after `after`, which end at a field or, for the
+    // record of a record element, at an object. A field of such an element stands after the names of the record,
+    // which the reference of the record reports, as it did before Phase 3.
+    const notKnown = (after: NameAt, names: readonly NameAt[]): void => {
+      if (one.silent === undefined) notFollowed(after, names, 'holds', one.record === true ? 'object' : 'field');
+      else notFollowed(one.names[silent - 1] ?? one.variable, one.names.slice(silent), 'holds', 'field');
+    };
+    const variable = actionOf(one.action)?.outputs.get(foldName(one.variable.name));
+    if (variable === undefined) {
+      if (one.names.length > 0 || one.record === true) notKnown(one.after, [one.variable, ...one.names]);
+      return;
+    }
+    const step: Raw = {
+      via: one.record === true ? 'path' : one.via,
+      ...(one.tier === undefined ? {} : { tier: one.tier }),
+    };
+    if (one.silent === undefined) add(one.variable, ofVariable(variable), 'reads', step);
+    if (one.names.length === 0 && one.record !== true) return;
+    const type = variable.type;
+    const object =
+      type === null
+        ? null
+        : foldName(type) === 'sobject'
+          ? (one.objects.get(foldName(one.variable.name)) ?? null)
+          : model.isObject(type)
+            ? type
+            : null;
+    if (object === null) notKnown(one.variable, one.names);
+    else if (one.record === true) {
+      const end = through(object, one.names, step);
+      if (end !== null) add(one.names.at(-1) ?? one.variable, model.object(end), 'references', one);
+    } else {
+      const { kind, and, value, names, via, tier } = one;
+      path({
+        form: 'path',
+        start: object,
+        names,
+        kind,
+        via,
+        silent,
+        ...(and === undefined ? {} : { and }),
+        ...(value === undefined ? {} : { value }),
+        ...(tier === undefined ? {} : { tier }),
+      });
+    }
+  };
+
   for (const one of raw) {
     if (one.form === 'object') add(one.at, model.object(one.at.name), one.kind ?? 'references', one);
     else if (one.form === 'field') {
@@ -568,6 +677,16 @@ export function resolveReferences(
       const other =
         one.orType === undefined || target.resolution === 'resolved' ? null : model.component(one.orType, name);
       add(one.at, other?.resolution === 'resolved' ? other : target, one.kind ?? 'references', one);
+      const action = one.invocable === true ? actionOf(name) : undefined;
+      if (action !== undefined) {
+        add(one.at, { to: action.method, toType: 'ApexClass', resolution: 'resolved' }, one.kind ?? 'calls', one);
+      }
+    } else if (one.form === 'action-variable') {
+      const action = actionOf(one.action);
+      const variable = (one.side === 'input' ? action?.inputs : action?.outputs)?.get(foldName(one.at.name));
+      if (variable !== undefined) add(one.at, ofVariable(variable), one.side === 'input' ? 'writes' : 'reads', one);
+    } else if (one.form === 'action-output') {
+      actionOutput(one);
     } else if (one.form === 'parent-field') {
       const step: Raw = { via: 'path', ...(one.tier === undefined ? {} : { tier: one.tier }) };
       const { field, leadsTo } = model.relationship(one.start, relationshipOf(one.through.name));
