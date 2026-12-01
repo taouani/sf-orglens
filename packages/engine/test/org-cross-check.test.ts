@@ -208,9 +208,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await workspace.snapshot('prod');
       const pairs = keyedPairs();
       const ofPhase3 = pairs.filter((pair) => pair.phase === 3);
-      // The three rows to an object that the key has no entry for, and the six of Phase 3.
+      // The three rows to an object that the key has no entry for, and the eight of Phase 3.
       const rows = pairs.length + BESIDES_THE_KEY;
-      expect(BESIDES_THE_KEY).toBe(9);
+      expect(BESIDES_THE_KEY).toBe(11);
 
       expect(report.snapshot.status).toBe('complete');
       expect(besidesKnownGap(report.issues)).toEqual([]);
@@ -258,6 +258,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             { from: 'ApexPage:invoicelist', to: 'CustomField:invoice__c.amount__c' },
             { from: 'ApexPage:invoicelist', to: 'CustomObject:invoice__c' },
             { from: 'AuraDefinitionBundle:invoicepanel', to: 'CustomField:invoice__c.status__c' },
+          ],
+          // The type of the rows of a query with an aggregate function, which holds no metadata, as the test org
+          // reports it from the two classes that name it (decision record 0110). They are no issue.
+          noMetadata: [
+            { from: 'ApexClass:invoicetriggerhandler', to: 'CustomObject:aggregateresult' },
+            { from: 'ApexClass:parsertorture', to: 'CustomObject:aggregateresult' },
           ],
           onlyOrgLens: ONLY_ORGLENS,
           notReported: expect.any(Array) as unknown[],
@@ -868,6 +874,34 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
       // `analyse` compares again from the rows the snapshot holds, and the comparison is back.
       expect((await workspace.analyse('prod')).crossCheck).toEqual(report.crossCheck);
+    });
+
+    // A version before decision record 0110 counted a pair to an object without metadata in `missed`, and stored no
+    // `noMetadata`. Its comparison is shown as it was, with that list empty.
+    it('shows a comparison an earlier version stored without the pairs to an object without metadata, with none', async () => {
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      expect(comparison?.noMetadata).toHaveLength(2);
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(`UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.noMetadata')`);
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({
+        ...report.crossCheck,
+        comparison: { ...comparison, noMetadata: [] },
+      });
+      // A list that is not one is not shown.
+      const broken = openStore({ path: databaseOf(dir), driver });
+      try {
+        broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.noMetadata', 1)`);
+      } finally {
+        broken.close();
+      }
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
     });
 
     it('takes the snapshot of an org without the Dependency API all the same, and says that nothing was compared', async () => {

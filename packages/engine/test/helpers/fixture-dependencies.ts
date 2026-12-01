@@ -6,9 +6,10 @@
  * Apex, the Lightning components and the Visualforce pages what the test org reports. A row names a class and a
  * flow, not a member or an element of one, at either end. To these come three rows to an object that the probe of
  * the test org saw (`docs/research/phase-1/real-org.md`, section 4, and `docs/research/phase-2/real-org.md`,
- * section 3) and that the key has no entry for, and six rows from Apex, a page and an Aura component that the test
- * org reported and the key has no entry for (`docs/research/phase-3/real-org.md`, section 3). The rows are written
- * the way Salesforce writes them (`mock-dependencies.ts`).
+ * section 3) and that the key has no entry for, six rows from Apex, a page and an Aura component that the test org
+ * reported and the key has no entry for (`docs/research/phase-3/real-org.md`, section 3), and two rows from Apex to
+ * `AggregateResult` that runs 34 to 37 showed (section 10). The rows are written the way Salesforce writes them
+ * (`mock-dependencies.ts`).
  *
  * Of the files of Phase 2, the mock reports what the test org reports (`docs/research/phase-2/real-org.md`,
  * section 3): of a flow, every custom field and custom object and what an action starts, but not a flow it starts,
@@ -175,7 +176,7 @@ const TO_AN_OBJECT: readonly (readonly [MockEnd, MockEnd])[] = [
 
 /**
  * The rows from Apex, a page and an Aura component that the test org reported and the key has no entry for
- * (`docs/research/phase-3/real-org.md`, section 3).
+ * (`docs/research/phase-3/real-org.md`, sections 3 and 10).
  */
 const NOT_IN_THE_KEY: readonly (readonly [MockEnd, MockEnd])[] = [
   // The objects that a path across relationships passes: the key has the lookups and the field at the end.
@@ -204,6 +205,18 @@ const NOT_IN_THE_KEY: readonly (readonly [MockEnd, MockEnd])[] = [
   [
     ['AuraDefinitionBundle', 'invoicePanel'],
     ['CustomField', 'Invoice__c.Status__c'],
+  ],
+  // The type of the rows of a query with an aggregate function, which each of the two classes names once and which
+  // Salesforce reports as a standard object, as the author reads the public log of run 37 of "Live org"
+  // (`docs/research/phase-3/real-org.md`, section 10). The analysis gives nothing for it on purpose (decision record
+  // 0087), and the cross-check counts the pair apart (decision record 0110).
+  [
+    ['ApexClass', 'InvoiceTriggerHandler'],
+    ['CustomObject', 'AggregateResult'],
+  ],
+  [
+    ['ApexClass', 'ParserTorture'],
+    ['CustomObject', 'AggregateResult'],
   ],
 ];
 

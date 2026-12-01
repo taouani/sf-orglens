@@ -1138,7 +1138,7 @@
       }
     },
     "crossCheckComparison": {
-      "description": "A row names two components. It is matched to two components of the snapshot by the ids the org listed them with. A name is taken only where there is no id: for a standard object, which the API names in the place of an id, and for a component the org listed without one. A row from a flow carries the id of a version of the flow: it is matched by the ids the org named for the versions of each flow, the active, the latest and every other one, and else by the id it listed the flow with, which is that of its latest version. A row names a class, not a member of it, and the references of a member are compared as references of its class. `rows` is the sum of `rowsNotAnalysed`, `rowsNotMatched`, `rowsNotHeld`, `rowsOtherVersion` and `rowsCompared`. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed` and `notRead`.",
+      "description": "A row names two components. It is matched to two components of the snapshot by the ids the org listed them with. A name is taken only where there is no id: for a standard object, which the API names in the place of an id, and for a component the org listed without one. A row from a flow carries the id of a version of the flow: it is matched by the ids the org named for the versions of each flow, the active, the latest and every other one, and else by the id it listed the flow with, which is that of its latest version. A row names a class, not a member of it, and the references of a member are compared as references of its class. `rows` is the sum of `rowsNotAnalysed`, `rowsNotMatched`, `rowsNotHeld`, `rowsOtherVersion` and `rowsCompared`. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead` and `noMetadata`.",
       "type": "object",
       "required": [
         "rows",
@@ -1153,6 +1153,7 @@
         "coveredByPart",
         "missed",
         "notRead",
+        "noMetadata",
         "onlyOrgLens",
         "notReported"
       ],
@@ -1208,6 +1209,11 @@
         },
         "notRead": {
           "description": "The pairs Salesforce reports and the analysis lacks, of a kind this version does not read, sorted: a field or an object that an expression of a Visualforce page names, and a field that an expression of an Aura component names. They are no issues.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/crossCheckPair" }
+        },
+        "noMetadata": {
+          "description": "The pairs Salesforce reports and the analysis lacks, to a type of Apex that Salesforce reports as a standard object and that holds no metadata, sorted: `AggregateResult`, the type of the rows of a query with an aggregate function. The analysis gives nothing for it on purpose. They are no issues (decision record 0110). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
           "type": "array",
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },

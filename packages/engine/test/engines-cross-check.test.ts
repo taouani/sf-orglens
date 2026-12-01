@@ -150,6 +150,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       coveredByPart: 0,
       missed: [{ from: TOTAL, to: STATUS }],
       notRead: [],
+      noMetadata: [],
       onlyOrgLens: [],
       notReported: [],
     });
@@ -1045,6 +1046,44 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         ['warning', { from: SUMMARY, to: TOTAL, origin: 'dependency-api' }],
       ]);
     });
+
+    it('counts a pair to AggregateResult apart, as no issue, and still misses one to another standard object', () => {
+      const AGGREGATE = key('CustomObject', 'AggregateResult');
+      const total = member(SERVICE, 'total');
+      const result = compare(
+        [
+          // Salesforce reports the type of the rows of a query with an aggregate function as a standard object, which
+          // the analysis gives nothing for on purpose (decision records 0087 and 0110).
+          row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'AggregateResult')),
+          row(end('ApexTrigger', 'AccountTrigger'), end('CustomObject', 'AggregateResult')),
+          row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'Account')),
+          row(end('ApexClass', 'InvoiceService'), end('CustomField', 'Invoice__c.Amount__c')),
+        ],
+        [component(SERVICE, {}), component(total, {}, [code(total, AMOUNT, 'field')]), component(TRIGGER, {})],
+      );
+      expect(result).toMatchObject({
+        rowsCompared: 4,
+        pairs: 4,
+        agreed: 1,
+        missed: [{ from: SERVICE, to: ACCOUNT }],
+        notRead: [],
+        noMetadata: [
+          { from: SERVICE, to: AGGREGATE },
+          { from: TRIGGER, to: AGGREGATE },
+        ],
+      });
+      expect(result.agreed + result.coveredByPart + result.missed.length + result.noMetadata.length).toBe(result.pairs);
+      // Only the pair to another standard object is an issue.
+      expect(crossCheckIssues(result, TYPES).map(({ details }) => details)).toEqual([
+        { from: SERVICE, to: ACCOUNT, origin: 'dependency-api' },
+      ]);
+      // A reference the analysis has to such an object would agree, and the pair would not be counted apart.
+      const agreed = compare(
+        [row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'AggregateResult'))],
+        [component(SERVICE, {}, [code(SERVICE, AGGREGATE, 'declaration', 'uses-type')])],
+      );
+      expect(agreed).toMatchObject({ pairs: 1, agreed: 1, noMetadata: [] });
+    });
   });
 
   it('adds up: every row is counted once, and every pair is agreed, covered, missed or not read', () => {
@@ -1061,7 +1100,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     expect(result).toMatchObject({ rows: 6, rowsNotAnalysed: 1, rowsNotMatched: 1, rowsNotHeld: 1, rowsCompared: 3 });
     const { rowsNotAnalysed, rowsNotMatched, rowsNotHeld, rowsOtherVersion, rowsCompared } = result;
     expect(rowsNotAnalysed + rowsNotMatched + rowsNotHeld + rowsOtherVersion + rowsCompared).toBe(result.rows);
-    expect(result.agreed + result.coveredByPart + result.missed.length + result.notRead.length).toBe(result.pairs);
+    expect(
+      result.agreed + result.coveredByPart + result.missed.length + result.notRead.length + result.noMetadata.length,
+    ).toBe(result.pairs);
     expect(result).toMatchObject({ pairs: 3, agreed: 1, coveredByPart: 1, missed: [{ from: POSITIVE, to: STATUS }] });
     // The same rows in another order give the same result.
     expect(

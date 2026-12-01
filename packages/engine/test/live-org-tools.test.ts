@@ -1428,11 +1428,15 @@ describe('reading the test org', () => {
       'Rows that are not compared, from a component of a type that is not analysed: 0.',
       'Rows with an end that is no component the org listed: 0. Rows from a component the snapshot does not hold or that was not analysed: 0.',
       'Rows from a version of a flow that the snapshot does not hold, such as a draft, which are not compared: 0.',
-      'Rows compared: 327, which are 327 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 0.',
+      'Rows compared: 329, which are 329 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 2 to a type of Apex that holds no metadata, and missed 0.',
       // The merge field and the column of the page, and the expression of the Aura component (decision record 0100).
       '- not read  ApexPage:invoicelist -> CustomField:invoice__c.amount__c',
       '- not read  ApexPage:invoicelist -> CustomObject:invoice__c',
       '- not read  AuraDefinitionBundle:invoicepanel -> CustomField:invoice__c.status__c',
+      // The type of the rows of a query with an aggregate function, which two classes name (decision record 0110). The
+      // step names the class and not the type.
+      '- no metadata  ApexClass:invoicetriggerhandler -> a type of Apex that holds no metadata',
+      '- no metadata  ApexClass:parsertorture -> a type of Apex that holds no metadata',
       // Two pairs of Apex that the test org did not report in run 31 (`org-cross-check.test.ts`).
       'References of the analysis of a kind Salesforce reports, for which it has no row: 2.',
       '- only OrgLens  ApexClass:dynamicaccess -> CustomField:invoice__c.amount__c',
@@ -1595,7 +1599,7 @@ describe('reading the test org', () => {
       'Rows with an end that is no component the org listed: 1. Rows from a component the snapshot does not hold or that was not analysed: 0.',
     );
     expect(output).toContain(
-      'Rows compared: 329, which are 329 pairs of components. The analysis has 320 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 0.',
+      'Rows compared: 331, which are 331 pairs of components. The analysis has 320 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 2 to a type of Apex that holds no metadata, and missed 0.',
     );
     expectNoSecret(output);
   });
@@ -1665,15 +1669,18 @@ describe('reading the test org', () => {
       '- missing   ApexClass:dynamicaccess -> CustomField:account.risk_score__c  (text; reads, writes; in key v2)',
     );
     // The six named pairs of run 31 that the key does not hold: the objects a path across relationships passes,
-    // and the merge field and the expression of the negatives with `until: 3`.
-    expect(section.split('\n').slice(-8)).toEqual([
-      'Pairs the Dependency API reports from a component of the types ApexClass, ApexPage, ApexTrigger, AuraDefinitionBundle, LightningComponentBundle, NamedCredential that the answer key does not hold: 6.',
+    // and the merge field and the expression of the negatives with `until: 3`. Then the two pairs to the type of the
+    // rows of a query with an aggregate function, which is named by what it is (decision record 0110).
+    expect(section.split('\n').slice(-10)).toEqual([
+      'Pairs the Dependency API reports from a component of the types ApexClass, ApexPage, ApexTrigger, AuraDefinitionBundle, LightningComponentBundle, NamedCredential that the answer key does not hold: 8.',
       '- ApexClass:invoicebatch -> CustomObject:account',
       '- ApexClass:invoicebatch -> CustomObject:contact',
       '- ApexClass:invoicelineservice -> CustomObject:account',
       '- ApexPage:invoicelist -> CustomField:invoice__c.amount__c',
       '- ApexPage:invoicelist -> CustomObject:invoice__c',
       '- AuraDefinitionBundle:invoicepanel -> CustomField:invoice__c.status__c',
+      '- ApexClass:invoicetriggerhandler -> a type of Apex that holds no metadata',
+      '- ApexClass:parsertorture -> a type of Apex that holds no metadata',
       '',
     ]);
     expectNoSecret(output);
@@ -1775,7 +1782,7 @@ describe('reading the test org', () => {
       `Rows from a version of a flow that the snapshot does not hold, such as a draft, which are not compared: ${String(ofFlow.length + 1)}.`,
     );
     expect(output).toContain(
-      'Rows compared: 327, which are 327 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 0.',
+      'Rows compared: 329, which are 329 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 2 to a type of Apex that holds no metadata, and missed 0.',
     );
     expect(output).toMatch(
       /^Read once more with every answer cut off at 30 rows: .+ the engine calls the reading whole\. /m,
@@ -1808,7 +1815,7 @@ describe('reading the test org', () => {
     ]);
     // The org lists each flow with the id of its one version, so the rows are compared as where it names them.
     expect(output).toContain(
-      'Rows compared: 327, which are 327 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 0.',
+      'Rows compared: 329, which are 329 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 2 to a type of Apex that holds no metadata, and missed 0.',
     );
     expectNoSecret(output);
   });
@@ -1827,7 +1834,7 @@ describe('reading the test org', () => {
     const output = text();
     expect(log.failed).toBe(true);
     expect(output).toContain(
-      'Rows compared: 328, which are 328 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 1.',
+      'Rows compared: 330, which are 330 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 2 to a type of Apex that holds no metadata, and missed 1.',
     );
     expect(output).toContain(
       '- missed  ValidationRule:invoice__c.tax_rate_matches_code -> CustomField:invoice__c.amount__c',
@@ -2538,7 +2545,7 @@ describe('reading an org that holds more than the fixture project', () => {
       'Rows with an end that is no component the org listed: 1. Rows from a component the snapshot does not hold or that was not analysed: 0.',
     );
     expect(output).toContain(
-      'Rows compared: 329, which are 329 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 2.',
+      'Rows compared: 331, which are 331 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 2 to a type of Apex that holds no metadata, and missed 2.',
     );
     expect(output).toContain(
       '- 2 pairs have a component that is not of the fixture project, and are not named. By the types of their two ends: ApexClass to CustomField (1), CustomField to CustomField (1).',
