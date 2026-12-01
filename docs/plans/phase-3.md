@@ -1,10 +1,30 @@
 # Phase 3 plan: Apex
 
-Status: **approved** on 26 November 2026. You took the recommended answer to each of the six questions of section 4
-and approved the plan. The answers are written in below section 4, and four of them have decision records (0079 to
-0082). The plan was written for the recommended answers, so its work packages stand as they were drafted. Nothing of
-it is built yet.
-Date: 2026-11-25, with the answers and the approval written in on 2026-11-26
+Status: **built** on 1 December 2026. You approved the plan on 26 November 2026, taking the recommended answer to
+each of the six questions of section 4. The answers are written in below section 4, and four of them have decision
+records (0079 to 0082). The plan was written for the recommended answers, so its work packages stand as they were
+drafted. All ten work packages are built, in 27 pull requests and 20 more decision records (0083 to 0102), as the
+table below says. The [phase report](../reports/phase-3.md) says for every acceptance criterion whether it is met, and
+lists where the build departs from this plan. The [test plan](../test-plans/phase-3.md) holds the checks you can run.
+Two sentences of this plan were wrong and are corrected where they stand: the test org has one managed package
+(finding 11), and the test of the trial reads the 14 files that key v2 lists (work package 1).
+
+| Work package                                    | Built                                                                                      | Decision records  | Pull requests      |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------- | ------------------ |
+| WP1 Fixture v3 and its key                      | 26 November 2026. Run 31 of "Live org" deployed the 148 components at the first attempt    |                   | 105, 106, 107      |
+| WP2 The parser in the engine                    | 26 November 2026                                                                           | 0083              | 108                |
+| WP3 Classes, triggers and their members         | 26 November 2026                                                                           | 0084              | 109                |
+| WP4 The resolver                                | 26 and 27 November 2026, in four parts. Run 32 read the descriptions of the objects        | 0085 to 0089      | 110, 111, 113, 114 |
+| WP5 Names in texts                              | 27 November 2026, in three parts                                                           | 0090 to 0093      | 115 to 118         |
+| WP6 Lightning components, Visualforce, callouts | 27 November and 1 December 2026, in four parts                                             | 0094 to 0097      | 119, 120, 121, 124 |
+| WP7 The answers                                 | 1 December 2026, in four parts. Runs 34 and 36 compared the rows of Apex                   | 0098 to 0101      | 126 to 129         |
+| WP8 Flows and Apex, and what Phase 2 left (Q6)  | Q6 on 26 November 2026, the Apex actions on 1 December 2026. Run 37 read the org with both | 0082, 0102        | 103, 130, 131      |
+| WP9 Proof on public codebases, and measurements | 1 December 2026                                                                            | 0087 (a sentence) | 132                |
+| WP10 Phase close                                | 1 December 2026: the version `0.1.0-next.3` is set. Its publish waits for your word        |                   | 133, and the close |
+
+Pull request 102 records your answers, and 104 updates a library of Salesforce before the build started.
+
+Date: 2026-11-25, with the answers and the approval written in on 2026-11-26, and the status on 2026-12-01
 Parent document: [OrgLens re-architecture plan](re-architecture-plan.md)
 Before it: [Phase 2 plan](phase-2.md), [Phase 2 report](../reports/phase-2.md), and the Apex trial of Phase 0
 ([report](../research/phase-0/apex-trial.md), record [0018](../adr/0018-apex-analysis-foundation.md))
@@ -57,7 +77,7 @@ At the end of Phase 3, an impact answer holds the Apex of an org, method by meth
 | 8   | **The fixture holds no Lightning component, no Visualforce page and no named credential.** It has 13 classes and a trigger. One class makes a callout to `callout:Billing_Gateway`, which the project does not define.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Work package 1 adds them.                                                                                                                                                                                                                                                                      |
 | 9   | **The parser is WebAssembly and the analysis is synchronous.** `web-tree-sitter-sfapex` loads its grammar with one `await`, and a tree must be freed by hand. `analyseSource` is synchronous. The engine has no runtime dependency on a parser yet: by record 0018 it gets one in this phase.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | The parser is loaded once before an analysis, and only when the snapshot holds Apex, so that `impact` and `--version` do not start slower. A record for the new runtime dependency. The smoke test of the package shows that the grammar loads from an installed package on the three systems. |
 | 10  | **Memory was measured only by the trial of Phase 0.** It measured a peak of 430 to 436 MiB on NPSP, 319,835 lines, keeping the model of every file. An org can hold several times that.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | The resolver reads the declarations of every class first and then resolves one file at a time, dropping its tree. Work package 9 measures time and memory on a made-up source of about 1.5 million lines.                                                                                      |
-| 11  | **What an org hands out of a standard object was not counted.** A real org handed out standard fields with its standard objects in Phase 0 ([real-org.md](../research/phase-0/real-org.md)), and the documentation says that a retrieve of a standard object brings its custom fields and the standard fields that can be customised, without system fields ([salesforce-libs.md](../research/phase-0/salesforce-libs.md)). Whether a child relationship appears anywhere in a snapshot was not looked at. What an org hands out of the Apex of a managed package is not known either: the test org has no package, and as far as I know the body of such a class is hidden.                                                                                                                   | Work package 1 counts the first on the test org. For the second, a class without a body is a component that is not analysed and says so. Your org shows it, in the test plan.                                                                                                                  |
+| 11  | **What an org hands out of a standard object was not counted.** A real org handed out standard fields with its standard objects in Phase 0 ([real-org.md](../research/phase-0/real-org.md)), and the documentation says that a retrieve of a standard object brings its custom fields and the standard fields that can be customised, without system fields ([salesforce-libs.md](../research/phase-0/salesforce-libs.md)). Whether a child relationship appears anywhere in a snapshot was not looked at. What an org hands out of the Apex of a managed package is not known either: the test org has one installed package, whose Apex is not known (this plan said it had none, which run 31 corrected), and as far as I know the body of such a class is hidden.                          | Work package 1 counts the first on the test org. For the second, a class without a body is a component that is not analysed and says so. Your org shows it, in the test plan.                                                                                                                  |
 | 12  | **Phase 2 left five things open** that touch this phase. Its report asks you about three: the flow a flow overrides (`overriddenFlow`), the object a flow hands to a generic Apex action (`dataTypeMappings`), and the warning for `Id` at the end of a path. Its list of what is not done names two more: the token of the build tool of PMM, before which no name is read, and the name alone of a flow in a snapshot of an org, which fits the flow and its definition.                                                                                                                                                                                                                                                                                                                     | Question Q6.                                                                                                                                                                                                                                                                                   |
 
 ## 3. Scope
@@ -181,7 +201,8 @@ Build:
   external credential it uses where the deploy needs one, so that the callout of the fixture names something the
   project defines.
 - The test of the trial reads every Apex file of the fixture, expects 14 and holds that it finds nothing key v0
-  lacks. New Apex would break it, so it reads the 14 files of key v0 by name. That is the only change to the trial.
+  lacks. New Apex would break it, so it reads by name the 14 files that key v2 lists: the 13 that key v0 lists and the
+  action of Phase 2. That is the only change to the trial.
 - The entries of all of these in `fixtures/expected/answer-key.v3.yaml`: `reads`, `writes`, `calls`, `extends`,
   `implements`, `uses-type` and `references`, with the tier each must have, and negatives: a name in a comment, in
   a text that is no query and no argument of `get` or `put`, in the message of an assertion, a variable named like
@@ -458,6 +479,11 @@ Accepted when:
 - The four documents are merged, and the report says for every acceptance criterion of this plan whether it is
   met.
 - The pre-release is published on your word, or the report says what it waits for.
+
+Built on 1 December 2026. The version `0.1.0-next.3` is set, with its release notes, in pull request 133, and run 10
+of the workflow "Pre-release" rehearsed it. The [phase report](../reports/phase-3.md), the
+[test plan](../test-plans/phase-3.md) and the updated overall plan are written, and the draft of the Phase 4 plan
+follows in a pull request of its own. The publish waits for your word.
 
 ## 6. How the results are proven
 
