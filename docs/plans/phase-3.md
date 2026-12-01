@@ -3,7 +3,7 @@
 Status: **built** on 1 December 2026. You approved the plan on 26 November 2026, taking the recommended answer to each
 of the six questions of section 4. The answers are written in below section 4, and four of them have decision records
 (0079 to 0082). The plan was written for the recommended answers, so its work packages stand as they were drafted. All
-ten work packages are built, in the 26 pull requests, the one of the version among them, and the 20 more decision
+ten work packages are built, in the 29 pull requests, the one of the version among them, and the 20 more decision
 records (0083 to 0102) that the table below names. The [phase report](../reports/phase-3.md) says for every acceptance
 criterion whether it is met, and lists where the build departs from this plan. The [test plan](../test-plans/phase-3.md)
 holds the checks you can run. Two sentences of this plan were wrong and are corrected where they stand: the test org has

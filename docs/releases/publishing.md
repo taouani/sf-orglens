@@ -30,8 +30,8 @@ reads differently today, the page is right.
 stay as they are: I prepare the version in a pull request and rehearse it, you give your word for that version, I start
 the run, and you approve its job "Publish on npm". Those are steps 1, 2 and 5 to 8 of
 [the first pre-release](#the-first-pre-release) below. That nothing has to be set up rests on the page of npm, which
-says that the first publish through a publisher validates it, and for the third publish I asked for nothing to be set
-up. Nobody has looked yet whether the two publishers left "Pending validation".
+says that the first publish through a publisher validates it, and for the third and the fourth publish I asked for
+nothing to be set up. Nobody has looked yet whether the two publishers left "Pending validation".
 
 ## Once, before the first pre-release
 
@@ -330,23 +330,27 @@ log. I did not look at npm. The times are in UTC.
 1 December 2026, from `main` at `357129b`, the commit of the version, which
 [run 10](https://github.com/taouani/sf-orglens/actions/runs/46725182131) had rehearsed. You gave your word at 20:04,
 and I started the run the same minute. I read its log and the answers of the API of GitHub. I looked at npm only for
-the tags. The times are in UTC.
+the tags. I asked for nothing to be set up on npm before the run. The times are in UTC.
 
-- **A job of macOS got no runner twice, and nothing else failed.** In the first attempt the job "Try the install line"
-  on macOS with the newest npm waited 15 minutes without a runner and was cancelled at 20:25, so the job "Publish on
-  npm" was skipped and nothing was published. I ran the failed jobs of the run again: the job of macOS passed at 20:26,
-  and the job "Publish on npm" waited in `npm-next` from 20:26:12 until you approved it, about 20 seconds later. In
-  that second attempt the job "Install from npm" on macOS with the newest npm waited 16 minutes without a runner and
-  was cancelled at 20:43, so the job "Publish on GitHub" was skipped. I ran the failed jobs again: the install passed
-  at 20:44, and the release followed. The second time asked for no approval, since the job in `npm-next` had passed
-  and was not run again. CI of the pull requests of that day had the same trouble with macOS.
+- **Two jobs of macOS got no machine, one before the publish and one after, and nothing else failed.** In the first
+  attempt the job "Try the install line" on macOS with the newest npm waited 15 minutes without a machine and was
+  cancelled at 20:25, so the job "Publish on npm" was skipped and nothing was published. The other job of macOS of that
+  attempt waited 10 minutes for its machine and passed. I ran the failed jobs of the run again: the job of macOS passed
+  at 20:26, and the job "Publish on npm" waited in `npm-next` from 20:26:12 until you approved it, about 20 seconds
+  later. In that second attempt the job "Install from npm" on macOS with the newest npm waited 16 minutes without a
+  machine and was cancelled at 20:43, so the job "Publish on GitHub" was skipped. I ran the failed jobs again: the
+  install passed at 20:44, and the release followed. The second re-run asked for no approval, since the job in
+  `npm-next` had passed and was not run again. CI of the pull requests of that day had the same trouble with macOS.
 - **npm took both packages without a token, as at the two publishes before,** `@sf-orglens/engine` at 20:26:50 and
   `sf-orglens` at 20:26:56, each with its provenance, and the tag `latest` moved from `0.1.0-next.2` to `0.1.0-next.3`
   for both.
-- **All six installs from npm passed, at the fifth try in the two logs I read.** On Linux the first four tries failed
-  with `ETARGET`, npm's answer for a version it does not list yet, and the fifth passed 5 minutes and 23 seconds after
-  the publish of the command line. On Windows the fifth passed after 7 minutes and 41 seconds. The jobs have eight
-  tries, so three were left.
+- **Five of the six installs from npm passed at the fifth try.** Their first four tries failed with `ETARGET`, npm's
+  answer for a version it does not list yet, and the fifth passed between 5 minutes and 23 seconds (Linux) and 7 minutes
+  and 41 seconds (Windows) after the publish of the command line, on macOS after 5 minutes and 42 seconds. The jobs have
+  eight tries, so three were left. The sixth, on macOS with the newest npm, ran only after the second re-run, about 18
+  minutes after the publish, and passed at its first try.
+- **The tags were right at the first look.** The check of the job "Publish on GitHub" found `next` and `latest` on
+  `0.1.0-next.3` for both packages at 20:44:58, and npm showed the same when I looked.
 - **The pre-release on GitHub was created at 20:45,** after the last install, with the two packages and the file of
   their checksums.
 - **npm still printed its warning about tokens that bypass the second factor,** which says nothing about this job.
