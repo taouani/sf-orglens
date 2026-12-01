@@ -2,7 +2,7 @@ What ApexClass:invoicecontroller#method:pay(id) (InvoiceController.pay(Id)) refe
 The answer is complete: the snapshot holds every component in it, and each was analysed, without an error or a warning.
 
 It refers to 6 components, to 1 of them directly.
-5 of them are reached only through calls: the component calls or starts something that refers to them, and does not name them. --no-calls leaves them out of the table.
+5 of them are reached through a call: on the chain the answer shows from the component to each, a call or a start of other code comes before the reference that names each. --no-calls leaves them out of the table.
 
 DEPTH  COMPONENT                                     CONFIDENCE  KIND   REFERRED TO BY                              WHERE
 1      ApexClass:invoiceservice#method:markpaid(id)  confirmed   calls  ApexClass:invoicecontroller#method:pay(id)  force-app/main/default/classes/InvoiceController.cls:20

@@ -275,6 +275,17 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect(withDraft.rest, component).toEqual(without.rest);
         expect(withDraft.rest.results.length + withDraft.rest.parts, component).toBeGreaterThan(0);
       }
+      // A flow that a limit leaves out of the answer is not named, and one it lists is (decision record 0111).
+      const workspace = await openWorkspace({ root: dir, env });
+      const whole = await workspace.impact('prod', 'Invoice__c.Amount__c');
+      const at = whole.results.findIndex((result) => result.key === KEY);
+      const by = whole.results.findIndex((result) => result.key === whole.results[at]?.reference.from);
+      expect([at > 0, by >= at]).toEqual([true, true]);
+      const limited = async (limit: number) =>
+        (await workspace.impact('prod', 'Invoice__c.Amount__c', { limit })).newerVersions;
+      expect(await limited(at)).toEqual([]);
+      // The flow is listed with its element, also where the element comes after the limit.
+      expect(await limited(at + 1)).toEqual([{ flow: KEY, active: 1, newer: 'Draft' }]);
       const bare = (await ask(dir, FLOW_WITH_DRAFT, false)).rest;
       expect([bare.component.key, bare.sameName]).toEqual([KEY, ['FlowDefinition:invoice_recalculate']]);
       // A flow that has no newer version is not named, and neither is a flow that is not in the answer.

@@ -244,11 +244,33 @@
         "column": 61
       },
       "package": null
+    },
+    {
+      "key": "ApexClass:invoicecontroller#method:saveamount(id,decimal)",
+      "type": "ApexClass",
+      "name": "InvoiceController.saveAmount(Id, Decimal)",
+      "file": "force-app/main/default/classes/InvoiceController.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicecontroller#method:saveamount(id,decimal)",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "writes",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceController.cls",
+        "line": 28,
+        "column": 61
+      },
+      "package": null
     }
   ],
   "testClasses": 0,
   "packagesLeftOut": 0,
-  "beyondLimit": 79,
+  "beyondLimit": 78,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,

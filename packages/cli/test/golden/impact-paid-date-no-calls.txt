@@ -3,7 +3,7 @@ The answer is not complete: 1 type is not analysed yet, and 3 types are read onl
 
 25 components refer to it, 14 of them directly.
 2 of them are tests, in 1 test class, and TEST marks them.
-11 of them refer to it only through calls: each calls or starts something that refers to it, and does not name it. --no-calls leaves them out of the table.
+11 of them are reached through a call: on the chain the answer shows from each to the component, a call or a start of other code comes before the reference that names the component. --no-calls leaves them out of the table.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 

@@ -51,8 +51,9 @@ export interface ImpactQuery {
    */
   readonly packages?: boolean | undefined;
   /**
-   * How many results the answer holds at most: the first by depth and then by key, after the components of packages
-   * are left out. It says how many it left out (decision record 0111). Default: no limit.
+   * How many results the answer holds: the first by depth and then by key, after the components of packages are left
+   * out, and the member or element that a class or a flow among them is listed with, where it comes later. It says
+   * how many it left out (decision record 0111). Default: no limit.
    */
   readonly limit?: number | undefined;
 }
@@ -115,7 +116,7 @@ export interface ImpactReport {
   /** True if the answer stops at `depth` and references lead further. */
   readonly beyondDepth: boolean;
   readonly minConfidence: ConfidenceTier;
-  /** The most results the answer holds, as the question asked. `null`: no limit. */
+  /** The limit the question asked for, which `beyondLimit` says how `results` keeps to. `null`: no limit. */
   readonly limit: number | null;
   /**
    * Sorted by depth, then by key. What the component contains is never among them. Each holds the reference it
@@ -137,11 +138,15 @@ export interface ImpactReport {
   readonly packagesLeftOut: number;
   /**
    * How many results the answer found beyond `limit` and left out: those that come after the first `limit` by depth
-   * and then by key. `0` without a limit. A result that is listed keeps the whole of its chain: the nearer end of its
-   * reference comes before it (decision record 0111).
+   * and then by key, but for the member or element that a class or a flow among the first is listed with, which the
+   * answer lists after them, so that `results` can hold more than `limit`. `0` without a limit. A result that is
+   * listed keeps the whole of its chain: the nearer end of its reference is listed too (decision record 0111).
    */
   readonly beyondLimit: number;
-  /** For `outgoing`: the references to a name that has no key, so that no component stands for it. */
+  /**
+   * For `outgoing`: the references to a name that has no key, so that no component stands for it. Of the whole walk,
+   * also where a limit leaves out the component they are from, as `notCovered` (decision record 0111).
+   */
   readonly unresolved: readonly ImpactUnresolved[];
   /**
    * The flows of the answer whose active version, which the snapshot holds, has a newer version beside it, such
@@ -282,9 +287,18 @@ export function impactOf(store: Store, source: string, component: string, query:
   const leaveOut = direction === 'incoming' && query.packages !== true;
   const kept = leaveOut ? found.filter((result) => result.package === null) : found;
   // A limit keeps the first results by depth and then by key, in the order the walk finds them. The nearer end of the
-  // reference of a result is of the depth before, so a result that is kept keeps its whole chain. What the answer
-  // says it does not cover is of every result the walk found (decision record 0111).
-  const results = limit === undefined ? kept : kept.slice(0, limit);
+  // reference of a result is of the depth before, so a result that is kept keeps its whole chain. A class or a flow
+  // found beside a member or an element holds the reference of that part, a result of the same depth that sorts after
+  // it: where the limit leaves the part out, the answer lists it all the same, so that every reference of the answer
+  // starts at a result of it, and the answer can hold more results than the limit. Leaving the class out instead would
+  // give no result at all to `--limit 1` where the first is a class. What the answer says it does not cover is of
+  // every result the walk found (decision record 0111).
+  const firsts = limit === undefined ? kept : kept.slice(0, limit);
+  const partOf = (result: (typeof kept)[number]): ComponentKey =>
+    direction === 'incoming' ? result.reference.from : result.reference.to;
+  const parts = new Set(firsts.map(partOf).filter((key, at) => key !== firsts[at]?.key));
+  const results =
+    parts.size === 0 ? firsts : [...firsts, ...kept.slice(firsts.length).filter((result) => parts.has(result.key))];
   // What an answer claims to cover: the types the analysis read, or for an analysis that did not keep them, every
   // type of which it analysed a component (`impactGaps`), and what the analysis read of the types it read in part
   // (decision record 0101). A warning of the reading about one of them counts. Every type this version analyses is

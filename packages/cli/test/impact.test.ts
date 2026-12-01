@@ -85,19 +85,27 @@ describe('orglens impact', () => {
     }
   });
 
-  // A limit, and the text without what only calls lead to (decision record 0111).
+  // A limit, and the text without what is reached through a call (decision record 0111).
   it.each([
     ['the first ten of what refers to a field', ['Invoice__c.Amount__c', '--limit', '10'], 'amount-limit'],
     [
-      'what refers to a field, without what only calls lead to',
+      'what refers to a field, without what is reached through a call',
       ['Invoice__c.Paid_Date__c', '--no-calls'],
       'paid-date-no-calls',
     ],
     [
-      'what a method refers to, without what it reaches only through a call',
+      'what a method refers to, without what it reaches through a call',
       ['InvoiceController.pay', '--outgoing', '--no-calls'],
       'pay-outgoing-no-calls',
     ],
+    // The counts of a limited answer are of what it lists, and a test the table leaves out is said to be left out.
+    [
+      'the first twenty of what refers to a field, without what a call leads to',
+      ['Invoice__c.Paid_Date__c', '--limit', '20', '--no-calls'],
+      'paid-date-limit-no-calls',
+    ],
+    // One result is named as one.
+    ['the first of what refers to a field', ['Invoice__c.Amount__c', '--limit', '1'], 'amount-limit-one'],
   ])('prints %s as its golden file says', async (_what, args, file) => {
     const dir = await fixtureWorkspace();
     const shown = await orglens(dir, ['impact', ...args]);

@@ -83,11 +83,11 @@ export interface ImpactResult extends ImpactComponent {
   /** The weakest confidence among the references of the chain that leads to it. */
   readonly confidence: ConfidenceTier;
   /**
-   * True where the chain that leads to it holds a reference of the kind `calls` that does not end at the start: the
-   * component does not name the one that was asked about, and calls or starts something that does, directly or further
-   * along (decision record 0111). For what refers to a component, a call of the component, of something it contains
-   * or of the rest of the start names it. For what a component refers to, the reference the result is found by does
-   * not count: what the component calls, it names.
+   * True where the chain that leads to it holds a reference of the kind `calls` that does not end at the start: on the
+   * one chain the answer holds, the component reaches the one that was asked about through code it calls or starts,
+   * directly or further along (decision record 0111). For what refers to a component, a call of the component, of
+   * something it contains or of the rest of the start names it. For what a component refers to, the reference the
+   * result is found by does not count: what the component calls, it names.
    */
   readonly viaCalls: boolean;
   /**

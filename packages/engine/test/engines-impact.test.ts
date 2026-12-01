@@ -603,7 +603,7 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
       expect([one.results.map((result) => result.key), one.beyondDepth]).toEqual([[SVC, HELPER, ADD, RUN], true]);
     });
 
-    it('marks what only calls lead to, and not a call of what is asked about', () => {
+    it('marks what is reached through a call, and not a call of what is asked about', () => {
       const marks = (found: ImpactWalk): [ComponentKey, boolean][] =>
         found.results.map((result) => [result.key, result.viaCalls]);
       // What calls a method that reads the field does not name the field, nor does the class found beside it.

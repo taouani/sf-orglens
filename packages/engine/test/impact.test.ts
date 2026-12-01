@@ -377,7 +377,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // and the variable of the two Apex actions of flows (decision record 0102) 0 and 20.
       expect(asked.size).toBe(347);
       expect(results).toBe(1800);
-      // Of them, 283 are reached only through calls: callers of callers, the classes found beside them, and the flows
+      // Of them, 283 are reached through a call: callers of callers, the classes found beside them, and the flows
       // and components that start a method that refers to the component.
       expect(viaCalls).toBe(283);
 
@@ -1193,17 +1193,40 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // before, so each chain is whole. What the answer does not cover is of every result the walk found, and a limit
       // is no miss (decision record 0111).
       const first = await workspace.impact('fixture', AMOUNT, { limit: 10 });
-      expect(first).toMatchObject({ limit: 10, beyondLimit: all.results.length - 10, complete: false, mayMiss: false });
-      expect(first.results).toEqual(all.results.slice(0, 10));
+      // The tenth is a class found beside its method, which it is listed with, and which is the eleventh: the answer
+      // lists the method too, so that every reference of the answer starts at a result of it.
+      expect(all.results.slice(9, 11).map((result) => [result.key, result.reference.from])).toEqual([
+        ['ApexClass:invoicecontroller', 'ApexClass:invoicecontroller#method:saveamount(id,decimal)'],
+        [
+          'ApexClass:invoicecontroller#method:saveamount(id,decimal)',
+          'ApexClass:invoicecontroller#method:saveamount(id,decimal)',
+        ],
+      ]);
+      expect(first).toMatchObject({ limit: 10, beyondLimit: all.results.length - 11, complete: false, mayMiss: false });
+      expect(first.results).toEqual(all.results.slice(0, 11));
+      expect((await workspace.impact('fixture', AMOUNT, { limit: 11 })).results).toEqual(all.results.slice(0, 11));
+      // The first result alone is a class too: the answer to a limit of one lists it with its method.
+      const one = await workspace.impact('fixture', AMOUNT, { limit: 1 });
+      expect(one.results.map((result) => result.key)).toEqual([
+        'ApexClass:accountinvoices',
+        'ApexClass:accountinvoices#method:goldtotal(account)',
+      ]);
+      expect(one.beyondLimit).toBe(all.results.length - 2);
       for (const result of first.results) expect(chainOf(first.results, result)).toHaveLength(result.depth);
       expect(first.notCovered).toEqual(all.notCovered);
+      // For what a component refers to, the same: the first results, and what names nothing of the whole walk.
+      const pay = await workspace.impact('fixture', 'InvoiceController.pay', { outgoing: true });
+      const payFirst = await workspace.impact('fixture', 'InvoiceController.pay', { outgoing: true, limit: 2 });
+      expect(payFirst).toMatchObject({ limit: 2, beyondLimit: pay.results.length - 2, complete: false });
+      expect(payFirst.results).toEqual(pay.results.slice(0, 2));
+      expect([payFirst.unresolved, payFirst.notCovered]).toEqual([pay.unresolved, pay.notCovered]);
       // A limit beyond the last result changes nothing but itself.
       const wide = await workspace.impact('fixture', AMOUNT, { limit: all.results.length });
       expect({ ...wide, limit: null }).toEqual(all);
       // The test classes are those the answer lists.
       const listed = await workspace.impact('fixture', AMOUNT, { limit: 2 });
       expect([listed.results.length, listed.testClasses, all.testClasses > 0]).toEqual([2, 0, true]);
-      // What only calls lead to is marked in the answer, and the limit does not change the mark.
+      // What is reached through a call is marked in the answer, and the limit does not change the mark.
       const marked = all.results.filter((result) => result.viaCalls).map((result) => result.key);
       expect(marked.length).toBeGreaterThan(0);
       const deep = await workspace.impact('fixture', AMOUNT, { limit: all.results.length - 1 });
