@@ -2740,6 +2740,77 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('warns where a text names an object of the map of every object that a class keeps', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Describer',
+        code(
+          'public class Describer {',
+          '    private static Map<String, Schema.SObjectType> gd;',
+          '    private Map<String, Schema.SObjectType> mine = Schema.getGlobalDescribe();',
+          '    private static Map<String, Schema.SObjectType> other = new Map<String, Schema.SObjectType>();',
+          '    private static final Map<String, Schema.SObjectType> ALL = Schema.getGlobalDescribe();',
+          '    static void fill(String objectName) {',
+          '        if (gd == null) gd = Schema.getGlobalDescribe();',
+          '        if (gd.containsKey(objectName)) Schema.SObjectType t = gd.get(objectName);',
+          '    }',
+          '    public static String label(String objectName) {',
+          '        objectName = objectName.toLowerCase();',
+          '        fill(objectName);',
+          '        return objectName;',
+          '    }',
+          "    public Object direct() { return this.mine.get('Invoice__c'); }",
+          '    public static Object notKept(String name) { return other.get(name); }',
+          "    public static Object constant() { return ALL.get('Invoice__c'); }",
+          '    public static Object local() {',
+          '        Map<String, Schema.SObjectType> m = Schema.getGlobalDescribe();',
+          "        return m.get('Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'DescriberCaller',
+        code(
+          'public class DescriberCaller {',
+          '    void m(String any) {',
+          "        Describer.label('Invoice__c');",
+          "        Describer.label('Invoice' + '__c');",
+          '        Describer.label(any);',
+          "        Describer.notKept('Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A variable that a constant holds, and a local, are the map itself: the text names the object.
+      'describer#method:constant() 17:55 references CustomObject:invoice__c probable',
+      'describer#method:local() 20:23 references CustomObject:invoice__c probable',
+      // A variable that the class fills with it, in its value or in a method, keeps it: the object is not followed.
+      'describer#method:direct() PATH_NOT_FOLLOWED 15:52 ["Invoice__c"]',
+      // The calls report what they hand the method, where their characters stand, and the method nothing.
+      'describercaller#method:m(string) PATH_NOT_FOLLOWED 3:26 ["Invoice__c"]',
+      'describercaller#method:m(string) PATH_NOT_FOLLOWED 4:26 ["Invoice__c"]',
+      // A text that is not known is not known here either.
+      'describercaller#method:m(string) PATH_NOT_FOLLOWED 5:25 []',
+    ]);
+    const [first] = analysis.issues.filter((one) => one.componentKey === 'ApexClass:describercaller#method:m(string)');
+    expect(first?.message).toBe(
+      'classes/DescriberCaller.cls, line 3: the object "Invoice__c" is taken from the map of every object that the class keeps in "Describer.gd", so it was not followed.',
+    );
+    expect(first?.details).toEqual({
+      path: 'classes/DescriberCaller.cls',
+      line: 3,
+      column: 26,
+      notFollowed: ['Invoice__c'],
+      endsAt: 'object',
+      keptIn: 'ApexClass:describer#var:gd',
+      origin: 'parser:apex',
+      via: 'text',
+    });
+  });
+
   it('leaves to a method what it names and warns about itself, and gives the caller what its text makes of it', () => {
     const analysis = analysed((source) => {
       source.apexClass(

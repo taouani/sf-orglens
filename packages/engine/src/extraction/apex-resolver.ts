@@ -309,6 +309,11 @@ interface Value {
   readonly texts?: Texts;
   /** The texts of the items of a list that the code writes out, as `new List<String>{ 'Invoice__c' }`. */
   readonly items?: readonly (Texts | undefined)[];
+  /**
+   * The key of the variable of a class this is, where code of the class fills it with the map of every object of the
+   * org, `Schema.getGlobalDescribe()`, and keeps it there (decision record 0112).
+   */
+  readonly keeps?: ComponentKey;
 }
 
 /** The maps of what Salesforce knows by name, which a variable of a type `Map` holds as they are. */
@@ -560,6 +565,8 @@ type Sink =
   | { readonly k: 'class'; readonly space: boolean }
   /** The address of a request, which names a named credential after `callout:` (decision record 0097). */
   | { readonly k: 'credential' }
+  /** `get` of the map of every object that a variable of a class keeps (decision record 0112). */
+  | { readonly k: 'kept'; readonly variable: ComponentKey }
   | { readonly k: 'text'; readonly kind: 'soql' | 'sosl' };
 
 type RecordType = Extract<Type, { k: 'record' }>;
@@ -619,6 +626,8 @@ class Resolver implements ApexResolver {
   private readonly all: ClassInfo[] = [];
   /** The classes and interfaces that extend or implement each, worked out at the first call that needs them. */
   private subtypes: Map<ClassInfo, ClassInfo[]> | undefined;
+  /** The variables of classes that code of their class fills with the map of every object of the org. */
+  private keptDescribes: Set<ComponentKey> | undefined;
   private readonly schema: ApexSchema;
   private readonly types: ApexTypes;
   private ctx: Context | undefined;
@@ -2182,7 +2191,11 @@ class Resolver implements ApexResolver {
   private member(member: VarInfo, name: Name, access: Access): Value {
     this.addMember(name, member, access);
     const declared = this.resolveType(member.type, member.owner);
-    if (!member.constant || member.init === undefined) return { type: declared };
+    if (!member.constant || member.init === undefined) {
+      return declared.k === 'map' && this.keepsDescribes(member.key)
+        ? { type: declared, keeps: member.key }
+        : { type: declared };
+    }
     if (member.value === undefined) {
       member.value = 'working';
       const outer = this.ctx;
@@ -2515,6 +2528,12 @@ class Resolver implements ApexResolver {
         }
         return method === 'clone' || method === 'deepclone' ? { type } : VALUE;
       case 'map':
+        if (method === 'get' && target.keeps !== undefined && args.length === 1 && args[0] !== undefined) {
+          // The map of every object that a variable of the class keeps: the text names an object, which is not
+          // followed (decision record 0112).
+          this.keptDescribe(args[0], target.keeps, expr.name);
+          return Resolver.part(target, (one) => (one.k === 'map' ? one.value : undefined));
+        }
         if (method === 'put' && args.length === 2 && args[1] !== undefined) {
           this.ev(args[0] ?? args[1]);
           this.given(this.ev(args[1]), type.value);
@@ -3429,6 +3448,107 @@ class Resolver implements ApexResolver {
   }
 
   /**
+   * `gd.get(name)`, where `gd` is a variable of a class that code of the class fills with the map of every object of
+   * the org (`Schema.getGlobalDescribe()`): the text names an object, which is not followed, and a warning says so
+   * where the name stands (decision record 0112).
+   */
+  private keptDescribe(arg: Expr, variable: ComponentKey, sink: Name): void {
+    const texts = this.textsOrNone(this.ev(arg), arg);
+    this.atSink({ k: 'kept', variable }, sink, [texts]);
+    this.objectsKept(texts, variable, sink);
+  }
+
+  /** The warning that the object each text names is taken from the map of every object a class keeps. */
+  private objectsKept(texts: Texts, variable: ComponentKey, sink: Name): void {
+    const kept = this.writtenName(variable);
+    for (const text of texts) {
+      this.own(text);
+      this.reading(text);
+      const one = nameIn(text);
+      if ('unknown' in one && this.methodSays(one.unknown)) continue;
+      const name: Name = 'name' in one ? Resolver.named(one.name, sink) : { text: '', at: one.unknown ?? sink.at };
+      const what = name.text === '' ? 'an object that a text names' : `the object "${cut(name.text, 80)}"`;
+      this.naming('text', () =>
+        this.warn(
+          name,
+          'PATH_NOT_FOLLOWED',
+          `${what} is taken from the map of every object that the class keeps in "${kept}", so it was not followed.`,
+          {
+            notFollowed: name.text === '' ? [] : [name.text],
+            endsAt: 'object',
+            keptIn: variable,
+            origin: 'parser:apex',
+          },
+        ),
+      );
+    }
+  }
+
+  /** The name of a variable or a property of a class as its code writes it, after the names of its classes. */
+  private writtenName(key: ComponentKey): string {
+    const member = this.members.get(key);
+    const syntax = member?.part.syntax;
+    const name =
+      syntax?.kind === 'var'
+        ? syntax.declarator.name.text
+        : syntax?.kind === 'property'
+          ? syntax.member.name.text
+          : key;
+    const names = [name];
+    for (let cls = member?.holder; cls !== undefined; cls = cls.outer) {
+      const decl = this.members.get(cls.key)?.part.syntax;
+      if (decl?.kind === 'type') names.unshift(decl.decl.name.text);
+    }
+    return names.join('.');
+  }
+
+  /**
+   * Whether code of its class fills a variable with the map of every object of the org: its value, or an assignment
+   * `gd = Schema.getGlobalDescribe()`, also as `this.gd` or `Describer.gd`, in any member of the class or of a class
+   * in it (decision record 0112). Worked out for every variable at the first question.
+   */
+  private keepsDescribes(variable: ComponentKey): boolean {
+    if (this.keptDescribes === undefined) {
+      const kept = new Set<ComponentKey>();
+      for (const [key, member] of this.members) {
+        const { syntax } = member.part;
+        if (syntax.kind === 'var' && isGlobalDescribe(syntax.declarator.init)) kept.add(key);
+        // A parameter of a method of the same name is no variable of the class.
+        const params = new Set(
+          syntax.kind === 'method' ? syntax.member.params.map((one) => foldName(one.name.text)) : [],
+        );
+        const visit = (expr: Expr): void => {
+          if (expr.kind !== 'assign' || expr.op !== '=' || !isGlobalDescribe(expr.right)) return;
+          const found = this.assignedVariable(expr.left, member.holder, params);
+          if (found !== undefined) kept.add(found.key);
+        };
+        for (const body of bodiesOf(syntax)) eachExpr(body, visit);
+      }
+      this.keptDescribes = kept;
+    }
+    return this.keptDescribes.has(variable);
+  }
+
+  /** The variable of a class that an assignment in code of `holder` sets: `gd`, `this.gd` or `Describer.gd`. */
+  private assignedVariable(left: Expr, holder: ClassInfo, params: ReadonlySet<string>): VarInfo | undefined {
+    if (left.kind === 'name') {
+      const folded = foldName(left.name.text);
+      if (params.has(folded)) return undefined;
+      for (let cls: ClassInfo | undefined = holder; cls !== undefined; cls = cls.outer) {
+        const found = cls.vars.get(folded);
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    }
+    if (left.kind !== 'dot') return undefined;
+    const folded = foldName(left.name.text);
+    if (left.target.kind === 'this') return holder.vars.get(folded);
+    if (left.target.kind !== 'name') return undefined;
+    const cls = this.findClass([left.target.name.text], holder);
+    return cls === undefined || isOpaque(cls) ? undefined : cls.vars.get(folded);
+  }
+
+  /**
    * `Type.forName(name)` and `Type.forName(namespace, name)` with a text that is no literal: the class it names, as
    * a literal names one (`apex.ts`), which the call uses as a type.
    */
@@ -3604,6 +3724,9 @@ class Resolver implements ApexResolver {
         return;
       case 'credential':
         this.namedCredential(first, name);
+        return;
+      case 'kept':
+        this.objectsKept(first, sink.variable, name);
         return;
       case 'text':
         // What the query binds is code of the method, which the method reads.
@@ -4111,6 +4234,20 @@ function nameOfKey(key: ComponentKey): string {
 
 const typeText = (type: TypeRef): string =>
   `${foldName(type.name.replace(/\s+/g, ''))}${type.args.length > 0 ? `<${type.args.map(typeText).join(',')}>` : ''}${'[]'.repeat(type.array)}`;
+
+/** `Schema.getGlobalDescribe()`, also cast or as a way of a choice. */
+function isGlobalDescribe(expr: Expr | undefined): boolean {
+  if (expr === undefined) return false;
+  if (expr.kind === 'cast') return isGlobalDescribe(expr.expr);
+  if (expr.kind === 'ternary') return isGlobalDescribe(expr.then) || isGlobalDescribe(expr.else);
+  return (
+    expr.kind === 'call' &&
+    expr.args.length === 0 &&
+    foldName(expr.name.text) === 'getglobaldescribe' &&
+    expr.target?.kind === 'name' &&
+    foldName(expr.target.name.text) === 'schema'
+  );
+}
 
 /** The code of a member: the body of a trigger, a method or an initialiser, the accessors of a property, a value. */
 function bodiesOf(syntax: ApexPart['syntax']): readonly (Stmt | Expr | undefined)[] {

@@ -234,6 +234,15 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * more `text`, PMM 18 and 12, V4S 14 and 19, and EDA 2 more `token`, of standard objects: no class of EDA names a
  * custom object so. Each of the new `text` is a field of a field set that the code names through such a token, as
  * `SObjectType.Volunteer_Hours__c.FieldSets.MassEditVolunteerHours` (`metadata` of `TEXTS`, decision record 0092).
+ *
+ * Since 1 December 2026 a name that a class takes from the map of every object it keeps in a variable, which code fills
+ * with `Schema.getGlobalDescribe()`, leaves a `PATH_NOT_FOLLOWED` where the name stands (decision record 0112). Each is
+ * of the variable `gd` of a class `UTIL_Describe`: NPSP has 506, V4S 139 and EDA 279, most of them at a call that hands
+ * the name to a method of the helper. At 2 places of NPSP and 2 of EDA, a warning about the object of a query whose
+ * text is not known stood already, and the two are one now, with the message of the new one and the same end: so NPSP
+ * has 504 more `PATH_NOT_FOLLOWED`, V4S 139 and EDA 277, each of a text. The other codebases keep no such map. A script
+ * compared the warnings one by one in every codebase. The measure of the places of the search of Phase 3 is in
+ * `docs/research/phase-4/describe-helpers.md`.
  */
 interface Expected {
   readonly components: number;
@@ -336,7 +345,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       value: 318,
       'value-set': 2,
     },
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 1434, RELATIONSHIP_GUESSED: 290 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 1938, RELATIONSHIP_GUESSED: 290 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -402,7 +411,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       token: 189,
       type: 973,
     },
-    issues: { PATH_NOT_FOLLOWED: 68 },
+    issues: { PATH_NOT_FOLLOWED: 207 },
   },
   'outbound-funds': {
     components: 841,
@@ -492,7 +501,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       token: 510,
       type: 12_910,
     },
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 189 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 466 },
   },
 };
 
@@ -937,12 +946,12 @@ const APEX_FILES: Readonly<Record<string, { readonly classes: number; readonly t
 const TEXTS: Readonly<Record<string, TextWork>> = {
   'apex-recipes': { written: 11, metadata: 2, built: 35, possible: 1, pathsNotFollowed: 33 },
   'coral-cloud': { written: 0, metadata: 0, built: 9, possible: 0, pathsNotFollowed: 0 },
-  eda: { written: 175, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 154 },
+  eda: { written: 175, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 431 },
   'nebula-logger': { written: 39, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 60 },
-  npsp: { written: 488, metadata: 74, built: 931, possible: 269, pathsNotFollowed: 975 },
+  npsp: { written: 488, metadata: 74, built: 931, possible: 269, pathsNotFollowed: 1479 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 16, possible: 0, pathsNotFollowed: 71 },
-  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 85, possible: 45, pathsNotFollowed: 57 },
+  'volunteers-for-salesforce': { written: 11, metadata: 56, built: 85, possible: 45, pathsNotFollowed: 196 },
 };
 
 describe('the analysis of the public codebases', () => {

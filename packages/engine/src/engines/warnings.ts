@@ -8,14 +8,16 @@
  * component of the answer from a component the walk does not start from: what the start names is never what refers
  * to it. Of most warnings it is not known what the names could be. A `PATH_NOT_FOLLOWED` keeps them: each is a
  * field, or the relationship of a field, of an object nothing says. `endsAt` says whether the path ends at a field
- * or at the object of a record that an element of a flow writes or deletes, and each field of such an element has
- * a warning of its own. A flow can compare `RecordType.DeveloperName` at the end of a path with the name of a
- * record type. So such a warning bears on an answer that holds a field whose name the names can be, a record type
- * where the names hold `RecordType`, or an object where the path ends at one, and on no other. The address of a
- * request of Apex that is not known can name a named credential and nothing else (decision record 0097): its
- * warning ends at `credential`, and bears on an answer that holds a named credential. One that kept twenty
- * names, which may be fewer than the path has, bears on every answer, and so does one that says nothing of its
- * end: an analysis made before record 0074 kept no warning for a field of an element behind such a record.
+ * or at the object of a record that an element of a flow writes or deletes, and each field of such an element has a
+ * warning of its own. A text of Apex that a class takes from the map of every object it keeps names an object, and
+ * its warning ends at `object` too (decision record 0112): its names are of objects, which are read as any other, so
+ * that it bears more widely than it needs to. A flow can compare `RecordType.DeveloperName` at the end of a path with
+ * the name of a record type. So such a warning bears on an answer that holds a field whose name the names can be, a
+ * record type where the names hold `RecordType`, or an object where the path ends at one, and on no other. The
+ * address of a request of Apex that is not known can name a named credential and nothing else (decision record
+ * 0097): its warning ends at `credential`, and bears on an answer that holds a named credential. One that kept
+ * twenty names, which may be fewer than the path has, bears on every answer, and so does one that says nothing of
+ * its end: an analysis made before record 0074 kept no warning for a field of an element behind such a record.
  *
  * A `REFERENCE_MISSED` that is a warning, from a type an answer counts as not analysed, names both ends of the
  * reference the analysis lacks (decision record 0100). The row of the API names whole components, so it bears on an

@@ -149,14 +149,18 @@ packages/cli   the `orglens` binary                            imports only `@sf
   with a text it is handed as a `String` is read again at each call of it, with the text the call gives, and the
   call reports the names its own characters make (decision record 0091). A method that only calls of the snapshot
   reach, and no call on a value of no known class can reach, says nothing of such a parameter, but still of what it
-  does not know itself; a method that calls itself, also through others, keeps what it says. A field of a record of a
-  custom metadata type that holds a text by its file gives the texts the records of the snapshot hold, of the records
-  the code names with `getInstance` or `getAll().get` or of every one, at the place where the code reads the field,
-  and a field set the code names, by a text or a token, reads the fields it shows there (decision record 0092). Each
-  name in a text says in `attrs.step` which step of decision record 0012 found it, `written`, `metadata` or `built`, a
-  `PATH_NOT_FOLLOWED` that a text leads to has `details.via` `text`, and the coverage of `parser:apex` counts both
-  (`texts`, decision record 0093). `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check
-  misses from them is an error (decision record 0101).
+  does not know itself; a method that calls itself, also through others, keeps what it says. `get` of a map that a
+  variable of a class keeps, where its value or code of the snapshot that assigns to it is
+  `Schema.getGlobalDescribe()`, names an object that is not followed: a `PATH_NOT_FOLLOWED` with `details.endsAt`
+  `object` and `details.keptIn`, the key of the variable, stands where the text stands (decision record 0112). A
+  constant that holds the map is the map itself. A field of a record of a custom metadata type that holds a text by
+  its file gives the texts the records of the snapshot hold, of the records the code names with `getInstance` or
+  `getAll().get` or of every one, at the place where the code reads the field, and a field set the code names, by a
+  text or a token, reads the fields it shows there (decision record 0092). Each name in a text says in `attrs.step`
+  which step of decision record 0012 found it, `written`, `metadata` or `built`, a `PATH_NOT_FOLLOWED` that a text
+  leads to has `details.via` `text`, and the coverage of `parser:apex` counts both (`texts`, decision record 0093).
+  `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check misses from them is an error
+  (decision record 0101).
 - A Lightning web component is read by `extraction/lightning.ts` (decision record 0094), with two readers of the
   engine that are no parsers: `extraction/javascript.ts` reads what a module imports, stepping over comments, strings,
   templates and regular expressions, and `extraction/markup.ts` the elements of a template with their attributes. An
