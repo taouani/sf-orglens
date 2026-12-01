@@ -10,32 +10,36 @@ configuration. Their digests did not move, so their checks still hold and are no
 
 ## In short
 
-- **Pass mark 2 holds.** Every one of the 2,155 classes and triggers of the eight codebases, 576,440 lines of Apex,
+- **Pass mark 2 holds.** Every one of the 2,155 classes and triggers of the eight codebases, 575,425 lines of Apex,
   is read without an error of the analysis. `[run]`
 - **Pass mark 4 holds for the sample.** 400 references, drawn with a fixed seed from the 272,306 that the readers of
   Phase 3 report, at least 25 of each kind, tier and reader, were read one by one against the source and the
   declaration of their target. **None is wrong**: 0 of 334 at `confirmed`, 0 of 41 at `probable` and 0 of 25 at
   `possible`. Two are right and less precise than they could be: the analysis says that a member reads some field
   of an object, where the code names the field in a way it does not follow. `[read]`
-- **The search for missed names found one cause, and it is corrected.** `SObjectType.Invoice__c.fields.Amount__c`,
-  without `Schema` in front, gave no reference. It stood at 159 places with a custom name in 22 classes of NPSP, at
-  more with a standard name, which the search does not count, and nowhere in EDA. The resolver reads it now, as
-  Apex does (record [0087](../../adr/0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md)).
-  Every other place that no reference and no warning covers is sorted into a reason below, and a sample of each
-  reason was read. Most are texts that hold a name as data: keys of maps, messages, values to compare. The rest are
-  names the code uses in ways the analysis does not follow, for causes the decision records already name, and where
-  the code uses them the analysis reports the object or warns. One cause leaves no trace: a name handed to the
-  describe helpers of NPSP and EDA, which keep the global describe in a variable of their class, is missed without a
-  warning. It is not corrected in this phase. `[read]`
+- **The search for missed names, the second half of pass mark 4, explains its places by reason, not one by one.**
+  Every place that no reference and no warning covers is sorted into a reason by patterns of its text, and 15 places
+  of each reason were read, so the count of a reason is near, not exact. The search found one cause that the analysis
+  had wrong, and it is corrected: `SObjectType.Invoice__c.fields.Amount__c`, without `Schema` in front, gave no
+  reference. It stood at 159 places with a custom name in 32 classes of NPSP, 9 of them tests, at more with a
+  standard name, which the search does not count, and nowhere in EDA. The resolver reads it now, as Apex does (record
+  [0087](../../adr/0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md)). Most other places are texts
+  that hold a name as data: keys of maps, messages, values to compare. The rest are names the code uses in ways the
+  analysis does not follow, for causes the decision records already name, and where the samples followed the use,
+  the analysis reports the object or warns there. One cause leaves no trace: a name handed to the describe helpers of
+  NPSP and EDA, which keep the global describe in a variable of their class, is missed without a warning, at 91 places
+  of NPSP and 46 of EDA at least. It is not corrected in this phase. Whether another cause leaves no trace was not
+  checked place by place. `[read]`
 - **Pass mark 5 holds.** 751 of the 766 edges of `apex-ls` to a method of Apex Recipes are calls of the analysis,
   98.0 percent, the share of the trial. The 15 others are `name()` of an enum value, which the analysis reads as the
   enum and not as a call. `[run]`
-- **Pass mark 6 holds.** A snapshot of NPSP takes 15.5 to 18.8 seconds and at most 694 MiB. A made-up source of 1.6
-  million lines of Apex takes 66 seconds and 1,649 MiB. The answers about what refers to a class are long: in NPSP
-  the median holds 27 results, the ninetieth percentile 308 and the longest 4,551. `[run]`
-- **The check was made by the author of the analysers**, the assistant that builds OrgLens with the maintainer,
-  once. REVIEW. No person read a reference: the reading of 20 references of the sample by a person (question Q5 of
-  the plan) goes into the test plan of the phase.
+- **Pass mark 6 holds.** A snapshot of NPSP takes 17.0 to 20.2 seconds and at most 692 MiB. A made-up source of 1.6
+  million lines of Apex takes 61 to 71 seconds and 1,649 MiB. The answers about what refers to a class are long: in
+  NPSP the median holds 27 results, the ninetieth percentile 315 and the longest 4,551. `[run]`
+- **The check was made by the author of the analysers**, the assistant that builds OrgLens with the maintainer, once.
+  The sub-agent that reviewed the pull request read 40 of the 400 again, picked by its own seed across kinds, tiers and
+  readers, and agreed with all 40, numbers 278 and 292 among them. No person read a reference: the reading of 20
+  references of the sample by a person (question Q5 of the plan) goes into the test plan of the phase.
 
 ## Conditions
 
@@ -61,14 +65,15 @@ configuration. Their digests did not move, so their checks still hold and are no
 
 ## What the analysis reports
 
-`[run]` `pnpm run corpora:proof counts`. Lines are those of the `.cls` and `.trigger` files. The time is that of the
-analysis alone, in one process, without reading the files and without the store.
+`[run]` `pnpm run corpora:proof counts`. Lines are those of the `.cls` and `.trigger` files, and a last line without a
+line break counts too, which `wc -l` leaves out. The time is that of the analysis alone, in one process, without
+reading the files and without the store.
 
 | | Apex Recipes | Nebula Logger | NPSP | PMM | V4S | Outbound Funds | Coral Cloud | EDA | All |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Classes | 139 | 87 | 1,035 | 107 | 71 | 8 | 26 | 601 | 2,074 |
 | Triggers | 3 | 6 | 26 | 2 | 7 | 0 | 0 | 37 | 81 |
-| Lines of Apex | 17,890 | 46,473 | 318,266 | 23,166 | 16,744 | 3,662 | 1,897 | 148,342 | 576,440 |
+| Lines of Apex | 17,748 | 46,380 | 318,013 | 23,057 | 16,737 | 3,654 | 1,871 | 147,965 | 575,425 |
 | References of Phase 3 | 4,106 | 33,378 | 152,816 | 11,589 | 8,156 | 1,082 | 659 | 60,520 | 272,306 |
 | of Apex | 4,095 | 33,275 | 150,364 | 11,206 | 8,135 | 1,066 | 627 | 59,606 | 268,374 |
 | of JavaScript | 4 | 39 | 1,828 | 316 | 0 | 2 | 17 | 520 | 2,726 |
@@ -78,7 +83,7 @@ analysis alone, in one process, without reading the files and without the store.
 | at `probable` | 776 | 2,236 | 24,914 | 578 | 1,107 | 135 | 108 | 7,941 | 37,795 |
 | at `possible` | 1 | 10 | 269 | 0 | 45 | 2 | 0 | 60 | 387 |
 | Warnings `PATH_NOT_FOLLOWED` | 53 | 127 | 1,434 | 83 | 68 | 13 | 0 | 189 | 1,967 |
-| Analysis, seconds | 0.8 | 2.8 | 10.1 | 0.8 | 0.6 | 0.1 | 0.1 | 3.3 | |
+| Analysis, seconds | 0.8 | 2.9 | 10.9 | 1.1 | 0.7 | 0.2 | 0.1 | 2.9 | |
 
 - By kind, the 272,306 are 86,916 `reads`, 77,182 `calls`, 53,638 `uses-type`, 42,632 `writes`, 11,061
   `references`, 607 `extends`, 189 `implements` and 81 `triggers-on`. By resolution, 215,141 are `resolved`, 57,073
@@ -87,14 +92,13 @@ analysis alone, in one process, without reading the files and without the store.
   codebases holds both.
 - NPSP also has 290 warnings `RELATIONSHIP_GUESSED`, and the codebases 6 `NAME_NOT_READ` and one
   `FORMULA_NOT_READ`, which Phases 1 and 2 already reported.
-- The analysis of NPSP took 5.5 seconds when the resolver came (record 0087), and 10.1 seconds here, with the
-  texts, the calls, the custom metadata, the components and the pages that came after it. This run shared the
-  machine with the benchmark below, so it may be slower than alone.
+- The analysis of NPSP took 5.5 seconds when the resolver came (record 0087), and 10.9 seconds here, with the
+  texts, the calls, the custom metadata, the components and the pages that came after it.
 
 ## The sample
 
 **How it was drawn.** `pnpm run corpora:proof draw <file>` analyses every codebase and takes the references of
-Phase 3. A reference that stands twice at one place with the same target and the same attributes is taken once. They
+Phase 3. A reference that stands twice at one place with the same target, kind, tier, reader and way is taken once. They
 are put in the order of what tells them apart (codebase, file, line, column, the two ends, kind, type of the target,
 tier, reader and way) and shuffled with the seed 3. Then each kind, each tier and each reader, the smallest first,
 takes the first references of the shuffled list until it holds 25, and the first references not yet taken fill the
@@ -139,8 +143,10 @@ that place, to that target, and the tier is one the decision records give it.
 
 What the sample says and does not say: the share of wrong references at each tier is 0 of the references read, and
 with 41 at `probable` and 25 at `possible` that is a small number to rest a share on. A kind or a tier that is
-rare in the codebases is over-represented on purpose, so the sample does not say how the 272,306 divide. A reference
-the analysis does not report cannot be drawn: the search below is for those.
+rare in the codebases is over-represented on purpose, so the sample does not say how the 272,306 divide. The draw
+gives a share to each kind, tier and reader, and none to a way or a resolution: the sample holds no reference with the
+way `sosl` (22 of the 272,306) or `credential` (1), none that is `unresolved` (92), 4 of `action` and 3 of
+`attribute`. A reference the analysis does not report cannot be drawn: the search below is for those.
 
 ## The search for missed names
 
@@ -149,8 +155,10 @@ the analysis does not report cannot be drawn: the search below is for those.
 classes and triggers that ends like a custom name (`__c`, `__r`, `__e`, `__mdt`, `__x`, `__b`, `__share`, `__history`)
 and stands outside a comment. A place is covered where a reference of Apex starts at it, where a warning of the analysis
 stands at it, or where a warning of its line names the word among the names it did not follow. Each place that is not
-covered is sorted into a reason by the text of its line, and 15 places of each reason, drawn with the seed, were read
-with their source. `--all` prints every place.
+covered is sorted into a reason by the text of its line around it, and 15 places of each reason, drawn with the seed,
+were read with their source. The command prints the counts of the tables below, each with how many of its places stand
+in a class that the analysis marks as a test. `--all` prints every place, and the other counts of this section (239,
+160, 42 of 137, 91 and 46) were counted in that listing.
 
 | | NPSP | EDA |
 | --- | --- | --- |
@@ -160,7 +168,7 @@ with their source. `--all` prints every place.
 | of them outside quotes | 199 | 30 |
 | Not covered now | 2,842 | 455 |
 | of them outside quotes | 40 | 30 |
-| of them in a test class, as the name of its file or folder says | 1,132 | 354 |
+| of them in a class the analysis marks as a test | 1,179 | 354 |
 
 The search finds a name where it is written. The analysis puts a name of a text where the code uses the text: the
 characters of a constant stand where a member uses the constant, and those of a text that a method gives back stand
@@ -171,57 +179,59 @@ and the search counts the name in the method as not covered.
 
 **Outside quotes.**
 
-| Reason | NPSP | EDA | What it is |
-| --- | --- | --- | --- |
-| A field after an index of a child relationship of no known object | 21 | 0 | `thisOpp.npe01__OppPayment__r[0].npe01__Scheduled_Date__c`. The object of `npe01__OppPayment__r` is of a package that NPSP does not hold. The analysis warns `PATH_NOT_FOLLOWED` at the relationship, and the warning stands for the field after it, which it does not name. |
-| A field of a subquery through a child relationship of no known object | 17 | 0 | The same in a query: the warning of the subquery stands for its fields (record 0090, point 6). |
-| The object before a child relationship in a subquery | 0 | 30 | `(SELECT Id FROM Address__c.Accounts__r)` within a query `FROM Address__c`. The outer query reads the object, which is the same. Nothing is missed. |
-| A class literal of a token | 2 | 0 | `DataImportBatch__c.SObjectType.class.getName()`, a text for a message of an error. It gives the name of the class `Schema.SObjectType` and reads nothing of the object when it runs, but the class does not compile without the object. The analysis gives no reference. |
+| Reason | NPSP | of them in tests | EDA | of them in tests | What it is |
+| --- | --- | --- | --- | --- | --- |
+| A field after an index of a child relationship of no known object | 21 | 4 | 0 | 0 | `thisOpp.npe01__OppPayment__r[0].npe01__Scheduled_Date__c`. The object of `npe01__OppPayment__r` is of a package that NPSP does not hold. The analysis warns `PATH_NOT_FOLLOWED` at the relationship, and the warning stands for the field after it, which it does not name. |
+| A field of a subquery through a child relationship of no known object | 17 | 17 | 0 | 0 | The same in a query: the warning of the subquery stands for its fields (record 0090, point 6). |
+| The object before a child relationship in a subquery | 0 | 0 | 30 | 19 | `(SELECT Id FROM Address__c.Accounts__r)` within a query `FROM Address__c`. The outer query reads the object, which is the same. Nothing is missed. |
+| A class literal of a token | 2 | 0 | 0 | 0 | `DataImportBatch__c.SObjectType.class.getName()`, a text for a message of an error. It gives the name of the class `Schema.SObjectType` and reads nothing of the object when it runs, but the class does not compile without the object. The analysis gives no reference. |
 
 **In quotes.**
 
-| Reason | NPSP | EDA |
-| --- | --- | --- |
-| A key or an element of a collection | 1,580 | 49 |
-| Handed to a method that adds the prefix of the package | 356 | 123 |
-| The value of a field of a record | 181 | 61 |
-| A part of a query or a list of fields | 159 | 35 |
-| A part of a query or a list of fields, near a path of a text that was not followed | 44 | 6 |
-| An argument of a call that the analysis does not read as a name | 138 | 1 |
-| A sentence | 84 | 56 |
-| A value an assertion expects | 78 | 28 |
-| Kept in a variable | 70 | 17 |
-| A merge field of a format | 39 | 0 |
-| Compared with a value | 34 | 0 |
-| The end of a text whose start is not known | 32 | 49 |
-| A value of a choice | 5 | 0 |
-| Given back by a method | 2 | 0 |
-| All | 2,802 | 425 |
+| Reason | NPSP | of them in tests | EDA | of them in tests |
+| --- | --- | --- | --- | --- |
+| A key or an element of a collection | 1,579 | 512 | 49 | 45 |
+| Handed to a method that adds the prefix of the package | 371 | 182 | 128 | 106 |
+| The value of a field of a record | 181 | 157 | 61 | 22 |
+| A part of a query or a list of fields | 154 | 22 | 35 | 19 |
+| An argument of a call that the analysis does not read as a name | 137 | 57 | 1 | 1 |
+| A sentence | 94 | 94 | 57 | 57 |
+| Kept in a variable | 70 | 22 | 17 | 17 |
+| A value an assertion expects | 58 | 58 | 22 | 22 |
+| A part of a query or a list of fields, near a path of a text that was not followed | 44 | 6 | 6 | 0 |
+| A merge field of a format | 39 | 28 | 0 | 0 |
+| Compared with a value | 36 | 14 | 0 | 0 |
+| The end of a text whose start is not known | 32 | 4 | 49 | 46 |
+| A value of a choice | 5 | 2 | 0 | 0 |
+| Given back by a method | 2 | 0 | 0 | 0 |
+| All | 2,802 | 1,158 | 425 | 335 |
 
 What the samples showed, by kind:
 
 - **Words, not names the code uses.** A sentence is a message, most often that of an assertion
   (`'Address__c should be deletable'`). A value an assertion expects, or a value the code compares with
   (`handler.Object__c == 'npe01__OppPayment__c'`, `soql.contains('npo02__NumberOfClosedOpps__c')`), is data: the code
-  reads nothing by it. A merge field of a format is a household naming format of NPSP (`'{!LastName} Family'`) that NPSP
-  reads when it runs; 28 of the 39 are in tests. These are 235 places of NPSP, 204 of them in tests, and 84 of EDA, all
-  in tests.
+  reads nothing by it. These are 188 places of NPSP, 166 of them in tests, and 79 of EDA, all in tests.
 - **Names the code keeps as data, which the analysis does not follow there.** A field in a list, a set or a map
   (`CRLP_DefaultConfigBuilder` holds the default configuration of the rollups of NPSP in maps, 239 places;
   `RLLP_OppRollup_UTIL` sets of fields, 160; selectors lists of fields for a builder of queries), a name kept in a
   variable of a class or in the value of a field of a record (`Object__c = 'Relationship__c'`, the object a trigger
-  handler of EDA runs on; `Source_Field__c = 'npo02__TotalOppAmount__c'`, the field a level of NPSP reads), a part of
-  a query that a method builds in a variable of its class or hands to a builder (`.withWhere('Verified__c = false')`),
-  a name after a part that is not known (`prefix + 'Primary_Organization__c'`), and a name handed to
-  `UTIL_Namespace.StrTokenNSPrefix`, which puts the namespace of the package, kept in a variable of the class, in
-  front. Record 0090 says that these are not followed: a variable of a class that is no constant, a list or a map the
-  code fills in, a field of a record (points 3 and 7). Where the code at last reads or writes by such a name, in a
-  query, with `get` or `put` of a record, the analysis gives a `possible` reference to the object where it knows the
-  object, and a `PATH_NOT_FOLLOWED` where it does not. `ContactSelector` of NPSP gives both: a warning where its
-  query runs that names the fields of the text, three lines below them, which is why 44 places are "near" a warning,
-  and one where the query of a builder runs, whose object is not known there. So an answer about such a field does
-  not hold the member, and an answer about its object holds it or says that it may miss something. The samples showed
-  this where the use was followed; it was not followed for each place.
+  handler of EDA runs on; `Source_Field__c = 'npo02__TotalOppAmount__c'`, the field a level of NPSP reads), a part of a
+  query that a method builds in a variable of its class or hands to a builder (`.withWhere('Verified__c = false')`), a
+  name after a part that is not known (`prefix + 'Primary_Organization__c'`), and a name handed to
+  `UTIL_Namespace.StrTokenNSPrefix`, which puts the namespace of the package, kept in a variable of the class, in front.
+  Record 0090 says that these are not followed: a variable of a class that is no constant, a list or a map the code
+  fills in, a field of a record (points 3 and 7). A merge field of a format is of the same kind: the formats that NPSP
+  fills in to name a household (`'{!LastName} Family'`), a recurring donation or its opportunities (`RD2_NamingService`,
+  `{!npe03__Amount__c}`) are texts whose names NPSP takes out and reads from the record when it runs, which the analysis
+  does not follow either; 28 of the 39 are in tests. Where the code at last reads or writes by such a name, in a query,
+  with `get` or `put` of a record, the analysis gives a `possible` reference to the object where it knows the object,
+  and a `PATH_NOT_FOLLOWED` where it does not. `ContactSelector` of NPSP gives both: where its query runs, at line 62, a
+  warning names the fields of the text that the method it calls builds at lines 70 to 72, and another stands where the
+  query of a builder runs, whose object is not known there. The search counts a place up to 12 lines from a warning of a
+  text as near it, which is why 44 places are "near" a warning. So an answer about such a field does not hold the
+  member, and an answer about its object holds it or says that it may miss something. The samples showed this where the
+  use was followed; it was not followed for each place.
 - **Names handed to a describe helper, missed without a warning.**
   `UTIL_Describe.getObjectLabel('npe01__OppPayment__c')` of NPSP and
   `UTIL_Describe.getFieldDescribe('Contact', prefix + 'Primary_Organization__c')` of EDA name an object and a field that
@@ -230,11 +240,15 @@ What the samples showed, by kind:
   (record [0091](../../adr/0091-the-resolver-of-apex-reads-texts-from-the-calls.md)), but a `get` of a map that a
   variable of a class holds is no describe to it, so nothing says that the call names an object, and no warning stands
   there. 91 places of NPSP and 46 of EDA that are not covered stand on a line that calls `UTIL_Describe` or
-  `UTIL_Describe_API`. An answer about such an object or field does not hold the member that calls the helper, and does
-  not say that it may miss it. This is the one cause the search found that leaves no trace in an answer. It is not
-  corrected here: reading `get` of a map by its declared type, `Map<String, Schema.SObjectType>`, would be a new rule of
-  the resolver, and the plan of the phase does not have it (see below).
-- **An argument of a call** is mostly one of the two cases before: a describe helper of NPSP, which 42 of the 138 are,
+  `UTIL_Describe_API`. That is a lower bound: a name can reach a helper in a way no line shows, as the constant
+  `RD_SOBJECT_NAME` of `STG_PanelRDHealthCheck` of NPSP, which is handed to the helper further down,
+  `HH_Container_LCTRL.isDeletable`, which hands its argument on to it, and the calls within `UTIL_Describe` of EDA. An
+  answer about such an object or field does not hold the member that calls the helper, and does not say that it may miss
+  it. This is the one cause the samples showed that leaves no trace in an answer. The places were not followed one by
+  one, so it need not be the only one. It is not corrected here: reading `get` of a map by its declared type,
+  `Map<String, Schema.SObjectType>`, would be a new rule of the resolver, and the plan of the phase does not have it
+  (see below).
+- **An argument of a call** is mostly one of the two cases before: a describe helper of NPSP, which 42 of the 137 are,
   or a builder of test data (`new CMT_Field('Filter_Group__c', ...)`, which writes the text of a record of custom
   metadata for a test). `TDTM_ProcessControl.toggleTriggerState('npe01__OppPayment__c', ...)` names the object of a
   trigger handler as data.
@@ -279,47 +293,47 @@ runs, so a time may be higher than on a machine that does nothing else.
 | | NPSP | EDA | NPSP, Apex copied 4 times |
 | --- | --- | --- | --- |
 | Files, megabytes | 12,056, 31.3 | 6,438, 13.4 | 20,544, 87.2 |
-| Classes and triggers, lines of Apex | 1,061, 318,266 | 638, 148,342 | 5,305, 1,591,330 |
+| Classes and triggers, lines of Apex | 1,061, 318,013 | 638, 147,965 | 5,305, 1,590,065 |
 | Components, of them analysed | 29,761, 20,419 | 11,868, 7,008 | 106,161, 96,819 |
 | References | 155,802 | 60,711 | 757,050 |
 | Database, megabytes | 39.3 | 15.4 | 135.1 |
-| `snapshot`, seconds | 15.45 to 18.79 | 6.57 to 7.12 | 64.74 to 66.49 |
-| `analyse`, seconds | 13.52 to 15.23 | 5.12 to 5.59 | 54.30 to 56.21 |
-| `coverage`, seconds | 0.17 to 0.22 | 0.14 to 0.19 | 0.24 to 0.31 |
-| `impact` of the field with the longest answer, seconds | 0.24 to 0.29 | 0.21 to 0.27 | 0.48 to 0.63 |
-| the same with `--json` | 0.25 to 0.27 | 0.23 to 0.34 | 0.51 to 0.61 |
-| `impact` of a field with one result | 0.17 to 0.22 | 0.16 to 0.21 | 0.23 to 0.31 |
-| `impact` of the class with the longest answer | 0.32 to 0.37 | 0.23 to 0.31 | 0.35 to 0.48 |
-| Most memory of `snapshot`, MiB | 694 | 565 | 1,649 |
-| of `analyse` | 668 | 495 | 1,603 |
-| of `impact`, the most of the four questions | 140 | 99 | 196 |
+| `snapshot`, seconds | 16.99 to 20.24 | 6.72 to 7.91 | 61.04 to 70.94 |
+| `analyse`, seconds | 15.99 to 16.72 | 5.84 to 6.23 | 53.04 to 59.33 |
+| `coverage`, seconds | 0.19 to 0.23 | 0.14 to 0.20 | 0.21 to 0.30 |
+| `impact` of the field with the longest answer, seconds | 0.20 to 0.33 | 0.20 to 0.23 | 0.48 to 0.62 |
+| the same with `--json` | 0.22 to 0.33 | 0.22 to 0.23 | 0.49 to 0.64 |
+| `impact` of a field with one result | 0.22 to 0.24 | 0.17 to 0.20 | 0.22 to 0.29 |
+| `impact` of the class with the longest answer | 0.42 to 0.47 | 0.25 to 0.33 | 0.37 to 0.47 |
+| Most memory of `snapshot`, MiB | 692 | 565 | 1,649 |
+| of `analyse` | 685 | 485 | 1,620 |
+| of `impact`, the most of the four questions | 141 | 99 | 196 |
 
 The field with the longest answer is `npe01__Contacts_And_Orgs_Settings__c.Opp_RecTypes_Excluded_for_Payments__c` in
 NPSP (1,759 results, 8,691 in the made-up source) and `Hierarchy_Settings__c.Account_Processor__c` in EDA (1,772).
 The classes are `UTIL_CustomSettingsFacade` (4,551) and `UTIL_Describe` (2,102). Every snapshot was complete, its
 analysis complete, and no file of Apex failed.
 
-- **Pass mark 6 holds.** A snapshot of NPSP takes 15.5 to 18.8 seconds and at most 694 MiB, under 60 seconds and
+- **Pass mark 6 holds.** A snapshot of NPSP takes 17.0 to 20.2 seconds and at most 692 MiB, under 60 seconds and
   1.5 GB. The trial of Phase 0 held 430 to 436 MiB for the model of the files alone, in a process of its own.
 - **Apex made a snapshot slower.** NPSP took 3.2 to 4.3 seconds in Phase 2, with 11,722 components. Now every
   member of a class is a component as well, and its 1,061 classes and triggers are parsed, resolved and stored with
-  their references. The analysis alone takes 10.1 seconds of it (see above).
-- **The made-up source of 1.6 million lines takes 66 seconds and 1,649 MiB**, 1.61 GiB. That is above both limits of
-  pass mark 6, which are set for NPSP and not for this source. Five times the lines of NPSP take about four times the
-  time and 2.4 times the memory. It finished with the default heap of Node.js on a machine with 15 GB. On a machine
-  with less memory, where Node.js gives the heap less, it was not run, and which part of the process holds the memory
-  was not measured. The made-up source is no org: an org with this much Apex has more of everything else too.
-- **Answers stay quick.** No `impact` took more than 0.4 seconds on NPSP and EDA, or 0.65 seconds on the made-up
+  their references. The analysis alone takes 10.9 seconds of it (see above).
+- **The made-up source of 1.6 million lines takes 61 to 71 seconds and 1,649 MiB**, 1.61 GiB. That is above both limits
+  of pass mark 6, which are set for NPSP and not for this source. Five times the lines of NPSP take about three and a
+  half times the time and 2.4 times the memory. It finished with the default heap of Node.js on a machine with 15 GB. On
+  a machine with less memory, where Node.js gives the heap less, it was not run, and which part of the process holds the
+  memory was not measured. The made-up source is no org: an org with this much Apex has more of everything else too.
+- **Answers stay quick.** No `impact` took more than 0.5 seconds on NPSP and EDA, or 0.65 seconds on the made-up
   source, and none held more than 200 MiB.
 - **Answers about classes are long.** The plan names the risk that calls make answers long, in a framework of triggers
-  where almost everything calls almost everything. What refers to each class of NPSP was asked (997 of its 1,035
-  classes; a name that fits two components is not asked): the median answer holds 27 results, the ninetieth percentile
-  308, and the longest 4,551, which is `UTIL_CustomSettingsFacade`, the class that every part of NPSP asks for its
-  settings. In EDA (600 classes): 20, 138 and 2,102. The plan meets the risk with the depth of an answer, a limit and a
-  word on which results come only through calls. Of these, `--depth` exists, with `--min-confidence`; no option limits
-  the number of results, and no answer says which results come only through calls ([cli.md](../../cli.md)). Whether
-  answers of this length can be read, and what to build for it, goes to the maintainer at the close of the phase, as the
-  plan says.
+  where almost everything calls almost everything. What refers to each class of NPSP was asked (1,032 of its 1,035
+  classes; a name that fits two components, which 3 do, is not asked): the median answer holds 27 results, the ninetieth
+  percentile 315, and the longest 4,551, which is `UTIL_CustomSettingsFacade`, the class that every part of NPSP asks
+  for its settings. In EDA (600 of its 601 classes): 20, 138 and 2,102. The plan meets the risk with the depth of an
+  answer, a limit and a word on which results come only through calls. Of these, `--depth` exists, with
+  `--min-confidence`; no option limits the number of results, and no answer says which results come only through calls
+  ([cli.md](../../cli.md)). Whether answers of this length can be read, and what to build for it, goes to the maintainer
+  at the close of the phase, as the plan says.
 
 ## What was corrected
 
@@ -330,18 +344,18 @@ analysis complete, and no file of Apex failed.
 
 ## What is not done
 
-- **No person read the sample.** The author read the 400 once, and the sub-agent that reviewed the pull request read
-  REVIEWN of them again. Question Q5 of the plan puts the reading of 20 references by a person into the test plan of
-  the phase.
+- **No person read the sample.** The author read the 400 once, and the sub-agent that reviewed the pull request read 40
+  of them again, all with the same verdict. Question Q5 of the plan puts the reading of 20 references by a person into
+  the test plan of the phase.
 - **The two references that are not precise are not corrected.** A token of a field handed to `get` through the
   value of a map, and a `final` variable of a class that is not `static`, are not followed. Neither changes an
   answer about a field that the sample saw: the first is `Id`, which gives nothing, and the second is
   `CurrencyIsoCode`, a field of Salesforce. Both stay `possible` reads of their object, which an answer about the
   object holds.
-- **Names handed to a describe helper are missed without a warning**, at about 90 places of NPSP and 45 of EDA. Reading
-  `get` of a map whose declared type is `Map<String, Schema.SObjectType>` as naming an object, `probable`, would read
-  them through the calls, as record 0091 reads any text a method is handed. That is a new rule of the resolver with a
-  decision record, outside the plan of this phase, and is left to the maintainer.
+- **Names handed to a describe helper are missed without a warning**, at 91 places of NPSP and 46 of EDA at least.
+  Reading `get` of a map whose declared type is `Map<String, Schema.SObjectType>` as naming an object, `probable`, would
+  read them through the calls, as record 0091 reads any text a method is handed. That is a new rule of the resolver with
+  a decision record, outside the plan of this phase, and is left to the maintainer.
 - **The class literal of a token** (`DataImportBatch__c.SObjectType.class`, 2 places of NPSP) gives no reference,
   though the class does not compile without the object.
 - **The search looks where a name is written**, and the analysis puts a name of a text where the text is used. A place

@@ -78,7 +78,8 @@ describe('the sample of references of Phase 3', () => {
       async () => {
         const of = await analysed(corpus);
         const drawn = ofPhase3(of).map((one) => drawnOf(corpus.name, one));
-        population.push(...drawn);
+        // One by one: NPSP alone reports more references than a call takes arguments.
+        for (const one of drawn) population.push(one);
         const reported = new Map(drawn.map((one) => [identityOf(one), one]));
         const right = ofCorpus.filter((one) => one.verdict === 'right');
         expect(
