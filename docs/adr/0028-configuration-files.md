@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-12
 - Decisions: none (made during the build)
+- Changed by: [0109](0109-a-refreshed-sandbox-keeps-its-source.md), in one point: the `org_id` of a source of the kind `sandbox` may change after a refresh of the sandbox, and the source keeps its snapshots
 
 ## Context
 

@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-11
 - Decisions: D6
+- Followed by: [0104](0104-the-impact-of-a-change-set-is-the-impact-of-two-commits.md), which says that the impact of a change set is the impact of two commits of a repository, asked with `orglens impact --base --head`
 
 ## Context
 

@@ -1,8 +1,11 @@
 # Phase 4 plan: comparison and access
 
-Status: **draft**, for your approval. Nothing of it is built.
+Status: **approved** on 1 December 2026. You took the recommended answer to each of the ten questions of section 4
+and approved the plan. The answers are written in below section 4, and seven of them have decision records (0103 to
+0109). The plan was written for the recommended answers, so its work packages stand as they were drafted, with one
+correction in work package 7 that the record of Q7 explains. Nothing of it is built yet.
 
-Date: 2026-12-01
+Date: 2026-12-01, with the answers and the approval written in on the same day
 Parent document: [OrgLens re-architecture plan](re-architecture-plan.md)
 Before it: [Phase 3 plan](phase-3.md), [Phase 3 report](../reports/phase-3.md) and the
 [Phase 3 test plan](../test-plans/phase-3.md)
@@ -115,6 +118,34 @@ another answer changes it. Your answers get decision records, as those of the Ph
 | Q9  | **Pass marks, and who reads.**                                                                                                                                                                                                                                                                                                                                                                                                                                           | Proposed: (1) every entry of key v4 that is not stretch is found, nothing else, no negative hit, and the keys of Phases 1 to 3 still pass. (2) The snapshot of the test org compared with the snapshot of the fixture project in the repository: every component of the project is the same, but for the user of the outbound message, which the tool of the tests changes on the way, and every difference outside it is a component the project does not hold. (3) For each commit of the history of work package 2, `orglens impact --base --head` names exactly the components the commit adds, deletes and changes. (4) A refresh of the test org after the deploy of the changed files holds the same components, files and references as a whole snapshot taken right after it. (5) Every profile, permission set and group of the whole repositories of the public codebases is read without an error, and on the test org each permission set of the fixture comes back with every grant its file holds. (6) A comparison of two synthetic orgs at the size the Phase 1 plan reads into record 0037 (factor 2 of the benchmark), which differ in 1 percent of their files, takes less than 10 seconds; the same orgs with every file of an object different are measured and reported, without a mark. (7) With (b) of Q6, every rule the validations of the test org cover agrees with what Salesforce says. The reading of a person: as for Phase 3, a colleague with Apex and administration, or you, reads ten entries of key v4 and the answer of `orglens impact --base --head` on one pull request of yours.                                                                                                                                                                                                                                                                                                                                      | Accept as proposed. If a mark is missed, the phase reports the gap and we decide together.                                                                                                                      |
 | Q10 | **What does a refreshed sandbox become?** A refresh of a sandbox gives it a new org id, and today a source stands for the one org its first snapshot met (`ORG_MISMATCH`). The overall plan leaves this open for the phase that compares.                                                                                                                                                                                                                                | (a) A source of the kind `sandbox` takes the new org once `org_id` in `orglens.toml` names it. The snapshots of the old org stay, each with its org id, so a comparison across the refresh works, since keys do not hold the org. The org id moves from the source to each snapshot: a migration of the store. About 1.5 days. (b) A refreshed sandbox is declared as a new source, and the old one stays as it is. Nothing is built; a comparison across the refresh names two sources.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | (a). A sandbox is refreshed often, and its name in `orglens.toml` should not have to change each time.                                                                                                          |
 
+### Your answers, 1 December 2026
+
+You chose one option on a card, which took the recommended answer to each question: "Q1 a, Q2 a, Q3 a, Q4 a, Q5 a,
+Q6 b, Q7 a, Q8 a, Q9 as proposed, Q10 a". The recommendations are those of the last column of the table above.
+
+| #   | Your answer | What it means                                                                                                                                                                                                                                                                                                                                 | Where it is recorded                                                                  |
+| --- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Q1  | (a)         | One phase in the order of section 5, with one pre-release at its end. A pre-release in the middle can still be made if you want one.                                                                                                                                                                                                          | Here                                                                                  |
+| Q2  | (a)         | A comparison reads both files with the reader of XML, takes out the elements whose value is the default Salesforce writes, folds how characters are written and the order where it has no meaning, and compares what is left, element by element. The defaults are a table per type with a source for each line.                              | Record [0103](../adr/0103-a-comparison-compares-what-a-file-means.md)                 |
+| Q3  | (a)         | A change set is two commits of a repository: `orglens impact --base <commit> --head <commit>`, with `--in <source>`, Markdown for a comment, and an example workflow of GitHub Actions in the documentation. A `package.xml` and an outbound change set are not read.                                                                         | Record [0104](../adr/0104-the-impact-of-a-change-set-is-the-impact-of-two-commits.md) |
+| Q4  | (a)         | After the chunks, a retrieve of its own of every profile, permission set, group and muting permission set, with every component they can give access to, split by permission sets where it passes the limits. Measured on the test org and on an org of yours; if it is too slow or too large, (c) or (b) comes back to you with the numbers. | Record [0105](../adr/0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md)   |
+| Q5  | (a)         | A snapshot of an org refreshes the one before: it retrieves what is new, changed or did not come back, and takes over the rest. The permissions are retrieved every time, with every object, and `--full` takes a whole snapshot. The test org is sent five changed files of the project and then the files back.                             | Record [0106](../adr/0106-a-snapshot-of-an-org-can-refresh-the-one-before.md)         |
+| Q6  | (b)         | The rules of what breaks come from the documentation of Salesforce, each result gets a verdict, and the test org validates each rule with a deploy that is not made (`checkOnly`).                                                                                                                                                            | Record [0107](../adr/0107-the-rules-of-what-breaks-come-from-the-documentation.md)    |
+| Q7  | (a)         | A class carries its keyword of sharing, and a query or DML statement whether it runs as the user or after a check on the same object in the same method. The access answer for a field names the members that read or write it. No finding.                                                                                                   | Record [0108](../adr/0108-sharing-and-checks-of-access-are-recorded-not-judged.md)    |
+| Q8  | (a)         | In the first work package: `--limit`, the mark `viaCalls` with `--no-calls`, the warning for a name handed to a describe the class keeps, and the pairs to `AggregateResult` counted apart with a reason.                                                                                                                                     | Here, and a record of work package 1                                                  |
+| Q9  | As proposed | The seven pass marks as proposed. If one is missed, the phase reports the gap and we decide together. A colleague with Apex and administration, or you, reads ten entries of key v4 and the answer on one pull request of yours.                                                                                                              | Here                                                                                  |
+| Q10 | (a)         | A source of the kind `sandbox` takes the new org once `org_id` names it, and each snapshot keeps its org id: a migration of the store.                                                                                                                                                                                                        | Record [0109](../adr/0109-a-refreshed-sandbox-keeps-its-source.md)                    |
+
+Three things I read into the answers, for you to strike:
+
+- **Q7: an inner class.** Work package 7 had an inner class without a keyword as `inherited`. The documentation of
+  Apex says that an inner class does not inherit the setting of the class around it, so such a class is recorded as
+  declaring none. Record 0108 quotes it, and work package 7 is corrected.
+- **Q9: who reads.** As for Phase 3, I ask you once, when the test plan of the phase is written, whether a colleague
+  can read, and write the reading so that either of you can follow it.
+- **The test plans of Phases 2 and 3 are not run yet.** This phase does not wait for them, as section 10 says. A defect
+  they show is corrected first, in a pull request of its own, as the last risk of section 8 says.
+
 ## 5. Work packages
 
 Each package lists what is built and how it is accepted. "CI" means the checks run on Linux, macOS and Windows.
@@ -165,11 +196,11 @@ sharing` that calls one `without sharing`.
 - **Key v4** holds the grants, the kinds of sharing and the checks, the changes of the history and the verdicts,
   and says what is not keyed. Every entry of an older version stays as it is there.
 - **The test org.** "Live org" deploys the new files and measures, in one run you start: whether a profile and a
-  permission set retrieved alone hold their permissions; what the retrieve of Q4 gives and how long it takes; which
-  rows the Dependency API reports from and to a permission set; and the dates of change the listing gives. With
-  answer (a) of Q5 a second step deploys five files of the project changed, lists the org, and deploys them back as
-  the repository holds them, so that the org holds the project as before. With answer (b) of Q6 a third step
-  validates the deletes and changes of type of the key without making them. The log names elements, types and
+  permission set retrieved alone hold their permissions; what the retrieve of Q4 gives and how long it takes; which rows
+  the Dependency API reports from and to a permission set; and the dates of change the listing gives. By your answer (a)
+  of Q5 (record 0106) a second step deploys five files of the project changed, lists the org, and deploys them back as
+  the repository holds them, so that the org holds the project as before. By your answer (b) of Q6 (record 0107) a third
+  step validates the deletes and changes of type of the key without making them. The log names elements, types and
   counts, and no value of a file.
 
 Accepted when Salesforce takes the deploy, `fixture-key.test.ts` passes with the new key and the old ones, and the
@@ -194,8 +225,8 @@ say. The pull request of the fixture and the key is merged before work package 6
   other side is the source it `tracks` or is a `sandbox_of`. Text output by type and JSON output with a schema.
   It ends with `0` whether or not the two differ, and with `5` where a side is partial: then it compares only what
   both sides hold, and says so.
-- **A sandbox after its refresh** (Q10): with (a), a source of the kind `sandbox` takes a new org once `org_id` in
-  `orglens.toml` names it, each snapshot keeps its org id, and the store is migrated for it. With (b), nothing.
+- **A sandbox after its refresh**, by your answer (a) of Q10 (record 0109): a source of the kind `sandbox` takes a
+  new org once `org_id` in `orglens.toml` names it, each snapshot keeps its org id, and the store is migrated for it.
 - **Not built:** a comparison of more than two snapshots, and history over time.
 
 Accepted when the test org compares as the same as the repository for every component of the project but the user
@@ -233,8 +264,8 @@ have golden files in JSON and Markdown, and the test of the workflow passes. CI 
 
 - **The rules** (`engines/rules.ts`): for a delete, and for a change of the data type of a field from one type to
   another, the verdict of each kind of reference and type of component that refers: `refused`, `breaks`, `reached`
-  or `unknown`. Each rule has a line in the decision record with its source, and with (b) the validation of the test
-  org.
+  or `unknown`. Each rule has a line in the decision record with its source and the validation of the test org, by
+  your answer (b) of Q6 (record 0107).
 - **`impact --change delete`** and **`--change type:<type>`** add the verdict to each result, and the answer sorts
   and counts by verdict. A result that no rule covers is `unknown`, never `reached`.
 - **In `orglens impact --base --head`**, a removed component gets the verdicts of a delete, and a field whose type
@@ -281,9 +312,10 @@ without an error. CI passes.
 - **Gains and losses.** `orglens compare --access` lists, for each profile and permission set, the grants one side
   has and the other lacks, by component. In `orglens impact --base --head`, a pull request that changes a permission
   set says which profiles and permission sets gain or lose access to what. Users are never named (D4).
-- **Sharing and checks in Apex.** The reader of Apex keeps the kind of sharing of each class, `inherited` where the
-  class says nothing and is an inner class, and the resolver marks each query and DML statement that runs as the
-  user or after a check of access on the same object in the same member.
+- **Sharing and checks in Apex**, by your answer (a) of Q7 (record 0108). The reader of Apex keeps the keyword of
+  sharing each class declares, or that it declares none, also for an inner class, which does not take the keyword of
+  the class around it, and the resolver marks each query and DML statement that runs as the user or after a check of
+  access on the same object in the same member.
 
 Accepted when the answers of the fixture have golden files, the kinds of sharing and the checks of key v4 are found,
 and the counts of the package folders of the public codebases match finding 6, or the note explains the difference.
@@ -349,13 +381,13 @@ after Phase 4 in the roadmap.
 About 25 pull requests, each from its own branch, each with a code review by a separate agent, merged when CI is
 green on the three systems and every finding is resolved. Phase 3 planned about fifteen and needed 27.
 
-Besides the records of your answers, the phase writes records for: the limit and the mark of calls and the pairs to
-`AggregateResult` (work package 1), the meaning of a file and the table of defaults, and the org id of each snapshot
-with (a) of Q10 (work package 3), a source of a repository read at another commit, the impact of a change set and the
-output in Markdown (work package 4), the rules of what breaks (work package 5), the retrieve of the permissions and
-`grants` (work package 6), the access answer (work package 7) and the refresh (work package 8). Two migrations of the
-store come with them: the org id of each snapshot, and the snapshot a refresh took over from. `compare` and `access` are
-new commands with JSON output, the cross-check gains the count of pairs to `AggregateResult`, and `impact` gains
+Besides the records of your answers (0103 to 0109), the phase writes records for: the limit and the mark of calls and
+the pairs to `AggregateResult` (work package 1), the meaning of a file and the table of defaults, and the org id of each
+snapshot with (a) of Q10 (work package 3), a source of a repository read at another commit, the impact of a change set
+and the output in Markdown (work package 4), the rules of what breaks (work package 5), the retrieve of the permissions
+and `grants` (work package 6), the access answer (work package 7) and the refresh (work package 8). Two migrations of
+the store come with them: the org id of each snapshot, and the snapshot a refresh took over from. `compare` and `access`
+are new commands with JSON output, the cross-check gains the count of pairs to `AggregateResult`, and `impact` gains
 `--limit`, `viaCalls`, the verdicts and the change set, and `snapshot` gains `--ref` and the refresh: each changes the
 schema and `docs/cli.md` in its pull request. The data rules of `CLAUDE.md` change with (a) of Q5 and (b) of Q6, in the
 pull request of the step of the tool of the tests.
@@ -368,7 +400,7 @@ pull request of the step of the tool of the tests.
 | The retrieve of the permissions is slow or too large on a large org (Q4 a).                                  | It is split by permission sets, journaled and continued. Its time is in the summary. If an org of yours shows it to be too slow or too large, (c) or (b) of Q4 comes back to you with numbers.                                                                                               |
 | A refresh costs nearly as much as a whole snapshot, because the permissions are retrieved with every object. | Measured on the test org and reported. The target of 5 minutes at size stays open, and a cheaper refresh of the permissions is a question for the plan of the gate, with the numbers.                                                                                                        |
 | A refresh trusts a date that does not move, and misses a change.                                             | Only the types the test org shows are trusted. `--full` is always there, and the test plan compares a refresh of your org with a whole snapshot.                                                                                                                                             |
-| A rule of what breaks is wrong.                                                                              | Each rule names its source. With (b) of Q6 the test org validates each. A result that no rule covers is `unknown`, and `--fail-on unknown` lets a gate stop on it.                                                                                                                           |
+| A rule of what breaks is wrong.                                                                              | Each rule names its source. By your answer (b) of Q6 the test org validates each. A result that no rule covers is `unknown`, and `--fail-on unknown` lets a gate stop on it.                                                                                                                 |
 | A pull request in CI runs OrgLens on code that a stranger wrote.                                             | `orglens impact --base --head` only reads files and starts Git. The example workflow runs on `pull_request` with `contents: read` and `pull-requests: write`, never on `pull_request_target`, and writes into the summary of the job where the token cannot post. The documentation says so. |
 | Phase 4 is two subjects and can grow (Q1).                                                                   | The list "not in Phase 4" is the boundary. Record access stays out. What an org of yours shows goes to the plan of the correctness gate unless it breaks an outcome of this one.                                                                                                             |
 | The test plans of Phases 2 and 3 are not run yet.                                                            | Work package 1 changes the answers of Phase 3, and work packages 3 to 5 compare and walk the references of every reader of Phases 1 to 3. A defect a test plan shows is corrected first, in a pull request of its own, before the next package that builds on it.                            |
@@ -399,7 +431,7 @@ calendar days. Elapsed time depends on how fast you can answer, start "Live org"
 
 ## 10. What you will be asked to do
 
-1. Answer Q1 to Q10 and approve this plan.
+1. Answer Q1 to Q10 and approve this plan. Done on 1 December 2026.
 2. Run the test plans of Phases 2 and 3. This phase does not wait for them.
 3. Start "Live org" once the fixture of work package 2 is merged, and again for the permissions and for the refresh.
 4. Review the pull requests you want to look at. Merging is done by the assistant under the rule of Phase 0.

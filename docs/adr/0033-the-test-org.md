@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-12
 - Decisions: none (made during the build)
+- Changed by: [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md), which adds one step to what the test org is sent, in the pull request that builds the step: five files of the fixture project changed, and then back as the repository holds them
+- Changed by: [0107](0107-the-rules-of-what-breaks-come-from-the-documentation.md), which adds requests of a new kind, in the pull request that builds them: validations of a delete or a change of type that are not made (`checkOnly`) and change no metadata
 
 ## Context
 

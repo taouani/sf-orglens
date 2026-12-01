@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-11
 - Decisions: D4
+- Followed by: [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md), which reads profiles, permission sets, groups and muting permission sets of an org whole, by a retrieve of their own
+- Followed by: [0108](0108-sharing-and-checks-of-access-are-recorded-not-judged.md), which records the sharing of each class and whether a query or a DML statement runs as the user, so that the access answer for a field names the code that reads or writes it
 
 ## Context
 
