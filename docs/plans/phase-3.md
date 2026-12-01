@@ -3,7 +3,7 @@
 Status: **built** on 1 December 2026. You approved the plan on 26 November 2026, taking the recommended answer to each
 of the six questions of section 4. The answers are written in below section 4, and four of them have decision records
 (0079 to 0082). The plan was written for the recommended answers, so its work packages stand as they were drafted. All
-ten work packages are built, in the 26 pull requests, the one of the version among them, and the 20 more decision
+ten work packages are built, in the 29 pull requests, the one of the version among them, and the 20 more decision
 records (0083 to 0102) that the table below names. The [phase report](../reports/phase-3.md) says for every acceptance
 criterion whether it is met, and lists where the build departs from this plan. The [test plan](../test-plans/phase-3.md)
 holds the checks you can run. Two sentences of this plan were wrong and are corrected where they stand: the test org has
@@ -20,7 +20,7 @@ one managed package (finding 11), and the test of the trial reads the 14 files t
 | WP7 The answers                                 | 1 December 2026, in four parts. Runs 34 and 36 compared the rows of Apex                   | 0098 to 0101      | 126 to 129         |
 | WP8 Flows and Apex, and what Phase 2 left (Q6)  | Q6 on 26 November 2026, the Apex actions on 1 December 2026. Run 37 read the org with both | 0082, 0102        | 103, 130, 131      |
 | WP9 Proof on public codebases, and measurements | 1 December 2026                                                                            | 0087 (a sentence) | 132                |
-| WP10 Phase close                                | 1 December 2026: the version `0.1.0-next.3` is set. Its publish waits for your word        |                   | 133, and the close |
+| WP10 Phase close                                | 1 December 2026: the version `0.1.0-next.3` is set and published on your word              |                   | 133 to 136         |
 
 Pull request 102 records your answers, and 104 updates a library of Salesforce before the build started.
 
@@ -483,7 +483,8 @@ Accepted when:
 Built on 1 December 2026. The version `0.1.0-next.3` is set, with its release notes, in pull request 133, and run 10
 of the workflow "Pre-release" rehearsed it. The [phase report](../reports/phase-3.md), the
 [test plan](../test-plans/phase-3.md) and the updated overall plan are written, and the draft of the Phase 4 plan
-follows in a pull request of its own. The publish waits for your word.
+is pull request 135. On your word of 1 December 2026 and with your approval, run 11 of the workflow published
+`0.1.0-next.3` on npm and GitHub the same day.
 
 ## 6. How the results are proven
 

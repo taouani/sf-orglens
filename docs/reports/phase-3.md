@@ -24,8 +24,9 @@ yourself are in the [test plan](../test-plans/phase-3.md).
   are not built.
 - **No person has read an entry of the key or a reference of the sample.** That reading is part E and step F4 of the
   test plan, by a colleague of yours with Apex or by you (Q5).
-- The version `0.1.0-next.3`, with what this phase built, is set with its release notes. It is published once you say
-  so.
+- The version `0.1.0-next.3`, with what this phase built, is published on npm and GitHub since 1 December 2026, on
+  your word, by [run 11](https://github.com/taouani/sf-orglens/actions/runs/46733551145) of the workflow
+  "Pre-release".
 - The test plan of Phase 2 has not been run as far as I know, so Phase 2 is built and not accepted. This phase did not
   wait for it.
 
@@ -78,8 +79,8 @@ yourself are in the [test plan](../test-plans/phase-3.md).
 | 8 Flows and Apex       | Every entry for flows and Apex is found, and no other                                                                                                               | Met.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 |                        | The seven names missed in Phase 2 are found in the public codebases, and the listing of Phase 2 changes only there                                                  | Met by pull request 103 (record 0082).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 9 Proof                | Pass marks 2, 4, 5 and 6 hold, or the note says which does not, and why                                                                                             | Met: [public-codebases.md](../research/phase-3/public-codebases.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| 10 Phase close         | The four documents are merged, and the report says for every criterion whether it is met                                                                            | This report, the test plan and the overall plan are in the pull request that brings them. The draft of the Phase 4 plan follows in a pull request of its own.                                                                                                                                                                                                                                                                                                                                                                                                                             |
-|                        | The pre-release is published on your word, or the report says what it waits for                                                                                     | It waits for your word. The version is set in pull request 133, merged as `357129b`, and [run 10](https://github.com/taouani/sf-orglens/actions/runs/46725182131) of the workflow "Pre-release" rehearsed it with "publish" off: every job that checks is green, the install line was tried on Linux, macOS and Windows, and the jobs that publish were skipped.                                                                                                                                                                                                                          |
+| 10 Phase close         | The four documents are merged, and the report says for every criterion whether it is met                                                                            | Met. This report, the test plan and the overall plan are merged in pull request 134, and the draft of the Phase 4 plan in pull request 135.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+|                        | The pre-release is published on your word, or the report says what it waits for                                                                                     | Met. The version is set in pull request 133, merged as `357129b`, and [run 10](https://github.com/taouani/sf-orglens/actions/runs/46725182131) of the workflow "Pre-release" rehearsed it with "publish" off. On your word of 1 December 2026 and with your approval, [run 11](https://github.com/taouani/sf-orglens/actions/runs/46733551145) published it on npm and GitHub the same day. [publishing.md](../releases/publishing.md#what-the-fourth-publish-showed) says what the publish showed.                                                                                       |
 
 ## What was built
 
@@ -198,7 +199,8 @@ Since work package 7, its analysis is incomplete too, for the 2 missed pairs.
 
 1. **Run the test plan**, and accept or reject the phase. Its main part needs an org you know, with Apex you know. The
    test plan of Phase 2 is open too.
-2. **Your word for `0.1.0-next.3`.** The rehearsal passed, and I asked you on a card on 1 December 2026.
+2. **Your word for `0.1.0-next.3`.** Done: you gave it on 1 December 2026 and approved the publish, and it is
+   published.
 3. **Who reads part E and step F4** of the test plan: a colleague of yours with Apex, or you (Q5).
 4. **The 2 missed pairs of the test org.** Asked on a card on 1 December 2026: you look at the two classes in Setup and
    tell me which object and how the class names it, or I extend the log to say more of their form.
@@ -211,5 +213,5 @@ Since work package 7, its analysis is incomplete too, for the 2 missed pairs.
    snapshot that hands it to a describe it keeps, so that the gap is no longer silent. Reading the helpers fully can
    wait for the gate.
 8. **How you count the 100,000 components of your targets** (record 0037). Asked on 15 November 2026.
-9. **The draft of the Phase 4 plan** and its questions, in a pull request of its own.
+9. **The draft of the Phase 4 plan** and its ten questions, merged in pull request 135 and put to you for approval.
 10. **Choices of mine that are yours to strike.** Records 0083 to 0102 each list the choices their author made.

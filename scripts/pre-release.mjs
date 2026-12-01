@@ -334,8 +334,8 @@ async function tryInstall(version, from) {
     const where = local === undefined ? '' : ` --registry ${local.site}`;
     console.log(`npm ${(await run('npm --version')).trim()}\n${line}${where}`);
     // The registry of npm took minutes to show a new version to an install: five and a half minutes after the
-    // publish of the first two versions, and up to eleven and a half for the third. Eight tries wait eleven
-    // minutes in all.
+    // publish of the first two versions, up to eleven and a half for the third and under eight for the fourth.
+    // Eight tries wait eleven minutes in all.
     for (let attempt = 1; ; attempt += 1) {
       try {
         await run(`${line}${where} --no-fund`);

@@ -17,7 +17,7 @@ The plan is written by the AI assistant that built the phase, addressed to the m
 - Part G reads the logs of the runs against the test org, and the two pairs the analysis misses there.
 - **Part H is the main part, and only you can do it:** `orglens snapshot`, `coverage` and `impact` on an org you
   know, for fields and classes whose Apex you know. No command of this version has run against an org.
-- Part I installs `0.1.0-next.3` from npm, once it is published.
+- Part I installs `0.1.0-next.3` from npm, where it is published since 1 December 2026.
 
 Every expected output of parts B to D was produced on Linux x64 with Node.js 24.22.3 on 1 December 2026, as the root
 user, with the code of the commit named below. Times and sizes on your machine will differ. Numbers of components,
@@ -375,8 +375,8 @@ shape of the code with the names replaced is enough for me to build a case of it
 
 ## I. The pre-release
 
-Version `0.1.0-next.3` is published by the workflow "Pre-release" once you say so, and its job waits for your approval
-(records 0050 and 0053). Until then this part waits.
+Version `0.1.0-next.3` was published on 1 December 2026, on your word, by the workflow "Pre-release" and with your
+approval (records 0050 and 0053).
 
 | #   | Do                                                                                                                                        | Expect                                                                                                                                                                       |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -408,7 +408,7 @@ whatever package has that name.
 ## What I ask you to decide
 
 1. Whether the phase is accepted, after this plan.
-2. Whether `0.1.0-next.3` is published. I asked you on a card on 1 December 2026, after the rehearsal of the workflow.
+2. Whether `0.1.0-next.3` is published. Done: you said so on 1 December 2026, and it is published.
 3. Who reads part E and F4: a colleague of yours with Apex, or you (Q5).
 4. The 2 pairs the analysis misses on the test org (part G). I asked you on a card on 1 December 2026.
 5. The four questions the report leaves open with you: the made-up source of 1.6 million lines above both limits of pass
