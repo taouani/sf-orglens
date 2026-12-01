@@ -35,8 +35,9 @@ describe('the analysis of Apex', () => {
       without.issues,
     );
     // A Lightning web component calls the methods it imports where the code of their class is read, and the class,
-    // with the name of the method, where it is not.
-    const isBundle = (key: string): boolean => key.startsWith('LightningComponentBundle:');
+    // with the name of the method, where it is not. An Aura component calls the methods that the strings of its
+    // JavaScript name where the code of its controller is read, and none where it is not.
+    const isBundle = (key: string): boolean => /^(?:LightningComponentBundle|AuraDefinitionBundle):/.test(key);
     expect(withApex.components.filter((one) => !isApex(one.key) && !isBundle(one.key))).toEqual(
       without.components.filter((one) => !isApex(one.key) && !isBundle(one.key)),
     );
@@ -47,6 +48,8 @@ describe('the analysis of Apex', () => {
         .filter((one) => one.kind === 'calls')
         .map((one) => `${String(one.to)} ${JSON.stringify(one.attrs)}`);
     expect(calls(withApex)).toEqual([
+      'ApexClass:invoicecontroller#method:pay(id) {"via":"text"}',
+      'ApexClass:invoicecontroller#method:recentinvoices(id) {"via":"text"}',
       'ApexClass:invoicecontroller#method:recentinvoices(id) {"via":"import"}',
       'ApexClass:invoicecontroller#method:pay(id) {"via":"import"}',
     ]);

@@ -1505,6 +1505,26 @@
       "package": null
     },
     {
+      "key": "AuraDefinitionBundle:invoicepanel",
+      "type": "AuraDefinitionBundle",
+      "name": "invoicePanel",
+      "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp-meta.xml",
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "AuraDefinitionBundle:invoicepanel",
+        "to": "CustomObject:invoice__c",
+        "kind": "references",
+        "origin": "parser:markup",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp",
+        "line": 2,
+        "column": 42
+      },
+      "package": null
+    },
+    {
       "key": "CustomField:invoice_line__c.account_owner_email__c",
       "type": "CustomField",
       "name": "Invoice_Line__c.Account_Owner_Email__c",

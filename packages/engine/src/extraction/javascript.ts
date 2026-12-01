@@ -1,8 +1,9 @@
 /**
- * The reader of the JavaScript of a Lightning component (decision record 0094). It reads what a module imports and
- * what it exports from another module, and nothing else: the names of the modules, each with the place of its first
- * character. It is no parser of JavaScript. It knows enough of the language to step over what holds no import: a
- * comment, a string, a template, a regular expression and the code between them.
+ * The reader of the JavaScript of a Lightning component (decision records 0094 and 0095). Of a module of a Lightning
+ * web component it reads what the module imports and what it exports from another module, and nothing else: the
+ * names of the modules, each with the place of its first character. Of the JavaScript of an Aura component it reads
+ * the strings. It is no parser of JavaScript. It knows enough of the language to step over what holds no import and
+ * to tell a string from the rest: a comment, a string, a template, a regular expression and the code between them.
  *
  * It works on the text of a file and gives indexes of that text, which the caller turns into places. It throws for
  * nothing a file can hold. Where it cannot go on, as at a string that is not closed, it says where it stopped, and
@@ -34,6 +35,33 @@ export interface ModuleReading {
   readonly unread: readonly { readonly what: 'dynamic' | 'clause'; readonly start: number }[];
   /** Where the reader stopped before the end of the file, and at what. `null`: it read the whole file. */
   readonly stop: { readonly at: number; readonly what: 'string' | 'comment' | 'template' | 'expression' } | null;
+}
+
+/** A string of a file of JavaScript, as `'c.recentInvoices'`. */
+interface ScriptString {
+  /** The value of the string, without its quotes. */
+  readonly value: string;
+  /** The index of its first character, after the quote. */
+  readonly start: number;
+  /** The index of the quote that closes it. */
+  readonly end: number;
+  /** Whether the string writes a character with an escape. Then its characters do not each stand at their own column. */
+  readonly escaped: boolean;
+  /**
+   * The name of what the string is the first argument of, as `getReference` in `cmp.getReference('c.save')`. `null`:
+   * it is the first argument of no call of a name.
+   */
+  readonly argumentOf: string | null;
+  /** Whether a `+` stands before or after it, which joins it with something else while the code runs. */
+  readonly joined: boolean;
+}
+
+/** The strings of a file of JavaScript. */
+export interface StringsReading {
+  /** Every string, in its order. A template is none. */
+  readonly strings: readonly ScriptString[];
+  /** Where the reader stopped before the end of the file, and at what. `null`: it read the whole file. */
+  readonly stop: ModuleReading['stop'];
 }
 
 type TokenKind = 'name' | 'string' | 'number' | 'punctuator' | 'template' | 'regex';
@@ -382,5 +410,35 @@ export function readModule(text: string): ModuleReading {
   } catch (thrown) {
     if (!(thrown instanceof Stop)) throw thrown;
     return { imports, unread, stop: { at: thrown.at, what: thrown.what } };
+  }
+}
+
+/** Reads the strings of a file of JavaScript, each with what it is the first argument of and whether it is joined. */
+export function readStrings(text: string): StringsReading {
+  const strings: { -readonly [Key in keyof ScriptString]: ScriptString[Key] }[] = [];
+  const next = tokens(text);
+  let previous: Token | null = null;
+  let before: Token | null = null;
+  try {
+    for (let token = next(); token !== null; before = previous, previous = token, token = next()) {
+      const last = strings.at(-1);
+      if (previous?.kind === 'string' && last !== undefined && token.kind === 'punctuator' && token.text === '+') {
+        last.joined = true;
+      }
+      if (token.kind !== 'string') continue;
+      const call = previous?.kind === 'punctuator' && previous.text === '(' && before?.kind === 'name';
+      strings.push({
+        value: token.text,
+        start: token.start + 1,
+        end: (token.end ?? token.start) - 1,
+        escaped: token.escaped === true,
+        argumentOf: call ? (before?.text ?? null) : null,
+        joined: previous?.kind === 'punctuator' && previous.text === '+',
+      });
+    }
+    return { strings, stop: null };
+  } catch (thrown) {
+    if (!(thrown instanceof Stop)) throw thrown;
+    return { strings, stop: { at: thrown.at, what: thrown.what } };
   }
 }

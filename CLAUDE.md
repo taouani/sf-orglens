@@ -167,6 +167,20 @@ packages/cli   the `orglens` binary                            imports only `@sf
   object and the field, `probable` (`attribute`), with the origin `parser:markup`. A module or a tag of a form not known
   is `NAME_NOT_READ`, a file a reader cannot read to its end `FILE_NOT_READ`, and the files below `__tests__` are not
   read. The type stays out of `analysis.types` until the answers take it in (work package 7).
+- An Aura component is read by `extraction/aura.ts` (decision record 0095), with the same two readers and origins:
+  `markup.ts` also gives the texts between the tags, and `javascript.ts` the strings of a file (`readStrings`). The
+  markup (`.cmp`, `.app`, `.evt`, `.intf`, `.design`) refers to the Apex class of `controller`, to the component it
+  extends, the interfaces it implements and the events it handles and registers (`attribute`), to a component of the
+  project it holds as `<c:name>` (`tag`) or needs with `aura:dependency`, which is a Lightning web component where the
+  snapshot defines only that, to the object of the type of an attribute, to the fields `force:recordData` lists, of the
+  object of the attribute it fills, `probable`, to what base components name, as in a template, and to each label of
+  an expression, `{!$Label.c.Name}` (`merge-field`). Nothing else of an expression is read. In the JavaScript, a string
+  `c.name` calls the `@AuraEnabled` method of that name of the controller of the component, or of the nearest
+  component it extends that has one, and any other such string gives nothing. A string `$Label.c.Name` refers to the
+  label, a string `c:name` to the component and a string `e.c:name` to the event. All are `probable` with the `via`
+  `text`, and a label or a component named while the code runs is `NAME_NOT_READ`. A tag,
+  an interface or an event of a namespace of Salesforce gives nothing, and one of another namespace is `NAME_NOT_READ`.
+  The type stays out of `analysis.types` until work package 7.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the

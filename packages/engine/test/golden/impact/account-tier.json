@@ -541,6 +541,26 @@
         "column": 38
       },
       "package": null
+    },
+    {
+      "key": "AuraDefinitionBundle:invoicepanel",
+      "type": "AuraDefinitionBundle",
+      "name": "invoicePanel",
+      "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp-meta.xml",
+      "depth": 3,
+      "confidence": "probable",
+      "reference": {
+        "from": "AuraDefinitionBundle:invoicepanel",
+        "to": "ApexClass:invoicecontroller#method:recentinvoices(id)",
+        "kind": "calls",
+        "origin": "parser:javascript",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/aura/invoicePanel/invoicePanelHelper.js",
+        "line": 3,
+        "column": 39
+      },
+      "package": null
     }
   ],
   "packagesLeftOut": 0,

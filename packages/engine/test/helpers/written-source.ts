@@ -132,6 +132,21 @@ export class Source {
     return folder;
   }
 
+  /**
+   * An Aura component: its files by their paths in its folder, such as `name.cmp` or `nameController.js`, and its
+   * file of metadata.
+   */
+  aura(name: string, files: Readonly<Record<string, string | Uint8Array>>): string {
+    const folder = `aura/${name}`;
+    const meta = this.file(
+      `${folder}/${name}.cmp-meta.xml`,
+      xml('AuraDefinitionBundle', '<apiVersion>65.0</apiVersion>'),
+    );
+    const paths = Object.entries(files).map(([path, content]) => this.file(`${folder}/${path}`, content));
+    this.listed.push({ type: 'AuraDefinitionBundle', fullName: name, files: [...paths, meta].sort() });
+    return folder;
+  }
+
   get tree(): SourceTree {
     return {
       files: [...this.files.keys()].sort(),

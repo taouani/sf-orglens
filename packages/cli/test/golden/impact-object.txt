@@ -3,7 +3,7 @@ The name also fits Workflow:invoice__c. The answer is about the object. To ask a
 It contains 44 components of the snapshot. The answer is about them too.
 The answer is not complete: 7 types are not analysed yet, and 8 warnings of the analysis bear on the answer. The details are below the answer.
 
-138 components refer to it, 127 of them directly.
+139 components refer to it, 128 of them directly.
 A flow is listed with the reference of one of its elements, which is listed after it.
 
 DEPTH  COMPONENT                                                                           CONFIDENCE  KIND         REFERS TO                                                                          WHERE
@@ -81,6 +81,7 @@ DEPTH  COMPONENT                                                                
 1      ApexClass:standardpricing#method:price(invoice__c)                                  confirmed   reads        CustomField:invoice__c.account__c                                                  force-app/main/default/classes/StandardPricing.cls:10
 1      ApexClass:tasknotifier#method:send(invoice__c)                                      confirmed   uses-type    CustomObject:invoice__c                                                            force-app/main/default/classes/TaskNotifier.cls:5
 1      ApexTrigger:invoicetrigger                                                          confirmed   triggers-on  CustomObject:invoice__c                                                            force-app/main/default/triggers/InvoiceTrigger.trigger:1
+1      AuraDefinitionBundle:invoicepanel                                                   confirmed   references   CustomObject:invoice__c                                                            force-app/main/default/aura/invoicePanel/invoicePanel.cmp:2
 1      CustomField:invoice_line__c.account_owner_email__c                                  confirmed   reads        CustomField:invoice__c.account__c                                                  force-app/main/default/objects/Invoice_Line__c/fields/Account_Owner_Email__c.field-meta.xml:4
 1      CustomField:invoice_line__c.invoice__c                                              confirmed   references   CustomObject:invoice__c                                                            force-app/main/default/objects/Invoice_Line__c/fields/Invoice__c.field-meta.xml:5
 1      CustomMetadata:billing_rule.invoice_amount                                          confirmed   references   CustomField:invoice__c.amount__c                                                   force-app/main/default/customMetadata/Billing_Rule.Invoice_Amount.md-meta.xml:11

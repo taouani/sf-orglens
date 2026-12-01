@@ -1,7 +1,8 @@
 /**
- * The reader of the markup of a Lightning component (decision record 0094): the elements of a template, their
- * attributes and the element around each, and how it steps over what holds no element. That it reads every template
- * of the public codebases without stopping is held by `extraction-corpora.test.ts`.
+ * The reader of the markup of a Lightning component (decision records 0094 and 0095): the elements of a template,
+ * their attributes and the element around each, the texts between the tags, and how it steps over what holds no
+ * element. That it reads every template and every file of markup of an Aura component of the public codebases without
+ * stopping is held by `extraction-corpora.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
 import { readMarkup, type MarkupReading } from '../src/extraction/markup.ts';
@@ -100,6 +101,57 @@ describe('the reader of markup', () => {
       const reading = readMarkup(text);
       expect(reading.elements.map((one) => one.name)).toEqual(['c-one']);
       expect(reading.stop).toEqual({ at: text.lastIndexOf(at), what });
+    }
+  });
+
+  it('gives the texts between the tags, each at its place, and none of what is no text', () => {
+    const text = [
+      '<aura:component>',
+      '    Before {!v.a < v.b} and </ > after',
+      '    <p>inside<br/>next</p><!-- a comment -->tail<![CDATA[ data ]]><?instruction ?><!DOCTYPE html>',
+      '    <script>var a = "{!v.script}";</script><style>.a {}</style>',
+      '    <b></b>',
+      '</aura:component>',
+      'end',
+    ].join('\n');
+    const reading = readMarkup(text);
+    expect(reading.stop).toBeNull();
+    expect(reading.texts.map((one) => one.text.trim()).filter((one) => one !== '')).toEqual([
+      // A `<` that starts no tag is text, and does not end the text.
+      'Before {!v.a < v.b} and </ > after',
+      'inside',
+      'next',
+      'tail',
+      'end',
+    ]);
+    // Each text stands at its place, they are in the order of the file, and no two overlap.
+    let before = 0;
+    for (const one of reading.texts) {
+      expect(one.text).not.toBe('');
+      expect(text.slice(one.start, one.start + one.text.length)).toBe(one.text);
+      expect(one.start).toBeGreaterThanOrEqual(before);
+      before = one.start + one.text.length;
+    }
+    // A text alone, and a file that ends in a text.
+    expect(readMarkup('only a < b').texts).toEqual([{ start: 0, text: 'only a < b' }]);
+    expect(readMarkup('<p>a</p>b').texts).toEqual([
+      { start: 3, text: 'a' },
+      { start: 8, text: 'b' },
+    ]);
+    expect(readMarkup('').texts).toEqual([]);
+  });
+
+  it('keeps the texts before the place where it stops, and none after it', () => {
+    const cases: [string, string[]][] = [
+      ['one<p>two</p>three<!-- open four', ['one', 'two', 'three']],
+      ['one<p title="open>two', ['one']],
+      ['one<p>two<![CDATA[ open', ['one', 'two']],
+      ['one<p>two</p', ['one', 'two']],
+    ];
+    for (const [text, texts] of cases) {
+      const reading = readMarkup(text);
+      expect(reading.stop).not.toBeNull();
+      expect(reading.texts.map((one) => one.text)).toEqual(texts);
     }
   });
 });
