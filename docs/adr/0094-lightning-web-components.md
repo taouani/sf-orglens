@@ -4,6 +4,7 @@
 - Date: 2026-11-27
 - Decisions: none (builds part A of work package 6 of the Phase 3 plan, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 5: the rows of the Dependency API from a component are compared, and a component that was read has an empty set of attributes
 
 ## Context
 

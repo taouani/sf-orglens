@@ -4,6 +4,7 @@
 - Date: 2026-12-01
 - Decisions: none (builds part C of work package 6 of the Phase 3 plan and the answer of record 0079, with the choices
   the author made in it, which the maintainer can strike)
+- Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 9: the rows of the Dependency API from a page are compared, a pair to a field or an object that an expression names is counted apart, and a page that was read has an empty set of attributes
 
 ## Context
 

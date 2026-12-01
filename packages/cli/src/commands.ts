@@ -640,13 +640,14 @@ function crossCheckLines(report: CoverageReport): string[] {
     );
   }
   const missed = comparison.missed.length;
+  const notRead = comparison.notRead.length;
   // A row that is missing, or that names a component the org did not list, can be the row of such a pair.
   const unseen = crossCheck.state !== 'whole' || comparison.rowsNotMatched > 0;
   const one = comparison.onlyOrgLens.length === 1;
   lines.push(
     comparison.rowsCompared === 0
       ? 'No row was compared.'
-      : `${count(comparison.rowsCompared, 'row was', 'rows were')} compared. ${comparison.rowsCompared === 1 ? 'It is' : 'They are'} ${count(comparison.pairs, 'pair', 'pairs')} of components: the analysis has ${String(comparison.agreed)} of them, has ${String(comparison.coveredByPart)} as a reference to a part of the object Salesforce names, and missed ${String(missed)}.`,
+      : `${count(comparison.rowsCompared, 'row was', 'rows were')} compared. ${comparison.rowsCompared === 1 ? 'It is' : 'They are'} ${count(comparison.pairs, 'pair', 'pairs')} of components: the analysis has ${String(comparison.agreed)} of them, has ${String(comparison.coveredByPart)} as a reference to a part of the object Salesforce names, ${notRead > 0 ? `missed ${String(missed)}, and does not read ${String(notRead)}` : `and missed ${String(missed)}`}.`,
   );
   lines.push(
     ...pairLines(
@@ -654,6 +655,12 @@ function crossCheckLines(report: CoverageReport): string[] {
       missed === 1
         ? 'Salesforce reports this reference, and the analysis has none. It is an error of the analysis:'
         : 'Salesforce reports these references, and the analysis has none. Each is an error of the analysis:',
+    ),
+    ...pairLines(
+      comparison.notRead,
+      notRead === 1
+        ? 'Salesforce reports this reference, which an expression of a Visualforce page or an Aura component names. This version does not read such an expression, and it is no error:'
+        : 'Salesforce reports these references, which expressions of Visualforce pages or Aura components name. This version does not read such expressions, and they are no error:',
     ),
     ...pairLines(
       comparison.onlyOrgLens,

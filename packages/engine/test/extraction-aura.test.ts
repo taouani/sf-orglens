@@ -104,9 +104,11 @@ describe('the Aura component of the fixture project', () => {
       { origin: 'parser:markup', components: 5, failedFiles: 0 },
     ]);
     expect(analysis.types).not.toContain('AuraDefinitionBundle');
-    expect(
-      analysis.components.find((one) => one.key === key('AuraDefinitionBundle', 'invoicePanel'))?.attrs,
-    ).toBeNull();
+    expect(analysis.compared).toContain('AuraDefinitionBundle');
+    // A component that was read has an empty set of attributes (decision record 0100).
+    expect(analysis.components.find((one) => one.key === key('AuraDefinitionBundle', 'invoicePanel'))?.attrs).toEqual(
+      {},
+    );
   });
 });
 

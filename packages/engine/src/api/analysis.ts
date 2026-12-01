@@ -145,7 +145,7 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
       rows: readDependencyRows(store, snapshot.id),
       listed: readListedIds(store, snapshot.id),
       components: analysis.components,
-      analysedTypes: analysis.types,
+      analysedTypes: analysis.compared,
       // A row from a flow carries the id of a version, and only the rows of the version the snapshot holds are
       // compared (decision record 0067). Where a newer version is noted, the snapshot holds the active one.
       flowVersions: readFlowVersionIds(store, snapshot.id),
@@ -268,8 +268,10 @@ const COUNTS = [
 function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): CrossCheck | null {
   if (stored === null) return null;
   if (!COUNTS.every((name) => isCount(stored[name]))) return null;
-  const { missed, onlyOrgLens, notAnalysed, notReported } = stored;
-  if (!isPairs(missed) || !isPairs(onlyOrgLens)) return null;
+  const { missed, notRead, onlyOrgLens, notAnalysed, notReported } = stored;
+  // A comparison stored before a version that compares classes, components and pages has no `notRead`, and did not
+  // compare their rows (decision record 0100).
+  if (!isPairs(missed) || !isPairs(notRead) || !isPairs(onlyOrgLens)) return null;
   const isTally = (value: unknown, name: 'type' | 'reason', count: 'rows' | 'pairs'): boolean =>
     Array.isArray(value) &&
     value.every((one: unknown) => {
@@ -293,6 +295,7 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     agreed: count('agreed'),
     coveredByPart: count('coveredByPart'),
     missed: pairs(missed),
+    notRead: pairs(notRead),
     onlyOrgLens: pairs(onlyOrgLens),
     notReported: (notReported as unknown as CrossCheck['notReported']).map(({ reason, pairs: n }) => ({
       reason,

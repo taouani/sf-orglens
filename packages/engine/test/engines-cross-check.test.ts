@@ -38,6 +38,13 @@ const LISTED: ListedId[] = [
   { type: 'ValidationRule', fullName: 'Invoice__c.Old_Rule', id: '03dxx0000000002AAA' },
   { type: 'CustomMetadata', fullName: 'Billing_Rule.Default', id: 'm00xx0000000001AAA' },
   { type: 'ApexClass', fullName: 'InvoiceService', id: '01pxx0000000001AAA' },
+  { type: 'ApexClass', fullName: 'Handler', id: '01pxx0000000002AAA' },
+  { type: 'ApexClass', fullName: 'AccountHandler', id: '01pxx0000000003AAA' },
+  { type: 'ApexTrigger', fullName: 'AccountTrigger', id: '01qxx0000000001AAA' },
+  { type: 'NamedCredential', fullName: 'Gateway', id: '0XAxx0000000101AAA' },
+  { type: 'LightningComponentBundle', fullName: 'summary', id: '0Rbxx0000000001AAA' },
+  { type: 'AuraDefinitionBundle', fullName: 'panel', id: '0Abxx0000000001AAA' },
+  { type: 'ApexPage', fullName: 'InvoiceList', id: '066xx0000000101AAA' },
 ];
 
 const INVOICE = key('CustomObject', 'Invoice__c');
@@ -139,6 +146,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       agreed: 2,
       coveredByPart: 0,
       missed: [{ from: TOTAL, to: STATUS }],
+      notRead: [],
       onlyOrgLens: [],
       notReported: [],
     });
@@ -849,7 +857,138 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     expect(result).toMatchObject({ onlyOrgLens: [], notReported: [] });
   });
 
-  it('adds up: every row is counted once, and every pair is agreed, covered or missed', () => {
+  describe('of Apex, the Lightning components and the pages', () => {
+    const SERVICE = key('ApexClass', 'InvoiceService');
+    const HANDLER = key('ApexClass', 'Handler');
+    const ACCOUNT_HANDLER = key('ApexClass', 'AccountHandler');
+    const TRIGGER = key('ApexTrigger', 'AccountTrigger');
+    const GATEWAY = key('NamedCredential', 'Gateway');
+    const SUMMARY = key('LightningComponentBundle', 'summary');
+    const PANEL = key('AuraDefinitionBundle', 'panel');
+    const PAGE = key('ApexPage', 'InvoiceList');
+    const member = (of: ComponentKey, name: string): ComponentKey => `${of}#method:${name}()` as ComponentKey;
+    const code = (from: ComponentKey, to: ComponentKey, via: string, kind: Reference['kind'] = 'reads'): Reference =>
+      reference(from, to, { kind, origin: 'parser:apex', attrs: { via } });
+    const markup = (from: ComponentKey, to: ComponentKey, via: string): Reference =>
+      reference(from, to, { kind: 'references', origin: 'parser:markup', attrs: { via } });
+    const compare = (rows: readonly DependencyRow[], components: readonly AnalysedComponent[]) =>
+      crossCheck({
+        ...input(rows, components),
+        analysedTypes: [
+          ...TYPES,
+          'ApexClass',
+          'ApexTrigger',
+          'LightningComponentBundle',
+          'AuraDefinitionBundle',
+          'ApexPage',
+        ],
+      });
+
+    it('compares a class as a whole, and counts what Salesforce does not report of Apex by its reason', () => {
+      const total = member(SERVICE, 'total');
+      const run = member(HANDLER, 'run');
+      const line = `${SERVICE}#inner:line` as ComponentKey;
+      const result = compare(
+        [
+          // A row names the class, and a member of it has the reference.
+          row(end('ApexClass', 'InvoiceService'), end('CustomField', 'Invoice__c.Amount__c')),
+          row(end('ApexClass', 'InvoiceService'), end('CustomField', 'Invoice__c.Account__c')),
+          row(end('ApexClass', 'AccountHandler'), end('ApexClass', 'Handler')),
+          row(end('ApexTrigger', 'AccountTrigger'), end('ApexClass', 'AccountHandler')),
+          row(end('ApexClass', 'InvoiceService'), end('ApexClass', 'Handler')),
+        ],
+        [
+          component(SERVICE, {}),
+          // An inner class extends the base class, and the class around it answers for it.
+          component(line, {}, [code(line, HANDLER, 'declaration', 'extends')]),
+          component(total, {}, [
+            code(total, AMOUNT, 'field'),
+            // A name that only a text holds, a named credential, and a field of a query without a row.
+            code(total, STATUS, 'text'),
+            code(total, GATEWAY, 'credential', 'references'),
+            code(total, TOTAL, 'soql'),
+          ]),
+          // The base class calls the override of the class below it, which it does not name.
+          component(HANDLER, {}),
+          component(run, {}, [
+            code(run, member(ACCOUNT_HANDLER, 'before'), 'call', 'calls'),
+            code(run, `${line}/method:before()` as ComponentKey, 'call', 'calls'),
+          ]),
+          component(ACCOUNT_HANDLER, {}, [code(ACCOUNT_HANDLER, HANDLER, 'declaration', 'extends')]),
+          // The trigger makes the class below and calls the method the base class declares.
+          component(TRIGGER, {}, [code(TRIGGER, ACCOUNT_HANDLER, 'new', 'calls'), code(TRIGGER, run, 'call', 'calls')]),
+        ],
+      );
+      expect(result).toMatchObject({
+        rowsNotAnalysed: 0,
+        rowsCompared: 5,
+        agreed: 4,
+        missed: [{ from: SERVICE, to: LOOKUP }],
+        notRead: [],
+        onlyOrgLens: [{ from: SERVICE, to: TOTAL }],
+        notReported: [
+          { reason: 'credential', pairs: 1 },
+          { reason: 'inherited', pairs: 1 },
+          { reason: 'name-in-text', pairs: 1 },
+          { reason: 'override', pairs: 2 },
+        ],
+      });
+      expect(crossCheckIssues(result).map((issue) => issue.componentKey)).toEqual([SERVICE]);
+    });
+
+    it('counts a field an attribute names, and puts apart what an expression of a page or an Aura component names', () => {
+      const result = compare(
+        [
+          row(end('LightningComponentBundle', 'summary'), end('CustomField', 'Invoice__c.Amount__c')),
+          row(end('AuraDefinitionBundle', 'panel'), end('ApexClass', 'InvoiceService')),
+          row(end('ApexPage', 'InvoiceList'), end('ApexClass', 'InvoiceService')),
+          // What the analysis lacks: a merge field of the page and its object, and an expression of the Aura component
+          // are not read. A class the page names elsewhere, and a field the template names, are missed.
+          row(end('ApexPage', 'InvoiceList'), end('CustomField', 'Invoice__c.Amount__c')),
+          row(end('ApexPage', 'InvoiceList'), end('CustomObject', 'Invoice__c')),
+          row(end('AuraDefinitionBundle', 'panel'), end('CustomField', 'Invoice__c.Total__c')),
+          row(end('ApexPage', 'InvoiceList'), end('ApexClass', 'Handler')),
+          row(end('LightningComponentBundle', 'summary'), end('CustomField', 'Invoice__c.Total__c')),
+        ],
+        [
+          component(SUMMARY, {}, [markup(SUMMARY, AMOUNT, 'import'), markup(SUMMARY, STATUS, 'attribute')]),
+          component(PANEL, {}, [
+            markup(PANEL, SERVICE, 'attribute'),
+            markup(PANEL, LOOKUP, 'attribute'),
+            markup(PANEL, RATE, 'text'),
+          ]),
+          component(PAGE, {}, [markup(PAGE, SERVICE, 'attribute'), markup(PAGE, ACCOUNT_HANDLER, 'attribute')]),
+        ],
+      );
+      expect(result).toMatchObject({
+        rowsCompared: 8,
+        agreed: 3,
+        missed: [
+          { from: PAGE, to: HANDLER },
+          { from: SUMMARY, to: TOTAL },
+        ],
+        notRead: [
+          { from: PAGE, to: AMOUNT },
+          { from: PAGE, to: INVOICE },
+          { from: PANEL, to: TOTAL },
+        ],
+        // A class of a page is of a kind Salesforce reports. Whether it reports a name that only a text of the
+        // JavaScript of an Aura component holds was not measured, so such a pair is listed as well.
+        onlyOrgLens: [
+          { from: PAGE, to: ACCOUNT_HANDLER },
+          { from: PANEL, to: RATE },
+        ],
+        notReported: [{ reason: 'field-attribute', pairs: 2 }],
+      });
+      // A pair that is not read is no error.
+      expect(crossCheckIssues(result).map((issue) => issue.details)).toEqual([
+        { from: PAGE, to: HANDLER, origin: 'dependency-api' },
+        { from: SUMMARY, to: TOTAL, origin: 'dependency-api' },
+      ]);
+    });
+  });
+
+  it('adds up: every row is counted once, and every pair is agreed, covered, missed or not read', () => {
     const rule = end('ValidationRule', 'Invoice__c.Amount_Positive');
     const rows = [
       row(rule, end('CustomField', 'Invoice__c.Amount__c')),
@@ -863,7 +1002,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     expect(result).toMatchObject({ rows: 6, rowsNotAnalysed: 1, rowsNotMatched: 1, rowsNotHeld: 1, rowsCompared: 3 });
     const { rowsNotAnalysed, rowsNotMatched, rowsNotHeld, rowsOtherVersion, rowsCompared } = result;
     expect(rowsNotAnalysed + rowsNotMatched + rowsNotHeld + rowsOtherVersion + rowsCompared).toBe(result.rows);
-    expect(result.agreed + result.coveredByPart + result.missed.length).toBe(result.pairs);
+    expect(result.agreed + result.coveredByPart + result.missed.length + result.notRead.length).toBe(result.pairs);
     expect(result).toMatchObject({ pairs: 3, agreed: 1, coveredByPart: 1, missed: [{ from: POSITIVE, to: STATUS }] });
     // The same rows in another order give the same result.
     expect(

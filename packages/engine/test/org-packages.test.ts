@@ -85,7 +85,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         rowsNotMatched: 0,
         rowsNotHeld: 0,
         rowsOtherVersion: 0,
-        agreed: pairs.filter((pair) => !pair.apex).length,
+        agreed: pairs.length,
         missed: [],
       });
     });

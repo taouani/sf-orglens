@@ -90,10 +90,11 @@ describe('the Lightning web components of the fixture project', () => {
       { origin: 'parser:markup', components: 5, failedFiles: 0 },
     ]);
     expect(analysis.types).not.toContain('LightningComponentBundle');
-    // A component without references has no attributes either.
+    expect(analysis.compared).toContain('LightningComponentBundle');
+    // A component that was read has an empty set of attributes, also without references (decision record 0100).
     expect(
       analysis.components.find((one) => one.key === key('LightningComponentBundle', 'invoiceBadge')),
-    ).toMatchObject({ attrs: null, references: [] });
+    ).toMatchObject({ attrs: {}, references: [] });
   });
 });
 

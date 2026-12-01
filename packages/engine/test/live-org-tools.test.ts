@@ -1372,19 +1372,27 @@ describe('reading the test org', () => {
     );
     // The cross-check: the rows of the mock org, held against the analysis by the engine. The rows of the flows,
     // 62 as on the test org before the draft and 2 of the flow that Phase 3 added, are compared: the org names one
-    // version of each flow, the latest.
+    // version of each flow, the latest. The rows of classes, triggers, components and pages are compared at the level
+    // of the class or the component (decision record 0100).
     const rows = dependencies.rows.length;
     const cross = output.split('\n');
     expect(cross.slice(cross.indexOf(CROSS_CHECK))).toEqual([
       CROSS_CHECK,
       `Rows: ${String(rows)}, read with ${String(OF_SNAPSHOT)} requests. No answer shows that a row is missing.`,
       'The org named the active and the latest version of 7 flows. Flows whose active version is not the latest: 0. Flows with no active version: 1 (Invoice_Purge_Void). Versions that are neither active nor the latest: 0.',
-      'Rows that are not compared, from a component of a type that is not analysed: 183 (ApexClass (176), ApexTrigger (7)).',
+      'Rows that are not compared, from a component of a type that is not analysed: 0.',
       'Rows with an end that is no component the org listed: 0. Rows from a component the snapshot does not hold or that was not analysed: 0.',
       'Rows from a version of a flow that the snapshot does not hold, such as a draft, which are not compared: 0.',
-      'Rows compared: 138, which are 138 pairs of components. The analysis has 135 of them, has 3 as a reference to a part of the object Salesforce names, and missed 0.',
-      'References of the analysis of a kind Salesforce reports, for which it has no row: 0.',
-      'References of the analysis of kinds the API does not report: 135 (standard-field (45), custom-metadata (19), workflow-rule (18), report-type (7), standard-object (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-update (4), record-type (4), global-variable (3), controlling-field (2), lookup-filter (2), value-set (2), credential (1), lookup (1), name-in-text (1), subflow (1)).',
+      'Rows compared: 327, which are 327 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 0.',
+      // The merge field and the column of the page, and the expression of the Aura component (decision record 0100).
+      '- not read  ApexPage:invoicelist -> CustomField:invoice__c.amount__c',
+      '- not read  ApexPage:invoicelist -> CustomObject:invoice__c',
+      '- not read  AuraDefinitionBundle:invoicepanel -> CustomField:invoice__c.status__c',
+      // Two pairs of Apex that the test org did not report in run 31 (`org-cross-check.test.ts`).
+      'References of the analysis of a kind Salesforce reports, for which it has no row: 2.',
+      '- only OrgLens  ApexClass:dynamicaccess -> CustomField:invoice__c.amount__c',
+      '- only OrgLens  ApexClass:parsertorture -> CustomObject:invoice_line__c',
+      'References of the analysis of kinds the API does not report: 189 (standard-field (70), name-in-text (23), custom-metadata (19), workflow-rule (18), report-type (7), standard-object (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), controlling-field (2), credential (2), lookup-filter (2), value-set (2), inherited (1), lookup (1), override (1), subflow (1)).',
       // The same reading once more, without the query for the versions of the flows. No answer of the mock org says
       // that it holds more rows than it gives.
       `Read once more as the snapshot does it: ${String(OF_ROWS)} requests, ${String(rows)} rows. Answers in one page: ${String(OF_ROWS)}. Of them, 0 answers said that they hold more rows than they gave (totalSize).`,
@@ -1537,14 +1545,12 @@ describe('reading the test org', () => {
     ]);
     // The cross-check compares the two rows from the flow and the rule, whose pairs the analysis has, and the rows of
     // the email template, which is analysed. It finds no component for the row with an id the org did not list.
-    expect(output).toContain(
-      'Rows that are not compared, from a component of a type that is not analysed: 183 (ApexClass (176), ApexTrigger (7)).',
-    );
+    expect(output).toContain('Rows that are not compared, from a component of a type that is not analysed: 0.');
     expect(output).toContain(
       'Rows with an end that is no component the org listed: 1. Rows from a component the snapshot does not hold or that was not analysed: 0.',
     );
     expect(output).toContain(
-      'Rows compared: 140, which are 140 pairs of components. The analysis has 137 of them, has 3 as a reference to a part of the object Salesforce names, and missed 0.',
+      'Rows compared: 329, which are 329 pairs of components. The analysis has 320 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 0.',
     );
     expectNoSecret(output);
   });
@@ -1562,23 +1568,25 @@ describe('reading the test org', () => {
     expect(head).toBeGreaterThan(0);
     expect(end).toBeGreaterThan(head);
     const section = lines.slice(head, end).join('\n');
-    // The mock org reports a pair of Apex where its target is something the project defines, and nothing from a
-    // Lightning component, an Aura component, a page or a named credential, which was not measured.
+    // The mock org reports the pairs that run 31 measured on the test org (`docs/research/phase-3/real-org.md`): of
+    // Apex none to a standard field, none that only a text or a named credential names, and none of an inherited
+    // method or of an override; of a component no field that only an attribute names; and nothing of a named
+    // credential.
     expect(section).toContain(
       'The answer key holds 244 pairs of a component and a component it refers to for these entries. The Dependency API reports 185 of them.',
     );
     // Key v2 holds the pairs of the Apex that was there before Phase 3, and the pair of a flow of Phase 2 and its
     // invocable action. The two pairs of a flow and a class have entries of Phase 2 as well.
     expect(section).toContain(
-      'Of them, 147 pairs are not in key v2, and the Dependency API reports 101 of those. 2 pairs have entries of another phase too, and are counted there as well.',
+      'Of them, 147 pairs are not in key v2, and the Dependency API reports 109 of those. 2 pairs have entries of another phase too, and are counted there as well.',
     );
-    expect(section).toMatch(/^ApexClass +ApexClass +24 +24 +23 +23$/m);
-    expect(section).toMatch(/^ApexClass +CustomField +136 +112 +57 +42$/m);
-    expect(section).toMatch(/^ApexClass +NamedCredential +1 +1 +1 +1$/m);
-    expect(section).toMatch(/^ApexTrigger +ApexClass +2 +2 +2 +2$/m);
-    expect(section).toMatch(/^ApexPage +ApexClass +3 +0 +3 +0$/m);
-    expect(section).toMatch(/^AuraDefinitionBundle +ApexClass +1 +0 +1 +0$/m);
-    expect(section).toMatch(/^LightningComponentBundle +CustomField +5 +0 +5 +0$/m);
+    expect(section).toMatch(/^ApexClass +ApexClass +24 +23 +23 +22$/m);
+    expect(section).toMatch(/^ApexClass +CustomField +136 +90 +57 +32$/m);
+    expect(section).toMatch(/^ApexClass +NamedCredential +1 +0 +1 +0$/m);
+    expect(section).toMatch(/^ApexTrigger +ApexClass +2 +1 +2 +1$/m);
+    expect(section).toMatch(/^ApexPage +ApexClass +3 +3 +3 +3$/m);
+    expect(section).toMatch(/^AuraDefinitionBundle +ApexClass +1 +1 +1 +1$/m);
+    expect(section).toMatch(/^LightningComponentBundle +CustomField +5 +3 +5 +3$/m);
     expect(section).toMatch(/^NamedCredential +ExternalCredential +1 +0 +1 +0$/m);
     // The entries of Phase 3 in a file of flows: the method of the invocable action, which is a pair of the flow
     // and the class that key v2 holds, and the generic action that the new flow hands its record to.
@@ -1590,28 +1598,37 @@ describe('reading the test org', () => {
       '- reported  Flow:invoice_review_screen -> ApexClass:invoicepaidaction  (action; calls; in key v2)',
     );
     // By the way the source names the target, and by the type that refers and the kind of reference.
-    expect(section).toMatch(/^call +15 +15 +15 +15$/m);
-    expect(section).toMatch(/^import +7 +0 +7 +0$/m);
-    expect(section).toMatch(/^tag +2 +0 +2 +0$/m);
-    expect(section).toMatch(/^ApexClass +calls +15 +15 +15 +15$/m);
-    expect(section).toMatch(/^ApexTrigger +calls +2 +2 +2 +2$/m);
-    expect(section).toMatch(/^AuraDefinitionBundle +calls +1 +0 +1 +0$/m);
-    expect(section).toMatch(/^LightningComponentBundle +calls +1 +0 +1 +0$/m);
-    expect(section).toMatch(/^ApexPage +references +4 +0 +4 +0$/m);
+    // The kinds are those of the table of run 31.
+    expect(section).toMatch(/^call +15 +13 +15 +13$/m);
+    expect(section).toMatch(/^import +7 +7 +7 +7$/m);
+    expect(section).toMatch(/^tag +2 +2 +2 +2$/m);
+    expect(section).toMatch(/^ApexClass +calls +15 +14 +15 +14$/m);
+    expect(section).toMatch(/^ApexTrigger +calls +2 +1 +2 +1$/m);
+    expect(section).toMatch(/^AuraDefinitionBundle +calls +1 +1 +1 +1$/m);
+    expect(section).toMatch(/^LightningComponentBundle +calls +1 +1 +1 +1$/m);
+    expect(section).toMatch(/^ApexPage +references +4 +4 +4 +4$/m);
     expect(section).toMatch(/^ApexClass +implements +2 +2 +2 +2$/m);
-    expect(section).toMatch(/^ApexClass +uses-type +51 +39 +39 +30$/m);
-    expect(section).toMatch(/^ApexClass +reads +141 +118 +65 +52$/m);
+    expect(section).toMatch(/^ApexClass +uses-type +51 +50 +39 +38$/m);
+    expect(section).toMatch(/^ApexClass +reads +141 +100 +65 +43$/m);
     expect(section).toContain(
-      '- missing   LightningComponentBundle:invoicesummary -> ApexClass:invoicecontroller  (import; calls)',
+      '- reported  LightningComponentBundle:invoicesummary -> ApexClass:invoicecontroller  (import; calls)',
     );
     expect(section).toContain(
-      '- reported  ApexClass:invoicecalloutservice -> NamedCredential:billing_gateway  (credential; references)',
+      '- missing   ApexClass:invoicecalloutservice -> NamedCredential:billing_gateway  (credential; references)',
     );
     expect(section).toContain(
-      '- reported  ApexClass:dynamicaccess -> CustomField:account.risk_score__c  (text; reads, writes; in key v2)',
+      '- missing   ApexClass:dynamicaccess -> CustomField:account.risk_score__c  (text; reads, writes; in key v2)',
     );
-    expect(section.split('\n').slice(-2)).toEqual([
-      'Pairs the Dependency API reports from a component of the types ApexClass, ApexPage, ApexTrigger, AuraDefinitionBundle, LightningComponentBundle, NamedCredential that the answer key does not hold: 0.',
+    // The six named pairs of run 31 that the key does not hold: the objects a path across relationships passes,
+    // and the merge field and the expression of the negatives with `until: 3`.
+    expect(section.split('\n').slice(-8)).toEqual([
+      'Pairs the Dependency API reports from a component of the types ApexClass, ApexPage, ApexTrigger, AuraDefinitionBundle, LightningComponentBundle, NamedCredential that the answer key does not hold: 6.',
+      '- ApexClass:invoicebatch -> CustomObject:account',
+      '- ApexClass:invoicebatch -> CustomObject:contact',
+      '- ApexClass:invoicelineservice -> CustomObject:account',
+      '- ApexPage:invoicelist -> CustomField:invoice__c.amount__c',
+      '- ApexPage:invoicelist -> CustomObject:invoice__c',
+      '- AuraDefinitionBundle:invoicepanel -> CustomField:invoice__c.status__c',
       '',
     ]);
     expectNoSecret(output);
@@ -1713,7 +1730,7 @@ describe('reading the test org', () => {
       `Rows from a version of a flow that the snapshot does not hold, such as a draft, which are not compared: ${String(ofFlow.length + 1)}.`,
     );
     expect(output).toContain(
-      'Rows compared: 138, which are 138 pairs of components. The analysis has 135 of them, has 3 as a reference to a part of the object Salesforce names, and missed 0.',
+      'Rows compared: 327, which are 327 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 0.',
     );
     expect(output).toMatch(
       /^Read once more with every answer cut off at 30 rows: .+ the engine calls the reading whole\. /m,
@@ -1746,7 +1763,7 @@ describe('reading the test org', () => {
     ]);
     // The org lists each flow with the id of its one version, so the rows are compared as where it names them.
     expect(output).toContain(
-      'Rows compared: 138, which are 138 pairs of components. The analysis has 135 of them, has 3 as a reference to a part of the object Salesforce names, and missed 0.',
+      'Rows compared: 327, which are 327 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 0.',
     );
     expectNoSecret(output);
   });
@@ -1765,7 +1782,7 @@ describe('reading the test org', () => {
     const output = text();
     expect(log.failed).toBe(true);
     expect(output).toContain(
-      'Rows compared: 139, which are 139 pairs of components. The analysis has 135 of them, has 3 as a reference to a part of the object Salesforce names, and missed 1.',
+      'Rows compared: 328, which are 328 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 1.',
     );
     expect(output).toContain(
       '- missed  ValidationRule:invoice__c.tax_rate_matches_code -> CustomField:invoice__c.amount__c',
@@ -2435,8 +2452,16 @@ describe('reading an org that holds more than the fixture project', () => {
     const more = await withMore();
     const date: readonly [string, string] = ['CustomField', 'Secret_Plan__c.Takeover_Date__c'];
     dependencies.rows.push(
-      // From a class of the org, which is of a type that is not analysed.
+      // From a class of the org to a field of the org that the class does not name: a reference the analysis does
+      // not have.
       dependencyRow(more, ['ApexClass', 'SecretPlan'], date),
+      // From a Visualforce component of the org, of a type whose rows are not compared. The type is shown.
+      {
+        ...dependencyRow(more, ['ApexClass', 'SecretPlan'], date),
+        MetadataComponentType: 'ApexComponent',
+        MetadataComponentName: 'SecretPlanBadge',
+        MetadataComponentId: '099xx0000000099AAA',
+      },
       // From a field of the org to a field of the fixture project: a reference the analysis does not have.
       dependencyRow(more, date, ['CustomField', 'Invoice__c.Amount__c']),
       // From a record of a custom metadata type of the org, whose type the API writes in the place of a type. The
@@ -2458,20 +2483,20 @@ describe('reading an org that holds more than the fixture project', () => {
     await readOrg(log, { env: environment() });
     const output = text();
     expect(output).toContain(
-      'Rows that are not compared, from a component of a type that is not analysed: 185 (ApexClass (177), ApexTrigger (7), (a type that is not shown) (1)).',
+      'Rows that are not compared, from a component of a type that is not analysed: 2 ((a type that is not shown) (1), ApexComponent (1)).',
     );
     expect(output).toContain(
       'Rows with an end that is no component the org listed: 1. Rows from a component the snapshot does not hold or that was not analysed: 0.',
     );
     expect(output).toContain(
-      'Rows compared: 139, which are 139 pairs of components. The analysis has 135 of them, has 3 as a reference to a part of the object Salesforce names, and missed 1.',
+      'Rows compared: 329, which are 329 pairs of components. The analysis has 318 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, and missed 2.',
     );
     expect(output).toContain(
-      '- 1 pair has a component that is not of the fixture project, and is not named. By the types of its two ends: CustomField to CustomField (1).',
+      '- 2 pairs have a component that is not of the fixture project, and are not named. By the types of their two ends: ApexClass to CustomField (1), CustomField to CustomField (1).',
     );
     expect(output).not.toContain('- missed');
-    // The observation of the analysis names the two components in the database. The code is shown, the names are not.
-    expect(output).toContain('- error REFERENCE_MISSED: 1 observation');
+    // The observations of the analysis name the components in the database. The code is shown, the names are not.
+    expect(output).toContain('- error REFERENCE_MISSED: 2 observations');
     expect(log.failed).toBe(true);
     expect(output.split('\n').at(-1)).toBe(
       '::error::The analysis missed a reference that Salesforce reports. The lines above name it where it is of the fixture project.',

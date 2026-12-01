@@ -463,9 +463,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.types.filter((type) => type.listed > 0)).toEqual([
         // A class and a trigger are counted with their members: 138 of the 30 files.
         { type: 'ApexClass', listed: 28, retrieved: 28, analysed: 163, listing: 'ok', note: null, packaged: 0 },
-        { type: 'ApexPage', listed: 2, retrieved: 2, analysed: 0, listing: 'ok', note: null, packaged: 0 },
+        { type: 'ApexPage', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
         { type: 'ApexTrigger', listed: 2, retrieved: 2, analysed: 5, listing: 'ok', note: null, packaged: 0 },
-        { type: 'AuraDefinitionBundle', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
+        { type: 'AuraDefinitionBundle', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomField', listed: 59, retrieved: 59, analysed: 59, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomLabel', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomLabels', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
@@ -484,7 +484,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           type: 'LightningComponentBundle',
           listed: 2,
           retrieved: 2,
-          analysed: 0,
+          analysed: 2,
           listing: 'ok',
           note: null,
           packaged: 0,
@@ -763,7 +763,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const analysed = (report: CoverageReport): Record<string, number> =>
         Object.fromEntries(report.types.filter((type) => type.analysed > 0).map((type) => [type.type, type.analysed]));
       // A flow is counted with its elements, and the named credential is read as XML (decision record 0097). The
-      // other types of Phase 2:
+      // pages and the components are counted as read (decision record 0100). The other types of Phase 2:
       const ofPhase2 = {
         CustomMetadata: 5,
         EmailTemplate: 1,
@@ -778,6 +778,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         WorkflowRule: 4,
         WorkflowTask: 1,
       };
+      const ofPhase3 = { ApexPage: 2, AuraDefinitionBundle: 1, LightningComponentBundle: 2 };
       expect(analysed(fromOrg)).toEqual({
         ApexClass: 163,
         ApexTrigger: 5,
@@ -787,6 +788,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         NamedCredential: 1,
         ValidationRule: 11,
         ...ofPhase2,
+        ...ofPhase3,
       });
       expect(analysed(fromFolder)).toEqual({
         ApexClass: 163,
@@ -797,6 +799,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         NamedCredential: 1,
         ValidationRule: 11,
         ...ofPhase2,
+        ...ofPhase3,
       });
     });
 

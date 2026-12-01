@@ -11,7 +11,8 @@
  *
  * The comparison is for the types the analysis read. A row from a component of another type is counted and not
  * compared. A row from a flow carries the id of a version of the flow, and is compared only where that is the
- * version the snapshot holds (decision record 0067).
+ * version the snapshot holds (decision record 0067). A row names a class, not a member of it, and the references of
+ * a member are compared as references of its class (decision record 0100).
  *
  * Nothing here reads a database or an org.
  */
@@ -51,6 +52,9 @@ export type NotReportedReason =
   | 'report-type'
   | 'quick-action'
   | 'credential'
+  | 'override'
+  | 'inherited'
+  | 'field-attribute'
   | 'other';
 
 /** What the comparison of the rows of the Dependency API with an analysis found. */
@@ -83,6 +87,12 @@ export interface CrossCheck {
   /** Pairs Salesforce reports and the analysis lacks, sorted. Each is an error of the analysis. */
   readonly missed: readonly CrossCheckPair[];
   /**
+   * Pairs Salesforce reports and the analysis lacks, of a kind this version does not read, sorted: a field or an
+   * object that an expression of a Visualforce page or of an Aura component names (decision record 0100). They are no
+   * error of the analysis.
+   */
+  readonly notRead: readonly CrossCheckPair[];
+  /**
    * Pairs the analysis has, of a kind the API is known to report, for which no row was compared, sorted. Either
    * the analysis found a reference that is none, or the API left one out, or the row is one that is missing or
    * could not be matched.
@@ -98,7 +108,10 @@ export interface CrossCheckInput {
   readonly listed: readonly ListedId[];
   /** The components of the analysis, with their references. */
   readonly components: readonly AnalysedComponent[];
-  /** The types the analysis read. */
+  /**
+   * The types whose rows are compared: those the analysis read, and those whose references it compares at the level
+   * of the class or the component (decision record 0100).
+   */
   readonly analysedTypes: readonly string[];
   /**
    * The ids of the versions of each flow, as the org named them when it was asked: the active one, the latest one,
@@ -285,6 +298,17 @@ interface Found {
   readonly origins: Set<string>;
 }
 
+/** What the analysis knows of the classes of a snapshot, as far as a reason needs it. */
+interface Classes {
+  /** True if the second class extends the first, also through classes between them. */
+  readonly below: (above: string, key: string) => boolean;
+  /** True if the component refers to a class other than this one that extends it, also through classes between. */
+  readonly through: (from: string, above: string) => boolean;
+}
+
+/** The types of a Lightning web component and of an Aura component. */
+const BUNDLES: ReadonlySet<string> = new Set(['LightningComponentBundle', 'AuraDefinitionBundle']);
+
 /** True if the references of a pair are all of one way. */
 const only = (vias: ReadonlySet<string>, via: string): boolean => vias.size === 1 && vias.has(via);
 
@@ -297,10 +321,34 @@ function notReported(
   to: string,
   found: Found,
   isSetting: (key: string) => boolean,
+  classes: Classes,
 ): NotReportedReason | null {
   if (isStandardField(to)) return 'standard-field';
   if (isStandardObject(to)) return 'standard-object';
   const type = typeOf(from.key);
+  // Of Apex, the test org reports what the code names, a standard object among it, and what a class extends or
+  // implements. It does not report a name that only a text holds, a named credential, the class whose override of a
+  // method a base class calls, and the class that declares a method the code calls on a class below it, where it
+  // reports the class below (decision record 0100). It did not report two pairs that are of a kind it reports: a field
+  // whose token another class holds or a describe names, and an object that is only the type of a `when`.
+  if (type === 'ApexClass' || type === 'ApexTrigger') {
+    if (only(found.vias, 'text')) return 'name-in-text';
+    if (only(found.vias, 'credential')) return 'credential';
+    if (only(found.vias, 'call') && typeOf(to) === 'ApexClass') {
+      if (classes.below(from.key, to)) return 'override';
+      if (classes.through(from.key, to)) return 'inherited';
+    }
+    return null;
+  }
+  // Of a Lightning web component and an Aura component, the test org reports every import, the controller, a label,
+  // the object of a base component or of an attribute, and a component in the markup. It does not report a field that
+  // an attribute names, as `field-name` of a field of a form and `fields` of `force:recordData` do. Of a page, it
+  // reports the controller, the extensions and the standard controller (decision record 0100). The fixture has no
+  // pair that only a text of the JavaScript of an Aura component names, so no reason is given for one.
+  if (BUNDLES.has(type)) {
+    return typeOf(to) === 'CustomField' && only(found.vias, 'attribute') ? 'field-attribute' : null;
+  }
+  if (type === 'ApexPage') return null;
   // Of a flow, the test org reports every custom field and custom object, whatever names it, and what an action
   // starts. It does not report a flow that the flow starts, a record type whose name a condition compares a text
   // with, and a field of a custom setting or a custom permission that only formulas of the flow name, through
@@ -360,6 +408,17 @@ function notReported(
 
 const pairId = (from: string, to: string): string => `${from}\u0000${to}`;
 
+/**
+ * True for a pair that only an expression can give, which this version does not read: from a page, which is read up
+ * to the end of its first tag, and from an Aura component, of whose expressions only a label is read (decision
+ * records 0095 and 0096), to a field or an object. The test org reports what a merge field of a page and the path of
+ * an attribute in an expression of an Aura component name, and the maintainer chose that such a pair is counted apart
+ * (decision record 0100).
+ */
+const expressionOf = ({ from, to }: CrossCheckPair): boolean =>
+  (typeOf(from) === 'ApexPage' || typeOf(from) === 'AuraDefinitionBundle') &&
+  (typeOf(to) === 'CustomField' || typeOf(to) === 'CustomObject');
+
 /** Compares the rows of the Dependency API with the references of an analysis. */
 export function crossCheck(input: CrossCheckInput): CrossCheck {
   const analysedTypes = new Set(input.analysedTypes);
@@ -374,6 +433,11 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   // What the analysis found, as pairs of whole components.
   const components = new Map<string, AnalysedComponent>();
   const found = new Map<string, Map<string, Found>>();
+  /**
+   * The classes each class extends. What an inner class extends counts for the class around it, as a row of the API
+   * names that class for all that is in it.
+   */
+  const parents = new Map<string, Set<string>>();
   for (const component of input.components) {
     const from = whole(component.key);
     if (from === component.key) components.set(from, component);
@@ -381,6 +445,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       if (reference.to === null) continue;
       const to = whole(reference.to);
       if (to === from) continue;
+      if (reference.kind === 'extends') parents.set(from, (parents.get(from) ?? new Set<string>()).add(to));
       const targets = found.get(from) ?? new Map<string, Found>();
       const one = targets.get(to) ?? { vias: new Set<string>(), origins: new Set<string>() };
       const via = reference.attrs?.['via'];
@@ -398,6 +463,24 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   };
   /** True for the key of an object the analysis read as a custom setting. */
   const isSetting = (key: string): boolean => typeof components.get(key)?.attrs?.['customSettingsType'] === 'string';
+  /** The classes a class extends, also through classes between them. A chain that comes back to a class ends there. */
+  const ancestorsOf = (key: string): ReadonlySet<string> => {
+    const above = new Set<string>();
+    const next = [key];
+    for (let at = next.pop(); at !== undefined; at = next.pop()) {
+      for (const parent of parents.get(at) ?? []) {
+        if (parent === key || above.has(parent)) continue;
+        above.add(parent);
+        next.push(parent);
+      }
+    }
+    return above;
+  };
+  const classes: Classes = {
+    below: (above, key) => ancestorsOf(key).has(above),
+    through: (from, above) =>
+      [...(found.get(from)?.keys() ?? [])].some((key) => key !== above && ancestorsOf(key).has(above)),
+  };
 
   const notAnalysed = new Map<string, number>();
   let rowsNotMatched = 0;
@@ -436,6 +519,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   let agreed = 0;
   let coveredByPart = 0;
   const missed: CrossCheckPair[] = [];
+  const notRead: CrossCheckPair[] = [];
   for (const pair of reported.values()) {
     const targets = found.get(pair.from);
     if (targets?.has(pair.to) === true) {
@@ -445,6 +529,8 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       [...(targets?.keys() ?? [])].some((target) => parentKey(target as ComponentKey) === pair.to)
     ) {
       coveredByPart += 1;
+    } else if (expressionOf(pair)) {
+      notRead.push(pair);
     } else {
       missed.push(pair);
     }
@@ -457,7 +543,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     if (component === undefined || !analysed(from) || !analysedTypes.has(typeOf(from))) continue;
     for (const [to, one] of targets) {
       if (reported.has(pairId(from, to))) continue;
-      const reason = notReported(component, to, one, isSetting);
+      const reason = notReported(component, to, one, isSetting, classes);
       if (reason === null) onlyOrgLens.push({ from, to });
       else reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
     }
@@ -476,6 +562,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     agreed,
     coveredByPart,
     missed: missed.sort(byPair),
+    notRead: notRead.sort(byPair),
     onlyOrgLens: onlyOrgLens.sort(byPair),
     notReported: [...reasons].sort(([a], [b]) => compare(a, b)).map(([reason, pairs]) => ({ reason, pairs })),
   };
