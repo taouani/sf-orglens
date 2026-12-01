@@ -34,12 +34,13 @@ These rules come from the maintainer and apply to every phase.
 - No credentials anywhere: not in code, tests, fixtures, logs, workflow files or pull request text. Credentials for the
   test org exist only as GitHub Actions secrets and are used only by the live-org workflow, which a maintainer starts
   and which logs in once a week by itself. Its log is public: a step of it prints sentences of its own. They hold
-  numbers, codes, names of metadata types and of their elements, and names of the fixture project, among them the
-  standard fields and objects the mock org of the tests writes into its descriptions of the objects of the project. They
-  hold no name of another component of the org, only how such a name is built. They hold no message that OrgLens, a
-  Salesforce library or Salesforce wrote, unless its whole text has a form the step lists. Of a message in another form,
-  only the words of a short list of everyday words are shown (`packages/engine/test/live/public-log.ts` has the rule,
-  decision record 0033 the reasons). No file of the org is kept or uploaded.
+  numbers, codes, the kinds and resolutions of references, names of metadata types and of their elements, and
+  names of the fixture project, among them the standard fields and objects the mock org of the tests writes into its
+  descriptions of the objects of the project. They hold no name of another component of the org, only how such a name is
+  built. They hold no message that OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form
+  the step lists. Of a message in another form, only the words of a short list of everyday words are shown
+  (`packages/engine/test/live/public-log.ts` has the rule, decision record 0033 the reasons). No file of the org is kept
+  or uploaded.
 - The assistant publishes nothing to npm and moves no tag there. It has no account on npm and never holds a
   token for it. The packages are published by the workflow "Pre-release", started by hand on `main`, in the
   environment `npm-next` of GitHub, which waits for the maintainer's approval (decision record 0053). A run with
