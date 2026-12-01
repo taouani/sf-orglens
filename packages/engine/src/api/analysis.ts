@@ -270,10 +270,13 @@ const COUNTS = [
 function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): CrossCheck | null {
   if (stored === null) return null;
   if (!COUNTS.every((name) => isCount(stored[name]))) return null;
-  const { missed, notRead, onlyOrgLens, notAnalysed, notReported } = stored;
+  const { missed, notRead, noMetadata, onlyOrgLens, notAnalysed, notReported } = stored;
   // A comparison stored before a version that compares classes, components and pages has no `notRead`, and did not
   // compare their rows (decision record 0100).
   if (!isPairs(missed) || !isPairs(notRead) || !isPairs(onlyOrgLens)) return null;
+  // One stored before the pairs to an object without metadata were counted apart has no `noMetadata`, and counted
+  // them in `missed`, as it is shown (decision record 0110).
+  if (noMetadata !== undefined && !isPairs(noMetadata)) return null;
   const isTally = (value: unknown, name: 'type' | 'reason', count: 'rows' | 'pairs'): boolean =>
     Array.isArray(value) &&
     value.every((one: unknown) => {
@@ -298,6 +301,7 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     coveredByPart: count('coveredByPart'),
     missed: pairs(missed),
     notRead: pairs(notRead),
+    noMetadata: noMetadata === undefined ? [] : pairs(noMetadata),
     onlyOrgLens: pairs(onlyOrgLens),
     notReported: (notReported as unknown as CrossCheck['notReported']).map(({ reason, pairs: n }) => ({
       reason,

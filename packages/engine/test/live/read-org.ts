@@ -67,7 +67,7 @@ import type { CoverageReport, DescriptionsReport } from '../../src/api/snapshot.
 import { openWorkspace } from '../../src/api/workspace.ts';
 import { buildKey, parseKey, type ComponentKey } from '../../src/core/keys.ts';
 import { isReferenceKind, RESOLUTIONS } from '../../src/core/references.ts';
-import { listedMatcher, type CrossCheckPair } from '../../src/engines/cross-check.ts';
+import { holdsNoMetadata, listedMatcher, type CrossCheckPair } from '../../src/engines/cross-check.ts';
 import {
   dependencyLimits,
   readDependencies,
@@ -1195,15 +1195,23 @@ export function phaseLines(
     const [from = '', to = ''] = id.split(' -> ');
     return fixture.has(from) && fixture.has(to) && log.clean(id);
   });
+  // A pair to a type of Apex that holds no metadata ends at a name of the short list of the engine, not at a
+  // component of the org (decision record 0110). The step names the component of the project it is from.
+  const toNoMetadata = extra.filter((id) => {
+    const [from = '', to = ''] = id.split(' -> ');
+    return holdsNoMetadata(to) && fixture.has(from) && log.clean(from);
+  });
   lines.push(
     `Pairs the Dependency API reports from a component of the types ${[...only].sort().join(', ')} that the answer key does not hold: ${String(extra.length)}.`,
     ...ours.slice(0, PAIRS_SHOWN).map((id) => `- ${id}`),
   );
   if (ours.length > PAIRS_SHOWN)
     lines.push(`- and ${String(ours.length - PAIRS_SHOWN)} more pairs of the fixture project.`);
-  if (ours.length < extra.length) {
+  lines.push(...toNoMetadata.map((id) => `- ${id.split(' -> ')[0] ?? ''} -> a type of Apex that holds no metadata`));
+  const unnamed = extra.length - ours.length - toNoMetadata.length;
+  if (unnamed > 0) {
     lines.push(
-      `- ${plural(extra.length - ours.length, 'pair has', 'pairs have')} a component that is not of the fixture project, and ${extra.length - ours.length === 1 ? 'is' : 'are'} not named.`,
+      `- ${plural(unnamed, 'pair has', 'pairs have')} a component that is not of the fixture project, and ${unnamed === 1 ? 'is' : 'are'} not named.`,
     );
   }
   return lines;
@@ -1689,7 +1697,8 @@ export function crossCheckLines(
   log.say(
     `Rows compared: ${String(comparison.rowsCompared)}, which are ${plural(comparison.pairs, 'pair', 'pairs')} of components. ` +
       `The analysis has ${String(comparison.agreed)} of them, has ${String(comparison.coveredByPart)} as a reference to a part of the object Salesforce names, ` +
-      `does not read ${String(comparison.notRead.length)} that an expression of a Visualforce page or an Aura component names, and missed ${String(comparison.missed.length)}.`,
+      `does not read ${String(comparison.notRead.length)} that an expression of a Visualforce page or an Aura component names, ` +
+      `gives nothing on purpose for ${String(comparison.noMetadata.length)} to a type of Apex that holds no metadata, and missed ${String(comparison.missed.length)}.`,
   );
 
   const fixture = fixtureKeys();
@@ -1714,6 +1723,17 @@ export function crossCheckLines(
     }
   };
   list(comparison.notRead, 'not read');
+  // A pair to a type of Apex that holds no metadata, such as the rows of a query with an aggregate function, ends at a
+  // name of the short list of the engine, not at a component the org holds (decision record 0110). The step names the
+  // component of the fixture project it is from, and not the type.
+  const fromOurs = comparison.noMetadata.filter(({ from }) => fixture.has(from) && log.clean(from));
+  for (const { from } of fromOurs) log.say(`- no metadata  ${from} -> a type of Apex that holds no metadata`);
+  if (fromOurs.length < comparison.noMetadata.length) {
+    const others = comparison.noMetadata.length - fromOurs.length;
+    log.say(
+      `- ${plural(others, 'pair to such a type is', 'pairs to such a type are')} from a component that is not of the fixture project, and ${others === 1 ? 'is' : 'are'} not named.`,
+    );
+  }
   list(comparison.missed, 'missed', true);
   log.say(
     `References of the analysis of a kind Salesforce reports, for which it has no row: ${String(comparison.onlyOrgLens.length)}.`,
