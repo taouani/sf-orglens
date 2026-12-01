@@ -161,7 +161,10 @@ export type RawReference = Raw &
      * its own name: `variable` is a result, an invocable variable of the class of the results, and `names` a path
      * from the record it holds, as in `path`. `objects` holds the object a generic type of the action stands for,
      * by the folded name of the variable (`dataTypeMappings`). Where the variable or its object is not known, the
-     * names after it are not followed.
+     * names after it are not followed. In a record element that names the record a result holds: `record` for that
+     * record, whose names are relationships and whose reference goes to the object at their end, as in `record`, and
+     * `silent` for a field of the element, whose first `silent` names are those relationships, which the reference
+     * of the record reads, as the result itself (decision record 0102).
      */
     | {
         readonly form: 'action-output';
@@ -173,6 +176,8 @@ export type RawReference = Raw &
         readonly kind: 'reads' | 'writes' | 'references';
         readonly and?: 'writes';
         readonly value?: string;
+        readonly record?: true;
+        readonly silent?: number;
       }
     /**
      * A path of names from an object: relationships, and a field at the end. Every relationship is a read of
@@ -610,16 +615,29 @@ export function resolveReferences(
    * A result of an Apex action and the names after it. The result is read. The names after it are a path from the
    * object of the record it holds: its type where that is an object, and for a generic type the object the element
    * maps it to. Where the class, the result or its object is not known, they are not followed, as before
-   * Phase 3 for every action.
+   * Phase 3 for every action. A record element names the record itself, or a field of it after the relationships
+   * the record is named with (`record` and `silent`).
    */
   const actionOutput = (one: Extract<RawReference, { form: 'action-output' }>): void => {
+    const silent = one.silent ?? 0;
+    // What is not followed where the object is not known: the names after `after`, which end at a field or, for the
+    // record of a record element, at an object. A field of such an element stands after the names of the record,
+    // which the reference of the record reports, as it did before Phase 3.
+    const notKnown = (after: NameAt, names: readonly NameAt[]): void => {
+      if (one.silent === undefined) notFollowed(after, names, 'holds', one.record === true ? 'object' : 'field');
+      else notFollowed(one.names[silent - 1] ?? one.variable, one.names.slice(silent), 'holds', 'field');
+    };
     const variable = actionOf(one.action)?.outputs.get(foldName(one.variable.name));
     if (variable === undefined) {
-      if (one.names.length > 0) notFollowed(one.after, [one.variable, ...one.names], 'holds', 'field');
+      if (one.names.length > 0 || one.record === true) notKnown(one.after, [one.variable, ...one.names]);
       return;
     }
-    add(one.variable, ofVariable(variable), 'reads', one);
-    if (one.names.length === 0) return;
+    const step: Raw = {
+      via: one.record === true ? 'path' : one.via,
+      ...(one.tier === undefined ? {} : { tier: one.tier }),
+    };
+    if (one.silent === undefined) add(one.variable, ofVariable(variable), 'reads', step);
+    if (one.names.length === 0 && one.record !== true) return;
     const type = variable.type;
     const object =
       type === null
@@ -629,8 +647,11 @@ export function resolveReferences(
           : model.isObject(type)
             ? type
             : null;
-    if (object === null) notFollowed(one.variable, one.names, 'holds', 'field');
-    else {
+    if (object === null) notKnown(one.variable, one.names);
+    else if (one.record === true) {
+      const end = through(object, one.names, step);
+      if (end !== null) add(one.names.at(-1) ?? one.variable, model.object(end), 'references', one);
+    } else {
       const { kind, and, value, names, via, tier } = one;
       path({
         form: 'path',
@@ -638,6 +659,7 @@ export function resolveReferences(
         names,
         kind,
         via,
+        silent,
         ...(and === undefined ? {} : { and }),
         ...(value === undefined ? {} : { value }),
         ...(tier === undefined ? {} : { tier }),

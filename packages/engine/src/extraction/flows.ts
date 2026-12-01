@@ -320,6 +320,16 @@ function resourcesOf(root: XmlElement): StartOf {
 type FieldsOf =
   /** The object at the end of a path of relationships from `start`, which another reference holds. */
   | { readonly start: string; readonly through: readonly NameAt[] }
+  /**
+   * The object of the record that the result `variable` of an Apex action, `after`, holds, at the end of the
+   * relationships `through`. Only the analysis of the class of the action knows it (decision record 0102).
+   */
+  | {
+      readonly action: NonNullable<MergeStart['action']>;
+      readonly after: NameAt;
+      readonly variable: NameAt;
+      readonly through: readonly NameAt[];
+    }
   /** Not known. `after` is the name that would have said it. */
   | { readonly after: NameAt | null };
 
@@ -399,7 +409,21 @@ class Reader {
       from += part.length + 1;
     }
     if (names.some((one) => !NAME.test(one.name))) this.#refuse(sink, element, value);
-    else if (of === null || !('start' in of)) {
+    else if (of !== null && 'action' in of) {
+      const { action, after, variable, through } = of;
+      sink.references.push({
+        form: 'action-output',
+        action: action.name,
+        objects: action.objects,
+        after,
+        variable,
+        names: [...through, ...names],
+        kind,
+        via,
+        silent: through.length,
+        ...more,
+      });
+    } else if (of === null || !('start' in of)) {
       sink.references.push({ form: 'unfollowed', after: of?.after ?? null, names, via, ...more });
     } else {
       const silent = of.through.length;
@@ -453,6 +477,26 @@ class Reader {
       return { after: null };
     }
     const more = tier === undefined ? {} : { tier };
+    const [variable, ...through] = rest;
+    if (start.action !== undefined && variable !== undefined) {
+      // A result of an Apex action, whose object the analysis of the class of the action knows (decision record 0102).
+      const { action } = start;
+      const after = first;
+      sink.references.push({
+        form: 'action-output',
+        action: action.name,
+        objects: action.objects,
+        after,
+        variable,
+        names: through,
+        kind: 'references',
+        via: 'record',
+        op,
+        record: true,
+        ...more,
+      });
+      return { action, after, variable, through };
+    }
     if (start.object === null) {
       // Something that holds no record cannot be written as one. Of anything else, the object is not known.
       if (start.notKnown === undefined) this.#refuse(sink, element, value);

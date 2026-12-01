@@ -48,7 +48,8 @@ any of them.
    type of the elements of the list the invocable method takes, `T` of `List<T>`, and that of the results the type of
    the elements of the list it gives back, found as the code of the class names a type
    (`ApexTypes` of `extraction/apex.ts`): an inner class of it, or another class of the snapshot. A property marked
-   `@InvocableVariable` counts as a variable. A parameter of a method that takes a list of something that is no class
+   `@InvocableVariable` counts as a variable too. Salesforce does not allow one, as far as the author remembers its
+   documentation [unverified], so such a class does not compile, and nothing is lost by it. A parameter of a method that takes a list of something that is no class
    of the snapshot, such as `List<Id>` or a list of records, is no component and gives no reference, nor does a name
    that is no invocable variable of the class.
 3. **A result after the name of the action is read**, where the action stores its results itself, at the name of the
@@ -57,13 +58,18 @@ any of them.
    the object the action maps the generic type of the result to: the value of `dataTypeMappings` whose `typeName` is
    `U__` and the name of the result. A generic type of a request is `T__` and its name, which record 0082 reads. The
    prefix `U__` for a result follows the form of `T__` and was seen in no file of the fixture project or of the public
-   codebases [unverified].
+   codebases [unverified]. A record element whose record is a result (`inputReference` `Action.variable`, with
+   relationships after it at most) reads the result, refers to the object at the end with what it does to its
+   records, and the fields of the element are fields of that object, as for any other record of a flow. A flow that
+   assigns a value to a result itself reads it, as it does any name of it: whether Flow Builder allows that was not
+   checked.
 4. **What stays as before.** Where the class, the method, the result or its object is not known, a name after the
    result is not followed, with the same warning, which now names the result where it is known and the action
    otherwise. A result whose type is a list, a map, an array, a text or another class of the snapshot leads to no
    object: the names after it are not followed. A result whose type is a class of the snapshot holds fields of that
    class, which a flow can name, and they are not read. The result of an action of another type, and of a subflow, is
-   of no known object, as before.
+   of no known object, as before. A variable that the class of the requests or of the results inherits from a class
+   above it is not found: whether Salesforce takes it as a parameter was not checked.
 5. **The analysis of Apex knows the actions.** The reader of flows reads the names of the parameters and results from
    the file alone, as record 0061 asks, and hands them over with the name of the class. The analysis, which reads
    every class before it resolves the names of a flow, resolves them against the invocable methods and variables of

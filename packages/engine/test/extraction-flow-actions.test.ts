@@ -196,6 +196,82 @@ describe('small flows with Apex actions', () => {
     expect(issuesOf(analysis)).toEqual([]);
   });
 
+  it('takes the record a result holds as the record of an element that writes or deletes it', () => {
+    const lines = [
+      ...action(
+        'Rate_It',
+        'Rate',
+        '<dataTypeMappings>',
+        '    <typeName>U__record</typeName>',
+        '    <typeValue>Invoice__c</typeValue>',
+        '</dataTypeMappings>',
+        '<storeOutputAutomatically>true</storeOutputAutomatically>',
+      ),
+      ...action('Other', 'NotHere', '<storeOutputAutomatically>true</storeOutputAutomatically>'),
+      '<recordUpdates>',
+      '    <name>Save</name>',
+      '    <inputAssignments><field>Status__c</field><value><stringValue>Rated</stringValue></value></inputAssignments>',
+      '    <inputReference>Rate_It.invoice</inputReference>',
+      '</recordUpdates>',
+      '<recordDeletes>',
+      '    <name>Drop</name>',
+      '    <inputReference>Rate_It.record</inputReference>',
+      '</recordDeletes>',
+      '<recordUpdates>',
+      '    <name>Not_A_Record</name>',
+      '    <inputAssignments><field>Status__c</field><value><stringValue>Rated</stringValue></value></inputAssignments>',
+      '    <inputReference>Rate_It.note</inputReference>',
+      '</recordUpdates>',
+      '<recordUpdates>',
+      '    <name>Elsewhere</name>',
+      '    <inputAssignments><field>Status__c</field><value><stringValue>Rated</stringValue></value></inputAssignments>',
+      '    <inputReference>Other.invoice</inputReference>',
+      '</recordUpdates>',
+    ];
+    const analysis = analysed({ Rate: RATE }, ...lines);
+    expect(from(analysis, 'Save')).toEqual([
+      '22:33 reads ApexClass:rate#inner:result/var:invoice [invoice] path confirmed',
+      '22:33 references CustomObject:invoice__c [invoice] record confirmed',
+      '21:34 writes CustomField:invoice__c.status__c [Status__c] assignment confirmed',
+    ]);
+    expect(from(analysis, 'Drop')).toEqual([
+      '26:33 reads ApexClass:rate#inner:result/var:record [record] path confirmed',
+      '26:33 references CustomObject:invoice__c [record] record confirmed',
+    ]);
+    const ops = analysis.components
+      .flatMap((one) => one.references)
+      .flatMap((one) => {
+        const op = one.attrs?.['op'];
+        return typeof op === 'string' ? [`${one.from} ${op}`] : [];
+      });
+    expect(ops).toEqual(['Flow:f#element:drop delete', 'Flow:f#element:save update']);
+    // A result that holds no record, and one of a class the snapshot does not hold.
+    expect(from(analysis, 'Not_A_Record')).toEqual([
+      '31:33 reads ApexClass:rate#inner:result/var:note [note] path confirmed',
+    ]);
+    expect(from(analysis, 'Elsewhere')).toEqual([]);
+    const notFollowed = (line: number, holder: string, what: string): string =>
+      `warning PATH_NOT_FOLLOWED flows/F.flow-meta.xml, line ${String(line)}: it is not known which object "${holder}" holds, so ${what}.`;
+    expect(issuesOf(analysis)).toEqual([
+      notFollowed(31, 'note', 'the record it names is of no known object'),
+      notFollowed(31, 'note', '"Status__c" after it was not followed'),
+      notFollowed(36, 'Other', '"invoice" after it was not followed'),
+      notFollowed(36, 'invoice', '"Status__c" after it was not followed'),
+    ]);
+    // Without the analysis of Apex, the record a result holds is of no known object, as before.
+    const source = project({ Rate: RATE });
+    source.flow('F', ...lines);
+    expect(issuesOf(analyseSource(source.tree, source.listed))).toEqual([
+      notFollowed(22, 'Rate_It', '"invoice" after it was not followed'),
+      notFollowed(22, 'invoice', '"Status__c" after it was not followed'),
+      notFollowed(26, 'Rate_It', '"record" after it was not followed'),
+      notFollowed(31, 'Rate_It', '"note" after it was not followed'),
+      notFollowed(31, 'note', '"Status__c" after it was not followed'),
+      notFollowed(36, 'Other', '"invoice" after it was not followed'),
+      notFollowed(36, 'invoice', '"Status__c" after it was not followed'),
+    ]);
+  });
+
   it('does not follow a result whose record is not known, and says so as before', () => {
     const analysis = analysed(
       { Rate: RATE },
@@ -257,6 +333,55 @@ describe('small flows with Apex actions', () => {
     expect(from(analysis, 'A')).toEqual(['5:21 calls ApexClass:none [None] action confirmed']);
     expect(from(analysis, 'B')).toEqual(['14:21 calls ApexClass:two [Two] action confirmed']);
     expect(from(analysis, 'C')).toEqual(['19:20 calls ApexClass:plugin [Plugin] action confirmed']);
+  });
+
+  it('finds the classes of the requests and the results as the code names them, and every name in any case', () => {
+    const bill = [
+      'public class Bill {',
+      '    public class Result {',
+      '        @InvocableVariable public Invoice__c invoice;',
+      '    }',
+      '    @InvocableMethod',
+      '    public static Result[] bill(System.List<BillRequest> requests) { return null; }',
+      '}',
+      '',
+    ].join('\n');
+    const request = ['public class BillRequest {', '    @InvocableVariable public Decimal amount;', '}', ''].join('\n');
+    const analysis = analysed(
+      { Bill: bill, BillRequest: request },
+      ...action(
+        'Bill_It',
+        'bill',
+        ...parameter('inputParameters', 'AMOUNT', '<value><numberValue>1.0</numberValue></value>'),
+        '<storeOutputAutomatically>true</storeOutputAutomatically>',
+      ),
+      '<actionCalls>',
+      '    <name>Quick</name>',
+      '    <actionName>Invoice__c.Pay</actionName>',
+      '    <actionType>quickAction</actionType>',
+      ...parameter('inputParameters', 'amount', '<value><numberValue>1.0</numberValue></value>').map(
+        (line) => `    ${line}`,
+      ),
+      '</actionCalls>',
+      '<textTemplates>',
+      '    <name>Body</name>',
+      '    <text>Paid {!BILL_IT.Invoice.Amount__c}</text>',
+      '</textTemplates>',
+    );
+    // The request is a class of its own, the result an inner class, as an array.
+    expect(from(analysis, 'Bill_It')).toEqual([
+      '5:21 calls ApexClass:bill [bill] action confirmed',
+      '5:21 calls ApexClass:bill#method:bill(list<billrequest>) [bill] action confirmed',
+      '8:19 writes ApexClass:billrequest#var:amount [AMOUNT] parameter confirmed',
+    ]);
+    // A parameter of an action of another type is no variable of a class.
+    expect(from(analysis, 'Quick')).toEqual([]);
+    // A result in a merge field of a text.
+    expect(from(analysis, 'Body')).toEqual([
+      '24:30 reads ApexClass:bill#inner:result/var:invoice [Invoice] merge-field confirmed',
+      '24:38 reads CustomField:invoice__c.amount__c [Amount__c] merge-field confirmed',
+    ]);
+    expect(issuesOf(analysis)).toEqual([]);
   });
 
   it('writes no variable where the method takes a list of something that is no class, such as ids', () => {
