@@ -40,14 +40,14 @@ any of them.
 2. **The components of packages are left out first** (record
    [0076](0076-a-component-is-of-a-package-where-the-org-lists-it-as-one.md)), and the limit counts the results that are
    left. `packagesLeftOut` stays the count of components of packages, and `beyondLimit` the count of the others.
-3. **A class or a flow keeps the part it is listed with.** A class is found beside a member and a flow beside an
-   element, by the reference of that part, at the same depth (records
-   [0066](0066-an-answer-takes-a-flow-with-its-elements.md) and
+3. **A class, a flow or a constructor keeps the part it is listed with.** A class is found beside a member, a flow
+   beside an element and a constructor beside an initialiser of its class, by the reference of that part, at the same
+   depth (records [0066](0066-an-answer-takes-a-flow-with-its-elements.md) and
    [0098](0098-an-answer-takes-a-class-with-its-members.md)). The part sorts after it by key, so a limit can fall
    between the two. Then the answer lists the part all the same, after the others: every reference of an answer starts
    at a result of it, and the text says that a class is listed with the reference of a member listed after it. So an
-   answer can hold more results than the limit, at most one more for each class or flow it lists, and the text says how
-   many more. Leaving the class or the flow out instead would leave `--limit 1` with no result where the first is a
+   answer can hold more results than the limit, at most one more for each class, flow or constructor it lists, and the
+   text says how many more. Leaving the class out instead would leave `--limit 1` with no result where the first is a
    class, as for `Invoice__c.Amount__c` of the fixture project.
 4. **An answer that leaves a result out is not complete** (`complete` is false), and its first lines say so before any
    other reason. A limit that leaves nothing out changes nothing but `limit`. The exit code does not change: a limit is
@@ -80,11 +80,11 @@ any of them.
     none is marked. A result that is shown has an unmarked nearer end, so the table never names a result it leaves out.
     The count of tests above the table is of the results the answer lists, and says how many of them the table leaves
     out. A column is shown only where a result the table shows needs it.
-12. **The text with a limit** says in its first line that the answer is not complete and how many of how many components
-    it lists, in the line that says how many it found how many it lists and how many of those refer to the component
-    directly, where it lists more than the limit how many more and why, and below the table how many it left out, with a
-    hint to ask again with a larger limit, as it does for `--depth`. The counts of tests and of what is reached through
-    a call are of the results it lists.
+12. **The text with a limit** says in the line that says whether the answer is complete that it is not and how many of
+    how many components it lists, in the line that says how many it found how many it lists and how many of those refer
+    to the component directly, where it lists more than the limit how many more and why, and below the table how many it
+    left out, with a hint to ask again with a larger limit, as it does for `--depth`. The counts of tests and of what is
+    reached through a call are of the results it lists.
 
 ## Consequences
 
@@ -94,7 +94,8 @@ any of them.
   the text output and every other field are as before. The plan accepts the work "when the golden answers of Phase 3
   are unchanged without the options, but for the new field `viaCalls`": the golden answers in JSON gain `limit` and
   `beyondLimit` too, `null` and `0`, and nothing else of them changes.
-- A limit is not a hard bound on the length of the answer: a class or a flow can bring the part it is listed with.
+- A limit is not a hard bound on the length of the answer: a class, a flow or a constructor brings the part it is listed
+  with.
 - The walk is as long with a limit as without one. If an answer of an org is too slow or too large to make, a limit does
   not help, and the question comes back with the numbers of the test plan.
 - It changes no rule of record 0044 about which results an answer holds, and adds the limit and the mark on top.

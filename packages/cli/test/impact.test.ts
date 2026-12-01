@@ -199,6 +199,16 @@ describe('orglens impact', () => {
       component: { key: 'ApexClass:invoicepricing#method:round(integer)' },
       overloads: [],
     });
+    // --no-calls leaves out the tests that are reached through a call, and the text says so (decision record 0111).
+    const quiet = (await orglens(dir, ['impact', 'InvoicePricing.round', '--no-calls'])).stdout;
+    expect(quiet).toMatch(
+      /^\d+ of them (is a test|are tests), in \d+ test class(es)?(, which --no-calls leaves out of the table|\. TEST marks the \d+ the table shows, and --no-calls leaves out the others)\.$/m,
+    );
+    const header = quiet.split('\n').find((line) => line.startsWith('DEPTH'));
+    const marks = (await orglensJson(dir, ['impact', 'InvoicePricing.round'])).data as {
+      results: { test: boolean; viaCalls: boolean }[];
+    };
+    expect(header?.includes(' TEST ')).toBe(marks.results.some((result) => result.test && !result.viaCalls));
     // `private Result result`: an inner class and a variable that Apex tells apart, and a name does not.
     const both = ['ApexClass:invoicebatch#inner:result', 'ApexClass:invoicebatch#var:result'];
     expect(await orglens(dir, ['impact', 'InvoiceBatch.Result'])).toEqual({

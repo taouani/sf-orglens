@@ -2,7 +2,7 @@ What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snaps
 The answer is not complete: it lists 2 of the 89 components it found, as --limit asks, and 1 type is not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
 89 components refer to it. The answer lists 2, by depth and then by key, of which 2 refer to it directly, and leaves out 87, as --limit asks.
-That is 1 more than --limit 1: a class or a flow is listed together with the member or element it is listed with, and the answer lists that one too.
+That is 1 more than --limit 1: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists that one too.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 
 DEPTH  COMPONENT                                            CONFIDENCE  KIND   REFERS TO                         WHERE

@@ -52,8 +52,8 @@ export interface ImpactQuery {
   readonly packages?: boolean | undefined;
   /**
    * How many results the answer holds: the first by depth and then by key, after the components of packages are left
-   * out, and the member or element that a class or a flow among them is listed with, where it comes later. It says
-   * how many it left out (decision record 0111). Default: no limit.
+   * out, and the member, the element or the initialiser whose reference a class, a flow or a constructor among them
+   * holds, where it comes later. It says how many it left out (decision record 0111). Default: no limit.
    */
   readonly limit?: number | undefined;
 }
@@ -138,9 +138,10 @@ export interface ImpactReport {
   readonly packagesLeftOut: number;
   /**
    * How many results the answer found beyond `limit` and left out: those that come after the first `limit` by depth
-   * and then by key, but for the member or element that a class or a flow among the first is listed with, which the
-   * answer lists after them, so that `results` can hold more than `limit`. `0` without a limit. A result that is
-   * listed keeps the whole of its chain: the nearer end of its reference is listed too (decision record 0111).
+   * and then by key, but for the member, the element or the initialiser whose reference a class, a flow or a
+   * constructor among the first holds, which the answer lists after them, so that `results` can hold more than
+   * `limit`. `0` without a limit. A result that is listed keeps the whole of its chain: the nearer end of its reference
+   * is listed too, unless it is of a package that the answer leaves out (decision record 0111).
    */
   readonly beyondLimit: number;
   /**
@@ -287,12 +288,12 @@ export function impactOf(store: Store, source: string, component: string, query:
   const leaveOut = direction === 'incoming' && query.packages !== true;
   const kept = leaveOut ? found.filter((result) => result.package === null) : found;
   // A limit keeps the first results by depth and then by key, in the order the walk finds them. The nearer end of the
-  // reference of a result is of the depth before, so a result that is kept keeps its whole chain. A class or a flow
-  // found beside a member or an element holds the reference of that part, a result of the same depth that sorts after
-  // it: where the limit leaves the part out, the answer lists it all the same, so that every reference of the answer
-  // starts at a result of it, and the answer can hold more results than the limit. Leaving the class out instead would
-  // give no result at all to `--limit 1` where the first is a class. What the answer says it does not cover is of
-  // every result the walk found (decision record 0111).
+  // reference of a result is of the depth before, so a result that is kept keeps its whole chain. A class, a flow or a
+  // constructor found beside a member, an element or an initialiser holds the reference of that part, a result of the
+  // same depth that sorts after it: where the limit leaves the part out, the answer lists it all the same, so that
+  // every reference of the answer starts at a result of it, and the answer can hold more results than the limit.
+  // Leaving the class out instead would give no result at all to `--limit 1` where the first is a class. What the
+  // answer says it does not cover is of every result the walk found (decision record 0111).
   const firsts = limit === undefined ? kept : kept.slice(0, limit);
   const partOf = (result: (typeof kept)[number]): ComponentKey =>
     direction === 'incoming' ? result.reference.from : result.reference.to;

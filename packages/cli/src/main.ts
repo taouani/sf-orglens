@@ -283,8 +283,8 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'class too, and not what refers to the class. Test code stays in the answer, and is marked as a test. ' +
         'A component of a managed package installed in the org is left out of what refers to it, and counted; ' +
         '--packages keeps it. ' +
-        '--limit lists the first results by depth and then by key, with the member or element a class or a ' +
-        'flow among them is listed with, and says how many it left out. ' +
+        '--limit lists the first results by depth and then by key, with each part whose reference one of them ' +
+        'holds, and says how many it left out. ' +
         'A result whose chain goes through a call or a start of other code before the reference that names the ' +
         'component is marked in the JSON output (viaCalls), and --no-calls leaves it out of the text. ' +
         'The component is named by its name (Account.Industry, Invoice_After_Save.Update_Account for an ' +
@@ -312,7 +312,7 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     )
     .option(
       '--limit <number>',
-      'how many results the answer lists, the first by depth and then by key, and the member or element a class or a flow among them is listed with (default: no limit)',
+      'how many results the answer lists, the first by depth and then by key, and each part whose reference one of them holds (default: no limit)',
     )
     .option('--no-calls', 'leave out of the text the results reached through a call (the JSON output keeps them)')
     .action((component: string, options: ImpactCommandOptions, command: Command) =>

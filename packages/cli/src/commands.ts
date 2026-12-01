@@ -1071,8 +1071,8 @@ function impactLines(report: ImpactReport, calls = true): string[] {
   // A limit leaves results out on purpose, and the answer says so first (decision record 0111).
   const found = results.length + report.beyondLimit;
   const limited = report.beyondLimit > 0;
-  // A class or a flow brings the part it is listed with, also beyond the limit: then the results are no longer only the
-  // first ones (decision record 0111).
+  // A class, a flow or a constructor brings the part it is listed with, also beyond the limit: then the results are no
+  // longer only the first ones (decision record 0111).
   const beyond = report.limit !== null && results.length > report.limit;
   const first = results.length === 1 ? 'the first one' : `${beyond ? '' : 'the first '}${String(results.length)}`;
   if (limited) {
@@ -1128,11 +1128,11 @@ function impactLines(report: ImpactReport, calls = true): string[] {
         ? `${count(found, 'component refers', 'components refer')} to it. ${listing}, ${which}, ${leaves}.`
         : `It refers to ${count(found, 'component', 'components')}. ${listing}, ${which}, ${leaves}.`,
     );
-    // A class or a flow is listed with the part it is found by, never alone, so a limit can list more (record 0111).
+    // A class, a flow or a constructor is listed with the part it is found by, so a limit can list more (record 0111).
     if (beyond) {
       const more = results.length - report.limit;
       lines.push(
-        `That is ${count(more, 'more', 'more')} than --limit ${String(report.limit)}: a class or a flow is listed together with the member or element it is listed with, and the answer lists ${more === 1 ? 'that one' : 'those'} too.`,
+        `That is ${count(more, 'more', 'more')} than --limit ${String(report.limit)}: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists ${more === 1 ? 'that one' : 'those'} too.`,
       );
     }
   } else if (incoming) {
