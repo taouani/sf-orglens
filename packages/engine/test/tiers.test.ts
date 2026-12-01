@@ -10,9 +10,10 @@ import { analyseSource } from '../src/extraction/analyse.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 
 describe('the logic tier', () => {
-  it('is the list of record 0004 with the types records 0038, 0068 and 0077 add', () => {
+  it('is the list of record 0004 with the types records 0038, 0068, 0077 and 0096 add', () => {
     expect(logicTierTypes()).toEqual([
       'ApexClass',
+      'ApexPage',
       'ApexTrigger',
       'AuraDefinitionBundle',
       'CustomField',
@@ -78,6 +79,9 @@ describe('the logic tier', () => {
     // The maintainer chose that a missing folder of email templates stays a warning (decision record 0077).
     expect(tierOf('EmailTemplate')).toBe('logic');
     expect(tierOf('EmailFolder')).toBe('other');
+    // A Visualforce page is read, and a Visualforce component is not (decision records 0079 and 0096).
+    expect(tierOf('ApexPage')).toBe('logic');
+    expect(tierOf('ApexComponent')).toBe('other');
   });
 
   it('counts what can be of a type of the tier, and what nothing tells the type of, against the tier', () => {

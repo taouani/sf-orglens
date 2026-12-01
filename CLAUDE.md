@@ -181,6 +181,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `text`, and a label or a component named while the code runs is `NAME_NOT_READ`. A tag,
   an interface or an event of a namespace of Salesforce gives nothing, and one of another namespace is `NAME_NOT_READ`.
   The type stays out of `analysis.types` until work package 7.
+- A Visualforce page is read by `extraction/visualforce.ts` (decision record 0096), with the reader of markup and the
+  origin `parser:markup`: of its first element, `apex:page`, the class of `controller`, each class of the list in
+  `extensions` and the object of `standardController`, `confirmed`, with the `via` `attribute`. The name of a class is
+  read as Apex reads the name of a type, so `Outer.Inner` is the inner class where the snapshot holds a class `Outer`
+  and the class `Outer__Inner` of a package otherwise. A value that is not built like a name and a page that does not
+  start with `apex:page` are `NAME_NOT_READ`. Nothing else of a page is read: no expression in braces and no other
+  element. A Visualforce component (`ApexComponent`) is not read. `ApexPage` is of the logic tier, and stays out of
+  `analysis.types` until work package 7.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the
@@ -208,9 +216,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   file against the Salesforce library. Of these files the Dependency API reports only the fields the formula of a
   field update reads: any other pair of them that no row reports is counted with a reason, and not listed.
 - An object refers to the Lightning page, Visualforce page, s-control or Lightning component that overrides one of
-  its actions (`extraction/objects.ts`, decision record 0070). The page or component is a target by its name and is
-  not read. A Lightning component is an Aura component, or a Lightning web component where the snapshot defines only
-  that. The Dependency API of a large org reported the Lightning page. Whether it reports the others was not
+  its actions (`extraction/objects.ts`, decision record 0070). The page or component is a target by its name, whatever
+  is read of it. A Lightning component is an Aura component, or a Lightning web component where the snapshot defines
+  only that. The Dependency API of a large org reported the Lightning page. Whether it reports the others was not
   measured, so a pair to one of them without a row is counted with a reason, and not listed. An impact answer
   follows the reference as any other: an answer about such a page holds the object and, behind it, what refers to
   the object.

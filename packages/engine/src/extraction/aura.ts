@@ -15,6 +15,7 @@ import { validateReference, type Reference } from '../core/references.ts';
 import { cut, type AnalysisIssue } from './analysed.ts';
 import { readStrings } from './javascript.ts';
 import {
+  listed,
   NOT_CLOSED,
   notRead,
   ONE_NAME,
@@ -265,14 +266,6 @@ function valueOf(element: MarkupElement, name: string): { value: string; valueSt
   const attribute = element.attributes.find((one) => one.name.toLowerCase() === name);
   const { value = null, valueStart = 0 } = attribute ?? {};
   return value === null ? null : { value, valueStart };
-}
-
-/** The items of a list separated by commas, each without the spaces around it, with the index of its first character. */
-function listed(value: string, start: number): { name: string; start: number }[] {
-  return [...value.matchAll(/[^,]+/g)].flatMap((match) => {
-    const name = match[0].trim();
-    return name === '' ? [] : [{ name, start: start + match.index + match[0].indexOf(name) }];
-  });
 }
 
 /** The Apex controller the first element names, which it refers to, by its full name. */

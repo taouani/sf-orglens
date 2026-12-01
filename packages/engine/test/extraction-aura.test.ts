@@ -98,10 +98,10 @@ describe('the Aura component of the fixture project', () => {
   });
 
   it('counts the component for each reader, and leaves the type out of those an answer counts as read', () => {
-    // Two Lightning web components and the Aura component.
+    // Two Lightning web components and the Aura component, and with their markup that of two Visualforce pages.
     expect(analysis.work.slice(4)).toEqual([
       { origin: 'parser:javascript', components: 3, failedFiles: 0 },
-      { origin: 'parser:markup', components: 3, failedFiles: 0 },
+      { origin: 'parser:markup', components: 5, failedFiles: 0 },
     ]);
     expect(analysis.types).not.toContain('AuraDefinitionBundle');
     expect(

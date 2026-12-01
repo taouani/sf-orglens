@@ -7,7 +7,7 @@
  *
  * The names are those of the Metadata API. The list is the one of record 0004, word for word, with the three
  * types record 0038 adds: custom labels, custom permissions and global value sets. Every type an analyser reads
- * is on it too (decision records 0058 and 0068): a type joins with the version that analyses it, and a test holds
+ * is on it too (decision records 0058, 0068, 0077 and 0096): a type joins with the version that analyses it, and a test holds
  * the types the analysis reads against the list. A type is on it or not by its own name: a part of an object
  * that is not named here, such as a list view, is not of the tier although the object is.
  */
@@ -50,6 +50,9 @@ const LOGIC_TIER: ReadonlySet<string> = new Set([
   'EmailTemplate',
   'ReportType',
   'QuickAction',
+  // Added by record 0096, with the version that reads Visualforce pages, as record 0079 decided. Visualforce
+  // components are not.
+  'ApexPage',
 ]);
 
 /** Where a metadata type stands: in the logic tier, or in any other. */

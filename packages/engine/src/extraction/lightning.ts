@@ -69,6 +69,14 @@ export function partsOf(text: string, start: number): { name: string; start: num
   return parts;
 }
 
+/** The items of a list separated by commas, each without the spaces around it, with the index of its first character. */
+export function listed(value: string, start: number): { name: string; start: number }[] {
+  return [...value.matchAll(/[^,]+/g)].flatMap((match) => {
+    const name = match[0].trim();
+    return name === '' ? [] : [{ name, start: start + match.index + match[0].indexOf(name) }];
+  });
+}
+
 /** `invoice-badge` of a tag `c-invoice-badge` is the component `invoiceBadge`. */
 const componentOfTag = (tail: string): string => tail.replace(/-([a-z0-9])/g, (_, char: string) => char.toUpperCase());
 
