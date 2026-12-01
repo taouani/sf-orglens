@@ -16,6 +16,11 @@
  * warning ends at `credential`, and bears on an answer that holds a named credential. One that kept twenty
  * names, which may be fewer than the path has, bears on every answer, and so does one that says nothing of its
  * end: an analysis made before record 0074 kept no warning for a field of an element behind such a record.
+ *
+ * A `REFERENCE_MISSED` that is a warning, from a type an answer counts as not analysed, names both ends of the
+ * reference the analysis lacks (decision record 0100). The row of the API names whole components, so it bears on an
+ * answer of what refers to a component that holds its target or a part of it, and on one of what a component refers
+ * to that holds the component it is from or a part of it.
  */
 import type { ComponentKey } from '../core/keys.ts';
 import { fieldsANameCanBe, MOST_NAMES_SHOWN } from '../extraction/raw-references.ts';
@@ -29,6 +34,8 @@ export interface WalkedFrom {
 }
 
 const typeOf = (key: string): string => key.slice(0, key.indexOf(':'));
+/** The whole component of a key, as a row of the Dependency API names it: a class, not a method of it. */
+const whole = (key: string): string => (key.includes('#') ? key.slice(0, key.indexOf('#')) : key);
 /** The name of a field without its object, as the key folds it: `CustomField:invoice__c.amount__c` gives `amount__c`. */
 const fieldNameOf = (key: string): string => key.slice(key.lastIndexOf('.') + 1);
 
@@ -42,7 +49,13 @@ export function warningsThatBear<T extends AnalysisWarning>(
   const heldKeys = (): string[] => [...walk.start, ...walk.through, ...walk.results.map((result) => result.key)];
   if (direction === 'outgoing') {
     const held = new Set<string>(heldKeys());
-    return warnings.filter((warning) => warning.componentKey === null || held.has(warning.componentKey));
+    const wholes = new Set([...held].map(whole));
+    return warnings.filter(
+      (warning) =>
+        warning.componentKey === null ||
+        held.has(warning.componentKey) ||
+        (warning.missedTo !== undefined && wholes.has(warning.componentKey)),
+    );
   }
   const start = new Set<string>(walk.start);
   // What the answer holds is looked at only for a warning whose names say what it can be about.
@@ -65,8 +78,13 @@ export function warningsThatBear<T extends AnalysisWarning>(
     };
     return holds;
   };
+  let wholes: Set<string> | undefined;
   return warnings.filter((warning) => {
     if (warning.componentKey !== null && start.has(warning.componentKey)) return false;
+    if (warning.missedTo !== undefined) {
+      wholes ??= new Set(heldKeys().map(whole));
+      return wholes.has(warning.missedTo);
+    }
     const { notFollowed: names, endsAt } = warning;
     if (warning.code !== 'PATH_NOT_FOLLOWED' || names === null || endsAt === null) return true;
     if (names.length >= MOST_NAMES_SHOWN) return true;

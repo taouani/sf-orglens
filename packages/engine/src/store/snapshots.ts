@@ -407,6 +407,11 @@ export interface AnalysisWarning {
    * have left a path of an element without a warning.
    */
   readonly endsAt: EndsAt | null;
+  /**
+   * For a `REFERENCE_MISSED`, the component that Salesforce reports the reference to, which the analysis lacks
+   * (decision record 0100). Absent for any other warning.
+   */
+  readonly missedTo?: string;
 }
 
 /** The warnings of the analysis of a snapshot, in the order they were recorded (decision record 0074). */
@@ -419,7 +424,10 @@ export function readAnalysisWarnings(store: Store, snapshotId: number): Analysis
                    THEN json_extract(details, '$.notFollowed') END AS names,
               CASE WHEN code = 'PATH_NOT_FOLLOWED'
                    AND json_type(COALESCE(details, '{}'), '$.endsAt') IS 'text'
-                   THEN json_extract(details, '$.endsAt') END AS ends
+                   THEN json_extract(details, '$.endsAt') END AS ends,
+              CASE WHEN code = 'REFERENCE_MISSED'
+                   AND json_type(COALESCE(details, '{}'), '$.to') IS 'text'
+                   THEN json_extract(details, '$.to') END AS missed_to
          FROM snapshot_issue
         WHERE snapshot_id = ? AND severity = 'warning' AND stage = 'analysis'
         ORDER BY id`,
@@ -429,11 +437,13 @@ export function readAnalysisWarnings(store: Store, snapshotId: number): Analysis
       const names: unknown = typeof row['names'] === 'string' ? JSON.parse(row['names']) : null;
       const texts = Array.isArray(names) && names.every((name) => typeof name === 'string') ? names : null;
       const ends = row['ends'];
+      const missedTo = row['missed_to'];
       return {
         code: String(row['code']),
         componentKey: text(row['component_key']),
         notFollowed: texts,
         endsAt: ends === 'field' || ends === 'object' || ends === 'credential' ? ends : null,
+        ...(typeof missedTo === 'string' ? { missedTo } : {}),
       };
     });
 }

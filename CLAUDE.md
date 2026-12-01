@@ -327,8 +327,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and the analysis lacks is the error `REFERENCE_MISSED` of the analysis. A pair only the analysis has is no error.
   The types whose rows are compared are `analysis.compared`: those of `analysis.types`, and classes, triggers,
   Lightning web components, Aura components and pages, compared at the level of the class or the component, since a
-  row never names a member (decision record 0100). A pair from a page or an Aura component to a field or an object
-  that the analysis lacks is what an expression names, which is not read: it is counted in `notRead` and is no error.
+  row never names a member (decision record 0100). A pair missed from a type that is not in `analysis.types` is a
+  warning, which bears on an answer that holds its target, or for `--outgoing` its component (`missedTo`,
+  `engines/warnings.ts`). A pair from a page to a field or an object, or from an Aura component to a field, that the
+  analysis lacks is what an expression names, which is not read: it is counted in `notRead` and is no issue.
   A pair the API does not report, as the test org showed, gets a reason and is not listed (`notReported`). An
   answer that Salesforce cut off can hold fewer rows than the limit, so the query for every row never stands for the
   org: the rows are always asked for per type, then whatever is of another type, and each type that shows there by name.

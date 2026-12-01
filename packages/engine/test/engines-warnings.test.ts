@@ -15,6 +15,9 @@ const FLOW = key('Flow', 'Ship');
 const ELEMENT = key('Flow', 'Ship#element:Check');
 const OTHER = key('Flow', 'Other#element:Read');
 const KIND = key('RecordType', 'Parcel__c.Fragile');
+const CLASS = key('ApexClass', 'Shipper');
+const METHOD = buildKey({ type: 'ApexClass', fullName: 'Shipper', subs: [{ kind: 'method', name: 'ship()' }] });
+const LABEL = key('CustomLabel', 'Ship_Now');
 
 const walked = (start: ComponentKey[], results: ComponentKey[] = [], through: ComponentKey[] = []): WalkedFrom => ({
   start,
@@ -32,6 +35,14 @@ const other = (componentKey: ComponentKey | null): AnalysisWarning => ({
   notFollowed: null,
   endsAt: null,
 });
+/** A pair Salesforce reports from a type an answer counts as not analysed, which the analysis lacks. */
+const missed = (from: ComponentKey, to: ComponentKey): AnalysisWarning => ({
+  code: 'REFERENCE_MISSED',
+  componentKey: from,
+  notFollowed: null,
+  endsAt: null,
+  missedTo: to,
+});
 
 describe('the warnings that bear on what a component refers to', () => {
   it('are those of what the walk went from: the start, what it contains, the results and the elements of flows', () => {
@@ -43,6 +54,14 @@ describe('the warnings that bear on what a component refers to', () => {
       warnings[0],
       warnings[2],
     ]);
+  });
+
+  it('take a pair the analysis missed where the walk went from its component, also from a member of it', () => {
+    const warning = missed(CLASS, LABEL);
+    expect(warningsThatBear([warning], walked([CLASS]), 'outgoing')).toEqual([warning]);
+    expect(warningsThatBear([warning], walked([METHOD]), 'outgoing')).toEqual([warning]);
+    expect(warningsThatBear([warning], walked([FLOW], [METHOD]), 'outgoing')).toEqual([warning]);
+    expect(warningsThatBear([warning], walked([LABEL]), 'outgoing')).toEqual([]);
   });
 
   it('take a warning about no component for every answer, and none where there is no warning', () => {
@@ -60,6 +79,19 @@ describe('the warnings that bear on what refers to a component', () => {
     // The flow of an element that is asked about is of the start. The path of Heavy__c ends in a field of its
     // own name, which the answer does not hold.
     expect(warningsThatBear(warnings, walked([ELEMENT, FLOW]), 'incoming')).toEqual([warnings[0]]);
+  });
+
+  it('take a pair the analysis missed only where the answer holds its target, or a part of it', () => {
+    const toLabel = missed(CLASS, LABEL);
+    const toParcel = missed(CLASS, PARCEL);
+    expect(warningsThatBear([toLabel, toParcel], walked([LABEL]), 'incoming')).toEqual([toLabel]);
+    expect(warningsThatBear([toLabel, toParcel], walked([WEIGHT], [FLOW]), 'incoming')).toEqual([]);
+    expect(warningsThatBear([toLabel, toParcel], walked([PARCEL, WEIGHT]), 'incoming')).toEqual([toParcel]);
+    // A row names whole components: a method of the class it names is of it.
+    const toClass = missed(key('ApexPage', 'Ship'), CLASS);
+    expect(warningsThatBear([toClass], walked([METHOD]), 'incoming')).toEqual([toClass]);
+    // What the start names never refers to it.
+    expect(warningsThatBear([toLabel], walked([CLASS, LABEL]), 'incoming')).toEqual([]);
   });
 
   it('take every warning of another code, wherever it is', () => {

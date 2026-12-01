@@ -2495,8 +2495,10 @@ describe('reading an org that holds more than the fixture project', () => {
       '- 2 pairs have a component that is not of the fixture project, and are not named. By the types of their two ends: ApexClass to CustomField (1), CustomField to CustomField (1).',
     );
     expect(output).not.toContain('- missed');
-    // The observations of the analysis name the components in the database. The code is shown, the names are not.
-    expect(output).toContain('- error REFERENCE_MISSED: 2 observations');
+    // The observations of the analysis name the components in the database. The code is shown, the names are not. The
+    // pair from a class is a warning while an answer does not read classes, and fails the run all the same.
+    expect(output).toContain('- error REFERENCE_MISSED: 1 observation\n');
+    expect(output).toContain('- warning REFERENCE_MISSED: 1 observation\n');
     expect(log.failed).toBe(true);
     expect(output.split('\n').at(-1)).toBe(
       '::error::The analysis missed a reference that Salesforce reports. The lines above name it where it is of the fixture project.',

@@ -641,6 +641,19 @@ function crossCheckLines(report: CoverageReport): string[] {
   }
   const missed = comparison.missed.length;
   const notRead = comparison.notRead.length;
+  // A pair missed from a type an answer counts as not analysed is a warning of the analysis, and not an error
+  // (decision record 0100). The issue says which.
+  const warned = new Set(
+    report.issues
+      .filter(
+        (issue) => issue.stage === 'analysis' && issue.code === 'REFERENCE_MISSED' && issue.severity === 'warning',
+      )
+      .map(({ details }) => JSON.stringify([details['from'], details['to']])),
+  );
+  const isWarned = ({ from, to }: { readonly from: string; readonly to: string }): boolean =>
+    warned.has(JSON.stringify([from, to]));
+  const missedErrors = comparison.missed.filter((pair) => !isWarned(pair));
+  const missedWarnings = comparison.missed.filter(isWarned);
   // A row that is missing, or that names a component the org did not list, can be the row of such a pair.
   const unseen = crossCheck.state !== 'whole' || comparison.rowsNotMatched > 0;
   const one = comparison.onlyOrgLens.length === 1;
@@ -651,10 +664,16 @@ function crossCheckLines(report: CoverageReport): string[] {
   );
   lines.push(
     ...pairLines(
-      comparison.missed,
-      missed === 1
+      missedErrors,
+      missedErrors.length === 1
         ? 'Salesforce reports this reference, and the analysis has none. It is an error of the analysis:'
         : 'Salesforce reports these references, and the analysis has none. Each is an error of the analysis:',
+    ),
+    ...pairLines(
+      missedWarnings,
+      missedWarnings.length === 1
+        ? 'Salesforce reports this reference, and the analysis has none. It is from a type that an answer counts as not analysed yet, and is a warning of the analysis:'
+        : 'Salesforce reports these references, and the analysis has none. They are from types that an answer counts as not analysed yet, and each is a warning of the analysis:',
     ),
     ...pairLines(
       comparison.notRead,

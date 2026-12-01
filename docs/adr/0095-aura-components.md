@@ -4,7 +4,7 @@
 - Date: 2026-12-01
 - Decisions: none (builds part B of work package 6 of the Phase 3 plan, with the choices the author made in it, which
   the maintainer can strike)
-- Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 6: the rows of the Dependency API from a component are compared, a pair to a field or an object that an expression names is counted apart, and a component that was read has an empty set of attributes
+- Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 6: the rows of the Dependency API from a component are compared, a pair to a field that an expression names is counted apart, a pair it misses is a warning while an answer does not read the type, and a component that was read has an empty set of attributes
 
 ## Context
 

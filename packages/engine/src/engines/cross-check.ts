@@ -84,12 +84,15 @@ export interface CrossCheck {
    * contains, such as a field of it, and none to the object itself.
    */
   readonly coveredByPart: number;
-  /** Pairs Salesforce reports and the analysis lacks, sorted. Each is an error of the analysis. */
+  /**
+   * Pairs Salesforce reports and the analysis lacks, sorted. Each is an issue of the analysis: an error from a type an
+   * answer reads, and a warning from another (`crossCheckIssues`, decision record 0100).
+   */
   readonly missed: readonly CrossCheckPair[];
   /**
    * Pairs Salesforce reports and the analysis lacks, of a kind this version does not read, sorted: a field or an
-   * object that an expression of a Visualforce page or of an Aura component names (decision record 0100). They are no
-   * error of the analysis.
+   * object that an expression of a Visualforce page names, and a field that an expression of an Aura component names
+   * (decision record 0100). They are no issue of the analysis.
    */
   readonly notRead: readonly CrossCheckPair[];
   /**
@@ -300,10 +303,10 @@ interface Found {
 
 /** What the analysis knows of the classes of a snapshot, as far as a reason needs it. */
 interface Classes {
-  /** True if the second class extends the first, also through classes between them. */
-  readonly below: (above: string, key: string) => boolean;
-  /** True if the component refers to a class other than this one that extends it, also through classes between. */
-  readonly through: (from: string, above: string) => boolean;
+  /** The classes and interfaces a class extends or implements, also through classes between them. */
+  readonly above: (key: string) => ReadonlySet<string>;
+  /** The components a component refers to, as whole components. */
+  readonly targets: (key: string) => readonly string[];
 }
 
 /** The types of a Lightning web component and of an Aura component. */
@@ -335,8 +338,13 @@ function notReported(
     if (only(found.vias, 'text')) return 'name-in-text';
     if (only(found.vias, 'credential')) return 'credential';
     if (only(found.vias, 'call') && typeOf(to) === 'ApexClass') {
-      if (classes.below(from.key, to)) return 'override';
-      if (classes.through(from.key, to)) return 'inherited';
+      // A call the code makes on a class or an interface reaches the overrides below it, which it does not name:
+      // the class itself, or another class it refers to, is above the target. A call of a method that a class
+      // inherits reaches the class that declares it, above a class the code refers to.
+      const others = classes.targets(from.key).filter((key) => key !== to);
+      const aboveTarget = classes.above(to);
+      if (aboveTarget.has(from.key) || others.some((key) => aboveTarget.has(key))) return 'override';
+      if (others.some((key) => classes.above(key).has(to))) return 'inherited';
     }
     return null;
   }
@@ -409,15 +417,15 @@ function notReported(
 const pairId = (from: string, to: string): string => `${from}\u0000${to}`;
 
 /**
- * True for a pair that only an expression can give, which this version does not read: from a page, which is read up
- * to the end of its first tag, and from an Aura component, of whose expressions only a label is read (decision
- * records 0095 and 0096), to a field or an object. The test org reports what a merge field of a page and the path of
- * an attribute in an expression of an Aura component name, and the maintainer chose that such a pair is counted apart
- * (decision record 0100).
+ * True for a pair that an expression can give, which this version does not read, and that nothing it reads gives
+ * (decision records 0095 and 0096): from a page to a field, which only a merge field names, or to an object, which a
+ * merge field names as well as the standard controller does; and from an Aura component to a field, which the path
+ * of an attribute in an expression names. The object of an attribute of an Aura component is read. The test org
+ * reports such pairs, and the maintainer chose that they are counted apart (decision record 0100).
  */
 const expressionOf = ({ from, to }: CrossCheckPair): boolean =>
-  (typeOf(from) === 'ApexPage' || typeOf(from) === 'AuraDefinitionBundle') &&
-  (typeOf(to) === 'CustomField' || typeOf(to) === 'CustomObject');
+  (typeOf(from) === 'ApexPage' && (typeOf(to) === 'CustomField' || typeOf(to) === 'CustomObject')) ||
+  (typeOf(from) === 'AuraDefinitionBundle' && typeOf(to) === 'CustomField');
 
 /** Compares the rows of the Dependency API with the references of an analysis. */
 export function crossCheck(input: CrossCheckInput): CrossCheck {
@@ -434,8 +442,8 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   const components = new Map<string, AnalysedComponent>();
   const found = new Map<string, Map<string, Found>>();
   /**
-   * The classes each class extends. What an inner class extends counts for the class around it, as a row of the API
-   * names that class for all that is in it.
+   * The classes and interfaces each class extends or implements. What an inner class extends counts for the class
+   * around it, as a row of the API names that class for all that is in it.
    */
   const parents = new Map<string, Set<string>>();
   for (const component of input.components) {
@@ -445,7 +453,9 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       if (reference.to === null) continue;
       const to = whole(reference.to);
       if (to === from) continue;
-      if (reference.kind === 'extends') parents.set(from, (parents.get(from) ?? new Set<string>()).add(to));
+      if (reference.kind === 'extends' || reference.kind === 'implements') {
+        parents.set(from, (parents.get(from) ?? new Set<string>()).add(to));
+      }
       const targets = found.get(from) ?? new Map<string, Found>();
       const one = targets.get(to) ?? { vias: new Set<string>(), origins: new Set<string>() };
       const via = reference.attrs?.['via'];
@@ -463,7 +473,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   };
   /** True for the key of an object the analysis read as a custom setting. */
   const isSetting = (key: string): boolean => typeof components.get(key)?.attrs?.['customSettingsType'] === 'string';
-  /** The classes a class extends, also through classes between them. A chain that comes back to a class ends there. */
+  /** What a class is below, also through classes between. A chain that comes back to a class ends there. */
   const ancestorsOf = (key: string): ReadonlySet<string> => {
     const above = new Set<string>();
     const next = [key];
@@ -476,11 +486,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     }
     return above;
   };
-  const classes: Classes = {
-    below: (above, key) => ancestorsOf(key).has(above),
-    through: (from, above) =>
-      [...(found.get(from)?.keys() ?? [])].some((key) => key !== above && ancestorsOf(key).has(above)),
-  };
+  const classes: Classes = { above: ancestorsOf, targets: (key) => [...(found.get(key)?.keys() ?? [])] };
 
   const notAnalysed = new Map<string, number>();
   let rowsNotMatched = 0;
@@ -568,13 +574,23 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   };
 }
 
-/** The issues of an analysis that a comparison gives: one error for every pair that was missed. */
-export function crossCheckIssues(result: CrossCheck): AnalysisIssue[] {
-  return result.missed.map(({ from, to }) => ({
-    severity: 'error',
-    code: 'REFERENCE_MISSED',
-    message: `Salesforce reports that ${from} refers to ${to}, and the analysis found no such reference.`,
-    componentKey: from,
-    details: { from, to, origin: 'dependency-api' } satisfies Record<string, JsonValue>,
-  }));
+/**
+ * The issues of an analysis that a comparison gives, one for every pair that was missed: an error where the pair is
+ * from a type of `read`, the types an answer counts as analysed, and a warning otherwise.
+ */
+export function crossCheckIssues(result: CrossCheck, read: readonly string[]): AnalysisIssue[] {
+  const counted = new Set(read);
+  return result.missed.map(({ from, to }) => {
+    const type = typeOf(from);
+    // An answer names a type it does not count as read among those it does not cover, so a pair it lacks from such
+    // a type is a warning, which bears only on an answer that holds its target (decision record 0100).
+    const error = counted.has(type);
+    return {
+      severity: error ? 'error' : 'warning',
+      code: 'REFERENCE_MISSED',
+      message: `Salesforce reports that ${from} refers to ${to}, and the analysis found no such reference.${error ? '' : ` An answer counts the type ${type} as not analysed yet.`}`,
+      componentKey: from,
+      details: { from, to, origin: 'dependency-api' } satisfies Record<string, JsonValue>,
+    };
+  });
 }

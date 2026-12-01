@@ -5,7 +5,7 @@
 - Decisions: none (it builds work package 3 of the Phase 3 plan, with the choices of the author, which the maintainer
   can strike)
 - Changed by: [0087](0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md), in one point: the use of an object as a type is `probable` where no file defines the object and not every org has it
-- Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 7: the rows of the Dependency API from a class or a trigger are compared, at the level of the class, while the analysis still does not list the two types as read
+- Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 7: the rows of the Dependency API from a class or a trigger are compared, at the level of the class, while the analysis still does not list the two types as read, and a pair it misses is a warning until it does
 
 ## Context
 

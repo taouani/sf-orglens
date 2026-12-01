@@ -153,7 +153,7 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
         note.componentKey === null ? [] : [note.componentKey],
       ),
     });
-    for (const issue of crossCheckIssues(compared)) issues.push(issue);
+    for (const issue of crossCheckIssues(compared, analysis.types)) issues.push(issue);
   }
 
   writeAnalysis(store, snapshot.id, {

@@ -40,6 +40,8 @@ const LISTED: ListedId[] = [
   { type: 'ApexClass', fullName: 'InvoiceService', id: '01pxx0000000001AAA' },
   { type: 'ApexClass', fullName: 'Handler', id: '01pxx0000000002AAA' },
   { type: 'ApexClass', fullName: 'AccountHandler', id: '01pxx0000000003AAA' },
+  { type: 'ApexClass', fullName: 'Dispatcher', id: '01pxx0000000004AAA' },
+  { type: 'ApexClass', fullName: 'Runnable', id: '01pxx0000000005AAA' },
   { type: 'ApexTrigger', fullName: 'AccountTrigger', id: '01qxx0000000001AAA' },
   { type: 'NamedCredential', fullName: 'Gateway', id: '0XAxx0000000101AAA' },
   { type: 'LightningComponentBundle', fullName: 'summary', id: '0Rbxx0000000001AAA' },
@@ -48,6 +50,7 @@ const LISTED: ListedId[] = [
 ];
 
 const INVOICE = key('CustomObject', 'Invoice__c');
+const PAYMENT = key('CustomObject', 'Payment__c');
 const ACCOUNT = key('CustomObject', 'Account');
 const AMOUNT = key('CustomField', 'Invoice__c.Amount__c');
 const TOTAL = key('CustomField', 'Invoice__c.Total__c');
@@ -150,7 +153,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       onlyOrgLens: [],
       notReported: [],
     });
-    expect(crossCheckIssues(result)).toEqual([
+    expect(crossCheckIssues(result, TYPES)).toEqual([
       {
         severity: 'error',
         code: 'REFERENCE_MISSED',
@@ -310,7 +313,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       pairs: 4,
       agreed: 0,
       coveredByPart: 3,
-      missed: [{ from: POSITIVE, to: key('CustomObject', 'Payment__c') }],
+      missed: [{ from: POSITIVE, to: PAYMENT }],
     });
     // The reference to the part is one of a kind Salesforce reports, and it has no row of its own here.
     expect(result.onlyOrgLens).toEqual([
@@ -606,7 +609,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         { reason: 'standard-field', pairs: 1 },
         { reason: 'subflow', pairs: 1 },
       ]);
-      expect(crossCheckIssues(result)).toEqual([]);
+      expect(crossCheckIssues(result, TYPES)).toEqual([]);
     });
   });
 
@@ -627,7 +630,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       ]),
     );
     expect(result).toMatchObject({ rowsNotHeld: 3, rowsCompared: 0, pairs: 0, missed: [] });
-    expect(crossCheckIssues(result)).toEqual([]);
+    expect(crossCheckIssues(result, TYPES)).toEqual([]);
   });
 
   it('counts a pair once however many rows give it, and no pair of a component with itself', () => {
@@ -694,7 +697,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     ]);
     // Nothing that only the analysis has is an error of it.
     expect(result.missed).toEqual([]);
-    expect(crossCheckIssues(result)).toEqual([]);
+    expect(crossCheckIssues(result, TYPES)).toEqual([]);
   });
 
   it('compares the type of a record and the custom fields of a field set, and nothing else of the three', () => {
@@ -808,7 +811,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       { reason: 'report-type', pairs: 2 },
       { reason: 'standard-field', pairs: 1 },
     ]);
-    expect(crossCheckIssues(result)).toEqual([]);
+    expect(crossCheckIssues(result, TYPES)).toEqual([]);
   });
 
   it('counts the external credential of a named credential, which the test org did not report', () => {
@@ -818,7 +821,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     const analysedTypes = [...TYPES, 'NamedCredential'];
     const result = crossCheck({ ...input([], components), analysedTypes });
     expect(result).toMatchObject({ onlyOrgLens: [], notReported: [{ reason: 'credential', pairs: 1 }], missed: [] });
-    expect(crossCheckIssues(result)).toEqual([]);
+    expect(crossCheckIssues(result, TYPES)).toEqual([]);
     // A row for the pair, should an org report it, agrees.
     const listed: ListedId[] = [
       ...LISTED,
@@ -933,7 +936,49 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           { reason: 'override', pairs: 2 },
         ],
       });
-      expect(crossCheckIssues(result).map((issue) => issue.componentKey)).toEqual([SERVICE]);
+      // A class is a type an answer counts as not analysed yet: the pair it lacks is a warning. Once an answer
+      // counts it as read, it is an error.
+      expect(crossCheckIssues(result, TYPES).map(({ severity, componentKey }) => [severity, componentKey])).toEqual([
+        ['warning', SERVICE],
+      ]);
+      expect(crossCheckIssues(result, [...TYPES, 'ApexClass']).map(({ severity }) => severity)).toEqual(['error']);
+      expect(crossCheckIssues(result, TYPES)[0]?.message).toBe(
+        `Salesforce reports that ${SERVICE} refers to ${LOOKUP}, and the analysis found no such reference. An answer counts the type ApexClass as not analysed yet.`,
+      );
+    });
+
+    it('counts the overrides a call through a base class or an interface reaches, which the code does not name', () => {
+      const DISPATCHER = key('ApexClass', 'Dispatcher');
+      const RUNNABLE = key('ApexClass', 'Runnable');
+      const dispatch = member(DISPATCHER, 'dispatch');
+      const result = compare(
+        [
+          row(end('ApexClass', 'Dispatcher'), end('ApexClass', 'Handler')),
+          row(end('ApexClass', 'Dispatcher'), end('ApexClass', 'Runnable')),
+          row(end('ApexClass', 'AccountHandler'), end('ApexClass', 'Handler')),
+          row(end('ApexClass', 'InvoiceService'), end('ApexClass', 'Runnable')),
+        ],
+        [
+          component(DISPATCHER, {}),
+          // A call of a method of the base class and of the interface, which reaches each override below them.
+          component(dispatch, {}, [
+            code(dispatch, HANDLER, 'type', 'uses-type'),
+            code(dispatch, RUNNABLE, 'type', 'uses-type'),
+            code(dispatch, member(ACCOUNT_HANDLER, 'before'), 'call', 'calls'),
+            code(dispatch, member(SERVICE, 'total'), 'call', 'calls'),
+          ]),
+          component(HANDLER, {}),
+          component(RUNNABLE, {}),
+          component(ACCOUNT_HANDLER, {}, [code(ACCOUNT_HANDLER, HANDLER, 'declaration', 'extends')]),
+          component(SERVICE, {}, [code(SERVICE, RUNNABLE, 'declaration', 'implements')]),
+        ],
+      );
+      expect(result).toMatchObject({
+        agreed: 4,
+        missed: [],
+        onlyOrgLens: [],
+        notReported: [{ reason: 'override', pairs: 2 }],
+      });
     });
 
     it('counts a field an attribute names, and puts apart what an expression of a page or an Aura component names', () => {
@@ -948,6 +993,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           row(end('ApexPage', 'InvoiceList'), end('CustomObject', 'Invoice__c')),
           row(end('AuraDefinitionBundle', 'panel'), end('CustomField', 'Invoice__c.Total__c')),
           row(end('ApexPage', 'InvoiceList'), end('ApexClass', 'Handler')),
+          // The object of an attribute of an Aura component is read, so a pair to an object is missed.
+          row(end('AuraDefinitionBundle', 'panel'), end('CustomObject', 'Payment__c')),
           row(end('LightningComponentBundle', 'summary'), end('CustomField', 'Invoice__c.Total__c')),
         ],
         [
@@ -961,10 +1008,11 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         ],
       );
       expect(result).toMatchObject({
-        rowsCompared: 8,
+        rowsCompared: 9,
         agreed: 3,
         missed: [
           { from: PAGE, to: HANDLER },
+          { from: PANEL, to: PAYMENT },
           { from: SUMMARY, to: TOTAL },
         ],
         notRead: [
@@ -980,10 +1028,12 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         ],
         notReported: [{ reason: 'field-attribute', pairs: 2 }],
       });
-      // A pair that is not read is no error.
-      expect(crossCheckIssues(result).map((issue) => issue.details)).toEqual([
-        { from: PAGE, to: HANDLER, origin: 'dependency-api' },
-        { from: SUMMARY, to: TOTAL, origin: 'dependency-api' },
+      // A pair that is not read is no issue. A pair missed from a type an answer does not count as read is a
+      // warning.
+      expect(crossCheckIssues(result, TYPES).map(({ severity, details }) => [severity, details])).toEqual([
+        ['warning', { from: PAGE, to: HANDLER, origin: 'dependency-api' }],
+        ['warning', { from: PANEL, to: PAYMENT, origin: 'dependency-api' }],
+        ['warning', { from: SUMMARY, to: TOTAL, origin: 'dependency-api' }],
       ]);
     });
   });
