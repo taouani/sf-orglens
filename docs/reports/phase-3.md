@@ -176,7 +176,7 @@ Since work package 7, its analysis is incomplete too, for the 2 missed pairs.
 - **The 2 missed pairs of the test org.** They are from `InvoiceTriggerHandler` and `ParserTorture` to
   `AggregateResult`, which each class names once as a type, as I read the log. The analysis gives nothing for it on
   purpose: it holds no metadata, and nothing can change it. Salesforce reports it as a standard object. Work
-  package 1 of the Phase 4 plan, which you approved on 1 December 2026, counts such a pair apart.
+  package 1 of the Phase 4 plan, which you approved on 1 December 2026, is to count such a pair apart.
 - **The describe helpers** of a codebase: names handed to them are missed without a warning.
 - **The length of the answers about classes**: no limit and no mark of what comes only through calls.
 - **The made-up source of 1.6 million lines** is above both limits of pass mark 6.

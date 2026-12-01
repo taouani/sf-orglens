@@ -12,10 +12,10 @@ What Salesforce refuses to delete while something refers to it is in its documen
 only partly. A rule that says a change is refused where Salesforce lets it through is a missed dependency at the time
 of the change.
 
-Record [0033](0033-the-test-org.md) and the data rules of `CLAUDE.md` let a tool of the tests deploy the fixture
-project to the test org, and nothing else. As far as the author knows, a deploy can be validated without being made
-(`checkOnly`): Salesforce checks it as it would a deploy, says whether it would take it, and changes no metadata. That
-a validation shows in the status of the deployments of the org is not verified.
+Record [0033](0033-the-test-org.md) and the data rules of `CLAUDE.md` let a tool of the tests deploy two things to the
+test org: the fixture project as a whole, and one flow of it as a draft. As far as the author knows, a deploy can be
+validated without being made (`checkOnly`): Salesforce checks it as it would a deploy, says whether it would take it,
+and changes no metadata. That a validation shows in the status of the deployments of the org is not verified.
 
 The question was put to the maintainer as Q6 of the [Phase 4 plan](../plans/phase-4.md), with three options: (a) from
 the documentation of Salesforce, one rule per kind of reference and type of component, with the cases of the fixture
@@ -41,8 +41,8 @@ That is all the maintainer decided.
 
 ## What goes further than the answer of the maintainer
 
-The statements below are conclusions of the author of this record, written into work packages 2, 4 and 5 of the
-plan. The maintainer can strike any of them.
+The statements below are conclusions of the author of this record, most of them written into work packages 2, 4 and
+5 of the plan. The maintainer can strike any of them.
 
 - **The rules are one table of the engine** (`engines/rules.ts`). The record of work package 5 lists each rule with
   its source and the validation that proves it.
@@ -64,7 +64,8 @@ plan. The maintainer can strike any of them.
 - An answer about a change says of each result whether Salesforce stops the change because of it, whether it fails
   later, or whether it is only reached, and says where no rule knows.
 - The rules are as good as the documentation and the cases of the key. Each names its source, and the validations
-  check those the key holds.
+  check those the key holds. A rule with no case in key v4 is not validated, and the record of work package 5 says
+  which rules those are.
 - The test org gets requests of a new kind, which change no metadata. Whether they show in its status of deployments
   is seen with the first run.
 - It follows record 0013, and chooses where its rules come from.

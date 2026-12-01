@@ -28,8 +28,8 @@ That is all the maintainer decided.
 
 ## What goes further than the answer of the maintainer
 
-The statements below are conclusions of the author of this record, written into work package 3 of the plan. The
-maintainer can strike any of them.
+The statements below are conclusions of the author of this record, most of them written into work package 3 of the
+plan. The maintainer can strike any of them.
 
 - **Only a sandbox follows its org.** A source of the kind `org` keeps the org of its first snapshot, since a
   production org keeps its id.

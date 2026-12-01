@@ -41,8 +41,8 @@ That is all the maintainer decided.
 
 ## What goes further than the answer of the maintainer
 
-The statements below are conclusions of the author of this record, written into work package 6 of the plan. The
-maintainer can strike any of them.
+The statements below are conclusions of the author of this record, most of them written into work package 6 of the
+plan. The maintainer can strike any of them.
 
 - **The retrieve comes after the chunks and before the cross-check.** What comes back of the four types takes the
   place of what the chunks held. It is journaled as a chunk is, so a snapshot that was interrupted continues it, and

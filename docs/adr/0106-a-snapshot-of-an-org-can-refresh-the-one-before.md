@@ -12,9 +12,9 @@ gives each component a date of change, which a snapshot keeps with the id of the
 Phase 0 note on the Salesforce libraries calls it the only portable signal of change for an org without source
 tracking, and says that its reliability per type is not verified.
 
-Record [0033](0033-the-test-org.md) and the data rules of `CLAUDE.md` allow one deploy to the test org: the fixture
-project, as a whole, by a tool of the tests, which in a step of its own also sends one flow of the project as a
-draft. Nothing in the test org changes otherwise, so it cannot show which dates move with a change.
+Record [0033](0033-the-test-org.md) and the data rules of `CLAUDE.md` allow two deploys to the test org, both by a
+tool of the tests: the fixture project as a whole, and in a step of its own one flow of it as a draft. Nothing in the
+test org changes otherwise, so it cannot show which dates move with a change.
 
 The question was put to the maintainer as Q5 of the [Phase 4 plan](../plans/phase-4.md), with three options: (a) a
 refresh now, with a deploy of changed files to the test org that shows which dates move, (b) as (a) without the
@@ -42,8 +42,8 @@ That is all the maintainer decided.
 
 ## What goes further than the answer of the maintainer
 
-The statements below are conclusions of the author of this record, written into work packages 2 and 8 of the plan.
-The maintainer can strike any of them.
+The statements below are conclusions of the author of this record, most of them written into work packages 2 and 8
+of the plan. The maintainer can strike any of them.
 
 - **A snapshot refreshes only a snapshot of the same version of OrgLens.** After an upgrade the next snapshot is
   whole, since a newer version may read a file differently.
@@ -57,8 +57,9 @@ The maintainer can strike any of them.
   store, with a record of its own in work package 8.
 - **On the test org the whole of it runs in one run of the read step**, since the step removes its workspace when it
   ends: a snapshot, the deploy of the five changed files, a refresh, a whole snapshot, and the deploy of the files
-  back as the repository holds them. If a run stops in between, the next deploy of the fixture project puts it back
-  whole.
+  back as the repository holds them. If a run stops in between, the next deploy of the fixture project puts its
+  files back. A flow among the five files would keep a version for each deploy, so work package 2 says which five
+  files it changes and why.
 - **The data rules of `CLAUDE.md` and record 0033 change** in the pull request of the step that deploys the changed
   files, not before.
 

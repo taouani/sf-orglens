@@ -36,15 +36,19 @@ That is all the maintainer decided.
 
 ## What goes further than the answer of the maintainer
 
-The statements below are conclusions of the author of this record, written into work package 7 of the plan. The
-maintainer can strike any of them.
+The statements below are conclusions of the author of this record, most of them written into work package 7 of the
+plan. The maintainer can strike any of them.
 
-- **A class carries the keyword it declares, or that it declares none.** The documentation of Apex says that "inner
-  classes do not inherit the sharing setting from their container class"
-  ([Apex Developer Guide](https://developer.salesforce.com/docs/atlas.en-us.apexcode.meta/apexcode/apex_classes_keywords_sharing.htm)),
-  so an inner class without a keyword is recorded as declaring none, as an outer class. In which mode code without a
-  keyword runs depends on the code that calls it, and the answer does not compute it. This corrects a sentence of work
-  package 7 of the plan, which had such an inner class as `inherited`.
+- **A class carries the keyword it declares, or that it declares none.** The Apex Developer Guide says that "Inner
+  classes don't adopt the sharing mode of the container class"
+  ([page](https://developer.salesforce.com/docs/atlas.en-us.apexcode.meta/apexcode/apex_classes_keywords_sharing.htm),
+  read on 1 December 2026 in the version of Winter '27, API 68.0), so an inner class without a keyword is recorded as
+  declaring none, as an outer class is. This corrects a sentence of work package 7 of the plan, which had such an
+  inner class as `inherited`.
+- **The mode that code without a keyword runs in is not computed.** By the same page it depends on the API version
+  of the class and on the class it extends: from API 67.0 such a class runs `with sharing`, and for API 66.0 and
+  earlier also on whether it is an entry point and on the class that calls it. The classes of the fixture project are
+  saved at API 65.0. The answer names the keyword and the API version, and does not say which records the code sees.
 - **The reader of Apex keeps the keyword with the class**, and the resolver marks each query and DML statement in the
   attributes of the references it gives. The record of work package 7 names the attributes.
 - **A check counts only in the same member and on the same object.** A check made in another method, or through a
