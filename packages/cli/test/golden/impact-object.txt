@@ -1,7 +1,7 @@
 What refers to CustomObject:invoice__c (Invoice__c), in snapshot #1 of "fixture".
 The name also fits Workflow:invoice__c. The answer is about the object. To ask about the other, name it by its key.
 It contains 44 components of the snapshot. The answer is about them too.
-The answer is not complete: 7 types are not analysed yet, and 8 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 6 types are not analysed yet, and 8 warnings of the analysis bear on the answer. The details are below the answer.
 
 140 components refer to it, 129 of them directly.
 A flow is listed with the reference of one of its elements, which is listed after it.
@@ -156,6 +156,5 @@ ApexTrigger               2       2
 AuraDefinitionBundle      1       1
 ExternalCredential        1       1
 LightningComponentBundle  2       2
-NamedCredential           1       1
 
 8 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

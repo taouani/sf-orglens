@@ -161,6 +161,13 @@ export class Source {
     return path;
   }
 
+  /** A named credential, with the lines of its file. */
+  namedCredential(name: string, ...lines: string[]): string {
+    const path = this.file(`namedCredentials/${name}.namedCredential-meta.xml`, xml('NamedCredential', ...lines));
+    this.listed.push({ type: 'NamedCredential', fullName: name, files: [path] });
+    return path;
+  }
+
   get tree(): SourceTree {
     return {
       files: [...this.files.keys()].sort(),

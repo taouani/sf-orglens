@@ -11,7 +11,9 @@
  * or at the object of a record that an element of a flow writes or deletes, and each field of such an element has
  * a warning of its own. A flow can compare `RecordType.DeveloperName` at the end of a path with the name of a
  * record type. So such a warning bears on an answer that holds a field whose name the names can be, a record type
- * where the names hold `RecordType`, or an object where the path ends at one, and on no other. One that kept twenty
+ * where the names hold `RecordType`, or an object where the path ends at one, and on no other. The address of a
+ * request of Apex that is not known can name a named credential and nothing else (decision record 0097): its
+ * warning ends at `credential`, and bears on an answer that holds a named credential. One that kept twenty
  * names, which may be fewer than the path has, bears on every answer, and so does one that says nothing of its
  * end: an analysis made before record 0074 kept no warning for a field of an element behind such a record.
  */
@@ -44,13 +46,21 @@ export function warningsThatBear<T extends AnalysisWarning>(
   }
   const start = new Set<string>(walk.start);
   // What the answer holds is looked at only for a warning whose names say what it can be about.
-  let holds: { readonly anObject: boolean; readonly aRecordType: boolean; readonly fields: Set<string> } | undefined;
+  let holds:
+    | {
+        readonly anObject: boolean;
+        readonly aRecordType: boolean;
+        readonly aCredential: boolean;
+        readonly fields: Set<string>;
+      }
+    | undefined;
   const answer = (): NonNullable<typeof holds> => {
     if (holds !== undefined) return holds;
     const keys = heldKeys();
     holds = {
       anObject: keys.some((key) => typeOf(key) === 'CustomObject'),
       aRecordType: keys.some((key) => typeOf(key) === 'RecordType'),
+      aCredential: keys.some((key) => typeOf(key) === 'NamedCredential'),
       fields: new Set(keys.filter((key) => typeOf(key) === 'CustomField').map(fieldNameOf)),
     };
     return holds;
@@ -60,9 +70,10 @@ export function warningsThatBear<T extends AnalysisWarning>(
     const { notFollowed: names, endsAt } = warning;
     if (warning.code !== 'PATH_NOT_FOLLOWED' || names === null || endsAt === null) return true;
     if (names.length >= MOST_NAMES_SHOWN) return true;
-    const { anObject, aRecordType, fields } = answer();
+    const { anObject, aRecordType, aCredential, fields } = answer();
     return (
       (endsAt === 'object' && anObject) ||
+      (endsAt === 'credential' && aCredential) ||
       names.some((name) => {
         const can = fieldsANameCanBe(name);
         return (aRecordType && can.includes('recordtype')) || can.some((field) => fields.has(field));

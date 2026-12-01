@@ -43,7 +43,7 @@ async function fixtureWorkspace(change: (dir: string) => void = () => undefined,
 /**
  * The types of the fixture project that no analyser reads yet and that can name a field, as an answer about a
  * field prints them. A label, the file of labels, a custom permission, a folder and a global value set cannot
- * (decision record 0073). The table of the engine has no line for a named or an external credential yet.
+ * (decision record 0073). The table of the engine has no line for an external credential yet.
  */
 const NOT_ANALYSED = [
   'TYPE                      LISTED  RETRIEVED',
@@ -53,7 +53,6 @@ const NOT_ANALYSED = [
   'AuraDefinitionBundle      1       1',
   'ExternalCredential        1       1',
   'LightningComponentBundle  2       2',
-  'NamedCredential           1       1',
 ];
 
 describe('orglens impact', () => {
@@ -184,7 +183,7 @@ describe('orglens impact', () => {
     const lines = (await orglens(dir, ['impact', 'Account.Tier__c'])).stdout.split('\n');
     expect(lines.slice(0, 6)).toEqual([
       'What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".',
-      'The answer is not complete: 7 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 6 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
       '',
       '27 components refer to it, 18 of them directly.',
       'A flow is listed with the reference of one of its elements, which is listed after it.',
@@ -354,11 +353,11 @@ describe('orglens impact', () => {
     // records of an object nothing says and for two objects whose names a method is handed, warnings of the code of
     // Apex.
     expect((await orglens(dir, ['impact', 'Invoice__c.Amount__c'])).stdout.split('\n')[1]).toBe(
-      'The answer is not complete: 7 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 6 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
     );
     const object = (await orglens(dir, ['impact', 'CustomObject:Invoice_Line__c'])).stdout.split('\n');
     expect(object.find((line) => line.startsWith('The answer is not complete'))).toBe(
-      'The answer is not complete: 7 types are not analysed yet, and 7 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 6 types are not analysed yet, and 7 warnings of the analysis bear on the answer. The details are below the answer.',
     );
   });
 
@@ -373,7 +372,7 @@ describe('orglens impact', () => {
     expect(shown).toMatchObject({ code: 5, stderr: '' });
     const lines = shown.stdout.split('\n');
     expect(lines[1]).toBe(
-      'The answer is not complete: 7 types are not analysed yet, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
+      'The answer is not complete: 6 types are not analysed yet, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
     );
     // The 71 of the project without the field that could not be read, without the one that reads it, without the 5
     // methods that read only those and without the 3 that reach them only through calls of those methods.
@@ -401,7 +400,7 @@ describe('orglens impact', () => {
     expect(shown).toMatchObject({ code: 5, stderr: '' });
     const lines = shown.stdout.split('\n');
     expect(lines[1]).toBe(
-      'The answer is not complete: 7 types are not analysed yet, and 1 error of the reading names no type, so what is missing may be of an analysed type, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 6 types are not analysed yet, and 1 error of the reading names no type, so what is missing may be of an analysed type, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
     );
     expect(lines.slice(-5)).toEqual([
       '',

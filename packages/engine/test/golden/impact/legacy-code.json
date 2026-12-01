@@ -204,12 +204,6 @@
         "listed": 2,
         "retrieved": 2,
         "listing": "ok"
-      },
-      {
-        "type": "NamedCredential",
-        "listed": 1,
-        "retrieved": 1,
-        "listing": "ok"
       }
     ],
     "partial": [],

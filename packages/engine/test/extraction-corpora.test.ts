@@ -220,6 +220,14 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * Since 1 December 2026 it also reads the first element of Visualforce pages (decision record 0096). Theirs are 101
  * references of NPSP, 21 of Volunteers for Salesforce, 2 of Nebula Logger and 1 each of Coral Cloud and EDA, with the
  * `via` `attribute`. `PAGES` below counts them.
+ *
+ * Since 1 December 2026 it also reads the address of a request of Apex and the named credentials (decision record
+ * 0097). Of the 18 calls of `setEndpoint` in the folders this test reads, the one of Coral Cloud gives the reference
+ * with the `via` `credential`, to the named credential of the codebase, which counts as a name in a text that was
+ * built, and 7 give the 8 warnings `PATH_NOT_FOLLOWED` of an address that is not known: 1 of Apex Recipes, 1 of
+ * Nebula Logger and 6 of NPSP. The other 10 begin with `https://`. Each of the 18 was read by hand. Each named
+ * credential is a component read as XML: those of Apex Recipes and Coral Cloud are of the older kind and refer to
+ * nothing.
  */
 interface Expected {
   readonly components: number;
@@ -231,7 +239,7 @@ interface Expected {
 const EXPECTED: Readonly<Record<string, Expected>> = {
   'apex-recipes': {
     components: 1195,
-    analysed: 55,
+    analysed: 56,
     withFormula: 1,
     references: {
       call: 920,
@@ -253,7 +261,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       type: 1011,
       value: 12,
     },
-    issues: { PATH_NOT_FOLLOWED: 52 },
+    issues: { PATH_NOT_FOLLOWED: 53 },
   },
   'nebula-logger': {
     components: 3979,
@@ -285,7 +293,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       value: 6,
       'value-set': 2,
     },
-    issues: { PATH_NOT_FOLLOWED: 126 },
+    issues: { PATH_NOT_FOLLOWED: 127 },
   },
   npsp: {
     components: 29_761,
@@ -322,7 +330,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       value: 318,
       'value-set': 2,
     },
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 1428, RELATIONSHIP_GUESSED: 290 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 1434, RELATIONSHIP_GUESSED: 290 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -423,7 +431,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   // Added on 25 November 2026, for the check by hand of Phase 2.
   'coral-cloud': {
     components: 444,
-    analysed: 70,
+    analysed: 71,
     withFormula: 23,
     references: {
       action: 1,
@@ -431,6 +439,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       assignment: 10,
       attribute: 8,
       call: 39,
+      credential: 1,
       dml: 27,
       field: 228,
       filter: 11,
@@ -910,20 +919,21 @@ const APEX_FILES: Readonly<Record<string, { readonly classes: number; readonly t
  * set holds, and `built` any other: a text the code joins, a constant, what a method gives back or a text a call hands
  * a method. A `possible` reference stands where a part of a text is not known, and is counted apart. The four add up to
  * the `text` of `EXPECTED`. `pathsNotFollowed` counts the warnings `PATH_NOT_FOLLOWED` of Apex that a text leads to:
- * Apex Recipes 32 of 52, Nebula Logger 59 of 126, NPSP 969 of 1,416, PMM 71 of 83, V4S 57 of 68, Outbound Funds 3 of 13
- * and EDA 154 of 189. The others are relationships of the code and of queries in brackets that lead to no known object,
- * child relationships the code uses as a list, subqueries of queries in brackets, `FIELDS()` in a query in brackets and
- * DML on records of no known object: a script grouped every warning by its message. PMM, Outbound Funds and Coral
- * Cloud write no name of a text as one literal. EDA holds no field set in the folders this test reads, and none of its
- * code reads a name that its records of custom metadata hold. These counts were not checked by hand: the fixture
- * project and its key hold each case.
+ * Apex Recipes 33 of 53, Nebula Logger 60 of 127, NPSP 975 of 1,422, PMM 71 of 83, V4S 57 of 68, Outbound Funds 3 of 13
+ * and EDA 154 of 189, with the addresses of requests that are not known since 1 December 2026. The others are
+ * relationships of the code and of queries in brackets that lead to no known object, child relationships the code uses
+ * as a list, subqueries of queries in brackets, `FIELDS()` in a query in brackets and DML on records of no known
+ * object: a script grouped every warning by its message. PMM, Outbound Funds and Coral Cloud write no name of a text as
+ * one literal. EDA holds no field set in the folders this test reads, and none of its code reads a name that its
+ * records of custom metadata hold. These counts were not checked by hand: the fixture project and its key hold each
+ * case.
  */
 const TEXTS: Readonly<Record<string, TextWork>> = {
-  'apex-recipes': { written: 11, metadata: 2, built: 35, possible: 1, pathsNotFollowed: 32 },
-  'coral-cloud': { written: 0, metadata: 0, built: 8, possible: 0, pathsNotFollowed: 0 },
+  'apex-recipes': { written: 11, metadata: 2, built: 35, possible: 1, pathsNotFollowed: 33 },
+  'coral-cloud': { written: 0, metadata: 0, built: 9, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 175, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 154 },
-  'nebula-logger': { written: 39, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 59 },
-  npsp: { written: 488, metadata: 67, built: 931, possible: 269, pathsNotFollowed: 969 },
+  'nebula-logger': { written: 39, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 60 },
+  npsp: { written: 488, metadata: 67, built: 931, possible: 269, pathsNotFollowed: 975 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 24, built: 16, possible: 0, pathsNotFollowed: 71 },
   'volunteers-for-salesforce': { written: 11, metadata: 37, built: 85, possible: 45, pathsNotFollowed: 57 },

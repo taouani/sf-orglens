@@ -191,6 +191,21 @@ packages/cli   the `orglens` binary                            imports only `@sf
   after the first start tag (`readMarkup` with `first-element`). Nothing else of a page is read: no expression in
   braces and no other element. A Visualforce component (`ApexComponent`) is not read. `ApexPage` is of the logic
   tier, and stays out of `analysis.types` until work package 7.
+- A callout is read by the resolver of Apex, and a named credential by `extraction/named-credentials.ts` (decision
+  record 0097). The text that `setEndpoint` of an `HttpRequest` is given is an address. Where it begins with
+  `callout:`, the member refers to the named credential whose name follows, `probable`, with the `via` `credential`
+  and its step, and the name ends at the first character that is none of a name or at a part that is not known. An
+  address that begins with something else gives nothing. One whose beginning, or the start of whose name, is not
+  known is a `PATH_NOT_FOLLOWED` with `details.endsAt` `credential`, which bears only on an answer that holds a named
+  credential (`engines/warnings.ts`). The address is a text as any other: it is followed through constants, methods
+  and records of custom metadata, and read again at each call of a method that is handed it. A call reports the name
+  only where it gives a part of the text up to the end of the name, a character or an empty text (`of` of
+  `credentialIn`), and the method that writes both reports it once. The coverage counts it with the names in texts. A
+  named credential refers to what it signs in or connects with, `confirmed`, with the origin `parser:xml`: in the
+  parameters of the newer kind an external credential, a certificate and an outbound network connection, and in the
+  elements of the older kind an authentication provider, two certificates and a connection. `NamedCredential` is in
+  `analysis.types`. Nothing of an external credential is read. The Dependency API of the test org reports no pair of
+  either kind, so the cross-check counts them with the reason `credential`.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the

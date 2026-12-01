@@ -489,7 +489,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           note: null,
           packaged: 0,
         },
-        { type: 'NamedCredential', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
+        { type: 'NamedCredential', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         { type: 'QuickAction', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         { type: 'RecordType', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
         { type: 'ReportType', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
@@ -644,14 +644,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(20);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(878);
-      // The classes and triggers among them: 30 with 138 members, and 517 references of them, which the answer key
-      // holds, three of them a stretch (`extraction-apex-resolver.test.ts`). Six are tests, and the store keeps the
-      // mark: two test classes and their four methods.
+      expect(org.references).toHaveLength(880);
+      // The classes and triggers among them: 30 with 138 members, and 518 references of them, which the answer key
+      // holds, three of them a stretch (`extraction-apex-resolver.test.ts`), and one the named credential of a
+      // callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark: two test classes
+      // and their four methods.
       const ofApex = (one: { key?: string; from?: string }): boolean =>
         /^Apex(?:Class|Trigger):/.test(one.key ?? one.from ?? '');
       expect(org.components.filter(ofApex)).toHaveLength(168);
-      expect(org.references.filter(ofApex)).toHaveLength(517);
+      expect(org.references.filter(ofApex)).toHaveLength(518);
       const tests = (components: readonly StoredComponent[]): string[] =>
         components.filter((one) => one.attrs?.['test'] === true).map((one) => one.key);
       expect(tests(org.components)).toEqual([
@@ -702,8 +703,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // What the reports say about it: no issue, and the two objects more that the org has a file of.
       // The 12 components of the two files of workflow rules are read as XML too, with 21 references, and so are
       // the 2 record types, the field set and the 5 records of custom metadata, with 33, and the email template,
-      // the report type and the quick action, with 26.
-      const xml = { failedFiles: 0, references: 110, unresolved: 0, pathsNotFollowed: 0, texts: null };
+      // the report type and the quick action, with 26, and the named credential, with the external credential it
+      // signs in with.
+      const xml = { failedFiles: 0, references: 111, unresolved: 0, pathsNotFollowed: 0, texts: null };
       // The formulas of 35 fields and rules, of 7 elements of flows, of 2 workflow rules and 2 field updates and of
       // the quick action: 82 names, 19, 12 and 1. Of the 129 references of flows, the other 110 are of the reader
       // of flows. One path of a flow is not followed.
@@ -717,11 +719,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       };
       const flow = { components: 64, failedFiles: 0, references: 110, unresolved: 0, pathsNotFollowed: 1, texts: null };
       // Of Apex, 136 references of declarations and types, 289 of fields, tokens, DML, queries and searches, 39 of
-      // calls and 53 of names in texts. The 8 places that the key calls unknown are not followed: a write by DML of a
-      // list of `SObject`, and 7 texts the code does not know. Of the names in texts, 15 stand in a literal, 5 are held
-      // by metadata, 26 stand in a text the code builds, and 7 are `possible` (decision record 0093).
-      const texts = { written: 15, metadata: 5, built: 26, possible: 7, pathsNotFollowed: 7 };
-      const apex = { components: 168, failedFiles: 0, references: 517, unresolved: 0, pathsNotFollowed: 8, texts };
+      // calls, 53 of names in texts and the named credential of a callout. The 8 places that the key calls unknown
+      // are not followed: a write by DML of a list of `SObject`, and 7 texts the code does not know. Of the names in
+      // texts, 16 stand in a literal, the named credential among them, 5 are held by metadata, 26 stand in a text the
+      // code builds, and 7 are `possible` (decision records 0093 and 0097).
+      const texts = { written: 16, metadata: 5, built: 26, possible: 7, pathsNotFollowed: 7 };
+      const apex = { components: 168, failedFiles: 0, references: 518, unresolved: 0, pathsNotFollowed: 8, texts };
       // Of the two Lightning web components, 8 references of the imports of their JavaScript and 4 of their templates.
       // Of the Aura component, 3 references of the strings of its JavaScript and 8 of its markup. Of the two
       // Visualforce pages, 4 references of their markup.
@@ -733,10 +736,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
         components: 352,
-        references: 878,
+        references: 880,
         complete: true,
         origins: [
-          { origin: 'parser:xml', components: 101, ...xml },
+          { origin: 'parser:xml', components: 102, ...xml },
           { origin: 'parser:formula', ...formula },
           { origin: 'parser:flow', ...flow },
           { origin: 'parser:apex', ...apex },
@@ -746,10 +749,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       expect(fromFolder.analysis).toMatchObject({
         components: 345,
-        references: 878,
+        references: 880,
         complete: true,
         origins: [
-          { origin: 'parser:xml', components: 99, ...xml },
+          { origin: 'parser:xml', components: 100, ...xml },
           { origin: 'parser:formula', ...formula },
           { origin: 'parser:flow', ...flow },
           { origin: 'parser:apex', ...apex },
@@ -759,7 +762,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       const analysed = (report: CoverageReport): Record<string, number> =>
         Object.fromEntries(report.types.filter((type) => type.analysed > 0).map((type) => [type.type, type.analysed]));
-      // A flow is counted with its elements. The other types of Phase 2:
+      // A flow is counted with its elements, and the named credential is read as XML (decision record 0097). The
+      // other types of Phase 2:
       const ofPhase2 = {
         CustomMetadata: 5,
         EmailTemplate: 1,
@@ -780,6 +784,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         CustomField: 59,
         CustomObject: 8,
         Flow: 64,
+        NamedCredential: 1,
         ValidationRule: 11,
         ...ofPhase2,
       });
@@ -789,6 +794,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         CustomField: 59,
         CustomObject: 6,
         Flow: 64,
+        NamedCredential: 1,
         ValidationRule: 11,
         ...ofPhase2,
       });

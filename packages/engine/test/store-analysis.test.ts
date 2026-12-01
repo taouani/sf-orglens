@@ -1314,6 +1314,8 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
           { severity: 'error', code: 'COMPONENT_FAILED', message: 'm', componentKey: AMOUNT, details: null },
           warning('ELEMENT_NOT_READ', AMOUNT, { notFollowed: ['Amount__c'], endsAt: 'field' }),
           warning('PATH_NOT_FOLLOWED', null, { notFollowed: [], endsAt: 'object' }),
+          // The address of a request of Apex that is not known (decision record 0097).
+          warning('PATH_NOT_FOLLOWED', AMOUNT, { notFollowed: [], endsAt: 'credential', via: 'text' }),
           // Names that are not a list of texts are no names, and the warning is read without them.
           warning('PATH_NOT_FOLLOWED', TOTAL, { notFollowed: ['Amount__c', 7] }),
           warning('PATH_NOT_FOLLOWED', TOTAL, { notFollowed: 'Amount__c' }),
@@ -1338,6 +1340,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       { code: 'PATH_NOT_FOLLOWED', componentKey: TOTAL, notFollowed: ['Amount__c', 'Owner'], endsAt: 'field' },
       { code: 'ELEMENT_NOT_READ', componentKey: AMOUNT, notFollowed: null, endsAt: null },
       { code: 'PATH_NOT_FOLLOWED', componentKey: null, notFollowed: [], endsAt: 'object' },
+      { code: 'PATH_NOT_FOLLOWED', componentKey: AMOUNT, notFollowed: [], endsAt: 'credential' },
       { code: 'PATH_NOT_FOLLOWED', componentKey: TOTAL, notFollowed: null, endsAt: null },
       { code: 'PATH_NOT_FOLLOWED', componentKey: TOTAL, notFollowed: null, endsAt: null },
       { code: 'PATH_NOT_FOLLOWED', componentKey: TOTAL, notFollowed: null, endsAt: null },

@@ -95,6 +95,8 @@ export interface ApexSchema {
   described(object: string): boolean;
   /** The record `name` of the custom metadata type `type`, which has its suffix: `Billing_Rule__mdt`. */
   record(type: string, name: string): Checked;
+  /** The named credential `name`. */
+  credential(name: string): Checked;
   /**
    * The texts that the field `field` of records of the custom metadata type `type` holds: of the records named
    * `names`, which can be none, or of every record of the type that the snapshot holds. `null` among the names is a
@@ -276,6 +278,7 @@ export function buildApexSchema(
       const suffixed = plain.checked ? plain : componentOf(model, 'CustomMetadata', `${type}.${name}`);
       return suffixed.checked ? suffixed : plain;
     },
+    credential: (name) => componentOf(model, 'NamedCredential', name),
     held: (type, field, names) => {
       const records = held.records.get(foldName(type));
       if (records === undefined || !holdsText(model.facts(type, field))) return undefined;

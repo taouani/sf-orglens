@@ -65,6 +65,7 @@ import {
 } from './lightning.ts';
 import { buildModel, type FieldFacts } from './model.ts';
 import { readField, readFieldSet, readObject, readRecordType, readRule, type ElementReading } from './objects.ts';
+import { readNamedCredential } from './named-credentials.ts';
 import { readQuickAction } from './quick-actions.ts';
 import { resolveReferences, type Unread } from './raw-references.ts';
 import { readReportType } from './report-types.ts';
@@ -139,6 +140,7 @@ const ANALYSED: ReadonlySet<string> = new Set([
   'EmailTemplate',
   'FieldSet',
   'Flow',
+  'NamedCredential',
   'QuickAction',
   'RecordType',
   'ReportType',
@@ -433,6 +435,7 @@ export function analyseSource(
       if (type === 'CustomMetadata') return readRecord(document, element, typeOfRecord(fullName));
       if (type === 'ReportType') return readReportType(document, element);
       if (type === 'QuickAction') return readQuickAction(document, element, fullName);
+      if (type === 'NamedCredential') return readNamedCredential(document, element);
       if (type === 'Workflow') return readWorkflow();
       // The parts of a file of workflow rules are of the object the file is named after.
       if (WORKFLOW_PARTS.has(type)) return readWorkflowPart(type, document, element, beforeDot(fullName));
@@ -1106,14 +1109,15 @@ export function analyseSource(
 
 /**
  * What the names in texts of Apex came to (decision record 0093): the references of the `via` `text` by the step
- * that found them, those that are `possible`, and the paths not followed that a text leads to.
+ * that found them, with those of the `via` `credential`, which the address of a request names (decision record
+ * 0097), those that are `possible`, and the paths not followed that a text leads to.
  */
 function textsOfApex(components: readonly AnalysedComponent[], issues: readonly AnalysisIssue[]): TextWork {
   const counts = { written: 0, metadata: 0, built: 0, possible: 0, pathsNotFollowed: 0 };
   for (const component of components) {
     for (const reference of component.references) {
-      if (reference.origin !== 'parser:apex' || reference.attrs?.['via'] !== 'text') continue;
-      const step = reference.attrs['step'];
+      const { via, step } = reference.attrs ?? {};
+      if (reference.origin !== 'parser:apex' || (via !== 'text' && via !== 'credential')) continue;
       if (reference.confidence === 'possible') counts.possible += 1;
       else if (step === 'written' || step === 'metadata' || step === 'built') counts[step] += 1;
       else throw new EngineError('INTERNAL', 'A name of a text of Apex does not say which step found it.');

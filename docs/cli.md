@@ -496,7 +496,8 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   that overrides an action of an object is counted too: whether the API reports it was not measured. A Lightning
   page that does is listed: a large org reported it. So is everything of a report type and of a quick action:
   what the API reports of them was not measured. Of an email template the test org reports the custom fields of
-  its merge fields, and they are listed.
+  its merge fields, and they are listed. Of a callout the test org reported nothing: the named credential that the
+  address of a request names, and the external credential of a named credential, are counted.
 - The rows are never part of an answer. `impact` shows the references OrgLens found, and no row of Salesforce.
 
 Not verified: the maintainer took a snapshot of a large org once, with a version that took the query for every
@@ -668,12 +669,32 @@ element, so no Visualforce component and no page it includes. A Visualforce comp
 An answer finds a page by its controllers and its object, and names `ApexPage` among the types that are not analysed,
 since it can miss what the expressions of a page name.
 
+Of a callout, this version reads the address that a request of Apex is given (decision record
+[0097](adr/0097-callouts-and-named-credentials.md)). Where the text that `setEndpoint` of an `HttpRequest` takes begins
+with `callout:`, the member refers to the named credential whose name follows, `probable`, with the `via`
+`credential`. The name ends at the first character that is none of a name, such as `/`, or where the text is not known
+any further. The address is followed as every text of Apex is: through constants, the texts that methods give back
+and the texts that records of custom metadata types hold, and from each call of a method that is handed it. A call
+reports the name where it gives a part of the text up to the end of the name, a character of `callout:` or of the
+name or an empty text before the name, and the method that writes both reports it otherwise, once. An address that
+begins with something else, such as `https://`, names nothing. Where the beginning of the address, or the start of
+the name, is not known, the warning `PATH_NOT_FOLLOWED` says so, with `details.endsAt` `credential`, unless what is
+not known is a number, a date or a time, which can be neither. A text that begins with `callout:` and that no request
+is given is not read.
+
+Of a named credential, this version reads what it signs in or connects with: the named credential refers to it,
+`confirmed`, with the origin `parser:xml` and the `via` `credential`. One of the newer kind names in its parameters
+an external credential, a certificate and an outbound network connection. One of the older kind, which holds its
+address and its sign-in itself, names an authentication provider, a certificate, a certificate that signs a token and
+an outbound network connection. `NamedCredential` is among the types an answer counts as read. Nothing of an external
+credential is read, and an answer names `ExternalCredential` among the types that are not analysed.
+
 Where the code of the snapshot names something in a text, a line under the table counts those names by the step of
 decision record [0012](adr/0012-dynamic-references-and-confidence.md) that found them, and the places where a part of
 a text is not known (decision record [0093](adr/0093-the-coverage-counts-the-names-in-texts.md)):
 
 ```
-Names in texts of parser:apex: 15 written as one literal, 5 held by metadata, 26 in a text the code builds. Where a part of a text is not known: 7 possible references, 7 paths not followed.
+Names in texts of parser:apex: 16 written as one literal, 5 held by metadata, 26 in a text the code builds. Where a part of a text is not known: 7 possible references, 7 paths not followed.
 ```
 
 A name is written as one literal where its text is one literal of the member, also through a local variable. It is
@@ -683,7 +704,9 @@ other is in a text the code builds: a text it joins, also of the text of a field
 method gives back or a text a call hands a method, also where each part is a literal. A `possible` reference
 stands where a part of a text is not known, and is not counted among the others. The paths not followed are the
 warnings `PATH_NOT_FOLLOWED` that a text leads to, of those `PATHS NOT FOLLOWED` counts. Each reference of Apex of the
-`via` `text` says its step in `attrs.step`: `written`, `metadata` or `built`. The line is left out where every number is 0.
+`via` `text` says its step in `attrs.step`: `written`, `metadata` or `built`. The named credential that the address of
+a request names is counted among these names, by its step, which its reference of the `via` `credential` says too,
+and an address that is not known among these paths. The line is left out where every number is 0.
 
 The issues of the analysis follow, one line per code with their number and the first of them: an org can have
 hundreds. `--json` has every issue. A snapshot without an analysis says so, and names the command that analyses
@@ -757,8 +780,9 @@ type), `subflow` (a reference of a flow to a flow it starts or overrides), `name
 only a text names), `global-variable` (a reference of a flow to a field of a custom setting or a custom permission that
 only its formulas name), `action-override` (a reference of an object to a Visualforce page, a Lightning component or
 an s-control that overrides one of its actions), `report-type` (a reference of a report type), `quick-action` (a
-reference of a quick action) and `other`. A pair to a standard field or a standard object has one
-of the first two, from any component. A later version can add one.
+reference of a quick action), `credential` (a reference to a named credential that the address of a request names,
+or of a named credential to its external credential) and `other`. A pair to a standard field or a standard object has
+one of the first two, from any component. A later version can add one.
 
 Last comes how the org described the objects of a snapshot of an org:
 
@@ -874,7 +898,7 @@ The issue codes of the analysis (`stage` is `analysis`), for every kind of sourc
 | `error`   | `APEX_MALFORMED`                                   | The parser of Apex cannot read a class or a trigger, or the file holds more than the one it declares (`details.line` and `details.column` of the first place), or is not text in UTF-8 (both null). Nothing of its Apex is analysed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `warning` | `NAME_NOT_READ`                                    | A value that should be a name is not built like one, an action of a workflow rule or an override of an action of an object has a type that is not known here, or none, a merge field of an email template or a name in a formula of a quick action starts with a name that is not known there, a Lightning web component imports a module or holds a tag of a form that is not known here, or imports a module while its code runs, or an Aura component names a controller, a component or a label in a form that is not known here, or a label while its code runs, or a Visualforce page names a controller, an extension or a standard controller in a form that is not known here, or does not start with `apex:page`. No reference is made for it. |
 | `warning` | `RESOURCE_NOT_FOUND`                               | A flow names a resource it does not hold. Nothing is read of that name.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `warning` | `PATH_NOT_FOLLOWED`                                | Nothing says where a relationship leads (`details.relationship`), what a resource of a flow holds (`details.resource`), the object of the records DML of Apex writes (`details.op`), the fields `FIELDS()` reads (`details.object`) or, with none, what a name is a field of or a text of Apex names. Names: `details.notFollowed`, end: `details.endsAt`, reader: `details.origin`. A warning that a name in a text of Apex leads to has `details.via` `text`.                                                                                                                                                                                                                                                                                          |
+| `warning` | `PATH_NOT_FOLLOWED`                                | Nothing says where a relationship leads (`details.relationship`), what a resource of a flow holds (`details.resource`), the object of the records DML of Apex writes (`details.op`), the fields `FIELDS()` reads (`details.object`) or, with none, what a name is a field of, a text of Apex names or the address of a request of Apex begins with. Names: `details.notFollowed`, end: `details.endsAt`, reader: `details.origin`. A warning that a name in a text of Apex leads to has `details.via` `text`.                                                                                                                                                                                                                                            |
 | `warning` | `ELEMENT_NOT_FOUND`                                | A component that the Salesforce library finds inside a file, such as one custom label, is not found there by its name.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `warning` | `FORMULA_NOT_READ`                                 | A formula was not read as a whole. The names among its tokens are recorded as `probable`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `warning` | `FLOW_ELEMENT_UNKNOWN`                             | A flow holds an element of a kind that is not known here. The names in it are read as in the kinds that are known, and recorded as `probable`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -1044,10 +1068,11 @@ the walk goes on from. For what refers to a component, a warning of the componen
 the flow of an element that is asked about does not count: what they name never refers to them. A
 `PATH_NOT_FOLLOWED` keeps the names it did not follow (`details.notFollowed`), which are fields or relationships
 of an object nothing says, and says what the path ends at (`details.endsAt`): `object` for the record that an
-element of a flow writes or deletes as a whole and for the records that DML of Apex writes, `field` for any other
-path. It counts only where the answer holds
-a field whose name one of the names can be, on whatever object, a record type where one of the names is
-`RecordType`, or an object where the path ends at one. A path of which only the field `Id` was not followed gives no
+element of a flow writes or deletes as a whole and for the records that DML of Apex writes, `credential` for the
+address of a request of Apex that is not known, which can name a named credential and nothing else (decision record
+0097), and `field` for any other path. It counts only where the answer holds a field whose name one of the names can
+be, on whatever object, a record type where one of the names is `RecordType`, an object where the path ends at one,
+or a named credential where it ends at `credential`. A path of which only the field `Id` was not followed gives no
 such warning, since `Id` gives no reference where its object is known (decision record 0082). One that kept twenty
 names, which may be fewer than the path has, counts as any other. So does one without `details.endsAt`. An analysis made
 by an earlier version wrote such a warning: it kept no warning for a field that an element sets behind a record of no
