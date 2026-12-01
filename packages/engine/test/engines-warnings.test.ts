@@ -99,6 +99,25 @@ describe('the warnings that bear on what refers to a component', () => {
     expect(warningsThatBear(warnings, walked([key('CustomField', 'Crate__c.Box__c')]), 'incoming')).toEqual([record]);
   });
 
+  it('take the address of a request that is not known where the answer holds a named credential', () => {
+    const SEND = key('ApexClass', 'Gateway#method:send()');
+    const GATEWAY = key('NamedCredential', 'Billing_Gateway');
+    const address = path(SEND, [], 'credential');
+    const field = path(SEND, ['Width__c']);
+    const warnings = [address, field];
+    expect(warningsThatBear(warnings, walked([GATEWAY]), 'incoming')).toEqual([address]);
+    // A named credential that is a result counts as the start does: it refers to the external credential asked about.
+    expect(warningsThatBear(warnings, walked([key('ExternalCredential', 'Auth')], [GATEWAY]), 'incoming')).toEqual([
+      address,
+    ]);
+    // An address names no object, no field and no external credential.
+    expect(warningsThatBear(warnings, walked([PARCEL, HEAVY, KIND]), 'incoming')).toEqual([]);
+    expect(warningsThatBear(warnings, walked([key('ExternalCredential', 'Auth')]), 'incoming')).toEqual([]);
+    // The method that makes the request is never what refers to itself, and what it refers to holds its warnings.
+    expect(warningsThatBear(warnings, walked([SEND, GATEWAY]), 'incoming')).toEqual([]);
+    expect(warningsThatBear(warnings, walked([SEND]), 'outgoing')).toEqual(warnings);
+  });
+
   it('take a path that says nothing of its end, as an analysis made before record 0074 wrote it, everywhere', () => {
     // Such an analysis kept no warning for a field of an element behind a record whose object is not known.
     const old = path(OTHER, ['Box__r'], null);

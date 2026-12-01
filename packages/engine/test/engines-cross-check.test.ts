@@ -803,6 +803,35 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     expect(crossCheckIssues(result)).toEqual([]);
   });
 
+  it('counts the external credential of a named credential, which the test org did not report', () => {
+    const GATEWAY = key('NamedCredential', 'Billing_Gateway');
+    const AUTH = key('ExternalCredential', 'Billing_Gateway_Auth');
+    const components = [component(GATEWAY, {}, [defined(GATEWAY, AUTH, 'credential')])];
+    const analysedTypes = [...TYPES, 'NamedCredential'];
+    const result = crossCheck({ ...input([], components), analysedTypes });
+    expect(result).toMatchObject({ onlyOrgLens: [], notReported: [{ reason: 'credential', pairs: 1 }], missed: [] });
+    expect(crossCheckIssues(result)).toEqual([]);
+    // A row for the pair, should an org report it, agrees.
+    const listed: ListedId[] = [
+      ...LISTED,
+      { type: 'NamedCredential', fullName: 'Billing_Gateway', id: '0XAxx0000000001AAA' },
+      { type: 'ExternalCredential', fullName: 'Billing_Gateway_Auth', id: '0pTxx0000000001AAA' },
+    ];
+    const rows = [
+      row(
+        end('NamedCredential', 'Billing_Gateway', { id: '0XAxx0000000001AAA' }),
+        end('ExternalCredential', 'Billing_Gateway_Auth', { id: '0pTxx0000000001AAA' }),
+      ),
+    ];
+    expect(crossCheck({ ...input(rows, components), analysedTypes, listed })).toMatchObject({
+      rowsCompared: 1,
+      agreed: 1,
+      missed: [],
+      onlyOrgLens: [],
+      notReported: [],
+    });
+  });
+
   it('leaves out of both lists what a component of a type that was not analysed refers to, and a name without a target', () => {
     const record = component(RECORD, {}, [reference(RECORD, RATE)]);
     const unresolved = validateReference({

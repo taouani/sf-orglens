@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   composed,
+  credentialIn,
   distinct,
   escaped,
   formatted,
@@ -115,6 +116,64 @@ describe('a text of Apex', () => {
     ).toEqual({
       unknown: { line: 4, column: 8 },
     });
+  });
+
+  it('names a named credential where it is an address that begins with `callout:` (decision record 0097)', () => {
+    const at = { line: 1, column: 1 };
+    const said = (text: Text): unknown => {
+      const found = credentialIn(text);
+      if (found === null || 'unknown' in found) return found;
+      return `${found.name.text} ${String(found.name.at?.line)}:${String(found.name.at?.column)}`;
+    };
+    const hole = holeText({ line: 4, column: 8 }, 'text');
+    // The name ends at the first character that is none of a name, or with the text.
+    expect(said(literalText(at, 'callout:Billing/v1'))).toBe('Billing 1:10');
+    expect(said(literalText(at, 'callout:Billing'))).toBe('Billing 1:10');
+    expect(said(literalText(at, 'CallOut:ns__Billing_2?x'))).toBe('ns__Billing_2 1:10');
+    // In pieces: the scheme and the name can each be in several, and the name stands where its first character does.
+    const pieces: Text = [
+      ...literalText(at, 'call'),
+      ...literalText({ line: 2, column: 1 }, 'out:'),
+      ...literalText({ line: 3, column: 1 }, 'Bill'),
+      ...literalText({ line: 5, column: 1 }, 'ing/'),
+      ...hole,
+    ];
+    expect(said(pieces)).toBe('Billing 3:2');
+    expect(said([...literalText(at, 'callout:B'), ...literalText({ line: 3, column: 1 }, '/x')])).toBe('B 1:10');
+    // A name that ends within a piece does not go on in the next.
+    expect(said([...literalText(at, 'callout:Bill/'), ...literalText({ line: 3, column: 1 }, 'ing')])).toBe(
+      'Bill 1:10',
+    );
+    // The pieces that hold a character of `callout:` or of the name, and no other, are given with it.
+    const held = (text: Text): string | undefined => {
+      const found = credentialIn(text);
+      return found !== null && 'name' in found ? known(found.of) : undefined;
+    };
+    expect(held(pieces)).toBe('callout:Billing/');
+    expect(held([...literalText(at, 'callout:'), ...literalText(at, 'B'), ...literalText(at, '/x')])).toBe('callout:B');
+    expect(held([...literalText(at, 'callout:B'), ...literalText(at, ''), ...literalText(at, '/x')])).toBe('callout:B');
+    // An empty piece is passed over.
+    expect(said([...literalText(at, ''), ...literalText(at, 'callout:'), ...literalText(at, 'A')])).toBe('A 1:2');
+    // What is not known after a name ends the name. Before one, and within the scheme, it is what is not known.
+    expect(said([...literalText(at, 'callout:Bill'), ...hole, ...literalText(at, 'ing')])).toBe('Bill 1:10');
+    expect(said([...literalText(at, 'callout:'), ...hole, ...literalText(at, '/x')])).toEqual({
+      unknown: { line: 4, column: 8 },
+    });
+    expect(said([...literalText(at, 'call'), ...hole])).toEqual({ unknown: { line: 4, column: 8 } });
+    expect(said(hole)).toEqual({ unknown: { line: 4, column: 8 } });
+    expect(said(holeText(undefined, 'text'))).toEqual({ unknown: undefined });
+    // Another beginning names nothing, whatever follows, and nor does a scheme without a name behind it.
+    expect(said([...literalText(at, 'https://'), ...hole])).toBeNull();
+    expect(said([...literalText(at, 'cab'), ...hole])).toBeNull();
+    expect(said(literalText(at, 'x callout:Billing'))).toBeNull();
+    expect(said(literalText(at, 'callout:'))).toBeNull();
+    expect(said(literalText(at, 'callout:/x'))).toBeNull();
+    expect(said(literalText(at, 'callout: Billing'))).toBeNull();
+    expect(said(literalText(at, 'callout:9x'))).toBeNull();
+    expect(said(literalText(at, 'callout:_x'))).toBeNull();
+    expect(said(literalText(at, 'callout'))).toBeNull();
+    expect(said(literalText(at, 'call'))).toBeNull();
+    expect(said([])).toBeNull();
   });
 
   it.each([

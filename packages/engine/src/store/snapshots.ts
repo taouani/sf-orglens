@@ -401,9 +401,10 @@ export interface AnalysisWarning {
    */
   readonly notFollowed: readonly string[] | null;
   /**
-   * What the path of a `PATH_NOT_FOLLOWED` ends at: a field, or the object of the record an element writes or
-   * deletes as a whole. `null` for any other warning, and for one an analysis made before decision record 0074
-   * wrote, which may have left a path of an element without a warning.
+   * What the path of a `PATH_NOT_FOLLOWED` ends at: a field, the object of the record an element writes or
+   * deletes as a whole, or the named credential that the address of a request of Apex can name (decision record
+   * 0097). `null` for any other warning, and for one an analysis made before decision record 0074 wrote, which may
+   * have left a path of an element without a warning.
    */
   readonly endsAt: EndsAt | null;
 }
@@ -432,7 +433,7 @@ export function readAnalysisWarnings(store: Store, snapshotId: number): Analysis
         code: String(row['code']),
         componentKey: text(row['component_key']),
         notFollowed: texts,
-        endsAt: ends === 'field' || ends === 'object' ? ends : null,
+        endsAt: ends === 'field' || ends === 'object' || ends === 'credential' ? ends : null,
       };
     });
 }

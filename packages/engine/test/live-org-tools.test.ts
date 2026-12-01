@@ -1384,7 +1384,7 @@ describe('reading the test org', () => {
       'Rows from a version of a flow that the snapshot does not hold, such as a draft, which are not compared: 0.',
       'Rows compared: 138, which are 138 pairs of components. The analysis has 135 of them, has 3 as a reference to a part of the object Salesforce names, and missed 0.',
       'References of the analysis of a kind Salesforce reports, for which it has no row: 0.',
-      'References of the analysis of kinds the API does not report: 134 (standard-field (45), custom-metadata (19), workflow-rule (18), report-type (7), standard-object (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-update (4), record-type (4), global-variable (3), controlling-field (2), lookup-filter (2), value-set (2), lookup (1), name-in-text (1), subflow (1)).',
+      'References of the analysis of kinds the API does not report: 135 (standard-field (45), custom-metadata (19), workflow-rule (18), report-type (7), standard-object (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-update (4), record-type (4), global-variable (3), controlling-field (2), lookup-filter (2), value-set (2), credential (1), lookup (1), name-in-text (1), subflow (1)).',
       // The same reading once more, without the query for the versions of the flows. No answer of the mock org says
       // that it holds more rows than it gives.
       `Read once more as the snapshot does it: ${String(OF_ROWS)} requests, ${String(rows)} rows. Answers in one page: ${String(OF_ROWS)}. Of them, 0 answers said that they hold more rows than they gave (totalSize).`,

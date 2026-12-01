@@ -50,6 +50,7 @@ export type NotReportedReason =
   | 'action-override'
   | 'report-type'
   | 'quick-action'
+  | 'credential'
   | 'other';
 
 /** What the comparison of the rows of the Dependency API with an analysis found. */
@@ -335,6 +336,9 @@ function notReported(
   if (type === 'EmailTemplate') return null;
   if (type === 'ReportType') return 'report-type';
   if (type === 'QuickAction') return 'quick-action';
+  // Of a callout, the test org reports nothing: neither the class to the named credential its address names, nor the
+  // named credential to the external credential it signs in with (decision record 0097).
+  if (only(found.vias, 'credential')) return 'credential';
   // Of an object, a large org reported the Lightning page that overrides one of its actions. Whether the API
   // reports a Visualforce page, a Lightning component or an s-control that does was not measured (decision record
   // 0070).

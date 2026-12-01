@@ -250,10 +250,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // reads. Of the records of custom metadata types, the type, and of a record type, nothing. Of a flow, what
       // the test org reports: not a flow it starts, not a record type a condition names in a text, and not a field
       // of a custom setting or a custom permission that only a formula names. Of an email template, its custom
-      // fields and their object. Of a report type and a quick action, nothing: that was not measured.
+      // fields and their object. Of a report type and a quick action, nothing: that was not measured. Of a named
+      // credential, nothing, as the test org (decision record 0097).
       const reasons = report.crossCheck?.comparison?.notReported.map((one) => one.reason);
       expect(reasons).toEqual([
         'controlling-field',
+        'credential',
         'custom-metadata',
         'field-update',
         'global-variable',

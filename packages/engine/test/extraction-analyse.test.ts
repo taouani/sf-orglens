@@ -73,11 +73,11 @@ describe('the analysis of the fixture project', () => {
     analysis = analyseSource(tree, listed);
     // What the objects, fields and rules say. What the flows, the workflow rules, the record types, the field sets,
     // the records of custom metadata, the email templates, the report types, the quick actions, the Lightning web
-    // components, the Aura component and the Visualforce pages say is measured in their files.
+    // components, the Aura component, the Visualforce pages and the named credential say is measured in their files.
     references = analysis.components
       .filter(
         (one) =>
-          !/^(?:Flow|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage):/.test(
+          !/^(?:Flow|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential):/.test(
             one.key,
           ),
       )
@@ -200,13 +200,14 @@ describe('the analysis of the fixture project', () => {
       'PATH_NOT_FOLLOWED Flow:invoice_after_save#element:check_result',
     ]);
     // 6 objects, 59 fields and 11 rules, 2 files of workflow rules with 4 rules and 6 actions, 2 record types, a
-    // field set, 5 records of custom metadata, an email template, a report type and a quick action. The two objects
-    // without a file were not looked at. 35 of the fields and rules hold a formula or a default value, and so do 7
-    // elements of flows, 2 workflow rules, 2 field updates and the quick action. The 7 flows have 57 elements. Both
+    // field set, 5 records of custom metadata, an email template, a report type, a quick action and a named
+    // credential. The two objects without a file were not looked at. 35 of the fields and rules hold a formula or a
+    // default value, and so do 7 elements of flows, 2 workflow rules, 2 field updates and the quick action. The 7
+    // flows have 57 elements. Both
     // Lightning web components have JavaScript and a template, the Aura component has JavaScript and markup, and
     // each of the two Visualforce pages is a file of markup.
     expect(analysis.work).toEqual([
-      { origin: 'parser:xml', components: 99, failedFiles: 0 },
+      { origin: 'parser:xml', components: 100, failedFiles: 0 },
       { origin: 'parser:formula', components: 47, failedFiles: 0 },
       { origin: 'parser:flow', components: 64, failedFiles: 0 },
       NO_APEX,
@@ -261,11 +262,11 @@ describe('the analysis of the fixture project', () => {
   it('leaves the components of every other type without attributes and without references', () => {
     const others = analysis.components.filter(
       (one) =>
-        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage):/.test(
+        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential):/.test(
           one.key,
         ),
     );
-    expect(others).toHaveLength(37);
+    expect(others).toHaveLength(36);
     for (const one of others) expect(one).toMatchObject({ attrs: null, references: [] });
   });
 
@@ -333,8 +334,8 @@ describe('the analysis of the fixture project', () => {
       // 112 references of fields and rules, 129 of flows, 33 of workflow rules, 33 of record types, a field set
       // and records of custom metadata, 27 of an email template, a report type and a quick action, 12 of a
       // Lightning web component, 9 of the Aura component: without the reader of Apex, no method of its controller
-      // is known, and 4 of the two Visualforce pages.
-      expect(written).toMatchObject({ components: 207, references: 359 });
+      // is known, 4 of the two Visualforce pages and 1 of the named credential.
+      expect(written).toMatchObject({ components: 207, references: 360 });
 
       const graph = sqlGraph(store, snapshot);
       const status = graph.find(key('CustomField', 'Invoice__c.Status__c'));

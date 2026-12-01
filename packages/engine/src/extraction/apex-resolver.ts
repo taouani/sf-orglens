@@ -57,6 +57,7 @@ import type {
 } from './apex-syntax.ts';
 import {
   composed,
+  credentialIn,
   distinct,
   either as eitherText,
   escaped,
@@ -353,6 +354,9 @@ const WIDER: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 /** The constructors every exception has, by the types of their parameters. */
 const EXCEPTION_CONSTRUCTORS: readonly (readonly string[])[] = [[], ['String'], ['Exception'], ['String', 'Exception']];
 
+/** The type of a request whose address can go through a named credential, by its folded name, without `System`. */
+const REQUEST = 'httprequest';
+
 /** The methods of `String` that give a text, beside `valueOf`, which every primitive type has. */
 const TEXT_METHODS: ReadonlySet<string> = new Set(['escapesinglequotes', 'format', 'join']);
 
@@ -552,6 +556,8 @@ type Sink =
   | { readonly k: 'fieldSet'; readonly object: string | undefined }
   /** `Type.forName`, with the namespace in front of the name where `space` says so. */
   | { readonly k: 'class'; readonly space: boolean }
+  /** The address of a request, which names a named credential after `callout:` (decision record 0097). */
+  | { readonly k: 'credential' }
   | { readonly k: 'text'; readonly kind: 'soql' | 'sosl' };
 
 type RecordType = Extract<Type, { k: 'record' }>;
@@ -1398,7 +1404,7 @@ class Resolver implements ApexResolver {
         location: { file: ctx.unit.file, line: at.at.line, column: at.at.column },
         attrs: {
           via,
-          ...(via === 'text' ? { step: this.stepOf(at) } : {}),
+          ...(via === 'text' || via === 'credential' ? { step: this.stepOf(at) } : {}),
           ...(more.op === undefined ? {} : { op: more.op }),
           ...(target.to === null && more.object !== undefined ? { object: more.object } : {}),
           ...(more.method === undefined ? {} : { method: more.method }),
@@ -2630,6 +2636,18 @@ class Resolver implements ApexResolver {
           rest(1);
           return VALUE;
         }
+        // `request.setEndpoint(address)`: the address can go through a named credential.
+        const [address] = args;
+        if (
+          type.k === 'named' &&
+          foldName(type.name) === REQUEST &&
+          method === 'setendpoint' &&
+          address !== undefined &&
+          args.length === 1
+        ) {
+          this.endpoint(address, this.ev(address), expr.name);
+          return VALUE;
+        }
         const values = args.map((arg) => this.ev(arg));
         // `String.valueOf(flag)`, `Decimal.valueOf(text)`: a value of the primitive type named in front.
         if (type.k === 'other' && expr.target.kind === 'name') {
@@ -3123,7 +3141,7 @@ class Resolver implements ApexResolver {
   private nameNotKnown(
     at: Pos | undefined,
     sink: Name,
-    what: 'field' | 'field set' | 'object' | 'class' | 'query' | 'search',
+    what: 'field' | 'field set' | 'object' | 'class' | 'named credential' | 'query' | 'search',
   ): void {
     const message =
       what === 'field'
@@ -3134,9 +3152,11 @@ class Resolver implements ApexResolver {
             ? 'the name of the object is a text that is not known here, so it was not followed.'
             : what === 'class'
               ? 'the name of the class is a text that is not known here, so it was not followed.'
-              : `the text of the ${what} is not known here, so what it reads was not followed.`;
-    // Only an object can be named by a name of an object, and a field by any other.
-    const ends = what === 'object' ? { endsAt: 'object' } : {};
+              : what === 'named credential'
+                ? 'the address of the request is a text that is not known here, so the named credential it can name was not followed.'
+                : `the text of the ${what} is not known here, so what it reads was not followed.`;
+    // Only an object can be named by a name of an object, and only a named credential by the address of a request.
+    const ends = what === 'object' ? { endsAt: 'object' } : what === 'named credential' ? { endsAt: 'credential' } : {};
     this.naming('text', () =>
       this.warn({ text: '', at: at ?? sink.at }, 'PATH_NOT_FOLLOWED', message, {
         notFollowed: [],
@@ -3438,6 +3458,40 @@ class Resolver implements ApexResolver {
     return type;
   }
 
+  /**
+   * `request.setEndpoint(address)`: a text that begins with `callout:` names a named credential (decision record
+   * 0097).
+   */
+  private endpoint(arg: Expr, value: Value, sink: Name): void {
+    if (!Resolver.isText(value)) return;
+    const texts = this.textsOf(value, arg);
+    this.atSink({ k: 'credential' }, sink, [texts]);
+    this.namedCredential(texts, sink);
+  }
+
+  /**
+   * The named credential each address names, `probable` as every name in a text. An address that begins with
+   * something else names none. Where its beginning, or the name after `callout:`, is not known, a warning says so.
+   */
+  private namedCredential(texts: Texts, sink: Name): void {
+    for (const text of texts) {
+      this.own(text);
+      this.reading(text);
+      const found = credentialIn(text);
+      if (found === null) continue;
+      if ('unknown' in found) {
+        if (!this.methodSays(found.unknown)) this.nameNotKnown(found.unknown, sink, 'named credential');
+        continue;
+      }
+      // Read again at a call, the name is the caller's where a character of it, or of the `callout:` that makes it a
+      // name, is. What a call adds behind a name that the method writes leaves the name the method's, which reports
+      // it where it stands.
+      this.own(found.of);
+      const name = Resolver.named(found.name, sink);
+      this.add(name, 'references', this.schema.credential(name.text), 'credential', { tier: 'probable' });
+    }
+  }
+
   /** The class each text names, in the namespace each of `spaces` names, or in none. */
   private namedClass(spaces: Texts | undefined, names: Texts, sink: Name): void {
     const prefixes: (string | undefined)[] = [];
@@ -3545,6 +3599,9 @@ class Resolver implements ApexResolver {
       case 'class':
         if (sink.space) this.namedClass(first, second, name);
         else this.namedClass(undefined, first, name);
+        return;
+      case 'credential':
+        this.namedCredential(first, name);
         return;
       case 'text':
         // What the query binds is code of the method, which the method reads.

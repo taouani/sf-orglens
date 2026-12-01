@@ -93,7 +93,12 @@ export type Via =
   /** A component that the markup of another holds, by its tag. */
   | 'tag'
   /** An object or a field that an attribute of a base component in markup names. */
-  | 'attribute';
+  | 'attribute'
+  /**
+   * The named credential that the address of a request of Apex names after `callout:`, and the external credential a
+   * named credential signs in with.
+   */
+  | 'credential';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';
@@ -259,9 +264,10 @@ const LONGEST_PATH_SHOWN = 200;
 export const MOST_NAMES_SHOWN = 20;
 /**
  * What a path that was not followed ends at, as `details.endsAt` of its warning says: a field, or the object of the
- * record an element of a flow writes or deletes as a whole (decision record 0074).
+ * record an element of a flow writes or deletes as a whole (decision record 0074), or the named credential of the
+ * address of a request of Apex (decision record 0097).
  */
-export type EndsAt = 'field' | 'object';
+export type EndsAt = 'field' | 'object' | 'credential';
 
 /**
  * The folded names of the fields that a name of a path that was not followed can turn out to be, on whatever

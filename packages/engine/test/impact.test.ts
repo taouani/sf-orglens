@@ -5,7 +5,7 @@
  * answer key, from which a test works out what every answer must be. `engines-impact.test.ts` has the rules of
  * the walk on graphs written for them.
  */
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ImpactReport } from '../src/api/impact.ts';
@@ -69,7 +69,6 @@ const NOT_ANALYSED: readonly (readonly [string, number])[] = [
   ['ExternalCredential', 1],
   ['GlobalValueSet', 1],
   ['LightningComponentBundle', 2],
-  ['NamedCredential', 1],
 ];
 /** Of them, the types whose components can name no field: the table of `engines/can-name.ts` has a line for each. */
 const NAME_NO_FIELD: readonly string[] = [
@@ -305,7 +304,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       // Of the types that are not analysed, the answer names those whose components can name a field: a label, the
       // file of labels, a custom permission, a folder and a global value set cannot (decision record 0073). The
-      // table has no line for a named or an external credential yet, so they stay.
+      // table has no line for an external credential yet, so it stays. A named credential is read (record 0097).
       expect(report.notCovered).toEqual({
         notAnalysed: NOT_ANALYSED.filter(([type]) => !NAME_NO_FIELD.includes(type)).map(([type, held]) => ({
           type,
@@ -851,6 +850,52 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const ends = await plain.impact('work', 'Payment__c.Invoice__c', { outgoing: true });
       expect(outline(ends)).toEqual([['CustomObject:invoice__c', 1, 'confirmed']]);
       expect(ends).toMatchObject({ complete: true, mayMiss: false, notCovered: NOTHING });
+    });
+
+    it('goes from an external credential to its named credential and to the method that calls through it', async () => {
+      // A named credential refers to the external credential it signs in with, and the address of a request of
+      // Apex to the named credential it names, which is `probable` as every name in a text (decision record 0097).
+      const { workspace } = await setUp();
+      const SEND = 'ApexClass:invoicecalloutservice#method:send(invoice__c)';
+      const external = await workspace.impact('fixture', 'Billing_Gateway_Auth');
+      expect(outline(external)).toEqual([
+        ['NamedCredential:billing_gateway', 1, 'confirmed'],
+        [SEND, 2, 'probable'],
+      ]);
+      expect(outline(await workspace.impact('fixture', 'Billing_Gateway'))).toEqual([[SEND, 1, 'probable']]);
+      const sure = await workspace.impact('fixture', 'Billing_Gateway', { minConfidence: 'confirmed' });
+      expect(sure.results).toEqual([]);
+      // The other way round: the named credential is read, and nothing of the external credential is.
+      const out = await workspace.impact('fixture', 'Billing_Gateway', { outgoing: true });
+      expect(outline(out)).toEqual([['ExternalCredential:billing_gateway_auth', 1, 'confirmed']]);
+      expect(out.notCovered.notAnalysed.map((gap) => gap.type)).toEqual(['ExternalCredential']);
+    });
+
+    it('counts an address of a request that is not known for an answer that holds a named credential, and for no other', async () => {
+      const { project, workspace } = await setUp(0);
+      await workspace.snapshot('fixture');
+      const warnings = async (component: string): Promise<number> =>
+        (await workspace.impact('fixture', component)).notCovered.analysisWarnings;
+      const before = [
+        await warnings(AMOUNT),
+        await warnings('Billing_Gateway'),
+        await warnings('Billing_Gateway_Auth'),
+      ];
+      // The method now takes the address from a field of the record: what it holds is not known.
+      const file = join(project, 'force-app/main/default/classes/InvoiceCalloutService.cls');
+      const code = readFileSync(file, 'utf8');
+      expect(code).toContain("'callout:Billing_Gateway/invoices'");
+      writeFileSync(file, code.replace("'callout:Billing_Gateway/invoices'", 'invoice.External_Id__c'));
+      const taken = await workspace.snapshot('fixture');
+      expect([taken.snapshot.status, taken.analysis?.complete]).toEqual(['complete', true]);
+      // Nothing is known to call through the named credential any more, and the answer says that a call may be
+      // missing. So does the answer about the external credential, which holds the named credential.
+      const named = await workspace.impact('fixture', 'Billing_Gateway');
+      expect(named.results).toEqual([]);
+      expect(named.notCovered.analysisWarnings).toBe((before[1] ?? 0) + 1);
+      expect(await warnings('Billing_Gateway_Auth')).toBe((before[2] ?? 0) + 1);
+      // An address names no field: the answer about one counts what it counted.
+      expect(await warnings(AMOUNT)).toBe(before[0]);
     });
 
     it('names a sharing reason where its object is of the answer, or once another type stays', async () => {
