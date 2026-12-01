@@ -247,6 +247,13 @@ What the steps print follows the same rule as the login step, with a wider list 
   method or a type if every word of it is a word of the fixture project or of Apex.
 - about a component that is not of the fixture project: how its name is built, with `a` in the place of every run
   of letters, digits and underscores (`a.a`, `a/a`), and whether the object or the folder it belongs to came back.
+- about a pair the analysis missed with a component that is not of the fixture project: the types of its two ends,
+  whether the one that refers is of a package, how many lines its file has, how many components are below it and
+  the codes of the issues of the analysis on them, how the name of an object referred to ends (`__c`, or with no
+  ending of a custom object), whether the snapshot holds it, how often that name stands in the file as a word of
+  its own, before a dot, in quotes, in a comment and after `FROM`, and the references of the analysis from the
+  component by kind, type and resolution, which are words of OrgLens (`missedOutsideLines` in `read-org.ts`). At
+  most 10 such pairs are described.
 
 A step never prints the name of a component that is not of the fixture project, a message of Salesforce or of a
 library in another form, the address or the id of the org, or the user name. On top of the forms, a line that

@@ -40,6 +40,7 @@ import {
   flowVersionsNotReadLine,
   missingLines,
   nameForm,
+  namePlaces,
   objectKind,
   phaseLines,
   placeForm,
@@ -466,6 +467,28 @@ describe('the form of a name', () => {
     expect(nameForm('a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q.r.s.t.u.v.w.x.y.z')).toBe(
       'a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.…',
     );
+  });
+});
+
+describe('where a name stands in the code of a class', () => {
+  it('counts the name as a word of its own, before a dot, in quotes, in a comment and after FROM', () => {
+    const code = [
+      '/* Secret_Plan__c and',
+      '   secret_plan__c in a block */ Integer n = 1; /* Secret_Plan__c */ Secret_Plan__c plan;',
+      "String kind = 'Secret_Plan__c'; // Secret_Plan__c",
+      'Id one = Secret_Plan__c.SObjectType.getDescribe().getKeyPrefix();',
+      "List<SObject> all = Database.query('SELECT Id FROM Secret_Plan__c');",
+      'List<Secret_Plan__c> some = [SELECT Id from  Secret_Plan__c];',
+      'My_Secret_Plan__c other; Secret_Plan__cs more; Secret_Plan__c_x most;',
+    ].join('\n');
+    expect(namePlaces(code, 'secret_plan__c')).toEqual({
+      word: 10,
+      beforeDot: 1,
+      inQuotes: 2,
+      inComments: 4,
+      afterFrom: 2,
+    });
+    expect(namePlaces(code, '')).toEqual({ word: 0, beforeDot: 0, inQuotes: 0, inComments: 0, afterFrom: 0 });
   });
 });
 
@@ -2350,8 +2373,11 @@ describe('reading an org that holds more than the fixture project', () => {
     'Budget',
   ];
 
-  /** A mock org that holds the fixture project and, beside it, a class, an object with a field, and a report in a folder. */
-  async function withMore(): Promise<MockMetadata> {
+  /**
+   * A mock org that holds the fixture project and, beside it, a class, an object with a field, and a report in a
+   * folder. `extra`: more files, by their paths below `main/default`.
+   */
+  async function withMore(extra: Readonly<Record<string, string>> = {}): Promise<MockMetadata> {
     const dir = dirs.next();
     cpSync(FIXTURE, join(dir, 'force-app'), { recursive: true });
     const base = join(dir, 'force-app/main/default');
@@ -2376,6 +2402,7 @@ describe('reading an org that holds more than the fixture project', () => {
     );
     write('reports/SECRET_PLANS.reportFolder-meta.xml', xml('ReportFolder', '<name>Secret plans</name>'));
     write('reports/SECRET_PLANS/Takeover.report-meta.xml', xml('Report', '<name>Takeover</name>'));
+    for (const [path, content] of Object.entries(extra)) write(path, content);
     const more = await metadataFromSource(join(dir, 'force-app'));
     more.pollsBeforeDone = 0;
     mock.metadata = more;
@@ -2503,6 +2530,49 @@ describe('reading an org that holds more than the fixture project', () => {
     expect(output.split('\n').at(-1)).toBe(
       '::error::The analysis missed a reference that Salesforce reports. The lines above name it where it is of the fixture project.',
     );
+    expectNothingForeign(output);
+  });
+
+  it('describes a pair the analysis missed from a class of the org by its form, and names nothing of it', async () => {
+    const meta =
+      '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata"><apiVersion>65.0</apiVersion><status>Active</status></ApexClass>\n';
+    // A class of the org that names its object in a comment and in a text no query runs, and a standard object as
+    // a type and before a dot, which the analysis knows as no object: Salesforce reports both, the analysis neither.
+    const more = await withMore({
+      'classes/SecretPlanner.cls': [
+        'public class SecretPlanner {',
+        '    // Each Secret_Plan__c is planned here.',
+        "    public static String kind = 'Secret_Plan__c';",
+        '    public static List<Network> places;',
+        '    public static Id current() {',
+        '        return Network.getNetworkId();',
+        '    }',
+        '}',
+        '',
+      ].join('\n'),
+      'classes/SecretPlanner.cls-meta.xml': meta,
+    });
+    dependencies.rows.push(
+      dependencyRow(more, ['ApexClass', 'SecretPlanner'], ['CustomObject', 'Secret_Plan__c']),
+      dependencyRow(more, ['ApexClass', 'SecretPlanner'], ['CustomObject', 'Network']),
+    );
+    const { log, text } = collected();
+    await readOrg(log, { env: environment() });
+    const output = text();
+    expect(output).toContain(
+      [
+        '- 2 pairs have a component that is not of the fixture project, and are not named. By the types of their two ends: ApexClass to CustomObject (2).',
+        '  1. ApexClass of the org itself, whose file has 9 lines, with 3 components below it, to CustomObject, no ending of a custom object, which the snapshot does not hold.',
+        '     Issues of the analysis on it and the components below it: REFERENCE_MISSED (2).',
+        '     The name of the one referred to stands in that file 2 times as a word of its own: 1 before a dot, 0 in quotes, 0 in a comment, 0 after FROM.',
+        '     The analysis has 0 references from them, 0 of them to a name that ends as the name of the one referred to.',
+        '  2. ApexClass of the org itself, whose file has 9 lines, with 3 components below it, to CustomObject, ends in __c, which the snapshot holds.',
+        '     Issues of the analysis on it and the components below it: REFERENCE_MISSED (2).',
+        '     The name of the one referred to stands in that file 2 times as a word of its own: 0 before a dot, 1 in quotes, 1 in a comment, 0 after FROM.',
+        '     The analysis has 0 references from them, 0 of them to a name that ends as the name of the one referred to.',
+      ].join('\n'),
+    );
+    expect(log.failed).toBe(true);
     expectNothingForeign(output);
   });
 

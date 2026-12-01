@@ -43,7 +43,15 @@
  * Of the description of an object that the org gives, a tool may show the
  * type of a field where it has the form of a name, which is a word of the
  * REST API, and of any other name in it only how many there are
- * (`descriptionLines` in `read-org.ts`). On top of the forms,
+ * (`descriptionLines` in `read-org.ts`). Of a pair the analysis missed
+ * that has a component outside the fixture project, a tool may show the
+ * types of its ends, whether the one that refers is of a package, numbers
+ * of its file, of the components below it and of the places where the
+ * name of the one referred to stands in the file, the codes of the issues
+ * of the analysis on it, how the name of an object referred to ends
+ * (`objectKind`), and the kinds and resolutions of the references of the
+ * analysis from it, which are words of OrgLens (`missedOutsideLines` in
+ * `read-org.ts`). On top of the forms,
  * nothing is printed that contains a word of the settings of the login or
  * of the address or the id of the org.
  */

@@ -65,7 +65,8 @@ import type { CrossCheckReport } from '../../src/api/analysis.ts';
 import type { SnapshotProgress } from '../../src/api/org-snapshot.ts';
 import type { CoverageReport, DescriptionsReport } from '../../src/api/snapshot.ts';
 import { openWorkspace } from '../../src/api/workspace.ts';
-import { buildKey, parseKey } from '../../src/core/keys.ts';
+import { buildKey, parseKey, type ComponentKey } from '../../src/core/keys.ts';
+import { isReferenceKind, RESOLUTIONS } from '../../src/core/references.ts';
 import { listedMatcher, type CrossCheckPair } from '../../src/engines/cross-check.ts';
 import {
   dependencyLimits,
@@ -80,7 +81,9 @@ import { connectToOrg, type OrgSession } from '../../src/sources/org.ts';
 import { getBlob } from '../../src/store/blobs.ts';
 import { readDependencyRows, readFlowVersionIds, readListedIds, type ListedId } from '../../src/store/dependencies.ts';
 import { readDescriptions } from '../../src/store/descriptions.ts';
+import { sqlGraph, type GraphReference } from '../../src/store/graph.ts';
 import { openStore, type Store } from '../../src/store/open.ts';
+import { readPackages } from '../../src/store/packages.ts';
 import { descriptionsOfFolder } from '../helpers/mock-descriptions.ts';
 import { draftPlaces, FLOW_WITH_DRAFT } from './deploy-fixture.ts';
 import { asStep } from './own-output.ts';
@@ -1438,6 +1441,161 @@ export function descriptionLines(
   return { lines, verdict };
 }
 
+/** How many of the pairs the analysis missed that have a component outside the fixture project are described. */
+const MISSED_DESCRIBED = 10;
+
+/**
+ * How many times a name stands in the code of Apex as a word of its own, in any case: in all, before a dot, in quotes,
+ * in a comment, and right after the word `FROM`. A quote or a comment is told by the line alone, after a block
+ * comment that ends, so it is a guess where a text holds a quote or the marks of a comment.
+ */
+export function namePlaces(
+  text: string,
+  name: string,
+): { word: number; beforeDot: number; inQuotes: number; inComments: number; afterFrom: number } {
+  const places = { word: 0, beforeDot: 0, inQuotes: 0, inComments: 0, afterFrom: 0 };
+  if (name === '') return places;
+  const pattern = new RegExp(`(?<!${WORD})${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!${WORD})`, 'giu');
+  let inBlock = false;
+  for (const line of text.split('\n')) {
+    // The parts of the line that are in a block comment, from where it opens or from the start, to where it closes.
+    const blocked: [number, number][] = [];
+    let at = 0;
+    while (at <= line.length) {
+      if (inBlock) {
+        const close = line.indexOf('*/', at);
+        blocked.push([at, close === -1 ? line.length : close + 2]);
+        if (close === -1) break;
+        inBlock = false;
+        at = close + 2;
+      } else {
+        const open = line.indexOf('/*', at);
+        if (open === -1) break;
+        inBlock = true;
+        at = open;
+      }
+    }
+    for (const match of line.matchAll(pattern)) {
+      places.word += 1;
+      const before = line.slice(0, match.index);
+      if (line[match.index + match[0].length] === '.') places.beforeDot += 1;
+      if ((before.match(/'/g) ?? []).length % 2 === 1) places.inQuotes += 1;
+      else if (before.includes('//') || blocked.some(([from, to]) => match.index >= from && match.index < to))
+        places.inComments += 1;
+      if (/(?:^|[^\p{L}\p{N}_])from\s+$/iu.test(before)) places.afterFrom += 1;
+    }
+  }
+  return places;
+}
+
+/** The last part of the name of a key, folded: the object of an object, the field of a field. */
+const lastName = (key: string): string => {
+  const { name } = parseKey(key);
+  return name.slice(name.lastIndexOf('.') + 1);
+};
+
+/** A word of the vocabulary of references of OrgLens (`core/references.ts`), which may be printed, or `null`. */
+const vocabularyWord = (value: string): string | null =>
+  isReferenceKind(value) || (RESOLUTIONS as readonly string[]).includes(value) ? value : null;
+
+/**
+ * Of each pair the analysis missed that has a component outside the fixture project, what can be said of it
+ * without a name: of the component that refers, whether it is of a package, whether the snapshot holds its file and
+ * how long that is, how many components are below it and the codes of the issues of the analysis on them; of the one
+ * referred to, its type, how its name ends if it is an object, and whether the snapshot holds it; how often the
+ * name of the one referred to stands in the code, and where (`namePlaces`); and the references of the analysis from
+ * the component and the components below it, by kind and type, among them those to a name that ends as the name of
+ * the one referred to. The names are compared and counted, and never shown (`public-log.ts`).
+ */
+export function missedOutsideLines(
+  log: PublicLog,
+  store: Store,
+  snapshotId: number,
+  pairs: readonly CrossCheckPair[],
+): string[] {
+  const graph = sqlGraph(store, snapshotId);
+  const packages = readPackages(store, snapshotId);
+  const shown = (type: string): string => log.name(type) ?? '(a type that is not shown)';
+  const fileText = (path: string): string | null => {
+    const row = store.get('SELECT blob_id FROM snapshot_file WHERE snapshot_id = ? AND path = ?', snapshotId, path);
+    return row === undefined ? null : Buffer.from(getBlob(store, count(row['blob_id']))).toString('utf8');
+  };
+  const lines: string[] = [];
+  for (const [at, { from, to }] of pairs.slice(0, MISSED_DESCRIBED).entries()) {
+    const source = graph.find(from as ComponentKey);
+    const target = graph.find(to as ComponentKey);
+    const name = lastName(to);
+    const toType = parseKey(to).type;
+    // The component that refers.
+    const said: string[] = [
+      `${shown(parseKey(from).type)} ${packages.of(from as ComponentKey) === null ? 'of the org itself' : 'of an installed package'}`,
+    ];
+    const path = source?.version?.path ?? null;
+    const code = path === null ? null : (fileText(path.replace(/-meta\.xml$/, '')) ?? fileText(path));
+    said.push(
+      source?.version === null || source === undefined
+        ? 'which the snapshot does not hold'
+        : code === null
+          ? 'of which the snapshot holds no file of code'
+          : `whose file has ${plural(code.split('\n').length, 'line', 'lines')}`,
+    );
+    const below = source === undefined ? [] : graph.below(source.id);
+    said.push(`with ${plural(below.length, 'component', 'components')} below it`);
+    // The component referred to.
+    const kind = toType === 'CustomObject' ? `, ${objectKind(name)}` : '';
+    const held = target?.version === null || target === undefined ? 'does not hold' : 'holds';
+    lines.push(`  ${String(at + 1)}. ${said.join(', ')}, to ${shown(toType)}${kind}, which the snapshot ${held}.`);
+    const issues = new Map<string, number>();
+    for (const row of store.all(
+      `SELECT code FROM snapshot_issue WHERE snapshot_id = ? AND stage = 'analysis'
+        AND (component_key = ? OR substr(component_key, 1, length(?) + 1) = ? || '#')`,
+      snapshotId,
+      from,
+      from,
+      from,
+    )) {
+      const issue = log.code(row['code']) ?? '(a code that is not shown)';
+      issues.set(issue, (issues.get(issue) ?? 0) + 1);
+    }
+    lines.push(
+      `     Issues of the analysis on it and the components below it: ${issues.size === 0 ? 'none' : tallied(issues)}.`,
+    );
+    if (code !== null) {
+      const places = namePlaces(code, name);
+      lines.push(
+        `     The name of the one referred to stands in that file ${plural(places.word, 'time', 'times')} as a word of its own: ` +
+          `${String(places.beforeDot)} before a dot, ${String(places.inQuotes)} in quotes, ${String(places.inComments)} in a comment, ` +
+          `${String(places.afterFrom)} after FROM.`,
+      );
+    }
+    // What the analysis has from the component and the components below it.
+    const references: GraphReference[] = [];
+    if (source !== undefined) for (const id of [source.id, ...below]) references.push(...graph.referencesFrom(id));
+    const byKind = new Map<string, number>();
+    const alike = new Map<string, number>();
+    for (const reference of references) {
+      const way = `${vocabularyWord(reference.kind) ?? '(a kind that is not shown)'} ${shown(reference.toType)}`;
+      byKind.set(way, (byKind.get(way) ?? 0) + 1);
+      const raw = reference.toNameRaw;
+      if (raw.slice(raw.lastIndexOf('.') + 1).toLowerCase() === name.toLowerCase()) {
+        const like = `${shown(reference.toType)} ${vocabularyWord(reference.resolution) ?? '(not shown)'}`;
+        alike.set(like, (alike.get(like) ?? 0) + 1);
+      }
+    }
+    const alikeCount = [...alike.values()].reduce((sum, one) => sum + one, 0);
+    lines.push(
+      `     The analysis has ${plural(references.length, 'reference', 'references')} from them` +
+        (byKind.size > 0 ? ` (${tallied(byKind, 12)})` : '') +
+        `, ${String(alikeCount)} of them to a name that ends as the name of the one referred to` +
+        (alike.size > 0 ? ` (${tallied(alike)}).` : '.'),
+    );
+  }
+  if (pairs.length > MISSED_DESCRIBED) {
+    lines.push(`  The other ${plural(pairs.length - MISSED_DESCRIBED, 'pair is', 'pairs are')} not described.`);
+  }
+  return lines;
+}
+
 /**
  * Says what the cross-check of the snapshot found. A pair is named if both of its components are of the fixture
  * project, and counted otherwise. `versions`: the versions of flows the snapshot holds. Returns what the step makes
@@ -1447,6 +1605,7 @@ export function crossCheckLines(
   log: PublicLog,
   crossCheck: CrossCheckReport | null,
   versions: readonly FlowVersionIds[],
+  outside: (pairs: readonly CrossCheckPair[]) => string[] = () => [],
 ): 'ok' | 'not compared' | 'missed' {
   log.say('');
   log.say(CROSS_CHECK_HEADING);
@@ -1504,7 +1663,7 @@ export function crossCheckLines(
   );
 
   const fixture = fixtureKeys();
-  const list = (pairs: readonly CrossCheckPair[], what: string): void => {
+  const list = (pairs: readonly CrossCheckPair[], what: string, describe = false): void => {
     const ours = pairs.filter(({ from, to }) => fixture.has(from) && fixture.has(to) && log.clean(`${from} ${to}`));
     for (const { from, to } of ours.slice(0, PAIRS_SHOWN)) log.say(`- ${what}  ${from} -> ${to}`);
     if (ours.length > PAIRS_SHOWN)
@@ -1521,10 +1680,11 @@ export function crossCheckLines(
         `- ${plural(unnamed, 'pair has', 'pairs have')} a component that is not of the fixture project, and ${unnamed === 1 ? 'is' : 'are'} not named. ` +
           `By the types of ${unnamed === 1 ? 'its' : 'their'} two ends: ${tallied(kinds)}.`,
       );
+      if (describe) for (const line of outside(pairs.filter((pair) => !ours.includes(pair)))) log.say(line);
     }
   };
   list(comparison.notRead, 'not read');
-  list(comparison.missed, 'missed');
+  list(comparison.missed, 'missed', true);
   log.say(
     `References of the analysis of a kind Salesforce reports, for which it has no row: ${String(comparison.onlyOrgLens.length)}.`,
   );
@@ -1975,7 +2135,9 @@ export async function readOrg(
             for (const line of rowIdLines(log, rows, listed)) log.say(line);
             for (const phase of PHASES_MEASURED) for (const line of phaseLines(log, rows, listed, phase)) log.say(line);
           }
-          compared = crossCheckLines(log, crossCheck, readFlowVersionIds(store, taken.id));
+          compared = crossCheckLines(log, crossCheck, readFlowVersionIds(store, taken.id), (pairs) =>
+            missedOutsideLines(log, store, taken.id, pairs),
+          );
           if (crossCheck !== null && crossCheck.state !== 'none') {
             // Also where the reading of the snapshot is not whole: the reading after it says what the answers
             // say of themselves, and how many queries it counts because answers do not agree, which a snapshot
