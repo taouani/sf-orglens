@@ -280,6 +280,8 @@ type Namespace =
   'schema' | 'sobjecttype' | 'trigger' | 'database' | 'eventbus' | 'label' | 'system' | 'search' | 'type';
 const NAMESPACES: ReadonlySet<string> = new Set<Namespace>([
   'schema',
+  // `SObjectType.Invoice__c` is `Schema.SObjectType.Invoice__c`: Apex finds a name of `Schema` without it.
+  'sobjecttype',
   'trigger',
   'database',
   'eventbus',

@@ -42,11 +42,14 @@ pnpm run bench:corpora                         # every codebase that was downloa
 pnpm run bench:corpora pmm --runs 3            # the named ones
 pnpm run bench:corpora npsp --copies 98        # also a made-up source: NPSP with every object copied 98 times
 pnpm run bench:corpora coral-cloud --copies 580 # Coral Cloud with every object and every flow copied 580 times
+pnpm run bench:corpora npsp --apex-copies 4    # NPSP with every class and trigger copied 4 times
 pnpm run bench:corpora npsp --copies 98 --out result.json
 ```
 
-Without `--copies` it takes a few minutes, most of them to find the field of NPSP that most components refer
-to. With `--copies 98` it takes a few minutes more, and half a gigabyte in the temporary folder while it runs.
+Without `--copies` it takes ten minutes or more for NPSP, most of them to ask about every field and every class of
+NPSP and find those that most components refer to. With `--copies 98` it takes a few minutes more, and half a
+gigabyte in the temporary folder while it runs. With `--apex-copies 4` every run of the made-up source takes about two
+minutes.
 
 ## What it measures
 
@@ -90,9 +93,15 @@ printing:
 - `coverage`;
 - `impact` from the field most components refer to, as text and as JSON, and from the first field that exactly
   one component refers to. It finds the two by asking `impact` for every field, up to 1,000.
+- `impact` from the class most components refer to, as JSON. It finds it by asking `impact` for every class, and
+  also gives the least, the median, the ninetieth percentile and the most of the lengths of those answers. A name
+  that fits two components is not asked.
 
-It prints the least and the most of the runs, the count of files, components and references, and the size of the
-database. With `--copies n` it also builds a source that is not real: the first named codebase, or the first of
+It prints the least and the most of the runs, the count of files, components and references, whether the analysis
+is complete and how many files of Apex it could not read, and the size of the database. For each command it also
+prints the most memory its process held in any run, the peak of its resident set in MiB, which holds Node.js itself
+and SQLite besides the heap of JavaScript. A module loaded before the command (`--import`) reads it when the
+process ends. With `--copies n` it also builds a source that is not real: the first named codebase, or the first of
 the manifest when none is named, with every folder of an object and every flow in the source format
 (`.flow-meta.xml`) copied `n` times under another name. A copy of a flow names the copies of the objects of the
 codebase where it names them as its objects (`object`, `objectType`), so that its records are those of the copy,
@@ -101,7 +110,14 @@ and keeps every other name. The copy is a Git repository with one commit, with t
 many objects, fields and flows, and it is asked the same two questions as the codebase it is made of. It is no
 org: its files are small, most of its components are of the few types the analysis reads, and the copy of a
 standard object keeps formulas and flows that name fields the copy cannot have. Only fields in files of their own
-are asked about, so a codebase in the metadata format, such as V4S, gets no impact question.
+are asked about, so a codebase in the metadata format, such as V4S, gets no impact question about a field.
+
+With `--apex-copies n` it builds a second source that is not real: the same codebase with every class and trigger
+copied `n` times into a package folder of its own (`copies`), as `Name_1.cls` to `Name_n.cls`. In each copy every
+word that is the name of a class or a trigger of the codebase gets the same ending, in any case, so that a copy
+calls, extends and uses the classes of its own copy. Objects and fields keep their names, so every copy reads and
+writes the fields of the codebase. It stands for a repository with very much Apex, and it is asked the questions
+of the codebase it is made of.
 
 ## Limits
 
@@ -111,9 +127,11 @@ references did not exist when it was written. It also uses the two SQLite bindin
 reads rows as arrays and keeps its statements prepared. The store prepares a statement once and keeps it, but it
 returns rows as objects and checks every value, so reading many rows through it is slower than the figures here.
 `store.mjs` measures that. Numbers from one machine say little about another: the recorded ones are from Linux.
-`corpora.mjs` measures folders on a disk and no org, and it does not measure memory.
+`corpora.mjs` measures folders on a disk and no org. The memory it gives is that of the whole process, not of the
+heap alone.
 The numbers of `bench.mjs` are in
 [docs/research/phase-0/store-benchmark.md](../docs/research/phase-0/store-benchmark.md), those of `store.mjs` in
 [docs/research/phase-1/store-benchmark.md](../docs/research/phase-1/store-benchmark.md), and those of
-`corpora.mjs` in [docs/research/phase-1/public-codebases.md](../docs/research/phase-1/public-codebases.md) and
-[docs/research/phase-2/public-codebases.md](../docs/research/phase-2/public-codebases.md).
+`corpora.mjs` in [docs/research/phase-1/public-codebases.md](../docs/research/phase-1/public-codebases.md),
+[docs/research/phase-2/public-codebases.md](../docs/research/phase-2/public-codebases.md) and
+[docs/research/phase-3/public-codebases.md](../docs/research/phase-3/public-codebases.md).
