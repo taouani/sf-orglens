@@ -973,6 +973,12 @@ function impactLines(report: ImpactReport): string[] {
       `The name also fits ${report.sameName.join(', ')}. The answer is about ${about}. To ask about ${report.sameName.length === 1 ? 'the other' : 'another'}, name it by its key.`,
     );
   }
+  // A method or a constructor named without its parameters is all its overloads (decision record 0098).
+  if (report.overloads.length > 0) {
+    lines.push(
+      `The name also fits ${report.overloads.join(', ')}, of the same name. The answer is about ${report.overloads.length === 1 ? 'it' : 'them'} too.`,
+    );
+  }
   if (report.parts > 0) {
     lines.push(
       `It contains ${count(report.parts, 'component', 'components')} of the snapshot. The answer is about ${report.parts === 1 ? 'it' : 'them'} too.`,
@@ -1028,18 +1034,38 @@ function impactLines(report: ImpactReport): string[] {
       `${count(leftOut, 'component of a managed package refers', 'components of managed packages refer')} to it as well, and ${leftOut === 1 ? 'is' : 'are'} left out. --packages keeps ${leftOut === 1 ? 'it' : 'them'}.`,
     );
   }
-  // A flow refers to what its elements refer to, and is found by the reference of one of them.
-  if (incoming && results.some((result) => result.reference.from !== result.key)) {
+  // A flow refers to what its elements refer to, and is found by the reference of one of them. A class is found by
+  // the reference of one of its members, and a constructor by that of an initialiser of its class (decision record
+  // 0098).
+  const throughOthers = incoming ? results.filter((result) => result.reference.from !== result.key) : [];
+  if (throughOthers.some((result) => result.type === 'Flow')) {
     lines.push('A flow is listed with the reference of one of its elements, which is listed after it.');
   }
-  // Beyond depth 1, the nearer end of a reference is a result, or an element of a flow that is one.
+  if (throughOthers.some((result) => result.type !== 'Flow' && !result.key.includes('#ctor:'))) {
+    lines.push(
+      'A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.',
+    );
+  }
+  if (throughOthers.some((result) => result.key.includes('#ctor:'))) {
+    lines.push(
+      'A constructor is listed with the reference of an initialiser of its class, which runs when an object of the class is made.',
+    );
+  }
+  // Beyond depth 1, the nearer end of a reference is a result, or an element of a flow or a member of a class that
+  // is one.
   const listed = new Set(results.map((result) => result.key));
   if (incoming && leftOut > 0 && results.some((result) => result.depth > 1 && !listed.has(result.reference.to))) {
     lines.push('REFERS TO can name a component of a managed package, which is left out.');
   }
-  if (!incoming && results.some((result) => result.depth > 1 && !listed.has(result.reference.from))) {
+  const fromParts = incoming ? [] : results.filter((result) => result.depth > 1 && !listed.has(result.reference.from));
+  if (fromParts.some((result) => result.reference.from.startsWith('Flow:'))) {
     lines.push(
       'A flow refers to what its elements refer to: REFERRED TO BY can name an element of a listed flow, which is not listed itself.',
+    );
+  }
+  if (fromParts.some((result) => !result.reference.from.startsWith('Flow:'))) {
+    lines.push(
+      'A class refers to what its members refer to: REFERRED TO BY can name a member of a listed class, which is not listed itself.',
     );
   }
   if (results.length > 0) {

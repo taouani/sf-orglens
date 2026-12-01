@@ -15,6 +15,7 @@
     "package": null
   },
   "sameName": [],
+  "overloads": [],
   "parts": 0,
   "elementOf": null,
   "direction": "incoming",
@@ -22,6 +23,26 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "results": [
+    {
+      "key": "ApexClass:dynamicaccess",
+      "type": "ApexClass",
+      "name": "DynamicAccess",
+      "file": "force-app/main/default/classes/DynamicAccess.cls-meta.xml",
+      "depth": 1,
+      "confidence": "probable",
+      "reference": {
+        "from": "ApexClass:dynamicaccess#method:riskscore(account)",
+        "to": "CustomField:account.risk_score__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/DynamicAccess.cls",
+        "line": 6,
+        "column": 29
+      },
+      "package": null
+    },
     {
       "key": "ApexClass:dynamicaccess#method:riskscore(account)",
       "type": "ApexClass",
@@ -63,6 +84,26 @@
       "package": null
     },
     {
+      "key": "ApexClass:invoiceservice",
+      "type": "ApexClass",
+      "name": "InvoiceService",
+      "file": "force-app/main/default/classes/InvoiceService.cls-meta.xml",
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoiceservice#method:createdraft(account,decimal)",
+        "to": "CustomField:account.risk_score__c",
+        "kind": "writes",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceService.cls",
+        "line": 38,
+        "column": 21
+      },
+      "package": null
+    },
+    {
       "key": "ApexClass:invoiceservice#method:createdraft(account,decimal)",
       "type": "ApexClass",
       "name": "InvoiceService.createDraft(Account, Decimal)",
@@ -79,6 +120,26 @@
         "file": "force-app/main/default/classes/InvoiceService.cls",
         "line": 38,
         "column": 21
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicetriggerhandler",
+      "type": "ApexClass",
+      "name": "InvoiceTriggerHandler",
+      "file": "force-app/main/default/classes/InvoiceTriggerHandler.cls-meta.xml",
+      "depth": 1,
+      "confidence": "confirmed",
+      "reference": {
+        "from": "ApexClass:invoicetriggerhandler#method:refreshrisk(set<id>)",
+        "to": "CustomField:account.risk_score__c",
+        "kind": "writes",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceTriggerHandler.cls",
+        "line": 53,
+        "column": 70
       },
       "package": null
     },
@@ -158,6 +219,26 @@
         "resolution": "resolved",
         "file": "force-app/main/default/classes/InvoiceTriggerHandler.cls",
         "line": 37,
+        "column": 13
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:triggerhandler",
+      "type": "ApexClass",
+      "name": "TriggerHandler",
+      "file": "force-app/main/default/classes/TriggerHandler.cls-meta.xml",
+      "depth": 3,
+      "confidence": "probable",
+      "reference": {
+        "from": "ApexClass:triggerhandler#method:run()",
+        "to": "ApexClass:invoicetriggerhandler#method:afterupdate(list<sobject>,map<id,sobject>)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/TriggerHandler.cls",
+        "line": 11,
         "column": 13
       },
       "package": null

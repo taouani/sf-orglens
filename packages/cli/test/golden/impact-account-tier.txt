@@ -1,18 +1,27 @@
 What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".
 The answer is not complete: 6 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
-27 components refer to it, 18 of them directly.
+37 components refer to it, 26 of them directly.
 A flow is listed with the reference of one of its elements, which is listed after it.
+A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 
 DEPTH  COMPONENT                                                            CONFIDENCE  KIND        REFERS TO                                               WHERE
+1      ApexClass:accountinvoices                                            confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/AccountInvoices.cls:22
 1      ApexClass:accountinvoices#method:goldtotal(account)                  confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/AccountInvoices.cls:22
+1      ApexClass:invoicelineservice                                         confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/InvoiceLineService.cls:9
 1      ApexClass:invoicelineservice#method:billlines(id)                    confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/InvoiceLineService.cls:9
+1      ApexClass:invoicepricing                                             confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/InvoicePricing.cls:12
 1      ApexClass:invoicepricing#method:discount(account)                    confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/InvoicePricing.cls:12
+1      ApexClass:invoicepricingtest                                         confirmed   writes      CustomField:account.tier__c                             force-app/main/default/classes/InvoicePricingTest.cls:4
 1      ApexClass:invoicepricingtest#method:invoicewithlines()               confirmed   writes      CustomField:account.tier__c                             force-app/main/default/classes/InvoicePricingTest.cls:4
+1      ApexClass:invoicequeries                                             probable    reads       CustomField:account.tier__c                             force-app/main/default/classes/InvoiceQueries.cls:55
 1      ApexClass:invoicequeries#method:summaries()                          probable    reads       CustomField:account.tier__c                             force-app/main/default/classes/InvoiceQueries.cls:55
+1      ApexClass:invoiceservice                                             confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/InvoiceService.cls:61
 1      ApexClass:invoiceservice#method:countbytier(string)                  confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/InvoiceService.cls:61
 1      ApexClass:invoiceservice#method:openinvoices(id)                     confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/InvoiceService.cls:10
+1      ApexClass:invoiceservicetest                                         confirmed   writes      CustomField:account.tier__c                             force-app/main/default/classes/InvoiceServiceTest.cls:5
 1      ApexClass:invoiceservicetest#method:setup()                          confirmed   writes      CustomField:account.tier__c                             force-app/main/default/classes/InvoiceServiceTest.cls:5
+1      ApexClass:parsertorture                                              confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/ParserTorture.cls:53
 1      ApexClass:parsertorture#method:search(string)                        confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/ParserTorture.cls:53
 1      ApexClass:parsertorture#method:tierof(invoice__c)                    confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/ParserTorture.cls:42
 1      ApexClass:parsertorture#method:typeof()                              confirmed   reads       CustomField:account.tier__c                             force-app/main/default/classes/ParserTorture.cls:60
@@ -23,8 +32,10 @@ DEPTH  COMPONENT                                                            CONF
 1      Flow:invoice_after_save#element:amount_changed                       confirmed   reads       CustomField:account.tier__c                             force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:82
 1      LightningComponentBundle:invoicesummary                              confirmed   references  CustomField:account.tier__c                             force-app/main/default/lwc/invoiceSummary/invoiceSummary.js:7
 1      ReportType:invoices_with_lines                                       confirmed   references  CustomField:account.tier__c                             force-app/main/default/reportTypes/Invoices_with_Lines.reportType-meta.xml:25
+2      ApexClass:invoicecontroller                                          confirmed   reads       CustomField:invoice__c.account_tier__c                  force-app/main/default/classes/InvoiceController.cls:8
 2      ApexClass:invoicecontroller#method:recentinvoices(id)                confirmed   reads       CustomField:invoice__c.account_tier__c                  force-app/main/default/classes/InvoiceController.cls:8
 2      ApexClass:invoicepricingtest#method:pricesthelineslessthediscount()  confirmed   calls       ApexClass:invoicepricingtest#method:invoicewithlines()  force-app/main/default/classes/InvoicePricingTest.cls:20
+2      ApexClass:standardpricing                                            confirmed   calls       ApexClass:invoicepricing#method:discount(account)       force-app/main/default/classes/StandardPricing.cls:14
 2      ApexClass:standardpricing#method:discount(account)                   confirmed   calls       ApexClass:invoicepricing#method:discount(account)       force-app/main/default/classes/StandardPricing.cls:14
 2      Flow:invoice_sent_process                                            confirmed   reads       CustomField:account.is_key_account__c                   force-app/main/default/flows/Invoice_Sent_Process.flow-meta.xml:42
 2      Flow:invoice_sent_process#element:formula_myrule_1                   confirmed   reads       CustomField:account.is_key_account__c                   force-app/main/default/flows/Invoice_Sent_Process.flow-meta.xml:42

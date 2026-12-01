@@ -18,9 +18,23 @@
  * element refers to, its flow refers to: where the walk finds an element, it finds the flow beside it, by the
  * same reference, and goes on from the flow to what calls it. The other way round, where a walk of what a
  * component refers to finds a flow, it goes on from the elements of the flow.
+ *
+ * A method of Apex runs alone (decision record 0098). Where the walk finds a member of a class, it finds the class
+ * beside it, by the same reference, and goes on from the member only: what refers to the class does not run the
+ * member. An initialiser runs when an object of its class is made, so the walk goes on from the constructors of its
+ * class. Where a walk of what a component refers to finds a class, it goes on from all its members.
  */
 import { EngineError } from '../core/errors.ts';
-import { buildKey, canonicalType, foldName, isComponentKey, KNOWN_TYPES, type ComponentKey } from '../core/keys.ts';
+import {
+  apexSignature,
+  buildKey,
+  canonicalType,
+  foldName,
+  isComponentKey,
+  KNOWN_TYPES,
+  parseKey,
+  type ComponentKey,
+} from '../core/keys.ts';
 import {
   CONFIDENCE_TIERS,
   REFERENCE_KINDS,
@@ -68,8 +82,9 @@ export interface ImpactResult extends ImpactComponent {
    * is one reference nearer. For what a component refers to, it is the other way round.
    *
    * A flow is found by a reference of one of its elements, so for a flow `from` can be that element, which is a
-   * result too. For what a component refers to, the nearer end can be an element of a flow that is a result of
-   * the depth before.
+   * result too. In the same way, for a class `from` can be a member of it, and for a constructor an initialiser of
+   * its class. For what a component refers to, the nearer end can be an element of a flow or a member of a class
+   * that is a result of the depth before.
    *
    * The nearer end is a result of the depth before. At depth 1 it is the component that was asked about, or
    * something it contains, or the flow of an element that was asked about. Going from result to result gives
@@ -116,13 +131,13 @@ export interface ImpactWalk {
    */
   readonly notHeld: number;
   /**
-   * The keys of what the walk starts from, sorted: the component, what it contains, and for an incoming walk from
-   * an element of a flow, the flow.
+   * The keys of what the walk starts from, sorted: the components asked about, what they contain, and for an
+   * incoming walk from an element of a flow, the flow.
    */
   readonly start: readonly ComponentKey[];
   /**
-   * For an outgoing walk: the keys of the elements of the flows it found, which it went on from and which are no
-   * results, sorted. Always empty for an incoming walk.
+   * For an outgoing walk: the keys of the elements of the flows and of the members of the classes it found, which it
+   * went on from and which are no results, sorted. Always empty for an incoming walk.
    */
   readonly through: readonly ComponentKey[];
   /** Sorted by depth, then by key. */
@@ -140,6 +155,23 @@ const isElementOfFlow = (component: GraphComponent): boolean =>
   component.parentId !== null && typeOf(component.key) === 'Flow' && component.key.includes('#element:');
 /** True for a flow, and not for an element of one. */
 const isFlow = (component: GraphComponent): boolean => typeOf(component.key) === 'Flow' && !component.key.includes('#');
+/** True for a key of Apex: a class or a trigger, or what is below one. */
+const isApex = (key: ComponentKey): boolean => typeOf(key) === 'ApexClass' || typeOf(key) === 'ApexTrigger';
+/**
+ * The kind of the last part of a key of a member, such as `method` for `ApexClass:a#inner:b/method:c()`, or `null`
+ * for a key without one.
+ */
+function memberKindOf(key: ComponentKey): string | null {
+  const hash = key.indexOf('#');
+  if (hash === -1) return null;
+  const last = key.slice(Math.max(hash, key.lastIndexOf('/')) + 1);
+  return last.slice(0, last.indexOf(':'));
+}
+/** True for a member of a class or a trigger, an inner class included (decision record 0084). */
+const isMember = (component: GraphComponent): boolean => component.parentId !== null && isApex(component.key);
+/** True for a class, an interface, an enum or a trigger, an inner one included: what holds members. */
+const holdsMembers = (component: GraphComponent): boolean =>
+  isApex(component.key) && [null, 'inner'].includes(memberKindOf(component.key));
 
 /** A component of the graph, as an answer names it. */
 export const impactComponent = (component: GraphComponent): ImpactComponent => ({
@@ -191,7 +223,8 @@ interface Candidate {
 }
 
 /**
- * Walks the references of a snapshot from a component and everything it contains.
+ * Walks the references of a snapshot from a component and everything it contains. Several components can be
+ * asked about together, such as the overloads of a method: the walk starts from all of them.
  *
  * A component that is found is continued from itself, not from what it contains. What the start contains is
  * part of the start and never a result. A flow and its elements are taken together: for what refers to a
@@ -199,33 +232,48 @@ interface Candidate {
  * asked about brings its flow into the start. For what a component refers to, a flow that is found brings its
  * elements, which are walked from and are no results.
  *
+ * A member of a class runs alone. For what refers to a component, a member that is found brings the class it is
+ * of, and the class around that for a member of an inner class: each is a result beside it, and the walk does not
+ * go on from them. An initialiser that is found brings the constructors of its class, which are results beside it
+ * and are walked from, or where the class declares none, the class, which is walked from: a `new` of it calls the
+ * class. For what a component refers to, a class that is found brings its members, which are walked from and are
+ * no results, as the elements of a flow.
+ *
  * A level reads the two ends and the confidence of every reference it meets, which is enough to say what is
  * found and how certain the way to it is. The rest of a reference is read for the references that are kept,
  * and for those between which only their places can choose.
  */
-export function walkImpact(graph: SnapshotGraph, start: GraphComponent, options: ImpactOptions = {}): ImpactWalk {
+export function walkImpact(
+  graph: SnapshotGraph,
+  asked: GraphComponent | readonly GraphComponent[],
+  options: ImpactOptions = {},
+): ImpactWalk {
   const incoming = options.direction !== 'outgoing';
   const weakest = options.minConfidence ?? 'possible';
   const limit = options.depth;
+  const starts: readonly GraphComponent[] = 'id' in asked ? [asked] : asked;
 
   const reached = new Map<number, Reached>();
   const known = new Map<number, GraphComponent>();
   const origin: Reached = { depth: 0, confidence: 0, link: null, near: null };
-  let frontier = [start.id, ...graph.below(start.id)];
+  let frontier = [...new Set(starts.flatMap((start) => [start.id, ...graph.below(start.id)]))];
   for (const id of frontier) reached.set(id, origin);
   let parts = 0;
-  const startTypes = new Set([typeOf(start.key)]);
+  const startIds = new Set(starts.map((start) => start.id));
+  const startTypes = new Set(starts.map((start) => typeOf(start.key)));
   for (const component of graph.components(frontier)) {
     known.set(component.id, component);
-    if (component.id === start.id || component.version === null) continue;
+    if (startIds.has(component.id) || component.version === null) continue;
     parts += 1;
     startTypes.add(typeOf(component.key));
   }
   // What calls the flow of an element runs the element. The flow is no part of the element, and no result.
-  if (incoming && isElementOfFlow(start) && start.parentId !== null && !reached.has(start.parentId)) {
-    reached.set(start.parentId, origin);
-    frontier.push(start.parentId);
-    for (const component of graph.components([start.parentId])) known.set(component.id, component);
+  for (const start of starts) {
+    if (incoming && isElementOfFlow(start) && start.parentId !== null && !reached.has(start.parentId)) {
+      reached.set(start.parentId, origin);
+      frontier.push(start.parentId);
+      for (const component of graph.components([start.parentId])) known.set(component.id, component);
+    }
   }
 
   const componentOf = (id: number | null): GraphComponent => {
@@ -288,6 +336,100 @@ export function walkImpact(graph: SnapshotGraph, start: GraphComponent, options:
     return added;
   };
 
+  /**
+   * The classes of the members a level found, which the level finds as well, and the constructors of the classes of
+   * the initialisers it found. A class is found by the most certain of its members, and among those by the one whose
+   * key comes first, with the way and the reference of that member. A class that is reached already keeps its way:
+   * one found by a reference of its own at this level is walked from as any result. The classes are not walked from,
+   * but for a class without a constructor of which an initialiser is found: it takes the way of the initialiser, as
+   * a constructor would. A constructor is found with the way of the initialiser, and walked from. Gives what the
+   * walk goes on from.
+   */
+  const classesOfMembers = (level: readonly number[]): number[] => {
+    const best = (
+      ways: Map<number, { readonly member: ComponentKey; readonly how: Reached }>,
+      at: number,
+      member: GraphComponent,
+    ): void => {
+      const how = reached.get(member.id);
+      const before = ways.get(at);
+      if (how === undefined || reached.has(at)) return;
+      if (
+        before === undefined ||
+        how.confidence < before.how.confidence ||
+        (how.confidence === before.how.confidence && compareText(member.key, before.member) < 0)
+      ) {
+        ways.set(at, { member: member.key, how });
+      }
+    };
+    const members: GraphComponent[] = [];
+    for (const id of level) {
+      const component = known.get(id);
+      if (component !== undefined && isMember(component)) members.push(component);
+    }
+    const ways = new Map<number, { readonly member: ComponentKey; readonly how: Reached }>();
+    // Up from each member, one class at a time: an inner class is a member of the class around it.
+    let around = members.map((member) => ({ member, at: member.parentId }));
+    while (around.length > 0) {
+      const unknown = new Set<number>();
+      for (const { at } of around) if (at !== null && !known.has(at)) unknown.add(at);
+      for (const component of graph.components([...unknown])) known.set(component.id, component);
+      const next: typeof around = [];
+      for (const { member, at } of around) {
+        const holder = at === null ? undefined : known.get(at);
+        if (holder === undefined) continue;
+        best(ways, holder.id, member);
+        if (isMember(holder)) next.push({ member, at: holder.parentId });
+      }
+      around = next;
+    }
+    // An initialiser runs when an object of its class is made: its constructors, or the class where it declares none.
+    const initialisers = members.filter((member) => memberKindOf(member.key) === 'init');
+    const ofInitialisers = new Set<number>();
+    for (const { parentId } of initialisers) if (parentId !== null) ofInitialisers.add(parentId);
+    const constructors = graph.partsOf([...ofInitialisers]).filter((part) => memberKindOf(part.key) === 'ctor');
+    const made = new Map<number, { readonly member: ComponentKey; readonly how: Reached }>();
+    for (const initialiser of initialisers) {
+      const at = initialiser.parentId;
+      if (at === null) continue;
+      const own = constructors.filter((one) => one.parentId === at);
+      for (const constructor of own) best(made, constructor.id, initialiser);
+      if (own.length === 0 && !reached.has(at)) {
+        ways.delete(at);
+        best(made, at, initialiser);
+      }
+    }
+    for (const [id, { how }] of ways) reached.set(id, how);
+    for (const [id, { how }] of made) reached.set(id, how);
+    for (const constructor of constructors) known.set(constructor.id, constructor);
+    return [...made.keys()];
+  };
+
+  /**
+   * The members of the classes a level found, at any depth: what they refer to, their class refers to, so the next
+   * level walks from them, with the depth and the confidence of their class. They are no results.
+   */
+  const membersOfClasses = (level: readonly number[], depth: number): number[] => {
+    let classes = level.filter((id) => {
+      const component = known.get(id);
+      return component !== undefined && holdsMembers(component);
+    });
+    const added: number[] = [];
+    while (classes.length > 0) {
+      const inner: number[] = [];
+      for (const member of graph.partsOf(classes)) {
+        const holder = member.parentId === null ? undefined : reached.get(member.parentId);
+        if (holder === undefined || reached.has(member.id)) continue;
+        reached.set(member.id, { depth, confidence: holder.confidence, link: null, near: member.parentId });
+        known.set(member.id, member);
+        added.push(member.id);
+        if (holdsMembers(member)) inner.push(member.id);
+      }
+      classes = inner;
+    }
+    return added;
+  };
+
   for (let depth = 1; frontier.length > 0; depth += 1) {
     const links = incoming ? graph.linksTo(frontier, weakest) : graph.linksFrom(frontier, weakest);
     const far = (link: GraphLink): number | null => (incoming ? link.fromId : link.toId);
@@ -340,8 +482,12 @@ export function walkImpact(graph: SnapshotGraph, start: GraphComponent, options:
       reached.set(id, { depth, confidence, link: link ?? null, near });
     }
     for (const component of graph.components(frontier)) known.set(component.id, component);
-    if (incoming) frontier.push(...flowsOfElements(frontier, depth));
-    else frontier.push(...elementsOfFlows(frontier, depth));
+    if (incoming) {
+      frontier.push(...flowsOfElements(frontier, depth));
+      frontier.push(...classesOfMembers(frontier));
+    } else {
+      frontier.push(...elementsOfFlows(frontier, depth), ...membersOfClasses(frontier, depth));
+    }
   }
 
   // The rest of the references that are part of the answer, read once.
@@ -372,7 +518,7 @@ export function walkImpact(graph: SnapshotGraph, start: GraphComponent, options:
   const results: ImpactResult[] = [];
   const begins: ComponentKey[] = [];
   const through: ComponentKey[] = [];
-  let notHeld = !incoming && start.version === null ? 1 : 0;
+  let notHeld = incoming ? 0 : starts.filter((start) => start.version === null).length;
   for (const [id, how] of reached) {
     if (how === origin) begins.push(keyOf(id));
     else if (how.link === null) through.push(keyOf(id));
@@ -434,6 +580,12 @@ export interface FoundComponent {
    * a name.
    */
   readonly sameName: readonly ComponentKey[];
+  /**
+   * The other methods of the same name of the class, or its other constructors, sorted by key, where a method or a
+   * constructor was named without its parameters (decision record 0098): the answer is about all of them. Empty for
+   * any other name.
+   */
+  readonly overloads: readonly GraphComponent[];
 }
 
 /**
@@ -467,31 +619,121 @@ function keyOfText(text: string): ComponentKey | null {
   }
 }
 
-/**
- * Finds the component a person names: by its key, by its type and name (`CustomField:Account.Industry`), or
- * by its name alone (`Account.Industry`). Case plays no part. An element of a flow is named after its flow,
- * `Invoice_After_Save.Update_Account`, alone or after `Flow:`. Written in lower case after `Flow:`, such a name
- * is also the key of a flow with a dot in its name, which no flow has: it is looked for as an element after that.
- *
- * A name alone is looked for in every type of `types` and in every type the engine knows by name. A name that
- * fits an object and other components means the object, and the others are named with it: the file of the
- * workflow rules of an object has the name of the object (decision record 0064). A name that fits a flow and its
- * definition and nothing else means the flow, and the definition is named with it (decision record 0082). Any
- * other name that fits components of several types and no object is an error that lists them: the engine does not
- * choose.
- */
-export function findComponent(graph: SnapshotGraph, named: string, types: readonly string[]): FoundComponent {
-  const text = named.trim();
-  const notFound = (): EngineError =>
-    new EngineError('COMPONENT_NOT_FOUND', `The snapshot knows no component "${text}".`, {
-      hint: 'Name a component by its name, such as Account.Industry, or by its type and name, such as CustomField:Account.Industry.',
-      details: { component: text, snapshot: graph.snapshotId },
-    });
-  if (text === '') throw notFound();
+/** The types whose members a name can name, as `InvoiceService.recalculate`. */
+const APEX_TYPES = ['ApexClass', 'ApexTrigger'] as const;
 
+/**
+ * The types of the parameters in a text such as `(List<Id>, Map<Id, String>)`, as written, or `null` for a text
+ * that is not in parentheses. A comma between angle brackets is of a type.
+ */
+function parametersOf(text: string): string[] | null {
+  if (!text.startsWith('(') || !text.endsWith(')')) return null;
+  const inside = text.slice(1, -1);
+  if (inside.trim() === '') return [];
+  const parameters: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let at = 0; at < inside.length; at += 1) {
+    const character = inside[at];
+    if (character === '<') depth += 1;
+    else if (character === '>') depth -= 1;
+    else if (character === ',' && depth === 0) {
+      parameters.push(inside.slice(from, at));
+      from = at + 1;
+    }
+  }
+  parameters.push(inside.slice(from));
+  return parameters;
+}
+
+/**
+ * A signature as it is compared: as `apexSignature` writes it, without the namespace `System` in front of a type, as
+ * the key of a member has it (decision record 0084). `null` for types that are none.
+ */
+function signatureOf(parameters: readonly string[]): string | null {
+  try {
+    return apexSignature(parameters.map((one) => one.trim())).replace(/(?<=[(<,])system\./g, '');
+  } catch {
+    return null;
+  }
+}
+
+/** The signature of a method or a constructor as its name writes it, `Batch.add(Result)`, or `null`. */
+function signatureInName(component: GraphComponent): string | null {
+  const name = component.version?.name;
+  const open = name?.indexOf('(') ?? -1;
+  const parameters = name === undefined || open === -1 ? null : parametersOf(name.slice(open));
+  return parameters === null ? null : signatureOf(parameters);
+}
+
+/**
+ * The members of a class or a trigger of the type that a name names: `InvoiceService.recalculate` names every
+ * method of that name, `InvoiceService.recalculate(Id)` one of them, `InvoiceService.InvoiceService` every
+ * constructor, `InvoiceBatch.Result` an inner class and `InvoiceBatch.Result.add` a method of it. A property, a
+ * variable or an inner class is named without parentheses. The types of a signature are compared as the key writes
+ * them, and as the name of the member writes them: an inner type can be written without its class.
+ */
+function membersNamed(graph: SnapshotGraph, name: string, type: string): GraphComponent[] {
+  const open = name.indexOf('(');
+  const parameters = open === -1 ? null : parametersOf(name.slice(open));
+  const path = (open === -1 ? name : name.slice(0, open)).split('.').map((part) => part.trim());
+  const [top = '', ...rest] = path;
+  const member = rest.pop();
+  if (member === undefined || path.some((part) => part === '') || (open !== -1 && parameters === null)) return [];
+  const wanted = parameters === null ? null : signatureOf(parameters);
+  if (parameters !== null && wanted === null) return [];
+  let holder: GraphComponent | undefined;
+  try {
+    holder = graph.find(buildKey({ type, fullName: top, subs: rest.map((inner) => ({ kind: 'inner', name: inner })) }));
+  } catch {
+    return [];
+  }
+  if (holder === undefined) return [];
+  const own = foldName(member);
+  // A constructor has the name of its class. A trigger has none.
+  const isConstructor = own === foldName(path.at(-2) ?? '') && (type === 'ApexClass' || rest.length > 0);
+  return graph.childrenOf(holder.id).filter((child) => {
+    const kind = memberKindOf(child.key);
+    const sub = parseKey(child.key).subs.at(-1)?.name ?? '';
+    const signature = sub.slice(sub.indexOf('('));
+    const fits = wanted === null || signature === wanted || signatureInName(child) === wanted;
+    if (kind === 'method') return sub.slice(0, sub.indexOf('(')) === own && fits;
+    if (kind === 'ctor') return isConstructor && fits;
+    return parameters === null && (kind === 'prop' || kind === 'var' || kind === 'inner') && sub === own;
+  });
+}
+
+/** A component a name fits, with the other overloads of the same method or constructor. */
+interface NameFit {
+  readonly type: string;
+  readonly found: GraphComponent;
+  readonly overloads: readonly GraphComponent[];
+}
+
+/** The members a name fits, with the methods of one name and the constructors each taken as one. */
+function candidatesOfMembers(members: readonly GraphComponent[], type: string): NameFit[] {
+  const groups = new Map<string, GraphComponent[]>();
+  for (const member of [...members].sort((a, b) => compareText(a.key, b.key))) {
+    const kind = memberKindOf(member.key);
+    // The key of a method or a constructor without its signature: the overloads share it.
+    const group = kind === 'method' || kind === 'ctor' ? member.key.slice(0, member.key.lastIndexOf('(')) : member.key;
+    groups.set(group, [...(groups.get(group) ?? []), member]);
+  }
+  return [...groups.values()].flatMap(([found, ...overloads]) =>
+    found === undefined ? [] : [{ type, found, overloads }],
+  );
+}
+
+/**
+ * Every component a name fits, as `findComponent` reads the name, sorted by key. A name with a type is looked for
+ * in that type only, and a key is the component it names.
+ */
+function candidatesOf(graph: SnapshotGraph, text: string, types: readonly string[]): NameFit[] {
+  const one = (found: GraphComponent | undefined): NameFit[] =>
+    found === undefined ? [] : [{ type: typeOf(found.key), found, overloads: [] }];
   const key = keyOfText(text);
   const byKey = key === null ? undefined : graph.find(key);
-  if (byKey !== undefined) return { component: byKey, sameName: [] };
+  if (byKey !== undefined) return one(byKey);
   const colon = text.indexOf(':');
   if (colon !== -1) {
     // A type and a name. A type that is none is said by the error of the key.
@@ -499,42 +741,84 @@ export function findComponent(graph: SnapshotGraph, named: string, types: readon
     const typed = buildKey({ type: text.slice(0, colon), fullName: name });
     const element = typeOf(typed) === 'Flow' ? elementKeyOf(name) : null;
     const found = graph.find(typed) ?? (element === null ? undefined : graph.find(element));
-    if (found === undefined) throw notFound();
-    return { component: found, sameName: [] };
+    if (found !== undefined) return one(found);
+    const type = typeOf(typed);
+    return (APEX_TYPES as readonly string[]).includes(type)
+      ? candidatesOfMembers(membersNamed(graph, name, type), type)
+      : [];
   }
-
-  const candidates: { readonly type: string; readonly found: GraphComponent }[] = [];
+  const candidates: NameFit[] = [];
   for (const type of [...new Set([...types, ...KNOWN_TYPES])].sort(compareText)) {
-    const found = graph.find(buildKey({ type, fullName: text }));
-    if (found !== undefined) candidates.push({ type, found });
+    candidates.push(...one(graph.find(buildKey({ type, fullName: text }))));
   }
   const element = elementKeyOf(text);
-  const ofFlow = element === null ? undefined : graph.find(element);
-  if (ofFlow !== undefined) candidates.push({ type: 'Flow', found: ofFlow });
-  candidates.sort((a, b) => compareText(a.found.key, b.found.key));
+  candidates.push(...one(element === null ? undefined : graph.find(element)));
+  for (const type of APEX_TYPES) candidates.push(...candidatesOfMembers(membersNamed(graph, text, type), type));
+  const byId = new Map(candidates.map((candidate) => [candidate.found.id, candidate]));
+  return [...byId.values()].sort((a, b) => compareText(a.found.key, b.found.key));
+}
+
+/**
+ * Finds the component a person names: by its key, by its type and name (`CustomField:Account.Industry`), or
+ * by its name alone (`Account.Industry`). Case plays no part. An element of a flow is named after its flow,
+ * `Invoice_After_Save.Update_Account`, alone or after `Flow:`. Written in lower case after `Flow:`, such a name
+ * is also the key of a flow with a dot in its name, which no flow has: it is looked for as an element after that.
+ * A member of a class is named after its class, `InvoiceService.recalculate`, alone or after `ApexClass:`, as
+ * `membersNamed` says. A method named without its parameters is all its overloads, and so is a constructor
+ * (decision record 0098).
+ *
+ * A name alone is looked for in every type of `types` and in every type the engine knows by name. A name that
+ * fits an object and other components means the object, and the others are named with it: the file of the
+ * workflow rules of an object has the name of the object (decision record 0064). A name that fits a flow and its
+ * definition and nothing else means the flow, and the definition is named with it (decision record 0082). Any
+ * other name that fits several components is an error that lists them, and names each by its type and its name
+ * where that names it alone, and else by its key: the engine does not choose.
+ */
+export function findComponent(graph: SnapshotGraph, named: string, types: readonly string[]): FoundComponent {
+  const text = named.trim();
+  const notFound = (): EngineError =>
+    new EngineError('COMPONENT_NOT_FOUND', `The snapshot knows no component "${text}".`, {
+      hint: 'Name a component by its name, such as Account.Industry or InvoiceService.recalculate, or by its type and name, such as CustomField:Account.Industry.',
+      details: { component: text, snapshot: graph.snapshotId },
+    });
+  if (text === '') throw notFound();
+
+  const candidates = candidatesOf(graph, text, types);
   const [first, second] = candidates;
   if (first === undefined) throw notFound();
-  if (second === undefined) return { component: first.found, sameName: [] };
-  const keys = candidates.map((one) => one.found.key);
-  const object = candidates.find((one) => one.type === 'CustomObject');
-  if (object !== undefined) {
-    return { component: object.found, sameName: keys.filter((key) => key !== object.found.key).sort(compareText) };
+  if (second === undefined) return { component: first.found, sameName: [], overloads: first.overloads };
+  const keys = candidates.flatMap((one) => [one.found.key, ...one.overloads.map((overload) => overload.key)]);
+  const others = (chosen: NameFit): ComponentKey[] => keys.filter((key) => key !== chosen.found.key).sort(compareText);
+  if (!text.includes(':')) {
+    const object = candidates.find((one) => one.type === 'CustomObject');
+    if (object !== undefined) return { component: object.found, sameName: others(object), overloads: [] };
+    // An org lists a definition of every flow under the name of the flow. A name that fits the two and nothing else
+    // means the flow (decision record 0082).
+    const flow = candidates.find((one) => isFlow(one.found));
+    if (
+      flow !== undefined &&
+      candidates.length === 2 &&
+      candidates.some((one) => typeOf(one.found.key) === 'FlowDefinition')
+    ) {
+      return { component: flow.found, sameName: others(flow), overloads: [] };
+    }
   }
-  // An org lists a definition of every flow under the name of the flow. A name that fits the two and nothing else
-  // means the flow (decision record 0082).
-  const flow = candidates.find((one) => isFlow(one.found));
-  if (
-    flow !== undefined &&
-    candidates.length === 2 &&
-    candidates.some((one) => typeOf(one.found.key) === 'FlowDefinition')
-  ) {
-    return { component: flow.found, sameName: keys.filter((key) => key !== flow.found.key).sort(compareText) };
-  }
+  // Each by its type and its name, where that names it alone, and else by its key: a method of a name that a
+  // variable has too is named by its key.
+  const shown = candidates.flatMap((candidate) => {
+    const name = candidate.found.version?.name;
+    const plain = candidate.overloads.length > 0 && name !== undefined ? name.slice(0, name.indexOf('(')) : name;
+    const typed = plain === undefined ? null : `${candidate.type}:${plain}`;
+    const alone = typed === null ? [] : candidatesOf(graph, typed, types);
+    return alone.length === 1 && alone[0]?.found.id === candidate.found.id
+      ? [typed ?? candidate.found.key]
+      : [candidate.found.key, ...candidate.overloads.map((overload) => overload.key)];
+  });
   throw new EngineError(
     'COMPONENT_AMBIGUOUS',
     `"${text}" names ${String(keys.length)} components: ${keys.join(', ')}.`,
     {
-      hint: `Name the one you mean by its key, such as ${first.found.key}.`,
+      hint: `Name the one you mean by its type and its name, or by its key: ${shown.join(', ')}.`,
       details: { component: text, snapshot: graph.snapshotId, candidates: keys },
     },
   );

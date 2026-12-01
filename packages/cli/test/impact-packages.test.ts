@@ -95,7 +95,7 @@ describe('orglens impact, with components of a managed package', () => {
     const dir = await workspace();
     // A flow and its element write the field, and so does a method of each of two classes. Another method of one of
     // them calls its method, and a method of a third class and a trigger call that one. Two methods of a fourth class
-    // read and write it by its name in a text.
+    // read and write it by its name in a text. The four classes come beside their methods (decision record 0098).
     packaged.keys = [
       'Flow:invoice_after_save',
       'ApexClass:dynamicaccess',
@@ -107,7 +107,7 @@ describe('orglens impact, with components of a managed package', () => {
     const lines = (await orglens(dir, ['impact', 'Account.Risk_Score__c'])).stdout.split('\n');
     expect(lines.slice(lines.indexOf('') + 1, lines.indexOf('') + 3)).toEqual([
       'Nothing of the org itself that was analysed refers to it.',
-      '9 components of managed packages refer to it as well, and are left out. --packages keeps them.',
+      '13 components of managed packages refer to it as well, and are left out. --packages keeps them.',
     ]);
     expect(lines).not.toContain('REFERS TO can name a component of a managed package, which is left out.');
 

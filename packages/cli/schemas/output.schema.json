@@ -496,6 +496,7 @@
         "snapshot",
         "component",
         "sameName",
+        "overloads",
         "parts",
         "elementOf",
         "direction",
@@ -553,8 +554,14 @@
           "items": { "type": "string" },
           "uniqueItems": true
         },
+        "overloads": {
+          "description": "The keys of the other methods of the same name of the class, or of its other constructors, sorted, where a method or a constructor was named without its parameters, such as InvoiceService.recalculate: the answer is about all of them, and `component` is the first by its key. Empty for any other name.",
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
         "parts": {
-          "description": "How many components of the snapshot the component contains, at any depth: the fields and rules of an object, the elements of a flow. The answer is about them too, and none of them is a result.",
+          "description": "How many components of the snapshot the component contains, at any depth: the fields and rules of an object, the elements of a flow, the members of a class. The answer is about them too, and none of them is a result.",
           "type": "integer",
           "minimum": 0
         },
@@ -580,7 +587,7 @@
           "enum": ["confirmed", "probable", "possible"]
         },
         "results": {
-          "description": "The components that were found, sorted by depth and then by key. For `incoming`, a flow is found beside an element of it that is found, at the same depth and by the reference of that element, and the answer goes on from the flow to what calls it. A flow that was found nearer keeps that way, and so does one that a reference of its own finds at the same depth, unless the way through an element is more certain. The flow of `elementOf` is no result.",
+          "description": "The components that were found, sorted by depth and then by key. For `incoming`, a flow is found beside an element of it that is found, at the same depth and by the reference of that element, and the answer goes on from the flow to what calls it. A flow that was found nearer keeps that way, and so does one that a reference of its own finds at the same depth, unless the way through an element is more certain. The flow of `elementOf` is no result. In the same way a class is found beside a member of it that is found, and the class around an inner class, but the answer does not go on from the class: a member runs alone. A class that was found nearer, or that a reference of its own finds at the same depth, keeps that way. An initialiser that is found brings the constructors of its class, by its reference, and the answer goes on from them, or from the class where it declares none.",
           "type": "array",
           "items": {
             "type": "object",
@@ -617,7 +624,7 @@
                 "enum": ["confirmed", "probable", "possible"]
               },
               "reference": {
-                "description": "The reference this component is found by: the one at its end of a shortest chain of references between it and the component that was asked about. For `incoming`, `from` is this component and `to` is one reference nearer. For `outgoing` it is the other way round. A flow refers to what its elements refer to: for `incoming`, `from` of a flow can be an element of it, and for `outgoing`, the nearer end can be an element of a flow that is a result of the depth before. The nearer end is a result of the depth before, which holds the next reference of the chain. At depth 1 it is the component that was asked about, something that one contains, or the flow of an element that was asked about, and the chain ends.",
+                "description": "The reference this component is found by: the one at its end of a shortest chain of references between it and the component that was asked about. For `incoming`, `from` is this component and `to` is one reference nearer. For `outgoing` it is the other way round. A flow refers to what its elements refer to: for `incoming`, `from` of a flow can be an element of it, and for `outgoing`, the nearer end can be an element of a flow that is a result of the depth before. In the same way, for `incoming`, `from` of a class can be a member of it and `from` of a constructor an initialiser of its class, and for `outgoing`, the nearer end can be a member of a class that is a result of the depth before. The nearer end is a result of the depth before, which holds the next reference of the chain. At depth 1 it is the component that was asked about, something that one contains, or the flow of an element that was asked about, and the chain ends.",
                 "$ref": "#/$defs/impactStep"
               }
             }
