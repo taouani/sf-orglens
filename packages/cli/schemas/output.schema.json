@@ -503,9 +503,11 @@
         "depth",
         "beyondDepth",
         "minConfidence",
+        "limit",
         "results",
         "testClasses",
         "packagesLeftOut",
+        "beyondLimit",
         "unresolved",
         "newerVersions",
         "complete",
@@ -587,12 +589,28 @@
           "description": "The value of --min-confidence. References less certain than this were not followed.",
           "enum": ["confirmed", "probable", "possible"]
         },
+        "limit": {
+          "description": "The value of --limit: the most results the answer lists. Null: no limit.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
         "results": {
           "description": "The components that were found, sorted by depth and then by key. For `incoming`, a flow is found beside an element of it that is found, at the same depth and by the reference of that element, and the answer goes on from the flow to what calls it. A flow that was found nearer keeps that way, and so does one that a reference of its own finds at the same depth, unless the way through an element is more certain. The flow of `elementOf` is no result. In the same way a class is found beside a member of it that is found, and the class around an inner class, but the answer does not go on from the class: a member runs alone. A class that was found nearer, or that a reference of its own finds at the same depth, keeps that way. One that a reference of its own finds later takes that way and that depth, and the answer goes on from it. An initialiser that is found brings the constructors of its class, by its reference, unless a constructor is found more certainly at the same depth, and the answer goes on from them, or from the class where it declares none.",
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["key", "type", "name", "file", "test", "package", "depth", "confidence", "reference"],
+            "required": [
+              "key",
+              "type",
+              "name",
+              "file",
+              "test",
+              "package",
+              "depth",
+              "confidence",
+              "viaCalls",
+              "reference"
+            ],
             "additionalProperties": false,
             "properties": {
               "key": {
@@ -628,6 +646,10 @@
                 "description": "The weakest confidence among the references of the chain that leads to this component. Among the shortest chains the most certain one is kept. A longer chain can be more certain, and is found with --min-confidence.",
                 "enum": ["confirmed", "probable", "possible"]
               },
+              "viaCalls": {
+                "description": "True where the chain that leads to this component holds a reference of the kind `calls` that does not end at the component that was asked about: this component does not name it, and calls or starts something that does, directly or further along. For `incoming`, a call of the component, of something it contains or of the rest of what the answer starts from names it. For `outgoing`, the reference this component is found by does not count: what the component calls, it names. `impact --no-calls` leaves such results out of the text.",
+                "type": "boolean"
+              },
               "reference": {
                 "description": "The reference this component is found by: the one at its end of a shortest chain of references between it and the component that was asked about. For `incoming`, `from` is this component and `to` is one reference nearer. For `outgoing` it is the other way round. A flow refers to what its elements refer to: for `incoming`, `from` of a flow can be an element of it, and for `outgoing`, the nearer end can be an element of a flow that is a result of the depth before. In the same way, for `incoming`, `from` of a class can be a member of it and `from` of a constructor an initialiser of its class, and for `outgoing`, the nearer end can be a member of a class that is a result of the depth before. The nearer end is a result of the depth before, which holds the next reference of the chain. At depth 1 it is the component that was asked about, something that one contains, the flow of an element that was asked about, or a constructor of the class of an initialiser that was asked about or the class, and the chain ends.",
                 "$ref": "#/$defs/impactStep"
@@ -642,6 +664,11 @@
         },
         "packagesLeftOut": {
           "description": "For `incoming`: how many components of managed packages refer to the component, directly or through other components, and are left out of `results`. The walk goes on through them, so the nearer end of the reference of a result can be such a component. 0 with `impact --packages`, and always 0 for `outgoing`, where a component of a package is a target and stays.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "beyondLimit": {
+          "description": "How many results the answer found beyond `limit` and left out: those after the first `limit` by depth and then by key, once the components of packages are left out. 0 without a limit. A result that is listed keeps its whole chain, since the nearer end of its reference is of the depth before. `complete` is false where it is more than 0.",
           "type": "integer",
           "minimum": 0
         },
@@ -759,7 +786,7 @@
           }
         },
         "complete": {
-          "description": "True if nothing is known that the answer could miss: the two lists of `notCovered` are empty and its four counts are 0. False says that the answer is what was found, and that `notCovered` names what could not be looked at.",
+          "description": "True if nothing is known that the answer could miss: the two lists of `notCovered` are empty, its four counts are 0, and `beyondLimit` is 0. False says that the answer is what was found, and that `notCovered` names what could not be looked at, and `beyondLimit` how many results the limit left out.",
           "type": "boolean"
         },
         "notCovered": {

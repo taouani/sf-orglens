@@ -23,6 +23,7 @@
   "depth": null,
   "beyondDepth": false,
   "minConfidence": "possible",
+  "limit": null,
   "results": [
     {
       "key": "ApexClass:dynamicaccess",
@@ -32,6 +33,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:dynamicaccess#method:legacycode(invoice__c)",
         "to": "CustomField:invoice__c.legacy_code__c",
@@ -53,6 +55,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:dynamicaccess#method:legacycode(invoice__c)",
         "to": "CustomField:invoice__c.legacy_code__c",
@@ -74,6 +77,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:dynamicaccess#method:setlegacycode(invoice__c,string)",
         "to": "CustomField:invoice__c.legacy_code__c",
@@ -95,6 +99,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceselector#method:withlegacycode()",
         "to": "CustomField:invoice__c.legacy_code__c",
@@ -116,6 +121,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceselector#method:withlegacycode()",
         "to": "CustomField:invoice__c.legacy_code__c",
@@ -137,6 +143,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_before_save#element:set_defaults",
         "to": "CustomField:invoice__c.legacy_code__c",
@@ -158,6 +165,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_before_save#element:set_defaults",
         "to": "CustomField:invoice__c.legacy_code__c",
@@ -179,6 +187,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "WorkflowFieldUpdate:invoice__c.stamp_legacy_code",
         "to": "CustomField:invoice__c.legacy_code__c",
@@ -200,6 +209,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "WorkflowRule:invoice__c.stamp_code_when_paid",
         "to": "WorkflowFieldUpdate:invoice__c.stamp_legacy_code",
@@ -216,6 +226,7 @@
   ],
   "testClasses": 0,
   "packagesLeftOut": 0,
+  "beyondLimit": 0,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,

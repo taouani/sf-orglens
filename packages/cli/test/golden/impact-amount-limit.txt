@@ -1,0 +1,29 @@
+What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "fixture".
+The answer is not complete: it lists the first 10 of the 89 components it found, as --limit asks, and 1 type is not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
+
+89 components refer to it. The answer lists the first 10, by depth and then by key, of which 10 refer to it directly, and leaves out 79, as --limit asks.
+A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
+
+DEPTH  COMPONENT                                                            CONFIDENCE  KIND        REFERS TO                         WHERE
+1      ApexClass:accountinvoices                                            confirmed   reads       CustomField:invoice__c.amount__c  force-app/main/default/classes/AccountInvoices.cls:23
+1      ApexClass:accountinvoices#method:goldtotal(account)                  confirmed   reads       CustomField:invoice__c.amount__c  force-app/main/default/classes/AccountInvoices.cls:23
+1      ApexClass:accountinvoices#method:relatedcounts(set<id>)              confirmed   reads       CustomField:invoice__c.amount__c  force-app/main/default/classes/AccountInvoices.cls:10
+1      ApexClass:dynamicaccess                                              confirmed   reads       CustomField:invoice__c.amount__c  force-app/main/default/classes/DynamicAccess.cls:31
+1      ApexClass:dynamicaccess#method:amountbytoken(invoice__c)             confirmed   reads       CustomField:invoice__c.amount__c  force-app/main/default/classes/DynamicAccess.cls:31
+1      ApexClass:dynamicaccess#method:canreadamount()                       confirmed   references  CustomField:invoice__c.amount__c  force-app/main/default/classes/DynamicAccess.cls:35
+1      ApexClass:dynamicaccess#method:setamountbytoken(invoice__c,decimal)  confirmed   writes      CustomField:invoice__c.amount__c  force-app/main/default/classes/DynamicAccess.cls:53
+1      ApexClass:invoiceconstants                                           confirmed   references  CustomField:invoice__c.amount__c  force-app/main/default/classes/InvoiceConstants.cls:11
+1      ApexClass:invoiceconstants#var:amount                                confirmed   references  CustomField:invoice__c.amount__c  force-app/main/default/classes/InvoiceConstants.cls:11
+1      ApexClass:invoicecontroller                                          confirmed   writes      CustomField:invoice__c.amount__c  force-app/main/default/classes/InvoiceController.cls:28
+
+The answer leaves out 79 components after the first 10. Ask again with a larger --limit, or without it.
+
+Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
+TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexPage                  2       2          in part
+AuraDefinitionBundle      1       1          in part
+ExternalCredential        1       1          no
+LightningComponentBundle  2       2          in part
+Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
+
+5 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

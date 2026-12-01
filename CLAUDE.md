@@ -299,7 +299,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the exit code `5` follows, is true only when something of an analysed type, or of a type read in part, was not read
   or the analysis had an error. Which types an analysis read is kept with the analysis (`snapshot_analysis.types`),
   not derived from the version that answers. A statement of the graph that takes many ids starts from that list and
-  walks no table: a test reads every query plan.
+  walks no table: a test reads every query plan. `--limit` keeps the first results by depth and then by key after the
+  walk, which goes to its end, counts the others (`beyondLimit`) and makes the answer not complete. A result whose
+  chain holds a `calls` that does not end at the start is marked `viaCalls`, for `--outgoing` one before the
+  reference it is found by, and `--no-calls` leaves it out of the text only (decision record 0111).
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is
   found brings its flow, a result of the same depth with the reference of that element, unless the flow was found
   nearer, and the walk goes on from the flow. An element that is asked about brings its flow into the start of what

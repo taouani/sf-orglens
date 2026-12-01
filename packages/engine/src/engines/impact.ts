@@ -83,6 +83,14 @@ export interface ImpactResult extends ImpactComponent {
   /** The weakest confidence among the references of the chain that leads to it. */
   readonly confidence: ConfidenceTier;
   /**
+   * True where the chain that leads to it holds a reference of the kind `calls` that does not end at the start: the
+   * component does not name the one that was asked about, and calls or starts something that does, directly or further
+   * along (decision record 0111). For what refers to a component, a call of the component, of something it contains
+   * or of the rest of the start names it. For what a component refers to, the reference the result is found by does
+   * not count: what the component calls, it names.
+   */
+  readonly viaCalls: boolean;
+  /**
    * The reference the component is found by: the one at its end of a shortest chain of references between it
    * and the component that was asked about. For what refers to a component, `from` is this component and `to`
    * is one reference nearer. For what a component refers to, it is the other way round.
@@ -561,6 +569,39 @@ export function walkImpact(
     return edge;
   };
 
+  /**
+   * Whether the chain from a component the walk reached holds a call (decision record 0111). For what refers to a
+   * component, the chain from it to the start, without a call of the start itself. For what a component refers to,
+   * the chain from the start to it, with the reference it was reached by: a result is reached through a call where the
+   * nearer end of its own reference is. Each component is looked at once, up the nearer ends.
+   */
+  const throughCall = new Map<number, boolean>();
+  const isCall = (how: Reached): boolean => how.link !== null && edgeOf(how.link).kind === 'calls';
+  const ownCall = (how: Reached): boolean =>
+    isCall(how) && (!incoming || (how.near !== null && reached.get(how.near) !== origin));
+  const viaCall = (id: number | null): boolean => {
+    const path: number[] = [];
+    let at = id;
+    let value = false;
+    while (at !== null) {
+      const memo = throughCall.get(at);
+      if (memo !== undefined) {
+        value = memo;
+        break;
+      }
+      const how = reached.get(at);
+      if (how === undefined || how === origin) break;
+      path.push(at);
+      if (ownCall(how)) {
+        value = true;
+        break;
+      }
+      at = how.near;
+    }
+    for (const one of path) throughCall.set(one, value);
+    return value;
+  };
+
   const stepOf = (edge: GraphEdge): ImpactStep => ({
     from: keyOf(edge.fromId),
     to: keyOf(edge.toId),
@@ -584,6 +625,7 @@ export function walkImpact(
       ...impactComponent(componentOf(id)),
       depth: how.depth,
       confidence: CONFIDENCE_TIERS[how.confidence] ?? 'possible',
+      viaCalls: viaCall(incoming ? id : how.near),
       reference: stepOf(edgeOf(how.link)),
     });
   }

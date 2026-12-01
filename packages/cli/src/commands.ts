@@ -927,13 +927,16 @@ export interface ImpactCommandOptions {
   readonly minConfidence?: ConfidenceTier | undefined;
   readonly outgoing?: boolean | undefined;
   readonly packages?: boolean | undefined;
+  readonly limit?: string | undefined;
+  /** False with `--no-calls`. */
+  readonly calls?: boolean | undefined;
 }
 
-/** The value of `--depth`: how many references away the answer goes. */
-function depthNumber(value: string | undefined): number | undefined {
+/** The value of `--depth` or `--limit`: a whole number from 1. */
+function wholeNumber(option: '--depth' | '--limit', value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   if (!/^[1-9][0-9]{0,8}$/.test(value)) {
-    throw new UsageError(`--depth takes a whole number from 1, and "${value}" is not one.`);
+    throw new UsageError(`${option} takes a whole number from 1, and "${value}" is not one.`);
   }
   return Number(value);
 }
@@ -1010,7 +1013,11 @@ function gapReasons(gaps: ImpactGaps): string[] {
   return reasons;
 }
 
-function impactLines(report: ImpactReport): string[] {
+/**
+ * The text of an answer. Without `calls`, the table leaves out the results that only calls lead to, and a line says
+ * how many (decision record 0111).
+ */
+function impactLines(report: ImpactReport, calls = true): string[] {
   const { component, snapshot, results, notCovered } = report;
   const incoming = report.direction === 'incoming';
   const named = `${component.key}${component.name === null ? '' : ` (${component.name})`}`;
@@ -1061,6 +1068,13 @@ function impactLines(report: ImpactReport): string[] {
 
   // What the answer does not cover comes before the answer: a short list must not be read as a complete one.
   const reasons = gapReasons(notCovered);
+  // A limit leaves results out on purpose, and the answer says so first (decision record 0111).
+  const found = results.length + report.beyondLimit;
+  if (report.beyondLimit > 0) {
+    reasons.unshift(
+      `it lists the first ${String(results.length)} of the ${String(found)} components it found, as --limit asks`,
+    );
+  }
   if (reasons.length === 0) {
     lines.push(
       incoming
@@ -1068,7 +1082,9 @@ function impactLines(report: ImpactReport): string[] {
         : 'The answer is complete: the snapshot holds every component in it, and each was analysed, without an error or a warning.',
     );
   } else {
-    lines.push(`The answer is not complete: ${reasons.join(', and ')}. The details are below the answer.`);
+    lines.push(
+      `The answer is not complete: ${reasons.join(', and ')}.${reasons.length > (report.beyondLimit > 0 ? 1 : 0) ? ' The details are below the answer.' : ''}`,
+    );
   }
   if (!incoming && component.name === null) {
     lines.push('The snapshot does not hold the component itself: what it refers to is not known.');
@@ -1092,6 +1108,14 @@ function impactLines(report: ImpactReport): string[] {
           : 'Nothing that was analysed refers to it.'
         : 'It refers to no component, as far as it was analysed.',
     );
+  } else if (report.beyondLimit > 0) {
+    const listing = `The answer lists the first ${String(results.length)}, by depth and then by key`;
+    const leaves = `and leaves out ${String(report.beyondLimit)}, as --limit asks`;
+    lines.push(
+      incoming
+        ? `${count(found, 'component refers', 'components refer')} to it. ${listing}, of which ${String(direct)} ${direct === 1 ? 'refers' : 'refer'} to it directly, ${leaves}.`
+        : `It refers to ${count(found, 'component', 'components')}. ${listing}, of which it refers to ${String(direct)} directly, ${leaves}.`,
+    );
   } else if (incoming) {
     lines.push(
       `${count(results.length, 'component refers', 'components refer')} to it, ${direct === results.length ? (direct === 1 ? 'directly' : 'all of them directly') : `${String(direct)} of them directly`}.`,
@@ -1114,10 +1138,26 @@ function impactLines(report: ImpactReport): string[] {
       `${count(leftOut, 'component of a managed package refers', 'components of managed packages refer')} to it as well, and ${leftOut === 1 ? 'is' : 'are'} left out. --packages keeps ${leftOut === 1 ? 'it' : 'them'}.`,
     );
   }
+  // What only calls lead to is marked, and `--no-calls` leaves it out of the table, never silently (decision record
+  // 0111). The nearer end of a result that is shown is shown too: it is reached through a call where the result is not.
+  const viaCalls = results.filter((result) => result.viaCalls).length;
+  const shown = calls ? results : results.filter((result) => !result.viaCalls);
+  if (!calls && results.length > 0) {
+    const them = viaCalls === 1 ? 'it' : 'them';
+    lines.push(
+      viaCalls === 0
+        ? incoming
+          ? 'None of them refers to it only through calls, so --no-calls leaves none out.'
+          : 'None of them is reached only through calls, so --no-calls leaves none out.'
+        : incoming
+          ? `${count(viaCalls, 'of them refers', 'of them refer')} to it only through calls: ${viaCalls === 1 ? 'it calls or starts' : 'each calls or starts'} something that refers to it, and does not name it. --no-calls leaves ${them} out of the table.`
+          : `${count(viaCalls, 'of them is', 'of them are')} reached only through calls: the component calls or starts something that refers to ${them}, and does not name ${them}. --no-calls leaves ${them} out of the table.`,
+    );
+  }
   // A flow refers to what its elements refer to, and is found by the reference of one of them. A class is found by
   // the reference of one of its members, and a constructor by that of an initialiser of its class (decision record
   // 0098).
-  const throughOthers = incoming ? results.filter((result) => result.reference.from !== result.key) : [];
+  const throughOthers = incoming ? shown.filter((result) => result.reference.from !== result.key) : [];
   if (throughOthers.some((result) => result.type === 'Flow')) {
     lines.push('A flow is listed with the reference of one of its elements, which is listed after it.');
   }
@@ -1139,11 +1179,11 @@ function impactLines(report: ImpactReport): string[] {
   }
   // Beyond depth 1, the nearer end of a reference is a result, or an element of a flow or a member of a class that
   // is one.
-  const listed = new Set(results.map((result) => result.key));
-  if (incoming && leftOut > 0 && results.some((result) => result.depth > 1 && !listed.has(result.reference.to))) {
+  const listed = new Set(shown.map((result) => result.key));
+  if (incoming && leftOut > 0 && shown.some((result) => result.depth > 1 && !listed.has(result.reference.to))) {
     lines.push('REFERS TO can name a component of a managed package, which is left out.');
   }
-  const fromParts = incoming ? [] : results.filter((result) => result.depth > 1 && !listed.has(result.reference.from));
+  const fromParts = incoming ? [] : shown.filter((result) => result.depth > 1 && !listed.has(result.reference.from));
   if (fromParts.some((result) => result.reference.from.startsWith('Flow:'))) {
     lines.push(
       'A flow refers to what its elements refer to: REFERRED TO BY can name an element of a listed flow, which is not listed itself.',
@@ -1154,7 +1194,7 @@ function impactLines(report: ImpactReport): string[] {
       'A class refers to what its members refer to: REFERRED TO BY can name a member of a listed class, which is not listed itself.',
     );
   }
-  if (results.length > 0) {
+  if (shown.length > 0) {
     // The package of a result is shown where one of them is of a package, and whether it is a test where one is.
     const ofPackages = results.some((result) => result.package !== null);
     lines.push(
@@ -1171,7 +1211,7 @@ function impactLines(report: ImpactReport): string[] {
           'WHERE',
         ],
         // The reference a result is found by: it stands in the result itself, or names it.
-        results.map(({ depth, key, test, confidence, reference, package: of }) => [
+        shown.map(({ depth, key, test, confidence, reference, package: of }) => [
           String(depth),
           key,
           ...(tests > 0 ? [test ? 'yes' : 'no'] : []),
@@ -1188,6 +1228,12 @@ function impactLines(report: ImpactReport): string[] {
     lines.push(
       '',
       `The answer stops at depth ${String(report.depth)}, and references lead further. Ask again with a larger --depth, or without it.`,
+    );
+  }
+  if (report.beyondLimit > 0) {
+    lines.push(
+      '',
+      `The answer leaves out ${count(report.beyondLimit, 'component', 'components')} after the first ${String(results.length)}. Ask again with a larger --limit, or without it.`,
     );
   }
   if (report.unresolved.length > 0) {
@@ -1272,7 +1318,8 @@ function impactLines(report: ImpactReport): string[] {
 
 export async function impact(context: Context, component: string, options: ImpactCommandOptions): Promise<Outcome> {
   const snapshotId = snapshotNumber(options.snapshot);
-  const depth = depthNumber(options.depth);
+  const depth = wholeNumber('--depth', options.depth);
+  const limit = wholeNumber('--limit', options.limit);
   const workspace = await openWorkspace(locator(context));
   const source = onlySource(options.source, await workspace.sources.list());
   const report = await workspace.impact(source, component, {
@@ -1281,10 +1328,11 @@ export async function impact(context: Context, component: string, options: Impac
     minConfidence: options.minConfidence,
     outgoing: options.outgoing,
     packages: options.packages,
+    limit,
   });
   return {
     data: report,
-    lines: impactLines(report),
+    lines: impactLines(report, options.calls !== false),
     // The answer is there. It may miss something of a type it covers, which a script must be able to tell.
     exitCode: report.mayMiss ? EXIT.partial : EXIT.ok,
   };

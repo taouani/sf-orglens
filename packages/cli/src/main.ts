@@ -283,6 +283,9 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'class too, and not what refers to the class. Test code stays in the answer, and is marked as a test. ' +
         'A component of a managed package installed in the org is left out of what refers to it, and counted; ' +
         '--packages keeps it. ' +
+        '--limit lists only the first results by depth and then by key, and says how many it left out. ' +
+        'A result that only calls lead to, which calls or starts something that refers to the component and does ' +
+        'not name it itself, is marked in the JSON output (viaCalls), and --no-calls leaves it out of the text. ' +
         'The component is named by its name (Account.Industry, Invoice_After_Save.Update_Account for an ' +
         'element of a flow, or InvoicePricing.round for every method of that name, and ' +
         'InvoicePricing.round(Integer) for one), by its type and name (CustomField:Account.Industry) or by its key. ' +
@@ -306,6 +309,8 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
       '--packages',
       'keep the components of managed packages among what refers to it, which the answer leaves out otherwise',
     )
+    .option('--limit <number>', 'how many results the answer lists at most, the first by depth (default: no limit)')
+    .option('--no-calls', 'leave out of the text the results that only calls lead to (the JSON output keeps them)')
     .action((component: string, options: ImpactCommandOptions, command: Command) =>
       run('impact', (context) => impact(context, component, options))(command),
     );

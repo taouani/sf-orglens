@@ -85,6 +85,39 @@ describe('orglens impact', () => {
     }
   });
 
+  // A limit, and the text without what only calls lead to (decision record 0111).
+  it.each([
+    ['the first ten of what refers to a field', ['Invoice__c.Amount__c', '--limit', '10'], 'amount-limit'],
+    [
+      'what refers to a field, without what only calls lead to',
+      ['Invoice__c.Paid_Date__c', '--no-calls'],
+      'paid-date-no-calls',
+    ],
+    [
+      'what a method refers to, without what it reaches only through a call',
+      ['InvoiceController.pay', '--outgoing', '--no-calls'],
+      'pay-outgoing-no-calls',
+    ],
+  ])('prints %s as its golden file says', async (_what, args, file) => {
+    const dir = await fixtureWorkspace();
+    const shown = await orglens(dir, ['impact', ...args]);
+    expect(shown).toMatchObject({ code: 0, stderr: '' });
+    await expect(shown.stdout).toMatchFileSnapshot(`./golden/impact-${file}.txt`);
+    // --no-calls changes the text only: the JSON holds every result, and marks those the text leaves out.
+    const json = await orglensJson(dir, ['impact', ...args]);
+    expect(json).toMatchObject({ code: 0, command: 'impact', ok: true, error: null });
+    const without = args.filter((arg) => arg !== '--no-calls');
+    expect((await orglensJson(dir, ['impact', ...without])).data).toEqual(json.data);
+    const data = json.data as { results: { key: string; depth: number; viaCalls: boolean }[] };
+    const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const hidden = data.results.filter((result) => args.includes('--no-calls') && result.viaCalls);
+    if (args.includes('--no-calls')) expect(hidden.length).toBeGreaterThan(0);
+    for (const result of data.results) {
+      const line = new RegExp(`^${String(result.depth)} +${literal(result.key)} `, 'm');
+      expect([result.key, line.test(shown.stdout)]).toEqual([result.key, !hidden.includes(result)]);
+    }
+  });
+
   it('names the other components that have the name of the object, in the text and in the JSON', async () => {
     // A custom tab of an object has the name of the object too, as the file of its workflow rules has.
     const dir = await fixtureWorkspace((at) => {
@@ -672,6 +705,8 @@ describe('orglens impact', () => {
       [['--depth', '0'], '--depth takes a whole number from 1, and "0" is not one.'],
       [['--depth', 'all'], '--depth takes a whole number from 1, and "all" is not one.'],
       [['--depth', '1.5'], '--depth takes a whole number from 1, and "1.5" is not one.'],
+      [['--limit', '0'], '--limit takes a whole number from 1, and "0" is not one.'],
+      [['--limit', 'ten'], '--limit takes a whole number from 1, and "ten" is not one.'],
       [['--snapshot', 'latest'], '--snapshot takes the number of a snapshot, and "latest" is not one.'],
     ] as const) {
       const usage = await orglensJson(dir, ['impact', AMOUNT, ...args]);

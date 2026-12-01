@@ -8,7 +8,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ImpactReport } from '../src/api/impact.ts';
+import type { ImpactQuery, ImpactReport } from '../src/api/impact.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
 import { buildKey, parentKey, type ComponentKey } from '../src/core/keys.ts';
 import { CONFIDENCE_TIERS, type ConfidenceTier } from '../src/core/references.ts';
@@ -112,6 +112,14 @@ const GOLDEN: readonly (readonly [string, string, string])[] = [
 const GOLDEN_OUTGOING: readonly (readonly [string, string, string])[] = [
   ['a method', 'InvoiceService.markPaid', 'mark-paid-outgoing'],
 ];
+/**
+ * The questions with a limit, and about what a component refers to through a call, whose answers are golden files, as
+ * work package 1 of the Phase 4 plan asks (decision record 0111).
+ */
+const GOLDEN_WITH: readonly (readonly [string, string, ImpactQuery, string])[] = [
+  ['the first ten of what refers to a field', 'Invoice__c.Amount__c', { limit: 10 }, 'amount-limit'],
+  ['what a method that calls another refers to', 'InvoiceController.pay', { outgoing: true }, 'pay-outgoing'],
+];
 
 describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
   'an impact question with %s',
@@ -153,6 +161,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     it.each(GOLDEN_OUTGOING)('answers what %s refers to as its golden file says', async (_what, component, file) => {
       const { workspace } = await setUp();
       const report = await workspace.impact('fixture', component, { outgoing: true });
+      await expect(`${JSON.stringify(timeless(report), null, 2)}\n`).toMatchFileSnapshot(
+        `./golden/impact/${file}.json`,
+      );
+    });
+
+    it.each(GOLDEN_WITH)('answers %s as its golden file says', async (_what, component, query, file) => {
+      const { workspace } = await setUp();
+      const report = await workspace.impact('fixture', component, query);
       await expect(`${JSON.stringify(timeless(report), null, 2)}\n`).toMatchFileSnapshot(
         `./golden/impact/${file}.json`,
       );
@@ -317,6 +333,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       };
 
       let results = 0;
+      let viaCalls = 0;
       for (const component of [...asked].sort()) {
         const report = await workspace.impact('fixture', component);
         expect([component, outline(report)]).toEqual([component, implied(component)]);
@@ -327,6 +344,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         for (const result of report.results) {
           const chain = chainOf(report.results, result);
           expect(chain).toHaveLength(result.depth);
+          // A result is reached through a call where a step of its chain calls something that is not of the start,
+          // which only the last step reaches (decision record 0111).
+          expect([result.key, result.viaCalls]).toEqual([
+            result.key,
+            chain.slice(0, -1).some((step) => step.kind === 'calls'),
+          ]);
+          if (result.viaCalls) viaCalls += 1;
           expect(chain.map(placeOf).filter((step) => !places.has(step))).toEqual([]);
           const { from } = result.reference;
           const ofApex = /^Apex(?:Class|Trigger):/.test(from) ? holders(from) : [];
@@ -353,6 +377,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // and the variable of the two Apex actions of flows (decision record 0102) 0 and 20.
       expect(asked.size).toBe(347);
       expect(results).toBe(1800);
+      // Of them, 283 are reached only through calls: callers of callers, the classes found beside them, and the flows
+      // and components that start a method that refers to the component.
+      expect(viaCalls).toBe(283);
 
       // The fields the key lists as referred to by nothing have an empty answer.
       for (const component of answers.unreferenced) {
@@ -1156,6 +1183,64 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(
         await failure(() => workspace.impact('fixture', AMOUNT, { minConfidence: 'certain' as ConfidenceTier })),
       ).toMatchObject({ code: 'INTERNAL' });
+    });
+
+    it('takes a limit, keeps the first results with their chains, and says how many it left out', async () => {
+      const { workspace } = await setUp();
+      const all = await workspace.impact('fixture', AMOUNT);
+      expect(all).toMatchObject({ limit: null, beyondLimit: 0 });
+      // The first results by depth and then by key, as the answer sorts them. The nearer end of each is of the depth
+      // before, so each chain is whole. What the answer does not cover is of every result the walk found, and a limit
+      // is no miss (decision record 0111).
+      const first = await workspace.impact('fixture', AMOUNT, { limit: 10 });
+      expect(first).toMatchObject({ limit: 10, beyondLimit: all.results.length - 10, complete: false, mayMiss: false });
+      expect(first.results).toEqual(all.results.slice(0, 10));
+      for (const result of first.results) expect(chainOf(first.results, result)).toHaveLength(result.depth);
+      expect(first.notCovered).toEqual(all.notCovered);
+      // A limit beyond the last result changes nothing but itself.
+      const wide = await workspace.impact('fixture', AMOUNT, { limit: all.results.length });
+      expect({ ...wide, limit: null }).toEqual(all);
+      // The test classes are those the answer lists.
+      const listed = await workspace.impact('fixture', AMOUNT, { limit: 2 });
+      expect([listed.results.length, listed.testClasses, all.testClasses > 0]).toEqual([2, 0, true]);
+      // What only calls lead to is marked in the answer, and the limit does not change the mark.
+      const marked = all.results.filter((result) => result.viaCalls).map((result) => result.key);
+      expect(marked.length).toBeGreaterThan(0);
+      const deep = await workspace.impact('fixture', AMOUNT, { limit: all.results.length - 1 });
+      expect(deep.results.filter((result) => result.viaCalls).map((result) => result.key)).toEqual(
+        marked.filter((key) => deep.results.some((result) => result.key === key)),
+      );
+
+      for (const limit of [0, -1, 1.5, Number.NaN]) {
+        expect(await failure(() => workspace.impact('fixture', AMOUNT, { limit }))).toMatchObject({
+          code: 'INTERNAL',
+          message: 'The limit of an impact question is a whole number from 1.',
+        });
+      }
+    });
+
+    it('is not complete where a limit leaves a result out, and is where it leaves none out', async () => {
+      const workspace = await invoicePage({ overridden: false, page: false });
+      const report = await workspace.impact('work', 'Invoice__c');
+      expect([outline(report), report.complete]).toEqual([
+        [
+          ['CustomField:payment__c.invoice__c', 1, 'confirmed'],
+          ['ValidationRule:payment__c.needs_invoice', 2, 'confirmed'],
+        ],
+        true,
+      ]);
+      expect(await workspace.impact('work', 'Invoice__c', { limit: 1 })).toMatchObject({
+        results: [{ key: 'CustomField:payment__c.invoice__c' }],
+        limit: 1,
+        beyondLimit: 1,
+        complete: false,
+        mayMiss: false,
+      });
+      expect(await workspace.impact('work', 'Invoice__c', { limit: 2 })).toMatchObject({
+        limit: 2,
+        beyondLimit: 0,
+        complete: true,
+      });
     });
 
     it('has no component of a package in a snapshot of a repository, which has no listing', async () => {

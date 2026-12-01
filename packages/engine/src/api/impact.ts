@@ -50,6 +50,11 @@ export interface ImpactQuery {
    * out otherwise (decision record 0076). It changes nothing for what the component refers to.
    */
   readonly packages?: boolean | undefined;
+  /**
+   * How many results the answer holds at most: the first by depth and then by key, after the components of packages
+   * are left out. It says how many it left out (decision record 0111). Default: no limit.
+   */
+  readonly limit?: number | undefined;
 }
 
 /** A component of an answer, with the managed package it is of (decision record 0076). */
@@ -110,6 +115,8 @@ export interface ImpactReport {
   /** True if the answer stops at `depth` and references lead further. */
   readonly beyondDepth: boolean;
   readonly minConfidence: ConfidenceTier;
+  /** The most results the answer holds, as the question asked. `null`: no limit. */
+  readonly limit: number | null;
   /**
    * Sorted by depth, then by key. What the component contains is never among them. Each holds the reference it
    * is found by, whose other end is a result of the depth before, or the component and what it contains. A flow
@@ -128,6 +135,12 @@ export interface ImpactReport {
   readonly testClasses: number;
   /** How many components of managed packages the answer found and left out of `results`. `0` when it keeps them. */
   readonly packagesLeftOut: number;
+  /**
+   * How many results the answer found beyond `limit` and left out: those that come after the first `limit` by depth
+   * and then by key. `0` without a limit. A result that is listed keeps the whole of its chain: the nearer end of its
+   * reference comes before it (decision record 0111).
+   */
+  readonly beyondLimit: number;
   /** For `outgoing`: the references to a name that has no key, so that no component stands for it. */
   readonly unresolved: readonly ImpactUnresolved[];
   /**
@@ -139,9 +152,9 @@ export interface ImpactReport {
   readonly newerVersions: readonly NewerVersion[];
   /**
    * True if nothing is known that the answer could miss: every type of the snapshot that could be in it was
-   * analysed, the snapshot holds every component of them, and the reading and the analysis had neither an
-   * error nor, for the analysis, a warning. False says that the answer is what was found, and that
-   * `notCovered` names what could not be looked at.
+   * analysed, the snapshot holds every component of them, the reading and the analysis had neither an error nor,
+   * for the analysis, a warning, and no result was left out beyond `limit`. False says that the answer is what was
+   * found, and that `notCovered` and `beyondLimit` name what is not in it.
    */
   readonly complete: boolean;
   /**
@@ -227,6 +240,10 @@ export function impactOf(store: Store, source: string, component: string, query:
   if (depth !== undefined && (!Number.isSafeInteger(depth) || depth < 1)) {
     throw new EngineError('INTERNAL', 'The depth of an impact question is a whole number from 1.');
   }
+  const { limit } = query;
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) {
+    throw new EngineError('INTERNAL', 'The limit of an impact question is a whole number from 1.');
+  }
   if (query.minConfidence !== undefined && !isConfidenceTier(query.minConfidence)) {
     throw new EngineError('INTERNAL', 'The least confidence of an impact question is a confidence tier.');
   }
@@ -263,7 +280,11 @@ export function impactOf(store: Store, source: string, component: string, query:
   const packages = readPackages(store, snapshot.id);
   const found = walk.results.map((result) => ({ ...result, package: packages.of(result.key) }));
   const leaveOut = direction === 'incoming' && query.packages !== true;
-  const results = leaveOut ? found.filter((result) => result.package === null) : found;
+  const kept = leaveOut ? found.filter((result) => result.package === null) : found;
+  // A limit keeps the first results by depth and then by key, in the order the walk finds them. The nearer end of the
+  // reference of a result is of the depth before, so a result that is kept keeps its whole chain. What the answer
+  // says it does not cover is of every result the walk found (decision record 0111).
+  const results = limit === undefined ? kept : kept.slice(0, limit);
   // What an answer claims to cover: the types the analysis read, or for an analysis that did not keep them, every
   // type of which it analysed a component (`impactGaps`), and what the analysis read of the types it read in part
   // (decision record 0101). A warning of the reading about one of them counts. Every type this version analyses is
@@ -338,12 +359,14 @@ export function impactOf(store: Store, source: string, component: string, query:
     depth: depth ?? null,
     beyondDepth: walk.beyondDepth,
     minConfidence,
+    limit: limit ?? null,
     results,
     testClasses: [...testClasses.values()].filter(Boolean).length,
-    packagesLeftOut: found.length - results.length,
+    packagesLeftOut: found.length - kept.length,
+    beyondLimit: kept.length - results.length,
     unresolved: walk.unresolved,
     newerVersions: newerVersionsOf(store, snapshot.id, flows),
-    complete: coversEverything(notCovered),
+    complete: coversEverything(notCovered) && kept.length === results.length,
     notCovered,
     mayMiss: mayMissSomething(notCovered),
   };

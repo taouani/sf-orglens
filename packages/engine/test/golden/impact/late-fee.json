@@ -23,6 +23,7 @@
   "depth": null,
   "beyondDepth": false,
   "minConfidence": "possible",
+  "limit": null,
   "results": [
     {
       "key": "ApexClass:invoicequeries",
@@ -32,6 +33,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicequeries#method:duebefore(date,boolean)",
         "to": "CustomField:invoice__c.late_fee__c",
@@ -53,6 +55,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicequeries#method:duebefore(date,boolean)",
         "to": "CustomField:invoice__c.late_fee__c",
@@ -74,6 +77,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicequeries#method:latefees()",
         "to": "CustomField:invoice__c.late_fee__c",
@@ -95,6 +99,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "CustomMetadata:billing_rule.invoice_late_fee",
         "to": "CustomField:invoice__c.late_fee__c",
@@ -111,6 +116,7 @@
   ],
   "testClasses": 0,
   "packagesLeftOut": 0,
+  "beyondLimit": 0,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,

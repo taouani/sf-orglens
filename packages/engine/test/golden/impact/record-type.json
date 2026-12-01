@@ -23,6 +23,7 @@
   "depth": null,
   "beyondDepth": false,
   "minConfidence": "possible",
+  "limit": null,
   "results": [
     {
       "key": "Flow:invoice_review_screen",
@@ -32,6 +33,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_review_screen#element:is_paid_now",
         "to": "RecordType:invoice__c.credit_note",
@@ -53,6 +55,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_review_screen#element:is_paid_now",
         "to": "RecordType:invoice__c.credit_note",
@@ -69,6 +72,7 @@
   ],
   "testClasses": 0,
   "packagesLeftOut": 0,
+  "beyondLimit": 0,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,

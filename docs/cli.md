@@ -1030,6 +1030,8 @@ their longest value.
 | `--min-confidence <tier>` | Follows only references that are at least this certain: `confirmed`, `probable` or `possible`.     |
 | `--outgoing`              | Shows what the component refers to, in place of what refers to it.                                 |
 | `--packages`              | Keeps the components of managed packages among what refers to the component.                       |
+| `--limit <number>`        | Lists at most this many results, the first by depth and key, and says how many it left out.        |
+| `--no-calls`              | Leaves out of the text the results that only calls lead to. The JSON output keeps them.            |
 
 **How the component is named.** By its name (`Account.Industry`), by its type and name (`CustomField:Account.Industry`)
 or by its key (`CustomField:account.industry`). Upper and lower case do not matter, also in the type for a type that
@@ -1125,6 +1127,21 @@ OrgLens by name is not found by its name alone: name it with its type.
   [0062](adr/0062-the-active-version-of-a-flow-is-fetched-by-its-number.md)). Only a snapshot of an org knows of a
   newer version. The line does not make the answer incomplete: what runs is what the answer is about.
 - With `--depth`, the answer says whether references lead further than it goes.
+- With `--limit`, the answer lists the first results by depth and then by key, says in its first lines that it is not
+  complete and how many components it found, and below the table how many it left out (decision record
+  [0111](adr/0111-an-answer-can-be-limited-and-marks-what-only-calls-lead-to.md)). The nearer end of the reference
+  of a result is of the depth before, so every chain of a listed result is listed. The components of packages are left
+  out first, and do not count. What the answer does not cover is said of every result it found, also those it left
+  out. The exit code does not change.
+- A result that only calls lead to is marked in the JSON output (`viaCalls`): its chain holds a reference of the kind
+  `calls` that does not end at the component, so it does not name the component, and calls a method, or starts a flow,
+  that does, directly or further along. A call of the component itself, of something it contains or, for an initialiser
+  that is asked about, of a constructor of its class names it. With `--outgoing`, the reference a result is found by
+  does not count: a method the component calls is named by it, and what that method refers to is reached through a call.
+  `--no-calls` leaves such results out of the table, and a line above it says how many. A result that is shown keeps its
+  whole chain: the nearer end of its reference is not reached through a call either. The calls of Apex, the Apex that a
+  Lightning web component imports or an Aura component calls, the Apex action and the subflow of a flow, and the flow a
+  quick action starts are calls.
 - With `--outgoing`, the same is shown in the other direction: what the component refers to, and what those refer to.
   There, `REFERRED TO BY` can name an element of a flow or a member of a class of the answer, which has no line: the
   line of its flow or its class is the next one of the chain, and a line above the table says so. A name that has no
@@ -1231,14 +1248,14 @@ it. An analysed type of which such a snapshot holds nothing is listed as not ana
 `impact` only reads, so it does not migrate a database that an older version of OrgLens wrote. It ends with
 `STORE_OUTDATED`. `orglens analyse <source>` or `orglens snapshot <source>` migrates the database.
 
-**Exit codes.** `0` for an answer that misses nothing of a type it covers. Types that are not analysed yet do
-not change that: the answer names them, and a script would otherwise fail on every run. Warnings of the analysis
-and components the snapshot does not hold do not change it either. `5` if the answer may miss something of a type
-it covers: an analysed type is partial in the snapshot, a file or a folder could not be read, or the analysis
-had an error. `2` if no component has the name, or several have and none of them is an object, and for a
-workspace with several sources when `--source` is missing. A snapshot that was never analysed ends with
-`SNAPSHOT_NOT_ANALYSED` and the exit code `1`, and the hint names the command that analyses it. A script that
-needs a complete answer reads `data.complete`: the exit code `0` does not say it.
+**Exit codes.** `0` for an answer that misses nothing of a type it covers. Types that are not analysed yet do not change
+that: the answer names them, and a script would otherwise fail on every run. Warnings of the analysis and components the
+snapshot does not hold do not change it either, and neither does `--limit`. `5` if the answer may miss something of a
+type it covers: an analysed type is partial in the snapshot, a file or a folder could not be read, or the analysis had
+an error. `2` if no component has the name, or several have and none of them is an object, and for a workspace with
+several sources when `--source` is missing. A snapshot that was never analysed ends with `SNAPSHOT_NOT_ANALYSED` and the
+exit code `1`, and the hint names the command that analyses it. A script that needs a complete answer reads
+`data.complete`: the exit code `0` does not say it.
 
 **The data of `--json`:**
 
@@ -1254,13 +1271,15 @@ needs a complete answer reads `data.complete`: the exit code `0` does not say it
 | `depth`           | The depth that was asked for, or `null` for no limit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `beyondDepth`     | `true` if the answer stops at `depth` and references lead further.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `minConfidence`   | The least confidence that was asked for.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `results`         | Sorted by `depth`, then by `key`. Each has `key`, `type`, `name`, `file`, `test`, `package`, `depth`, `confidence` (the weakest on its chain) and `reference`. Where an element of a flow is a result, so is its flow, unless it is the flow of `elementOf`, and where a member of a class is, so is its class. For `incoming`, a result of a package is there only with `--packages`. A test is a result as any other.                                                                                                                                                                                           |
+| `limit`           | The most results that were asked for, with `--limit`, or `null` for no limit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `results`         | Sorted by `depth`, then by `key`. Each has `key`, `type`, `name`, `file`, `test`, `package`, `depth`, `confidence` (the weakest on its chain), `viaCalls` (`true` where only calls lead to it, decision record 0111) and `reference`. Where an element of a flow is a result, so is its flow, unless it is the flow of `elementOf`, and where a member of a class is, so is its class. For `incoming`, a result of a package is there only with `--packages`. A test is a result as any other. With `--limit`, only the first ones.                                                                               |
 | `testClasses`     | How many test classes `results` holds, each once, whether a result is the class, a member of it or both. A test method of a class that is no test class counts no class.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `packagesLeftOut` | For `incoming` without `--packages`: how many components of managed packages refer to the component and were left out. `0` otherwise.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `beyondLimit`     | How many results the answer found beyond `limit` and left out, once the components of packages are left out. `0` without a limit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `reference`       | The reference a result is found by: `from`, `to`, `kind`, `origin`, `confidence`, `resolution`, `file`, `line`, `column`. For `incoming`, `from` is the result, an element or a member of it, or for a constructor an initialiser of its class, and `to` is one nearer. For `outgoing`, it is the reverse.                                                                                                                                                                                                                                                                                                        |
 | `unresolved`      | For `outgoing`: the references to a name without a key. Each has `from`, the `type` and `name` of the target as they were written (for DML of Apex, the name of the object it writes), `kind`, `origin`, `confidence`, `resolution`, `file`, `line`, `column` and `depth`. Empty for `incoming`.                                                                                                                                                                                                                                                                                                                  |
 | `newerVersions`   | The flows of the answer whose active version has a newer one, such as a draft, by `flow`: `flow`, `active` (the number of the active version) and `newer` (the state of the newer one). Only a snapshot of an org has them.                                                                                                                                                                                                                                                                                                                                                                                       |
-| `complete`        | `true` if nothing is known to be missing from the answer: both lists of `notCovered` are empty and its four numbers are `0`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `complete`        | `true` if nothing is known to be missing from the answer: both lists of `notCovered` are empty, its four numbers are `0`, and `beyondLimit` is `0`.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `notCovered`      | `notAnalysed` and `partial`: lists of types with `type`, `listed`, `retrieved`, `listing` and `readInPart`. `notAnalysed` also holds `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`, which this version reads only in part, with `readInPart` `true` (decision record 0101). For `incoming`, `notAnalysed` leaves out a type whose components can name no type of the answer, and a type read in part where what is not read of it can name none (decision records 0073 and 0101). `readErrors`, `analysisErrors`, `analysisWarnings` and `notHeld`: numbers. `notHeld` is `0` for `incoming`. |
 | `mayMiss`         | `true` if `partial` is not empty, or `readErrors` or `analysisErrors` is not `0`. This is what the exit code `5` says. `analysisWarnings` and `notHeld` make `complete` false and leave `mayMiss` as it is.                                                                                                                                                                                                                                                                                                                                                                                                       |
 
@@ -1290,7 +1309,8 @@ What is not done, and what a user should know:
   result, or of an element of a flow of the answer.
 - The text output is one table, sorted by depth and then by key. It is not grouped by type or by depth.
 - An answer can be large: a field that much of an org rests on can have tens of thousands of results.
-  `--depth` and `--min-confidence` make it smaller. There is no option yet that limits the number of results.
+  `--depth` and `--min-confidence` make it smaller, `--limit` lists only the first results, and `--no-calls` leaves
+  out of the text what only calls lead to.
 - A snapshot of an org that is still running or was given up cannot be asked. The command ends with
   `SNAPSHOT_NOT_FOUND` and the state of the snapshot in `details.status`.
 - Not verified: no snapshot of a real org was asked by the command. The answers are checked against the answer
