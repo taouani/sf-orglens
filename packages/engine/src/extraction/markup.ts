@@ -1,9 +1,9 @@
 /**
- * The reader of the markup of a Lightning component (decision record 0094): the elements of a template, each with
- * its name, its attributes and the element around it, and the place of each. It reads no expression and no text
- * between the tags. It is no parser of HTML: it reads tags as a template of a Lightning web component writes them,
- * with values in quotes, in braces or bare, and attributes without a value, and steps over comments and over what a
- * `script` or a `style` element holds.
+ * The reader of the markup of a Lightning component (decision records 0094 and 0095): the elements of a template or
+ * of the markup of an Aura component, each with its name, its attributes and the element around it, and the texts
+ * between the tags, with the place of each. It reads no expression. It is no parser of HTML: it reads tags as a
+ * Lightning component writes them, with values in quotes, in braces or bare, and attributes without a value, and
+ * steps over comments and over what a `script` or a `style` element holds.
  *
  * It works on the text of a file and gives indexes of that text, which the caller turns into places. It throws for
  * nothing a file can hold. Where it cannot go on, as in a comment that is not closed, it says where it stopped, and
@@ -22,7 +22,7 @@ interface MarkupAttribute {
 }
 
 /** An element of the markup. */
-interface MarkupElement {
+export interface MarkupElement {
   /** The name of the element, as the markup writes it. */
   readonly name: string;
   /** The index of its name, after the `<`. */
@@ -35,6 +35,11 @@ interface MarkupElement {
 export interface MarkupReading {
   /** Every element, in the order of its start tag. */
   readonly elements: readonly MarkupElement[];
+  /**
+   * The texts between the tags, each with the index of its first character, in their order. A comment, a section of
+   * `CDATA`, a declaration, an instruction and what a `script` or a `style` element holds are no text, and end one.
+   */
+  readonly texts: readonly { readonly start: number; readonly text: string }[];
   /** Where the reader stopped before the end of the file, and in what. `null`: it read the whole file. */
   readonly stop: { readonly at: number; readonly what: 'comment' | 'tag' } | null;
 }
@@ -70,9 +75,18 @@ const endsName = (code: number): boolean =>
 /** Reads the elements of a text of markup. */
 export function readMarkup(text: string): MarkupReading {
   const elements: MarkupElement[] = [];
+  const texts: { start: number; text: string }[] = [];
   /** The elements that are open, by their index in `elements`. */
   const open: number[] = [];
   let index = 0;
+  /** Where the text that is not yet taken starts. */
+  let textFrom = 0;
+  /** Takes the text from `textFrom` to `end`, if there is one. */
+  const take = (end: number): void => {
+    if (end > textFrom) texts.push({ start: textFrom, text: text.slice(textFrom, end) });
+    textFrom = end;
+  };
+  const stop = (at: number, what: 'comment' | 'tag'): MarkupReading => ({ elements, texts, stop: { at, what } });
   const name = (from: number): number => {
     let at = from;
     while (at < text.length && !endsName(text.charCodeAt(at))) at += 1;
@@ -109,25 +123,29 @@ export function readMarkup(text: string): MarkupReading {
     const lt = text.indexOf('<', index);
     if (lt === -1) break;
     const next = text.charCodeAt(lt + 1);
+    // A `<` that starts no tag, as in `a < b`, is text.
+    const opens =
+      next === 0x21 || next === 0x3f || isLetter(next) || (next === 0x2f && isLetter(text.charCodeAt(lt + 2)));
+    if (opens) take(lt);
     if (text.startsWith('<!--', lt)) {
       const end = text.indexOf('-->', lt + 4);
-      if (end === -1) return { elements, stop: { at: lt, what: 'comment' } };
+      if (end === -1) return stop(lt, 'comment');
       index = end + 3;
     } else if (text.startsWith('<![CDATA[', lt)) {
       const end = text.indexOf(']]>', lt + 9);
-      if (end === -1) return { elements, stop: { at: lt, what: 'comment' } };
+      if (end === -1) return stop(lt, 'comment');
       index = end + 3;
     } else if (next === 0x21 || next === 0x3f) {
       // A declaration, such as `<!DOCTYPE html>`, or an instruction, such as `<?xml ... ?>`, which ends at `?>`.
       const close = next === 0x3f ? '?>' : '>';
       const end = text.indexOf(close, lt + 2);
-      if (end === -1) return { elements, stop: { at: lt, what: 'tag' } };
+      if (end === -1) return stop(lt, 'tag');
       index = end + close.length;
     } else if (next === 0x2f && isLetter(text.charCodeAt(lt + 2))) {
       const end = name(lt + 2);
       const closed = text.slice(lt + 2, end).toLowerCase();
       const gt = text.indexOf('>', end);
-      if (gt === -1) return { elements, stop: { at: lt, what: 'tag' } };
+      if (gt === -1) return stop(lt, 'tag');
       // An end tag closes the element it names and those inside it that were not closed. One that names no open
       // element closes nothing.
       const at = open.findLastIndex((one) => elements[one]?.name.toLowerCase() === closed);
@@ -142,7 +160,7 @@ export function readMarkup(text: string): MarkupReading {
       let closed = false;
       for (;;) {
         at = skipSpace(at);
-        if (at >= text.length) return { elements, stop: { at: lt, what: 'tag' } };
+        if (at >= text.length) return stop(lt, 'tag');
         const code = text.charCodeAt(at);
         if (code === 0x3e) {
           at += 1;
@@ -163,7 +181,7 @@ export function readMarkup(text: string): MarkupReading {
         if (text.charCodeAt(after) === 0x3d) {
           after = skipSpace(after + 1);
           const read = value(after);
-          if (read === null) return { elements, stop: { at: lt, what: 'tag' } };
+          if (read === null) return stop(lt, 'tag');
           attributes.push({ name: attribute, start: at, value: read.value, valueStart: read.start });
           at = read.next;
         } else {
@@ -186,6 +204,8 @@ export function readMarkup(text: string): MarkupReading {
       // A `<` in the text, as in `a < b`.
       index = lt + 1;
     }
+    if (opens) textFrom = index;
   }
-  return { elements, stop: null };
+  take(text.length);
+  return { elements, texts, stop: null };
 }

@@ -211,6 +211,11 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * Since 27 November 2026 the analysis also reads the JavaScript and the templates of Lightning web components (decision
  * record 0094): the `via` `import`, `tag` and `attribute` are theirs, and so are 8 more `PATH_NOT_FOLLOWED` of NPSP.
  * `LIGHTNING` below counts them by origin.
+ *
+ * Since 1 December 2026 it reads the markup and the JavaScript of Aura components too (decision record 0095). Theirs
+ * are 510 references of NPSP, 412 of EDA, 16 of Outbound Funds and 6 of PMM, with the `via` `tag`, `attribute`,
+ * `merge-field` (a label in an expression) and `text` (a label or a method of the controller in a string), and the
+ * `NAME_NOT_READ` of NPSP and EDA, where the code asks for `$Label` alone. `AURA` below counts them by origin.
  */
 interface Expected {
   readonly components: number;
@@ -285,7 +290,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       action: 6,
       'action-override': 12,
       assignment: 19,
-      attribute: 4,
+      attribute: 61,
       call: 35_618,
       'controlling-field': 5,
       declaration: 407,
@@ -297,22 +302,22 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       import: 1665,
       'listed-field': 2241,
       lookup: 77,
-      'merge-field': 8,
+      'merge-field': 248,
       new: 9014,
       object: 16,
       'record-of': 193,
       soql: 10_188,
       sosl: 2,
       summary: 4,
-      tag: 151,
+      tag: 222,
       template: 2,
-      text: 1755,
+      text: 1897,
       token: 3827,
       type: 26_036,
       value: 318,
       'value-set': 2,
     },
-    issues: { PATH_NOT_FOLLOWED: 1428, RELATIONSHIP_GUESSED: 290 },
+    issues: { NAME_NOT_READ: 2, PATH_NOT_FOLLOWED: 1428, RELATIONSHIP_GUESSED: 290 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -334,12 +339,13 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       join: 1,
       'listed-field': 652,
       lookup: 26,
+      'merge-field': 1,
       new: 719,
       object: 14,
       'record-of': 27,
       soql: 752,
       sosl: 4,
-      tag: 61,
+      tag: 66,
       text: 40,
       token: 878,
       type: 1816,
@@ -386,6 +392,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       action: 1,
       'action-override': 3,
       assignment: 3,
+      attribute: 1,
       call: 304,
       declaration: 3,
       dml: 15,
@@ -395,11 +402,13 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       join: 4,
       'listed-field': 167,
       lookup: 15,
+      'merge-field': 12,
       new: 69,
       object: 6,
       soql: 62,
       summary: 6,
-      text: 2,
+      tag: 1,
+      text: 4,
       token: 104,
       type: 239,
     },
@@ -443,6 +452,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     withFormula: 90,
     references: {
       'action-override': 10,
+      attribute: 61,
       call: 12_705,
       declaration: 380,
       'display-field': 2,
@@ -452,15 +462,16 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       import: 401,
       'listed-field': 32,
       lookup: 69,
+      'merge-field': 187,
       new: 4081,
       'record-of': 2,
       soql: 5678,
-      tag: 86,
-      text: 540,
+      tag: 145,
+      text: 645,
       token: 508,
       type: 12_910,
     },
-    issues: { PATH_NOT_FOLLOWED: 189 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 189 },
   },
 };
 
@@ -733,6 +744,86 @@ const LIGHTNING: Readonly<Record<string, ExpectedLightning>> = {
   },
 };
 
+/**
+ * The Aura components of each codebase (decision record 0095), measured on 1 December 2026: the bundles, those of
+ * which a file of JavaScript and a file of markup were read, their references by origin, kind, type of the target,
+ * resolution and tier, and their issues. A bundle is a component, an application, an event or an interface, and one
+ * of NPSP holds only tokens, of which nothing is read. Every tag, every interface and every event is of the project or
+ * of a namespace of Salesforce, and each of the project is one the codebase defines: an Aura component, or a
+ * Lightning web component for a tag and for what `aura:dependency` names. A call is of a string `c.name` that names
+ * an `@AuraEnabled` method of the controller of the component or of a component it extends, as 12 components of EDA
+ * do. The 6 strings that name none are actions of the JavaScript that `addHandler` takes (3 each in NPSP and EDA). An
+ * `external` label is one of a package that NPSP builds on (`$Label.npo02.Name`). The 3 warnings are of
+ * `$A.get('$Label')`, which gives every label, for a name that the code builds. A script that searched the files for
+ * `$Label.`, `<c:` and `c:` in an attribute, outside comments, found as many as there are references, in each file.
+ * Apex Recipes, Nebula Logger, Volunteers for Salesforce and Coral Cloud hold no Aura component in the folders this
+ * test reads. These references were not checked by hand one by one.
+ */
+interface ExpectedAura {
+  readonly bundles: number;
+  readonly scripts: number;
+  readonly markup: number;
+  readonly references: Readonly<Record<string, number>>;
+  readonly issues: Readonly<Record<string, number>>;
+}
+const NO_AURA: ExpectedAura = { bundles: 0, scripts: 0, markup: 0, references: {}, issues: {} };
+const AURA: Readonly<Record<string, ExpectedAura>> = {
+  eda: {
+    bundles: 45,
+    scripts: 35,
+    markup: 45,
+    references: {
+      'parser:javascript calls ApexClass resolved probable': 27,
+      'parser:javascript references CustomLabel resolved probable': 78,
+      'parser:markup references ApexClass resolved confirmed': 5,
+      'parser:markup references AuraDefinitionBundle resolved confirmed': 102,
+      'parser:markup references CustomLabel resolved confirmed': 187,
+      'parser:markup references CustomObject resolved confirmed': 3,
+      'parser:markup references LightningComponentBundle resolved confirmed': 10,
+    },
+    issues: { NAME_NOT_READ: 1 },
+  },
+  npsp: {
+    bundles: 54,
+    scripts: 32,
+    markup: 53,
+    references: {
+      'parser:javascript calls ApexClass resolved probable': 54,
+      'parser:javascript references CustomLabel external probable': 1,
+      'parser:javascript references CustomLabel resolved probable': 87,
+      'parser:markup references ApexClass resolved confirmed': 13,
+      'parser:markup references AuraDefinitionBundle resolved confirmed': 77,
+      'parser:markup references CustomLabel external confirmed': 18,
+      'parser:markup references CustomLabel resolved confirmed': 222,
+      'parser:markup references CustomObject resolved confirmed': 1,
+      'parser:markup references LightningComponentBundle resolved confirmed': 37,
+    },
+    issues: { NAME_NOT_READ: 2 },
+  },
+  'outbound-funds': {
+    bundles: 1,
+    scripts: 1,
+    markup: 1,
+    references: {
+      'parser:javascript calls ApexClass resolved probable': 2,
+      'parser:markup references ApexClass resolved confirmed': 1,
+      'parser:markup references CustomLabel resolved confirmed': 12,
+      'parser:markup references LightningComponentBundle resolved confirmed': 1,
+    },
+    issues: {},
+  },
+  pmm: {
+    bundles: 6,
+    scripts: 5,
+    markup: 6,
+    references: {
+      'parser:markup references CustomLabel resolved confirmed': 1,
+      'parser:markup references LightningComponentBundle resolved confirmed': 5,
+    },
+    issues: {},
+  },
+};
+
 const counted = (values: readonly string[]): Record<string, number> => {
   const counts: Record<string, number> = {};
   for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
@@ -821,23 +912,38 @@ describe('the analysis of the public codebases', () => {
         expect(apex.filter((one) => one.attrs === null).map((one) => one.key)).toEqual([]);
         expect(analysis.work[3]?.components).toBe(apex.length);
         expect(analysis.work[3]?.texts).toEqual(TEXTS[name]);
-        // What the Lightning web components import and hold, and that every file of them was read as a whole.
-        const bundles = analysis.components.filter((one) => one.key.startsWith('LightningComponentBundle:'));
-        expect({
-          bundles: bundles.length,
-          scripts: analysis.work[4]?.components,
-          templates: analysis.work[5]?.components,
-          references: counted(
-            bundles
-              .flatMap((one) => one.references)
-              .map((one) => `${one.origin} ${one.kind} ${one.toType} ${one.resolution} ${one.confidence}`),
-          ),
-          issues: counted(
-            analysis.issues
-              .filter((one) => one.componentKey?.startsWith('LightningComponentBundle:') === true)
-              .map((one) => one.code),
-          ),
-        }).toEqual(LIGHTNING[name] ?? NO_LIGHTNING);
+        // What the Lightning web components import and hold and what the Aura components name, and that every file of
+        // them was read as a whole. Each reader counts the components of both kinds.
+        const lightning = LIGHTNING[name] ?? NO_LIGHTNING;
+        const aura = AURA[name] ?? NO_AURA;
+        const said = (type: string): { bundles: number; references: unknown; issues: unknown } => {
+          const bundles = analysis.components.filter((one) => one.key.startsWith(`${type}:`));
+          return {
+            bundles: bundles.length,
+            references: counted(
+              bundles
+                .flatMap((one) => one.references)
+                .map((one) => `${one.origin} ${one.kind} ${one.toType} ${one.resolution} ${one.confidence}`),
+            ),
+            issues: counted(
+              analysis.issues.filter((one) => one.componentKey?.startsWith(`${type}:`) === true).map((one) => one.code),
+            ),
+          };
+        };
+        expect(said('LightningComponentBundle')).toEqual({
+          bundles: lightning.bundles,
+          references: lightning.references,
+          issues: lightning.issues,
+        });
+        expect(said('AuraDefinitionBundle')).toEqual({
+          bundles: aura.bundles,
+          references: aura.references,
+          issues: aura.issues,
+        });
+        expect([analysis.work[4]?.components, analysis.work[5]?.components]).toEqual([
+          lightning.scripts + aura.scripts,
+          lightning.templates + aura.markup,
+        ]);
         // Every name of a formula was found or has a key: none is unresolved, and none is less than confirmed.
         const inFormulas = references.filter((one) => one.origin === 'parser:formula');
         expect(counted(inFormulas.map((one) => one.confidence))).toEqual(

@@ -11,7 +11,8 @@
  * parse is an error of its component (decision record 0083). A class or a trigger that parses is a component with
  * a component for each of its members, which refer to the types they use (`apex.ts`, decision record 0084). The
  * JavaScript and the templates of a Lightning web component are read for what they import and hold
- * (`lightning.ts`, decision record 0094).
+ * (`lightning.ts`, decision record 0094), and the markup and the JavaScript of an Aura component for what they name
+ * (`aura.ts`, decision record 0095).
  *
  * A component it is handed is never dropped without an issue, and a failure costs the one component it happens
  * in. Decision records 0041 and 0042 list what it does not read.
@@ -41,6 +42,15 @@ import {
   type TypeUse,
 } from './apex.ts';
 import { buildApexResolver, type ApexUnitInput } from './apex-resolver.ts';
+import {
+  auraReferences,
+  controllersOf,
+  readAuraMarkup,
+  readAuraScript,
+  resolveAuraActions,
+  type AuraFileReading,
+  type AuraRoot,
+} from './aura.ts';
 import { buildApexSchema, type MetadataRecord } from './apex-schema.ts';
 import type { ApexReader, Problem, Span, Unit } from './apex-syntax.ts';
 import { readRecord } from './custom-metadata.ts';
@@ -90,6 +100,12 @@ export interface AnalysisOptions {
 
 /** The types whose code is Apex. They are analysed where a reader of Apex is given. */
 const APEX_KINDS: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
+
+/**
+ * The files of markup of an Aura component: that of a component, an application, an event or an interface, and the
+ * file of its design.
+ */
+const AURA_MARKUP = /\.(?:cmp|app|evt|intf|design)$/;
 
 /** Whether an analysis of these components needs the reader of Apex: whether one of them is a class or a trigger. */
 export const readsApex = (listed: readonly ResolvedComponent[]): boolean =>
@@ -178,11 +194,11 @@ interface Entry {
     readonly attrs: Readonly<Record<string, JsonValue>>;
     readonly uses: readonly TypeUse[];
   };
-  /** Of a Lightning web component: what each file of its JavaScript and its templates names. */
+  /** Of a Lightning web component and of an Aura component: what each file of its JavaScript and its markup names. */
   readonly bundle?: readonly {
     readonly file: string;
     readonly origin: 'parser:javascript' | 'parser:markup';
-    readonly reading: BundleFileReading;
+    readonly reading: BundleFileReading | AuraFileReading;
   }[];
 }
 
@@ -222,6 +238,8 @@ export function analyseSource(
   const scriptFiles = new Set<string>();
   const markupFiles = new Set<string>();
   const notWhole = new Set<string>();
+  /** What the markup of each Aura component says of it as a whole, by the folded name of the component. */
+  const auraRoots = new Map<string, AuraRoot>();
   /** The inner types of each class or trigger that parsed. */
   const innerTypes = new Map<ComponentKey, ApexUnitReading['inner']>();
   /** Each class and trigger that parsed, with the parts of it that are components, for the resolver of Apex. */
@@ -635,31 +653,42 @@ export function analyseSource(
   };
 
   /**
-   * What the JavaScript and the templates of a Lightning web component name. A file of its tests, below a folder
-   * `__tests__` of the bundle, is not part of the component in the org, and is not read.
+   * What the JavaScript and the markup of a Lightning component name: the modules and the templates of a Lightning
+   * web component, and the markup and the JavaScript of an Aura component. A file of the tests of a Lightning web
+   * component, below a folder `__tests__` of the bundle, is not part of the component in the org, and is not read.
    */
   const bundleReadings = (
     key: ComponentKey,
+    type: 'LightningComponentBundle' | 'AuraDefinitionBundle',
     contents: readonly { readonly file: string; readonly bytes: Uint8Array | null }[],
   ): NonNullable<Entry['bundle']> => {
-    // The folder of the bundle is that of its file of metadata.
+    const aura = type === 'AuraDefinitionBundle';
+    // The folder of a Lightning web component is that of its file of metadata. An Aura component holds no folder.
     const meta = contents.find(({ file }) => file.endsWith('.js-meta.xml'))?.file ?? '';
     const folder = meta.slice(0, meta.lastIndexOf('/') + 1);
     return contents.flatMap(({ file, bytes }) => {
       const script = file.endsWith('.js');
+      const markup = aura ? AURA_MARKUP.test(file) : file.endsWith('.html');
       const within = file.startsWith(folder) ? file.slice(folder.length) : file;
-      if ((!script && !file.endsWith('.html')) || within.split('/').includes('__tests__')) return [];
+      if ((!script && !markup) || (!aura && within.split('/').includes('__tests__'))) return [];
       (script ? scriptFiles : markupFiles).add(file);
       if (bytes === null) return [];
       const { document, issue } = readText(bytes);
       if (issue !== null) refuse(file, issue);
       if (document === null) return [];
       try {
-        const reading = script ? readLightningScript(key, file, document) : readLightningTemplate(key, file, document);
+        const read = aura
+          ? script
+            ? readAuraScript
+            : readAuraMarkup
+          : script
+            ? readLightningScript
+            : readLightningTemplate;
+        const reading = read(key, file, document);
         if (!reading.whole) notWhole.add(file);
         return [{ file, origin: script ? 'parser:javascript' : 'parser:markup', reading }];
       } catch (error) {
-        failed(key, 'LightningComponentBundle', file, error);
+        failed(key, type, file, error);
         return [];
       }
     });
@@ -697,8 +726,13 @@ export function analyseSource(
 
     const contents = files.map((file) => ({ file, bytes: bytesOf(file) }));
     const definition = definitionOf(component, contents);
-    if (type === 'LightningComponentBundle') {
-      entries.push({ key, type, name, definition, readings: [], bundle: bundleReadings(key, contents) });
+    if (type === 'LightningComponentBundle' || type === 'AuraDefinitionBundle') {
+      const bundle = bundleReadings(key, type, contents);
+      for (const { reading } of bundle) {
+        // The markup of an Aura component says which class is its controller and which component it extends.
+        if ('aura' in reading && reading.aura.root !== null) auraRoots.set(foldName(name), reading.aura.root);
+      }
+      entries.push({ key, type, name, definition, readings: [], bundle });
       return;
     }
     if (APEX_KINDS.has(type) && apex !== undefined) {
@@ -817,16 +851,17 @@ export function analyseSource(
     options.apex,
   );
 
-  // The methods of the classes of the snapshot, which a Lightning component imports by their names.
-  const apexMethods = apexMethodsOf(
-    apexUnits.flatMap((unit) =>
-      unit.parts.flatMap(({ key, part }) =>
-        part.syntax.kind === 'method'
-          ? [{ key, auraEnabled: part.syntax.member.annotations.includes('auraenabled') }]
-          : [],
-      ),
+  // The methods of the classes of the snapshot, which a Lightning web component imports by their names, and those
+  // of them that are `@AuraEnabled`, which the JavaScript of an Aura component names in a string.
+  const methodsOfApex = apexUnits.flatMap((unit) =>
+    unit.parts.flatMap(({ key, part }) =>
+      part.syntax.kind === 'method'
+        ? [{ key, auraEnabled: part.syntax.member.annotations.includes('auraenabled') }]
+        : [],
     ),
   );
+  const apexMethods = apexMethodsOf(methodsOfApex);
+  const enabledMethods = apexMethodsOf(methodsOfApex.filter((one) => one.auraEnabled));
 
   const analysed = new Map<ReferenceOrigin, number>();
   let withFormula = 0;
@@ -915,11 +950,20 @@ export function analyseSource(
         const found: AnalysisIssue[] = [];
         for (const { file, origin, reading } of entry.bundle) {
           for (const issue of reading.issues) found.push(issue);
-          const resolved = resolveReferences(model, { key, file, object: '' }, reading.references, origin);
+          const raw =
+            'aura' in reading ? [...reading.references, ...auraReferences(model, reading)] : reading.references;
+          const resolved = resolveReferences(model, { key, file, object: '' }, raw, origin);
           for (const issue of resolved.issues) found.push(issue);
           for (const reference of resolved.references) references.push(reference);
           for (const reference of resolveApexImports(model, apexMethods, { key, file }, reading.apex)) {
             references.push(reference);
+          }
+          if ('aura' in reading) {
+            const controllers = controllersOf(auraRoots, name);
+            const { actions } = reading.aura;
+            for (const reference of resolveAuraActions(model, enabledMethods, { key, file }, controllers, actions)) {
+              references.push(reference);
+            }
           }
         }
         for (const issue of found) issues.push(issue);
@@ -1039,8 +1083,8 @@ export function analyseSource(
         failedFiles: ofApex,
         texts: textsOfApex(components, issues),
       },
-      // Lightning web components whose JavaScript and whose markup were read, and their files that were not read as
-      // a whole.
+      // Lightning web components and Aura components whose JavaScript and whose markup were read, and their files
+      // that were not read as a whole.
       { origin: 'parser:javascript', components: analysed.get('parser:javascript') ?? 0, failedFiles: ofScripts },
       { origin: 'parser:markup', components: analysed.get('parser:markup') ?? 0, failedFiles: ofMarkup },
     ],

@@ -1,7 +1,7 @@
 What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".
 The answer is not complete: 7 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
-26 components refer to it, 18 of them directly.
+27 components refer to it, 18 of them directly.
 A flow is listed with the reference of one of its elements, which is listed after it.
 
 DEPTH  COMPONENT                                                            CONFIDENCE  KIND        REFERS TO                                               WHERE
@@ -31,6 +31,7 @@ DEPTH  COMPONENT                                                            CONF
 2      ValidationRule:account.key_account_needs_contact                     confirmed   reads       CustomField:account.is_key_account__c                   force-app/main/default/objects/Account/validationRules/Key_Account_Needs_Contact.validationRule-meta.xml:6
 2      WorkflowRule:invoice__c.stamp_code_when_paid                         confirmed   reads       CustomField:account.is_key_account__c                   force-app/main/default/workflows/Invoice__c.workflow-meta.xml:114
 3      ApexClass:standardpricing#method:price(invoice__c)                   confirmed   calls       ApexClass:standardpricing#method:discount(account)      force-app/main/default/classes/StandardPricing.cls:10
+3      AuraDefinitionBundle:invoicepanel                                    probable    calls       ApexClass:invoicecontroller#method:recentinvoices(id)   force-app/main/default/aura/invoicePanel/invoicePanelHelper.js:3
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED

@@ -12,7 +12,7 @@ import { buildKey, foldName, parseKey, type ComponentKey } from '../core/keys.ts
 import { validateReference, type Reference } from '../core/references.ts';
 import { cut, type AnalysisIssue } from './analysed.ts';
 import { readModule } from './javascript.ts';
-import { readMarkup } from './markup.ts';
+import { readMarkup, type MarkupElement } from './markup.ts';
 import type { ObjectModel } from './model.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference } from './raw-references.ts';
 import type { NameAt } from './values.ts';
@@ -37,7 +37,7 @@ export interface BundleFileReading {
 }
 
 /** The name of an object, a field, a class, a method, a label, a permission or a component, as Salesforce allows it. */
-const ONE_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
+export const ONE_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 /** The modules of Salesforce that name no component of the logic tier: an import of them gives nothing. */
 const NAMING_NOTHING: ReadonlySet<string> = new Set([
@@ -59,7 +59,7 @@ const LABEL = '@salesforce/label/';
 const PERMISSION = '@salesforce/customPermission/';
 
 /** The parts of a name between dots, each with its index in the text. */
-function partsOf(text: string, start: number): { name: string; start: number }[] {
+export function partsOf(text: string, start: number): { name: string; start: number }[] {
   const parts: { name: string; start: number }[] = [];
   let at = start;
   for (const name of text.split('.')) {
@@ -73,7 +73,7 @@ function partsOf(text: string, start: number): { name: string; start: number }[]
 const componentOfTag = (tail: string): string => tail.replace(/-([a-z0-9])/g, (_, char: string) => char.toUpperCase());
 
 /** The issue of a name in a file of a bundle that is not read. */
-function notRead(key: ComponentKey, file: string, at: NameAt, message: string): AnalysisIssue {
+export function notRead(key: ComponentKey, file: string, at: NameAt, message: string): AnalysisIssue {
   return {
     severity: 'warning',
     code: 'NAME_NOT_READ',
@@ -215,14 +215,106 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
   return { references, apex, issues, whole: reading.stop === null };
 }
 
-/** The base components whose field is of the object of the form around them. */
-const FIELDS_OF_FORM: ReadonlySet<string> = new Set(['lightning-input-field', 'lightning-output-field']);
+/** How the markup of a kind of component writes the base components that name an object or a field. */
+export interface BaseComponents {
+  /** The prefix of the folded names of the base components, as `lightning-`. */
+  readonly prefix: string;
+  /** The folded names of the attribute that names an object and of the one that names a field. */
+  readonly object: string;
+  readonly field: string;
+  /** The folded names of the base components whose field is of the object of the form around them. */
+  readonly fieldsOfForm: ReadonlySet<string>;
+}
+
+const OF_TEMPLATES: BaseComponents = {
+  prefix: 'lightning-',
+  object: 'object-api-name',
+  field: 'field-name',
+  fieldsOfForm: new Set(['lightning-input-field', 'lightning-output-field']),
+};
+
+/** Where the names a reader of markup takes out of a file go. */
+export interface MarkupContext {
+  readonly key: ComponentKey;
+  readonly file: string;
+  readonly nameAt: (name: string, index: number) => NameAt;
+  readonly references: RawReference[];
+  readonly issues: AnalysisIssue[];
+}
+
+/**
+ * Reads the names of a base component: its literal object, which refers to the object, and the literal field of an
+ * input or an output field, which refers to the field of the object of the form around it, both `probable`: the
+ * markup names them as an attribute, which the base component reads. An expression in braces is not read. `outer`
+ * is the object of the element around it, `null` where that names one in braces, and `undefined` where none names
+ * one. Gives the object of the element itself, in the same way.
+ */
+export function readBaseComponent(
+  context: MarkupContext,
+  element: MarkupElement,
+  outer: string | null | undefined,
+  base: BaseComponents,
+): string | null | undefined {
+  const { key, file, nameAt, references, issues } = context;
+  const tag = element.name.toLowerCase();
+  let object = outer;
+  for (const attribute of element.attributes) {
+    const name = attribute.name.toLowerCase();
+    const { value } = attribute;
+    if (value === null || (name !== base.object && name !== base.field)) continue;
+    const literal = !value.trimStart().startsWith('{');
+    if (name === base.object) {
+      object = literal && ONE_NAME.test(value) ? value : null;
+      if (object !== null) {
+        references.push({
+          form: 'object',
+          at: nameAt(value, attribute.valueStart),
+          via: 'attribute',
+          tier: 'probable',
+        });
+      } else if (literal) {
+        issues.push(
+          notRead(
+            key,
+            file,
+            nameAt(value, attribute.valueStart),
+            `the object "${cut(value, LONGEST_TEXT_SHOWN)}" is not built like the name of one.`,
+          ),
+        );
+      }
+    } else if (base.fieldsOfForm.has(tag) && literal) {
+      const named = partsOf(value, attribute.valueStart).map((part) => nameAt(part.name, part.start));
+      if (named.some((one) => !ONE_NAME.test(one.name))) {
+        issues.push(
+          notRead(
+            key,
+            file,
+            nameAt(value, attribute.valueStart),
+            `the field "${cut(value, LONGEST_TEXT_SHOWN)}" is not built like the name of one.`,
+          ),
+        );
+      } else if (outer === undefined || outer === null) {
+        // Nothing says which object the field is of: the form around it names none, or one in braces.
+        references.push({ form: 'unfollowed', after: null, names: named, via: 'attribute', tier: 'probable' });
+      } else {
+        references.push({
+          form: 'path',
+          start: outer,
+          names: named,
+          kind: 'references',
+          through: 'references',
+          via: 'attribute',
+          tier: 'probable',
+        });
+      }
+    }
+  }
+  return object;
+}
 
 /**
  * Reads a template of a Lightning web component. A tag of a component of the project (`<c-name>`) refers to it. The
- * literal object of a base component (`object-api-name`) refers to the object, and the literal field of an input or
- * an output field (`field-name`) to the field of the object of the form around it, both `probable`: the template
- * names them as an attribute, which the base component reads. An expression in braces is not read.
+ * names of base components are read with `readBaseComponent`. An expression in braces is not read.
  */
 export function readLightningTemplate(key: ComponentKey, file: string, document: TextDocument): BundleFileReading {
   const { text } = document;
@@ -230,12 +322,12 @@ export function readLightningTemplate(key: ComponentKey, file: string, document:
   const references: RawReference[] = [];
   const issues: AnalysisIssue[] = [];
   const nameAt = (name: string, index: number): NameAt => ({ name, ...placeOf(document, index) });
+  const context = { key, file, nameAt, references, issues };
   /** The object each element names with `object-api-name`, or that of the element around it. `null`: not known. */
   const objects: (string | null | undefined)[] = [];
   reading.elements.forEach((element, index) => {
     const tag = element.name.toLowerCase();
     const outer = element.parent === -1 ? undefined : objects[element.parent];
-    let object: string | null | undefined = outer;
     if (tag.startsWith('c-')) {
       const tail = element.name.slice(2);
       // A tag is read in lower case, as HTML reads it.
@@ -257,7 +349,7 @@ export function readLightningTemplate(key: ComponentKey, file: string, document:
             `the tag "${cut(element.name, LONGEST_TEXT_SHOWN)}" names no component in a form that is known here.`,
           ),
         );
-    } else if (tag.includes('-') && !tag.startsWith('lightning-')) {
+    } else if (tag.includes('-') && !tag.startsWith(OF_TEMPLATES.prefix)) {
       issues.push(
         notRead(
           key,
@@ -267,67 +359,16 @@ export function readLightningTemplate(key: ComponentKey, file: string, document:
         ),
       );
     }
-    if (tag.startsWith('lightning-')) {
-      for (const attribute of element.attributes) {
-        const name = attribute.name.toLowerCase();
-        const { value } = attribute;
-        if (value === null || (name !== 'object-api-name' && name !== 'field-name')) continue;
-        const literal = !value.trimStart().startsWith('{');
-        if (name === 'object-api-name') {
-          object = literal && ONE_NAME.test(value) ? value : null;
-          if (object !== null) {
-            references.push({
-              form: 'object',
-              at: nameAt(value, attribute.valueStart),
-              via: 'attribute',
-              tier: 'probable',
-            });
-          } else if (literal) {
-            issues.push(
-              notRead(
-                key,
-                file,
-                nameAt(value, attribute.valueStart),
-                `the object "${cut(value, LONGEST_TEXT_SHOWN)}" is not built like the name of one.`,
-              ),
-            );
-          }
-        } else if (FIELDS_OF_FORM.has(tag) && literal) {
-          const named = partsOf(value, attribute.valueStart).map((part) => nameAt(part.name, part.start));
-          if (named.some((one) => !ONE_NAME.test(one.name))) {
-            issues.push(
-              notRead(
-                key,
-                file,
-                nameAt(value, attribute.valueStart),
-                `the field "${cut(value, LONGEST_TEXT_SHOWN)}" is not built like the name of one.`,
-              ),
-            );
-          } else if (outer === undefined || outer === null) {
-            // Nothing says which object the field is of: the form around it names none, or one in braces.
-            references.push({ form: 'unfollowed', after: null, names: named, via: 'attribute', tier: 'probable' });
-          } else {
-            references.push({
-              form: 'path',
-              start: outer,
-              names: named,
-              kind: 'references',
-              through: 'references',
-              via: 'attribute',
-              tier: 'probable',
-            });
-          }
-        }
-      }
-    }
-    objects[index] = object;
+    objects[index] = tag.startsWith(OF_TEMPLATES.prefix)
+      ? readBaseComponent(context, element, outer, OF_TEMPLATES)
+      : outer;
   });
   if (reading.stop !== null) issues.push(stopped(key, file, document, reading.stop.at, NOT_CLOSED[reading.stop.what]));
   return { references, apex: [], issues, whole: reading.stop === null };
 }
 
 /** What a reader of a file stopped in, as the warning says it. */
-const NOT_CLOSED = {
+export const NOT_CLOSED = {
   string: 'a string',
   comment: 'a comment',
   template: 'a template',
@@ -336,13 +377,19 @@ const NOT_CLOSED = {
 } as const;
 
 /** The place of an index of a text. */
-function placeOf(document: TextDocument, index: number): { line: number; column: number } {
+export function placeOf(document: TextDocument, index: number): { line: number; column: number } {
   const { line, column } = document.place(index);
   return { line, column };
 }
 
 /** The warning that a reader stopped before the end of a file, at a place, in something that is not closed. */
-function stopped(key: ComponentKey, file: string, document: TextDocument, index: number, what: string): AnalysisIssue {
+export function stopped(
+  key: ComponentKey,
+  file: string,
+  document: TextDocument,
+  index: number,
+  what: string,
+): AnalysisIssue {
   const { line, column } = placeOf(document, index);
   return {
     severity: 'warning',

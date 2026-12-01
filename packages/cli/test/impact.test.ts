@@ -186,7 +186,7 @@ describe('orglens impact', () => {
       'What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".',
       'The answer is not complete: 7 types are not analysed yet, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
       '',
-      '26 components refer to it, 18 of them directly.',
+      '27 components refer to it, 18 of them directly.',
       'A flow is listed with the reference of one of its elements, which is listed after it.',
       '',
     ]);
@@ -375,10 +375,10 @@ describe('orglens impact', () => {
     expect(lines[1]).toBe(
       'The answer is not complete: 7 types are not analysed yet, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
     );
-    // The 70 of the project without the field that could not be read, without the one that reads it, without the 5
+    // The 71 of the project without the field that could not be read, without the one that reads it, without the 5
     // methods that read only those and without the 3 that reach them only through calls of those methods.
     expect(lines.find((line) => line.endsWith('of them directly.'))).toBe(
-      '60 components refer to it, 50 of them directly.',
+      '61 components refer to it, 51 of them directly.',
     );
     expect(lines.slice(-5)).toEqual([
       '',

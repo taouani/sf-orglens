@@ -72,12 +72,12 @@ describe('the analysis of the fixture project', () => {
     listed = (await resolveComponents(tree, ['force-app'])).components;
     analysis = analyseSource(tree, listed);
     // What the objects, fields and rules say. What the flows, the workflow rules, the record types, the field sets,
-    // the records of custom metadata, the email templates, the report types, the quick actions and the Lightning web
-    // components say is measured in their files.
+    // the records of custom metadata, the email templates, the report types, the quick actions, the Lightning web
+    // components and the Aura component say is measured in their files.
     references = analysis.components
       .filter(
         (one) =>
-          !/^(?:Flow|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle):/.test(
+          !/^(?:Flow|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle):/.test(
             one.key,
           ),
       )
@@ -203,14 +203,14 @@ describe('the analysis of the fixture project', () => {
     // field set, 5 records of custom metadata, an email template, a report type and a quick action. The two objects
     // without a file were not looked at. 35 of the fields and rules hold a formula or a default value, and so do 7
     // elements of flows, 2 workflow rules, 2 field updates and the quick action. The 7 flows have 57 elements. Both
-    // Lightning web components have JavaScript and a template.
+    // Lightning web components have JavaScript and a template, and the Aura component has JavaScript and markup.
     expect(analysis.work).toEqual([
       { origin: 'parser:xml', components: 99, failedFiles: 0 },
       { origin: 'parser:formula', components: 47, failedFiles: 0 },
       { origin: 'parser:flow', components: 64, failedFiles: 0 },
       NO_APEX,
-      { origin: 'parser:javascript', components: 2, failedFiles: 0 },
-      { origin: 'parser:markup', components: 2, failedFiles: 0 },
+      { origin: 'parser:javascript', components: 3, failedFiles: 0 },
+      { origin: 'parser:markup', components: 3, failedFiles: 0 },
     ]);
     const withFormula = analysis.components.filter((one) =>
       one.references.some((reference) => reference.origin === 'parser:formula'),
@@ -260,11 +260,11 @@ describe('the analysis of the fixture project', () => {
   it('leaves the components of every other type without attributes and without references', () => {
     const others = analysis.components.filter(
       (one) =>
-        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle):/.test(
+        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle):/.test(
           one.key,
         ),
     );
-    expect(others).toHaveLength(40);
+    expect(others).toHaveLength(39);
     for (const one of others) expect(one).toMatchObject({ attrs: null, references: [] });
   });
 
@@ -330,9 +330,10 @@ describe('the analysis of the fixture project', () => {
         issues: analysis.issues,
       });
       // 112 references of fields and rules, 129 of flows, 33 of workflow rules, 33 of record types, a field set
-      // and records of custom metadata, 27 of an email template, a report type and a quick action, and 12 of a
-      // Lightning web component.
-      expect(written).toMatchObject({ components: 207, references: 346 });
+      // and records of custom metadata, 27 of an email template, a report type and a quick action, 12 of a
+      // Lightning web component, and 9 of the Aura component: without the reader of Apex, no method of its controller
+      // is known.
+      expect(written).toMatchObject({ components: 207, references: 355 });
 
       const graph = sqlGraph(store, snapshot);
       const status = graph.find(key('CustomField', 'Invoice__c.Status__c'));

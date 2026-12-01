@@ -1,7 +1,7 @@
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "fixture".
 The answer is not complete: 7 types are not analysed yet, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-70 components refer to it, 51 of them directly.
+71 components refer to it, 52 of them directly.
 A flow is listed with the reference of one of its elements, which is listed after it.
 
 DEPTH  COMPONENT                                                                          CONFIDENCE  KIND        REFERS TO                                                                          WHERE
@@ -26,6 +26,7 @@ DEPTH  COMPONENT                                                                
 1      ApexClass:parsertorture#method:averagepaid()                                       confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/ParserTorture.cls:68
 1      ApexClass:parsertorture#method:typeof()                                            confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/ParserTorture.cls:61
 1      ApexClass:parsertorture#prop:lastamount                                            confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/ParserTorture.cls:16
+1      AuraDefinitionBundle:invoicepanel                                                  probable    references  CustomField:invoice__c.amount__c                                                   force-app/main/default/aura/invoicePanel/invoicePanel.cmp:6
 1      CustomField:invoice__c.late_fee__c                                                 confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/objects/Invoice__c/fields/Late_Fee__c.field-meta.xml:6
 1      CustomField:invoice__c.summary__c                                                  confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/objects/Invoice__c/fields/Summary__c.field-meta.xml:5
 1      CustomField:invoice__c.total__c                                                    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/objects/Invoice__c/fields/Total__c.field-meta.xml:4

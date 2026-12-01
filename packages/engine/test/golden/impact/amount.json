@@ -443,6 +443,26 @@
       "package": null
     },
     {
+      "key": "AuraDefinitionBundle:invoicepanel",
+      "type": "AuraDefinitionBundle",
+      "name": "invoicePanel",
+      "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp-meta.xml",
+      "depth": 1,
+      "confidence": "probable",
+      "reference": {
+        "from": "AuraDefinitionBundle:invoicepanel",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "references",
+        "origin": "parser:markup",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/aura/invoicePanel/invoicePanel.cmp",
+        "line": 6,
+        "column": 61
+      },
+      "package": null
+    },
+    {
       "key": "CustomField:invoice__c.late_fee__c",
       "type": "CustomField",
       "name": "Invoice__c.Late_Fee__c",
