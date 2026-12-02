@@ -222,9 +222,9 @@ Phase 4 added 9 components in its second work package, and changed no file that 
 cases:
 
 - two permission sets that give access of every kind Phase 4 reads (`Invoice_Manager`, `Invoice_Viewer`): an object
-  with every action, one with four and a standard object with one, a field with read and edit, a formula field and a
-  standard field with read only, two classes, a page, a custom permission, a custom metadata type, a flow, a record
-  type, the tab as visible and as available, and the application. Three of their entries give nothing: a class that
+  with every action but "View All Fields", one with four and a standard object with one, a field with read and edit,
+  a formula field and a standard field with read only, three classes, two pages, a custom permission, a custom
+  metadata type, a flow, two record types, the tab as visible and as available, and the application. Three of their entries give nothing: a class that
   is not enabled, a field with neither read nor edit, and a custom permission that is not enabled. One object has
   "View All Fields", which reads every field of the object without naming one;
 - a permission set group of both (`Billing_Team`) with a muting permission set that takes the right to create an
@@ -522,8 +522,8 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
   `via: permission`, from the component of the file, at the name in the element: an object, a field, a class, a page,
   a tab, an application, a custom permission, a record type, a flow and a custom metadata type, which is an object.
   A field and a record type are named with their object in front; the word is the part after the dot. The object in
-  front is no grant of the object, and has a negative where it stands in a field permission, as the object of a tab
-  has.
+  front is no grant of the object, and has a negative at each such place. So has the object at each tab of the
+  object, which is named after it.
 - `access` lists what an element gives, in this order: of an object `create`, `read`, `edit`, `delete`, `view-all`,
   `modify-all` and `view-all-fields`; of a field `read` and `edit`; of a tab `visible` or `available` in a permission
   set, and `default-on` or `default-off` in a profile; of an application and of a record type `visible`, and
@@ -625,7 +625,8 @@ analyser. It checks that:
   other field, the object of a process is the value at the top of its file, and a text that names a record type
   is compared with `RecordType.DeveloperName`;
 - every element of a profile, a permission set and a muting permission set that gives access has a grant at its
-  name with what it gives, and every element that gives nothing a negative; every grant stands at such an element;
+  name with what it gives, and every element that gives nothing a negative; every grant stands at such an element
+  and grants what it names; the object in front of a field or a record type, and the object of a tab, has a negative;
   every permission set and muting permission set a group holds has a reference; and a grant points at a type that
   can be granted, has a list of what it gives exactly where its target has more than one access, and is muted
   exactly in a muting permission set;
@@ -636,7 +637,7 @@ analyser. It checks that:
   statement. A check counts exactly where it is of the object of the statement and in its member. Every such word
   in code, in a member that has a query or a DML statement, is the mark of a mode;
 - the numbers this page quotes are the numbers of the key: 972 references (112 of Phase 1, 222 of Phase 2, 598 of
-  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 106 negatives and 9 unknowns, in 157
+  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 122 negatives and 9 unknowns, in 157
   components, and the sharing of 34 classes and the modes of 13 statements;
 - versions 0 to 3 of the key still name places that exist and have nothing that version 4 has not. The Apex
   part of versions 0 and 1 is that of version 2. Versions 2 to 4 say nothing else about a file of fields or rules

@@ -2302,11 +2302,27 @@ negatives:
   - { file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml, line: 16, match: ParserTorture, not: ApexClass:parsertorture, why: "The access to the class is not enabled: the entry grants nothing." }
   - { file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml, line: 27, match: Unused_Field__c, not: CustomField:invoice__c.unused_field__c, why: The description of a permission set is text. }
   - { file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml, line: 30, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
+  - { file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml, line: 35, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
   - { file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml, line: 35, match: Legacy_Code__c, not: CustomField:invoice__c.legacy_code__c, why: "Neither read nor edit: the entry grants nothing." }
+  - { file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml, line: 40, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
+  - { file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml, line: 45, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
+  - { file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml, line: 50, match: Invoice_Line__c, not: CustomObject:invoice_line__c, why: "The object of a field permission. The permission is on the field." }
+  - { file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml, line: 84, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
   - { file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml, line: 88, match: Invoice__c, not: CustomObject:invoice__c, why: "The tab of the object, not the object." }
   - { file: force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml, line: 13, match: Approve_Large_Invoices, not: CustomPermission:approve_large_invoices, why: "The custom permission is not enabled: the entry grants nothing." }
+  - { file: force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml, line: 18, match: Account, not: CustomObject:account, why: "The object of a field permission. The permission is on the field." }
+  - { file: force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml, line: 23, match: Account, not: CustomObject:account, why: "The object of a field permission. The permission is on the field." }
+  - { file: force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml, line: 28, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
+  - { file: force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml, line: 33, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
+  - { file: force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml, line: 73, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
+  - { file: force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml, line: 77, match: Invoice__c, not: CustomObject:invoice__c, why: "The tab of the object, not the object." }
   - { file: force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml, line: 3, match: Invoice_No_Create, not: MutingPermissionSet:invoice_no_create, why: The description of a group is text. }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 20, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 25, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a field permission. The permission is on the field." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 44, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
   - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 44, match: Credit_Note, not: RecordType:invoice__c.credit_note, why: "The record type is not visible: the entry grants nothing." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 49, match: Invoice__c, not: CustomObject:invoice__c, why: "The object of a record type. The visibility is of the record type." }
+  - { file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml, line: 53, match: Invoice__c, not: CustomObject:invoice__c, why: "The tab of the object, not the object." }
 # Places where the target cannot be known from the source. An analyser must say so, not stay silent and not guess.
 # One entry for each name whose target is not known.
 unknowns:

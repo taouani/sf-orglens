@@ -1406,7 +1406,7 @@ describe('the answer key', () => {
       phase4: 40,
       grants: 37,
       stretch: 14,
-      negatives: 106,
+      negatives: 122,
       unknowns: 9,
       sharing: 34,
       modes: 13,
@@ -1427,6 +1427,8 @@ interface Granted {
   readonly access: readonly string[];
   /** False where the element gives nothing, such as a field with read and edit both false. */
   readonly gives: boolean;
+  /** The word of an object in the name: in front of a field or a record type, or the whole name of a tab. */
+  readonly object: string | undefined;
 }
 
 /** Each kind of access: the element that holds the name, the type of the target, and what each flag gives. */
@@ -1518,6 +1520,7 @@ function grantedIn(file: string): Granted[] {
       to: buildKey({ type: kind.type, fullName: name }),
       access: on.map(([, given]) => given).filter((given) => given !== ''),
       gives: on.length > 0,
+      object: name.includes('.') ? name.slice(0, name.indexOf('.')) : kind.type === 'CustomTab' ? name : undefined,
     });
     at = end;
   }
@@ -1547,7 +1550,16 @@ describe('the permissions of the project', () => {
       const muting = file.includes('/mutingpermissionsets/');
       for (const granted of grantedIn(file)) {
         const at = placeOf(granted);
-        seen.add(at);
+        seen.add(`${at} ${granted.to}`);
+        // The object in front of a field or a record type, and the object a tab of an object is named after, is no
+        // grant of the object: each such place has a negative of it.
+        if (granted.object !== undefined) {
+          const object = buildKey({ type: 'CustomObject', fullName: granted.object });
+          const where = placeOf({ ...granted, match: granted.object });
+          const named = key.negatives.some((one) => placeOf(one) === where && one.not === object);
+          if ((granted.object !== granted.match || inProject.has(object)) && !named)
+            wrong.push(`${where}: no negative of ${object}`);
+        }
         const entry = grants.find((grant) => placeOf(grant) === at && grant.to === granted.to);
         const negative = key.negatives.find((one) => placeOf(one) === at && one.not === granted.to);
         if (granted.gives) {
@@ -1561,8 +1573,9 @@ describe('the permissions of the project', () => {
         }
       }
     }
-    // Every grant of the key stands at such an element.
-    for (const grant of grants) if (!seen.has(placeOf(grant))) wrong.push(`${grant.id}: no element gives it`);
+    // Every grant of the key stands at such an element, and grants what the element names.
+    for (const grant of grants)
+      if (!seen.has(`${placeOf(grant)} ${grant.to}`)) wrong.push(`${grant.id}: no element gives it`);
     expect(wrong).toEqual([]);
   });
 
@@ -1644,7 +1657,7 @@ describe('the sharing and the modes of the Apex of the project', () => {
     'strip-inaccessible': /\bSecurity\.$/,
     'as-user': /\bas\s+$/,
     check: /\.$/,
-    'system-mode': /\b(?:WITH\s+|AccessLevel\.)$/,
+    'system-mode': /\b(?:WITH\s+|AccessLevel\.|as\s+)$/,
   };
   const MARK_WORDS: Readonly<Record<string, readonly string[]>> = {
     'user-mode': ['USER_MODE'],

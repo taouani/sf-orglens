@@ -478,6 +478,11 @@ export function loadAnswerKey(wanted: KeyVersion = 4): AnswerKey {
       sharing: isOneOf(SHARINGS, keyword) ? keyword : 'none',
     };
   });
+  // A class has one keyword, and a statement one way to run: a second entry for either would hide the first.
+  sharing.forEach((entry, index) => {
+    if (sharing.findIndex((other) => other.class === entry.class) !== index)
+      problems.push(`sharing[${String(index)}]: the class ${entry.class} stands in the key twice.`);
+  });
 
   const modes = list('modes', root['modes'] ?? []).map((value, index): KeyMode => {
     const where = `modes[${String(index)}]`;
@@ -507,6 +512,11 @@ export function loadAnswerKey(wanted: KeyVersion = 4): AnswerKey {
       mark: place(`${where}.mark`, file, mark),
       why,
     };
+  });
+  const statementOf = (one: KeyMode): string => `${one.file}:${String(one.line)}:${String(one.column)}`;
+  modes.forEach((entry, index) => {
+    if (modes.findIndex((other) => statementOf(other) === statementOf(entry)) !== index)
+      problems.push(`modes[${String(index)}]: the statement ${statementOf(entry)} stands in the key twice.`);
   });
 
   if (problems.length > 0) {
