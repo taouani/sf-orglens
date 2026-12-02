@@ -96,6 +96,13 @@ export interface CrossCheck {
    */
   readonly notRead: readonly CrossCheckPair[];
   /**
+   * Pairs Salesforce reports and the analysis lacks, to a type of Apex that holds no metadata, named as an object,
+   * sorted: `AggregateResult`, the type of the rows of a query with an aggregate function. The analysis gives nothing
+   * for it on purpose: it is no object the analysis knows (decision record 0087). They are no issue of the analysis
+   * (decision record 0110).
+   */
+  readonly noMetadata: readonly CrossCheckPair[];
+  /**
    * Pairs the analysis has, of a kind the API is known to report, for which no row was compared, sorted. Either
    * the analysis found a reference that is none, or the API left one out, or the row is one that is missing or
    * could not be matched.
@@ -427,6 +434,16 @@ const expressionOf = ({ from, to }: CrossCheckPair): boolean =>
   (typeOf(from) === 'ApexPage' && (typeOf(to) === 'CustomField' || typeOf(to) === 'CustomObject')) ||
   (typeOf(from) === 'AuraDefinitionBundle' && typeOf(to) === 'CustomField');
 
+/**
+ * The objects Salesforce reports that hold no metadata, as keys: `AggregateResult`, which Apex names as the type of the
+ * rows of a query with an aggregate function. The test org reports a pair to it from each class of the fixture project
+ * that names it, as the author reads the public log of run 37 of "Live org" (decision record 0110).
+ */
+const NO_METADATA: ReadonlySet<string> = new Set([buildKey({ type: 'CustomObject', fullName: 'AggregateResult' })]);
+
+/** True for the key of an object Salesforce reports that holds no metadata (decision record 0110). */
+export const holdsNoMetadata = (key: string): boolean => NO_METADATA.has(key);
+
 /** Compares the rows of the Dependency API with the references of an analysis. */
 export function crossCheck(input: CrossCheckInput): CrossCheck {
   const analysedTypes = new Set(input.analysedTypes);
@@ -526,6 +543,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   let coveredByPart = 0;
   const missed: CrossCheckPair[] = [];
   const notRead: CrossCheckPair[] = [];
+  const noMetadata: CrossCheckPair[] = [];
   for (const pair of reported.values()) {
     const targets = found.get(pair.from);
     if (targets?.has(pair.to) === true) {
@@ -537,6 +555,8 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       coveredByPart += 1;
     } else if (expressionOf(pair)) {
       notRead.push(pair);
+    } else if (holdsNoMetadata(pair.to)) {
+      noMetadata.push(pair);
     } else {
       missed.push(pair);
     }
@@ -569,6 +589,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     coveredByPart,
     missed: missed.sort(byPair),
     notRead: notRead.sort(byPair),
+    noMetadata: noMetadata.sort(byPair),
     onlyOrgLens: onlyOrgLens.sort(byPair),
     notReported: [...reasons].sort(([a], [b]) => compare(a, b)).map(([reason, pairs]) => ({ reason, pairs })),
   };
