@@ -21,7 +21,7 @@ import { addIssue } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
 import { BESIDES_THE_KEY, fixtureDependencyRows, keyedPairs } from './helpers/fixture-dependencies.ts';
-import { besidesKnownGap } from './helpers/known-gap.ts';
+import { besidesAccess, besidesKnownGap } from './helpers/known-gap.ts';
 import {
   dependencyRow,
   mockDependencies,
@@ -123,8 +123,11 @@ const QUERIES_FOR_VERSIONS = 2;
 const queryPaths = (): string[] => [
   ...new Set(mock.requests.filter((request) => request.path.includes('query')).map((request) => request.path)),
 ];
+/** The issues of the reading, without the warning about the access settings that every snapshot here holds. */
 const ofReading = (report: CoverageReport): string[] =>
-  report.issues.filter((issue) => issue.stage === 'read').map((issue) => `${issue.severity} ${issue.code}`);
+  besidesAccess(report.issues)
+    .filter((issue) => issue.stage === 'read')
+    .map((issue) => `${issue.severity} ${issue.code}`);
 
 /**
  * Makes the mock org hold a draft of a flow beside its active version, as the test org does after the step that
@@ -213,7 +216,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(BESIDES_THE_KEY).toBe(11);
 
       expect(report.snapshot.status).toBe('complete');
-      expect(besidesKnownGap(report.issues)).toEqual([]);
+      expect(besidesKnownGap(besidesAccess(report.issues))).toEqual([]);
       expect(report.analysis?.complete).toBe(true);
       // Two queries for the versions of the flows, then the query for every row, one for each type of component
       // that refers and one for the rest. No answer is near the limit here, and the first does not stand for the
@@ -270,7 +273,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         },
       });
       // The fixture project is made to have something of every kind. The pairs of Phase 3 are those the test org
-      // reported in run 31 of "Live org" (`docs/research/phase-3/real-org.md`, section 3).
+      // reported in run 31 of "Live org" (`docs/research/phase-3/real-org.md`, section 3), and 12 from the two
+      // classes of Phase 4, which the rules of `fixture-dependencies.ts` give and no run has measured yet.
       const from = (type: string): number => ofPhase3.filter((pair) => pair.from[0] === type).length;
       expect([
         from('ApexClass'),
@@ -278,7 +282,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         from('LightningComponentBundle'),
         from('AuraDefinitionBundle'),
         from('ApexPage'),
-      ]).toEqual([161, 6, 8, 4, 4]);
+      ]).toEqual([173, 6, 8, 4, 4]);
       expect(pairs.length - ofPhase3.length).toBeGreaterThan(40);
       expect(pairs.filter((pair) => pair.from[0] === 'Flow').length).toBeGreaterThan(40);
       // What the analysis has and the API never reports is counted by its reason, and is no issue. The mock org
@@ -919,7 +923,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await snap(dir);
       expect(report.snapshot.status).toBe('complete');
       expect(report.analysis?.complete).toBe(true);
-      expect(besidesKnownGap(report.issues)).toEqual([
+      expect(besidesKnownGap(besidesAccess(report.issues))).toEqual([
         {
           stage: 'read',
           severity: 'warning',
@@ -1027,7 +1031,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const notProven = unproven.crossCheck?.queriesNotProven ?? 0;
       expect(notProven).toBeGreaterThan(0);
       expect(unproven.snapshot.status).toBe('complete');
-      expect(unproven.issues.filter((issue) => issue.stage === 'read')).toEqual([
+      expect(besidesAccess(unproven.issues).filter((issue) => issue.stage === 'read')).toEqual([
         {
           stage: 'read',
           severity: 'warning',
@@ -1049,7 +1053,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.crossCheck?.rows).toBeLessThan(rowsOf(metadata).length);
       const left = (report.crossCheck?.queriesCutOff ?? 0) + (report.crossCheck?.queriesFailed ?? 0);
       expect(left).toBeGreaterThan(0);
-      expect(report.issues.filter((issue) => issue.stage === 'read')).toEqual([
+      expect(besidesAccess(report.issues).filter((issue) => issue.stage === 'read')).toEqual([
         {
           stage: 'read',
           severity: 'warning',

@@ -39,3 +39,14 @@ export function besidesKnownGap<T extends Reported>(issues: readonly T[]): T[] {
   });
   return issues.filter((issue) => gapOf(issue) === -1);
 }
+
+/**
+ * The issues of a report on a snapshot of an org that holds the whole fixture project, without the one warning that
+ * every such snapshot holds since Phase 4: its profile and permission sets hold only a part of their access settings
+ * (`ACCESS_INCOMPLETE`, which `org-snapshot.test.ts` holds word for word). It has to be there exactly once.
+ */
+export function besidesAccess<T extends Reported>(issues: readonly T[]): T[] {
+  const access = issues.filter((issue) => issue.severity === 'warning' && issue.code === 'ACCESS_INCOMPLETE');
+  if (access.length !== 1) throw new Error(`The warning ACCESS_INCOMPLETE is reported ${String(access.length)} times.`);
+  return issues.filter((issue) => !access.includes(issue));
+}

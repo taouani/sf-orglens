@@ -17,7 +17,7 @@ import { openStore, type Store } from '../src/store/open.ts';
 import { countIssues, readAnalysisWarnings, readCoverage, readIssues } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
-import { besidesKnownGap } from './helpers/known-gap.ts';
+import { besidesAccess, besidesKnownGap } from './helpers/known-gap.ts';
 import { mockDependencies } from './helpers/mock-dependencies.ts';
 import { metadataFromSource, soapFault, type MockMetadata } from './helpers/mock-metadata.ts';
 import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
@@ -127,9 +127,14 @@ const askedByNumber = (): string[][] =>
     .map((request) => [...request.body.matchAll(/<members>([^<]*-[0-9]+)<\/members>/g)].map((match) => match[1] ?? ''))
     .filter((members) => members.length > 0);
 
-/** The issues of the reading, as `severity CODE`, and the ones about flows with all they say. */
+/**
+ * The issues of the reading, as `severity CODE`, without the warning about the access settings that every snapshot
+ * here holds, and the ones about flows with all they say.
+ */
 const codesOf = (report: CoverageReport): string[] =>
-  report.issues.filter((issue) => issue.stage === 'read').map((issue) => `${issue.severity} ${issue.code}`);
+  besidesAccess(report.issues)
+    .filter((issue) => issue.stage === 'read')
+    .map((issue) => `${issue.severity} ${issue.code}`);
 const aboutFlows = (report: CoverageReport): unknown[] =>
   report.issues
     .filter((issue) => issue.stage === 'read' && issue.code.includes('FLOW'))

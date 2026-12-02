@@ -136,6 +136,50 @@
       "package": null
     },
     {
+      "key": "ApexClass:invoiceaccess",
+      "type": "ApexClass",
+      "name": "InvoiceAccess",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:checkedonanotherobject()",
+        "to": "CustomField:invoice__c.region__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 40,
+        "column": 28
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceaccess#method:checkedonanotherobject()",
+      "type": "ApexClass",
+      "name": "InvoiceAccess.checkedOnAnotherObject()",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:checkedonanotherobject()",
+        "to": "CustomField:invoice__c.region__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 40,
+        "column": 28
+      },
+      "package": null
+    },
+    {
       "key": "CustomField:invoice__c.approver_backup_email__c",
       "type": "CustomField",
       "name": "Invoice__c.Approver_Backup_Email__c",
@@ -269,6 +313,20 @@
         "readInPart": true
       },
       {
+        "type": "CustomApplication",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "CustomTab",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
         "type": "ExternalCredential",
         "listed": 1,
         "retrieved": 1,
@@ -281,6 +339,34 @@
         "retrieved": 2,
         "listing": "ok",
         "readInPart": true
+      },
+      {
+        "type": "MutingPermissionSet",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "PermissionSet",
+        "listed": 2,
+        "retrieved": 2,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "PermissionSetGroup",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "Profile",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
       }
     ],
     "partial": [],

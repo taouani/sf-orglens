@@ -6,7 +6,8 @@ org, and nothing is copied from another project.
 | Path                          | What it is                                                                          |
 | ----------------------------- | ----------------------------------------------------------------------------------- |
 | `billing-sfdx/`               | A small Salesforce project in source format: invoices, their lines, and Apex.       |
-| `expected/answer-key.v3.yaml` | The answer key: every reference an analyser must find in the project.               |
+| `expected/answer-key.v4.yaml` | The answer key: every reference an analyser must find in the project.               |
+| `expected/answer-key.v3.yaml` | The key of Phase 3, kept so that the check can say what version 4 changed.          |
 | `expected/answer-key.v2.yaml` | The key of Phase 2, kept so that the check can say what version 3 changed.          |
 | `expected/answer-key.v1.yaml` | The key of Phase 1, kept so that the check can say what version 2 changed.          |
 | `expected/answer-key.v0.yaml` | The key of Phase 0, kept as the key the Apex trial was scored with.                 |
@@ -21,14 +22,15 @@ The decision behind the format is [record 0029](../docs/adr/0029-fixture-and-ans
 
 ## The project
 
-`billing-sfdx` has 148 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
-rules, 28 Apex classes and 2 triggers, 7 flows, the workflow rules of two objects (2 files with 4 rules and the 6 actions
+`billing-sfdx` has 157 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
+rules, 30 Apex classes and 2 triggers, 7 flows, the workflow rules of two objects (2 files with 4 rules and the 6 actions
 they start), 2 record types, a field set, an email template with its folder, a report type, a quick action, 5 records of
 a custom metadata type, 2 Lightning web components, an Aura component, 2 Visualforce pages, a named credential with the
-external credential it signs in with, and four components that are only there to be referred to: the file of custom
-labels with one label, a custom permission and a global value set. Four of the objects are targets too: a custom
-setting, a custom metadata type, `Tax_Code__c` and the platform event `Invoice_Paid__e`. It is small on purpose. Each
-file is there for a case that an analyser can get wrong:
+external credential it signs in with, a profile, 2 permission sets, a permission set group and a muting permission set,
+and six components that are only there to be referred to: the file of custom labels with one label, a custom
+permission, a global value set, the tab of the invoice and an application. Four of the objects are targets too: a
+custom setting, a custom metadata type, `Tax_Code__c` and the platform event `Invoice_Paid__e`. It is small on purpose.
+Each file is there for a case that an analyser can get wrong:
 
 - formulas on formulas, across a lookup, through the owner, with a comment and with a field name inside text;
 - two roll-up summaries and a lookup filter;
@@ -216,6 +218,35 @@ the Apex compiles, and the named credential, the external credential and the num
 are taken as they are. `docs/research/phase-3/real-org.md` has the run and which pairs of the key the Dependency
 API reports.
 
+Phase 4 added 9 components in its second work package, and changed no file that was there. The new files are these
+cases:
+
+- two permission sets that give access of every kind Phase 4 reads (`Invoice_Manager`, `Invoice_Viewer`): an object
+  with every action but "View All Fields", one with four and a standard object with one, a field with read and edit,
+  a formula field and a standard field with read only, three classes, two pages, a custom permission, a custom
+  metadata type, a flow, two record types, the tab as visible and as available, and the application. Three of their entries give nothing: a class that
+  is not enabled, a field with neither read nor edit, and a custom permission that is not enabled. One object has
+  "View All Fields", which reads every field of the object without naming one;
+- a permission set group of both (`Billing_Team`) with a muting permission set that takes the right to create an
+  invoice away (`Invoice_No_Create`). The description of the group names the muting permission set in text;
+- a custom profile (`Billing_Clerk`) with the user licence `Salesforce`: an object, two fields, a class, a page, a
+  custom metadata type, the application, the tab on by default, one record type that is visible and the default and
+  one that is not visible;
+- the tab of `Invoice__c` and the Lightning application `Billing`, which the permissions name. Both are outside the
+  logic tier, and only targets;
+- a class `with sharing` that reads and writes invoices in each way Apex has to run with the access of the user
+  (`InvoiceAccess`): a query `WITH SECURITY_ENFORCED`, `stripInaccessible` around a query and before an update, a
+  check of `isAccessible` before a query and of `isCreateable` before an insert, and `Database.delete` with
+  `AccessLevel.USER_MODE`; beside them a check of another object before a query, and a check in another method;
+- a class `without sharing` that the first calls (`InvoiceArchive`), with a query `WITH SYSTEM_MODE`, an inner class
+  that declares no keyword and one `with sharing`.
+
+**The 9 components have not been deployed yet.** Three things in them I could not check without the test org:
+whether a deploy can create a profile there, whether a permission set takes `flowAccesses` for a flow that does not
+restrict who runs it, and whether the org takes "View All Fields" (`viewAllFields`). By the plan of Phase 4, a
+profile that a deploy cannot create becomes a file of the repository only. What the first deploy says is written
+here when it has run.
+
 ## The answer key
 
 The key was written by hand, by reading the files, before any analyser existed. Version 2 has one exception: the
@@ -228,7 +259,7 @@ They were written by reading the files first, all the same. The key is the measu
 must not be produced by one. Change it by hand, in the same pull request as the file it describes, and never to make
 an analyser pass.
 
-It has six parts:
+It has eight parts:
 
 - `components`: what the project contains, by type and full name.
 - `standard`: targets that Salesforce provides, such as `Account` or the `Name` of an invoice. They have no file here.
@@ -238,6 +269,9 @@ It has six parts:
   for the analysers up to the phase it names: the place is a reference that no analyser reads yet.
 - `unknowns`: places where the target cannot be known from the source, and an analyser has to say so. There is one
   entry for each name whose target is not known.
+- `sharing` (since version 4): the keyword of sharing each Apex class declares.
+- `modes` (since version 4): the queries and DML statements that run with the access of the user, or after a check
+  of it.
 
 One reference looks like this:
 
@@ -252,19 +286,21 @@ One reference looks like this:
         - { line: 27, match: update, kind: writes, to: CustomObject:invoice__c, via: dml, op: update }
 ```
 
-| Field           | Meaning                                                                                                                                                                                                                                              |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `from`          | The component key of the member the reference starts from: a method, a property, a field, a rule, or the component of a file of markup.                                                                                                              |
-| `line`, `match` | Where it stands: the whole word `match` on that line. The column is worked out from the file.                                                                                                                                                        |
-| `nth`           | Which occurrence of the word on the line, when there are several. Default `1`.                                                                                                                                                                       |
-| `kind`          | `reads`, `writes`, `references`, `extends`, `implements`, `uses-type`, `triggers-on` or `calls`.                                                                                                                                                     |
-| `to`            | The component key of the target: a component, or a member of an Apex class (`ApexClass:invoiceservice#method:markpaid(id)`).                                                                                                                         |
-| `via`           | How the source names the target, see below.                                                                                                                                                                                                          |
-| `tier`          | `confirmed` (default), `probable` or `possible`.                                                                                                                                                                                                     |
-| `op`            | For a DML statement: `insert`, `update`, `upsert`, `delete`, `undelete`, `merge`, and `publish` for `EventBus.publish`. For a record element of a flow: `lookup`, `create`, `update`, `delete`.                                                      |
-| `stretch`       | `true` for a reference that is hard to find. Missing it costs no recall, finding it costs no precision.                                                                                                                                              |
-| `note`          | Why the entry is there, for the reader.                                                                                                                                                                                                              |
-| `phase`         | The roadmap phase whose analyser must find it: `1` for fields and rules, `2` for flows, workflow rules and the other metadata of Phase 2, `3` for Apex, markup and named credentials. It stands on the file, and on an entry whose phase is another. |
+| Field           | Meaning                                                                                                                                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from`          | The component key of the member the reference starts from: a method, a property, a field, a rule, or the component of a file of markup.                                                                                                                                   |
+| `line`, `match` | Where it stands: the whole word `match` on that line. The column is worked out from the file.                                                                                                                                                                             |
+| `nth`           | Which occurrence of the word on the line, when there are several. Default `1`.                                                                                                                                                                                            |
+| `kind`          | `reads`, `writes`, `references`, `extends`, `implements`, `uses-type`, `triggers-on`, `calls` or `grants`.                                                                                                                                                                |
+| `to`            | The component key of the target: a component, or a member of an Apex class (`ApexClass:invoiceservice#method:markpaid(id)`).                                                                                                                                              |
+| `via`           | How the source names the target, see below.                                                                                                                                                                                                                               |
+| `tier`          | `confirmed` (default), `probable` or `possible`.                                                                                                                                                                                                                          |
+| `op`            | For a DML statement: `insert`, `update`, `upsert`, `delete`, `undelete`, `merge`, and `publish` for `EventBus.publish`. For a record element of a flow: `lookup`, `create`, `update`, `delete`.                                                                           |
+| `access`        | For a grant: what it gives, as a list in a fixed order (see "What is keyed in the files of Phase 4").                                                                                                                                                                     |
+| `muted`         | `true` for a grant that a muting permission set takes away.                                                                                                                                                                                                               |
+| `stretch`       | `true` for a reference that is hard to find. Missing it costs no recall, finding it costs no precision.                                                                                                                                                                   |
+| `note`          | Why the entry is there, for the reader.                                                                                                                                                                                                                                   |
+| `phase`         | The roadmap phase whose analyser must find it: `1` for fields and rules, `2` for flows, workflow rules and the other metadata of Phase 2, `3` for Apex, markup and named credentials, `4` for permissions. It stands on the file, and on an entry whose phase is another. |
 
 Values of `via`: `formula`, `filter`, `summary`, `lookup`, `display-field`, `controlling-field` and `value-set` in
 the files of fields and rules; `field` (plain field access, also of a member of a class), `soql`, `sosl`, `dml`,
@@ -307,6 +343,13 @@ Version 3 has these more, for Apex, for markup and for the files around them:
 
 In markup, `merge-field` is also `{!$Label.c.Name}` of an Aura component, and `text` a name that its JavaScript
 holds in a literal: `'c.pay'` for a method of its controller and `'$Label.c.Name'` for a label.
+
+Version 4 has two more, for the files of permissions:
+
+| `via`        | Where the name stands                                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `permission` | The name of what an element of a profile, a permission set or a muting permission set gives access to, in its element. |
+| `group`      | A permission set or a muting permission set that a permission set group holds.                                         |
 
 ### What is keyed
 
@@ -367,15 +410,21 @@ what a reference is: `'... FROM Invoice__c ORDER BY ' + fieldName` holds a `prob
   (`$RecordType.DeveloperName = 'Credit_Note'`). No phase reads a text of such a formula for a name yet. The
   place has no negative either, so a report of it is counted neither for nor against an analyser. Whether it
   should be keyed is a question for the maintainer.
+- In a profile or a permission set: the user permissions, such as "View All Data", which name no component
+  (decision record 0105). The fixture has none. The object of a tab and the tabs of an application, which are of
+  the presentation tier, as the tab and the application are.
 
 Version 0 of the key did not key global variables. Version 1 does, also in the rule of Phase 0 that names
 `$Profile.Name`. Version 2 adds what Phase 2 reads. Version 3 adds what Phase 3 reads: in the Apex that was there,
 the kinds that versions 0 to 2 did not key, and everything of the new files. Everything of an older version is in
 the next one unchanged, and the Apex part of versions 0 to 2 is the same entry for entry, and in version 3 too: the
 check compares the files. Where version 3 says more about a line of version 2, it does so with entries of its own,
-and its header lists the one such entry that stands in a file of flows.
+and its header lists the one such entry that stands in a file of flows. Version 4 adds what Phase 4 reads: the
+permissions, the sharing of every class and the modes of the statements that run as the user, with the new files.
+It says about every file of version 3 what version 3 says, entry for entry: no such file changed. A later pull
+request of the same work package adds the history of changes and the verdicts of what breaks.
 
-Later versions of the fixture add components and permissions with the phases that read them.
+Later versions of the fixture add components with the phases that read them.
 
 ### What is keyed in the files of Phase 2
 
@@ -467,6 +516,41 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
   analysers up to Phase 3, and a later version of the key may turn it into a reference. Every other negative holds
   in every version.
 
+### What is keyed in the files of Phase 4
+
+- A profile, a permission set and a muting permission set `grants` what each of their elements gives access to,
+  `via: permission`, from the component of the file, at the name in the element: an object, a field, a class, a page,
+  a tab, an application, a custom permission, a record type, a flow and a custom metadata type, which is an object.
+  A field and a record type are named with their object in front; the word is the part after the dot. The object in
+  front is no grant of the object, and has a negative at each such place. So has the object at each tab of the
+  object, which is named after it.
+- `access` lists what an element gives, in this order: of an object `create`, `read`, `edit`, `delete`, `view-all`,
+  `modify-all` and `view-all-fields`; of a field `read` and `edit`; of a tab `visible` or `available` in a permission
+  set, and `default-on` or `default-off` in a profile; of an application and of a record type `visible`, and
+  `default` where a profile makes it the default. A grant of a class, a page, a custom permission, a flow or a custom
+  metadata type gives the one access there is, and has no list.
+- An element that gives nothing is no grant, and has a negative: a class or a custom permission that is not enabled,
+  a field with neither read nor edit, a record type that is not visible. So would a tab that is `None` or `Hidden`.
+- A muting permission set `grants` what it takes away, with `muted: true`. Its elements say it with the same flags
+  as those of a permission set.
+- A permission set group is a `references` to each permission set and muting permission set it holds,
+  `via: group`.
+- `sharing` lists every class of the project, an inner class and a class a trigger declares among them, at its name
+  where it is declared, with the keyword it declares: `with`, `without`, `inherited`, or `none` where it declares
+  none. An inner class does not take the keyword of the class around it (decision record 0108). An interface and an
+  enum declare no sharing and are not listed.
+- `modes` lists each query and DML statement that runs with the access of the user, `runs: user`, or after a check
+  of it, `runs: checked`, at the place where the key has the reference to its object: the object of a query, in its
+  text where the query is built as text, and the keyword or the method of a DML statement. `how` says by what, and
+  `mark` where that stands: `user-mode` for `WITH USER_MODE`, `access-level` for `AccessLevel.USER_MODE`,
+  `security-enforced`, `strip-inaccessible`, `as-user` for `update as user`, and `check` for `isAccessible()`,
+  `isCreateable()`, `isUpdateable()` and `isDeletable()`. A check counts where it is of the object of the statement,
+  in its member and before it (decision record 0108). `stripInaccessible` before an update counts in the member of
+  the update, where the records it gives back are the ones the update writes.
+- Every other query and DML statement runs in system mode without a check, and an analyser must not mark it. The
+  entries with `runs: system` have a word that could be taken for a mark and say why it is none: a check of another
+  object, a check in another method, and `WITH SYSTEM_MODE` (`how: system-mode`).
+
 ### What is marked as stretch
 
 An entry is `stretch` when finding it needs one of three things, and for no other reason:
@@ -540,12 +624,25 @@ analyser. It checks that:
 - a value of a record of a custom metadata type is `value` in a field that is a relationship and `text` in every
   other field, the object of a process is the value at the top of its file, and a text that names a record type
   is compared with `RecordType.DeveloperName`;
-- the numbers this page quotes are the numbers of the key: 888 references (112 of Phase 1, 222 of Phase 2 and 554
-  of Phase 3), 14 of them stretch, 98 negatives and 9 unknowns, in 148 components;
-- versions 0, 1 and 2 of the key still name places that exist and have nothing that version 3 has not. The Apex
-  part of versions 0 and 1 is that of version 2. Versions 2 and 3 say nothing else about a file of fields or rules
-  than version 1 does, and version 3 says the same as version 2 about the entries of Phase 2 in the files that
-  version 2 has;
+- every element of a profile, a permission set and a muting permission set that gives access has a grant at its
+  name with what it gives, and every element that gives nothing a negative; every grant stands at such an element
+  and grants what it names; the object in front of a field or a record type, and the object of a tab, has a negative;
+  every permission set and muting permission set a group holds has a reference; and a grant points at a type that
+  can be granted, has a list of what it gives exactly where its target has more than one access, and is muted
+  exactly in a muting permission set;
+- every class that the Apex of the project declares has its keyword of sharing, the one its declaration says, at
+  its name;
+- every mode stands at a query or a DML statement of the key from the same member, and its mark is a word of its
+  kind: a mark of a statement that runs as the user or after a check stands in its member, a check before the
+  statement. A check counts exactly where it is of the object of the statement and in its member. Every such word
+  in code, in a member that has a query or a DML statement, is the mark of a mode;
+- the numbers this page quotes are the numbers of the key: 972 references (112 of Phase 1, 222 of Phase 2, 598 of
+  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 122 negatives and 9 unknowns, in 157
+  components, and the sharing of 34 classes and the modes of 13 statements;
+- versions 0 to 3 of the key still name places that exist and have nothing that version 4 has not. The Apex
+  part of versions 0 and 1 is that of version 2. Versions 2 to 4 say nothing else about a file of fields or rules
+  than version 1 does, versions 3 and 4 say the same as version 2 about the entries of Phase 2 in the files that
+  version 2 has, and version 4 says about every file of version 3 what version 3 says, entry for entry;
 - the three flows of `flow-negative/` are what their `expected.yaml` says, as far as text can tell: the places
   exist, the XML reader of the engine reads two of them and refuses the third, every reference starts from the
   element its line stands in and follows the rules above for its element, its kind and its operation, and the
@@ -607,6 +704,20 @@ tell for these files:
 - whether a call through an interface lists every implementation, which object a platform event that is published
   is, and whether a field of markup or of `force:recordData` is of the object the key says.
 
+For version 4 I planted eight defects, one at a time: a field that the permission set lets read keyed as read and
+edit, an inner class left out of `sharing`, a statement after `stripInaccessible` left out of `modes`, the negative
+of a class that is not enabled left out, a statement after a check keyed as one that runs as the user, a check of
+another object and one in another method keyed as counting, and a call of a method keyed as a `references`. The
+first form of the check let three of them pass: the statement after a check and the two checks that do not count.
+It was made stricter, and refuses each of the eight. What the check cannot tell for these files:
+
+- whether the access an element gives is what the org gives: only the deploy and the retrieve of the test org say
+  that;
+- whether `stripInaccessible` acts on the records a statement writes. It checks that the mark stands in the member
+  of the statement, not where the records go;
+- whether an entry of a mode is missing for a statement that a mark of another form makes run as the user. It knows
+  the words of the forms above.
+
 ### What the project does not cover
 
 - A value of a record of a custom metadata type that is the bare name of a field, in a record that names no
@@ -615,6 +726,13 @@ tell for these files:
 - A workflow rule whose name has spaces, and one with a filter logic. Both are common in real orgs.
 - The unknown in `Invoice_After_Save`, at the output of the subflow, can be known from the other flow. It is an
   unknown because no phase follows a subflow yet. The entry changes when one does.
+- Of permissions: user permissions, the access to a custom setting, to an external data source or to a field of a
+  standard object that cannot be edited, a permission set with a licence or that is activated in a session, a
+  profile with layouts, login hours or ranges of IP addresses, and a group that holds a permission set of a managed
+  package. The tests of the readers of work package 6 hold what of these they read.
+- Of sharing and checks: `with sharing` on a class that a class without a keyword extends, a check through
+  `Schema.describeSObjects`, `UserRecordAccess` or a field's `isUpdateable()`, and `stripInaccessible` on records a
+  statement gets from another method.
 
 ## Formula probes
 

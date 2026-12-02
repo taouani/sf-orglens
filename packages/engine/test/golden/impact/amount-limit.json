@@ -180,97 +180,97 @@
       "package": null
     },
     {
-      "key": "ApexClass:invoiceconstants",
+      "key": "ApexClass:invoiceaccess",
       "type": "ApexClass",
-      "name": "InvoiceConstants",
-      "file": "force-app/main/default/classes/InvoiceConstants.cls-meta.xml",
+      "name": "InvoiceAccess",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls-meta.xml",
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "viaCalls": false,
       "reference": {
-        "from": "ApexClass:invoiceconstants#var:amount",
+        "from": "ApexClass:invoiceaccess#method:enforced()",
         "to": "CustomField:invoice__c.amount__c",
-        "kind": "references",
+        "kind": "reads",
         "origin": "parser:apex",
         "confidence": "confirmed",
         "resolution": "resolved",
-        "file": "force-app/main/default/classes/InvoiceConstants.cls",
-        "line": 11,
-        "column": 65
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 7,
+        "column": 28
       },
       "package": null
     },
     {
-      "key": "ApexClass:invoiceconstants#var:amount",
+      "key": "ApexClass:invoiceaccess#method:enforced()",
       "type": "ApexClass",
-      "name": "InvoiceConstants.AMOUNT",
-      "file": "force-app/main/default/classes/InvoiceConstants.cls",
+      "name": "InvoiceAccess.enforced()",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls",
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "viaCalls": false,
       "reference": {
-        "from": "ApexClass:invoiceconstants#var:amount",
+        "from": "ApexClass:invoiceaccess#method:enforced()",
         "to": "CustomField:invoice__c.amount__c",
-        "kind": "references",
+        "kind": "reads",
         "origin": "parser:apex",
         "confidence": "confirmed",
         "resolution": "resolved",
-        "file": "force-app/main/default/classes/InvoiceConstants.cls",
-        "line": 11,
-        "column": 65
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 7,
+        "column": 28
       },
       "package": null
     },
     {
-      "key": "ApexClass:invoicecontroller",
+      "key": "ApexClass:invoicearchive",
       "type": "ApexClass",
-      "name": "InvoiceController",
-      "file": "force-app/main/default/classes/InvoiceController.cls-meta.xml",
+      "name": "InvoiceArchive",
+      "file": "force-app/main/default/classes/InvoiceArchive.cls-meta.xml",
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "viaCalls": false,
       "reference": {
-        "from": "ApexClass:invoicecontroller#method:saveamount(id,decimal)",
+        "from": "ApexClass:invoicearchive#method:archive(set<id>)",
         "to": "CustomField:invoice__c.amount__c",
-        "kind": "writes",
+        "kind": "reads",
         "origin": "parser:apex",
         "confidence": "confirmed",
         "resolution": "resolved",
-        "file": "force-app/main/default/classes/InvoiceController.cls",
-        "line": 28,
-        "column": 61
+        "file": "force-app/main/default/classes/InvoiceArchive.cls",
+        "line": 16,
+        "column": 47
       },
       "package": null
     },
     {
-      "key": "ApexClass:invoicecontroller#method:saveamount(id,decimal)",
+      "key": "ApexClass:invoicearchive#method:archive(set<id>)",
       "type": "ApexClass",
-      "name": "InvoiceController.saveAmount(Id, Decimal)",
-      "file": "force-app/main/default/classes/InvoiceController.cls",
+      "name": "InvoiceArchive.archive(Set<Id>)",
+      "file": "force-app/main/default/classes/InvoiceArchive.cls",
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
       "viaCalls": false,
       "reference": {
-        "from": "ApexClass:invoicecontroller#method:saveamount(id,decimal)",
+        "from": "ApexClass:invoicearchive#method:archive(set<id>)",
         "to": "CustomField:invoice__c.amount__c",
-        "kind": "writes",
+        "kind": "reads",
         "origin": "parser:apex",
         "confidence": "confirmed",
         "resolution": "resolved",
-        "file": "force-app/main/default/classes/InvoiceController.cls",
-        "line": 28,
-        "column": 61
+        "file": "force-app/main/default/classes/InvoiceArchive.cls",
+        "line": 16,
+        "column": 47
       },
       "package": null
     }
   ],
   "testClasses": 0,
   "packagesLeftOut": 0,
-  "beyondLimit": 78,
+  "beyondLimit": 83,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,
@@ -291,6 +291,20 @@
         "readInPart": true
       },
       {
+        "type": "CustomApplication",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "CustomTab",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
         "type": "ExternalCredential",
         "listed": 1,
         "retrieved": 1,
@@ -303,6 +317,34 @@
         "retrieved": 2,
         "listing": "ok",
         "readInPart": true
+      },
+      {
+        "type": "MutingPermissionSet",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "PermissionSet",
+        "listed": 2,
+        "retrieved": 2,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "PermissionSetGroup",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "Profile",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
       }
     ],
     "partial": [],

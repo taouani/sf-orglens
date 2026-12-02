@@ -1,7 +1,7 @@
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "fixture".
-The answer is not complete: --limit 1 leaves out 87 of the 89 components it found, and 1 type is not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: --limit 1 leaves out 92 of the 94 components it found, and 7 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-89 components refer to it. The answer lists 2, by depth and then by key, of which 2 refer to it directly, and leaves out 87.
+94 components refer to it. The answer lists 2, by depth and then by key, of which 2 refer to it directly, and leaves out 92.
 That is 1 more than --limit 1: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists that one too.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 
@@ -9,14 +9,20 @@ DEPTH  COMPONENT                                            CONFIDENCE  KIND   R
 1      ApexClass:accountinvoices                            confirmed   reads  CustomField:invoice__c.amount__c  force-app/main/default/classes/AccountInvoices.cls:23
 1      ApexClass:accountinvoices#method:goldtotal(account)  confirmed   reads  CustomField:invoice__c.amount__c  force-app/main/default/classes/AccountInvoices.cls:23
 
-The answer leaves out 87 components beyond --limit 1. What it does not cover is of all 89 components it found, not only of those it lists. Ask again with a larger --limit, or without it.
+The answer leaves out 92 components beyond --limit 1. What it does not cover is of all 94 components it found, not only of those it lists. Ask again with a larger --limit, or without it.
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
+CustomApplication         1       1          no
+CustomTab                 1       1          no
 ExternalCredential        1       1          no
 LightningComponentBundle  2       2          in part
+MutingPermissionSet       1       1          no
+PermissionSet             2       2          no
+PermissionSetGroup        1       1          no
+Profile                   1       1          no
 Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
 
 5 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

@@ -27,7 +27,11 @@
  * override it calls, a trigger to the class that declares the method it calls on a class below it, a field whose
  * token another class holds and a describe names, and an object that is only the type of a `when`. Of a Lightning web
  * component and an Aura component, everything but a standard field and a field that only an attribute names, and of
- * a page everything. Of a named credential, nothing.
+ * a page everything. Of a named credential, nothing. The two classes of Phase 4 follow the same rules, which no run
+ * has held against them yet.
+ *
+ * Of the files of Phase 4, a profile, a permission set, a muting permission set and a permission set group, the mock
+ * reports nothing: what the test org reports of them is measured in work package 2 of Phase 4.
  *
  * The mock reports more than Salesforce does in two places that the engine treats as "not reported": the
  * formula of a rule that is not active, and the formula in a default value. A test that needs the difference

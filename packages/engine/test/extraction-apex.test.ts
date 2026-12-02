@@ -54,7 +54,7 @@ describe('the Apex of the fixture project', () => {
   });
 
   it('gives every reference of the key of a declaration and of a use of a type, at its place, and no other', () => {
-    expect(keyed).toHaveLength(137);
+    expect(keyed).toHaveLength(156);
     expect(keyed.filter((one) => one.stretch)).toEqual([]);
     const found = references.map(idOf).sort();
     expect(keyed.map(idOfKeyed).filter((id) => !found.includes(id))).toEqual([]);

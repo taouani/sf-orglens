@@ -30,7 +30,7 @@ const lowered = (reader: ApexReader, source: string, kind: 'class' | 'trigger'):
 describe('the two readers of Apex', () => {
   it('lower every Apex file of the fixture project into the same model, without a problem', () => {
     const files = readApexFiles(PROJECT);
-    expect(files).toHaveLength(30);
+    expect(files).toHaveLength(32);
     for (const file of files) {
       const model = lowered(second, file.source, file.kind);
       expect(model, file.path).toMatchObject({ problems: false });

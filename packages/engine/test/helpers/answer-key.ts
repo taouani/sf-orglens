@@ -1,9 +1,10 @@
 /**
- * Reads the answer key of the fixture project (`fixtures/expected/answer-key.v3.yaml`).
+ * Reads the answer key of the fixture project (`fixtures/expected/answer-key.v4.yaml`).
  *
  * The older versions are kept. Version 0 (`answer-key.v0.yaml`) is the key the Apex trial of Phase 0 was scored
- * with, version 1 the key Phase 1 was scored with and version 2 the key of Phase 2. They can still be read here, and
- * `fixture-key.test.ts` holds that every entry of an older version is in version 3 as it is there.
+ * with, version 1 the key Phase 1 was scored with, version 2 the key of Phase 2 and version 3 the key of Phase 3.
+ * They can still be read here, and `fixture-key.test.ts` holds that every entry of an older version is in version 4
+ * as it is there.
  *
  * The key is written by hand, so it is read strictly: an unknown field, a wrong value or a place that the text of the
  * project does not contain is a problem, and all problems are reported together. A place is written as a line and a
@@ -24,12 +25,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const FIXTURES_DIR = join(here, '../../../../fixtures');
 
 /** The versions of the key that exist. The newest one describes the whole project. */
-export type KeyVersion = 0 | 1 | 2 | 3;
+export type KeyVersion = 0 | 1 | 2 | 3 | 4;
 const keyFile = (version: KeyVersion): string => join(FIXTURES_DIR, `expected/answer-key.v${String(version)}.yaml`);
 
 /**
  * The kinds of reference the key uses. Versions 0 to 2 key a call only where a flow starts another flow or an Apex
- * class. Version 3 keys calls between Apex methods, interfaces and uses of a type as well.
+ * class. Version 3 keys calls between Apex methods, interfaces and uses of a type as well, and version 4 what a
+ * profile, a permission set and a muting permission set grant.
  */
 const KEY_KINDS = [
   'reads',
@@ -40,6 +42,7 @@ const KEY_KINDS = [
   'uses-type',
   'triggers-on',
   'calls',
+  'grants',
 ] as const;
 type KeyKind = (typeof KEY_KINDS)[number];
 
@@ -82,6 +85,9 @@ const KEY_VIAS = [
   'tag',
   'attribute',
   'parameter',
+  // Version 4: an element of a profile or of a permission set that gives access, and a permission set of a group.
+  'permission',
+  'group',
 ] as const;
 type KeyVia = (typeof KEY_VIAS)[number];
 
@@ -91,6 +97,41 @@ type KeyVia = (typeof KEY_VIAS)[number];
  */
 const DML_OPS = ['insert', 'update', 'upsert', 'delete', 'undelete', 'merge', 'publish', 'lookup', 'create'] as const;
 type DmlOp = (typeof DML_OPS)[number];
+
+/**
+ * What a grant gives (version 4). Of an object its actions, of a field read and edit, of a tab, an application and a
+ * record type how it is shown. A grant of a class, a page, a custom permission, a flow or a custom metadata type gives
+ * the one access there is, and has no list.
+ */
+const ACCESS = [
+  'create',
+  'read',
+  'edit',
+  'delete',
+  'view-all',
+  'modify-all',
+  'view-all-fields',
+  'visible',
+  'available',
+  'default',
+  'default-on',
+  'default-off',
+] as const;
+type KeyAccess = (typeof ACCESS)[number];
+
+/** How a query or a DML statement runs (decision record 0108), and by what. */
+const RUNS = ['user', 'checked', 'system'] as const;
+const HOWS = [
+  'user-mode',
+  'access-level',
+  'security-enforced',
+  'strip-inaccessible',
+  'as-user',
+  'check',
+  'system-mode',
+] as const;
+/** The keywords of sharing an Apex class can declare, and `none` for a class that declares none. */
+const SHARINGS = ['with', 'without', 'inherited', 'none'] as const;
 
 /** A place in a file of the project: the word, and where it starts. Lines and columns start at 1. */
 interface KeyPlace {
@@ -121,6 +162,10 @@ export interface KeyReference extends KeyPlace {
   /** A stretch reference counts neither against recall when it is missed nor against precision when it is found. */
   readonly stretch: boolean;
   readonly note: string | undefined;
+  /** What a grant gives, in the order of `ACCESS`. Empty for any other kind, and for a grant with one access. */
+  readonly access: readonly KeyAccess[];
+  /** Whether the grant is one that a muting permission set takes away. */
+  readonly muted: boolean;
 }
 
 interface KeyNegative extends KeyPlace {
@@ -139,6 +184,24 @@ interface KeyUnknown extends KeyPlace {
   readonly why: string;
 }
 
+/** The keyword of sharing a class declares (version 4), at the name of the class where it is declared. */
+interface KeySharing extends KeyPlace {
+  readonly class: ComponentKey;
+  readonly sharing: (typeof SHARINGS)[number];
+}
+
+/**
+ * How a query or a DML statement runs (version 4), at the place of the reference to its object. `mark` is the place
+ * of what makes it run so, or of what could be taken for that.
+ */
+interface KeyMode extends KeyPlace {
+  readonly from: ComponentKey;
+  readonly runs: (typeof RUNS)[number];
+  readonly how: (typeof HOWS)[number] | undefined;
+  readonly mark: KeyPlace;
+  readonly why: string | undefined;
+}
+
 interface AnswerKey {
   readonly version: number;
   /** The folder of the project inside `fixtures`. */
@@ -149,6 +212,10 @@ interface AnswerKey {
   readonly references: readonly KeyReference[];
   readonly negatives: readonly KeyNegative[];
   readonly unknowns: readonly KeyUnknown[];
+  /** Empty before version 4. */
+  readonly sharing: readonly KeySharing[];
+  /** Empty before version 4. */
+  readonly modes: readonly KeyMode[];
 }
 
 type Dict = Readonly<Record<string, unknown>>;
@@ -178,7 +245,7 @@ export function columnOf(line: string, match: string, nth: number): number | und
  * Without a version it reads the newest key. An older version lists only the components the project had in its
  * phase.
  */
-export function loadAnswerKey(wanted: KeyVersion = 3): AnswerKey {
+export function loadAnswerKey(wanted: KeyVersion = 4): AnswerKey {
   const problems: string[] = [];
   const root: unknown = parse(readFileSync(keyFile(wanted), 'utf8'));
   if (!isDict(root)) throw new Error('The answer key is not a mapping.');
@@ -232,6 +299,8 @@ export function loadAnswerKey(wanted: KeyVersion = 3): AnswerKey {
     'references',
     'negatives',
     'unknowns',
+    'sharing',
+    'modes',
   ]);
   const version = count('version', root['version']);
   if (version !== wanted) problems.push(`version: the file of version ${String(wanted)} says ${String(version)}.`);
@@ -315,6 +384,8 @@ export function loadAnswerKey(wanted: KeyVersion = 3): AnswerKey {
           'stretch',
           'phase',
           'note',
+          'access',
+          'muted',
         ]);
         const at = place(where, file, entry);
         const to = key(`${where}.to`, entry['to']);
@@ -333,6 +404,19 @@ export function loadAnswerKey(wanted: KeyVersion = 3): AnswerKey {
         // An entry can belong to a later phase than its file, as the method an Apex action of a flow calls.
         const ownPhase = entry['phase'] === undefined ? phase : count(`${where}.phase`, entry['phase']);
         if (ownPhase < phase) problems.push(`${where}: an entry cannot belong to an earlier phase than its file.`);
+        // The list of what a grant gives is written in the order of ACCESS, and only on a grant.
+        const access = entry['access'] === undefined ? [] : list(`${where}.access`, entry['access']);
+        const known = access.filter((one): one is KeyAccess => isOneOf(ACCESS, one));
+        if (known.length !== access.length) problems.push(`${where}: access must be some of ${ACCESS.join(', ')}.`);
+        const ordered = [...known].sort((a, b) => ACCESS.indexOf(a) - ACCESS.indexOf(b));
+        if (known.join() !== ordered.join() || new Set(known).size !== known.length) {
+          problems.push(`${where}: access must be written once each, in the order ${ACCESS.join(', ')}.`);
+        }
+        const muted = entry['muted'] ?? false;
+        if (typeof muted !== 'boolean') problems.push(`${where}: muted must be true or false.`);
+        if (kind !== 'grants' && (access.length > 0 || muted === true)) {
+          problems.push(`${where}: only a grant has access or is muted.`);
+        }
         if (kind === undefined || via === undefined || !isConfidenceTier(tier) || typeof stretch !== 'boolean') return;
         const id = `${file}:${String(at.line)}:${String(at.column)}:${kind}:${to}`;
         if (ids.has(id)) problems.push(`${where}: the reference ${id} stands in the key twice.`);
@@ -349,6 +433,8 @@ export function loadAnswerKey(wanted: KeyVersion = 3): AnswerKey {
           phase: ownPhase,
           stretch,
           note,
+          access: known,
+          muted: muted === true,
         });
       });
     }
@@ -379,10 +465,64 @@ export function loadAnswerKey(wanted: KeyVersion = 3): AnswerKey {
     };
   });
 
+  const sharing = list('sharing', root['sharing'] ?? []).map((value, index): KeySharing => {
+    const where = `sharing[${String(index)}]`;
+    const entry = dict(where, value);
+    onlyFields(where, entry, ['file', 'line', 'match', 'nth', 'class', 'sharing']);
+    const file = filePath(`${where}.file`, entry['file']);
+    const keyword = entry['sharing'];
+    if (!isOneOf(SHARINGS, keyword)) problems.push(`${where}: sharing must be one of ${SHARINGS.join(', ')}.`);
+    return {
+      ...place(where, file, entry),
+      class: key(`${where}.class`, entry['class']),
+      sharing: isOneOf(SHARINGS, keyword) ? keyword : 'none',
+    };
+  });
+  // A class has one keyword, and a statement one way to run: a second entry for either would hide the first.
+  sharing.forEach((entry, index) => {
+    if (sharing.findIndex((other) => other.class === entry.class) !== index)
+      problems.push(`sharing[${String(index)}]: the class ${entry.class} stands in the key twice.`);
+  });
+
+  const modes = list('modes', root['modes'] ?? []).map((value, index): KeyMode => {
+    const where = `modes[${String(index)}]`;
+    const entry = dict(where, value);
+    onlyFields(where, entry, ['file', 'line', 'match', 'nth', 'from', 'runs', 'how', 'mark', 'why']);
+    const file = filePath(`${where}.file`, entry['file']);
+    const runs = entry['runs'];
+    if (!isOneOf(RUNS, runs)) problems.push(`${where}: runs must be one of ${RUNS.join(', ')}.`);
+    const how = entry['how'];
+    if (how !== undefined && !isOneOf(HOWS, how)) problems.push(`${where}: how must be one of ${HOWS.join(', ')}.`);
+    const mark = dict(`${where}.mark`, entry['mark']);
+    onlyFields(`${where}.mark`, mark, ['line', 'match', 'nth']);
+    const why = entry['why'] === undefined ? undefined : text(`${where}.why`, entry['why']);
+    // A statement that runs as the user or after a check says by what. One that runs in system mode says why the
+    // word at its mark makes it none of the two.
+    if ((runs === 'system') !== (why !== undefined && (how === undefined || how === 'system-mode'))) {
+      problems.push(`${where}: a statement in system mode has a reason and no other how, any other has a how.`);
+    }
+    if (runs !== 'system' && (how === undefined || how === 'system-mode')) {
+      problems.push(`${where}: a statement that runs as the user or after a check says how.`);
+    }
+    return {
+      ...place(where, file, entry),
+      from: key(`${where}.from`, entry['from']),
+      runs: isOneOf(RUNS, runs) ? runs : 'system',
+      how: isOneOf(HOWS, how) ? how : undefined,
+      mark: place(`${where}.mark`, file, mark),
+      why,
+    };
+  });
+  const statementOf = (one: KeyMode): string => `${one.file}:${String(one.line)}:${String(one.column)}`;
+  modes.forEach((entry, index) => {
+    if (modes.findIndex((other) => statementOf(other) === statementOf(entry)) !== index)
+      problems.push(`modes[${String(index)}]: the statement ${statementOf(entry)} stands in the key twice.`);
+  });
+
   if (problems.length > 0) {
     throw new Error(`The answer key has ${String(problems.length)} problem(s):\n${problems.join('\n')}`);
   }
-  return { version, project, components, standard, unreferenced, references, negatives, unknowns };
+  return { version, project, components, standard, unreferenced, references, negatives, unknowns, sharing, modes };
 }
 
 /**
