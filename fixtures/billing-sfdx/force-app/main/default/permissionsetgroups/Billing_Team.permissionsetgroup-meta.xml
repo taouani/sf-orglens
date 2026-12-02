@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSetGroup xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Manages and reads invoices, and creates none: Invoice_No_Create mutes it.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>Billing Team</label>
+    <mutingPermissionSets>Invoice_No_Create</mutingPermissionSets>
+    <permissionSets>Invoice_Manager</permissionSets>
+    <permissionSets>Invoice_Viewer</permissionSets>
+    <status>Updated</status>
+</PermissionSetGroup>

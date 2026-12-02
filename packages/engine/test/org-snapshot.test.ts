@@ -42,13 +42,15 @@ const WHOLE = join(FIXTURES_DIR, 'billing-sfdx', 'force-app');
  */
 const PART = ['classes', 'triggers', 'objects/Account', 'objects/Invoice__c', 'objects/Invoice_Line__c'];
 /**
- * What these folders got with the fixtures of Phases 2 and 3: classes and a trigger, a field set, record types, a
+ * What these folders got with the fixtures of Phases 2 to 4: classes and a trigger, a field set, record types, a
  * rule and a field. It is left out, so that the two numbers stay.
  */
 const NOT_OF_THE_PART = [
   ...[
     'AccountInvoices',
     'EmailNotifier',
+    'InvoiceAccess',
+    'InvoiceArchive',
     'InvoiceEvents',
     'InvoiceNotifications',
     'InvoiceNotifier',
@@ -457,21 +459,32 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.snapshot.startedAt).toMatch(UTC);
       expect(report.snapshot.finishedAt).toMatch(UTC);
       // Neither the reading nor the analysis has anything to say about the whole project, but for the one
-      // path of a flow that the answer key calls unknown.
-      expect(besidesKnownGap(report.issues)).toEqual([]);
+      // path of a flow that the answer key calls unknown, and that the profile and the permission sets hold only a
+      // part of their access settings, which is said of every snapshot that holds one until a retrieve of their own
+      // reads them (Phase 4).
+      expect(besidesKnownGap(report.issues)).toEqual([
+        expect.objectContaining({
+          severity: 'warning',
+          stage: 'read',
+          code: 'ACCESS_INCOMPLETE',
+          details: { types: ['PermissionSet', 'Profile'] },
+        }),
+      ]);
       expect(report.analysis?.complete).toBe(true);
       expect(report.types.filter((type) => type.listed > 0)).toEqual([
-        // A class and a trigger are counted with their members: 138 of the 30 files.
-        { type: 'ApexClass', listed: 28, retrieved: 28, analysed: 163, listing: 'ok', note: null, packaged: 0 },
+        // A class and a trigger are counted with their members: 154 of the 32 files.
+        { type: 'ApexClass', listed: 30, retrieved: 30, analysed: 181, listing: 'ok', note: null, packaged: 0 },
         { type: 'ApexPage', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
         { type: 'ApexTrigger', listed: 2, retrieved: 2, analysed: 5, listing: 'ok', note: null, packaged: 0 },
         { type: 'AuraDefinitionBundle', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
+        { type: 'CustomApplication', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomField', listed: 59, retrieved: 59, analysed: 59, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomLabel', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomLabels', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomMetadata', listed: 5, retrieved: 5, analysed: 5, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomObject', listed: 8, retrieved: 8, analysed: 8, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomPermission', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
+        { type: 'CustomTab', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'EmailFolder', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'EmailTemplate', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         { type: 'ExternalCredential', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
@@ -489,7 +502,37 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           note: null,
           packaged: 0,
         },
+        {
+          type: 'MutingPermissionSet',
+          listed: 1,
+          retrieved: 1,
+          analysed: 0,
+          listing: 'ok',
+          note: null,
+          packaged: 0,
+        },
         { type: 'NamedCredential', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
+        // Not analysed yet. A snapshot reads them in chunks, so the profile and the permission sets hold only a part
+        // of their access settings, and say so.
+        {
+          type: 'PermissionSet',
+          listed: 2,
+          retrieved: 2,
+          analysed: 0,
+          listing: 'ok',
+          note: 'Holds only a part of the access settings.',
+          packaged: 0,
+        },
+        { type: 'PermissionSetGroup', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
+        {
+          type: 'Profile',
+          listed: 1,
+          retrieved: 1,
+          analysed: 0,
+          listing: 'ok',
+          note: 'Holds only a part of the access settings.',
+          packaged: 0,
+        },
         { type: 'QuickAction', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         { type: 'RecordType', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
         { type: 'ReportType', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
@@ -530,7 +573,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(events.filter((event) => event.step === 'listing').length).toBeGreaterThan(5);
       const fromPlan = events.slice(events.findIndex((event) => event.step === 'planned'));
       expect(fromPlan.slice(0, 3)).toEqual([
-        { step: 'planned', snapshot: 1, components: 157, chunks: 1 },
+        { step: 'planned', snapshot: 1, components: 166, chunks: 1 },
         { step: 'retrieved', snapshot: 1, done: 1, chunks: 1 },
         // Before the first request to the Dependency API.
         { step: 'cross-checking', snapshot: 1, requests: 0, rows: 0 },
@@ -565,7 +608,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
                   SUM(salesforce_id IS NOT NULL) AS ids, SUM(last_modified_at IS NOT NULL) AS dates
              FROM inventory_item WHERE snapshot_id = 1`,
           ),
-        ).toEqual({ items: 157, listed: 157, retrieved: 157, ids: 157, dates: 157 });
+        ).toEqual({ items: 166, listed: 166, retrieved: 166, ids: 166, dates: 166 });
       });
       expect(chunks(dir, 1)).toEqual(['0 done - 1']);
       // Nothing is left of the work: not the lock, and not the folder the files were converted in.
@@ -621,7 +664,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The same keys and the same references. A line of a reference is compared within one snapshot only: an
       // org rewrites the files.
       expect(org.components.map((one) => one.key)).toEqual(folder.components.map((one) => one.key));
-      expect(org.components).toHaveLength(345);
+      expect(org.components).toHaveLength(370);
       // But for a tier: the mock org describes the fields `Name` of the account and of the invoice and the fields
       // `OwnerId` and `CreatedDate` of the invoice, which no file of the project defines, and the description of the
       // account names the field `AccountId` of the contact behind its child relationship `Contacts`. The code of Apex
@@ -644,15 +687,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(20);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(883);
-      // The classes and triggers among them: 30 with 138 members, and 518 references of them, which the answer key
+      expect(org.references).toHaveLength(927);
+      // The classes and triggers among them: 32 with 154 members, and 562 references of them, which the answer key
       // holds, three of them a stretch (`extraction-apex-resolver.test.ts`), and one the named credential of a
       // callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark: two test classes
       // and their four methods.
       const ofApex = (one: { key?: string; from?: string }): boolean =>
         /^Apex(?:Class|Trigger):/.test(one.key ?? one.from ?? '');
-      expect(org.components.filter(ofApex)).toHaveLength(168);
-      expect(org.references.filter(ofApex)).toHaveLength(518);
+      expect(org.components.filter(ofApex)).toHaveLength(186);
+      expect(org.references.filter(ofApex)).toHaveLength(562);
       const tests = (components: readonly StoredComponent[]): string[] =>
         components.filter((one) => one.attrs?.['test'] === true).map((one) => one.key);
       expect(tests(org.components)).toEqual([
@@ -685,7 +728,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The org hands out a file for the two standard objects, which the folder does not have. So the objects
       // are defined in the snapshot of the org, and a reference to one of them is resolved there: the lookup of
       // a field, the record a flow updates, the 16 places where Apex uses `Account` as a type, the 3 where DML
-      // writes accounts, and the 3 where a query or a search reads them.
+      // writes accounts, the 3 where a query or a search reads them, and the token of the object that a check of
+      // access names.
       const undefinedIn = (components: readonly StoredComponent[]): string[] =>
         components.filter((one) => one.path === null).map((one) => one.key);
       const lookupToAccount = (references: readonly StoredReference[]): string[] =>
@@ -694,7 +738,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(undefinedIn(folder.components)).toEqual(['CustomObject:account', 'CustomObject:user']);
       const toAccount = (resolution: string): string[] =>
         [
-          ...Array.from({ length: 22 }, () => `parser:apex ${resolution}`),
+          ...Array.from({ length: 23 }, () => `parser:apex ${resolution}`),
           `parser:flow ${resolution}`,
           `parser:xml ${resolution}`,
         ].sort();
@@ -719,25 +763,26 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         texts: null,
       };
       const flow = { components: 64, failedFiles: 0, references: 113, unresolved: 0, pathsNotFollowed: 1, texts: null };
-      // Of Apex, 136 references of declarations and types, 289 of fields, tokens, DML, queries and searches, 39 of
+      // Of Apex, 155 references of declarations and types, 311 of fields, tokens, DML, queries and searches, 42 of
       // calls, 53 of names in texts and the named credential of a callout. The 8 places that the key calls unknown
       // are not followed: a write by DML of a list of `SObject`, and 7 texts the code does not know. Of the names in
       // texts, 16 stand in a literal, the named credential among them, 5 are held by metadata, 26 stand in a text the
       // code builds, and 7 are `possible` (decision records 0093 and 0097).
       const texts = { written: 16, metadata: 5, built: 26, possible: 7, pathsNotFollowed: 7 };
-      const apex = { components: 168, failedFiles: 0, references: 518, unresolved: 0, pathsNotFollowed: 8, texts };
+      const apex = { components: 186, failedFiles: 0, references: 562, unresolved: 0, pathsNotFollowed: 8, texts };
       // Of the two Lightning web components, 8 references of the imports of their JavaScript and 4 of their templates.
       // Of the Aura component, 3 references of the strings of its JavaScript and 8 of its markup. Of the two
       // Visualforce pages, 4 references of their markup.
       const lightning = { components: 3, failedFiles: 0, unresolved: 0, pathsNotFollowed: 0, texts: null };
       const script = { origin: 'parser:javascript', references: 11, ...lightning };
       const markup = { origin: 'parser:markup', references: 16, ...lightning, components: 5 };
-      expect(ofReading(fromOrg)).toEqual([]);
+      // The reading says only that the profile and the permission sets hold a part of their access settings.
+      expect(ofReading(fromOrg).map((one) => one.code)).toEqual(['ACCESS_INCOMPLETE']);
       expect(fromOrg.analysis).toEqual({
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
-        components: 352,
-        references: 883,
+        components: 377,
+        references: 927,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 102, ...xml },
@@ -749,8 +794,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ],
       });
       expect(fromFolder.analysis).toMatchObject({
-        components: 345,
-        references: 883,
+        components: 370,
+        references: 927,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 100, ...xml },
@@ -781,7 +826,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       };
       const ofPhase3 = { ApexPage: 2, AuraDefinitionBundle: 1, LightningComponentBundle: 2 };
       expect(analysed(fromOrg)).toEqual({
-        ApexClass: 163,
+        ApexClass: 181,
         ApexTrigger: 5,
         CustomField: 59,
         CustomObject: 8,
@@ -792,7 +837,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ...ofPhase3,
       });
       expect(analysed(fromFolder)).toEqual({
-        ApexClass: 163,
+        ApexClass: 181,
         ApexTrigger: 5,
         CustomField: 59,
         CustomObject: 6,

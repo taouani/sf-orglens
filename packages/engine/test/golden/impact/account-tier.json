@@ -863,6 +863,20 @@
         "readInPart": true
       },
       {
+        "type": "CustomApplication",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "CustomTab",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
         "type": "ExternalCredential",
         "listed": 1,
         "retrieved": 1,
@@ -875,6 +889,34 @@
         "retrieved": 2,
         "listing": "ok",
         "readInPart": true
+      },
+      {
+        "type": "MutingPermissionSet",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "PermissionSet",
+        "listed": 2,
+        "retrieved": 2,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "PermissionSetGroup",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "Profile",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
       }
     ],
     "partial": [],

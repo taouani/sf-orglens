@@ -51,8 +51,14 @@ const NOT_ANALYSED = [
   'TYPE                      LISTED  RETRIEVED  ANALYSED',
   'ApexPage                  2       2          in part',
   'AuraDefinitionBundle      1       1          in part',
+  'CustomApplication         1       1          no',
+  'CustomTab                 1       1          no',
   'ExternalCredential        1       1          no',
   'LightningComponentBundle  2       2          in part',
+  'MutingPermissionSet       1       1          no',
+  'PermissionSet             2       2          no',
+  'PermissionSetGroup        1       1          no',
+  'Profile                   1       1          no',
   'Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.',
 ];
 
@@ -136,22 +142,9 @@ describe('orglens impact', () => {
   });
 
   it('names the other components that have the name of the object, in the text and in the JSON', async () => {
-    // A custom tab of an object has the name of the object too, as the file of its workflow rules has.
-    const dir = await fixtureWorkspace((at) => {
-      const tabs = join(at, 'project/force-app/main/default/tabs');
-      mkdirSync(tabs);
-      writeFileSync(
-        join(tabs, 'Invoice__c.tab-meta.xml'),
-        [
-          '<?xml version="1.0" encoding="UTF-8"?>',
-          '<CustomTab xmlns="http://soap.sforce.com/2006/04/metadata">',
-          '    <customObject>true</customObject>',
-          '    <motif>Custom20: Airplane</motif>',
-          '</CustomTab>',
-          '',
-        ].join('\n'),
-      );
-    });
+    // A custom tab of an object has the name of the object too, as the file of its workflow rules has. The fixture
+    // project holds the tab of the invoice since Phase 4.
+    const dir = await fixtureWorkspace();
     expect((await orglens(dir, ['impact', 'Invoice__c'])).stdout.split('\n')[1]).toBe(
       'The name also fits CustomTab:invoice__c, Workflow:invoice__c. The answer is about the object. To ask about another, name it by its key.',
     );
@@ -399,7 +392,7 @@ describe('orglens impact', () => {
     const lines = (await orglens(dir, ['impact', 'Account.Tier__c'])).stdout.split('\n');
     expect(lines.slice(0, 8)).toEqual([
       'What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".',
-      'The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
       '',
       '37 components refer to it, 26 of them directly.',
       '5 of them are tests, in 2 test classes, and TEST marks them.',
@@ -441,7 +434,7 @@ describe('orglens impact', () => {
     expect(strict.stdout.split('\n')[0]).toBe(
       `What refers to ${AMOUNT} (Invoice__c.Amount__c), in snapshot #1 of "fixture", to a depth of 1, over references that are at least confirmed.`,
     );
-    expect(strict.stdout).toContain('59 components refer to it, all of them directly.');
+    expect(strict.stdout).toContain('63 components refer to it, all of them directly.');
 
     const quiet = await fixtureWorkspace(withoutTheWarning);
     const outgoing = await orglens(quiet, ['impact', 'Invoice__c.Total__c', '--outgoing']);
@@ -584,11 +577,11 @@ describe('orglens impact', () => {
     // records of an object nothing says and for two objects whose names a method is handed, warnings of the code of
     // Apex.
     expect((await orglens(dir, ['impact', 'Invoice__c.Amount__c'])).stdout.split('\n')[1]).toBe(
-      'The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
     );
     const object = (await orglens(dir, ['impact', 'CustomObject:Invoice_Line__c'])).stdout.split('\n');
     expect(object.find((line) => line.startsWith('The answer is not complete'))).toBe(
-      'The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 7 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 7 warnings of the analysis bear on the answer. The details are below the answer.',
     );
   });
 
@@ -603,13 +596,13 @@ describe('orglens impact', () => {
     expect(shown).toMatchObject({ code: 5, stderr: '' });
     const lines = shown.stdout.split('\n');
     expect(lines[1]).toBe(
-      'The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
+      'The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
     );
-    // The 89 of the project without the field that could not be read, without the one that reads it, without the 5
+    // The 94 of the project without the field that could not be read, without the one that reads it, without the 5
     // methods that read only those, without the 3 that reach them only through calls of those methods, and without 3
     // classes and an inner class of which only such methods were found.
     expect(lines.find((line) => line.endsWith('of them directly.'))).toBe(
-      '75 components refer to it, 64 of them directly.',
+      '80 components refer to it, 68 of them directly.',
     );
     expect(lines.slice(-5)).toEqual([
       '',
@@ -632,7 +625,7 @@ describe('orglens impact', () => {
     expect(shown).toMatchObject({ code: 5, stderr: '' });
     const lines = shown.stdout.split('\n');
     expect(lines[1]).toBe(
-      'The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 1 error of the reading names no type, so what is missing may be of an analysed type, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 1 error of the reading names no type, so what is missing may be of an analysed type, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
     );
     expect(lines.slice(-5)).toEqual([
       '',

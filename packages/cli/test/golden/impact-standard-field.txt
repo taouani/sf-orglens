@@ -1,27 +1,36 @@
 What refers to CustomField:user.department, in snapshot #1 of "fixture".
-The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
-10 components refer to it, 5 of them directly.
+12 components refer to it, 5 of them directly.
 A flow is listed with the reference of one of its elements, which is listed after it.
+A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 
-DEPTH  COMPONENT                                           CONFIDENCE  KIND        REFERS TO                                       WHERE
-1      CustomField:invoice__c.approver__c                  confirmed   reads       CustomField:user.department                     force-app/main/default/objects/Invoice__c/fields/Approver__c.field-meta.xml:10
-1      CustomField:invoice__c.region__c                    confirmed   reads       CustomField:user.department                     force-app/main/default/objects/Invoice__c/fields/Region__c.field-meta.xml:4
-1      Flow:invoice_before_save                            confirmed   reads       CustomField:user.department                     force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml:13
-1      Flow:invoice_before_save#element:set_defaults       confirmed   reads       CustomField:user.department                     force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml:13
-1      ValidationRule:invoice__c.void_needs_admin          confirmed   reads       CustomField:user.department                     force-app/main/default/objects/Invoice__c/validationRules/Void_Needs_Admin.validationRule-meta.xml:8
-2      CustomField:invoice__c.approver_backup_email__c     confirmed   reads       CustomField:invoice__c.approver__c              force-app/main/default/objects/Invoice__c/fields/Approver_Backup_Email__c.field-meta.xml:4
-2      WorkflowAlert:invoice__c.invoice_overdue_alert      confirmed   reads       CustomField:invoice__c.approver__c              force-app/main/default/workflows/Invoice__c.workflow-meta.xml:8
-3      Flow:invoice_after_save                             confirmed   references  WorkflowAlert:invoice__c.invoice_overdue_alert  force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:8
-3      Flow:invoice_after_save#element:send_overdue_alert  confirmed   references  WorkflowAlert:invoice__c.invoice_overdue_alert  force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:8
-3      WorkflowRule:invoice__c.remind_when_sent            confirmed   references  WorkflowAlert:invoice__c.invoice_overdue_alert  force-app/main/default/workflows/Invoice__c.workflow-meta.xml:73
+DEPTH  COMPONENT                                                CONFIDENCE  KIND        REFERS TO                                       WHERE
+1      CustomField:invoice__c.approver__c                       confirmed   reads       CustomField:user.department                     force-app/main/default/objects/Invoice__c/fields/Approver__c.field-meta.xml:10
+1      CustomField:invoice__c.region__c                         confirmed   reads       CustomField:user.department                     force-app/main/default/objects/Invoice__c/fields/Region__c.field-meta.xml:4
+1      Flow:invoice_before_save                                 confirmed   reads       CustomField:user.department                     force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml:13
+1      Flow:invoice_before_save#element:set_defaults            confirmed   reads       CustomField:user.department                     force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml:13
+1      ValidationRule:invoice__c.void_needs_admin               confirmed   reads       CustomField:user.department                     force-app/main/default/objects/Invoice__c/validationRules/Void_Needs_Admin.validationRule-meta.xml:8
+2      ApexClass:invoiceaccess                                  confirmed   reads       CustomField:invoice__c.region__c                force-app/main/default/classes/InvoiceAccess.cls:40
+2      ApexClass:invoiceaccess#method:checkedonanotherobject()  confirmed   reads       CustomField:invoice__c.region__c                force-app/main/default/classes/InvoiceAccess.cls:40
+2      CustomField:invoice__c.approver_backup_email__c          confirmed   reads       CustomField:invoice__c.approver__c              force-app/main/default/objects/Invoice__c/fields/Approver_Backup_Email__c.field-meta.xml:4
+2      WorkflowAlert:invoice__c.invoice_overdue_alert           confirmed   reads       CustomField:invoice__c.approver__c              force-app/main/default/workflows/Invoice__c.workflow-meta.xml:8
+3      Flow:invoice_after_save                                  confirmed   references  WorkflowAlert:invoice__c.invoice_overdue_alert  force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:8
+3      Flow:invoice_after_save#element:send_overdue_alert       confirmed   references  WorkflowAlert:invoice__c.invoice_overdue_alert  force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:8
+3      WorkflowRule:invoice__c.remind_when_sent                 confirmed   references  WorkflowAlert:invoice__c.invoice_overdue_alert  force-app/main/default/workflows/Invoice__c.workflow-meta.xml:73
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
+CustomApplication         1       1          no
+CustomTab                 1       1          no
 ExternalCredential        1       1          no
 LightningComponentBundle  2       2          in part
+MutingPermissionSet       1       1          no
+PermissionSet             2       2          no
+PermissionSetGroup        1       1          no
+Profile                   1       1          no
 Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
 
 4 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

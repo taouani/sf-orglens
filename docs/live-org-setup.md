@@ -155,7 +155,10 @@ custom label, a custom permission and Apex classes and a trigger; since Phase 2 
 objects, two record types, a field set, an email template with its folder, a report type and a quick action; and
 since Phase 3 more Apex classes and a second trigger, a platform event, two Lightning web components, an Aura
 component, two Visualforce pages, and a named credential on the reserved domain `example.com` with the external
-credential it signs in with, which holds no secret. `fixtures/README.md` lists them all. It removes nothing. To
+credential it signs in with, which holds no secret; and since Phase 4 a custom profile, two permission sets, a
+permission set group with a muting permission set, the tab of the invoice, an application and two more Apex
+classes. The profile and the permission sets are assigned to nobody. `fixtures/README.md` lists them all. It
+removes nothing. To
 take the fixture project out of the org again, delete those components in Setup, or start over with a new org.
 
 The tool sends two things that are not the files of the repository as they are:

@@ -77,6 +77,9 @@ function componentOf(of: ComponentKey): ComponentKey {
 }
 
 const isApex = (file: string): boolean => file.endsWith('.cls') || file.endsWith('.trigger');
+/** The files of profiles, permission sets, muting permission sets and permission set groups, which version 4 reads. */
+const isPermissions = (file: string): boolean =>
+  /\/(?:profiles|permissionsets|mutingpermissionsets|permissionsetgroups)\/[^/]+$/.test(file);
 const readProjectFile = (file: string): string => readFileSync(join(projectDir, file), 'utf8');
 
 const outlines = new Map<string, ApexOutline>();
@@ -157,6 +160,9 @@ const METADATA_VIA: ReadonlySet<string> = new Set([
   'value',
   'record-of',
   'join',
+  // Version 4.
+  'permission',
+  'group',
 ]);
 
 /** The ways Apex names a target. */
@@ -269,6 +275,13 @@ const PLACE_OF_VIA: Readonly<Record<string, { in: readonly string[]; within?: re
   // Version 3: the external credential a named credential signs in with, and a parameter of an Apex action.
   credential: { in: ['externalCredential'], within: ['namedCredentialParameters'] },
   parameter: { in: ['name'], within: ['inputParameters'] },
+  // Version 4: the name of what a profile, a permission set or a muting permission set gives access to, and a
+  // permission set or a muting permission set that a group holds.
+  permission: {
+    in: ['application', 'apexClass', 'name', 'field', 'flow', 'object', 'apexPage', 'recordType', 'tab'],
+    within: ['Profile', 'PermissionSet', 'MutingPermissionSet'],
+  },
+  group: { in: ['permissionSets', 'mutingPermissionSets'], within: ['PermissionSetGroup'] },
 };
 
 /**
@@ -298,6 +311,20 @@ const PARENT_OF: Readonly<Record<string, Readonly<Record<string, readonly string
   },
   text: { stringValue: ['rightValue'] },
   parameter: { name: ['inputParameters'] },
+  // Each kind of access has an element of its own, and the name stands in it.
+  permission: Object.fromEntries(
+    Object.entries({
+      application: ['applicationVisibilities'],
+      apexClass: ['classAccesses'],
+      name: ['customMetadataTypeAccesses', 'customPermissions'],
+      field: ['fieldPermissions'],
+      flow: ['flowAccesses'],
+      object: ['objectPermissions'],
+      apexPage: ['pageAccesses'],
+      recordType: ['recordTypeVisibilities'],
+      tab: ['tabSettings', 'tabVisibilities'],
+    }),
+  ),
 };
 
 /** What each record element of a flow does to the records of its object. A choice set and a schedule read them. */
@@ -381,6 +408,8 @@ function kindsAt(reference: Placed, elements: readonly string[]): string {
     }
     case 'action':
       return target === 'Flow' || target === 'ApexClass' ? 'calls' : 'references';
+    case 'permission':
+      return 'grants';
     default:
       return 'references';
   }
@@ -760,9 +789,11 @@ function namedBy(reference: (typeof key.references)[number]): string | undefined
  * The roadmap phase whose analyser must find a reference: 3 for Apex, for the markup and JavaScript of components
  * and pages and for a named credential, 1 for what the file of a field or of a validation rule says, and 2 for
  * everything else. A flow names an Apex class in Phase 2, and the method and the variables of it that only the
- * analysis of Apex knows in Phase 3.
+ * analysis of Apex knows in Phase 3. What a profile, a permission set, a muting permission set and a group name is
+ * read in Phase 4.
  */
 function phaseOf(reference: (typeof key.references)[number]): number {
+  if (isPermissions(reference.file)) return 4;
   if (isApex(reference.file) || isMarkup(reference.file) || reference.file.includes('/namedCredentials/')) return 3;
   if (/\.(?:field|validationRule)-meta\.xml$/.test(reference.file)) return 1;
   return reference.file.includes('/flows/') && parseKey(reference.to).subs.length > 0 ? 3 : 2;
@@ -836,7 +867,26 @@ const REFERENCED_FROM: Readonly<Record<string, readonly string[]>> = {
   CustomPermission: ['lwc-js import'],
   CustomMetadata: ['apex text'],
   FieldSet: ['apex text'],
+  // Version 4: a group holds permission sets and muting permission sets.
+  PermissionSet: ['metadata group'],
+  MutingPermissionSet: ['metadata group'],
 };
+
+/**
+ * What a profile, a permission set and a muting permission set give access to (version 4). A custom metadata type is
+ * an object, and a class is the class, never a member of it.
+ */
+const GRANTED: ReadonlySet<string> = new Set([
+  'CustomObject',
+  'CustomField',
+  'ApexClass',
+  'ApexPage',
+  'CustomTab',
+  'CustomApplication',
+  'CustomPermission',
+  'RecordType',
+  'Flow',
+]);
 
 /** Whether the kind of a reference fits its target, the member it starts from and the way it names the target. */
 function kindFits(reference: (typeof key.references)[number]): boolean {
@@ -888,7 +938,24 @@ function kindFits(reference: (typeof key.references)[number]): boolean {
       return where === 'apex'
         ? via === 'field' || (via === 'soql' && reference.kind === 'reads')
         : via === 'parameter' && reference.kind === 'writes';
+    case 'grants': {
+      // A grant of a class, a page, a custom permission, a flow or a custom metadata type gives the one access there
+      // is. Every other grant says what it gives. Only a muting permission set takes access away.
+      const single =
+        ['ApexClass', 'ApexPage', 'CustomPermission', 'Flow'].includes(target) ||
+        parseKey(reference.to).name.endsWith('__mdt');
+      return (
+        via === 'permission' &&
+        ['Profile', 'PermissionSet', 'MutingPermissionSet'].includes(from) &&
+        GRANTED.has(target) &&
+        parseKey(reference.to).subs.length === 0 &&
+        (reference.access.length === 0) === single &&
+        reference.muted === (from === 'MutingPermissionSet')
+      );
+    }
     case 'references':
+      if (via === 'group')
+        return from === 'PermissionSetGroup' && REFERENCED_FROM[target]?.includes('metadata group') === true;
       if (isField || (NAMED_ONLY.has(target) && where === 'metadata')) return true;
       if (target === 'ApexClass' && declared !== 'type') return false;
       return REFERENCED_FROM[target]?.includes(`${where} ${via}`) === true;
@@ -1121,6 +1188,11 @@ describe('the answer key', () => {
         const word = negative.match.toLowerCase();
         return !apexDeclared.has(negative.not) || (name !== word && name !== `get${word}`);
       }
+      // A component that is neither an object nor a field, nor a part of an object, is one of the project, and named
+      // by its name.
+      if (!target.name.includes('.') && target.type !== 'CustomObject' && target.type !== 'CustomField') {
+        return !inProject.has(negative.not) || target.name !== negative.match.toLowerCase();
+      }
       const [object = '', field = object] = target.name.split('.');
       // A field set that is read by its name is a negative of a field that it only makes available.
       if (fieldSetFields(negative.match.toLowerCase(), 'availableFields').includes(field)) return false;
@@ -1318,19 +1390,336 @@ describe('the answer key', () => {
       phase1: byPhase(1),
       phase2: byPhase(2),
       phase3: byPhase(3),
+      phase4: byPhase(4),
+      grants: key.references.filter((reference) => reference.kind === 'grants').length,
       stretch: key.references.filter((reference) => reference.stretch).length,
       negatives: key.negatives.length,
       unknowns: key.unknowns.length,
+      sharing: key.sharing.length,
+      modes: key.modes.length,
     }).toEqual({
-      version: 3,
-      components: 148,
+      version: 4,
+      components: 157,
       phase1: 112,
       phase2: 222,
-      phase3: 554,
+      phase3: 598,
+      phase4: 40,
+      grants: 37,
       stretch: 14,
-      negatives: 98,
+      negatives: 106,
       unknowns: 9,
+      sharing: 34,
+      modes: 13,
     });
+  });
+});
+
+/**
+ * What an element of a profile, a permission set or a muting permission set gives access to, read from its file: the
+ * element that holds the name, the target, and what the element gives, in the words of the key. A muting permission
+ * set says with the same elements what it takes away.
+ */
+interface Granted {
+  readonly file: string;
+  readonly line: number;
+  readonly match: string;
+  readonly to: ComponentKey;
+  readonly access: readonly string[];
+  /** False where the element gives nothing, such as a field with read and edit both false. */
+  readonly gives: boolean;
+}
+
+/** Each kind of access: the element that holds the name, the type of the target, and what each flag gives. */
+const GRANT_BLOCKS: Readonly<
+  Record<string, { name: string; type: string; flags: readonly (readonly [string, string, string?])[] }>
+> = {
+  applicationVisibilities: {
+    name: 'application',
+    type: 'CustomApplication',
+    flags: [
+      ['visible', 'visible'],
+      ['default', 'default'],
+    ],
+  },
+  classAccesses: { name: 'apexClass', type: 'ApexClass', flags: [['enabled', '']] },
+  customMetadataTypeAccesses: { name: 'name', type: 'CustomObject', flags: [['enabled', '']] },
+  customPermissions: { name: 'name', type: 'CustomPermission', flags: [['enabled', '']] },
+  fieldPermissions: {
+    name: 'field',
+    type: 'CustomField',
+    flags: [
+      ['readable', 'read'],
+      ['editable', 'edit'],
+    ],
+  },
+  flowAccesses: { name: 'flow', type: 'Flow', flags: [['enabled', '']] },
+  objectPermissions: {
+    name: 'object',
+    type: 'CustomObject',
+    flags: [
+      ['allowCreate', 'create'],
+      ['allowRead', 'read'],
+      ['allowEdit', 'edit'],
+      ['allowDelete', 'delete'],
+      ['viewAllRecords', 'view-all'],
+      ['modifyAllRecords', 'modify-all'],
+      ['viewAllFields', 'view-all-fields'],
+    ],
+  },
+  pageAccesses: { name: 'apexPage', type: 'ApexPage', flags: [['enabled', '']] },
+  recordTypeVisibilities: {
+    name: 'recordType',
+    type: 'RecordType',
+    flags: [
+      ['visible', 'visible'],
+      ['default', 'default'],
+    ],
+  },
+  // The visibility of a tab is a word, not a flag: the third value is the word that gives the access.
+  tabSettings: {
+    name: 'tab',
+    type: 'CustomTab',
+    flags: [
+      ['visibility', 'visible', 'Visible'],
+      ['visibility', 'available', 'Available'],
+    ],
+  },
+  tabVisibilities: {
+    name: 'tab',
+    type: 'CustomTab',
+    flags: [
+      ['visibility', 'default-on', 'DefaultOn'],
+      ['visibility', 'default-off', 'DefaultOff'],
+    ],
+  },
+};
+
+/** What the elements of a file of a profile, a permission set or a muting permission set give access to. */
+function grantedIn(file: string): Granted[] {
+  const lines = readProjectFile(file).split('\n');
+  const granted: Granted[] = [];
+  for (let at = 0; at < lines.length; at += 1) {
+    const block = /^ {4}<(\w+)>$/.exec(lines[at] ?? '')?.[1] ?? '';
+    const kind = GRANT_BLOCKS[block];
+    if (kind === undefined) continue;
+    const end = lines.indexOf(`    </${block}>`, at);
+    const own = lines.slice(at + 1, end);
+    const value = (element: string): string =>
+      own.map((one) => new RegExp(`^ {8}<${element}>([^<]*)</${element}>$`).exec(one)?.[1]).find(Boolean) ?? '';
+    const nameAt = own.findIndex((one) => one.startsWith(`        <${kind.name}>`));
+    const name = value(kind.name);
+    // An element that gives the one access there is gives it when it is enabled, and has no list.
+    const on = kind.flags.filter(([element, , word]) => value(element) === (word ?? 'true'));
+    // A record type and a field are named with their object in front: the word is the part after the dot.
+    granted.push({
+      file,
+      line: at + 2 + nameAt,
+      match: name.slice(name.lastIndexOf('.') + 1),
+      to: buildKey({ type: kind.type, fullName: name }),
+      access: on.map(([, given]) => given).filter((given) => given !== ''),
+      gives: on.length > 0,
+    });
+    at = end;
+  }
+  return granted;
+}
+
+describe('the permissions of the project', () => {
+  const files = [...owners.keys()].filter(isPermissions);
+  const placeOf = (one: { file: string; line: number; match: string }): string =>
+    `${one.file}:${String(one.line)}:${one.match}`;
+
+  it('are a profile, two permission sets, a muting permission set and a group', () => {
+    expect(files.map((file) => parseKey(owners.get(file) ?? '').type).sort()).toEqual([
+      'MutingPermissionSet',
+      'PermissionSet',
+      'PermissionSet',
+      'PermissionSetGroup',
+      'Profile',
+    ]);
+  });
+
+  it('key every element that gives access as a grant, with what it gives, and every other one as a negative', () => {
+    const wrong: string[] = [];
+    const grants = key.references.filter((reference) => reference.kind === 'grants');
+    const seen = new Set<string>();
+    for (const file of files.filter((one) => !one.includes('/permissionsetgroups/'))) {
+      const muting = file.includes('/mutingpermissionsets/');
+      for (const granted of grantedIn(file)) {
+        const at = placeOf(granted);
+        seen.add(at);
+        const entry = grants.find((grant) => placeOf(grant) === at && grant.to === granted.to);
+        const negative = key.negatives.find((one) => placeOf(one) === at && one.not === granted.to);
+        if (granted.gives) {
+          if (entry === undefined) wrong.push(`${at}: no grant of ${granted.to}`);
+          else if (entry.access.join() !== granted.access.join() || entry.muted !== muting)
+            wrong.push(
+              `${at}: the key gives ${entry.access.join() || 'the access'}, the file ${granted.access.join()}`,
+            );
+        } else if (entry !== undefined || negative === undefined) {
+          wrong.push(`${at}: gives nothing, and must be a negative of ${granted.to}`);
+        }
+      }
+    }
+    // Every grant of the key stands at such an element.
+    for (const grant of grants) if (!seen.has(placeOf(grant))) wrong.push(`${grant.id}: no element gives it`);
+    expect(wrong).toEqual([]);
+  });
+
+  it('key every permission set and muting permission set that a group holds', () => {
+    const wrong: string[] = [];
+    for (const file of files.filter((one) => one.includes('/permissionsetgroups/'))) {
+      readProjectFile(file)
+        .split('\n')
+        .forEach((text, index) => {
+          const held = /^ {4}<(permissionSets|mutingPermissionSets)>(\w+)</.exec(text);
+          if (held === null) return;
+          const type = held[1] === 'permissionSets' ? 'PermissionSet' : 'MutingPermissionSet';
+          const to = buildKey({ type, fullName: held[2] ?? '' });
+          const found = key.references.some(
+            (reference) =>
+              reference.file === file &&
+              reference.line === index + 1 &&
+              reference.to === to &&
+              reference.via === 'group',
+          );
+          if (!found) wrong.push(`${file}:${String(index + 1)}: ${to}`);
+        });
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('give access of every kind, take some away, and keep some entries that give nothing', () => {
+    const grants = key.references.filter((reference) => reference.kind === 'grants');
+    expect(new Set(grants.map((grant) => parseKey(grant.to).type))).toEqual(GRANTED);
+    expect(new Set(grants.map((grant) => parseKey(grant.from).type))).toEqual(
+      new Set(['Profile', 'PermissionSet', 'MutingPermissionSet']),
+    );
+    expect(grants.some((grant) => grant.muted)).toBe(true);
+    expect(new Set(grants.flatMap((grant) => grant.access)).size).toBeGreaterThanOrEqual(11);
+    expect(key.negatives.filter((negative) => isPermissions(negative.file)).length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('the sharing and the modes of the Apex of the project', () => {
+  /** The key of a type of an Apex file, by the sub-components the outline gives it. */
+  const typeKey = (file: string, subs: readonly SubComponent[]): ComponentKey => {
+    const { type, name } = parseKey(owners.get(file) ?? '');
+    return buildKey({ type, fullName: name, subs });
+  };
+
+  it('lists the keyword of sharing of every class, at its name where it is declared', () => {
+    const wrong: string[] = [];
+    const listed = new Map(key.sharing.map((one) => [one.class, one]));
+    const expected: ComponentKey[] = [];
+    for (const file of [...owners.keys()].filter(isApex)) {
+      for (const declared of outline(file).types) {
+        // A trigger and an interface declare no sharing.
+        if (declared.isInterface || (file.endsWith('.trigger') && declared.subs.length === 0)) continue;
+        const of = typeKey(file, declared.subs);
+        expected.push(of);
+        const entry = listed.get(of);
+        if (entry === undefined) {
+          wrong.push(`${of}: not listed`);
+          continue;
+        }
+        const line = outline(file).code[entry.line - 1] ?? '';
+        const before = line.slice(0, entry.column - 1);
+        const keyword = /\b(with|without|inherited) sharing\s+class\s+$/.exec(before)?.[1] ?? 'none';
+        if (entry.file !== file || !/\bclass\s+$/.test(before) || entry.match !== declared.name)
+          wrong.push(`${of}: not at its declaration`);
+        if (entry.sharing !== keyword) wrong.push(`${of}: ${entry.sharing}, the code says ${keyword}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect([...listed.keys()].sort()).toEqual(expected.sort());
+    expect(new Set(key.sharing.map((one) => one.sharing))).toEqual(new Set(['with', 'without', 'inherited', 'none']));
+  });
+
+  /** The words that can make a statement run as the user, or say that it runs in system mode, by the way they do. */
+  const MARKS: Readonly<Record<string, RegExp>> = {
+    'user-mode': /\bWITH\s+$/,
+    'access-level': /\bAccessLevel\.$/,
+    'security-enforced': /\bWITH\s+$/,
+    'strip-inaccessible': /\bSecurity\.$/,
+    'as-user': /\bas\s+$/,
+    check: /\.$/,
+    'system-mode': /\b(?:WITH\s+|AccessLevel\.)$/,
+  };
+  const MARK_WORDS: Readonly<Record<string, readonly string[]>> = {
+    'user-mode': ['USER_MODE'],
+    'access-level': ['USER_MODE'],
+    'security-enforced': ['SECURITY_ENFORCED'],
+    'strip-inaccessible': ['stripInaccessible'],
+    'as-user': ['user'],
+    check: ['isAccessible', 'isCreateable', 'isUpdateable', 'isDeletable'],
+    'system-mode': ['SYSTEM_MODE', 'system'],
+  };
+  /** Whether a reference of the key is a query or a DML statement: the object of a query, or its keyword. */
+  const isStatement = (reference: (typeof key.references)[number]): boolean =>
+    (reference.kind === 'reads' &&
+      parseKey(reference.to).type === 'CustomObject' &&
+      ['soql', 'sosl', 'text'].includes(reference.via)) ||
+    reference.via === 'dml';
+
+  it('stand at a query or a DML statement, each with a mark of its kind in its member', () => {
+    const wrong: string[] = [];
+    for (const mode of key.modes) {
+      const at = `${mode.file}:${String(mode.line)} ${mode.match}`;
+      const statement = key.references.find(
+        (reference) =>
+          reference.file === mode.file &&
+          reference.line === mode.line &&
+          reference.column === mode.column &&
+          reference.from === mode.from &&
+          isStatement(reference),
+      );
+      if (statement === undefined) wrong.push(`${at}: no query or DML statement of ${mode.from}`);
+      const { mark } = mode;
+      const code = outline(mode.file).code[mark.line - 1] ?? '';
+      const before = code.slice(0, mark.column - 1);
+      const how = mode.how ?? 'check';
+      if (!MARK_WORDS[how]?.includes(mark.match) || !MARKS[how]?.test(before))
+        wrong.push(`${at}: ${mark.match} at line ${String(mark.line)} is no mark of ${how}`);
+      // What makes a statement run as the user stands in its member, and a check before the statement.
+      const sameMember = typeKey(mode.file, outline(mode.file).memberAt(mark.line)) === mode.from;
+      if (mode.runs !== 'system' && !sameMember) wrong.push(`${at}: the mark is in another member`);
+      if (mode.runs === 'checked' && mark.line >= mode.line) wrong.push(`${at}: the check is not before`);
+      // A check makes a statement run after a check, and every other mark of its own makes it run as the user.
+      if ((mode.runs === 'checked') !== (mode.how === 'check') && mode.runs !== 'system')
+        wrong.push(`${at}: runs ${mode.runs} by ${how}`);
+      // A check counts where it is of the object of the statement, in its member. A check of another object, or in
+      // another member, leaves the statement in system mode.
+      if (how === 'check' && statement !== undefined) {
+        const counts = sameMember && /(\w+)\.$/.exec(before)?.[1]?.toLowerCase() === parseKey(statement.to).name;
+        if (counts !== (mode.runs === 'checked'))
+          wrong.push(`${at}: the check ${counts ? 'counts' : 'does not count'}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(new Set(key.modes.map((mode) => mode.how ?? 'none'))).toEqual(new Set([...Object.keys(MARKS), 'none']));
+  });
+
+  it('list every mark that stands in a member with a query or a DML statement', () => {
+    const marked = new Set(
+      key.modes.map((mode) => `${mode.file}:${String(mode.mark.line)}:${String(mode.mark.column)}`),
+    );
+    const withStatements = new Set(key.references.filter(isStatement).map((reference) => reference.from));
+    const words = new Set(Object.values(MARK_WORDS).flat());
+    const missing: string[] = [];
+    for (const file of [...owners.keys()].filter(isApex)) {
+      outline(file).code.forEach((line, index) => {
+        for (const word of line.matchAll(/\b\w+\b/g)) {
+          if (!words.has(word[0])) continue;
+          // `user` and `system` are marks only after `as`, as in `update as user`.
+          if ((word[0] === 'user' || word[0] === 'system') && !/\bas\s+$/.test(line.slice(0, word.index))) continue;
+          if (!withStatements.has(typeKey(file, outline(file).memberAt(index + 1)))) continue;
+          const at = `${file}:${String(index + 1)}:${String(word.index + 1)}`;
+          if (!marked.has(at)) missing.push(`${at} ${word[0]}`);
+        }
+      });
+    }
+    expect(missing).toEqual([]);
   });
 });
 
@@ -1466,12 +1855,13 @@ describe('the flows that cannot be deployed', () => {
 });
 
 describe('the older versions of the answer key', () => {
-  // The Apex trial of Phase 0 was scored with version 0, Phase 1 with version 1 and Phase 2 with version 2, and
-  // their reports quote the numbers of those keys. An old version lists the project as it was then, so it is not
-  // checked against the components of the project of today.
+  // The Apex trial of Phase 0 was scored with version 0, Phase 1 with version 1, Phase 2 with version 2 and Phase 3
+  // with version 3, and their reports quote the numbers of those keys. An old version lists the project as it was
+  // then, so it is not checked against the components of the project of today.
   const old = loadAnswerKey(0);
   const first = loadAnswerKey(1);
   const second = loadAnswerKey(2);
+  const third = loadAnswerKey(3);
   const idOf = (place: { file: string; line: number; column: number }, target: string): string =>
     `${place.file}:${String(place.line)}:${String(place.column)}:${target}`;
   const numbers = (of: typeof key): Record<string, number> => {
@@ -1519,6 +1909,18 @@ describe('the older versions of the answer key', () => {
       negatives: 64,
       unknowns: 6,
     });
+    expect(numbers(third)).toEqual({
+      version: 3,
+      components: 148,
+      phase1: 112,
+      phase2: 222,
+      phase3: 554,
+      stretch: 14,
+      negatives: 98,
+      unknowns: 9,
+    });
+    // Sharing and the modes of statements are parts of version 4 only.
+    for (const older of [old, first, second, third]) expect([older.sharing, older.modes]).toEqual([[], []]);
   });
 
   it('have the Apex part of version 2, entry for entry, up to version 2', () => {
@@ -1532,13 +1934,13 @@ describe('the older versions of the answer key', () => {
     }
   });
 
-  it('have nothing that version 3 has not', () => {
+  it('have nothing that version 4 has not', () => {
     const whole = (reference: (typeof key.references)[number]): string =>
       `${reference.id}:${reference.from}:${reference.via}:${reference.tier}:${String(reference.stretch)}:${String(reference.phase)}`;
     const now = new Set(key.references.map(whole));
     const forbidden = new Set(key.negatives.map((negative) => idOf(negative, negative.not)));
     const unknown = new Set(key.unknowns.map((one) => idOf(one, one.from)));
-    for (const older of [old, first, second]) {
+    for (const older of [old, first, second, third]) {
       expect(older.references.filter((reference) => !now.has(whole(reference)))).toEqual([]);
       expect(older.negatives.filter((negative) => !forbidden.has(idOf(negative, negative.not)))).toEqual([]);
       expect(older.unknowns.filter((one) => !unknown.has(idOf(one, one.from)))).toEqual([]);
@@ -1547,11 +1949,12 @@ describe('the older versions of the answer key', () => {
     }
   });
 
-  it('say the same about a field or a rule in versions 1 to 3, and nothing else about its files', () => {
+  it('say the same about a field or a rule in versions 1 to 4, and nothing else about its files', () => {
     const files = new Set(first.references.filter((reference) => reference.phase === 1).map((one) => one.file));
     const about = (of: typeof key): string[] =>
       of.references.filter((reference) => files.has(reference.file)).map((reference) => reference.id);
     expect(about(second)).toEqual(about(first));
+    expect(about(third)).toEqual(about(first));
     expect(about(key)).toEqual(about(first));
   });
 
@@ -1563,6 +1966,16 @@ describe('the older versions of the answer key', () => {
       of.references
         .filter((reference) => files.has(reference.file) && reference.phase === 2)
         .map((reference) => reference.id);
+    expect(ofPhase2(third)).toEqual(ofPhase2(second));
     expect(ofPhase2(key)).toEqual(ofPhase2(second));
+  });
+
+  it('say in version 4 what version 3 says about each of its files, entry for entry', () => {
+    // No file that version 3 keys changed in version 4: its references, negatives and unknowns are the same, in the
+    // same order.
+    const files = new Set([...third.references, ...third.negatives, ...third.unknowns].map((one) => one.file));
+    const of = (from: typeof key): unknown[] =>
+      [...from.references, ...from.negatives, ...from.unknowns].filter((one) => files.has(one.file));
+    expect(of(key)).toEqual(of(third));
   });
 });

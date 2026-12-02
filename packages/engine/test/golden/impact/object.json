@@ -16,6 +16,7 @@
     "package": null
   },
   "sameName": [
+    "CustomTab:invoice__c",
     "Workflow:invoice__c"
   ],
   "overloads": [],
@@ -332,6 +333,204 @@
         "file": "force-app/main/default/classes/EmailNotifier.cls",
         "line": 7,
         "column": 43
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceaccess",
+      "type": "ApexClass",
+      "name": "InvoiceAccess",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:checked()",
+        "to": "CustomField:invoice__c.paid_date__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 27,
+        "column": 28
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceaccess#method:checked()",
+      "type": "ApexClass",
+      "name": "InvoiceAccess.checked()",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:checked()",
+        "to": "CustomField:invoice__c.paid_date__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 27,
+        "column": 28
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceaccess#method:checkedonanotherobject()",
+      "type": "ApexClass",
+      "name": "InvoiceAccess.checkedOnAnotherObject()",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:checkedonanotherobject()",
+        "to": "CustomField:invoice__c.region__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 40,
+        "column": 28
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceaccess#method:enforced()",
+      "type": "ApexClass",
+      "name": "InvoiceAccess.enforced()",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:enforced()",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 7,
+        "column": 28
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceaccess#method:insertchecked(invoice__c)",
+      "type": "ApexClass",
+      "name": "InvoiceAccess.insertChecked(Invoice__c)",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:insertchecked(invoice__c)",
+        "to": "CustomObject:invoice__c",
+        "kind": "uses-type",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 30,
+        "column": 38
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceaccess#method:savestripped(list<invoice__c>)",
+      "type": "ApexClass",
+      "name": "InvoiceAccess.saveStripped(List<Invoice__c>)",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:savestripped(list<invoice__c>)",
+        "to": "CustomObject:invoice__c",
+        "kind": "uses-type",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 17,
+        "column": 42
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceaccess#method:stripped()",
+      "type": "ApexClass",
+      "name": "InvoiceAccess.stripped()",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:stripped()",
+        "to": "CustomField:invoice__c.due_date__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 13,
+        "column": 25
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicearchive",
+      "type": "ApexClass",
+      "name": "InvoiceArchive",
+      "file": "force-app/main/default/classes/InvoiceArchive.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicearchive#method:archive(set<id>)",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceArchive.cls",
+        "line": 16,
+        "column": 47
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoicearchive#method:archive(set<id>)",
+      "type": "ApexClass",
+      "name": "InvoiceArchive.archive(Set<Id>)",
+      "file": "force-app/main/default/classes/InvoiceArchive.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicearchive#method:archive(set<id>)",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceArchive.cls",
+        "line": 16,
+        "column": 47
       },
       "package": null
     },
@@ -3438,6 +3637,28 @@
       "package": null
     },
     {
+      "key": "ApexClass:invoiceaccess#method:archive(set<id>)",
+      "type": "ApexClass",
+      "name": "InvoiceAccess.archive(Set<Id>)",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": true,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:archive(set<id>)",
+        "to": "ApexClass:invoicearchive#method:archive(set<id>)",
+        "kind": "calls",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 59,
+        "column": 31
+      },
+      "package": null
+    },
+    {
       "key": "ApexClass:invoicecontroller#method:pay(id)",
       "type": "ApexClass",
       "name": "InvoiceController.pay(Id)",
@@ -3769,6 +3990,20 @@
         "readInPart": true
       },
       {
+        "type": "CustomApplication",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "CustomTab",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
         "type": "ExternalCredential",
         "listed": 1,
         "retrieved": 1,
@@ -3781,6 +4016,34 @@
         "retrieved": 2,
         "listing": "ok",
         "readInPart": true
+      },
+      {
+        "type": "MutingPermissionSet",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "PermissionSet",
+        "listed": 2,
+        "retrieved": 2,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "PermissionSetGroup",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "Profile",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
       }
     ],
     "partial": [],

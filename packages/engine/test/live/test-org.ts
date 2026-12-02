@@ -19,7 +19,7 @@ const ROOT = join(import.meta.dirname, '../../../..');
 export const FIXTURE_PROJECT = join(ROOT, 'fixtures/billing-sfdx');
 export const FIXTURE_DIR = join(FIXTURE_PROJECT, 'force-app');
 /** The newest version of the answer key of the fixture project. */
-const KEY_VERSION = 3;
+const KEY_VERSION = 4;
 
 /** The name of the source the test org is declared as. It gives the variables of the login their names. */
 export const SOURCE_NAME = 'test-org';

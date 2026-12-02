@@ -1,9 +1,9 @@
 What refers to CustomObject:invoice__c (Invoice__c), in snapshot #1 of "fixture".
-The name also fits Workflow:invoice__c. The answer is about the object. To ask about the other, name it by its key.
+The name also fits CustomTab:invoice__c, Workflow:invoice__c. The answer is about the object. To ask about another, name it by its key.
 It contains 44 components of the snapshot. The answer is about them too.
-The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 8 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 8 warnings of the analysis bear on the answer. The details are below the answer.
 
-169 components refer to it, 155 of them directly.
+179 components refer to it, 164 of them directly.
 6 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -23,6 +23,15 @@ DEPTH  COMPONENT                                                                
 1      ApexClass:dynamicaccess#method:valueof(invoice__c,string)                           no    confirmed   uses-type    CustomObject:invoice__c                                                            force-app/main/default/classes/DynamicAccess.cls:21
 1      ApexClass:emailnotifier                                                             no    confirmed   reads        CustomField:invoice__c.billing_contact__c                                          force-app/main/default/classes/EmailNotifier.cls:7
 1      ApexClass:emailnotifier#method:send(invoice__c)                                     no    confirmed   reads        CustomField:invoice__c.billing_contact__c                                          force-app/main/default/classes/EmailNotifier.cls:7
+1      ApexClass:invoiceaccess                                                             no    confirmed   reads        CustomField:invoice__c.paid_date__c                                                force-app/main/default/classes/InvoiceAccess.cls:27
+1      ApexClass:invoiceaccess#method:checked()                                            no    confirmed   reads        CustomField:invoice__c.paid_date__c                                                force-app/main/default/classes/InvoiceAccess.cls:27
+1      ApexClass:invoiceaccess#method:checkedonanotherobject()                             no    confirmed   reads        CustomField:invoice__c.region__c                                                   force-app/main/default/classes/InvoiceAccess.cls:40
+1      ApexClass:invoiceaccess#method:enforced()                                           no    confirmed   reads        CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceAccess.cls:7
+1      ApexClass:invoiceaccess#method:insertchecked(invoice__c)                            no    confirmed   uses-type    CustomObject:invoice__c                                                            force-app/main/default/classes/InvoiceAccess.cls:30
+1      ApexClass:invoiceaccess#method:savestripped(list<invoice__c>)                       no    confirmed   uses-type    CustomObject:invoice__c                                                            force-app/main/default/classes/InvoiceAccess.cls:17
+1      ApexClass:invoiceaccess#method:stripped()                                           no    confirmed   reads        CustomField:invoice__c.due_date__c                                                 force-app/main/default/classes/InvoiceAccess.cls:13
+1      ApexClass:invoicearchive                                                            no    confirmed   reads        CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceArchive.cls:16
+1      ApexClass:invoicearchive#method:archive(set<id>)                                    no    confirmed   reads        CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceArchive.cls:16
 1      ApexClass:invoicebatch                                                              no    confirmed   reads        CustomField:invoice__c.grand_total__c                                              force-app/main/default/classes/InvoiceBatch.cls:11
 1      ApexClass:invoicebatch#inner:result                                                 no    confirmed   reads        CustomField:invoice__c.grand_total__c                                              force-app/main/default/classes/InvoiceBatch.cls:11
 1      ApexClass:invoicebatch#inner:result/method:add(invoice__c)                          no    confirmed   reads        CustomField:invoice__c.grand_total__c                                              force-app/main/default/classes/InvoiceBatch.cls:11
@@ -164,6 +173,7 @@ DEPTH  COMPONENT                                                                
 1      WorkflowRule:invoice__c.stamp_code_when_paid                                        no    confirmed   reads        CustomField:invoice__c.account__c                                                  force-app/main/default/workflows/Invoice__c.workflow-meta.xml:114
 1      WorkflowRule:invoice_line__c.stamp_when_billed                                      no    confirmed   reads        CustomField:invoice__c.amount__c                                                   force-app/main/default/workflows/Invoice_Line__c.workflow-meta.xml:21
 1      WorkflowTask:invoice__c.follow_up_on_void                                           no    confirmed   reads        CustomField:invoice__c.due_date__c                                                 force-app/main/default/workflows/Invoice__c.workflow-meta.xml:125
+2      ApexClass:invoiceaccess#method:archive(set<id>)                                     no    confirmed   calls        ApexClass:invoicearchive#method:archive(set<id>)                                   force-app/main/default/classes/InvoiceAccess.cls:59
 2      ApexClass:invoicecontroller#method:pay(id)                                          no    confirmed   calls        ApexClass:invoiceservice#method:markpaid(id)                                       force-app/main/default/classes/InvoiceController.cls:20
 2      ApexClass:invoicepagecontroller#method:total()                                      no    confirmed   reads        ApexClass:invoicepagecontroller#prop:invoices                                      force-app/main/default/classes/InvoicePageController.cls:12
 2      ApexClass:invoicepaidaction                                                         no    confirmed   calls        ApexClass:invoiceservice#method:markpaid(id)                                       force-app/main/default/classes/InvoicePaidAction.cls:8
@@ -183,8 +193,14 @@ Not analysed yet, or only in part. A component of these types may refer to it an
 TYPE                      LISTED  RETRIEVED  ANALYSED
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
+CustomApplication         1       1          no
+CustomTab                 1       1          no
 ExternalCredential        1       1          no
 LightningComponentBundle  2       2          in part
+MutingPermissionSet       1       1          no
+PermissionSet             2       2          no
+PermissionSetGroup        1       1          no
+Profile                   1       1          no
 Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
 
 8 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

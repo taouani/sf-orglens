@@ -26,6 +26,50 @@
   "limit": null,
   "results": [
     {
+      "key": "ApexClass:invoiceaccess",
+      "type": "ApexClass",
+      "name": "InvoiceAccess",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:checked()",
+        "to": "CustomField:invoice__c.paid_date__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 27,
+        "column": 28
+      },
+      "package": null
+    },
+    {
+      "key": "ApexClass:invoiceaccess#method:checked()",
+      "type": "ApexClass",
+      "name": "InvoiceAccess.checked()",
+      "file": "force-app/main/default/classes/InvoiceAccess.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccess#method:checked()",
+        "to": "CustomField:invoice__c.paid_date__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccess.cls",
+        "line": 27,
+        "column": 28
+      },
+      "package": null
+    },
+    {
       "key": "ApexClass:invoicequeries",
       "type": "ApexClass",
       "name": "InvoiceQueries",
@@ -599,6 +643,20 @@
         "readInPart": true
       },
       {
+        "type": "CustomApplication",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "CustomTab",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
         "type": "ExternalCredential",
         "listed": 1,
         "retrieved": 1,
@@ -611,6 +669,34 @@
         "retrieved": 2,
         "listing": "ok",
         "readInPart": true
+      },
+      {
+        "type": "MutingPermissionSet",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "PermissionSet",
+        "listed": 2,
+        "retrieved": 2,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "PermissionSetGroup",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "Profile",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
       }
     ],
     "partial": [],
