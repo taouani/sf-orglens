@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Percent_In_Range</fullName>
+    <active>true</active>
+    <errorConditionFormula>OR(Percent__c &lt; 0, Percent__c &gt; 0.5)</errorConditionFormula>
+    <errorDisplayField>Percent__c</errorDisplayField>
+    <errorMessage>A discount is between 0 and 50 percent.</errorMessage>
+</ValidationRule>

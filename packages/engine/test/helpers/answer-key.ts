@@ -132,6 +132,11 @@ const HOWS = [
 ] as const;
 /** The keywords of sharing an Apex class can declare, and `none` for a class that declares none. */
 const SHARINGS = ['with', 'without', 'inherited', 'none'] as const;
+/**
+ * What Salesforce does with a component that refers to what a change deletes or changes the type of (record 0107):
+ * it does not save the change, the component fails when it runs, or it does not break. The key has no `unknown`.
+ */
+const VERDICTS = ['refused', 'breaks', 'reached'] as const;
 
 /** A place in a file of the project: the word, and where it starts. Lines and columns start at 1. */
 interface KeyPlace {
@@ -202,6 +207,35 @@ interface KeyMode extends KeyPlace {
   readonly why: string | undefined;
 }
 
+/** A component that a commit of the history changes (version 4). */
+interface KeyChanged {
+  readonly component: ComponentKey;
+  /** The members of a class or a trigger and the elements of a flow whose own text changes, or that come or go. */
+  readonly parts: readonly ComponentKey[];
+  /** The data types of a field whose type the commit changes. */
+  readonly type: { readonly from: string; readonly to: string } | undefined;
+  readonly what: string;
+}
+
+/** What Salesforce does with a component that refers to what a commit deletes or changes the type of (version 4). */
+interface KeyVerdict {
+  readonly of: ComponentKey;
+  readonly from: ComponentKey;
+  readonly verdict: (typeof VERDICTS)[number];
+  readonly why: string;
+}
+
+/** What a commit of the history of the project changes (version 4), by the key of each component. */
+interface KeyChange {
+  readonly commit: string;
+  readonly added: readonly ComponentKey[];
+  readonly removed: readonly ComponentKey[];
+  readonly changed: readonly KeyChanged[];
+  /** Components whose files the commit touches without changing what they mean. */
+  readonly same: readonly { readonly component: ComponentKey; readonly what: string }[];
+  readonly verdicts: readonly KeyVerdict[];
+}
+
 interface AnswerKey {
   readonly version: number;
   /** The folder of the project inside `fixtures`. */
@@ -216,6 +250,8 @@ interface AnswerKey {
   readonly sharing: readonly KeySharing[];
   /** Empty before version 4. */
   readonly modes: readonly KeyMode[];
+  /** Empty before version 4. */
+  readonly changes: readonly KeyChange[];
 }
 
 type Dict = Readonly<Record<string, unknown>>;
@@ -301,6 +337,7 @@ export function loadAnswerKey(wanted: KeyVersion = 4): AnswerKey {
     'unknowns',
     'sharing',
     'modes',
+    'changes',
   ]);
   const version = count('version', root['version']);
   if (version !== wanted) problems.push(`version: the file of version ${String(wanted)} says ${String(version)}.`);
@@ -519,10 +556,93 @@ export function loadAnswerKey(wanted: KeyVersion = 4): AnswerKey {
       problems.push(`modes[${String(index)}]: the statement ${statementOf(entry)} stands in the key twice.`);
   });
 
+  const changes = list('changes', root['changes'] ?? []).map((value, index): KeyChange => {
+    const where = `changes[${String(index)}]`;
+    const entry = dict(where, value);
+    onlyFields(where, entry, ['commit', 'added', 'removed', 'changed', 'same', 'verdicts']);
+    const keys = (field: string): ComponentKey[] =>
+      list(`${where}.${field}`, entry[field] ?? []).map((one, at) => key(`${where}.${field}[${String(at)}]`, one));
+    const changed = list(`${where}.changed`, entry['changed'] ?? []).map((one, at): KeyChanged => {
+      const place = `${where}.changed[${String(at)}]`;
+      const fields = dict(place, one);
+      onlyFields(place, fields, ['component', 'parts', 'type', 'what']);
+      const component = key(`${place}.component`, fields['component']);
+      const parts = list(`${place}.parts`, fields['parts'] ?? []).map((part, nth) =>
+        key(`${place}.parts[${String(nth)}]`, part),
+      );
+      for (const part of parts) {
+        const { type, name, subs } = parseKey(part);
+        if (subs.length === 0 || buildKey({ type, fullName: name }) !== component)
+          problems.push(`${place}: ${part} is no member or element of ${component}.`);
+      }
+      let type: KeyChanged['type'];
+      if (fields['type'] !== undefined) {
+        const types = dict(`${place}.type`, fields['type']);
+        onlyFields(`${place}.type`, types, ['from', 'to']);
+        type = { from: text(`${place}.type.from`, types['from']), to: text(`${place}.type.to`, types['to']) };
+        if (parseKey(component).type !== 'CustomField') problems.push(`${place}: only a field has a type.`);
+      }
+      return { component, parts, type, what: text(`${place}.what`, fields['what']) };
+    });
+    const same = list(`${where}.same`, entry['same'] ?? []).map((one, at) => {
+      const place = `${where}.same[${String(at)}]`;
+      const fields = dict(place, one);
+      onlyFields(place, fields, ['component', 'what']);
+      return { component: key(`${place}.component`, fields['component']), what: text(`${place}.what`, fields['what']) };
+    });
+    const added = keys('added');
+    const removed = keys('removed');
+    const verdicts = list(`${where}.verdicts`, entry['verdicts'] ?? []).map((one, at): KeyVerdict => {
+      const place = `${where}.verdicts[${String(at)}]`;
+      const fields = dict(place, one);
+      onlyFields(place, fields, ['of', 'from', 'verdict', 'why']);
+      const verdict = fields['verdict'];
+      if (!isOneOf(VERDICTS, verdict)) problems.push(`${place}: verdict must be one of ${VERDICTS.join(', ')}.`);
+      return {
+        of: key(`${place}.of`, fields['of']),
+        from: key(`${place}.from`, fields['from']),
+        verdict: isOneOf(VERDICTS, verdict) ? verdict : 'reached',
+        why: text(`${place}.why`, fields['why']),
+      };
+    });
+    // A component is added, removed, changed or the same once in a commit, and a verdict is of what the commit
+    // removes or changes the type of, once for each component that refers to it.
+    const listed = [...added, ...removed, ...changed.map((one) => one.component), ...same.map((one) => one.component)];
+    for (const [at, component] of listed.entries())
+      if (listed.indexOf(component) !== at) problems.push(`${where}: ${component} stands in the commit twice.`);
+    const judged = new Set([
+      ...removed,
+      ...changed.filter((one) => one.type !== undefined).map((one) => one.component),
+    ]);
+    for (const [at, { of, from }] of verdicts.entries()) {
+      if (!judged.has(of))
+        problems.push(`${where}.verdicts[${String(at)}]: the commit neither removes ${of} nor changes its type.`);
+      if (verdicts.findIndex((other) => other.of === of && other.from === from) !== at)
+        problems.push(`${where}.verdicts[${String(at)}]: the verdict of ${from} on ${of} stands in the key twice.`);
+    }
+    return { commit: text(`${where}.commit`, entry['commit']), added, removed, changed, same, verdicts };
+  });
+  changes.forEach((change, index) => {
+    if (changes.findIndex((other) => other.commit === change.commit) !== index)
+      problems.push(`changes[${String(index)}]: the commit ${change.commit} stands in the key twice.`);
+  });
+
   if (problems.length > 0) {
     throw new Error(`The answer key has ${String(problems.length)} problem(s):\n${problems.join('\n')}`);
   }
-  return { version, project, components, standard, unreferenced, references, negatives, unknowns, sharing, modes };
+  return {
+    version,
+    project,
+    components,
+    standard,
+    unreferenced,
+    references,
+    negatives,
+    unknowns,
+    sharing,
+    modes,
+    changes,
+  };
 }
 
 /**

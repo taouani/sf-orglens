@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GlobalValueSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customValue>
+        <fullName>Loyalty</fullName>
+        <default>false</default>
+        <label>Loyalty</label>
+    </customValue>
+    <customValue>
+        <fullName>Volume</fullName>
+        <default>false</default>
+        <label>Volume</label>
+    </customValue>
+    <description>Why a discount is granted.</description>
+    <masterLabel>Discount Reason</masterLabel>
+    <sorted>false</sorted>
+</GlobalValueSet>

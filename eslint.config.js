@@ -7,7 +7,14 @@ const nodeGlobals = { console: 'readonly', process: 'readonly', URL: 'readonly' 
 
 export default defineConfig(
   // The JavaScript of the fixture project is test data written for Salesforce: the answer key records its lines.
-  globalIgnores(['**/dist/**', '**/coverage/**', '**/test/golden/**', '.corpora/**', 'fixtures/billing-sfdx/**']),
+  globalIgnores([
+    '**/dist/**',
+    '**/coverage/**',
+    '**/test/golden/**',
+    '.corpora/**',
+    'fixtures/billing-sfdx/**',
+    'fixtures/history/**',
+  ]),
   js.configs.recommended,
   {
     files: ['**/*.ts'],

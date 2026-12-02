@@ -1,0 +1,7 @@
+<apex:page standardController="Discount__c" recordSetVar="discounts">
+    <apex:pageBlock title="Discounts">
+        <apex:pageBlockTable value="{!discounts}" var="discount">
+            <apex:column value="{!discount.Name}"/>
+        </apex:pageBlockTable>
+    </apex:pageBlock>
+</apex:page>

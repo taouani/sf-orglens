@@ -6,10 +6,10 @@
  * contains, that every place the key names exists, and that the key follows its own rules.
  */
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
 import { MetadataResolver, type SourceComponent } from '@salesforce/source-deploy-retrieve';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import {
   buildKey,
@@ -19,15 +19,18 @@ import {
   type ComponentKey,
   type SubComponent,
 } from '../src/core/keys.ts';
-import { readXml } from '../src/extraction/xml.ts';
+import { childOf, readXml, type XmlDocument, type XmlElement } from '../src/extraction/xml.ts';
 import { columnOf, FIXTURES_DIR, loadAnswerKey } from './helpers/answer-key.ts';
 import { outlineApex, type ApexOutline } from './helpers/apex-outline.ts';
+import { historyTrees, readHistory, type HistoryCommit, type HistoryTree } from './helpers/fixture-history.ts';
+import { tempDirs } from './helpers/store.ts';
 
 const key = loadAnswerKey();
 const projectDir = join(FIXTURES_DIR, key.project);
 
 /**
- * The components of the project and the component that owns each file, as the Salesforce library sees them.
+ * The components of a project, the fixture project if no folder is given, and the component that owns each file, as
+ * the Salesforce library sees them.
  *
  * A file of labels holds a component for the file and one for each label in it. The file is owned by the first.
  * `inFile` has all of them: a file of workflow rules holds a component for each rule and each action, and a
@@ -35,7 +38,7 @@ const projectDir = join(FIXTURES_DIR, key.project);
  * component owns every one of them.
  */
 const BUNDLES: ReadonlySet<string> = new Set(['LightningComponentBundle', 'AuraDefinitionBundle']);
-function resolveProject(): {
+function resolveProject(dir: string = projectDir): {
   owners: Map<string, ComponentKey>;
   inFile: Map<string, Set<ComponentKey>>;
   resolved: Set<ComponentKey>;
@@ -50,14 +53,14 @@ function resolveProject(): {
     for (const file of [component.xml, component.content, ...bundle]) {
       // The content of an object is its folder. Only files are owned.
       if (file !== undefined && statSync(file).isFile()) {
-        const path = relative(projectDir, file).split(sep).join('/');
+        const path = relative(dir, file).split(sep).join('/');
         if (!owners.has(path)) owners.set(path, owner);
         inFile.set(path, (inFile.get(path) ?? new Set()).add(owner));
       }
     }
     component.getChildren().forEach(visit);
   };
-  new MetadataResolver().getComponentsFromPath(join(projectDir, 'force-app')).forEach(visit);
+  new MetadataResolver().getComponentsFromPath(join(dir, 'force-app')).forEach(visit);
   return { owners, inFile, resolved };
 }
 
@@ -1397,6 +1400,8 @@ describe('the answer key', () => {
       unknowns: key.unknowns.length,
       sharing: key.sharing.length,
       modes: key.modes.length,
+      commits: key.changes.length,
+      verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 4,
       components: 157,
@@ -1410,6 +1415,8 @@ describe('the answer key', () => {
       unknowns: 9,
       sharing: 34,
       modes: 13,
+      commits: 8,
+      verdicts: 118,
     });
   });
 });
@@ -1932,8 +1939,9 @@ describe('the older versions of the answer key', () => {
       negatives: 98,
       unknowns: 9,
     });
-    // Sharing and the modes of statements are parts of version 4 only.
-    for (const older of [old, first, second, third]) expect([older.sharing, older.modes]).toEqual([[], []]);
+    // Sharing, the modes of statements and the history are parts of version 4 only.
+    for (const older of [old, first, second, third])
+      expect([older.sharing, older.modes, older.changes]).toEqual([[], [], []]);
   });
 
   it('have the Apex part of version 2, entry for entry, up to version 2', () => {
@@ -1990,5 +1998,382 @@ describe('the older versions of the answer key', () => {
     const of = (from: typeof key): unknown[] =>
       [...from.references, ...from.negatives, ...from.unknowns].filter((one) => files.has(one.file));
     expect(of(key)).toEqual(of(third));
+  });
+});
+
+/** The type of block of a file that holds several components, by the type of the component a block holds. */
+const BLOCK_OF_TYPE: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(Object.entries(WORKFLOW_BLOCKS).map(([block, type]) => [type, block])),
+  CustomLabel: 'labels',
+};
+
+/**
+ * An element as a text that holds what it means (record 0103): its name, its attributes, and its text without the
+ * white space at its ends, or its children.
+ */
+function meaningOfElement(element: XmlElement, unordered = false): string {
+  const children = element.children.map((child) => meaningOfElement(child));
+  if (unordered) children.sort();
+  const attributes = element.attributes.map((attribute) => `${attribute.name}=${attribute.value.value}`);
+  const text = element.text?.value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  return JSON.stringify([element.local, attributes, text ?? children]);
+}
+
+/** The XML of a file. Throws if it is no XML. */
+function documentOf(file: string, bytes: Buffer): XmlDocument {
+  const { document, issue } = readXml(bytes);
+  if (document === null) throw new Error(`${file}: ${issue.message}`);
+  return document;
+}
+
+/**
+ * What a file means to Salesforce, as a text, as record 0103 compares it. Of XML: the elements, their attributes and
+ * their texts, without the comments, the white space between elements and the white space at the ends of a text. The
+ * entries of a profile, a permission set, a muting permission set and a group in any order, which Salesforce does not
+ * keep. Of any other file: the text without the line end at its end.
+ */
+const meaningOfFile = (file: string, bytes: Buffer): string =>
+  file.endsWith('.xml')
+    ? meaningOfElement(documentOf(file, bytes).root, isPermissions(file))
+    : bytes.toString('utf8').replace(/\r?\n$/, '');
+
+/** The block of a file that holds a component of it, such as a rule of a file of workflow rules, and its text. */
+function blockOf(file: string, bytes: Buffer, component: ComponentKey): { block: XmlElement; text: string } {
+  const { type, name } = parseKey(component);
+  const document = documentOf(file, bytes);
+  const block = document.root.children.find(
+    (child) =>
+      child.local === BLOCK_OF_TYPE[type] &&
+      childOf(child, 'fullName')?.text?.value.toLowerCase() === name.split('.').at(-1),
+  );
+  if (block === undefined) throw new Error(`${file}: no block holds ${component}.`);
+  return { block, text: document.text.slice(block.start, block.end) };
+}
+
+/** The text of each part of a class, a trigger or a flow: of each member or element, the lines or blocks of its own. */
+function partsOf(file: string, bytes: Buffer, component: ComponentKey): Map<ComponentKey, string> {
+  const { type, name } = parseKey(component);
+  const parts = new Map<ComponentKey, string>();
+  const add = (part: ComponentKey, text: string): void => {
+    parts.set(part, `${parts.get(part) ?? ''}${text}\n`);
+  };
+  if (isApex(file)) {
+    const text = bytes.toString('utf8');
+    const apex = outlineApex(text);
+    text.split('\n').forEach((line, at) => {
+      add(buildKey({ type, fullName: name, subs: apex.memberAt(at + 1) }), line);
+    });
+  } else {
+    // The elements of a flow, as `metadataMemberAt` tells them apart.
+    for (const child of documentOf(file, bytes).root.children) {
+      const element = child.local === 'start' ? 'flow-start' : childOf(child, 'name')?.text?.value;
+      const own = element === undefined || child.local === 'processMetadataValues';
+      add(
+        own ? component : buildKey({ type, fullName: name, subs: [{ kind: 'element', name: element }] }),
+        meaningOfElement(child),
+      );
+    }
+  }
+  parts.delete(component);
+  return parts;
+}
+
+/**
+ * What Salesforce does with a component that refers to what a commit deletes (`delete`) or changes the type of
+ * (`type`), by the change, the type of the component, the way it names its target and, where it matters, the type of
+ * the target. Classes and triggers are `Apex`. The most specific line holds; a line without the way holds for every
+ * way of a flow, which the documentation covers as a whole. A component that refers more than once gets the strongest
+ * verdict of its references. A reference that no line covers has no rule, which record 0107 calls `unknown`, and the
+ * key has none. "What is keyed in the history" in `fixtures/README.md` gives the reason of each line.
+ */
+const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdicts'][number]['verdict']>> = {
+  'delete Apex field': 'refused',
+  'delete Apex soql': 'refused',
+  'delete Apex token': 'refused',
+  'delete Apex type': 'refused',
+  'delete Apex text': 'breaks',
+  'delete Apex credential': 'breaks',
+  'delete AuraDefinitionBundle attribute ApexClass': 'refused',
+  'delete AuraDefinitionBundle attribute': 'breaks',
+  'delete AuraDefinitionBundle merge-field': 'refused',
+  'delete AuraDefinitionBundle tag': 'refused',
+  'delete AuraDefinitionBundle text': 'breaks',
+  'delete CustomField formula': 'refused',
+  'delete CustomField value-set': 'refused',
+  'delete CustomMetadata value': 'refused',
+  'delete EmailTemplate merge-field': 'breaks',
+  'delete FieldSet listed-field': 'refused',
+  'delete Flow': 'refused',
+  'delete Flow text': 'breaks',
+  'delete LightningComponentBundle import': 'refused',
+  'delete LightningComponentBundle tag': 'refused',
+  'delete NamedCredential credential': 'refused',
+  'delete PermissionSet permission': 'reached',
+  'delete PermissionSetGroup group': 'refused',
+  'delete Profile permission': 'reached',
+  'delete QuickAction formula': 'refused',
+  'delete ReportType listed-field': 'reached',
+  'delete ValidationRule display-field': 'refused',
+  'delete ValidationRule formula': 'refused',
+  'delete WorkflowAlert template': 'refused',
+  'delete WorkflowOutboundMessage listed-field': 'refused',
+  'delete WorkflowRule action': 'refused',
+  'delete WorkflowRule filter': 'refused',
+  'delete WorkflowRule formula': 'refused',
+  'type Apex field': 'refused',
+  'type Apex soql': 'refused',
+  'type Apex text': 'breaks',
+  'type CustomField formula': 'refused',
+  'type EmailTemplate merge-field': 'reached',
+  'type FieldSet listed-field': 'reached',
+  'type Flow': 'refused',
+  'type LightningComponentBundle attribute': 'reached',
+  'type Profile permission': 'reached',
+  'type WorkflowOutboundMessage listed-field': 'reached',
+  'type WorkflowRule time': 'refused',
+  'type WorkflowTask time': 'refused',
+};
+const STRENGTH = ['reached', 'breaks', 'refused'] as const;
+
+describe('the history of the project', () => {
+  // Answer key v4 says under `changes` what each commit of `fixtures/history/history.yaml` changes. The files of each
+  // commit and of its parent are written to a folder of their own, and read as the fixture project is read.
+  // Read when the tests run, so that a history that cannot be read fails them, and no other test of this file.
+  let commits: readonly HistoryCommit[] = [];
+  let trees: ReadonlyMap<string, HistoryTree> = new Map();
+  const temp = tempDirs();
+  beforeAll(() => {
+    commits = readHistory();
+    trees = historyTrees();
+  });
+  afterAll(() => {
+    temp.cleanUp();
+  });
+  const changeOf = (commit: string): (typeof key.changes)[number] | undefined =>
+    key.changes.find((change) => change.commit === commit);
+
+  const projects = new Map<string, ReturnType<typeof resolveProject>>();
+  /** The components of a commit and the files of each, as the Salesforce library sees them. */
+  function projectOf(commit: string): ReturnType<typeof resolveProject> {
+    let found = projects.get(commit);
+    if (found === undefined) {
+      const dir = temp.next();
+      for (const [path, bytes] of trees.get(commit) ?? []) {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        writeFileSync(join(dir, path), bytes);
+      }
+      projects.set(commit, (found = resolveProject(dir)));
+    }
+    return found;
+  }
+
+  /**
+   * Every component of a commit that has files, with its files as they are and what they mean. A component of a
+   * block, such as a rule of a file of workflow rules, has its block.
+   */
+  function contentsOf(commit: string): Map<ComponentKey, { raw: string; meaning: string; files: string[] }> {
+    const { owners: ownersOf, inFile: held } = projectOf(commit);
+    const tree = trees.get(commit) ?? new Map<string, Buffer>();
+    const contents = new Map<ComponentKey, { raw: string; meaning: string; files: string[] }>();
+    for (const [file, components] of held) {
+      const bytes = tree.get(file) ?? Buffer.alloc(0);
+      for (const component of components) {
+        const entry = contents.get(component) ?? { raw: '', meaning: '', files: [] };
+        if (component === ownersOf.get(file)) {
+          entry.raw += `${file}\n${bytes.toString('utf8')}\n`;
+          entry.meaning += `${file}\n${meaningOfFile(file, bytes)}\n`;
+        } else {
+          const { block, text } = blockOf(file, bytes, component);
+          entry.raw += `${file}\n${text}\n`;
+          entry.meaning += `${file}\n${meaningOfElement(block)}\n`;
+        }
+        entry.files.push(file);
+        contents.set(component, entry);
+      }
+    }
+    return contents;
+  }
+
+  /** What a commit does to each component, by the files: added, removed, changed, the same, or nothing. */
+  function diffOf(commit: HistoryCommit): {
+    added: ComponentKey[];
+    removed: ComponentKey[];
+    changed: ComponentKey[];
+    same: ComponentKey[];
+  } {
+    const before = projectOf(commit.parent).resolved;
+    const after = projectOf(commit.name).resolved;
+    const was = contentsOf(commit.parent);
+    const is = contentsOf(commit.name);
+    const changed: ComponentKey[] = [];
+    const same: ComponentKey[] = [];
+    for (const [component, now] of is) {
+      const then = was.get(component);
+      if (then === undefined || then.raw === now.raw) continue;
+      (then.meaning === now.meaning ? same : changed).push(component);
+    }
+    return {
+      added: [...after].filter((component) => !before.has(component)).sort(),
+      removed: [...before].filter((component) => !after.has(component)).sort(),
+      changed: changed.sort(),
+      same: same.sort(),
+    };
+  }
+
+  it('lists exactly the commits of the history, in their order, and starts from the project the key describes', () => {
+    expect(key.changes.map((change) => change.commit)).toEqual(commits.map((commit) => commit.name));
+    expect([...projectOf('base').resolved].sort()).toEqual([...resolved].sort());
+  });
+
+  it('says of every commit which components it adds, removes, changes, and touches without changing them', () => {
+    for (const commit of commits) {
+      const change = changeOf(commit.name);
+      expect(
+        {
+          added: [...(change?.added ?? [])].sort(),
+          removed: [...(change?.removed ?? [])].sort(),
+          changed: (change?.changed ?? []).map((one) => one.component).sort(),
+          same: (change?.same ?? []).map((one) => one.component).sort(),
+        },
+        commit.name,
+      ).toEqual(diffOf(commit));
+    }
+  });
+
+  it('names as parts exactly the members of a class or a trigger and the elements of a flow that change', () => {
+    for (const commit of commits) {
+      const was = contentsOf(commit.parent);
+      const is = contentsOf(commit.name);
+      for (const { component, parts } of changeOf(commit.name)?.changed ?? []) {
+        const { type } = parseKey(component);
+        const file = is.get(component)?.files.find((one) => isApex(one) || one.endsWith('.flow-meta.xml'));
+        if (file === undefined) {
+          expect(parts, component).toEqual([]);
+          continue;
+        }
+        expect(was.get(component)?.files, component).toContain(file);
+        const before = partsOf(file, trees.get(commit.parent)?.get(file) ?? Buffer.alloc(0), component);
+        const after = partsOf(file, trees.get(commit.name)?.get(file) ?? Buffer.alloc(0), component);
+        const differ = [...new Set([...before.keys(), ...after.keys()])].filter(
+          (part) => before.get(part) !== after.get(part),
+        );
+        expect([...parts].sort(), `${commit.name}: ${type} ${component}`).toEqual(differ.sort());
+      }
+    }
+  });
+
+  it('says of every field whose type a commit changes the type before and after, and of no other field', () => {
+    const typeIn = (commit: string, file: string | undefined): string | undefined => {
+      const bytes = file === undefined ? undefined : trees.get(commit)?.get(file);
+      return bytes === undefined || file === undefined
+        ? undefined
+        : childOf(documentOf(file, bytes).root, 'type')?.text?.value;
+    };
+    for (const commit of commits) {
+      const was = contentsOf(commit.parent);
+      const is = contentsOf(commit.name);
+      const retyped: unknown[] = [];
+      for (const [component, now] of is) {
+        if (parseKey(component).type !== 'CustomField' || !was.has(component)) continue;
+        const from = typeIn(commit.parent, was.get(component)?.files[0]);
+        const to = typeIn(commit.name, now.files[0]);
+        if (from !== to) retyped.push({ component, type: { from, to } });
+      }
+      const keyed = (changeOf(commit.name)?.changed ?? [])
+        .filter((one) => one.type !== undefined)
+        .map(({ component, type }) => ({ component, type }));
+      expect(keyed, commit.name).toEqual(retyped);
+    }
+  });
+
+  it('gives a verdict for every component that refers to what a delete or a change of type takes away, and no other', () => {
+    for (const commit of commits) {
+      const change = changeOf(commit.name);
+      const removed = new Set(change?.removed);
+      const judged = new Set([
+        ...removed,
+        ...(change?.changed ?? []).filter((one) => one.type !== undefined).map((one) => one.component),
+      ]);
+      // The references of the key are of the project, so a verdict is of a commit made from it.
+      if (judged.size > 0) expect(commit.parent, commit.name).toBe('base');
+      const goes = (of: ComponentKey): boolean => {
+        for (let at: ComponentKey | undefined = of; at !== undefined; at = parentKey(at))
+          if (removed.has(at)) return true;
+        return false;
+      };
+      // A verdict is of the outermost component that the commit takes away: a reference to a field of an object
+      // that a commit deletes counts as a reference to the object.
+      const expected = new Set<string>();
+      for (const reference of key.references) {
+        let of: ComponentKey | undefined;
+        for (let at: ComponentKey | undefined = reference.to; at !== undefined; at = parentKey(at))
+          if (judged.has(at)) of = at;
+        if (of !== undefined && !goes(reference.from)) expected.add(`${of} from ${reference.from}`);
+      }
+      const keyed = (change?.verdicts ?? []).map((verdict) => `${verdict.of} from ${verdict.from}`);
+      expect([...keyed].sort(), commit.name).toEqual([...expected].sort());
+      // What refers is not itself changed by the commit, so it refers as the key says.
+      const touched = new Set([
+        ...(change?.same ?? []).map((one) => one.component),
+        ...(change?.changed ?? []).flatMap((one) => (one.parts.length > 0 ? one.parts : [one.component])),
+      ]);
+      for (const { from } of change?.verdicts ?? [])
+        expect([touched.has(from), touched.has(componentOf(from))], `${commit.name}: ${from}`).toEqual([false, false]);
+    }
+  });
+
+  it('gives each verdict by the rules of the fixture README, and has no rule that no verdict uses', () => {
+    const wrong: string[] = [];
+    const used = new Set<string>();
+    for (const change of key.changes) {
+      for (const verdict of change.verdicts) {
+        const kind = change.removed.includes(verdict.of) ? 'delete' : 'type';
+        const { type } = parseKey(componentOf(verdict.from));
+        const group = type === 'ApexClass' || type === 'ApexTrigger' ? 'Apex' : type;
+        const ruled = key.references
+          .filter((reference) => reference.from === verdict.from)
+          .filter((reference) => {
+            let of: ComponentKey | undefined = reference.to;
+            while (of !== undefined && of !== verdict.of) of = parentKey(of);
+            return of !== undefined;
+          })
+          .map((reference) => {
+            const target = parseKey(reference.to).type;
+            const rule = [
+              `${kind} ${group} ${reference.via} ${target}`,
+              `${kind} ${group} ${reference.via}`,
+              `${kind} ${group}`,
+            ].find((one) => VERDICT_RULES[one] !== undefined);
+            if (rule === undefined) wrong.push(`${change.commit}: no rule for ${kind} ${group} ${reference.via}`);
+            else used.add(rule);
+            return rule === undefined ? 'unknown' : VERDICT_RULES[rule];
+          });
+        const strongest = STRENGTH[Math.max(...ruled.map((one) => STRENGTH.indexOf(one as (typeof STRENGTH)[number])))];
+        if (strongest !== verdict.verdict)
+          wrong.push(`${change.commit}: ${verdict.from} on ${verdict.of} is ${String(strongest)}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(Object.keys(VERDICT_RULES).filter((rule) => !used.has(rule))).toEqual([]);
+  });
+
+  it('adds, removes and changes a component of every type of the project', () => {
+    // The project has one file of labels, and a commit adds a label to it. No commit can add the file.
+    const notDone = new Set(['added CustomLabels']);
+    const types = new Set(
+      [...resolved, ...key.changes.flatMap((change) => change.added)].map((one) => parseKey(one).type),
+    );
+    const done = new Set(
+      key.changes.flatMap((change) => [
+        ...change.added.map((one) => `added ${parseKey(one).type}`),
+        ...change.removed.map((one) => `removed ${parseKey(one).type}`),
+        ...change.changed.map((one) => `changed ${parseKey(one.component).type}`),
+      ]),
+    );
+    const missing = [...types]
+      .flatMap((type) => ['added', 'removed', 'changed'].map((what) => `${what} ${type}`))
+      .filter((one) => !done.has(one) && !notDone.has(one));
+    expect(missing).toEqual([]);
+    expect([...notDone].filter((one) => done.has(one))).toEqual([]);
   });
 });

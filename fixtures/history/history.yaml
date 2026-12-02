@@ -1,0 +1,397 @@
+# The history of commits that the tests write over a copy of the fixture project (`fixtures/README.md`,
+# `packages/engine/test/helpers/fixture-history.ts`). Answer key v4 says, under `changes`, what each commit changes and,
+# for a delete and a change of type, what Salesforce does with each component that refers to what it changes.
+#
+# `base` is the project as it is. Every other commit names its parent and changes the files of its parent:
+#   files     the files of `fixtures/history/<name>/` are written, as new files or over the files of the parent
+#   edit      each `old` stands exactly once in its file, and is replaced with `new`
+#   delete    each path is a file or a folder of the parent, and is removed with every file in it
+# A path starts at the folder of the project.
+#
+# `add` and `change` follow `base` one after the other. Every other commit starts from `base`, so that its parent is
+# the project the key describes, and the project the test org holds.
+
+commits:
+  - name: add
+    parent: base
+    message: Add discounts, with a component of each type of the project
+    files: true
+    edit:
+      # A label more in the file of labels, which holds every label of the project.
+      - file: force-app/main/default/labels/CustomLabels.labels-meta.xml
+        old: |2
+              </labels>
+          </CustomLabels>
+        new: |2
+              </labels>
+              <labels>
+                  <fullName>Discount_Too_High</fullName>
+                  <language>en_US</language>
+                  <protected>false</protected>
+                  <shortDescription>Discount Too High</shortDescription>
+                  <value>The discount is too high.</value>
+              </labels>
+          </CustomLabels>
+
+  - name: change
+    parent: add
+    message: Change a component of each type of the project, and touch four without changing what they mean
+    edit:
+      # The value of a label.
+      - file: force-app/main/default/labels/CustomLabels.labels-meta.xml
+        old: <value>Overdue</value>
+        new: <value>Past due</value>
+      # The description of a custom permission.
+      - file: force-app/main/default/customPermissions/Approve_Large_Invoices.customPermission-meta.xml
+        old: <description>May save an invoice above the limit of the billing rule.</description>
+        new: <description>May save and approve an invoice above the limit of the billing rule.</description>
+      # A value more in a global value set.
+      - file: force-app/main/default/globalValueSets/Billing_Region.globalValueSet-meta.xml
+        old: |2
+                  <label>APAC</label>
+              </customValue>
+        new: |2
+                  <label>APAC</label>
+              </customValue>
+              <customValue>
+                  <fullName>LATAM</fullName>
+                  <default>false</default>
+                  <label>LATAM</label>
+              </customValue>
+      # The label of an external credential.
+      - file: force-app/main/default/externalCredentials/Billing_Gateway_Auth.externalCredential-meta.xml
+        old: <label>Billing Gateway Auth</label>
+        new: <label>Billing Gateway Sign-In</label>
+      # The name an email folder shows.
+      - file: force-app/main/default/email/Billing.emailFolder-meta.xml
+        old: <name>Billing</name>
+        new: <name>Billing Mails</name>
+      # A description of a tab.
+      - file: force-app/main/default/tabs/Invoice__c.tab-meta.xml
+        old: |2
+              <customObject>true</customObject>
+        new: |2
+              <customObject>true</customObject>
+              <description>The invoices of the accounts.</description>
+      # The description of an application.
+      - file: force-app/main/default/applications/Billing.app-meta.xml
+        old: <description>Invoices and their lines.</description>
+        new: <description>Invoices, their lines and their discounts.</description>
+      # The description of an object.
+      - file: force-app/main/default/objects/Invoice_Line__c/Invoice_Line__c.object-meta.xml
+        old: <description>One line of an invoice. Fixture object of the OrgLens tests.</description>
+        new: <description>One line of an invoice, with its quantity and its price. Fixture object of the OrgLens tests.</description>
+      # The formula of a field.
+      - file: force-app/main/default/objects/Invoice__c/fields/Total__c.field-meta.xml
+        old: <formula>Amount__c * (1 + Tax_Rate__c)</formula>
+        new: <formula>ROUND(Amount__c * (1 + Tax_Rate__c), 2)</formula>
+      # A value of a record of a custom metadata type.
+      - file: force-app/main/default/customMetadata/Billing_Rule.Line_Quantity.md-meta.xml
+        old: <value xsi:type="xsd:double">100.0</value>
+        new: <value xsi:type="xsd:double">250.0</value>
+      # The body of an email template, with a merge field more.
+      - file: force-app/main/default/email/Billing/Invoice_Overdue.email
+        old: Please pay it, or write to {!User.Email}.
+        new: Please pay it, or write to {!User.Email}. It was created on {!Invoice__c.CreatedDate}.
+      # A field more in a field set.
+      - file: force-app/main/default/objects/Invoice__c/fieldSets/Invoice_Summary.fieldSet-meta.xml
+        old: |2
+              <label>Invoice Summary</label>
+        new: |2
+              <displayedFields>
+                  <field>Status__c</field>
+                  <isFieldManaged>false</isFieldManaged>
+                  <isRequired>false</isRequired>
+              </displayedFields>
+              <label>Invoice Summary</label>
+      # The label of an outcome of a decision of a flow.
+      - file: force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml
+        old: |2
+                      <label>Never Paid</label>
+        new: |2
+                      <label>Not Paid Yet</label>
+      # The address of a named credential.
+      - file: force-app/main/default/namedCredentials/Billing_Gateway.namedCredential-meta.xml
+        old: <parameterValue>https://billing-gateway.example.com</parameterValue>
+        new: <parameterValue>https://billing-gateway.example.com/v2</parameterValue>
+      # The value a quick action gives a field.
+      - file: force-app/main/default/quickActions/Invoice__c.New_Line.quickAction-meta.xml
+        old: <formula>1</formula>
+        new: <formula>2</formula>
+      # The description of a record type.
+      - file: force-app/main/default/objects/Invoice__c/recordTypes/Standard_Invoice.recordType-meta.xml
+        old: <description>An invoice for goods or services. It can take every value of Status__c.</description>
+        new: <description>An invoice for goods or services. It can take every value of Status__c, and most invoices are of it.</description>
+      # A column more in a report type.
+      - file: force-app/main/default/reportTypes/Invoices_with_Lines.reportType-meta.xml
+        old: |2
+                      <field>Amount__c</field>
+                      <table>Invoice__c</table>
+                  </columns>
+        new: |2
+                      <field>Amount__c</field>
+                      <table>Invoice__c</table>
+                  </columns>
+                  <columns>
+                      <checkedByDefault>false</checkedByDefault>
+                      <field>Status__c</field>
+                      <table>Invoice__c</table>
+                  </columns>
+      # The message of a validation rule.
+      - file: force-app/main/default/objects/Invoice__c/validationRules/Void_Needs_Admin.validationRule-meta.xml
+        old: <errorMessage>Only an administrator or the finance department can void an invoice.</errorMessage>
+        new: <errorMessage>Only an administrator or the finance department may void an invoice.</errorMessage>
+      # Each kind of part of a file of workflow rules.
+      - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
+        old: <description>Invoice Overdue Alert</description>
+        new: <description>Tells who an overdue invoice concerns.</description>
+      - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
+        old: <formula>Account__r.Name &amp; &quot;-&quot; &amp; TEXT(Status__c) &amp; &quot; Amount__c&quot;</formula>
+        new: <formula>Account__r.Name &amp; &quot;/&quot; &amp; TEXT(Status__c) &amp; &quot; Amount__c&quot;</formula>
+      - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
+        old: |2
+                  <fields>Id</fields>
+        new: |2
+                  <fields>Id</fields>
+                  <fields>Paid_Date__c</fields>
+      - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
+        old: <description>Sends four fields of the invoice to the ledger.</description>
+        new: <description>Sends five fields of the invoice to the ledger.</description>
+      - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
+        old: <description>This rule is not active. It still names the status.</description>
+        new: <description>This rule is not active. It still names the status, and the task it would create.</description>
+      - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
+        old: <priority>Normal</priority>
+        new: <priority>High</priority>
+      # The body of a method.
+      - file: force-app/main/default/classes/InvoicePricing.cls
+        old: "return account.Tier__c == 'Gold' ? 0.1 : 0;"
+        new: "return account.Tier__c == 'Gold' ? 0.15 : 0;"
+      # An event more of a trigger.
+      - file: force-app/main/default/triggers/InvoiceTrigger.trigger
+        old: (before insert, before update, after update)
+        new: (before insert, before update, after update, after delete)
+      # A field more on a page.
+      - file: force-app/main/default/pages/InvoiceDetail.page
+        old: |2
+              <apex:outputField value="{!Invoice__c.Name}"/>
+        new: |2
+              <apex:outputField value="{!Invoice__c.Name}"/>
+              <apex:outputField value="{!Invoice__c.Status__c}"/>
+      # The label of a button of an Aura component.
+      - file: force-app/main/default/aura/invoicePanel/invoicePanel.cmp
+        old: <lightning:button label="Pay" onclick="{!c.payInvoice}"/>
+        new: <lightning:button label="Pay now" onclick="{!c.payInvoice}"/>
+      # A field more in the template of a Lightning web component.
+      - file: force-app/main/default/lwc/invoiceSummary/invoiceSummary.html
+        old: |2
+                      <lightning-output-field field-name="Status__c"></lightning-output-field>
+        new: |2
+                      <lightning-output-field field-name="Status__c"></lightning-output-field>
+                      <lightning-output-field field-name="Paid_Date__c"></lightning-output-field>
+      # A field more that a permission set lets read.
+      - file: force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml
+        old: |2
+                  <field>Invoice__c.Amount__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+        new: |2
+                  <field>Invoice__c.Amount__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+              <fieldPermissions>
+                  <editable>false</editable>
+                  <field>Invoice__c.Due_Date__c</field>
+                  <readable>true</readable>
+              </fieldPermissions>
+      # A muting permission set that also takes the delete away.
+      - file: force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml
+        old: <allowDelete>false</allowDelete>
+        new: <allowDelete>true</allowDelete>
+      # The description of a permission set group.
+      - file: force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml
+        old: '<description>Manages and reads invoices, and creates none: Invoice_No_Create mutes it.</description>'
+        new: '<description>Manages and reads invoices, and creates and deletes none: Invoice_No_Create mutes it.</description>'
+      # The tab of a profile, no longer on by default.
+      - file: force-app/main/default/profiles/Billing_Clerk.profile-meta.xml
+        old: <visibility>DefaultOn</visibility>
+        new: <visibility>DefaultOff</visibility>
+      # Four that mean what they meant: an apostrophe written as an entity, a comment, two entries of a list whose
+      # order Salesforce does not keep in the other order, and Apex without the line end at the end of its file.
+      - file: force-app/main/default/objects/Invoice__c/validationRules/Paid_Cannot_Be_Reopened.validationRule-meta.xml
+        old: NOT(ISPICKVAL(Status__c, 'Void'))
+        new: NOT(ISPICKVAL(Status__c, &apos;Void&apos;))
+      - file: force-app/main/default/objects/Invoice_Line__c/validationRules/Price_Not_Negative.validationRule-meta.xml
+        old: <errorMessage>The unit price must not be negative. Check Quantity__c as well.</errorMessage>
+        new: |-
+          <!-- A comment, which Salesforce does not keep. -->
+              <errorMessage>The unit price must not be negative. Check Quantity__c as well.</errorMessage>
+      - file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml
+        old: |2
+              <classAccesses>
+                  <apexClass>InvoiceController</apexClass>
+                  <enabled>true</enabled>
+              </classAccesses>
+              <classAccesses>
+                  <apexClass>InvoicePageController</apexClass>
+                  <enabled>true</enabled>
+              </classAccesses>
+        new: |2
+              <classAccesses>
+                  <apexClass>InvoicePageController</apexClass>
+                  <enabled>true</enabled>
+              </classAccesses>
+              <classAccesses>
+                  <apexClass>InvoiceController</apexClass>
+                  <enabled>true</enabled>
+              </classAccesses>
+      - file: force-app/main/default/classes/StandardPricing.cls
+        old: |2
+                  return round(10);
+              }
+          }
+        new: |2-
+                  return round(10);
+              }
+          }
+
+  - name: change-type
+    parent: base
+    message: Make the due date of an invoice a text
+    edit:
+      - file: force-app/main/default/objects/Invoice__c/fields/Due_Date__c.field-meta.xml
+        old: |2
+              <defaultValue>TODAY() + 30</defaultValue>
+              <required>false</required>
+              <type>Date</type>
+        new: |2
+              <defaultValue>TEXT(TODAY() + 30)</defaultValue>
+              <length>10</length>
+              <required>false</required>
+              <type>Text</type>
+
+  - name: delete-schema
+    parent: base
+    message: Delete the amount of an invoice, the object of tax codes and the global value set of regions
+    delete:
+      - force-app/main/default/objects/Invoice__c/fields/Amount__c.field-meta.xml
+      - force-app/main/default/objects/Tax_Code__c
+      - force-app/main/default/globalValueSets/Billing_Region.globalValueSet-meta.xml
+
+  - name: delete-code
+    parent: base
+    message: Delete a class, a trigger, a page, a Lightning web component and a named credential
+    delete:
+      - force-app/main/default/classes/InvoiceController.cls
+      - force-app/main/default/classes/InvoiceController.cls-meta.xml
+      - force-app/main/default/triggers/InvoiceLineTrigger.trigger
+      - force-app/main/default/triggers/InvoiceLineTrigger.trigger-meta.xml
+      - force-app/main/default/pages/InvoiceList.page
+      - force-app/main/default/pages/InvoiceList.page-meta.xml
+      - force-app/main/default/lwc/invoiceBadge
+      - force-app/main/default/namedCredentials/Billing_Gateway.namedCredential-meta.xml
+
+  - name: delete-configuration
+    parent: base
+    message: Delete a component of each other type of configuration
+    delete:
+      - force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml
+      - force-app/main/default/email/Billing/Invoice_Overdue.email
+      - force-app/main/default/email/Billing/Invoice_Overdue.email-meta.xml
+      - force-app/main/default/email/Billing.emailFolder-meta.xml
+      - force-app/main/default/labels/CustomLabels.labels-meta.xml
+      - force-app/main/default/customMetadata/Billing_Rule.Default.md-meta.xml
+      - force-app/main/default/objects/Invoice__c/fieldSets/Invoice_Summary.fieldSet-meta.xml
+      - force-app/main/default/quickActions/Invoice__c.New_Line.quickAction-meta.xml
+      - force-app/main/default/objects/Invoice__c/recordTypes/Credit_Note.recordType-meta.xml
+      - force-app/main/default/reportTypes/Invoices_with_Lines.reportType-meta.xml
+      - force-app/main/default/objects/Invoice_Line__c/validationRules/Quantity_Positive.validationRule-meta.xml
+      - force-app/main/default/workflows/Invoice_Line__c.workflow-meta.xml
+    edit:
+      # A field update, an outbound message and a task out of the file of workflow rules of invoices.
+      - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
+        old: |2
+              <fieldUpdates>
+                  <fullName>Stamp_Legacy_Code</fullName>
+                  <field>Legacy_Code__c</field>
+                  <formula>Account__r.Name &amp; &quot;-&quot; &amp; TEXT(Status__c) &amp; &quot; Amount__c&quot;</formula>
+                  <name>Stamp Legacy Code</name>
+                  <notifyAssignee>false</notifyAssignee>
+                  <operation>Formula</operation>
+                  <protected>false</protected>
+              </fieldUpdates>
+        new: ''
+      - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
+        old: |2
+              <outboundMessages>
+                  <fullName>Notify_Ledger</fullName>
+                  <apiVersion>65.0</apiVersion>
+                  <description>Sends four fields of the invoice to the ledger.</description>
+                  <endpointUrl>https://ledger.example.com/invoices</endpointUrl>
+                  <fields>Amount__c</fields>
+                  <fields>Due_Date__c</fields>
+                  <fields>Id</fields>
+                  <fields>Status__c</fields>
+                  <includeSessionId>false</includeSessionId>
+                  <integrationUser>integration.user@billing-fixture.invalid</integrationUser>
+                  <name>Notify Ledger</name>
+                  <protected>false</protected>
+                  <useDeadLetterQueue>false</useDeadLetterQueue>
+              </outboundMessages>
+        new: ''
+      - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
+        old: |2
+              <tasks>
+                  <fullName>Follow_Up_On_Void</fullName>
+                  <assignedToType>owner</assignedToType>
+                  <description>Ask why the invoice is void. Its Amount__c stays as it was.</description>
+                  <dueDateOffset>2</dueDateOffset>
+                  <notifyAssignee>false</notifyAssignee>
+                  <offsetFromField>Invoice__c.Due_Date__c</offsetFromField>
+                  <priority>Normal</priority>
+                  <protected>false</protected>
+                  <status>Not Started</status>
+                  <subject>Follow up on a void invoice</subject>
+              </tasks>
+        new: ''
+
+  - name: delete-access
+    parent: base
+    message: Delete the permission set and the muting permission set of the group, the profile and the custom permission
+    delete:
+      - force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml
+      - force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml
+      - force-app/main/default/profiles/Billing_Clerk.profile-meta.xml
+      - force-app/main/default/customPermissions/Approve_Large_Invoices.customPermission-meta.xml
+
+  - name: delete-rest
+    parent: base
+    message: Delete the Aura component, the email alert, the permission set group, the external credential, the tab and the application
+    delete:
+      - force-app/main/default/aura/invoicePanel
+      - force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml
+      - force-app/main/default/externalCredentials/Billing_Gateway_Auth.externalCredential-meta.xml
+      - force-app/main/default/tabs/Invoice__c.tab-meta.xml
+      - force-app/main/default/applications/Billing.app-meta.xml
+    edit:
+      - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
+        old: |2
+              <alerts>
+                  <fullName>Invoice_Overdue_Alert</fullName>
+                  <description>Invoice Overdue Alert</description>
+                  <protected>false</protected>
+                  <recipients>
+                      <field>Approver__c</field>
+                      <type>userLookup</type>
+                  </recipients>
+                  <recipients>
+                      <field>Billing_Contact__c</field>
+                      <type>contactLookup</type>
+                  </recipients>
+                  <recipients>
+                      <type>owner</type>
+                  </recipients>
+                  <senderType>CurrentUser</senderType>
+                  <template>Billing/Invoice_Overdue</template>
+              </alerts>
+        new: ''

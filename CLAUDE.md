@@ -447,6 +447,9 @@ Run `pnpm run check` before every push.
   version says about a file of fields or rules what version 1 says, versions 3 and 4 say about the files of Phase 2
   what version 2 says, and version 4 says about every file of version 3 what version 3 says. The test fails when
   they differ: change such an entry in every file that has it.
+- The history of commits over the project, `fixtures/history/`, belongs to key v4 as well: its `changes` say what
+  each commit changes, and the verdicts of a commit follow from the references of the key. A change of the project, of
+  the history or of a reference can move them, and `fixture-key.test.ts` says which.
 - A test of how a retrieve is split, repeated or continued uses the part of the project that `org-snapshot.test.ts`
   names, so that its numbers do not move when the project grows. A new file in a folder of that part is added to
   the list of what is left out of it.
