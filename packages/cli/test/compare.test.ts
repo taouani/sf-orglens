@@ -363,7 +363,9 @@ describe('orglens compare', () => {
     reports.change = (report) => ({
       ...report,
       types: report.types.map((type) =>
-        type.type === 'CustomField' ? { ...type, changed: 1, added: 25, sameButForDefaults: 1 } : type,
+        type.type === 'CustomField'
+          ? { ...type, changed: 1, added: 25, sameButForDefaults: 1, sameButForReferences: 1 }
+          : type,
       ),
       components: [
         component('Changed__c', 'changed', [
@@ -371,6 +373,18 @@ describe('orglens compare', () => {
           difference('trackTrending', true),
         ]),
         component('Defaults__c', 'same', [difference('trackTrending', true)]),
+        {
+          ...component('Referring__c', 'same'),
+          references: [
+            {
+              side: 'second',
+              from: 'CustomField:invoice__c.referring__c' as Engine.ComparisonComponent['key'],
+              to: 'CustomField:invoice__c.amount__c',
+              kind: 'reads',
+              op: null,
+            },
+          ],
+        },
         ...Array.from({ length: 25 }, (_, at) => component(`New${String(at + 10)}__c`, 'added')),
       ],
       notCompared: [{ side: 'second', type: 'ApexClass', fullName: 'Odd' }],
@@ -379,6 +393,15 @@ describe('orglens compare', () => {
     expect(lines).toContain(
       '1 component of those that are the same has files that differ only where the table of defaults explains it: what Salesforce writes where a file gives nothing.',
     );
+    expect(lines).toContain(
+      '1 component of those that are the same holds references that the analysis of one side found and that of the other not, listed below. A reference can differ where what it names differs, and does not make a component changed.',
+    );
+    const referring = lines.indexOf('The same, with references on one side only:');
+    expect(lines.slice(referring, referring + 3)).toEqual([
+      'The same, with references on one side only:',
+      'CustomField:invoice__c.referring__c (Invoice__c.Referring__c)',
+      '  reference only in #1: CustomField:invoice__c.referring__c reads CustomField:invoice__c.amount__c',
+    ]);
     expect(lines).toContain('    element19: "one" -> "two"');
     expect(lines).not.toContain('    element20: "one" -> "two"');
     expect(lines).toContain('    and 2 more: --json lists them all');

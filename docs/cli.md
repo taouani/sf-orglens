@@ -1406,19 +1406,29 @@ that both define is changed where:
 
 - a file differs in what it means, and no line of the table of defaults explains the difference. A file of metadata is
   compared as XML: entities, comments, white space around a text and the order of elements of different names mean
-  nothing, and a list whose order Salesforce does not keep is compared as a set. Apex, JavaScript, markup and styles
-  are compared as text, without the line ends at the end. Any other file is compared by its bytes. Where both files
-  have the same content, neither is read;
+  nothing, and a list whose order Salesforce does not keep is compared as a set. A formula, such as that of a field, a
+  validation rule, a workflow rule, a field update or a flow, is compared by its tokens: comments, white space and the
+  case of names mean nothing. Apex, JavaScript, markup and styles are compared as text, without the line ends at the
+  end. Any other file is compared by its bytes. Where both files have the same content, neither is read;
 - a file is on one side only;
-- the analysis found a reference on one side only, by its two ends, its kind and its `op`, not by its place or its
-  confidence. A reference whose target was not found is held by the key its name would have;
 - the analysis holds a part, such as a method, on one side only.
 
 Else it is the same. An element that holds what Salesforce writes into a file where the file gives nothing, such as
 `trackTrending` of a field, is explained by a line of the table of defaults of OrgLens, and is no difference: a
-component that differs only by such elements is the same, and the line below the totals counts it. A difference that
-no line explains, where only one side has the element, is marked `(may be a default)`: the table may not know that
-element yet.
+component that differs only by such elements is the same, and the line below the totals counts it. So is an element
+that Salesforce works out itself, whatever a file gives, where both sides hold it so: the place of an element of a flow
+that is laid out automatically, and the precision of a field with a formula. An entry of a list of permissions of a
+profile, a permission set or a muting permission set that gives nothing, where every flag is `false`, means the same as
+no entry. An entry that one side has and the other not, and that names a component the other side does not define, is
+explained too: a profile retrieved from an org holds an entry for each component of the retrieve, and one side cannot
+say anything of a component it does not hold. A difference that no line explains, where only one side has the element,
+is marked `(may be a default)`: the table may not know that element yet.
+
+The analysis found a reference on one side only where its two ends, its kind or its `op` differ, not its place or its
+confidence. A reference whose target was not found is held by the key its name would have. Such a reference does not
+make a component changed: the same files mean the same, and a reference can differ where what it names differs, as
+where a commit deletes a field that a class names. A component that is the same and holds such references is listed
+with them, and the line below the totals counts it.
 
 What the analyses found is compared only where both snapshots were analysed by one version of OrgLens. Where a
 snapshot is not analysed, or two versions analysed them, which may find other references in the same files, only the
@@ -1444,8 +1454,9 @@ the component or for the component it is part of:
 column `NOT READ` where one is. Each changed component follows with its files: at most 10 differences of each file
 that the table does not explain, each with its element and both values, cut after 60 characters, a file of text by
 the first line that differs, and a count of the differences the table explains. Then the references and the parts on
-one side only, at most 10 of each. The added, removed and not read components are named by type, at most 20 of each
-type. `--json` holds everything.
+one side only, at most 10 of each. The components that are the same and hold references on one side only follow, each
+with at most 10 of them. The added, removed and not read components are named by type, at most 20 of each type.
+`--json` holds everything.
 
 **The JSON output** (`data`):
 
@@ -1455,14 +1466,15 @@ type. `--json` holds everything.
 | `second`      | The snapshot that is held against the first, in the same form.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `analysis`    | `compared`: what the analyses found is compared too. `notAnalysed`: a snapshot is not analysed, and only the files are compared. `otherEngines`: two versions of OrgLens analysed them, and only the files are compared.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `complete`    | `false` where something may be missing that the comparison does not show: a snapshot is partial, files or components of a snapshot cannot be placed, or, where the analyses are compared, an analysis had errors. A pair of the Dependency API that the analysis lacks (`REFERENCE_MISSED`) does not count: the same files on the other side lack it too.                                                                                                                                                                                                                                                                                                                                    |
-| `types`       | Per type, sorted: `same`, `sameButForDefaults` (of the same, those with a file that differs only where the table explains it), `changed`, `added`, `removed`, `notRead`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `components`  | Sorted by key: every component that is not the same, and every one that is the same but for what the table explains. Each has `key`, `type`, `fullName`, `change`, `files`, `references`, `analysed` and `mayBeDefault`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `types`       | Per type, sorted: `same`, `sameButForDefaults` (of the same, those with a file that differs only where the table explains it), `sameButForReferences` (of the same, those with references that the analysis found on one side only), `changed`, `added`, `removed`, `notRead`.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `components`  | Sorted by key: every component that is not the same, and every one that is the same but for what the table explains or for references found on one side only. Each has `key`, `type`, `fullName`, `change`, `files`, `references`, `analysed` and `mayBeDefault`.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `notRead`     | Sorted by key: `key`, `type`, `fullName`, `heldBy` (`first` or `second`: the side that holds it) and `reason`: `notRetrieved`, `typeNotRead` or `readErrors`, as above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `notCompared` | The components a source resolves whose name no key can hold: `side`, `type` and `fullName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 A component of `components`:
 
-- `change` is `added`, `removed`, `changed`, or `same` for one that differs only where the table explains it.
+- `change` is `added`, `removed`, `changed`, or `same` for one that differs only where the table explains it, or by
+  references found on one side only.
 - `files` lists the files that differ and those one side holds alone: `first` and `second` are the paths on each side,
   `null` on the side that does not hold the file, and `differences` lists where the two differ, empty for a file on
   one side only. A part inside the file of another, such as a label, has the differences of its own entry of that
@@ -1476,7 +1488,8 @@ A component of `components`:
   nor text, or the change is `order`), `explained` (the line of the table that explains it: `element`, `source`, the note of the test org that
   names the element, and `confirmedBy`, the run of the test org that showed the value, or `null`; `null` where no line
   does) and `mayBeDefault`.
-- `references` lists the references found on one side only: `side`, `from`, `to`, `kind` and `op`.
+- `references` lists the references found on one side only: `side`, `from`, `to`, `kind` and `op`. They do not make
+  the component changed.
 - `analysed` lists the parts, or the component itself, that the analysis of one side holds and that of the other not:
   `side` and `key`.
 - `mayBeDefault` is `true` for a changed component whose every difference may be a default the table does not know.

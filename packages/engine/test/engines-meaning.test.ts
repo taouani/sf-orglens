@@ -5,7 +5,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, PARTS, pathMatches, SETS, type DefaultLine, type SetLine } from '../src/engines/defaults.ts';
+import {
+  DEFAULTS,
+  FORMULAS,
+  OUTSIDE,
+  PARTS,
+  pathMatches,
+  SETS,
+  type DefaultLine,
+  type SetLine,
+} from '../src/engines/defaults.ts';
 import {
   compareFiles,
   differ,
@@ -173,12 +182,13 @@ describe('what a file of XML means', () => {
       'CustomField fields[A__c] removed',
       'CustomField fields[B__c] added',
     ]);
-    // An entry that a set names by another element names a component, which may get an entry Salesforce writes.
+    // An entry that a set names by another element names a component. The table knows what such an entry holds where
+    // Salesforce writes it, and one that gives something is no default.
     const profile = (name: string): string =>
       `<Profile><fieldPermissions><field>${name}</field><readable>true</readable></fieldPermissions></Profile>`;
     expect(briefly(compare('profiles/P.profile-meta.xml', profile('X.A__c'), profile('X.B__c')))).toEqual([
-      'Profile fieldPermissions[X.A__c] removed may be a default',
-      'Profile fieldPermissions[X.B__c] added may be a default',
+      'Profile fieldPermissions[X.A__c] removed',
+      'Profile fieldPermissions[X.B__c] added',
     ]);
   });
 
@@ -287,6 +297,8 @@ function filesOf(
   const value = line.value;
   let leaf: string;
   let beside = '';
+  // What the component has to be, for a line that explains any text where it is so.
+  let top = '';
   if ('text' in value) leaf = other ? (value.text === 'false' ? 'true' : 'Other') : value.text;
   else if ('empty' in value) leaf = other ? '<x>1</x>' : '';
   else if ('sameAs' in value) {
@@ -304,6 +316,18 @@ function filesOf(
         return `<${name}>${text === undefined ? 'X' : other ? 'Other' : text}</${name}>`;
       })
       .join('');
+  } else if ('nothing' in value) {
+    leaf = `<${value.key}>A</${value.key}><enabled>${String(other)}</enabled>`;
+  } else if ('anyWhere' in value) {
+    leaf = '1';
+    if (!other) {
+      top =
+        value.anyWhere === 'autoLayout'
+          ? '<processMetadataValues><name>CanvasMode</name><value><stringValue>AUTO_LAYOUT_CANVAS</stringValue></value></processMetadataValues>'
+          : '<formula>A__c + B__c</formula>';
+    }
+  } else if ('names' in value) {
+    throw new Error('A line of OUTSIDE is not in the table of defaults.');
   } else {
     leaf = `<picklist>Status__c</picklist><values><fullName>Open</fullName><default>${String(other)}</default></values>`;
   }
@@ -315,7 +339,7 @@ function filesOf(
     }, inner);
   const element = `<${names[last] ?? ''}>${leaf}</${names[last] ?? ''}>`;
   const root = (inner: string): string =>
-    `<${line.type} xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><fullName>X</fullName>${inner}</${line.type}>`;
+    `<${line.type} xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><fullName>X</fullName>${top}${inner}</${line.type}>`;
   // Where nothing has to stand beside it, the elements around it are not there either.
   const withIt = names.length === 1 ? beside + element : nested(element, last);
   const withoutIt = beside === '' ? '' : names.length === 1 ? beside : nested('', last);
@@ -447,12 +471,180 @@ describe('the table of what Salesforce writes where a file gives nothing', () =>
   });
 });
 
-/** A file of the type of a set with two entries of its list, the second with another value where `changed`. */
+describe('an element that Salesforce works out itself', () => {
+  const AUTO =
+    '<processMetadataValues><name>CanvasMode</name><value><stringValue>AUTO_LAYOUT_CANVAS</stringValue></value></processMetadataValues>';
+  const flow = (canvas: string, x: string): string =>
+    `<Flow ${META}>${canvas}<decisions><name>D</name><label>D</label><locationX>${x}</locationX><locationY>5</locationY></decisions></Flow>`;
+
+  it('explains the place of an element of a flow where both sides lay it out automatically', () => {
+    const path = 'flows/F.flow-meta.xml';
+    expect(briefly(compare(path, flow(AUTO, '176'), flow(AUTO, '50')))).toEqual([
+      'Flow decisions[D]/locationX changed explained by **/locationX',
+    ]);
+    // A flow laid out by hand keeps its places, which mean something to whoever drew it.
+    expect(briefly(compare(path, flow('', '176'), flow('', '50')))).toEqual(['Flow decisions[D]/locationX changed']);
+    expect(briefly(compare(path, flow(AUTO, '176'), flow('', '50')))).toEqual([
+      'Flow decisions[D]/locationX changed',
+      'Flow processMetadataValues[CanvasMode] removed',
+    ]);
+  });
+
+  it('explains the precision of a field with a formula, and not of another field', () => {
+    const path = 'objects/X__c/fields/A__c.field-meta.xml';
+    const formula = '<formula>B__c * 2</formula>';
+    expect(
+      briefly(
+        compare(path, field(`${formula}<precision>16</precision>`), field(`${formula}<precision>18</precision>`)),
+      ),
+    ).toEqual(['CustomField precision changed explained by precision']);
+    expect(briefly(compare(path, field(formula), field(`${formula}<precision>18</precision>`)))).toEqual([
+      'CustomField precision added explained by precision',
+    ]);
+    expect(briefly(compare(path, field('<precision>16</precision>'), field('<precision>18</precision>')))).toEqual([
+      'CustomField precision changed',
+    ]);
+  });
+});
+
+describe('a formula', () => {
+  const path = 'objects/X__c/fields/A__c.field-meta.xml';
+  const formula = (text: string): string => field(`<formula>${text}</formula>`);
+
+  it('means its tokens, without comments and white space and with names in any case', () => {
+    expect(compare(path, formula('ACCOUNT__R.Parent.Name'), formula('Account__r.Parent.Name'))).toEqual([]);
+    expect(
+      compare(
+        path,
+        formula("/* a comment */\nName &amp; ' - ' &amp; TEXT(amount__C)"),
+        formula('Name &amp; " - " &amp;\n  text(Amount__c)'),
+      ),
+    ).toEqual([]);
+    expect(briefly(compare(path, formula('Amount__c * 2'), formula('Amount__c * 3')))).toEqual([
+      'CustomField formula changed',
+    ]);
+    // A text keeps its case.
+    expect(briefly(compare(path, formula('"Paid"'), formula('"paid"')))).toEqual(['CustomField formula changed']);
+  });
+
+  it('is its text where the reader of formulas cannot read it', () => {
+    expect(briefly(compare(path, formula('AND(A__c, '), formula('and(a__c, ')))).toEqual([
+      'CustomField formula changed',
+    ]);
+  });
+
+  it('is read in each element of the table, in a flow with its merge fields', () => {
+    const rule = (text: string): string =>
+      `<CustomObject ${META}><validationRules><fullName>R</fullName><errorConditionFormula>${text}</errorConditionFormula></validationRules></CustomObject>`;
+    expect(compare('objects/X__c.object', rule('ISBLANK(A__c)'), rule('isblank( a__c )'))).toEqual([]);
+    const expression = (text: string): string =>
+      `<Flow ${META}><formulas><name>F</name><expression>${text}</expression></formulas></Flow>`;
+    expect(
+      compare('flows/F.flow-meta.xml', expression('{!$Record.Amount__c} * 2'), expression('{!$record.amount__c}*2')),
+    ).toEqual([]);
+    expect(FORMULAS.map((line) => `${line.type} ${line.element}`)).toEqual([
+      'CustomField formula',
+      'CustomField defaultValue',
+      'ValidationRule errorConditionFormula',
+      'WorkflowRule formula',
+      'WorkflowFieldUpdate formula',
+      'Flow formulas/expression',
+    ]);
+  });
+});
+
+describe('an entry of a list of permissions', () => {
+  const path = 'profiles/P.profile-meta.xml';
+  const profile = (...entries: string[]): string =>
+    `<Profile ${META}><custom>true</custom>${entries.join('')}</Profile>`;
+  const access = (name: string, enabled: string): string =>
+    `<classAccesses><apexClass>${name}</apexClass><enabled>${enabled}</enabled></classAccesses>`;
+  const layout = (name: string): string => `<layoutAssignments><layout>${name}</layout></layoutAssignments>`;
+
+  it('means nothing where it gives nothing, as a permission set from the org leaves it out', () => {
+    expect(briefly(compare(path, profile(access('A', 'false')), profile()))).toEqual([
+      'Profile classAccesses removed explained by classAccesses',
+    ]);
+    const field = (readable: string): string =>
+      `<fieldPermissions><editable>false</editable><field>X__c.A__c</field><readable>${readable}</readable></fieldPermissions>`;
+    expect(briefly(compare(path, profile(), profile(field('false'))))).toEqual([
+      'Profile fieldPermissions added explained by fieldPermissions',
+    ]);
+    expect(briefly(compare(path, profile(), profile(field('true'))))).toEqual([
+      'Profile fieldPermissions[X__c.A__c] added',
+    ]);
+    // A flag that stands twice, or an entry without its name, says more than nothing.
+    const twice =
+      '<classAccesses><apexClass>A</apexClass><enabled>false</enabled><enabled>false</enabled></classAccesses>';
+    expect(briefly(compare(path, profile(), profile(twice)))).toEqual(['Profile classAccesses[A] added']);
+  });
+
+  it('is explained where only one side has it and it names a component the other side does not define', () => {
+    const defines: SideContext = { defines: (type, name) => type === 'ApexClass' && name === 'Mine' };
+    const differences = compare(
+      path,
+      profile(access('Mine', 'true')),
+      profile(access('Mine', 'true'), access('Theirs', 'true'), access('Mine2', 'true')),
+      { first: defines },
+    );
+    expect(briefly(differences)).toEqual([
+      'Profile classAccesses[Theirs] added explained by classAccesses',
+      'Profile classAccesses[Mine2] added explained by classAccesses',
+    ]);
+    expect(differences[0]?.explained).toEqual(
+      OUTSIDE.find((line) => line.type === 'Profile' && line.element === 'classAccesses'),
+    );
+    expect(briefly(compare(path, profile(), profile(access('Mine', 'true')), { first: defines }))).toEqual([
+      'Profile classAccesses[Mine] added',
+    ]);
+    // Where the other side gives the same entry, the two are held against each other.
+    expect(
+      briefly(
+        compare(
+          path,
+          profile(access('Theirs', 'false'), access('Mine', 'true')),
+          profile(access('Theirs', 'true'), access('Mine', 'true')),
+          { first: defines, second: defines },
+        ),
+      ),
+    ).toEqual(['Profile classAccesses removed explained by classAccesses', 'Profile classAccesses[Theirs] added']);
+    // A side that cannot say what it defines explains nothing.
+    expect(briefly(compare(path, profile(), profile(access('Theirs', 'true'))))).toEqual([
+      'Profile classAccesses[Theirs] added',
+    ]);
+    // An entry without a name, such as the assignment of a layout, is explained by the component it names too.
+    const layouts: SideContext = { defines: (type, name) => type === 'Layout' && name === 'X__c-Mine' };
+    expect(
+      briefly(
+        compare(path, profile(layout('X__c-Mine')), profile(layout('X__c-Mine'), layout('X__c-Theirs')), {
+          first: layouts,
+        }),
+      ),
+    ).toEqual(['Profile layoutAssignments[2] added explained by layoutAssignments']);
+  });
+
+  it('has a line of OUTSIDE for each list of permissions that names components, and none for the user permissions', () => {
+    for (const type of ['MutingPermissionSet', 'PermissionSet', 'Profile']) {
+      const lists = OUTSIDE.filter((line) => line.type === type).map((line) => line.element);
+      const named = SETS.filter((line) => line.type === type).map((line) => line.element);
+      expect(lists).toEqual(named.filter((element) => element !== 'userPermissions'));
+    }
+    for (const line of OUTSIDE) {
+      const [path = '', section = ''] = line.source.split('#');
+      expect(readFileSync(join(ROOT, path), 'utf8')).toContain(`\n## ${section}. `);
+    }
+  });
+});
+
+/**
+ * A file of the type of a set with two entries of its list, the first with another value where `changed`. An entry
+ * that is named by another element holds a label as well, so that it never gives nothing.
+ */
 function setFile(line: SetLine, names: readonly string[], changed = false): string {
   const entries = names.map((name, index) => {
     const value = changed && index === 0 ? 'false' : 'true';
     if (line.key !== undefined) {
-      return `<${line.element}><${line.key}>${name}</${line.key}><enabled>${value}</enabled></${line.element}>`;
+      return `<${line.element}><${line.key}>${name}</${line.key}><enabled>${value}</enabled><label>L</label></${line.element}>`;
     }
     if (line.element === 'layoutAssignments') return `<layoutAssignments><layout>${name}</layout></layoutAssignments>`;
     return `<${line.element}>${name}</${line.element}>`;

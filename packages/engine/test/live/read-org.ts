@@ -201,14 +201,16 @@ function kindOf(
 
 /**
  * How the files of the fixture project that came back from the org differ from the repository in what they mean
- * (decision records 0103 and 0113), in lines that name types and elements, and no value. `theirs` gives the bytes
- * of a file of the snapshot, or `null` where it holds none. `unexplained` counts the files that differ where neither
- * the table of defaults nor the tools of the tests explain it.
+ * (decision records 0103, 0113 and 0117), in lines that name types and elements, and no value. `theirs` gives the bytes
+ * of a file of the snapshot, or `null` where it holds none. `defines` says whether the fixture project defines a
+ * component, so that an entry of a profile the org writes for a component of the org alone is explained. `unexplained`
+ * counts the files that differ where neither the table of defaults nor the tools of the tests explain it.
  */
 export function meaningLines(
   log: PublicLog,
   ours: ReadonlyMap<string, Uint8Array>,
   theirs: (path: string) => Uint8Array | null,
+  defines: (type: string, fullName: string) => boolean = () => true,
 ): { readonly lines: string[]; readonly unexplained: number } {
   const elementName = (difference: Difference): string => {
     if (difference.element === '') return '(the whole file)';
@@ -227,7 +229,7 @@ export function meaningLines(
     const [here, there] = [fileMeaning(path, content), fileMeaning(path, other)];
     const forms = here.form === there.form ? here.form : `${here.form} here, ${there.form} from the org`;
     const differences = compareFiles(here, there, {
-      first: recordTypeContext(path, mine),
+      first: { ...recordTypeContext(path, mine), defines },
       second: recordTypeContext(path, theirs),
     });
     for (const difference of differences) {
@@ -301,7 +303,8 @@ const NOT_READ_BECAUSE: Readonly<Record<ComparisonReport['notRead'][number]['rea
  * user of the outbound message, which the tool of the tests changes on the way, and but for those that differ only by
  * entries the snapshot reads in part. Those are counted apart (`inPart`), as work package 6 reads the permissions
  * whole. The pass mark of work package 3 of Phase 4 excepts only the user, so it is met when both are 0. Each has a
- * warning of its own.
+ * warning of its own. A component that is the same and holds references that only one analysis found is named with
+ * the kinds of those references, and is no difference (decision record 0117).
  */
 export function comparisonLines(
   log: PublicLog,
@@ -318,8 +321,14 @@ export function comparisonLines(
   const typeName = (type: string): string => log.name(type) ?? '(a type that is not shown)';
   const counts = { user: 0, inPart: 0 };
   const other: string[] = [];
+  const referring: string[] = [];
+  const referenceSaid = (reference: ComparisonReport['components'][number]['references'][number]): string =>
+    `a reference only ${reference.side === 'first' ? 'the repository' : 'the org'} holds: ${keyShown(reference.from, reference.side)} ${reference.kind} ${keyShown(reference.to, reference.side)}`;
   for (const component of report.components) {
     const name = `${typeName(component.type)} ${named.has(component.key) ? component.fullName : '(a name that is not shown)'}`;
+    if (component.change === 'same' && component.references.length > 0) {
+      referring.push(`- ${name}: ${[...new Set(component.references.map(referenceSaid))].join('; ')}`);
+    }
     // The same but for defaults are counted by type, and what only the org holds below.
     if (component.change === 'added' || component.change === 'same') continue;
     if (component.change === 'removed') {
@@ -343,12 +352,8 @@ export function comparisonLines(
         );
       }
     }
-    for (const reference of component.references) {
-      kinds.add('other');
-      said.push(
-        `a reference only ${reference.side === 'first' ? 'the repository' : 'the org'} holds: ${keyShown(reference.from, reference.side)} ${reference.kind} ${keyShown(reference.to, reference.side)}`,
-      );
-    }
+    // A reference does not make a component changed, and is said where something else does.
+    for (const reference of component.references) said.push(referenceSaid(reference));
     for (const part of component.analysed) {
       kinds.add('other');
       said.push(
@@ -366,7 +371,7 @@ export function comparisonLines(
     const name = `${typeName(one.type)} ${named.has(one.key) ? one.fullName : '(a name that is not shown)'}`;
     other.push(`- ${name}: not compared, ${NOT_READ_BECAUSE[one.reason]}`);
   }
-  const total = (field: 'same' | 'sameButForDefaults'): number =>
+  const total = (field: 'same' | 'sameButForDefaults' | 'sameButForReferences'): number =>
     report.types.reduce((sum, type) => sum + type[field], 0);
   // A component of the fixture project is one the first side holds: the same, changed, removed or not read by the org.
   const fixture =
@@ -409,6 +414,15 @@ export function comparisonLines(
   lines.push(...other.slice(0, DIFFERENCES_SHOWN));
   if (other.length > DIFFERENCES_SHOWN) {
     lines.push(`- and ${String(other.length - DIFFERENCES_SHOWN)} more components that differ.`);
+  }
+  if (total('sameButForReferences') > 0) {
+    lines.push(
+      `Of the same, with references that only one analysis found, which make no difference (decision record 0117): ${String(total('sameButForReferences'))}.`,
+      ...referring.slice(0, DIFFERENCES_SHOWN),
+    );
+    if (referring.length > DIFFERENCES_SHOWN) {
+      lines.push(`- and ${String(referring.length - DIFFERENCES_SHOWN)} more components.`);
+    }
   }
   const onlyOrg = new Map<string, number>();
   for (const component of report.components) {
@@ -1203,7 +1217,14 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
   for (const path of missing.slice(0, MISSING_SHOWN)) log.say(`- ${path}: not in the snapshot`);
   if (missing.length > MISSING_SHOWN)
     log.say(`- and ${String(missing.length - MISSING_SHOWN)} more files that are not in the snapshot.`);
-  const meant = meaningLines(log, ours, theirs);
+  const keys = fixtureKeys();
+  const meant = meaningLines(log, ours, theirs, (type, fullName) => {
+    try {
+      return keys.has(buildKey({ type, fullName }));
+    } catch {
+      return true;
+    }
+  });
   for (const line of meant.lines) log.say(line);
   if (meant.unexplained > 0) {
     log.say(

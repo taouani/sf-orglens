@@ -298,6 +298,20 @@ describe('a comparison of two snapshots', () => {
       }),
     );
     expect(moved.components[0]?.change).toBe('same');
+    // A reference on one side only does not make a component changed whose files mean the same: what it names can
+    // differ, as where a commit deletes a field the class reads (decision record 0117). It is listed all the same.
+    const referring = compareSnapshots(
+      side(CLASS_FILES, [CLASS], {
+        analysed: { 'ApexClass:invoiceservice#method:run()': { version: 2, references: [READS_AMOUNT, write] } },
+      }),
+      side(CLASS_FILES, [CLASS], {
+        analysed: { 'ApexClass:invoiceservice#method:run()': { version: 4, references: [READS_AMOUNT] } },
+      }),
+    );
+    expect(referring.components[0]).toMatchObject({ change: 'same', files: [], mayBeDefault: false });
+    expect(referring.components[0]?.references.map(({ side: which, reference: one }) => [which, one.op])).toEqual([
+      ['first', 'update'],
+    ]);
   });
 
   it('reads no references of a version both sides hold', () => {
@@ -314,7 +328,7 @@ describe('a comparison of two snapshots', () => {
     expect(asked).toEqual([]);
   });
 
-  it('says a change may be a default only where no reference and no part is on one side only', () => {
+  it('says a change may be a default only where no part is on one side only', () => {
     const meta = CLASS_META.replace('</ApexClass>', '<somethingNew>1</somethingNew></ApexClass>');
     const files = { ...CLASS_FILES, 'classes/InvoiceService.cls-meta.xml': meta };
     const compare = (second: Readonly<Record<string, Analysed>>): ComparedComponent | undefined =>
@@ -326,9 +340,10 @@ describe('a comparison of two snapshots', () => {
       change: 'changed',
       mayBeDefault: true,
     });
+    // A reference on one side only makes no difference.
     expect(compare({ 'ApexClass:invoiceservice': { version: 2, references: [READS_AMOUNT] } })).toMatchObject({
       change: 'changed',
-      mayBeDefault: false,
+      mayBeDefault: true,
     });
     const withPart = {
       'ApexClass:invoiceservice': { version: 1 },

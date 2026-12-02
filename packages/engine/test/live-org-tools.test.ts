@@ -377,7 +377,9 @@ describe('how the files that came back differ in what they mean', () => {
       'objects/X__c/fields/C__c.field-meta.xml': field(
         '    <label>C</label>\n    <somethingNew>maybe</somethingNew>\n',
       ),
-      'profiles/P.profile-meta.xml': '<Profile><custom>true</custom></Profile>',
+      // The org writes an entry for a class of its own, which the project does not define.
+      'profiles/P.profile-meta.xml':
+        '<Profile><classAccesses><apexClass>SecretClass</apexClass><enabled>true</enabled></classAccesses><custom>true</custom></Profile>',
       'profiles/Q.profile-meta.xml': '<Profile><custom>true</custom></Profile>',
       'workflows/X__c.workflow-meta.xml': workflow('someone@example.com'),
     }).map(([path, text]) => [path, Buffer.from(text)]),
@@ -385,7 +387,8 @@ describe('how the files that came back differ in what they mean', () => {
 
   it('names the elements that differ, says which the table of defaults explains, and shows no value', () => {
     const { log } = collected();
-    const { lines, unexplained } = meaningLines(log, ours, (path) => theirs.get(path) ?? null);
+    const defines = (type: string, fullName: string): boolean => type === 'ApexClass' && fullName === 'A';
+    const { lines, unexplained } = meaningLines(log, ours, (path) => theirs.get(path) ?? null, defines);
     expect(lines).toEqual([
       'What the files of the fixture project mean, held against the repository (decision records 0103 and 0113):',
       'The same: 1. The same but for defaults the table of the engine explains: 1. Different only by the user of the outbound message, which the tool of the tests changes on the way: 1. Different only by entries the snapshot reads in part: 1. Different otherwise: 4.',
@@ -394,7 +397,8 @@ describe('how the files that came back differ in what they mean', () => {
       'CustomField              description                       another value     1      1        0          0',
       'CustomField              somethingNew                      the org added     1      1        0          1',
       'CustomField              trackTrending                     the org added     1      1        1          0',
-      'Profile                  classAccesses                     the org left out  1      1        0          1',
+      'Profile                  classAccesses                     the org added     1      1        1          0',
+      'Profile                  classAccesses                     the org left out  1      1        0          0',
       'Profile                  description                       the org left out  1      1        0          1',
       'WorkflowOutboundMessage  outboundMessages/integrationUser  another value     1      1        0          0',
       '- classes/B.cls: (text) (the whole file) (another value)',
@@ -465,6 +469,7 @@ describe('the test org held against the fixture project by the comparison of the
     type,
     same: 0,
     sameButForDefaults: 0,
+    sameButForReferences: 0,
     changed: 0,
     added: 0,
     removed: 0,
@@ -482,6 +487,7 @@ describe('the test org held against the fixture project by the comparison of the
       counts('CustomField', { same: 2, sameButForDefaults: 1, changed: 1 }),
       counts('CustomObject', { same: 1, added: 2 }),
       counts('Profile', { changed: 1 }),
+      counts('RecordType', { same: 1, sameButForReferences: 1 }),
       counts('StaticResource', { added: 1 }),
       counts('WorkflowOutboundMessage', { changed: 1 }),
     ],
@@ -520,6 +526,17 @@ describe('the test org held against the fixture project by the comparison of the
       component('CustomObject', 'SecretPlans__c', 'added'),
       component('CustomObject', 'OtherSecret__c', 'added'),
       component('Profile', 'Admin', 'changed', [difference('Profile', 'classAccesses', 'removed', '<x/>', null)]),
+      component('RecordType', 'Invoice__c.Credit_Note', 'same', [], {
+        references: [
+          {
+            side: 'second',
+            from: buildKey({ type: 'RecordType', fullName: 'Invoice__c.Credit_Note' }),
+            to: 'CustomField:secret__c.plan__c',
+            kind: 'references',
+            op: null,
+          },
+        ],
+      }),
       component('StaticResource', 'Hidden', 'added'),
       component('WorkflowOutboundMessage', 'Invoice__c.Notify', 'changed', [
         difference(
@@ -561,11 +578,13 @@ describe('the test org held against the fixture project by the comparison of the
       'The test org held against the fixture project, component by component, by the comparison of the engine (decision records 0114 and 0115):',
       'The comparison is not complete: the snapshot of the test org is partial.',
       'What the analyses found is compared too.',
-      'Components of the fixture project: 12. The same: 5. The same but for defaults the table of the engine explains: 1. Changed only by the user of the outbound message: 1. Changed only by entries the snapshot reads in part: 1. Changed otherwise: 2. Not in the org: 1. Not read by the org: 1.',
+      'Components of the fixture project: 13. The same: 6. The same but for defaults the table of the engine explains: 1. Changed only by the user of the outbound message: 1. Changed only by entries the snapshot reads in part: 1. Changed otherwise: 2. Not in the org: 1. Not read by the org: 1.',
       '- ApexClass InvoiceService: (not XML) (the whole file) (another value); a reference only the org holds: ApexClass:invoiceservice reads (a name of the org that is not shown); a reference only the repository holds: ApexClass:invoiceservice reads CustomField:invoice__c.amount__c',
       '- ApexClass Gone: not in the org',
       '- CustomField Invoice__c.Note__c: CustomField somethingNew (the org added, may be a default)',
       '- ApexPage Invoices: not compared, the org listed it and did not hand it out',
+      'Of the same, with references that only one analysis found, which make no difference (decision record 0117): 1.',
+      '- RecordType Invoice__c.Credit_Note: a reference only the org holds: RecordType:invoice__c.credit_note references (a name of the org that is not shown)',
       'Components only the org holds: 4, by type: CustomObject 2, CustomTab 1, StaticResource 1.',
     ]);
     expect([unexplained, inPart]).toEqual([4, 1]);

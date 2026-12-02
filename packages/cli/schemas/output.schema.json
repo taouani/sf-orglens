@@ -1431,7 +1431,16 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["type", "same", "sameButForDefaults", "changed", "added", "removed", "notRead"],
+            "required": [
+              "type",
+              "same",
+              "sameButForDefaults",
+              "sameButForReferences",
+              "changed",
+              "added",
+              "removed",
+              "notRead"
+            ],
             "additionalProperties": false,
             "properties": {
               "type": { "type": "string" },
@@ -1442,6 +1451,11 @@
               },
               "sameButForDefaults": {
                 "description": "The same, with a file that differs only where the table of defaults explains each difference.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "sameButForReferences": {
+                "description": "The same, with references that the analysis of one side found and that of the other not. Such a component may count in sameButForDefaults too.",
                 "type": "integer",
                 "minimum": 0
               },
@@ -1457,7 +1471,7 @@
           }
         },
         "components": {
-          "description": "Sorted by key: every component that is not the same, and every one that is the same with a file that differs where the table of defaults explains it.",
+          "description": "Sorted by key: every component that is not the same, and every one that is the same with a file that differs where the table of defaults explains it, or with references that the analysis found on one side only.",
           "type": "array",
           "items": { "$ref": "#/$defs/comparisonComponent" }
         },
@@ -1564,7 +1578,7 @@
       }
     },
     "comparisonComponent": {
-      "description": "A component that differs, or whose files differ only where the table of defaults explains it.",
+      "description": "A component that differs, one whose files differ only where the table of defaults explains it, or one with references that the analysis found on one side only.",
       "type": "object",
       "required": ["key", "type", "fullName", "change", "files", "references", "analysed", "mayBeDefault"],
       "additionalProperties": false,
@@ -1576,7 +1590,7 @@
           "type": "string"
         },
         "change": {
-          "description": "`added`: the second snapshot defines it, the first does not. `removed`: the other way round. `changed`: both define it, and they differ. `same`: they differ only where the table of defaults explains it.",
+          "description": "`added`: the second snapshot defines it, the first does not. `removed`: the other way round. `changed`: both define it, and they differ in what a file means, in a file only one holds, or in a part only one holds. `same`: their files differ only where the table of defaults explains it, and the analyses may have found other references.",
           "enum": ["added", "removed", "changed", "same"]
         },
         "files": {
@@ -1604,7 +1618,7 @@
           }
         },
         "references": {
-          "description": "The references of the component and of its parts that the analysis found on one side only, by their two ends, their kind and their `op`.",
+          "description": "The references of the component and of its parts that the analysis found on one side only, by their two ends, their kind and their `op`. They do not make the component changed.",
           "type": "array",
           "items": {
             "type": "object",

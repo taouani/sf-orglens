@@ -19,6 +19,13 @@
  * `CustomObject`. A name `**` stands for any number of elements. A component that stands inside the file of
  * another, such as a field inside the file of its object in the form of the Metadata API, has the element of its
  * own type: `PARTS` says which.
+ *
+ * Some elements Salesforce works out itself, whatever a file gives: the place of an element of a flow that is laid out
+ * automatically, and the precision of a field with a formula. Their lines explain any text where the component is so
+ * (`anyWhere`). An entry of a list of permissions that gives nothing means the same as no entry (`nothing`). Three more
+ * tables say how other elements are read (decision record 0117): `OUTSIDE`, the lists of permissions whose entries
+ * name components, `FORMULAS`, the elements that hold a formula, and `SETS`, the lists whose order Salesforce does not
+ * keep.
  */
 
 /** What Salesforce writes where a file gives nothing. */
@@ -44,7 +51,24 @@ export type DefaultValue =
    * them the default: what a record type says of a picklist it does not name. The values of the picklist are those
    * the same side defines for the field.
    */
-  | { readonly everyValue: true };
+  | { readonly everyValue: true }
+  /**
+   * An entry of a list of permissions that gives nothing: each element in it but `key`, which names what it is about,
+   * is `false`, and each stands once. A profile retrieved with a component holds such an entry for it where it gives
+   * no access to it.
+   */
+  | { readonly nothing: true; readonly key: string }
+  /**
+   * Any text, where the component is a flow laid out automatically (`autoLayout`) or a field with a formula
+   * (`formula`): Salesforce works the element out itself, whatever a file gives. A difference of it is explained where
+   * both sides are so.
+   */
+  | { readonly anyWhere: 'autoLayout' | 'formula' }
+  /**
+   * An entry of a list of permissions that names a component of the type `names` by its element `key`, where the side
+   * without the entry does not define that component: a line of `OUTSIDE`, which the comparison of the list checks.
+   */
+  | { readonly names: string; readonly key: string };
 
 /** A line of the table. */
 export interface DefaultLine {
@@ -65,6 +89,9 @@ export interface DefaultLine {
   readonly confirmedBy: number | null;
 }
 
+/** A line of `OUTSIDE`: a list of permissions, the type of the components its entries name and the element that does. */
+export type OutsideLine = DefaultLine & { readonly value: { readonly names: string; readonly key: string } };
+
 /** A list whose order Salesforce does not keep, so that it is compared as a set. */
 export interface SetLine {
   readonly type: string;
@@ -82,86 +109,12 @@ const PHASE_1 = 'docs/research/phase-1/real-org.md#3';
 const PHASE_2 = 'docs/research/phase-2/real-org.md#2';
 const PHASE_3 = 'docs/research/phase-3/real-org.md#2';
 const PHASE_4 = 'docs/research/phase-4/real-org.md#2';
+const PHASE_4_ACCESS = 'docs/research/phase-4/real-org.md#3';
+const RUN_40 = 'docs/research/phase-4/real-org.md#8';
 
 const FIELD = 'CustomField';
 const OBJECT = 'CustomObject';
 const APPLICATION = 'CustomApplication';
-
-/** The lines of the table, by type. */
-export const DEFAULTS: readonly DefaultLine[] = [
-  {
-    type: OBJECT,
-    element: 'actionOverrides',
-    value: { with: { type: 'Default' }, only: ['actionName', 'formFactor', 'type'] },
-    source: PHASE_0,
-    confirmedBy: null,
-  },
-  { type: OBJECT, element: 'allowInChatterGroups', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: OBJECT, element: 'compactLayoutAssignment', value: { text: 'SYSTEM' }, source: PHASE_0, confirmedBy: null },
-  { type: OBJECT, element: 'enableActivities', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: OBJECT, element: 'enableBulkApi', value: TRUE, source: PHASE_0, confirmedBy: null },
-  { type: OBJECT, element: 'enableFeeds', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: OBJECT, element: 'enableHistory', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: OBJECT, element: 'enableLicensing', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: OBJECT, element: 'enableReports', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: OBJECT, element: 'enableSearch', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: OBJECT, element: 'enableSharing', value: TRUE, source: PHASE_0, confirmedBy: null },
-  { type: OBJECT, element: 'enableStreamingApi', value: TRUE, source: PHASE_0, confirmedBy: null },
-  {
-    type: OBJECT,
-    element: 'externalSharingModel',
-    value: { after: 'sharingModel', texts: { ControlledByParent: 'ControlledByParent' }, otherwise: 'Private' },
-    source: PHASE_0,
-    confirmedBy: null,
-  },
-  { type: OBJECT, element: 'searchLayouts', value: { empty: true }, source: PHASE_0, confirmedBy: null },
-  { type: OBJECT, element: 'visibility', value: { text: 'Public' }, source: PHASE_0, confirmedBy: null },
-  { type: FIELD, element: 'externalId', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: FIELD, element: 'isFilteringDisabled', value: FALSE, source: PHASE_3, confirmedBy: null },
-  { type: FIELD, element: 'isNameField', value: FALSE, source: PHASE_3, confirmedBy: null },
-  { type: FIELD, element: 'isSortingDisabled', value: FALSE, source: PHASE_3, confirmedBy: null },
-  { type: FIELD, element: 'required', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: FIELD, element: 'restrictedAdminField', value: FALSE, source: PHASE_1, confirmedBy: null },
-  { type: FIELD, element: 'trackFeedHistory', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: FIELD, element: 'trackHistory', value: FALSE, source: PHASE_1, confirmedBy: null },
-  { type: FIELD, element: 'trackTrending', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: FIELD, element: 'unique', value: FALSE, source: PHASE_0, confirmedBy: null },
-  { type: APPLICATION, element: 'isNavAutoTempTabsDisabled', value: FALSE, source: PHASE_4, confirmedBy: null },
-  { type: APPLICATION, element: 'isNavPersonalizationDisabled', value: FALSE, source: PHASE_4, confirmedBy: null },
-  { type: APPLICATION, element: 'isNavTabPersistenceDisabled', value: FALSE, source: PHASE_4, confirmedBy: null },
-  { type: APPLICATION, element: 'isOmniPinnedViewEnabled', value: FALSE, source: PHASE_4, confirmedBy: null },
-  {
-    type: 'CustomMetadata',
-    element: 'values',
-    value: { with: { value: null }, only: ['field', 'value'] },
-    source: PHASE_2,
-    confirmedBy: null,
-  },
-  { type: 'Flow', element: 'areMetricsLoggedToDataCloud', value: FALSE, source: PHASE_2, confirmedBy: null },
-  {
-    type: 'Flow',
-    element: 'actionCalls/nameSegment',
-    value: { sameAs: 'actionName' },
-    source: PHASE_2,
-    confirmedBy: null,
-  },
-  { type: 'Flow', element: '**/filterLogic', value: { text: 'and' }, source: PHASE_2, confirmedBy: null },
-  {
-    type: 'Flow',
-    element: '**/styleProperties/verticalAlignment/stringValue',
-    value: { text: 'top' },
-    source: PHASE_2,
-    confirmedBy: null,
-  },
-  {
-    type: 'Flow',
-    element: '**/styleProperties/width/stringValue',
-    value: { text: '12' },
-    source: PHASE_2,
-    confirmedBy: null,
-  },
-  { type: 'RecordType', element: 'picklistValues', value: { everyValue: true }, source: PHASE_2, confirmedBy: null },
-];
 
 /**
  * The lists of permissions of a profile, a permission set and a muting permission set, each with the element that
@@ -185,15 +138,151 @@ const PERMISSION_LISTS: Readonly<Record<string, string | undefined>> = {
   userPermissions: 'name',
 };
 
+/**
+ * The type of the component an entry of a list of permissions names, by the list. The user permissions name no
+ * component.
+ */
+const PERMISSION_TARGETS: Readonly<Record<string, { readonly type: string; readonly key: string }>> = {
+  applicationVisibilities: { type: APPLICATION, key: 'application' },
+  classAccesses: { type: 'ApexClass', key: 'apexClass' },
+  customMetadataTypeAccesses: { type: OBJECT, key: 'name' },
+  customPermissions: { type: 'CustomPermission', key: 'name' },
+  customSettingAccesses: { type: OBJECT, key: 'name' },
+  externalDataSourceAccesses: { type: 'ExternalDataSource', key: 'externalDataSource' },
+  fieldPermissions: { type: FIELD, key: 'field' },
+  flowAccesses: { type: 'Flow', key: 'flow' },
+  layoutAssignments: { type: 'Layout', key: 'layout' },
+  objectPermissions: { type: OBJECT, key: 'object' },
+  pageAccesses: { type: 'ApexPage', key: 'apexPage' },
+  recordTypeVisibilities: { type: 'RecordType', key: 'recordType' },
+  tabSettings: { type: 'CustomTab', key: 'tab' },
+  tabVisibilities: { type: 'CustomTab', key: 'tab' },
+};
+
+const ACCESS_TYPES = ['MutingPermissionSet', 'PermissionSet', 'Profile'];
+
+/**
+ * The lines for the entries of permissions that give nothing: of every list of permissions whose entries hold only
+ * flags beside their name. A visibility of a tab and the assignment of a layout hold more.
+ */
+function nothingLines(): DefaultLine[] {
+  return ACCESS_TYPES.flatMap((type) =>
+    Object.entries(PERMISSION_LISTS).flatMap(([element, key]) =>
+      key === undefined || element === 'tabSettings' || element === 'tabVisibilities'
+        ? []
+        : [{ type, element, value: { nothing: true, key } as const, source: PHASE_4_ACCESS, confirmedBy: null }],
+    ),
+  );
+}
+
+/** The lines of the table, by type. */
+export const DEFAULTS: readonly DefaultLine[] = [
+  {
+    type: OBJECT,
+    element: 'actionOverrides',
+    value: { with: { type: 'Default' }, only: ['actionName', 'formFactor', 'type'] },
+    source: PHASE_0,
+    confirmedBy: 40,
+  },
+  { type: OBJECT, element: 'allowInChatterGroups', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: OBJECT, element: 'compactLayoutAssignment', value: { text: 'SYSTEM' }, source: PHASE_0, confirmedBy: 40 },
+  { type: OBJECT, element: 'enableActivities', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: OBJECT, element: 'enableBulkApi', value: TRUE, source: PHASE_0, confirmedBy: 40 },
+  { type: OBJECT, element: 'enableFeeds', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: OBJECT, element: 'enableHistory', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: OBJECT, element: 'enableLicensing', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: OBJECT, element: 'enableReports', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: OBJECT, element: 'enableSearch', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: OBJECT, element: 'enableSharing', value: TRUE, source: PHASE_0, confirmedBy: 40 },
+  { type: OBJECT, element: 'enableStreamingApi', value: TRUE, source: PHASE_0, confirmedBy: 40 },
+  {
+    type: OBJECT,
+    element: 'externalSharingModel',
+    value: { after: 'sharingModel', texts: { ControlledByParent: 'ControlledByParent' }, otherwise: 'Private' },
+    source: PHASE_0,
+    confirmedBy: 40,
+  },
+  { type: OBJECT, element: 'searchLayouts', value: { empty: true }, source: PHASE_0, confirmedBy: 40 },
+  { type: OBJECT, element: 'visibility', value: { text: 'Public' }, source: PHASE_0, confirmedBy: 40 },
+  { type: FIELD, element: 'externalId', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: FIELD, element: 'isFilteringDisabled', value: FALSE, source: PHASE_3, confirmedBy: 40 },
+  { type: FIELD, element: 'isNameField', value: FALSE, source: PHASE_3, confirmedBy: 40 },
+  { type: FIELD, element: 'isSortingDisabled', value: FALSE, source: PHASE_3, confirmedBy: 40 },
+  { type: FIELD, element: 'required', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: FIELD, element: 'restrictedAdminField', value: FALSE, source: PHASE_1, confirmedBy: 40 },
+  { type: FIELD, element: 'trackFeedHistory', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: FIELD, element: 'trackHistory', value: FALSE, source: PHASE_1, confirmedBy: 40 },
+  { type: FIELD, element: 'trackTrending', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: FIELD, element: 'unique', value: FALSE, source: PHASE_0, confirmedBy: 40 },
+  { type: APPLICATION, element: 'isNavAutoTempTabsDisabled', value: FALSE, source: PHASE_4, confirmedBy: 40 },
+  { type: APPLICATION, element: 'isNavPersonalizationDisabled', value: FALSE, source: PHASE_4, confirmedBy: 40 },
+  { type: APPLICATION, element: 'isNavTabPersistenceDisabled', value: FALSE, source: PHASE_4, confirmedBy: 40 },
+  { type: APPLICATION, element: 'isOmniPinnedViewEnabled', value: FALSE, source: PHASE_4, confirmedBy: 40 },
+  {
+    type: 'CustomMetadata',
+    element: 'values',
+    value: { with: { value: null }, only: ['field', 'value'] },
+    source: PHASE_2,
+    confirmedBy: 40,
+  },
+  { type: 'Flow', element: 'areMetricsLoggedToDataCloud', value: FALSE, source: PHASE_2, confirmedBy: 40 },
+  {
+    type: 'Flow',
+    element: 'actionCalls/nameSegment',
+    value: { sameAs: 'actionName' },
+    source: PHASE_2,
+    confirmedBy: 40,
+  },
+  { type: 'Flow', element: '**/filterLogic', value: { text: 'and' }, source: PHASE_2, confirmedBy: 40 },
+  {
+    type: 'Flow',
+    element: '**/styleProperties/verticalAlignment/stringValue',
+    value: { text: 'top' },
+    source: PHASE_2,
+    confirmedBy: 40,
+  },
+  {
+    type: 'Flow',
+    element: '**/styleProperties/width/stringValue',
+    value: { text: '12' },
+    source: PHASE_2,
+    confirmedBy: 40,
+  },
+  { type: 'RecordType', element: 'picklistValues', value: { everyValue: true }, source: PHASE_2, confirmedBy: 40 },
+  { type: 'Flow', element: '**/locationX', value: { anyWhere: 'autoLayout' }, source: RUN_40, confirmedBy: null },
+  { type: 'Flow', element: '**/locationY', value: { anyWhere: 'autoLayout' }, source: RUN_40, confirmedBy: null },
+  { type: FIELD, element: 'precision', value: { anyWhere: 'formula' }, source: RUN_40, confirmedBy: null },
+  { type: 'WorkflowFieldUpdate', element: 'reevaluateOnChange', value: FALSE, source: RUN_40, confirmedBy: null },
+  ...nothingLines(),
+];
+
+/**
+ * The lists of permissions whose entries name components. An entry that one side holds and the other does not, and
+ * that names a component the other side does not define, says nothing that the comparison can hold against it: a side
+ * writes an entry for each component it was read with, and the other was not read with that one (decision record
+ * 0117). Such an entry is a difference these lines explain.
+ */
+export const OUTSIDE: readonly OutsideLine[] = ACCESS_TYPES.flatMap((type) =>
+  Object.entries(PERMISSION_TARGETS).map(([element, target]) => ({
+    type,
+    element,
+    value: { names: target.type, key: target.key },
+    source: PHASE_4_ACCESS,
+    confirmedBy: null,
+  })),
+);
+
 /** The lists whose order Salesforce does not keep. */
 export const SETS: readonly SetLine[] = [
-  ...['MutingPermissionSet', 'PermissionSet', 'Profile'].flatMap((type) =>
+  ...ACCESS_TYPES.flatMap((type) =>
     Object.entries(PERMISSION_LISTS).map(([element, key]) =>
       key === undefined ? { type, element } : { type, element, key },
     ),
   ),
   { type: 'PermissionSetGroup', element: 'mutingPermissionSets' },
   { type: 'PermissionSetGroup', element: 'permissionSets' },
+  // An email alert sends its mail to each of its recipients, in no order.
+  { type: 'WorkflowAlert', element: 'recipients' },
 ];
 
 /**
@@ -241,6 +330,33 @@ export function pathMatches(pattern: string, path: readonly string[]): boolean {
 /** The lines of the table for an element of a component of a type. */
 export function linesFor(type: string, path: readonly string[]): DefaultLine[] {
   return DEFAULTS.filter((line) => line.type === type && pathMatches(line.element, path));
+}
+
+/** The line that says what the entries of a list of permissions name, if there is one. */
+export function outsideFor(type: string, path: readonly string[]): OutsideLine | undefined {
+  return OUTSIDE.find((line) => line.type === type && pathMatches(line.element, path));
+}
+
+/**
+ * The elements whose text is a formula, by type: they are compared by their tokens (decision record 0117). A flow
+ * writes a merge field where a field has a name (`flow`).
+ */
+export const FORMULAS: readonly {
+  readonly type: string;
+  readonly element: string;
+  readonly writing: 'field' | 'flow';
+}[] = [
+  { type: FIELD, element: 'formula', writing: 'field' },
+  { type: FIELD, element: 'defaultValue', writing: 'field' },
+  { type: 'ValidationRule', element: 'errorConditionFormula', writing: 'field' },
+  { type: 'WorkflowRule', element: 'formula', writing: 'field' },
+  { type: 'WorkflowFieldUpdate', element: 'formula', writing: 'field' },
+  { type: 'Flow', element: 'formulas/expression', writing: 'flow' },
+];
+
+/** How the text of an element is written where it is a formula, if it is one. */
+export function formulaFor(type: string, path: readonly string[]): 'field' | 'flow' | undefined {
+  return FORMULAS.find((line) => line.type === type && pathMatches(line.element, path))?.writing;
 }
 
 /** The line that says a list is a set, if there is one. */

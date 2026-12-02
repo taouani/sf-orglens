@@ -346,13 +346,17 @@ packages/cli   the `orglens` binary                            imports only `@sf
   entities, comments, namespaces, white space around texts and order of elements of different names mean nothing, and
   any other file is its bytes. An element that holds what Salesforce writes where a file gives nothing, by the table
   of `engines/defaults.ts`, means the same as none, and each line of the table names the note of the test org that
-  shows the element. A list is in order unless the table makes it a set, and its entries are matched by their names.
+  shows the element. A line can also explain any text where the component is so, such as the places of a flow laid
+  out automatically, and an entry of permissions that gives nothing. A list is in order unless the table makes it a
+  set, and its entries are matched by their names. A formula is compared by its tokens, and an entry of permissions
+  that one side holds for a component the other does not define is explained (decision record 0117).
   `engines/compare.ts` joins the components of two snapshots by key (decision record 0114): a component is what the
   source resolves its files into, with what the analysis holds below it, and one that a side holds only through its
   parts is `added` or `removed`. Its files are paired by their names below the folder of their `-meta.xml` file and
   read only where their blobs differ. A part inside the file of another is compared by its own entry on each side, and
   that file without the entries of parts. The references are held by their two ends, their kind and `op`, read only
-  for versions that differ, and compared only where both sides were analysed by one version of the engine.
+  for versions that differ, and compared only where both sides were analysed by one version of the engine. A
+  reference on one side only is listed, and does not make a component changed.
   `orglens compare <first> [second]` (`api/compare.ts`, decision record 0115) holds the second snapshot against the
   first. A side named alone is held against the source it `tracks` or is a sandbox of, which the command line finds. A
   component that one side defines and the other may lack only because it did not read it (listed and not handed out,
