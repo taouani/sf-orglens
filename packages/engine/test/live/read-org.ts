@@ -24,6 +24,15 @@
  *   the type and the element, whether the org added it, left it out or
  *   wrote another value or another order, and whether the table of
  *   defaults of the engine explains it, and never a value,
+ * - the test org held against a snapshot of the fixture project by the
+ *   comparison of the engine (decision records 0114 and 0115): the change
+ *   of each component of the fixture project, with the elements of its
+ *   differences and the references and parts only one side holds. An end
+ *   or a part the fixture project holds is always named, as it is a name of
+ *   the project. One the org holds is named only where it is a key of the
+ *   project, of what its analysis holds or a target of its answer key. Of
+ *   what only the org holds, a count per type, without a name. A comparison
+ *   that fails is a warning,
  * - the descriptions of the objects that the org gave the snapshot: how
  *   many objects were asked for and described, and whether they hold the
  *   fields of the fixture project and those the mock org of the tests
@@ -54,18 +63,22 @@
  * parts that the engine calls whole lacks a row of that reading. A real
  * org lists components it does not hand out, so a snapshot that is partial
  * for that reason is a warning, and so is a field of the fixture project
- * that a description lacks, and a file of the fixture project that differs
- * from the repository where the table of defaults does not explain it.
+ * that a description lacks, a file of the fixture project that differs
+ * from the repository where the table of defaults does not explain it, and
+ * a component of the fixture project that the comparison does not find the
+ * same, but for the user of the outbound message. A component that differs
+ * only by entries the snapshot reads in part gets a warning of its own.
  *
  *   node --no-warnings packages/engine/test/live/read-org.ts
  */
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { registry } from '@salesforce/source-deploy-retrieve';
 import { workspacePaths } from '../../src/api/layout.ts';
 import type { CrossCheckReport } from '../../src/api/analysis.ts';
+import type { ComparisonReport } from '../../src/api/compare.ts';
 import type { SnapshotProgress } from '../../src/api/org-snapshot.ts';
 import type { CoverageReport, DescriptionsReport } from '../../src/api/snapshot.ts';
 import { openWorkspace } from '../../src/api/workspace.ts';
@@ -86,6 +99,7 @@ import { requestFailure } from '../../src/sources/org-http.ts';
 import { connectToOrg, type OrgSession } from '../../src/sources/org.ts';
 import { getBlob } from '../../src/store/blobs.ts';
 import { readDependencyRows, readFlowVersionIds, readListedIds, type ListedId } from '../../src/store/dependencies.ts';
+import { readSnapshotContents } from '../../src/store/contents.ts';
 import { readDescriptions } from '../../src/store/descriptions.ts';
 import { sqlGraph, type GraphReference } from '../../src/store/graph.ts';
 import { openStore, type Store } from '../../src/store/open.ts';
@@ -100,13 +114,16 @@ import {
   failureLines,
   fixtureComponents,
   FIXTURE_DIR,
+  FIXTURE_PROJECT,
   fixtureFiles,
   loginEnvironment,
   SOURCE,
   SOURCE_NAME,
 } from './test-org.ts';
 
-const CONFIG = `schema_version = 1\n\n[sources.${SOURCE_NAME}]\nkind = "org"\n`;
+/** The fixture project as a source of the workspace of the step, which the snapshot of the org is held against. */
+const PROJECT = 'project';
+const CONFIG = `schema_version = 1\n\n[sources.${SOURCE_NAME}]\nkind = "org"\n\n[sources.${PROJECT}]\nkind = "git"\nrepo = "${PROJECT}"\n`;
 
 /** At most this many lines are printed about files of the fixture project that differ. */
 const DIFFERENCES_SHOWN = 80;
@@ -166,7 +183,9 @@ const CHANGES: Readonly<Record<Difference['change'], string>> = {
 const READ_IN_PART = new Set(['MutingPermissionSet', 'PermissionSet', 'Profile']);
 
 /** How a difference is counted: the table explains it, it is one the tools of the tests make, or neither. */
-function kindOf(difference: Difference): 'explained' | 'user' | 'in part' | 'other' {
+function kindOf(
+  difference: Pick<Difference, 'type' | 'element' | 'change' | 'first'> & { readonly explained: unknown },
+): 'explained' | 'user' | 'in part' | 'other' {
   if (difference.explained !== null) return 'explained';
   if (
     difference.type === 'WorkflowOutboundMessage' &&
@@ -262,6 +281,168 @@ export function meaningLines(
     lines.push(`- and ${String(files.other.length - DIFFERENCES_SHOWN)} more files that differ.`);
   }
   return { lines, unexplained: files.other.length };
+}
+
+/** The words of a line for why a component of the fixture project is not compared. */
+const NOT_READ_BECAUSE: Readonly<Record<ComparisonReport['notRead'][number]['reason'], string>> = {
+  notRetrieved: 'the org listed it and did not hand it out',
+  typeNotRead: 'the org did not list or read its type',
+  readErrors: 'the reading of the org had errors',
+};
+
+/**
+ * The test org held against a snapshot of the fixture project by the comparison of the engine (decision records 0114
+ * and 0115): the fixture project is the first side, the org the second. Each component of the fixture project that is
+ * not the same is named, with the type and the elements of each difference, never a value, and the kinds of the
+ * references and the parts only one side holds. An end or a part of the fixture project is always shown, as it is a
+ * name of the project. A name the org gives is shown only where `named` holds its key: the keys of the fixture project,
+ * of what its analysis holds, and the targets its answer key names. Of what only the org holds, a count per type.
+ * `unexplained` counts the components of the fixture project that are not the same as in the repository, but for the
+ * user of the outbound message, which the tool of the tests changes on the way, and but for those that differ only by
+ * entries the snapshot reads in part. Those are counted apart (`inPart`), as work package 6 reads the permissions
+ * whole. The pass mark of work package 3 of Phase 4 excepts only the user, so it is met when both are 0. Each has a
+ * warning of its own.
+ */
+export function comparisonLines(
+  log: PublicLog,
+  report: ComparisonReport,
+  named: ReadonlySet<string>,
+): { readonly lines: string[]; readonly unexplained: number; readonly inPart: number } {
+  const keyShown = (key: string, side: 'first' | 'second'): string =>
+    side === 'first' || named.has(key) ? key : '(a name of the org that is not shown)';
+  const elementName = (element: string): string => {
+    if (element === '') return '(the whole file)';
+    const names = element.split('/').map((name) => log.name(name));
+    return names.every((name) => name !== null) ? names.join('/') : '(an element that is not shown)';
+  };
+  const typeName = (type: string): string => log.name(type) ?? '(a type that is not shown)';
+  const counts = { user: 0, inPart: 0 };
+  const other: string[] = [];
+  for (const component of report.components) {
+    const name = `${typeName(component.type)} ${named.has(component.key) ? component.fullName : '(a name that is not shown)'}`;
+    // The same but for defaults are counted by type, and what only the org holds below.
+    if (component.change === 'added' || component.change === 'same') continue;
+    if (component.change === 'removed') {
+      other.push(`- ${name}: not in the org`);
+      continue;
+    }
+    const said: string[] = [];
+    const kinds = new Set<string>();
+    for (const file of component.files) {
+      if (file.first === null || file.second === null) {
+        said.push(file.first === null ? 'a file only the org holds' : 'a file the org does not hold');
+        kinds.add('other');
+      }
+      for (const difference of file.differences) {
+        const kind = kindOf(difference);
+        kinds.add(kind);
+        if (kind !== 'other') continue;
+        const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}`;
+        said.push(
+          `${difference.type === '' ? '(not XML)' : typeName(difference.type)} ${elementName(difference.element)} (${how})`,
+        );
+      }
+    }
+    for (const reference of component.references) {
+      kinds.add('other');
+      said.push(
+        `a reference only ${reference.side === 'first' ? 'the repository' : 'the org'} holds: ${keyShown(reference.from, reference.side)} ${reference.kind} ${keyShown(reference.to, reference.side)}`,
+      );
+    }
+    for (const part of component.analysed) {
+      kinds.add('other');
+      said.push(
+        `a part only ${part.side === 'first' ? 'the repository' : 'the org'} holds: ${keyShown(part.key, part.side)}`,
+      );
+    }
+    kinds.delete('explained');
+    if (kinds.has('other')) other.push(`- ${name}: ${[...new Set(said)].join('; ')}`);
+    else if (kinds.has('in part')) counts.inPart += 1;
+    else if (kinds.has('user')) counts.user += 1;
+    else other.push(`- ${name}: changed where no difference is named`);
+  }
+  for (const one of report.notRead) {
+    if (one.heldBy !== 'first') continue;
+    const name = `${typeName(one.type)} ${named.has(one.key) ? one.fullName : '(a name that is not shown)'}`;
+    other.push(`- ${name}: not compared, ${NOT_READ_BECAUSE[one.reason]}`);
+  }
+  const total = (field: 'same' | 'sameButForDefaults'): number =>
+    report.types.reduce((sum, type) => sum + type[field], 0);
+  // A component of the fixture project is one the first side holds: the same, changed, removed or not read by the org.
+  const fixture =
+    total('same') +
+    report.types.reduce((sum, type) => sum + type.changed + type.removed, 0) +
+    report.notRead.filter((one) => one.heldBy === 'first').length;
+  const changed = report.components.filter((one) => one.change === 'changed').length;
+  const otherChanged = changed - counts.user - counts.inPart;
+  const notInOrg = report.components.filter((one) => one.change === 'removed').length;
+  const notReadByOrg = report.notRead.filter((one) => one.heldBy === 'first').length;
+
+  const gaps: string[] = [];
+  for (const [side, label] of [
+    ['first', 'the fixture project'],
+    ['second', 'the test org'],
+  ] as const) {
+    const snapshot = report[side];
+    if (snapshot.status === 'partial') gaps.push(`the snapshot of ${label} is partial`);
+    if (snapshot.filesNotPlaced + snapshot.componentsNotPlaced > 0) {
+      gaps.push(
+        `${plural(snapshot.filesNotPlaced, 'file', 'files')} and ${plural(snapshot.componentsNotPlaced, 'component', 'components')} of ${label} cannot be placed`,
+      );
+    }
+    if (report.analysis === 'compared' && snapshot.analysisErrors > 0) {
+      gaps.push(`the analysis of ${label} had ${plural(snapshot.analysisErrors, 'error', 'errors')}`);
+    }
+  }
+  const lines = [
+    'The test org held against the fixture project, component by component, by the comparison of the engine (decision records 0114 and 0115):',
+    report.complete ? 'The comparison is complete.' : `The comparison is not complete: ${gaps.join(', and ')}.`,
+    report.analysis === 'compared'
+      ? 'What the analyses found is compared too.'
+      : `Only the files are compared: ${report.analysis === 'notAnalysed' ? 'a snapshot is not analysed' : 'two versions of the engine analysed them'}.`,
+    `Components of the fixture project: ${String(fixture)}. The same: ${String(total('same') - total('sameButForDefaults'))}. ` +
+      `The same but for defaults the table of the engine explains: ${String(total('sameButForDefaults'))}. ` +
+      `Changed only by the user of the outbound message: ${String(counts.user)}. ` +
+      `Changed only by entries the snapshot reads in part: ${String(counts.inPart)}. ` +
+      `Changed otherwise: ${String(otherChanged)}. Not in the org: ${String(notInOrg)}. Not read by the org: ${String(notReadByOrg)}.`,
+  ];
+  lines.push(...other.slice(0, DIFFERENCES_SHOWN));
+  if (other.length > DIFFERENCES_SHOWN) {
+    lines.push(`- and ${String(other.length - DIFFERENCES_SHOWN)} more components that differ.`);
+  }
+  const onlyOrg = new Map<string, number>();
+  for (const component of report.components) {
+    if (component.change !== 'added') continue;
+    const type = typeName(component.type);
+    onlyOrg.set(type, (onlyOrg.get(type) ?? 0) + 1);
+  }
+  for (const one of report.notRead) {
+    if (one.heldBy !== 'second') continue;
+    const type = typeName(one.type);
+    onlyOrg.set(type, (onlyOrg.get(type) ?? 0) + 1);
+  }
+  const onlyOrgTotal = [...onlyOrg.values()].reduce((sum, one) => sum + one, 0);
+  lines.push(
+    `Components only the org holds: ${String(onlyOrgTotal)}${
+      onlyOrg.size === 0
+        ? '.'
+        : `, by type: ${[...onlyOrg]
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .map(([type, many]) => `${type} ${String(many)}`)
+            .join(', ')}.`
+    }`,
+  );
+  const unkeyed = (side: 'first' | 'second'): number => report.notCompared.filter((one) => one.side === side).length;
+  if (report.notCompared.length > 0) {
+    lines.push(
+      `Components whose name no key can hold, not compared: of the fixture project ${String(unkeyed('first'))}, of the org ${String(unkeyed('second'))}.`,
+    );
+  }
+  return {
+    lines,
+    unexplained: otherChanged + notInOrg + notReadByOrg + unkeyed('first'),
+    inPart: counts.inPart,
+  };
 }
 
 /**
@@ -2171,6 +2352,7 @@ export async function readOrg(
   };
 
   try {
+    cpSync(FIXTURE_PROJECT, join(root, PROJECT), { recursive: true });
     let failure: unknown;
     let taken: CoverageReport['snapshot'] | undefined;
     let crossCheck: CrossCheckReport | null = null;
@@ -2185,6 +2367,21 @@ export async function readOrg(
       failure = error;
     }
     const ended = Date.now();
+    // The memory of the snapshot, before the snapshot of the fixture project and the comparison.
+    const memory = process.resourceUsage().maxRSS;
+
+    // The fixture project as a repository, which the snapshot of the org is held against, after the time is taken.
+    let comparison: ComparisonReport | undefined;
+    let comparisonFailure: unknown;
+    if (taken !== undefined) {
+      try {
+        const workspace = await openWorkspace({ root, env });
+        await workspace.snapshot(PROJECT);
+        comparison = await workspace.compare({ source: PROJECT }, { source: SOURCE_NAME, snapshot: taken.id });
+      } catch (error) {
+        comparisonFailure = error;
+      }
+    }
 
     const database = workspacePaths(root).databaseFile;
     log.say('');
@@ -2197,7 +2394,7 @@ export async function readOrg(
       );
     }
     log.say(
-      `Requests to the Metadata API: ${String(requests)}. Largest memory of the process: ${String(Math.round(process.resourceUsage().maxRSS / 1024))} MB.`,
+      `Requests to the Metadata API: ${String(requests)}. Largest memory of the process: ${String(Math.round(memory / 1024))} MB.`,
     );
 
     let fixtureWhole = false;
@@ -2212,6 +2409,40 @@ export async function readOrg(
           SOURCE_NAME,
         );
         if (row !== undefined) fixtureWhole = describe(log, store, count(row['id']));
+        if (comparison !== undefined) {
+          // What the analysis of the project holds is of the repository, and may be named.
+          const named = new Set<string>([
+            ...fixtureKeys(),
+            ...readSnapshotContents(store, comparison.first.id).components.keys(),
+          ]);
+          const held = comparisonLines(log, comparison, named);
+          log.say('');
+          for (const line of held.lines) log.say(line);
+          if (held.unexplained > 0) {
+            log.say(
+              `::warning::${plural(held.unexplained, 'component', 'components')} of the fixture project ${held.unexplained === 1 ? 'is' : 'are'} not the same in the test org as in the repository, but for the user of the outbound message and entries read in part. The lines above name ${held.unexplained === 1 ? 'it' : 'them'}.`,
+            );
+          }
+          if (held.inPart > 0) {
+            log.say(
+              `::warning::${plural(held.inPart, 'component', 'components')} of the fixture project ${held.inPart === 1 ? 'differs' : 'differ'} from the repository only by entries the snapshot reads in part. The pass mark of work package 3 of Phase 4 excepts only the user of the outbound message: ${held.inPart === 1 ? 'it is' : 'they are'} the same only once work package 6 reads the permissions whole.`,
+            );
+          }
+          if (comparison.analysis !== 'compared') {
+            log.say(
+              '::warning::What the analyses found is not compared, so a reference only one side holds is not shown. The line above says why.',
+            );
+          }
+        } else if (comparisonFailure !== undefined) {
+          const [first = '', ...others] = failureLines(
+            log,
+            'The test org was not held against the fixture project',
+            comparisonFailure,
+          );
+          log.say('');
+          log.say(`::warning::${first}`);
+          for (const line of others) log.say(line);
+        }
         // The cross-check is of a snapshot that ended. One that did not end has not asked the API yet.
         if (row !== undefined && taken !== undefined) {
           // How the org described the objects, before the cross-check, whose lines end what the step prints.

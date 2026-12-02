@@ -70,7 +70,16 @@
  * fixture project that came back from the org, a tool may show where it
  * differs from the repository in what it means: the type of the component
  * and the names of the elements, how it differs, whether the table of
- * defaults of the engine explains it, and no value (`read-org.ts`). On top of the forms, nothing is printed that
+ * defaults of the engine explains it, and no value (`read-org.ts`). Of
+ * the test org held against a snapshot of the fixture project by the
+ * comparison of the engine, a tool may show the change of each component
+ * of the fixture project, the type and the elements of its differences,
+ * the kinds and the ends of the references and the parts only one side
+ * holds: one of the fixture project always, as it is a name of the
+ * project, and one the org holds only where it is a key of the fixture
+ * project, of its analysis or a target of its answer key, and of what
+ * only the org holds a count per type (`comparisonLines` in
+ * `read-org.ts`). On top of the forms, nothing is printed that
  * contains a word of the settings of the login or of the address or the id
  * of the org.
  */
