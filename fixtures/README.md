@@ -602,11 +602,11 @@ A verdict is one of three (decision record 0107):
   permission to a field that is deleted goes with the field.
 
 The key has no `unknown`. Each verdict is what the documentation of Salesforce says, or what follows from how
-Salesforce checks a component when it is saved. The run of work package 2 on the test org is to validate, with a
+Salesforce checks a component when it is saved. The step "validate" of the workflow "Live org" validates, with a
 check-only deploy, each component that a commit deletes or changes the type of, on its own, and the answer of
-Salesforce names what holds it. The step "validate" of the workflow "Live org" does that
-(`packages/engine/test/live/validate-changes.ts`, `docs/live-org-setup.md`). Where the run and the key disagree, the
-key is corrected in the pull request that records the run. A check-only deploy cannot tell `breaks` from `reached`.
+Salesforce names what holds it (`packages/engine/test/live/validate-changes.ts`, `docs/live-org-setup.md`). Where the
+run and the key disagree, the key is corrected in the pull request that records the run. A check-only deploy cannot
+tell `breaks` from `reached`.
 These are the rules, by the change, the component that refers and the way it names its target. Each way a component
 names a target needs a rule: one that no rule covers would be `unknown`, and the check refuses it.
 
@@ -624,10 +624,10 @@ On a delete:
   template that names it in a merge field, which then stays empty.
 - `reached`: a report type that shows it as a column, which Salesforce takes out; a profile or a permission set that
   grants it, where the permission goes with it; a workflow rule that runs it as an action, and a permission set
-  group that holds it, a permission set or a muting permission set. Run 39 of "Live org" showed that Salesforce
-  deletes an action a rule runs and a permission set of a group. I read that the rule runs on without the action and
-  the group goes on without the set, as a permission goes with a field; a check-only deploy cannot show it
-  `[unverified]`.
+  group that holds it, a permission set or a muting permission set. In run 39 of "Live org", Salesforce took such a
+  delete in a check-only validation. The key reads that the rule or the group then loses what the deleted component
+  did and nothing else, as a profile loses the permission to a deleted field. That is not verified: a check-only
+  deploy cannot show it. A group without its muting permission set gives what the set took away.
 
 On the change of a date to a text:
 
@@ -641,9 +641,10 @@ What the documentation says: Salesforce does not change the type of a field that
 a component that Apex or a version of a flow names (help articles 000385947 and 000387461, and the Metadata API
 Developer Guide on destructive changes). Apex that builds a query as text is not checked when it is saved. The other
 rules are what follows from how Salesforce saves each kind of component, and the run on the test org measures them.
-Run 39 of "Live org" (2 December 2026) validated each of the 33 deletes and the change of type. It contradicted two
-rules, which said `refused` for a workflow rule that runs an action and for a group that holds a permission set:
-both are `reached` now. `docs/research/phase-4/real-org.md` says what each validation showed.
+Run 39 of "Live org" (2 December 2026) validated the change of type and the deletes of the history, in 33
+validations. It contradicted two rules, which said `refused` for a workflow rule that runs an action and for a group
+that holds a permission set: both are `reached` now. `docs/research/phase-4/real-org.md` says what each validation
+showed.
 
 What the history does not key:
 
@@ -654,10 +655,11 @@ What the history does not key:
   the name of the record type with a text, which the key of Phase 1 holds as no reference, and the rule stops
   working once the record type `Credit_Note` is deleted.
 - What refers to a record type or a flow with an active version, on a delete through the Metadata API. Run 39 of
-  "Live org" showed that the API refuses both deletes for a reason of its own: the record type with a message about
-  the API, and the flow with one about access rights. Their validations say nothing of what refers to them: the
-  subflow that `Invoice_After_Save` starts, and the flow that compares a text with the name of `Credit_Note`. The
-  verdicts of the key for these stay as the rules give them.
+  "Live org" refused both deletes with words that name nothing that refers to them: "Cannot … record type … API"
+  and "insufficient access … on … id". The key reads that the API refuses both deletes for a reason of its own, which
+  is not verified; for the flow, the words do not show the cause. The validations then say nothing of what refers to
+  them: the subflow that `Invoice_After_Save` starts, and the flow that compares a text with the name of
+  `Credit_Note`. The verdicts of the key for these stay as the rules give them.
 - A change of the API version of a component, a component that moves to another file, and what a change does to a
   component of a managed package.
 

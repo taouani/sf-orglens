@@ -33,11 +33,12 @@ In short:
   changed. The org gives `Account` no date.
 - **Of the 33 validations of the history, 23 ended as the key says** `[run 39]`. Four more were refused as the key
   says, with problems whose names the log does not show. Six did not end as the key says. Five of those show that two
-  rules of the key were wrong. Salesforce deletes an action that a workflow rule runs, and a permission set or a
-  muting permission set that a group holds. The key is corrected: six verdicts are `reached` now, where they were
-  `refused` (section 5).
-- **The Metadata API refuses to delete a record type and a flow with an active version, for reasons of its own**
-  `[run 39]`. Those two validations say nothing of what refers to them.
+  rules of the key were wrong: in a check-only validation, Salesforce takes the delete of an action that a workflow
+  rule runs, and of a permission set or a muting permission set that a group holds. The key is corrected: six
+  verdicts are `reached` now, where they were `refused` (section 5).
+- **The Metadata API refused to delete a record type and a flow with an active version**, with words that name
+  nothing that refers to them `[run 39]`. I read that it refuses those deletes for reasons of its own `[my reading]`,
+  so those two validations say nothing of what refers to them.
 
 ## Conditions
 
@@ -58,8 +59,9 @@ profile, the two permission sets, the group, the muting permission set, the tab,
 Run 39 deployed the same files again, 57 seconds. Salesforce counted 157 components with no error. It said that 0 are
 new, **31 were changed and 126 were as they were** `[run 39]`. No file of the project changed between the two runs
 `[my reading of the history of the repository]`. Salesforce still counts 31 components as changed when it is sent
-the same files again. The log does not say which ones. Whether their dates of change move with such a deploy was not
-measured. Section 6 says what that means for a refresh.
+the same files again. The log does not say which ones. Flows are probably among them: the org held 5 versions of
+flows more after this deploy than after the one of run 38 (section 2) `[my reading]`. Whether the dates of change of
+the 31 move with such a deploy was not measured. Section 6 says what that means for a refresh.
 
 ## 2. The read step
 
@@ -67,14 +69,18 @@ Both runs read the org as before. The snapshot is `partial` for the same reason 
 components that are not of the fixture project did not come back (2 fields, 2 objects and 2 record types of the tier).
 The fixture project is whole in it: 157 components listed, 157 retrieved, 188 files `[run 38]` `[run 39]`.
 
-The cross-check is the same in both runs `[run 38]` `[run 39]`:
+The cross-check `[run 38]` `[run 39]`:
 
-- 669 rows of the Dependency API, read whole;
-- 343 rows compared, which are 342 pairs;
-- the analysis has 331 of them, 6 as a reference to a part of the object Salesforce names, does not read 3 that an
-  expression of a page or an Aura component names, and gives nothing on purpose for 2 to `AggregateResult` (decision
-  record 0110);
-- **0 missed.**
+- Run 38 read 613 rows of the Dependency API, run 39 read 669, each whole.
+- Rows from a version of a flow that the snapshot does not hold, which are not compared: 164 in run 38, 220 in run 39.
+  The org had 13 versions of flows that are neither active nor the latest in run 38, and 18 in run 39, all of the
+  same 5 flows. The 56 more rows are those of the 5 more versions, which the deploy of run 39 and the draft the read
+  step sends made between the two reads `[my reading]`.
+- In both runs, 343 rows compared, which are 342 pairs.
+- The analysis has 331 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an
+  expression of a page or an Aura component names, and gives nothing on purpose for 2 to a type of Apex that holds no
+  metadata, which is `AggregateResult` (decision record 0110).
+- **0 missed** in both runs.
 
 The new components of Phase 4 add no row: no row has an end of one of the four access types (section 3).
 
@@ -90,9 +96,10 @@ permission, 8 flows and 4 record types, and 84 fields.
 **Retrieve 1, the five access components of the fixture project alone**, took 4.7 seconds and gave 5 files
 `[run 39]`:
 
-- **The profile `Billing_Clerk` came back with none of its 9 entries on components.** It holds only its 5 user
-  permissions and its elements with one value. A profile retrieved alone holds no permission on a component that is
-  not in the same retrieve, as the documentation of the Metadata API says.
+- **The profile `Billing_Clerk` came back with none of the 9 entries of the repository that give access to a
+  component.** The tenth, which gives nothing, is not in the file either. The file holds 5 user permissions, which
+  the repository does not write, and the elements with one value. A profile retrieved alone holds no permission on a
+  component that is not in the same retrieve, as the documentation of the Metadata API says.
 - **The two permission sets, the group and the muting permission set came back whole.** Every entry of the
   repository came back with the values the repository writes. Three entries of the repository that give nothing,
   where every flag is false, are not in the files of the org: `classAccesses ParserTorture` and
@@ -106,23 +113,26 @@ record 0105 `[run 39]`:
   a listed field or record type names were asked for as well.
 - It ended as succeeded after 45.5 seconds, with 595 files, 869,944 bytes zipped and 11,266,840 bytes unzipped. That
   is 6 %, 2 % and 2 % of the limits of one retrieve (10,000 files, 39 MB zipped, 600 MB unzipped).
-- Salesforce said of 4 members that it cannot find them (2 objects and 2 record types). They are the components the
-  read step does not get back either. It made 2 other remarks.
+- Salesforce said of 4 members that it cannot find them (2 objects and 2 record types), and made 2 other remarks.
+  The log does not name them. They may be the 2 objects and 2 record types that the read step does not get back
+  either `[my reading]`.
 - **All five access components of the fixture project came back whole**, with every entry of the repository as the
   repository writes it, `viewAllFields` and `flowAccesses` among them.
 
-**What a profile holds when it is retrieved with all.** The org writes an entry into a profile for every component of
-the retrieve it can give access to, also where the entry gives nothing `[run 39]`. `Billing_Clerk` has 34 entries
-`classAccesses`, of which 33 give nothing, 943 entries `fieldPermissions`, of which 832 give nothing, and 193
-`tabVisibilities`, of which 6 are hidden. The repository writes 10 entries for it. A permission set holds only the
-entries that give something.
+**What a profile holds when it is retrieved with all** `[run 39]`. For a class, an application and a page, the org
+writes an entry into a profile for each one of the retrieve, also where the entry gives nothing: `Billing_Clerk` has
+34 entries `classAccesses`, of which 33 give nothing, 34 `applicationVisibilities`, of which 6 give nothing, and 2
+`pageAccesses`, of which 1 gives nothing. It has 943 entries `fieldPermissions`, of which 832 give nothing, and 193
+`tabVisibilities`, of which 6 are hidden. Objects are not written so: of the 399 objects of the retrieve, the profile
+has 4 entries `objectPermissions`, and each gives something. The repository writes 10 entries for `Billing_Clerk`. A
+permission set holds only the entries that give something.
 
 **The other access components of the org** came back too `[run 39]`: 44 profiles, 6 permission sets and 22 groups,
 and no other muting permission set. The 44 profiles hold 41,492 entries `fieldPermissions`, of which 19,603 give
-nothing, 8,074 `tabVisibilities` and 1,496 `classAccesses`. **30 entries `classAccesses`, 8 `objectPermissions` and 2
-`pageAccesses` of those profiles give access to components of the fixture project.** These are grants of profiles of
-the org that the repository does not hold, such as those of the administrator's profile `[my reading]`. An answer
-about who can reach a class of the project has to read them, as record 0105 does.
+nothing, 8,074 `tabVisibilities`, 1,496 `classAccesses` and 1,378 `objectPermissions`, of which 8 give nothing.
+**30 entries `classAccesses`, 8 `objectPermissions` and 2 `pageAccesses` of those profiles give access to components
+of the fixture project.** These are grants of profiles of the org that the repository does not hold. An answer about
+who can reach a class of the project has to read them, as record 0105 does.
 
 **The Dependency API reports nothing of access**: none of the 669 rows has an end of one of the four types `[run 39]`.
 What the analysis reads of access cannot be cross-checked against the org. The key is the only check.
@@ -168,9 +178,10 @@ No other type was measured. Every other type, ApexTrigger among them, gets no me
 
 ## 5. What the validations say (Q6, record 0107)
 
-The step "validate" sent 33 check-only deploys, one for each component that a commit of `fixtures/history` deletes
-and one for the change of type, in 2.6 minutes `[run 39]`. Salesforce made nothing of them. For each, the step says
-whether Salesforce would take the change, and holds that against the verdicts of key v4.
+The step "validate" sent 33 check-only deploys in about 3 minutes `[run 39]`: one for the change of type, and 32 that
+each delete what a commit of `fixtures/history` deletes, one component, or two in validations 18 and 22. Salesforce
+made nothing of them. For each, the step says whether Salesforce would take the change, and holds that against the
+verdicts of key v4.
 
 **23 of the 33 ended as the key says.** Salesforce refused 10 of them and named in its problems some or all of the
 components that refuse them in the key: the delete of the object `Tax_Code__c`, the global value set, the class
@@ -187,51 +198,65 @@ of a form the step does not know and shows only its everyday words:
   existing …". Whether Salesforce refused it for the Apex and the formulas that name the field, as the key says, is
   not shown. The full message is on the page "Deployment Status" of the test org `[unverified]`.
 - 2, the delete of `Invoice__c.Amount__c`: "This custom field is referenced … in …", twice.
-- 10, the delete of the flow `Invoice_Recalculate`: "insufficient access … on … id". This is not about what refers to
-  the flow. **The Metadata API does not delete a flow with an active version** `[run 39]`, so the validation says
-  nothing of the subflow element of `Invoice_After_Save` that the key has refuse it.
-- 31, the delete of the external credential: "This … is referenced … in … the … and … Named … Parameter …", which is
-  the named credential, as the key says.
+- 10, the delete of the flow `Invoice_Recalculate`: "insufficient access … on … id". The words do not show the cause.
+  I read that the Metadata API does not delete a flow with an active version `[my reading]`. If so, the validation
+  says nothing of the subflow element of `Invoice_After_Save` that the key has refuse it. That the subflow is the
+  cause is not ruled out.
+- 31, the delete of the external credential: "This … is referenced … in … the … and … Named … Parameter …". The words
+  fit the named credential that the key has refuse it, but do not name it `[my reading]`.
 
 **6 did not end as the key says** `[run 39]`:
 
 - 15, the delete of the record type `Invoice__c.Credit_Note`: Salesforce refused it, with "Cannot … record type …
-  API". **The Metadata API does not delete a record type.** The key has two components that refer to it, one that
-  breaks and one that is reached. The validation says nothing of them, and the key stays as it is.
+  API". I read that the Metadata API does not delete a record type at all `[my reading]`. The key has two components
+  that refer to it, one that breaks and one that is reached. The validation says nothing of them, and the key stays
+  as it is.
 - 19, 20 and 21, the delete of the field update `Invoice__c.Stamp_Legacy_Code`, the outbound message
-  `Invoice__c.Notify_Ledger` and the task `Invoice__c.Follow_Up_On_Void`: **Salesforce takes each delete, though an
-  active workflow rule runs the action.** The key said `refused` for the rule.
+  `Invoice__c.Notify_Ledger` and the task `Invoice__c.Follow_Up_On_Void`: **Salesforce would take each delete, though
+  a workflow rule runs the action.** The key said `refused` for the rule. The rules of 19 and 20 are active, the rule
+  `Follow_Up_When_Void` of 21 is not `[my reading of the files]`.
 - 24 and 25, the delete of the permission set `Invoice_Viewer` and the muting permission set `Invoice_No_Create`:
-  **Salesforce takes each delete, though the group `Billing_Team` holds it.** The key said `refused` for the group.
+  **Salesforce would take each delete, though the group `Billing_Team` holds it.** The key said `refused` for the
+  group.
 
 **The key is corrected** in the pull request of this note, as `fixtures/README.md` asks:
 
 - `refused` becomes `reached` for the three workflow rules of validations 19 to 21.
 - `refused` becomes `reached` for the group of validations 24 and 25.
 - `refused` becomes `reached` for the workflow rule `Remind_When_Sent`, which runs the email alert of validation 29.
-  Salesforce refused that delete because a flow sends the alert, and named the flow. By the same rule as for the
-  other actions, the rule does not refuse it.
+  Salesforce refused that delete with two problems, both in the words of a problem from a version of a flow, and named
+  the flow `Invoice_After_Save` `[run 39]`. Neither problem is shown to come from the rule. By the same rule as for the
+  other actions, the rule does not refuse it `[my reading]`.
 - The two rules of `VERDICT_RULES` in `fixture-key.test.ts` and of `fixtures/README.md` change with them. The key
   holds 79 verdicts `refused`, 12 `breaks` and 27 `reached` now, of 118.
 
 A check-only deploy cannot tell `breaks` from `reached`. I chose `reached` for both rules `[my reading]`. Salesforce
 keeps an action of a rule and a member of a group as a link to the component, and I expect it to remove the link with
-the component, as a permission goes with a deleted field. The rule then runs without the action, and the group gives
-what its other sets give. Whether a deploy that is made does that, rather than leave the rule or the group broken, is
-`[unverified]`. The maintainer can choose `breaks` instead.
+the component, as a permission goes with a deleted field. The rule or the group then loses what the deleted component
+did, and nothing else. `breaks` is for a component that fails or shows a gap once its target is gone, such as a query
+built as text, or a merge field of an email template that stays empty. Whether a delete that is made removes the
+link, rather than leave the rule or the group with a link to nothing, is `[unverified]`.
+
+Three points speak for `breaks`, and the maintainer can choose it:
+
+- `Stamp_Code_When_Paid` and `Follow_Up_When_Void` run one action each. After the delete they do nothing at all,
+  which is close to a merge field that shows nothing where it showed a value.
+- Without `Invoice_No_Create`, the group `Billing_Team` gives create on `Invoice__c`, which its description says it
+  does not. The access of the group gets wider.
+- With `reached`, `--fail-on breaks` (record 0107) does not stop the change for them. The answer still lists them.
 
 With the corrected key, the same run would give 28 of 33 as the key says, 4 in part, and 1 not as the key says, the
 record type `[my reading]`.
 
 ## 6. What follows for the work packages
 
-- **Work package 5 (the rules of a change)** takes the two corrected rules. An answer about the delete of a record
-  type or of a flow with an active version could say that the Metadata API refuses that delete whatever refers to the
-  component. That is a proposal, not a decision.
+- **Work package 5 (the rules of a change)** takes the two corrected rules. If the reading of section 5 holds, an
+  answer about the delete of a record type or of a flow with an active version could say that the Metadata API
+  refuses that delete whatever refers to the component. That is a proposal, not a decision.
 - **Work package 6 (access)** reads the profiles and permission sets from the retrieve of record 0105, which gives
-  them whole. A profile retrieved with all holds an entry for each component it can give access to, mostly entries
-  that give nothing, so the analysis has to leave out an entry whose every flag is false or whose tab is hidden. It
-  cannot hold what it reads against the Dependency API.
+  them whole. A profile retrieved with all holds an entry for each class, application and page, and many entries for
+  fields and tabs, most of them entries that give nothing. The analysis has to leave out an entry whose every flag is
+  false or whose tab is hidden. It cannot hold what it reads against the Dependency API.
 - **The cost of the permissions (record 0106, point 7)**: in the test org, retrieve 2 asked for 567 members and took
   45.5 seconds, with 11.3 MB unzipped. The profiles hold 41,492 field permissions: about 44 profiles times 943 fields.
   That product grows with an org. The size of the target of record 0037 was not measured.
@@ -247,8 +272,8 @@ record type `[my reading]`.
 
 - Whether a delete that is made does what its check-only validation says, and whether the rule and the group of
   section 5 run on without the deleted component.
-- The full text of the problems of a form the step does not know, among them the refused change of type. Only the page
-  "Deployment Status" of the test org shows them.
+- The full text of the problems of a form the step does not know, among them the refused change of type and the
+  refused deletes of the record type and the flow. Only the page "Deployment Status" of the test org shows them.
 - Which 31 components Salesforce counted as changed in the deploy of run 39, and whether their dates moved.
 - The dates of every type other than the five of section 4, and which types the 901 components without a date are of.
 - The time and the size of retrieve 2 in an org of the size of record 0037.
