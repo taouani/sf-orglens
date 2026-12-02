@@ -1,7 +1,7 @@
 # real-org, with the fixture project of Phase 4
 
 What the runs against the test org showed after the fixture project grew from 148 to 157 components with the
-profile, the permission sets, the group and the muting permission set of Phase 4, recorded on 2 December 2026. Four
+profile, the permission sets, the group and the muting permission set of Phase 4, recorded on 2 December 2026. Five
 runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all started by the maintainer on `main`:
 
 - run 38, with the steps "deploy and read", at the commit of pull request 143;
@@ -10,13 +10,15 @@ runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all
 - run 40, with the step "read", at the commit of pull request 154, the first run with the comparison of work package
   3 (section 8);
 - run 41, with the step "read", at the commit of pull request 155, which changed the comparison after run 40 (section
-  9).
+  9);
+- run 42, with the step "read", at the commit of pull request 157, which gave the fixture profile the user permissions
+  of run 41 (section 10).
 
 Their logs are public. Every number of the org here is taken from those logs, and the numbers of the project from its
 files. Nothing was read from the org in another way, and no file of the org was kept. The note of Phase 3,
 [`../phase-3/real-org.md`](../phase-3/real-org.md), describes the org and the steps "deploy" and "read". This note
 says what is new: the three steps of work package 2 that answer Q4, Q5 and Q6 of the plan (decision records 0105,
-0106 and 0107), and sections 8 and 9 the comparison of work package 3. Each claim is marked with the run that shows
+0106 and 0107), and sections 8 to 10 the comparison of work package 3. Each claim is marked with the run that shows
 it, such as `[run 38]`, or with `[my reading]` where it rests on my reading of the code or the files, or with
 `[unverified]`.
 
@@ -392,3 +394,30 @@ already, so the step "read" alone shows whether the profile then compares as the
 of the plan is met `[my reading]`: every component of the project the same but for the user of the outbound message,
 and every difference outside it a component the project does not hold. The second half held in run 41: the 4,940
 components that differ outside the project are all components only the org holds.
+
+## 10. The comparison of run 42
+
+Run 42 ran the step "read" on 2 December 2026 at 21:00 UTC, at the commit of pull request 157. It deployed nothing:
+the org held the five user permissions of the profile `Billing_Clerk` already. Pull request 157 gave them to the
+profile of the fixture project, and the commit of the run holds pull request 156 too, which makes a component whose
+file holds parts differ as its parts do (record 0118). The snapshot took 233 seconds and was `partial` for the same 6
+components of the org as before, none of the fixture project. The fixture project was whole in it: 157 components,
+188 files. The cross-check compared 343 rows, which are 342 pairs, and missed 0 `[run 42]`.
+
+**The files** `[run 42]`. Held by what they mean, 110 of the 188 files are the same, 77 the same but for defaults the
+table explains, 1 differs only by the user of the outbound message, and none only by entries the snapshot reads in part
+or otherwise. The file of the profile is among the 77: the five user permissions are the same on both sides, and the
+lines of section 9 explain every other entry of the org.
+
+**The components** `[run 42]`. Of the 157 components of the project, 76 are the same, 79 the same but for defaults, 2
+changed only by the user of the outbound message, and none changed only by entries read in part, changed otherwise,
+missing from the org or not read by it. The profile moved from changed otherwise to the same but for defaults. The
+second component changed only by the user is the file of the workflow rules of `Invoice__c`, which holds the outbound
+message: with record 0118 it differs as the message inside it does. The log counts components and does not name these
+two, so which two they are is my reading of the code `[my reading]`. The two record types of section 9 are still the
+same but for defaults, with the reference only the org holds. The 4,940 components that differ outside the project are
+all components only the org holds.
+
+**Pass mark 2 is met** `[run 42]`: every component of the fixture project is the same, but for the user of the outbound
+message, which the tool of the tests changes on the way, and every difference outside it is a component the project
+does not hold.
