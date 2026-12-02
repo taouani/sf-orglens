@@ -372,6 +372,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   reading name, or anything where that side has errors of its reading that name no type) is `notRead`, not `added`
   or `removed`. It ends with `5` where a snapshot is partial, files or components of it cannot be placed, or a
   compared analysis had errors other than `REFERENCE_MISSED`, and with `0` otherwise, whether or not the two differ.
+  `orglens impact --base <commit> --head <commit>` (`api/changes.ts`, decision record 0120) takes a snapshot of a Git
+  source at each commit, the first first, compares them, and asks what refers to each change as `impact` asks it for
+  one component: each component added, removed or changed that differs itself, whole, and each member or element in its
+  `parts`, but not a component that differs only through its parts. A removed one is asked in the first snapshot, any
+  other in the second, or with `--in` in the latest snapshot of another source where that holds it. The test of the
+  history holds the changes of each commit against `changes` of key v4.
   The step "read" of "Live org" compares the files of the fixture project that the org hands back by what they mean,
   and holds the org against a snapshot of the project with the comparison of `orglens compare`. It names elements and
   components of the project, never values, and counts per type what only the org holds.

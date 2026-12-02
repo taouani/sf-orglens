@@ -21,7 +21,7 @@ import {
   type ImpactResult,
   type ImpactUnresolved,
 } from '../engines/impact.ts';
-import { readAnalysis } from '../store/analysis.ts';
+import { readAnalysis, type AnalysisRecord } from '../store/analysis.ts';
 import { sqlGraph } from '../store/graph.ts';
 import { countInventory } from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
@@ -241,8 +241,8 @@ export function finishedSnapshot(
   );
 }
 
-/** Answers an impact question from the database. Reads only. */
-export function impactOf(store: Store, source: string, component: string, query: ImpactQuery = {}): ImpactReport {
+/** Refuses a depth, a limit or a least confidence that is none. The command line checks them before. */
+export function checkImpactQuery(query: Pick<ImpactQuery, 'depth' | 'limit' | 'minConfidence'>): void {
   const { depth } = query;
   if (depth !== undefined && (!Number.isSafeInteger(depth) || depth < 1)) {
     throw new EngineError('INTERNAL', 'The depth of an impact question is a whole number from 1.');
@@ -254,7 +254,18 @@ export function impactOf(store: Store, source: string, component: string, query:
   if (query.minConfidence !== undefined && !isConfidenceTier(query.minConfidence)) {
     throw new EngineError('INTERNAL', 'The least confidence of an impact question is a confidence tier.');
   }
-  const snapshot = finishedSnapshot(store, source, query.snapshot, 'asked');
+}
+
+/** The finished snapshot of a source that an impact question is asked of, with its analysis. One without is refused. */
+export function analysedSnapshot(
+  store: Store,
+  source: string,
+  id: number | undefined,
+): {
+  readonly snapshot: SnapshotRecord & { readonly status: 'complete' | 'partial' };
+  readonly analysis: AnalysisRecord;
+} {
+  const snapshot = finishedSnapshot(store, source, id, 'asked');
   const analysis = readAnalysis(store, snapshot.id);
   if (analysis === undefined) {
     throw new EngineError(
@@ -266,6 +277,14 @@ export function impactOf(store: Store, source: string, component: string, query:
       },
     );
   }
+  return { snapshot, analysis };
+}
+
+/** Answers an impact question from the database. Reads only. */
+export function impactOf(store: Store, source: string, component: string, query: ImpactQuery = {}): ImpactReport {
+  checkImpactQuery(query);
+  const { depth, limit } = query;
+  const { snapshot, analysis } = analysedSnapshot(store, source, query.snapshot);
 
   const types = readCoverage(store, snapshot.id);
   const graph = sqlGraph(store, snapshot.id);

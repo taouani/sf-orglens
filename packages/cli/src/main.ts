@@ -277,7 +277,7 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
 
   program
     .command('impact')
-    .summary('show what refers to a component')
+    .summary('show what refers to a component, or to the changes between two commits')
     .description(
       'Shows what refers to a component in the latest snapshot of a source, directly or through other components: ' +
         'each with its depth, the reference it is found by with file and line, and the weakest confidence on ' +
@@ -296,13 +296,23 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'element of a flow, or InvoicePricing.round for every method of that name, and ' +
         'InvoicePricing.round(Integer) for one), by its type and name (CustomField:Account.Industry) or by its key. ' +
         'The first lines say whether the answer is complete, and if not, why: above all the types of the ' +
-        'snapshot that are not analysed yet. Reads only. ' +
+        'snapshot that are not analysed yet. A question about one component reads only. ' +
+        'Without a component, --base and --head name two commits of a repository: the command takes a snapshot of ' +
+        'each, holds the second against the first, and asks for each component the second adds, removes or ' +
+        'changes, and each member of a class or element of a flow whose own lines differ, what refers to it: a ' +
+        'removed one in the first commit, any other in the second, or with --in in the latest snapshot of that ' +
+        'source where it holds it, such as the org the repository is deployed to. A component that differs only ' +
+        'through its parts is not asked about, and they are. The two snapshots stay in the database. ' +
         'The exit code is 5 if something of the source was not read that the answer claims to cover: a type ' +
-        'that is analysed is held only in part, or the reading or the analysis had an error. ' +
+        'that is analysed is held only in part, or the reading or the analysis had an error, or for two commits ' +
+        'the comparison is not complete. ' +
         'It is 2 if no component has the name, or several have and none of them is an object.',
     )
-    .argument('<component>', 'the name or the key of the component')
-    .option('--source <name>', 'the source to ask (default: the only source of the workspace)')
+    .argument('[component]', 'the name or the key of the component')
+    .option(
+      '--source <name>',
+      'the source to ask (default: the only source of the workspace, or with --base the only repository)',
+    )
     .option('--snapshot <number>', 'the snapshot to ask (default: the latest)')
     .option('--depth <number>', 'how many references away the answer goes at most (default: no limit)')
     .addOption(
@@ -320,7 +330,10 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
       'how many results the answer lists, the first by depth and then by key, and each part whose reference one of them holds (default: no limit)',
     )
     .option('--no-calls', 'leave out of the text the results reached through a call (the JSON output keeps them)')
-    .action((component: string, options: ImpactCommandOptions, command: Command) =>
+    .option('--base <commit>', 'without a component: the commit the changes start from, a branch, a tag or an id')
+    .option('--head <commit>', 'without a component: the commit the changes lead to')
+    .option('--in <source>', 'with --base: ask about each change the latest snapshot of this source holds there')
+    .action((component: string | undefined, options: ImpactCommandOptions, command: Command) =>
       run('impact', (context) => impact(context, component, options))(command),
     );
 

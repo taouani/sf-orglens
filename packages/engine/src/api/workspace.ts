@@ -33,7 +33,15 @@ import { boundary } from './boundary.ts';
 import { checkSource, type SourceCheck } from './check.ts';
 import { compareOf, type CompareSide, type ComparisonReport } from './compare.ts';
 import { withConfigLock, type LockOptions } from './config-lock.ts';
-import { finishedSnapshot, impactOf, type ImpactQuery, type ImpactReport } from './impact.ts';
+import { changesOf, type ChangesQuery, type ChangesReport } from './changes.ts';
+import {
+  analysedSnapshot,
+  checkImpactQuery,
+  finishedSnapshot,
+  impactOf,
+  type ImpactQuery,
+  type ImpactReport,
+} from './impact.ts';
 import { takeOrgSnapshot, type SnapshotProgress } from './org-snapshot.ts';
 import { coverageOf, noSnapshot, takeSnapshot, type CoverageReport } from './snapshot.ts';
 import {
@@ -209,6 +217,16 @@ export interface Workspace {
    * The answer says what it does not cover. A snapshot that was never analysed gives no answer.
    */
   impact(source: string, component: string, query?: ImpactQuery): Promise<ImpactReport>;
+  /**
+   * What refers to the changes between two commits of a source of the kind `git` (decision record 0120). It takes a
+   * snapshot of the source at each commit, the first one first, holds the two against each other, and asks for each
+   * component that the second adds, removes or changes, and for each member and element of one that differs, what
+   * refers to it: a removed one in the snapshot of the first commit, any other in that of the second, or in the latest
+   * snapshot of the source of `in` where that holds it. The two snapshots stay, as any other snapshot does.
+   *
+   * A source of another kind is refused with `SOURCE_INVALID`, and so is `in` where it names the source itself.
+   */
+  impactOfChanges(source: string, query: ChangesQuery): Promise<ChangesReport>;
   /**
    * Holds a snapshot of one source against a snapshot of another, or of the same source: which components the second
    * adds, removes and changes, by what their files mean and by what the analyses found (decision records 0103, 0114
@@ -532,62 +550,64 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
       });
     };
 
+    /** Takes a snapshot of a source, as `snapshot` does. */
+    const takeOne = async (name: string, options: SnapshotOptions): Promise<CoverageReport> => {
+      const source = declared(name);
+      const { ref } = options;
+      if (ref !== undefined && source.kind !== 'git') {
+        throw new EngineError(
+          'SOURCE_INVALID',
+          `The source "${name}" is of the kind "${source.kind}". Only a source of the kind "git" is read at a commit.`,
+          {
+            hint: `Take a snapshot of the org as it is now with: orglens snapshot ${name}`,
+            details: { source: name, problems: [] },
+          },
+        );
+      }
+      const driver = await resolveDriver(config.store.driver);
+      const open = (): ReturnType<typeof openStore> => {
+        ensureDataDir(paths);
+        return openStore({ path: paths.databaseFile, driver });
+      };
+      try {
+        const taken =
+          source.kind === 'git'
+            ? await takeSnapshot(paths.root, ref === undefined ? source : { ...source, ref }, open)
+            : await takeOrgSnapshot({
+                paths,
+                source,
+                linked: config.logins[name],
+                env,
+                openStore: open,
+                restart: options.restart,
+                crossCheck: options.crossCheck,
+                onProgress: options.onProgress,
+              });
+        const { id, status, files, commit } = taken.snapshot;
+        workspaceLogger(paths).info('snapshot.taken', { source: name, snapshot: id, status, files, commit });
+        return taken;
+      } catch (error) {
+        // Only what OrgLens itself says about the failure goes into the log: its code and its reason. A run
+        // that stopped before it created the data folder, for want of a login, does not create it for the log.
+        if (isAnalysisFailure(error)) {
+          notAnalysed(name, error);
+        } else if (source.kind !== 'git' && isEngineError(error) && existsSync(paths.dataDir)) {
+          const { reason, snapshot } = error.details ?? {};
+          workspaceLogger(paths).warn('snapshot.stopped', {
+            source: name,
+            code: error.code,
+            reason: typeof reason === 'string' ? reason : null,
+            snapshot: typeof snapshot === 'number' ? snapshot : null,
+          });
+        }
+        throw error;
+      }
+    };
+
     return {
       root: paths.root,
       name: config.name,
-      snapshot: (name, options = {}) =>
-        boundary(async () => {
-          const source = declared(name);
-          const { ref } = options;
-          if (ref !== undefined && source.kind !== 'git') {
-            throw new EngineError(
-              'SOURCE_INVALID',
-              `The source "${name}" is of the kind "${source.kind}". Only a source of the kind "git" is read at a commit.`,
-              {
-                hint: `Take a snapshot of the org as it is now with: orglens snapshot ${name}`,
-                details: { source: name, problems: [] },
-              },
-            );
-          }
-          const driver = await resolveDriver(config.store.driver);
-          const open = (): ReturnType<typeof openStore> => {
-            ensureDataDir(paths);
-            return openStore({ path: paths.databaseFile, driver });
-          };
-          try {
-            const taken =
-              source.kind === 'git'
-                ? await takeSnapshot(paths.root, ref === undefined ? source : { ...source, ref }, open)
-                : await takeOrgSnapshot({
-                    paths,
-                    source,
-                    linked: config.logins[name],
-                    env,
-                    openStore: open,
-                    restart: options.restart,
-                    crossCheck: options.crossCheck,
-                    onProgress: options.onProgress,
-                  });
-            const { id, status, files, commit } = taken.snapshot;
-            workspaceLogger(paths).info('snapshot.taken', { source: name, snapshot: id, status, files, commit });
-            return taken;
-          } catch (error) {
-            // Only what OrgLens itself says about the failure goes into the log: its code and its reason. A run
-            // that stopped before it created the data folder, for want of a login, does not create it for the log.
-            if (isAnalysisFailure(error)) {
-              notAnalysed(name, error);
-            } else if (source.kind !== 'git' && isEngineError(error) && existsSync(paths.dataDir)) {
-              const { reason, snapshot } = error.details ?? {};
-              workspaceLogger(paths).warn('snapshot.stopped', {
-                source: name,
-                code: error.code,
-                reason: typeof reason === 'string' ? reason : null,
-                snapshot: typeof snapshot === 'number' ? snapshot : null,
-              });
-            }
-            throw error;
-          }
-        }),
+      snapshot: (name, options = {}) => boundary(() => takeOne(name, options)),
       coverage: (name, options = {}) =>
         boundary(async () => {
           declared(name);
@@ -637,6 +657,57 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
           try {
             return impactOf(store, name, component, query);
+          } finally {
+            store.close();
+          }
+        }),
+      impactOfChanges: (name, query) =>
+        boundary(async () => {
+          const source = declared(name);
+          if (source.kind !== 'git') {
+            throw new EngineError(
+              'SOURCE_INVALID',
+              `The source "${name}" is of the kind "${source.kind}". The changes between two commits are asked of a source of the kind "git".`,
+              {
+                hint: 'Name the repository with --source, and the org to ask in with --in.',
+                details: { source: name, problems: [] },
+              },
+            );
+          }
+          if (query.in === name) {
+            throw new EngineError(
+              'SOURCE_INVALID',
+              `The changes of the source "${name}" are asked about in its own snapshots, and --in names another source.`,
+              {
+                hint: 'Name the org or the sandbox the repository is deployed to with --in, or leave it out.',
+                details: { source: name, problems: [] },
+              },
+            );
+          }
+          checkImpactQuery(query);
+          const driver = await resolveDriver(config.store.driver);
+          // The snapshot of the other source is found first, so that a missing one is said before two snapshots are
+          // taken.
+          let other: { readonly source: string; readonly snapshot: number } | null = null;
+          if (query.in !== undefined) {
+            declared(query.in);
+            if (!existsSync(paths.databaseFile)) throw noSnapshot(query.in, undefined);
+            const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+            try {
+              other = { source: query.in, snapshot: analysedSnapshot(store, query.in, undefined).snapshot.id };
+            } finally {
+              store.close();
+            }
+          }
+          const base = await takeOne(name, { ref: query.base });
+          const head = await takeOne(name, { ref: query.head });
+          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          try {
+            return await changesOf(
+              store,
+              { source: name, base: base.snapshot.id, head: head.snapshot.id, in: other },
+              query,
+            );
           } finally {
             store.close();
           }

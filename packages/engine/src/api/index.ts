@@ -50,6 +50,7 @@ export type {
   ComparisonNotRead,
   ComparisonReport,
 } from './compare.ts';
+export type { ChangeImpact, ChangesQuery, ChangesReport } from './changes.ts';
 export { CONFIDENCE_TIERS } from '../core/references.ts';
 export type { ConfidenceTier } from '../core/references.ts';
 export type { SnapshotProgress } from './org-snapshot.ts';

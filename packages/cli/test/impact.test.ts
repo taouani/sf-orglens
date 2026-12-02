@@ -735,8 +735,12 @@ describe('orglens impact', () => {
     const tier = await orglens(dir, ['impact', AMOUNT, '--min-confidence', 'certain']);
     expect(tier).toMatchObject({ code: 2, stdout: '' });
     expect(tier.stderr).toMatch(/^error: option '--min-confidence <tier>' argument 'certain' is invalid/);
+    // Without a component, the command asks about the changes between two commits, which it needs then (decision
+    // record 0120).
     const nothing = await orglens(dir, ['impact']);
     expect(nothing).toMatchObject({ code: 2, stdout: '' });
-    expect(nothing.stderr).toMatch(/^error: missing required argument 'component'/);
+    expect(nothing.stderr).toContain(
+      'Name the component to ask about, or the two commits whose changes to ask about with --base and --head.',
+    );
   });
 });
