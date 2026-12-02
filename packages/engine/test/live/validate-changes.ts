@@ -21,7 +21,8 @@
  * in words stands in the problem (`namedIn`). The step compares that with the key. A validation that does not end
  * as the key says is a warning and not a failure: the note of the run says why, and the key takes what Salesforce
  * says where Salesforce is right (decision record 0107). The step fails when a validation could not be made, and
- * when Salesforce says of one that it was not a validation: then it stops at once.
+ * when an answer of Salesforce does not say of one that it is only checked: then it asks the org to cancel it and
+ * stops at once.
  *
  *   node --no-warnings packages/engine/test/live/validate-changes.ts
  */
@@ -48,6 +49,11 @@ import { failureLines, FIXTURE_PROJECT, loginEnvironment, SOURCE } from './test-
 
 /** How long one validation may take. A validation of one component takes seconds. */
 const VALIDATION_MS = 10 * 60_000;
+/**
+ * After how long no further validation is started, so that the step says how far it came before the time of the
+ * step in the workflow (60 minutes) runs out: one more validation may still take `VALIDATION_MS`.
+ */
+const BUDGET_MS = 45 * 60_000;
 
 /** A component of the fixture project, by its key and by its type and name as the project spells them. */
 export interface KeyedComponent {
@@ -227,6 +233,16 @@ export function manifestOf(
   );
 }
 
+/** The name a type has in a manifest, by the Salesforce source library: a folder has the type of what it holds. */
+async function manifestTypes(): Promise<(type: string) => string> {
+  const { RegistryAccess } = await loadSourceLibrary();
+  const registry = new RegistryAccess();
+  return (type) => {
+    const content = registry.getTypeByName(type).folderContentType;
+    return content === undefined ? type : registry.getTypeByName(content).name;
+  };
+}
+
 /** The zip file of a validation, and the names of its files. */
 interface ValidationZip {
   readonly zip: Buffer;
@@ -238,13 +254,11 @@ interface ValidationZip {
  * that names what is deleted. A change of type is the field as the commit writes it, in the form the Metadata API
  * takes: the file of its object, which holds that field and nothing else.
  */
-async function validationZips(validations: readonly Validation[]): Promise<ValidationZip[]> {
-  const { ComponentSet, MetadataConverter, RegistryAccess } = await loadSourceLibrary();
-  const registry = new RegistryAccess();
-  const typeOf = (type: string): string => {
-    const content = registry.getTypeByName(type).folderContentType;
-    return content === undefined ? type : registry.getTypeByName(content).name;
-  };
+async function validationZips(
+  validations: readonly Validation[],
+  typeOf: (type: string) => string,
+): Promise<ValidationZip[]> {
+  const { ComponentSet, MetadataConverter } = await loadSourceLibrary();
   const project = JSON.parse(readFileSync(join(FIXTURE_PROJECT, 'sfdx-project.json'), 'utf8')) as {
     sourceApiVersion?: string;
   };
@@ -297,49 +311,74 @@ async function validationZips(validations: readonly Validation[]): Promise<Valid
 }
 
 /** A character of a name: a problem names a component only where its name stands as a whole. */
-const NAME_CHARACTER = /[a-z0-9_]/;
+const NAME_CHARACTER = /[\p{L}\p{N}_]/u;
+/** A word that may go on a name in words, as the next word of a longer label does: a capital or a digit first. */
+const NEXT_WORD = /^ [\p{Lu}\p{N}]/u;
 /** The ending Salesforce gives a custom object, field or the like, which the words of a name leave out. */
 const SUFFIX = /__[a-z]+$/;
-
-/** A part of a name that is written as only a name is: with an underscore, a digit, or a capital inside a word. */
+/** A name, or a part of one, that is written as only a name is: with an underscore, a digit, or a capital inside. */
 const NAME_LIKE = /[_0-9]|[a-z][A-Z]/;
 
+/** A component that a text names. */
+export interface NamedComponent {
+  readonly component: KeyedComponent;
+  /** It is named in words only, as by a label. */
+  readonly inWords: boolean;
+  /** Every place that names it names another component as well, as `Billing` names an application and a folder. */
+  readonly shared: boolean;
+}
+
+/** A text in lower case, letter by letter, so that every place in it is the place in the text. */
+const lowered = (text: string): string =>
+  text.replace(/[^]/gu, (letter) => {
+    const lower = letter.toLowerCase();
+    return lower.length === letter.length ? lower : letter;
+  });
+
 /**
- * The components of the fixture project that a text names, in the order they first stand in it. A component is
- * named where its full name stands in the text, the last part of it after a dot or a slash, or that part in words:
- * `Invoice Recalculate` for the flow `Invoice_Recalculate`, as Salesforce may name a flow by its label. Case does not
- * matter. A last part counts only if it is written as only a name is (`NAME_LIKE`): `Default`, the last part of a
- * record of custom metadata, is a word of many a sentence. Where one name stands inside a longer one of another
- * component, as an object stands in the full name of its field, only the longer counts. `inWords` says that a
- * component is named in words only.
+ * The components of the fixture project that a text names, in the order they first stand in it. A name counts only
+ * where it stands as a whole: no letter, digit or underscore before or after it. A component is named where
  *
- * What comes out are components of the list, and nothing of the text itself.
+ * - its full name stands in the text, in any case if it is written as only a name is (`NAME_LIKE`), else in the case
+ *   it is written and not followed by a word with a capital, as `Billing` is in `Billing Street`;
+ * - the last part of it after a dot or a slash stands without a dot or a slash before it, in any case, if that part
+ *   is written as only a name is: `Amount__c` names the field `Invoice__c.Amount__c`, `Opportunity.Amount__c` does
+ *   not, and `Default`, the last part of a record of custom metadata, is a word of many a sentence;
+ * - that part in words stands in any case, as Salesforce may name a flow by its label, and is not followed by a word
+ *   with a capital or a digit: `Invoice Recalculate` names the flow `Invoice_Recalculate`, `Invoice Recalculate Copy`
+ *   does not.
+ *
+ * Where one name stands inside a longer one of another component, as an object stands in the full name of its
+ * field, only the longer counts. What comes out are components of the list, and nothing of the text itself.
  */
-export function namedIn(
-  text: unknown,
-  components: readonly KeyedComponent[],
-): { readonly component: KeyedComponent; readonly inWords: boolean }[] {
-  const lower = typeof text === 'string' ? text.toLowerCase() : '';
+export function namedIn(text: unknown, components: readonly KeyedComponent[]): NamedComponent[] {
+  const written = typeof text === 'string' ? text : '';
+  const lower = lowered(written);
   const spans: { component: KeyedComponent; start: number; end: number; inWords: boolean }[] = [];
   for (const component of components) {
-    const full = component.fullName.toLowerCase();
-    const written = component.fullName.split(/[./]/).at(-1) ?? component.fullName;
-    const last = written.toLowerCase();
-    const plain = last.replace(SUFFIX, '');
-    const candidates: [string, boolean][] = [
-      [full, false],
-      ...(last !== full && NAME_LIKE.test(written) ? [[last, false] as [string, boolean]] : []),
+    const last = component.fullName.split(/[./]/).at(-1) ?? component.fullName;
+    const plain = last.toLowerCase().replace(SUFFIX, '');
+    const nameLike = NAME_LIKE.test(component.fullName);
+    const candidates: { name: string; inWords: boolean; exact: boolean; unqualified: boolean; alone: boolean }[] = [
+      { name: component.fullName, inWords: false, exact: !nameLike, unqualified: false, alone: !nameLike },
+      ...(last !== component.fullName && NAME_LIKE.test(last)
+        ? [{ name: last, inWords: false, exact: false, unqualified: true, alone: false }]
+        : []),
       ...(plain.includes('_') && !plain.split('_').includes('')
-        ? [[plain.replace(/_/g, ' '), true] as [string, boolean]]
+        ? [{ name: plain.replace(/_/g, ' '), inWords: true, exact: false, unqualified: false, alone: true }]
         : []),
     ];
-    for (const [name, inWords] of candidates) {
-      if (name === '') continue;
-      for (let at = lower.indexOf(name); at !== -1; at = lower.indexOf(name, at + 1)) {
-        const end = at + name.length;
-        if (!NAME_CHARACTER.test(lower.charAt(at - 1)) && !NAME_CHARACTER.test(lower.charAt(end))) {
-          spans.push({ component, start: at, end, inWords });
-        }
+    for (const { name, inWords, exact, unqualified, alone } of candidates) {
+      const within = exact ? written : lower;
+      const sought = exact ? name : name.toLowerCase();
+      if (sought === '') continue;
+      for (let at = within.indexOf(sought); at !== -1; at = within.indexOf(sought, at + 1)) {
+        const end = at + sought.length;
+        const before = written.charAt(at - 1);
+        if (NAME_CHARACTER.test(before) || NAME_CHARACTER.test(written.charAt(end))) continue;
+        if (unqualified && (before === '.' || before === '/')) continue;
+        if (alone && NEXT_WORD.test(written.slice(end, end + 2))) continue;
+        spans.push({ component, start: at, end, inWords });
       }
     }
   }
@@ -350,21 +389,25 @@ export function namedIn(
           other.end - other.start > span.end - span.start && other.start <= span.start && other.end >= span.end,
       ),
   );
-  const named = new Map<ComponentKey, { component: KeyedComponent; start: number; inWords: boolean }>();
+  const named = new Map<
+    ComponentKey,
+    { component: KeyedComponent; start: number; inWords: boolean; shared: boolean }
+  >();
   for (const span of kept) {
+    const shared = kept.some(
+      (other) => other.component.key !== span.component.key && other.start === span.start && other.end === span.end,
+    );
     const found = named.get(span.component.key);
-    if (found === undefined)
-      named.set(span.component.key, { component: span.component, start: span.start, inWords: span.inWords });
-    else
-      named.set(span.component.key, {
-        ...found,
-        start: Math.min(found.start, span.start),
-        inWords: found.inWords && span.inWords,
-      });
+    named.set(span.component.key, {
+      component: span.component,
+      start: Math.min(found?.start ?? span.start, span.start),
+      inWords: (found?.inWords ?? true) && span.inWords,
+      shared: (found?.shared ?? true) && shared,
+    });
   }
   return [...named.values()]
     .sort((a, b) => a.start - b.start || (a.component.key < b.component.key ? -1 : 1))
-    .map(({ component, inWords }) => ({ component, inWords }));
+    .map(({ component, inWords, shared }) => ({ component, inWords, shared }));
 }
 
 /** A component as a sentence names it: its type and its name. */
@@ -386,14 +429,29 @@ export function validationTitle(validation: Validation): string {
 /** A number and a noun: `1 component`, `2 components`. */
 const count = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
-/** What is printed of one validation once Salesforce has answered, and whether it ended as the key says. */
+/**
+ * How a validation compares with the key: `as` the key says; `unnamed` where Salesforce refuses what the key has a
+ * component refuse, and its problems name none of those components; `not` as the key says.
+ */
+export type Agreement = 'as' | 'unnamed' | 'not';
+
+/**
+ * What is printed of one validation once Salesforce has answered, and how it compares with the key. Salesforce
+ * answers as the key says where it takes a change that no component refuses in the key, and where it refuses one
+ * that a component refuses, its problems name one of those, and none of the components that the key has only break
+ * or be reached. A validation that fails with warnings only, as for a component the org does not hold, is no refusal.
+ */
 export function verdictLines(
   validation: Validation,
-  outcome: { readonly succeeded: boolean; readonly state: string },
+  outcome: { readonly succeeded: boolean; readonly state: string; readonly failures: readonly DeployMessage[] },
   named: readonly KeyedComponent[],
-): { lines: string[]; asKeyed: boolean } {
+): { lines: string[]; agreement: Agreement } {
   const refused = validation.refusedBy.length;
   const passed = validation.passedBy.length;
+  const keys = new Set(named.map((one) => one.key));
+  const namedOf = (list: readonly KeyedComponent[]): KeyedComponent[] => list.filter((one) => keys.has(one.key));
+  const namedRefusing = namedOf(validation.refusedBy);
+  const namedPassing = namedOf(validation.passedBy);
   const keyed =
     refused > 0
       ? `the key has ${count(refused, 'component that refuses', 'components that refuse')} it` +
@@ -401,29 +459,38 @@ export function verdictLines(
       : passed > 0
         ? `the key has ${count(passed, 'component that refers', 'components that refer')} to it, and ${passed === 1 ? 'it breaks or is' : 'they break or are'} only reached`
         : 'nothing refers to it in the key';
-  const answer = outcome.succeeded ? 'take' : outcome.state === 'Failed' ? 'refuse' : null;
-  const asKeyed = answer === 'take' ? refused === 0 : answer === 'refuse' ? refused > 0 : false;
-  const lines = [
-    `${asKeyed ? 'As the key says' : 'Not as the key says'}: ${answer === null ? 'Salesforce neither took nor refused it' : `Salesforce would ${answer} it`}, and ${keyed}.`,
-  ];
+  const warningsOnly =
+    outcome.failures.length > 0 && outcome.failures.every((failure) => failure.problemType === 'Warning');
+
+  let agreement: Agreement = 'not';
+  let answer: string;
+  if (outcome.succeeded) {
+    if (refused === 0) agreement = 'as';
+    answer = 'Salesforce would take it';
+  } else if (outcome.state === 'Failed' && !warningsOnly) {
+    if (refused > 0 && namedPassing.length === 0) agreement = namedRefusing.length > 0 ? 'as' : 'unnamed';
+    answer = 'Salesforce would refuse it';
+  } else if (outcome.state === 'Failed') {
+    answer = 'Salesforce answered with warnings only, as it does for a component the org does not hold';
+  } else {
+    answer = 'Salesforce neither took nor refused it';
+  }
+  const opening = { as: 'As the key says', unnamed: 'In part as the key says', not: 'Not as the key says' }[agreement];
+  const lines = [`${opening}: ${answer}, and ${keyed}.`];
   if (validation.alsoBy.length > 0) {
     lines.push(
       `The commit also takes away ${count(validation.alsoBy.length, 'component that refers', 'components that refer')} to it, which the org still holds and which ${validation.alsoBy.length === 1 ? 'has' : 'have'} no verdict: ${listed(validation.alsoBy.map(said))}.`,
     );
   }
-  if (outcome.succeeded) return { lines, asKeyed };
+  if (outcome.succeeded) return { lines, agreement };
 
-  const keys = new Set(named.map((one) => one.key));
-  const namedOf = (list: readonly KeyedComponent[]): KeyedComponent[] => list.filter((one) => keys.has(one.key));
-  const namedPassing = namedOf(validation.passedBy);
-  if (refused + passed > 0) {
+  const passing = `${String(namedPassing.length)} of the ${String(passed)} that break or are only reached${namedPassing.length > 0 ? `: ${listed(namedPassing.map(said))}` : ''}`;
+  if (refused > 0) {
     lines.push(
-      `The problems name ${String(namedOf(validation.refusedBy).length)} of the ${String(refused)} that refuse it in the key` +
-        (passed > 0
-          ? `, and ${String(namedPassing.length)} of the ${String(passed)} that break or are only reached${namedPassing.length > 0 ? `: ${listed(namedPassing.map(said))}` : ''}`
-          : '') +
-        '.',
+      `The problems name ${String(namedRefusing.length)} of the ${String(refused)} that refuse it in the key${passed > 0 ? `, and ${passing}` : ''}.`,
     );
+  } else if (passed > 0) {
+    lines.push(`The problems name ${passing}.`);
   }
   const keyedAs = new Set(
     [...validation.refusedBy, ...validation.passedBy, ...validation.alsoBy].map((one) => one.key),
@@ -446,12 +513,36 @@ export function verdictLines(
       `They name ${count(unkeyed.length, 'component', 'components')} of the fixture project that the key does not have refer to it: ${listed(unkeyed.map(said))}.`,
     );
   }
-  return { lines, asKeyed };
+  return { lines, agreement };
+}
+
+/** The lines that say how the validations made so far compare with the key. */
+function summaryLines(agreements: readonly Agreement[], total: number, startedMs: number): string[] {
+  const numbers = (wanted: Agreement): string[] =>
+    agreements.flatMap((agreement, index) => (agreement === wanted ? [String(index + 1)] : []));
+  const unnamed = numbers('unnamed');
+  const astray = numbers('not');
+  const lines = [
+    `Validations as the key says: ${String(numbers('as').length)} of ${String(total)}, in ${String(Math.round((Date.now() - startedMs) / 60_000))} minutes.`,
+  ];
+  if (unnamed.length > 0) {
+    lines.push(
+      `In part as the key says: ${listed(unnamed)}. Salesforce would refuse ${unnamed.length === 1 ? 'it' : 'them'} as the key says, and the problems name none of the components that refuse ${unnamed.length === 1 ? 'it' : 'them'} in the key.`,
+    );
+  }
+  if (astray.length > 0) {
+    lines.push(
+      `::warning::${count(astray.length, 'validation', 'validations')} did not end as the key says: ${listed(astray)}. The note of the run is to say why, and the key takes what Salesforce says where it is right (decision record 0107).`,
+    );
+  } else if (unnamed.length === 0 && agreements.length === total) {
+    lines.push('Every validation ended as the key says.');
+  }
+  return lines;
 }
 
 /**
  * Validates the changes of the history one after the other, and says how each compares with the key. Stops at the
- * first validation that could not be made.
+ * first validation that could not be made, and before the next one once `budgetMs` has passed.
  */
 export async function validateChanges(
   log: PublicLog,
@@ -459,6 +550,7 @@ export async function validateChanges(
     env?: Readonly<Record<string, string | undefined>>;
     pollMs?: number;
     deployMs?: number;
+    budgetMs?: number;
   } = {},
 ): Promise<void> {
   const env = loginEnvironment(log, options.env);
@@ -466,14 +558,20 @@ export async function validateChanges(
 
   // Everything that is sent is worked out before the login, so that a history that does not fit fails first.
   const validations = historyValidations();
-  const zips = await validationZips(validations);
+  const typeOf = await manifestTypes();
+  const zips = await validationZips(validations, typeOf);
   const components: KeyedComponent[] = loadAnswerKey().components.map(({ key, type, fullName }) => ({
     key,
     type,
     fullName,
   }));
-  const fixture = new Set(components.map((one) => `${one.type}:${one.fullName}`));
-  const byName = new Map(components.map((one) => [`${one.type}:${one.fullName}`, one]));
+  // Salesforce names a folder by the type of what it holds, as a manifest does: `EmailTemplate Billing`.
+  const byName = new Map<string, KeyedComponent>();
+  for (const one of components) {
+    byName.set(`${one.type}:${one.fullName}`, one);
+    if (typeOf(one.type) !== one.type) byName.set(`${typeOf(one.type)}:${one.fullName}`, one);
+  }
+  const fixture = new Set(byName.keys());
   const words = fixtureWords();
 
   let session: Awaited<ReturnType<typeof connectToOrg>>;
@@ -491,10 +589,18 @@ export async function validateChanges(
     `Validations of the history of the fixture project: ${String(validations.length)}, of ${String(commits.size)} commits. Each is a deploy that Salesforce checks and does not make (checkOnly), without tests.`,
   );
   const started = Date.now();
-  const astray: number[] = [];
+  const budget = options.budgetMs ?? BUDGET_MS;
+  const agreements: Agreement[] = [];
   for (const [index, validation] of validations.entries()) {
     const sent = zips[index];
     if (sent === undefined) break;
+    if (Date.now() - started > budget) {
+      for (const line of summaryLines(agreements, validations.length, started)) log.say(line);
+      log.fail([
+        `The time of the step ran out: ${String(index)} of ${String(validations.length)} validations were made, and no further one was sent.`,
+      ]);
+      return;
+    }
     const known: Known = { fixture, entries: sent.entries, words, counted: '' };
     log.say(`Validation ${String(index + 1)} of ${String(validations.length)}, of the commit ${validation.commit}.`);
     const outcome = await deploy(log, metadata, sent.zip, validationTitle(validation), known, {
@@ -502,14 +608,8 @@ export async function validateChanges(
       deployMs: options.deployMs ?? VALIDATION_MS,
       checkOnly: true,
     });
+    // Not started, not ended, or not only checked: `deploy` said so, and nothing more is sent.
     if (outcome === undefined) return;
-    if (!outcome.checkedOnly) {
-      log.fail([
-        ...outcome.lines,
-        `Salesforce says of validation ${String(index + 1)} that it was not only checked. It may have changed the test org: deploy the fixture project again. No further validation was sent.`,
-      ]);
-      return;
-    }
     const named: KeyedComponent[] = [];
     const add = (one: KeyedComponent): void => {
       if (!named.some((other) => other.key === one.key)) named.push(one);
@@ -520,28 +620,22 @@ export async function validateChanges(
       if (itself !== undefined) add(itself);
       const inProblem = namedIn(failure.problem, components);
       for (const { component } of inProblem) add(component);
+      const notes = (one: NamedComponent): string =>
+        [one.inWords ? 'in words' : '', one.shared ? 'a name of more than one' : '']
+          .filter((note) => note !== '')
+          .join(', ');
       return inProblem.length === 0
         ? ['   It names no component of the fixture project.']
         : [
-            `   It names: ${inProblem.map(({ component, inWords }) => `${said(component)}${inWords ? ' (in words)' : ''}`).join(', ')}.`,
+            `   It names: ${inProblem.map((one) => `${said(one.component)}${notes(one) === '' ? '' : ` (${notes(one)})`}`).join(', ')}.`,
           ];
     };
     for (const line of [...outcome.lines, ...failureLinesOf(log, outcome.failures, known, more)]) log.say(line);
     const judged = verdictLines(validation, outcome, named);
     for (const line of judged.lines) log.say(line);
-    if (!judged.asKeyed) astray.push(index + 1);
+    agreements.push(judged.agreement);
   }
-
-  log.say(
-    `Validations as the key says: ${String(validations.length - astray.length)} of ${String(validations.length)}, in ${String(Math.round((Date.now() - started) / 60_000))} minutes.`,
-  );
-  if (astray.length === 0) {
-    log.say('Every validation ended as the key says.');
-    return;
-  }
-  log.say(
-    `::warning::${String(astray.length)} ${astray.length === 1 ? 'validation' : 'validations'} did not end as the key says: ${listed(astray.map(String))}. The note of the run is to say why, and the key takes what Salesforce says where it is right (decision record 0107).`,
-  );
+  for (const line of summaryLines(agreements, validations.length, started)) log.say(line);
 }
 
 if (import.meta.main) {

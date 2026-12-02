@@ -660,8 +660,16 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
             `<checkOnly>${checkOnly}</checkOnly><done>false</done><id>${id}</id><status>InProgress</status><success>false</success>`,
           );
         }
-        // One component per file that is not the file beside another one, as Salesforce counts them roughly.
-        const components = job.sent.files.filter((path) => path !== 'package.xml' && !path.endsWith('-meta.xml'));
+        // One component per file that is not the file beside another one, as Salesforce counts them roughly. A
+        // destructive change is counted by the components it names, each of which would be deleted.
+        const destructive = job.sent.texts.get('destructiveChanges.xml');
+        const deletes = [...(destructive ?? '').matchAll(/<members>([^<]*)<\/members>/g)].map(([, name = '']) =>
+          unescapeXml(name),
+        );
+        const components =
+          destructive === undefined
+            ? job.sent.files.filter((path) => path !== 'package.xml' && !path.endsWith('-meta.xml'))
+            : deletes;
         const problems = [...metadata.deployProblems, ...(metadata.problemsOf?.(job.sent) ?? [])];
         const failed =
           job.sent.options['ignoreWarnings'] === 'true'
@@ -678,9 +686,13 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
           )
           .join('');
         const success = (path: string, index: number): string =>
-          `<componentSuccesses><changed>true</changed><componentType>${path === 'package.xml' ? '' : 'ApexClass'}</componentType>` +
-          `<created>${String(path !== 'package.xml' && index % 2 === 0)}</created><createdDate>2026-03-01T09:00:00.000Z</createdDate><deleted>false</deleted>` +
-          `<fileName>${escapeXml(path)}</fileName><fullName>${escapeXml(path)}</fullName><success>true</success></componentSuccesses>`;
+          destructive !== undefined && path !== 'package.xml'
+            ? `<componentSuccesses><changed>false</changed><componentType>ApexClass</componentType><created>false</created>` +
+              `<createdDate>2026-03-01T09:00:00.000Z</createdDate><deleted>true</deleted><fileName>destructiveChanges.xml</fileName>` +
+              `<fullName>${escapeXml(path)}</fullName><success>true</success></componentSuccesses>`
+            : `<componentSuccesses><changed>true</changed><componentType>${path === 'package.xml' ? '' : 'ApexClass'}</componentType>` +
+              `<created>${String(path !== 'package.xml' && index % 2 === 0)}</created><createdDate>2026-03-01T09:00:00.000Z</createdDate><deleted>false</deleted>` +
+              `<fileName>${escapeXml(path)}</fileName><fullName>${escapeXml(path)}</fullName><success>true</success></componentSuccesses>`;
         const successes = failed ? '' : ['package.xml', ...components].map(success).join('');
         return result(
           `<checkOnly>${checkOnly}</checkOnly><details>${failures}${successes}</details><done>true</done><id>${id}</id>` +
@@ -690,6 +702,13 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
             `<numberTestErrors>0</numberTestErrors><numberTestsCompleted>0</numberTestsCompleted><numberTestsTotal>0</numberTestsTotal>` +
             `<rollbackOnError>true</rollbackOnError><status>${failed ? 'Failed' : 'Succeeded'}</status><success>${String(!failed)}</success>`,
         );
+      }
+
+      if (operation === 'cancelDeploy') {
+        const id = one('id') ?? '';
+        metadata.calls.push({ operation, about: '', job: id });
+        if (!deployJobs.has(id)) return soapFault('INVALID_CROSS_REFERENCE_KEY', `invalid cross reference id: ${id}`);
+        return ok(`<cancelDeployResponse><result><done>true</done><id>${id}</id></result></cancelDeployResponse>`);
       }
 
       metadata.calls.push({ operation, about: '', job: null });

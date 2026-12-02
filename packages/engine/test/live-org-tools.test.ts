@@ -1456,7 +1456,8 @@ describe('validating the changes of the history', () => {
     const components = loadAnswerKey().components;
     const found = (text: unknown): string[] =>
       namedIn(text, components).map(
-        ({ component, inWords }) => `${component.type} ${component.fullName}${inWords ? ' (in words)' : ''}`,
+        ({ component, inWords, shared }) =>
+          `${component.type} ${component.fullName}${inWords ? ' (in words)' : ''}${shared ? ' (shared)' : ''}`,
       );
     expect(
       found(
@@ -1471,12 +1472,27 @@ describe('validating the changes of the history', () => {
       'Flow Invoice_Recalculate (in words)',
       'CustomField Invoice__c.Total__c',
     ]);
-    // A name that is part of a longer one is no name of the fixture project.
-    expect(found('Invoice_Recalculate_Copy, SecretInvoiceService and invoiceBadge2 are of the org')).toEqual([]);
+    // The last part of a name by itself, and not after the name of another object.
+    expect(found('Amount__c is used')).toEqual(['CustomField Invoice__c.Amount__c']);
+    expect(found('Opportunity.Amount__c and Account.Due_Date__c are used')).toEqual([]);
+    // A name that is part of a longer one is no name of the fixture project, nor is a label that goes on.
+    expect(
+      found(
+        'Invoice_Recalculate_Copy, SecretInvoiceService, invoiceBadge2, ÄInvoiceService and Invoice Recalculate Copy are of the org',
+      ),
+    ).toEqual([]);
+    // A version of the flow, as a file of a retrieve names it.
+    expect(found('flows/Invoice_Recalculate-2.flow')).toEqual(['Flow Invoice_Recalculate']);
     // The last part of a name counts where it is written as a name, and not where it is a word of the sentence.
     expect(found('The default of Account_Limit and of Billing_Rule.Default')).toEqual([
       'CustomMetadata Billing_Rule.Account_Limit',
       'CustomMetadata Billing_Rule.Default',
+    ]);
+    // A name that is a word counts only as it is written, and not where a label goes on with it.
+    expect(found('The billing of Billing Street')).toEqual([]);
+    expect(found('This tab is used in an app: Billing')).toEqual([
+      'CustomApplication Billing (shared)',
+      'EmailFolder Billing (shared)',
     ]);
     expect(found(undefined)).toEqual([]);
     expect(found('')).toEqual([]);
@@ -1493,21 +1509,31 @@ describe('validating the changes of the history', () => {
     const trigger = byTitle.get('the delete of ApexTrigger InvoiceLineTrigger');
     const page = byTitle.get('the delete of ApexPage InvoiceList');
     const label = byTitle.get('the delete of CustomLabel Overdue_Notice');
-    if (tab === undefined || trigger === undefined || page === undefined || label === undefined)
-      throw new Error('missing');
-    expect(verdictLines(trigger, { succeeded: true, state: 'Succeeded' }, [])).toEqual({
+    const amount = byTitle.get('the delete of CustomField Invoice__c.Amount__c');
+    if (
+      tab === undefined ||
+      trigger === undefined ||
+      page === undefined ||
+      label === undefined ||
+      amount === undefined
+    ) {
+      throw new Error('A validation is missing.');
+    }
+    const taken = { succeeded: true, state: 'Succeeded', failures: [] };
+    const refused = { succeeded: false, state: 'Failed', failures: [{ problem: 'In use', problemType: 'Error' }] };
+    expect(verdictLines(trigger, taken, [])).toEqual({
       lines: ['As the key says: Salesforce would take it, and nothing refers to it in the key.'],
-      asKeyed: true,
+      agreement: 'as',
     });
-    expect(verdictLines(page, { succeeded: false, state: 'Failed' }, [component('ApexPage', 'InvoiceList')])).toEqual({
+    expect(verdictLines(page, refused, [component('ApexPage', 'InvoiceList')])).toEqual({
       lines: [
         'Not as the key says: Salesforce would refuse it, and the key has 1 component that refers to it, and it breaks or is only reached.',
-        'The problems name 0 of the 0 that refuse it in the key, and 0 of the 1 that break or are only reached.',
+        'The problems name 0 of the 1 that break or are only reached.',
       ],
-      asKeyed: false,
+      agreement: 'not',
     });
     expect(
-      verdictLines(tab, { succeeded: false, state: 'Failed' }, [
+      verdictLines(tab, refused, [
         component('CustomTab', 'Invoice__c'),
         component('CustomObject', 'Invoice__c'),
         component('Profile', 'Billing_Clerk'),
@@ -1516,27 +1542,62 @@ describe('validating the changes of the history', () => {
     ).toEqual({
       lines: [
         'Not as the key says: Salesforce would refuse it, and the key has 3 components that refer to it, and they break or are only reached.',
-        'The problems name 0 of the 0 that refuse it in the key, and 1 of the 3 that break or are only reached: Profile Billing_Clerk.',
+        'The problems name 1 of the 3 that break or are only reached: Profile Billing_Clerk.',
         'They name 1 component of the fixture project that the key does not have refer to it: CustomApplication Billing.',
       ],
-      asKeyed: false,
+      agreement: 'not',
     });
     expect(
-      verdictLines(label, { succeeded: false, state: 'Failed' }, [
+      verdictLines(label, refused, [
         component('Flow', 'Invoice_Recalculate'),
         component('AuraDefinitionBundle', 'invoicePanel'),
-      ]).lines,
-    ).toEqual([
-      'As the key says: Salesforce would refuse it, and the key has 4 components that refuse it.',
-      'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: Flow Invoice_Recalculate.',
-      'The problems name 1 of the 4 that refuse it in the key.',
-    ]);
-    expect(verdictLines(label, { succeeded: true, state: 'Succeeded' }, []).lines[0]).toBe(
+      ]),
+    ).toEqual({
+      lines: [
+        'As the key says: Salesforce would refuse it, and the key has 4 components that refuse it.',
+        'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: Flow Invoice_Recalculate.',
+        'The problems name 1 of the 4 that refuse it in the key.',
+      ],
+      agreement: 'as',
+    });
+    // Refused as the key says, with no component named that refuses it.
+    expect(verdictLines(label, refused, [])).toEqual({
+      lines: [
+        'In part as the key says: Salesforce would refuse it, and the key has 4 components that refuse it.',
+        'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: Flow Invoice_Recalculate.',
+        'The problems name 0 of the 4 that refuse it in the key.',
+      ],
+      agreement: 'unnamed',
+    });
+    // Refused, and the problems name a component that the key has only be reached.
+    expect(
+      verdictLines(amount, refused, [
+        component('ApexClass', 'InvoiceService'),
+        component('ReportType', 'Invoices_with_Lines'),
+      ]),
+    ).toEqual({
+      lines: [
+        'Not as the key says: Salesforce would refuse it, and the key has 31 components that refuse it, and 8 that break or are only reached.',
+        'The problems name 1 of the 31 that refuse it in the key, and 1 of the 8 that break or are only reached: ReportType Invoices_with_Lines.',
+      ],
+      agreement: 'not',
+    });
+    // Warnings only, as of a component the org does not hold, are no refusal.
+    expect(
+      verdictLines(
+        label,
+        { succeeded: false, state: 'Failed', failures: [{ problem: 'Not found', problemType: 'Warning' }] },
+        [],
+      ).lines[0],
+    ).toBe(
+      'Not as the key says: Salesforce answered with warnings only, as it does for a component the org does not hold, and the key has 4 components that refuse it.',
+    );
+    expect(verdictLines(label, taken, []).lines[0]).toBe(
       'Not as the key says: Salesforce would take it, and the key has 4 components that refuse it.',
     );
-    expect(verdictLines(trigger, { succeeded: false, state: 'Canceled' }, [])).toEqual({
+    expect(verdictLines(trigger, { succeeded: false, state: 'Canceled', failures: [] }, [])).toEqual({
       lines: ['Not as the key says: Salesforce neither took nor refused it, and nothing refers to it in the key.'],
-      asKeyed: false,
+      agreement: 'not',
     });
   });
 
@@ -1561,6 +1622,16 @@ describe('validating the changes of the history', () => {
           fileName: 'destructiveChanges.xml',
           problem:
             'This custom field is referenced elsewhere in salesforce.com. : Apex Class - InvoiceService, Apex Class - Secret_Plan, Flow - Invoice Recalculate, Report Type - Invoices_with_Lines',
+        },
+      ];
+    }
+    if (deleted.includes('<members>Tax_Code__c</members>')) {
+      return [
+        {
+          type: 'CustomObject',
+          fullName: 'Tax_Code__c',
+          fileName: 'destructiveChanges.xml',
+          problem: 'This object is referenced elsewhere.',
         },
       ];
     }
@@ -1619,7 +1690,10 @@ describe('validating the changes of the history', () => {
     expect(typed?.texts.get('package.xml')).toContain('<members>Invoice__c.Due_Date__c</members>');
     // A delete: an empty manifest and the destructive changes.
     expect(amount?.files).toEqual(['destructiveChanges.xml', 'package.xml']);
-    expect(amount?.texts.get('package.xml')).toBe(manifestOf([], '65.0'));
+    for (const sent of metadata.deploys.slice(1)) {
+      expect(sent.files).toEqual(['destructiveChanges.xml', 'package.xml']);
+      expect(sent.texts.get('package.xml')).toBe(manifestOf([], '65.0'));
+    }
     expect(amount?.texts.get('destructiveChanges.xml')).toBe(
       [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -1671,7 +1745,8 @@ describe('validating the changes of the history', () => {
       '1. CustomField Invoice__c.Amount__c, file destructiveChanges.xml',
       '   Problem: not shown, because it is not of a known form. The page "Deployment Status" in the Setup of the test org shows it. Its everyday words: This custom field is referenced … in … Type …',
       '   It names: ApexClass InvoiceService, Flow Invoice_Recalculate (in words), ReportType Invoices_with_Lines.',
-      'As the key says: Salesforce would refuse it, and the key has 31 components that refuse it, and 8 that break or are only reached.',
+      // A component the key has only be reached is named, so it may hold the delete as well.
+      'Not as the key says: Salesforce would refuse it, and the key has 31 components that refuse it, and 8 that break or are only reached.',
       'The problems name 2 of the 31 that refuse it in the key, and 1 of the 8 that break or are only reached: ReportType Invoices_with_Lines.',
       'Validation 3 of 33, of the commit delete-schema.',
     ]);
@@ -1682,7 +1757,7 @@ describe('validating the changes of the history', () => {
     expect(lines.slice(trigger, trigger + 3)).toEqual([
       'The validation of the delete of ApexTrigger InvoiceLineTrigger ended as Succeeded after N seconds.',
       'Salesforce counted 1, deployed 1 and found errors in 0.',
-      'Of the components Salesforce would accept, 0 would be deleted, 0 would be new in the org, 1 would be changed, and 0 would stay as they are.',
+      'Of the components Salesforce would accept, 1 would be deleted, 0 would be new in the org, 0 would be changed, and 0 would stay as they are.',
     ]);
     expect(lines[trigger + 3]).toBe('As the key says: Salesforce would take it, and nothing refers to it in the key.');
     // A warning of a component the org does not have, and a name of the org that is not shown.
@@ -1693,51 +1768,55 @@ describe('validating the changes of the history', () => {
       '1. Profile Billing_Clerk, file destructiveChanges.xml, a warning',
       '   Problem: not shown, because it is not of a known form. The page "Deployment Status" in the Setup of the test org shows it. Its everyday words: No Profile named: … found',
       '   It names: Profile Billing_Clerk.',
-      'Not as the key says: Salesforce would refuse it, and nothing refers to it in the key.',
+      'Not as the key says: Salesforce answered with warnings only, as it does for a component the org does not hold, and nothing refers to it in the key.',
     ]);
     const tab = lines.indexOf('The validation of the delete of CustomTab Invoice__c ended as Failed after N seconds.');
     expect(lines.slice(tab + 2, tab + 11)).toEqual([
       '1. CustomTab Invoice__c, file destructiveChanges.xml',
       '   Problem: not shown, because it is not of a known form. The page "Deployment Status" in the Setup of the test org shows it. Its everyday words: This … is used in an …',
-      '   It names: CustomApplication Billing, EmailFolder Billing.',
+      '   It names: CustomApplication Billing (a name of more than one), EmailFolder Billing (a name of more than one).',
       '2. CustomApplication (a name that is not of the fixture project)',
       '   Problem: not shown, because it is not of a known form. The page "Deployment Status" in the Setup of the test org shows it. Its everyday words: … is used here',
-      '   It names: CustomField Invoice_Line__c.Invoice__c, CustomObject Invoice__c, CustomTab Invoice__c, Workflow Invoice__c.',
+      '   It names: CustomField Invoice_Line__c.Invoice__c (a name of more than one), CustomObject Invoice__c (a name of more than one), CustomTab Invoice__c (a name of more than one), Workflow Invoice__c (a name of more than one).',
       'Not as the key says: Salesforce would refuse it, and the key has 3 components that refer to it, and they break or are only reached.',
-      'The problems name 0 of the 0 that refuse it in the key, and 0 of the 3 that break or are only reached.',
+      'The problems name 0 of the 3 that break or are only reached.',
       'They name 2 components of the fixture project that the key does not have refer to it: CustomApplication Billing and EmailFolder Billing.',
     ]);
-    expect(lines.slice(-2)).toEqual([
+    expect(lines.slice(-3)).toEqual([
       // The mock org takes every other validation, also where the key has components that refuse it.
-      'Validations as the key says: 14 of 33, in N minutes.',
-      '::warning::19 validations did not end as the key says: 3, 4, 5, 8, 10, 11, 12, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key takes what Salesforce says where it is right (decision record 0107).',
+      'Validations as the key says: 13 of 33, in N minutes.',
+      'In part as the key says: 3. Salesforce would refuse it as the key says, and the problems name none of the components that refuse it in the key.',
+      '::warning::19 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key takes what Salesforce says where it is right (decision record 0107).',
     ]);
     expectNoSecret(text());
     expect(text()).not.toMatch(/Secret|SecretPlan|Secret_Plan|Secret_App/);
   });
 
   it('says so when every validation ends as the key says', async () => {
-    // Salesforce refuses what the key has refused, and takes the rest.
+    // Salesforce refuses what the key has refused, with a problem that names a component that refuses it in the key,
+    // and takes the rest.
     const membersOf = (names: readonly string[]): string => [...names].sort().join(' ');
-    const refusing = new Set(
-      historyValidations()
-        .filter((one) => one.refusedBy.length > 0)
-        .map((one) => membersOf(one.members.map((member) => member.fullName))),
+    const validations = historyValidations();
+    const byMembers = new Map(
+      validations.map((one) => [membersOf(one.members.map((member) => member.fullName)), one] as const),
     );
+    const typeChange = validations.find((one) => one.change === 'type');
     metadata.problemsOf = (sent) => {
       const deleted = sent.texts.get('destructiveChanges.xml');
       const names = [...(deleted ?? '').matchAll(/<members>([^<]*)<\/members>/g)].map(([, name = '']) => name);
-      const refuses = deleted === undefined || refusing.has(membersOf(names));
-      return refuses
-        ? [
+      const validation = deleted === undefined ? typeChange : byMembers.get(membersOf(names));
+      const [refuser] = validation?.refusedBy ?? [];
+      const [member] = validation?.members ?? [];
+      return refuser === undefined || member === undefined
+        ? []
+        : [
             {
-              type: 'CustomField',
-              fullName: 'Invoice__c.Amount__c',
-              fileName: 'destructiveChanges.xml',
-              problem: 'In use',
+              type: member.type,
+              fullName: member.fullName,
+              fileName: deleted === undefined ? 'objects/Invoice__c.object' : 'destructiveChanges.xml',
+              problem: `In use by ${refuser.fullName}`,
             },
-          ]
-        : [];
+          ];
     };
     const { log, text } = collected();
     await validateChanges(log, { env: environment(), pollMs: 5 });
@@ -1748,33 +1827,61 @@ describe('validating the changes of the history', () => {
     ]);
   });
 
-  it('stops at once when Salesforce says that a validation was made', async () => {
+  /** An answer of the org to `checkDeployStatus` that says it made the deploy, or says nothing of `checkOnly`. */
+  const statusAnswer = (checkOnly: string, done: boolean) => ({
+    status: 200,
+    type: 'text/xml',
+    body:
+      '<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns="http://soap.sforce.com/2006/04/metadata"><soapenv:Body>' +
+      `<checkDeployStatusResponse><result>${checkOnly}<details></details><done>${String(done)}</done><id>0Afxx0000000001AAA</id>` +
+      `<numberComponentErrors>0</numberComponentErrors><numberComponentsDeployed>${done ? '1' : '0'}</numberComponentsDeployed><numberComponentsTotal>1</numberComponentsTotal>` +
+      `<status>${done ? 'Succeeded' : 'InProgress'}</status><success>${String(done)}</success></result></checkDeployStatusResponse></soapenv:Body></soapenv:Envelope>`,
+  });
+
+  it.each([
+    ['says that a validation is not only checked', '<checkOnly>false</checkOnly>', false, false],
+    ['says nothing of whether a validation is only checked', '', true, false],
+    [
+      'says that a validation is not only checked and refuses to cancel it',
+      '<checkOnly>false</checkOnly>',
+      false,
+      true,
+    ],
+  ])('stops at once when Salesforce %s', async (_, checkOnly, done, refusesCancel) => {
     mock.intercept = (request) =>
       request.body.includes('checkDeployStatus')
-        ? {
-            status: 200,
-            type: 'text/xml',
-            body:
-              '<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns="http://soap.sforce.com/2006/04/metadata"><soapenv:Body>' +
-              '<checkDeployStatusResponse><result><checkOnly>false</checkOnly><details></details><done>true</done><id>0Afxx0000000001AAA</id>' +
-              '<numberComponentErrors>0</numberComponentErrors><numberComponentsDeployed>1</numberComponentsDeployed><numberComponentsTotal>1</numberComponentsTotal>' +
-              '<status>Succeeded</status><success>true</success></result></checkDeployStatusResponse></soapenv:Body></soapenv:Envelope>',
-          }
-        : undefined;
+        ? statusAnswer(checkOnly, done)
+        : refusesCancel && request.body.includes('cancelDeploy')
+          ? soapFault('INVALID_ID_FIELD', `the user ${USERNAME} may not cancel it`)
+          : undefined;
     const { log, text } = collected();
     await validateChanges(log, { env: environment(), pollMs: 5 });
     expect(log.failed).toBe(true);
     expect(metadata.deploys).toHaveLength(1);
-    expect(
-      text()
-        .replace(/after \d+ seconds/, 'after N seconds')
-        .split('\n'),
-    ).toEqual([
+    if (!refusesCancel) expect(metadata.calls.map((call) => call.operation)).toContain('cancelDeploy');
+    expect(text().split('\n')).toEqual([
       'Validations of the history of the fixture project: 33, of 6 commits. Each is a deploy that Salesforce checks and does not make (checkOnly), without tests.',
       'Validation 1 of 33, of the commit change-type.',
-      '::error::The validation of the change of CustomField Invoice__c.Due_Date__c from Date to Text ended as Succeeded after N seconds.',
-      'Salesforce counted 1, deployed 1 and found errors in 0.',
-      'Salesforce says of validation 1 that it was not only checked. It may have changed the test org: deploy the fixture project again. No further validation was sent.',
+      `::error::The org does not say of the validation of the change of CustomField Invoice__c.Due_Date__c from Date to Text that it is only checked. ${refusesCancel ? 'The org refused to cancel it' : 'The step asked the org to cancel it'}, and sends nothing more.`,
+      'It may have changed the test org: deploy the fixture project again.',
+    ]);
+    expectNoSecret(text());
+  });
+
+  it('sends no further validation once the time of the step has run out, and says how far it came', async () => {
+    const { log, text } = collected();
+    await validateChanges(log, { env: environment(), pollMs: 5, budgetMs: 1 });
+    expect(log.failed).toBe(true);
+    expect(metadata.deploys).toHaveLength(1);
+    expect(
+      text()
+        .replace(/in \d+ minutes/, 'in N minutes')
+        .split('\n')
+        .slice(-3),
+    ).toEqual([
+      'Validations as the key says: 0 of 33, in N minutes.',
+      '::warning::1 validation did not end as the key says: 1. The note of the run is to say why, and the key takes what Salesforce says where it is right (decision record 0107).',
+      '::error::The time of the step ran out: 1 of 33 validations were made, and no further one was sent.',
     ]);
   });
 

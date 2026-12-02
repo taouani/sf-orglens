@@ -344,7 +344,7 @@ async function fixtureZip(): Promise<{
   };
 }
 
-export type Metadata = Awaited<ReturnType<typeof connectToOrg>>['connection']['metadata'];
+type Metadata = Awaited<ReturnType<typeof connectToOrg>>['connection']['metadata'];
 
 /** What is known of the org and of the zip file when the messages of a deploy are printed. */
 export interface Known {
@@ -362,20 +362,20 @@ export interface Known {
  * What is known when a deploy has ended: what is said about it, whether Salesforce took all of it, its state as the
  * Metadata API names it, and its messages about the components it did not take.
  */
-export interface Outcome {
+interface Outcome {
   readonly lines: string[];
   readonly succeeded: boolean;
   readonly state: string;
   readonly failures: readonly DeployMessage[];
-  /** Whether Salesforce says that it only checked the deploy and made nothing of it. */
-  readonly checkedOnly: boolean;
 }
 
 /**
  * Sends one zip file and waits for the org to be done with it. `what` names it in every sentence. Returns
  * nothing when the deploy did not start or its end was not seen: that is said, as a failure of the step.
  *
- * With `checkOnly` the deploy is a validation: Salesforce checks it as it would a deploy, and makes nothing of it.
+ * With `checkOnly` the deploy is a validation: Salesforce checks it as it would a deploy, and makes nothing of it. If
+ * an answer of the org does not say that it is only checked, the deploy is cancelled at once and the step fails.
+ * An outcome of a validation is therefore one of which every answer said so.
  * The lines of the outcome say nothing of the components Salesforce did not take: `failureLinesOf` says that.
  */
 export async function deploy(
@@ -433,6 +433,21 @@ export async function deploy(
       return undefined;
     }
     misses = 0;
+    // A validation is cancelled at once on the first answer that does not say it is only checked. The library writes
+    // `false` where an answer says nothing of it, so the two are one case.
+    if (checkOnly && !flag(result['checkOnly'])) {
+      let cancelled = true;
+      try {
+        await metadata.cancelDeploy(id);
+      } catch {
+        cancelled = false;
+      }
+      log.fail([
+        `The org does not say of the validation of ${what} that it is only checked. ${cancelled ? 'The step asked the org to cancel it' : 'The org refused to cancel it'}, and sends nothing more.`,
+        'It may have changed the test org: deploy the fixture project again.',
+      ]);
+      return undefined;
+    }
     if (flag(result['done'])) break;
   }
 
@@ -468,7 +483,6 @@ export async function deploy(
     succeeded: flag(result['success']) && state === 'Succeeded',
     state,
     failures,
-    checkedOnly: flag(result['checkOnly']),
   };
 }
 

@@ -200,9 +200,14 @@ Salesforce checks such a deploy as it would one that is made, says whether it wo
 it. Each is made of files of the repository: a manifest that names components of the fixture project to delete, or
 the field whose type the commit `change-type` of the history changes, as that commit writes it. There is one
 validation for each component that a commit of the history takes away, with what the commit takes away inside it,
-and one for the change of type: 33 in all. No test is run. The step checks of every answer that Salesforce says it
-was only checked, and stops at once if one is not. That a validation shows on the page **Deployment Status** of the
-org is expected and not verified.
+and one for the change of type: 33 in all. A file of workflow rules and the file of labels cannot be named in a
+delete: what the commit takes away of them is, so one validation can hold a rule and its action. A folder of email
+templates is deleted with the template the commit takes away in it, and that template has a validation of its own
+as well. No test is run. The step reads of every answer of the org whether it says that the validation is only
+checked. On the first answer that does not, it asks the org to cancel the validation and stops at once: the
+fixture project should then be deployed again. The step sends no further validation after 45 minutes and waits 10
+minutes at most for one, so that it ends within its limit of 60 minutes. That a validation shows on the page
+**Deployment Status** of the org is expected and not verified.
 
 The org must hold the fixture project as the repository has it, because the history starts from it. Each
 validation is compared with answer key v4: Salesforce should refuse a change where the key has a component that
@@ -258,7 +263,11 @@ What the steps print follows the same rule as the login step, with a wider list 
 - of a problem of a validation, which components of the fixture project it names: their type and name as the answer
   key writes them, where their name, the last part of it after a dot or a slash, or that part in words (the label
   `Invoice Recalculate` of the flow `Invoice_Recalculate`) stands in the problem as a whole word
-  (`namedIn` in `validate-changes.ts`). What is printed comes from the key and not from the problem.
+  (`namedIn` in `validate-changes.ts`). A name written as only a name is, with an underscore, a digit or a capital
+  inside a word, counts in any case. A name that is a plain word, such as `Billing`, counts only as it is written
+  and not before a word with a capital, and a last part only where it is written as a name and no dot or slash
+  stands before it. Where names overlap, the longest counts, and a name of more than one component is printed with
+  a note that says so. What is printed comes from the key and not from the problem.
 - of a problem of a deploy and of a remark of Salesforce about a retrieve in a form the step does not know, and of
   what a library says about a file it cannot read: the words of a short list of everyday words
   (`everydayWords` in `public-log.ts`). Every other word, every

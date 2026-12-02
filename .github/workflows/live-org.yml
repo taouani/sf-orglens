@@ -37,7 +37,8 @@ name: Live org
 #           one after the other, as deploys that Salesforce only checks
 #           and does not make (checkOnly). It prints whether Salesforce
 #           would take each, and how that compares with answer key v4.
-#           Nothing is changed in the org.
+#           Nothing is changed in the org. An answer that does not say
+#           that a validation is only checked ends the step at once.
 #
 # The steps run in this order: deploy, draft, read, probe, validate. A step
 # that fails ends the run.
@@ -97,8 +98,9 @@ jobs:
     # moved, this name has to follow: a skipped weekly run logs in to nothing.
     if: github.repository == 'taouani/sf-orglens'
     runs-on: ubuntu-latest
-    # A snapshot of an org takes its time. Each step has a limit of its own.
-    timeout-minutes: 150
+    # A snapshot of an org takes its time. Each step has a limit of its own, and the job one for the longest choice,
+    # "deploy, read and validate".
+    timeout-minutes: 180
     environment: live-org
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -170,9 +172,10 @@ jobs:
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/probe-org.ts
       # Each validation is a deploy that Salesforce checks and does not make. The org must hold the fixture project.
+      # The tool sends no validation after 45 minutes, and waits 10 minutes at most for one.
       - name: Validate the changes of the history
         if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'validate')
-        timeout-minutes: 45
+        timeout-minutes: 60
         env:
           ORGLENS_JWT_TEST_ORG_LOGIN_URL: ${{ secrets.ORGLENS_TEST_ORG_LOGIN_URL }}
           ORGLENS_JWT_TEST_ORG_USERNAME: ${{ secrets.ORGLENS_TEST_ORG_USERNAME }}
