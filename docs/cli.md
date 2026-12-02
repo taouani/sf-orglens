@@ -655,7 +655,7 @@ makes (decision record 0091). Where a method takes a text it is handed, or build
 class keeps, and that code fills with `Schema.getGlobalDescribe()`, as the describe helpers of NPSP and EDA do, the
 object the text names is not followed: the warning `PATH_NOT_FOLLOWED` stands where the text stands, with
 `details.keptIn`, the key of the variable (decision record
-[0112](adr/0112-a-name-taken-from-the-describe-a-class-keeps-is-not-followed.md)). A field the method takes out of a
+[0112](adr/0112-a-name-from-the-describe-a-class-keeps-is-not-followed.md)). A field the method takes out of a
 map of fields that its class keeps is not read. A field of a record of a custom metadata type that holds a text gives
 the texts that the records of the snapshot hold, and a field set that the code names reads the fields it shows
 (decision record 0092). Such a name is `probable` at most, and a part of a text that is not known is a `possible`

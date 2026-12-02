@@ -2,7 +2,7 @@
 
 Work package 1 of the [Phase 4 plan](../../plans/phase-4.md) adds a warning where a text reaches `get` of a map that a
 class keeps and fills with `Schema.getGlobalDescribe()` (record
-[0112](../../adr/0112-a-name-taken-from-the-describe-a-class-keeps-is-not-followed.md)). The plan takes the 91 places of
+[0112](../../adr/0112-a-name-from-the-describe-a-class-keeps-is-not-followed.md)). The plan takes the 91 places of
 NPSP and 46 of EDA of the search of Phase 3 as the measure: "each gets the warning, or the note says why not". This note
 holds the measure. Claims are marked `[run]` where a command gave them and `[read]` where the author read the source.
 
