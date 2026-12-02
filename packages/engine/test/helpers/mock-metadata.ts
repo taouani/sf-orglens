@@ -99,6 +99,15 @@ export interface DeployProblem {
   readonly problemType?: 'Error' | 'Warning';
 }
 
+/** What the org says of one component a deploy took: whether it is new in the org, and whether it changed it. */
+interface DeploySuccess {
+  readonly type: string;
+  readonly fullName: string;
+  readonly fileName: string;
+  readonly created: boolean;
+  readonly changed: boolean;
+}
+
 /** One deploy that was started: the files of its zip file, their content as text, and its options. */
 export interface SentDeploy {
   readonly files: string[];
@@ -176,6 +185,11 @@ export interface MockMetadata {
   readonly modifiedAt: Map<string, string>;
   /** Called once for each deploy that is made, when the org says it succeeded. A validation is not made. */
   onDeploy: ((deploy: SentDeploy) => void) | null;
+  /**
+   * What the org says of the components a deploy took, where a test says it, in place of one message for each file
+   * that is not the file beside another one. Asked once for each deploy that succeeds, before `onDeploy`.
+   */
+  successesOf: ((deploy: SentDeploy) => readonly DeploySuccess[]) | null;
   /** Every deploy that was started, in order. */
   readonly deploys: SentDeploy[];
   /** Every request to the Metadata API, in order. */
@@ -372,7 +386,10 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
 
   let issued = 0;
   const jobs = new Map<string, RetrieveJob>();
-  const deployJobs = new Map<string, { readonly sent: SentDeploy; polls: number; made: boolean }>();
+  const deployJobs = new Map<
+    string,
+    { readonly sent: SentDeploy; polls: number; made: boolean; said?: readonly DeploySuccess[] }
+  >();
 
   const idOf = (index: number): string => `0Axxx${String(index).padStart(10, '0')}AAA`;
   /** The name the org lists a component with: its listed name, or that with the prefix of its package. */
@@ -501,6 +518,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
     problemsOf: null,
     modifiedAt: new Map(),
     onDeploy: null,
+    successesOf: null,
     deploys: [],
     calls: [],
     retrieves: [],
@@ -714,7 +732,16 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
             : `<componentSuccesses><changed>true</changed><componentType>${path === 'package.xml' ? '' : 'ApexClass'}</componentType>` +
               `<created>${String(path !== 'package.xml' && index % 2 === 0)}</created><createdDate>2026-03-01T09:00:00.000Z</createdDate><deleted>false</deleted>` +
               `<fileName>${escapeXml(path)}</fileName><fullName>${escapeXml(path)}</fullName><success>true</success></componentSuccesses>`;
-        const successes = failed ? '' : ['package.xml', ...components].map(success).join('');
+        const said = (one: DeploySuccess): string =>
+          `<componentSuccesses><changed>${String(one.changed)}</changed><componentType>${one.type}</componentType>` +
+          `<created>${String(one.created)}</created><createdDate>2026-03-01T09:00:00.000Z</createdDate><deleted>false</deleted>` +
+          `<fileName>${escapeXml(one.fileName)}</fileName><fullName>${escapeXml(one.fullName)}</fullName><success>true</success></componentSuccesses>`;
+        if (!failed && metadata.successesOf !== null) job.said ??= metadata.successesOf(job.sent);
+        const successes = failed
+          ? ''
+          : job.said === undefined
+            ? ['package.xml', ...components].map(success).join('')
+            : [success('package.xml', 0), ...job.said.map(said)].join('');
         if (!failed && checkOnly !== 'true' && !job.made) {
           job.made = true;
           metadata.onDeploy?.(job.sent);

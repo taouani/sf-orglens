@@ -147,12 +147,14 @@ after it has logged in"). The weekly run always logs in only.
 | draft                                    | Sends one flow of the fixture project once more, as a draft that differs from the version the project holds. It is meant for an org that holds the project already. Nothing but the project and this draft is ever deployed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | draft, read and probe                    | All three, in this order, each only if the one before it did not fail.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | access                                   | Retrieves the profiles, permission sets, permission set groups and muting permission sets of the org: those of the fixture project alone, and then all of them with every object, class, page, tab, application, custom permission, flow and record type the org lists, as decision record 0105 has it. It prints what each retrieve gives of them against the repository, by element and in numbers, how long the second one takes and how large it is, and which rows of the Dependency API have an end of these types. Nothing is written to the org.                                                                                                                                                                                                                                                             |
-| dates                                    | Lists the org as a snapshot does, sends it five files of the fixture project changed, lists it again, sends the five files back as the repository holds them, and lists it a third time (decision record 0106). It prints which dates of change moved, by type, and of the five changed components by name. It is meant for an org that holds the project already. After it the org holds the project as before.                                                                                                                                                                                                                                                                                                                                                                                                     |
+| dates                                    | Lists the org as a snapshot does, sends it five components of the fixture project changed, lists it again, sends the five back as the repository holds them, and lists it a third time (decision record 0106). It prints which dates of change moved, by type, and of the five changed components by name, with what Salesforce said of each. It is meant for an org that holds the project already. After it the org holds the project as before.                                                                                                                                                                                                                                                                                                                                                                   |
 | validate                                 | Asks the org to validate each delete and each change of type of the history of the fixture project (`fixtures/history`), one after the other, as a deploy that Salesforce checks and does not make (`checkOnly`). It prints whether Salesforce would take each and how that compares with answer key v4. Nothing is changed in the org. It is meant for an org that holds the project.                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | deploy, read, access, dates and validate | All five, in this order, each only if the one before it did not fail.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
-The deploy is the one thing in this repository that changes an org. It is a tool of the tests
-(`packages/engine/test/live/deploy-fixture.ts`), not a part of OrgLens: OrgLens itself only reads. The deploy adds
+The deploy of the fixture project is what changes an org in this repository, with the step "dates", which changes
+five of its components and puts them back. Both are tools of the tests (`packages/engine/test/live/deploy-fixture.ts`
+and `measure-dates.ts`), not a part of OrgLens: OrgLens itself only reads. The step "validate" sends check-only
+deploys, which change nothing. The deploy adds
 the components of `fixtures/billing-sfdx`: custom objects with their fields and validation rules, a custom setting,
 a custom metadata type with its records, fields on the standard objects Account and User, a global value set, a
 custom label, a custom permission and Apex classes and a trigger; since Phase 2 flows, the workflow rules of two
@@ -165,7 +167,8 @@ classes. The profile and the permission sets are assigned to nobody. `fixtures/R
 removes nothing. To
 take the fixture project out of the org again, delete those components in Setup, or start over with a new org.
 
-The tool sends two things that are not the files of the repository as they are:
+The deploy tool sends two things that are not the files of the repository as they are (the step "dates" sends a
+third, described below):
 
 - The outbound message of the project names the user Salesforce sends it as. The file holds a made-up user name,
   which no org has. The step "deploy" writes the user it logs in as in its place, in the copy it sends. That name
@@ -244,9 +247,9 @@ measured by the step "dates", which lists the org before and after it deploys ch
 The step "dates" (`packages/engine/test/live/measure-dates.ts`) measures what decision record
 [0106](adr/0106-a-snapshot-of-an-org-can-refresh-the-one-before.md) needs: a refresh of a snapshot trusts the date of
 change of a type only where the test org shows that it moves with a change. Nothing changes in the test org
-otherwise, so the step lists the org as a snapshot does, deploys five files of the fixture project changed, lists the
-org again, deploys the five files as the repository holds them, and lists it a third time. The five files, and why
-each:
+otherwise, so the step lists the org as a snapshot does, deploys five components of the fixture project changed, lists
+the org again, deploys the five as the repository holds them, and lists it a third time. The five, by the file that is
+changed, and why each:
 
 - `classes/InvoiceService.cls`, a comment line added at its end: code, a component of its own, the most common change.
 - `objects/Invoice__c/fields/Amount__c.field-meta.xml`, its label: a field of a custom object. Whether the date of the
@@ -257,18 +260,37 @@ each:
   an object that is not a field. Objects are most of an org, and a part comes with its object in a retrieve.
 - `lwc/invoiceBadge/invoiceBadge.js`, a comment line added at its end: one file of a bundle of several files.
 
-No flow is among them, since every deploy of a flow leaves a version of it in the org, and no profile or permission
-set, since a snapshot retrieves those every time (record 0105). The Salesforce library writes the two fields and the
-rule into the file of their object, with what the object's own file holds, and the manifest names only the five
-components. Both deploys run no test and are taken back as a whole if Salesforce does not accept a part. The second
-is sent whatever became of the first, so the org holds the project as before. If the step stops in between, the next
-deploy of the fixture project puts the files back. For each pair of listings the step prints, by type, how many
-components the org lists, how many dates moved, how many of them are of the fixture project, and how many components
-have a new id, are new or are gone. It names the components of the fixture project whose date moved, says of each of
-the five and of the objects `Invoice__c` and `Account` whether its date moved with each deploy, and names the types
-of the five whose date moved with both. It prints no date. It fails where the org cannot be listed, does not list the
-five, or a deploy fails, and ends with a warning where the date of one of the five did not move with a deploy that
-changed it.
+Every other type gets no measure from the step, ApexTrigger, ApexPage, AuraDefinitionBundle, the parts of workflow
+rules, custom metadata records, record types, field sets, quick actions, email templates, report types, named
+credentials and custom labels among them. Only the types the test org shows are trusted (record 0106, its
+consequences), so a refresh retrieves each of those every time. The five are one of each kind of change the record
+names: code, a field of a custom and of a standard object, another part of an object, and a file of a bundle. A
+trigger is code as a class is, but it is trusted only once a run measures it; each type more is one more component
+the test org is changed in. No flow is among the five, since every deploy of a flow leaves a version of it in the
+org, and no profile or permission set, since a snapshot retrieves those every time (record 0105).
+
+What is sent: the class with the file beside it, the bundle with its other files as they are, and for each object a
+file that holds only its changed parts, the two fields and the rule. The Salesforce library writes the object's own
+elements into the file of a custom object as well (its label, its sharing model and the like), which a change made in
+Setup does not send. The step leaves them out, so that the date of the object can move only with its parts. The
+manifest names only the five. Both deploys run no test and are taken back as a whole if Salesforce does not accept a
+part. The step sends nothing once 15 of its 40 minutes have passed, and stops the listing after the change once 25
+have passed, so that the deploy back keeps its 10 minutes. The second deploy is sent whatever became of the first, so
+the org holds the project as before. If the step stops in between, the next deploy of the fixture project puts the
+files back.
+
+A deploy measures the date of a component where both listings around it hold the component with a date, the org did
+not refuse to list its type, and Salesforce did not say that the deploy left the component as it was. The date moves
+where it moved with both deploys, and does not where it did not move with one of them; otherwise it is not known. The
+org gives standard objects the first instant of 1970 as their date, which the step counts as none. For each pair of
+listings the step prints, by type where something moved, how many components the org lists, how many have a date,
+how many dates moved, how many of them it names, and how many components have a new id, are new or are gone; a type
+the org refused to list in one of the two is marked as not compared. It names the components of the fixture project
+and its objects whose date moved, says of each of the five and of the objects `Invoice__c` and `Account` whether its
+date moved with each deploy and what Salesforce said of it in its answer to each deploy, and sums up by type. It
+prints no date. It fails where the org cannot be listed, does not list the five or refuses to list their types, a
+deploy fails, or the date of one of the five is not known, and ends with a warning where the date of one of the five
+did not move with a deploy that changed it.
 
 The probe reads through the Tooling API (`packages/engine/test/live/probe-org.ts`). The objects it asks for describe
 metadata: `MetadataComponentDependency`, which it reads with the reader of the engine
@@ -329,10 +351,10 @@ What the steps print follows the same rule as the login step, with a wider list 
   such an entry the org writes otherwise or beside them, and whether an element with one value is as the repository
   writes it (`measure-access.ts`). No value of a file of the org is printed, and no name of an access component of the
   org that is not of the fixture project.
-- of the listing of the org: for each type how many components it lists and how many have a date of change, how
-  many dates moved between two listings, how many components have a new id, are new or are gone, and of a component
-  of the fixture project whether its date moved (`measure-dates.ts`). No date is printed, and no name of a component
-  that is not of the fixture project.
+- of the listing of the org: for each type where something moved between two listings, how many components it lists
+  and how many have a date of change, how many dates moved, how many components have a new id, are new or are gone,
+  and of a component of the fixture project or of an object of its fields whether its date moved and what Salesforce
+  said of it in its answer to a deploy (`measure-dates.ts`). No date is printed, and no name of another component.
 - of a problem of a deploy and of a remark of Salesforce about a retrieve in a form the step does not know, and of
   what a library says about a file it cannot read: the words of a short list of everyday words
   (`everydayWords` in `public-log.ts`). Every other word, every

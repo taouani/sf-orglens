@@ -61,11 +61,12 @@
  * repository, which child elements of such an entry the org writes
  * otherwise or beside them, and whether an element with one value is as
  * the repository writes it, and no value (`measure-access.ts`). Of the
- * listing of the org, a tool may show for each type how many components it
- * lists, how many have a date of change and how many dates moved, how many
- * components have a new id, are new or are gone, and of a component of the
- * fixture project whether its date moved, and no date
- * (`measure-dates.ts`). On top of the forms, nothing is printed that
+ * listing of the org, a tool may show for each type where something moved
+ * how many components it lists, how many have a date of change and how
+ * many dates moved, how many components have a new id, are new or are
+ * gone, and of a component of the fixture project or of an object of its
+ * fields whether its date moved and what Salesforce said of it in its
+ * answer to a deploy, and no date (`measure-dates.ts`). On top of the forms, nothing is printed that
  * contains a word of the settings of the login or of the address or the id
  * of the org.
  */

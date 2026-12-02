@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-12
 - Decisions: none (made during the build)
-- Changed by: [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md), which adds one step to what the test org is sent, in the pull request that builds the step: five files of the fixture project changed, and then back as the repository holds them
+- Changed by: [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md), which adds one step to what the test org is sent, in the pull request that builds the step: five components of the fixture project changed, and then back as the repository holds them
 - Changed by: [0107](0107-the-rules-of-what-breaks-come-from-the-documentation.md), which adds requests of a new kind, in the pull request that builds them: validations of a delete or a change of type that are not made (`checkOnly`) and change no metadata
 - Changed by: [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md), whose measure on the test org adds retrieves of profiles and permission sets, alone and with every component they can give access to, in the pull request that builds it
 
@@ -201,13 +201,15 @@ thing the test org is sent and more things a step may print.
   entry the org writes otherwise or beside them, and whether an element with one value is as the repository writes
   it, never a value. A file of a component that is not of the fixture project is counted, and its name is not
   printed. That is what this step adds to what a step may print.
-- A step of its own sends the test org five files of the fixture project changed, and then the same five files as
+- A step of its own sends the test org five components of the fixture project changed, and then the same five as
   the repository holds them, as decision record
   [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md) has it (`test/live/measure-dates.ts`): a comment
   line at the end of a class and of the JavaScript of a Lightning web component, the label of a field of a custom
-  object and of one of a standard object, and the error message of a validation rule. Both deploys run no test and
-  are taken back as a whole where Salesforce refuses a part, and the second is sent whatever became of the first. The
-  step lists the org before, between and after the two, as a snapshot does. Of the listing it prints for each type
-  how many components it lists, how many have a date of change and how many dates moved, how many components have a
-  new id, are new or are gone, and of a component of the fixture project whether its date moved, never a date. That
-  is what this step adds to what the test org is sent and to what a step may print.
+  object and of one of a standard object, and the error message of a validation rule. It sends the other files of the
+  class and of the bundle as they are, and of an object only the changed parts, without the object's own elements.
+  Both deploys run no test and are taken back as a whole where Salesforce refuses a part, and the second is sent
+  whatever became of the first. The step lists the org before, between and after the two, as a snapshot does. Of the
+  listing it prints for each type where something moved how many components it lists, how many have a date of change
+  and how many dates moved, how many components have a new id, are new or are gone, and of a component of the
+  fixture project or of an object of its fields whether its date moved and what Salesforce said of it in its answer to
+  a deploy, never a date. That is what this step adds to what the test org is sent and to what a step may print.

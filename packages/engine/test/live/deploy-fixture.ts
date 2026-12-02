@@ -360,13 +360,15 @@ export interface Known {
 
 /**
  * What is known when a deploy has ended: what is said about it, whether Salesforce took all of it, its state as the
- * Metadata API names it, and its messages about the components it did not take.
+ * Metadata API names it, its messages about the components it did not take, and those about the components it took,
+ * without the one of the manifest.
  */
 interface Outcome {
   readonly lines: string[];
   readonly succeeded: boolean;
   readonly state: string;
   readonly failures: readonly DeployMessage[];
+  readonly successes: readonly DeployMessage[];
 }
 
 /**
@@ -483,6 +485,7 @@ export async function deploy(
     succeeded: flag(result['success']) && state === 'Succeeded',
     state,
     failures,
+    successes,
   };
 }
 
