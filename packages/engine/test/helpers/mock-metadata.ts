@@ -169,6 +169,13 @@ export interface MockMetadata {
    * warnings, as Salesforce does.
    */
   problemsOf: ((deploy: SentDeploy) => readonly DeployProblem[]) | null;
+  /**
+   * The dates of change the org lists for components, as `Type:FullName`, in place of the one it makes up. A test
+   * changes them in `onDeploy` to say which dates a deploy moves.
+   */
+  readonly modifiedAt: Map<string, string>;
+  /** Called once for each deploy that is made, when the org says it succeeded. A validation is not made. */
+  onDeploy: ((deploy: SentDeploy) => void) | null;
   /** Every deploy that was started, in order. */
   readonly deploys: SentDeploy[];
   /** Every request to the Metadata API, in order. */
@@ -365,7 +372,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
 
   let issued = 0;
   const jobs = new Map<string, RetrieveJob>();
-  const deployJobs = new Map<string, { readonly sent: SentDeploy; polls: number }>();
+  const deployJobs = new Map<string, { readonly sent: SentDeploy; polls: number; made: boolean }>();
 
   const idOf = (index: number): string => `0Axxx${String(index).padStart(10, '0')}AAA`;
   /** The name the org lists a component with: its listed name, or that with the prefix of its package. */
@@ -380,7 +387,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
       `<createdDate>2026-01-15T10:00:00.000Z</createdDate><fileName>${escapeXml(item.fileName)}</fileName>` +
       `<fullName>${escapeXml(listedAs(item))}</fullName><id>${idOf(index)}</id>` +
       `<lastModifiedById>005xx000000001AAAA</lastModifiedById><lastModifiedByName>Mock User</lastModifiedByName>` +
-      `<lastModifiedDate>2026-02-0${String(1 + (index % 9))}T08:30:00.000Z</lastModifiedDate>` +
+      `<lastModifiedDate>${metadata.modifiedAt.get(key(item.type, item.fullName)) ?? `2026-02-0${String(1 + (index % 9))}T08:30:00.000Z`}</lastModifiedDate>` +
       `<manageableState>${prefix === undefined ? 'unmanaged' : 'installed'}</manageableState>` +
       (prefix === undefined ? '' : `<namespacePrefix>${prefix}</namespacePrefix>`) +
       `<type>${item.type}</type></${tag}>`
@@ -492,6 +499,8 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
     flowVersions: new Map(),
     deployProblems: [],
     problemsOf: null,
+    modifiedAt: new Map(),
+    onDeploy: null,
     deploys: [],
     calls: [],
     retrieves: [],
@@ -650,7 +659,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
         issued += 1;
         const id = `0Afxx${String(issued).padStart(10, '0')}AAA`;
         const sent = { files, texts, options };
-        deployJobs.set(id, { sent, polls: 0 });
+        deployJobs.set(id, { sent, polls: 0, made: false });
         metadata.deploys.push(sent);
         metadata.calls.push({ operation, about: String(files.length), job: id });
         return ok(
@@ -706,6 +715,10 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
               `<created>${String(path !== 'package.xml' && index % 2 === 0)}</created><createdDate>2026-03-01T09:00:00.000Z</createdDate><deleted>false</deleted>` +
               `<fileName>${escapeXml(path)}</fileName><fullName>${escapeXml(path)}</fullName><success>true</success></componentSuccesses>`;
         const successes = failed ? '' : ['package.xml', ...components].map(success).join('');
+        if (!failed && checkOnly !== 'true' && !job.made) {
+          job.made = true;
+          metadata.onDeploy?.(job.sent);
+        }
         return result(
           `<checkOnly>${checkOnly}</checkOnly><details>${failures}${successes}</details><done>true</done><id>${id}</id>` +
             `<numberComponentErrors>${String(problems.length)}</numberComponentErrors>` +

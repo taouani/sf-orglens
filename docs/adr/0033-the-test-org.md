@@ -165,8 +165,10 @@ Phase 2 added to what a step may do, on 23 November 2026.
   resolutions are words of OrgLens (`core/references.ts`) and the same in every org: the rule above is widened by
   this to them, and to nothing else.
 
-Phase 4 added, with decision record [0107](0107-the-rules-of-what-breaks-come-from-the-documentation.md), on 2
-December 2026, requests of a new kind and one more thing a step may print.
+Phase 4 added, with decision records [0107](0107-the-rules-of-what-breaks-come-from-the-documentation.md),
+[0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md) and
+[0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md), on 2 December 2026, requests of a new kind, one more
+thing the test org is sent and more things a step may print.
 
 - A step of its own asks the test org to validate deploys that it does not make (`checkOnly`,
   `test/live/validate-changes.ts`): for each component that a commit of the history of the fixture project
@@ -199,3 +201,13 @@ December 2026, requests of a new kind and one more thing a step may print.
   entry the org writes otherwise or beside them, and whether an element with one value is as the repository writes
   it, never a value. A file of a component that is not of the fixture project is counted, and its name is not
   printed. That is what this step adds to what a step may print.
+- A step of its own sends the test org five files of the fixture project changed, and then the same five files as
+  the repository holds them, as decision record
+  [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md) has it (`test/live/measure-dates.ts`): a comment
+  line at the end of a class and of the JavaScript of a Lightning web component, the label of a field of a custom
+  object and of one of a standard object, and the error message of a validation rule. Both deploys run no test and
+  are taken back as a whole where Salesforce refuses a part, and the second is sent whatever became of the first. The
+  step lists the org before, between and after the two, as a snapshot does. Of the listing it prints for each type
+  how many components it lists, how many have a date of change and how many dates moved, how many components have a
+  new id, are new or are gone, and of a component of the fixture project whether its date moved, never a date. That
+  is what this step adds to what the test org is sent and to what a step may print.

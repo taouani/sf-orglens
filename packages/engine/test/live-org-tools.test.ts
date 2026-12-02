@@ -36,6 +36,7 @@ import {
 import { everydayWords, publicLog, type PublicLog } from './live/public-log.ts';
 import { probeOrg } from './live/probe-org.ts';
 import { accessOf, compareAccess, isWhole, measureAccess, readAccessFile } from './live/measure-access.ts';
+import { CHANGES, changeZips, measureDates, membersOf, moveLines, movesOf } from './live/measure-dates.ts';
 import {
   conditionForm,
   descriptionLines,
@@ -2339,6 +2340,257 @@ describe('measuring how the test org hands out access', () => {
       ].join('\n'),
     );
     expect(metadata.retrieves).toEqual([]);
+  });
+});
+
+describe('measuring which dates of change the test org moves', () => {
+  const FIVE = [
+    'ApexClass:InvoiceService',
+    'CustomField:Account.Credit_Limit__c',
+    'CustomField:Invoice__c.Amount__c',
+    'LightningComponentBundle:invoiceBadge',
+    'ValidationRule:Invoice__c.Paid_Requires_Paid_Date',
+  ];
+
+  /**
+   * The org moves the date of each component a deploy names, but not of a validation rule, and moves the date of
+   * the object `Invoice__c` with the first deploy only.
+   */
+  const movingOrg = (): void => {
+    let made = 0;
+    metadata.onDeploy = (sent) => {
+      made += 1;
+      for (const member of membersOf(sent.texts.get('package.xml') ?? '')) {
+        if (!member.startsWith('ValidationRule:')) {
+          metadata.modifiedAt.set(member, `2026-03-0${String(made)}T10:00:00.000Z`);
+        }
+      }
+      if (made === 1) metadata.modifiedAt.set('CustomObject:Invoice__c', '2026-03-01T10:00:00.000Z');
+    };
+  };
+
+  it('changes the five files, lists the org three times, sends the files back and says which dates moved', async () => {
+    movingOrg();
+    const { log, text } = collected();
+    await measureDates(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(false);
+
+    // Two deploys of the same five components, made and without tests: changed, and as the repository holds them.
+    expect(metadata.deploys).toHaveLength(2);
+    const [changed, back] = metadata.deploys;
+    if (changed === undefined || back === undefined) throw new Error('A deploy is missing.');
+    for (const sent of [changed, back]) {
+      expect(membersOf(sent.texts.get('package.xml') ?? '')).toEqual(FIVE);
+      expect(sent.options).toMatchObject({ testLevel: 'NoTestRun', rollbackOnError: 'true', singlePackage: 'true' });
+      expect(sent.options['checkOnly']).toBeUndefined();
+    }
+    const repository = fixtureFiles();
+    const note =
+      '// Changed by the step "dates" of the live-org workflow, which sends the file back as the repository holds it.\n';
+    for (const path of ['classes/InvoiceService.cls', 'lwc/invoiceBadge/invoiceBadge.js']) {
+      expect(changed.texts.get(path)).toBe(`${repository.get(path)?.toString('utf8') ?? ''}${note}`);
+      expect(back.texts.get(path)).toBe(repository.get(path)?.toString('utf8'));
+    }
+    expect(changed.texts.get('objects/Invoice__c.object')).toContain('<label>Amount (changed)</label>');
+    expect(changed.texts.get('objects/Invoice__c.object')).toContain(
+      '<errorMessage>A paid invoice needs a paid date (changed).</errorMessage>',
+    );
+    expect(changed.texts.get('objects/Account.object')).toContain('<label>Credit Limit (changed)</label>');
+    expect([...back.texts.values()].join('\n')).not.toMatch(/changed\)|Changed by the step/);
+    expect(back.texts.get('objects/Invoice__c.object')).toContain('<label>Amount</label>');
+    // Nothing else of the project is sent: of an object, its own file and the changed parts.
+    expect(changed.files).toEqual(back.files);
+    expect(back.files).toEqual([
+      'classes/InvoiceService.cls',
+      'classes/InvoiceService.cls-meta.xml',
+      'lwc/invoiceBadge/invoiceBadge.html',
+      'lwc/invoiceBadge/invoiceBadge.js',
+      'lwc/invoiceBadge/invoiceBadge.js-meta.xml',
+      'objects/Account.object',
+      'objects/Invoice__c.object',
+      'package.xml',
+    ]);
+    expect(back.texts.get('objects/Invoice__c.object')?.match(/<fields>/g)).toHaveLength(1);
+
+    const lines = text()
+      .replace(/in \d+\.\d s/g, 'in N s')
+      .replace(/took \d+\.\d s/, 'took N s')
+      .replace(/after \d+ seconds/g, 'after N seconds')
+      .replace(/Requests to the org: \d+/, 'Requests to the org: R')
+      .split('\n');
+    expect(lines).toEqual([
+      'Which dates of change the listing of the test org moves when a component changes (decision record 0106)',
+      '- ApexClass InvoiceService (classes/InvoiceService.cls), code, a component of its own: a comment line is added at its end.',
+      '- CustomField Invoice__c.Amount__c (objects/Invoice__c/fields/Amount__c.field-meta.xml), a field of a custom object: its label is changed.',
+      '- CustomField Account.Credit_Limit__c (objects/Account/fields/Credit_Limit__c.field-meta.xml), a field of a standard object: its label is changed.',
+      '- ValidationRule Invoice__c.Paid_Requires_Paid_Date (objects/Invoice__c/validationRules/Paid_Requires_Paid_Date.validationRule-meta.xml), a part of an object that is not a field: its error message is changed.',
+      '- LightningComponentBundle invoiceBadge (lwc/invoiceBadge/invoiceBadge.js), one file of a bundle of several files: a comment line is added at its end.',
+      'Listed before the change in N s: 166 components of 44 types, 166 with a date of change.',
+      'The deploy of the five changed files ended as Succeeded after N seconds.',
+      'Components sent: 5. Salesforce counted 5, deployed 5 and found errors in 0.',
+      'Of the components Salesforce accepted, 2 are new in the org, 3 were changed, and 0 were as they are.',
+      'Listed after the change in N s: 166 components of 44 types, 166 with a date of change.',
+      'The deploy of the five files as the repository holds them ended as Succeeded after N seconds.',
+      'Components sent: 5. Salesforce counted 5, deployed 5 and found errors in 0.',
+      'Of the components Salesforce accepted, 2 are new in the org, 3 were changed, and 0 were as they are.',
+      'Listed after the files were sent back in N s: 166 components of 44 types, 166 with a date of change.',
+      '',
+      'From the listing before to the one after the change: 5 dates moved.',
+      'TYPE                      LISTED  MOVED  OF THE FIXTURE  NEW ID  NEW  GONE',
+      'ApexClass                 30      1      1               0       0    0',
+      'CustomField               59      2      2               0       0    0',
+      'CustomObject              8       1      1               0       0    0',
+      'LightningComponentBundle  2       1      1               0       0    0',
+      'Components of the fixture project whose date moved: ApexClass InvoiceService, CustomField Account.Credit_Limit__c, CustomField Invoice__c.Amount__c, CustomObject Invoice__c and LightningComponentBundle invoiceBadge.',
+      'From the listing after the change to the one after the files were sent back: 4 dates moved.',
+      'TYPE                      LISTED  MOVED  OF THE FIXTURE  NEW ID  NEW  GONE',
+      'ApexClass                 30      1      1               0       0    0',
+      'CustomField               59      2      2               0       0    0',
+      'LightningComponentBundle  2       1      1               0       0    0',
+      'Components of the fixture project whose date moved: ApexClass InvoiceService, CustomField Account.Credit_Limit__c, CustomField Invoice__c.Amount__c and LightningComponentBundle invoiceBadge.',
+      '',
+      'ApexClass InvoiceService (code, a component of its own): its date moved with the change, and moved with the files sent back.',
+      'CustomField Invoice__c.Amount__c (a field of a custom object): its date moved with the change, and moved with the files sent back.',
+      'CustomField Account.Credit_Limit__c (a field of a standard object): its date moved with the change, and moved with the files sent back.',
+      'ValidationRule Invoice__c.Paid_Requires_Paid_Date (a part of an object that is not a field): its date did not move with the change, and did not move with the files sent back.',
+      'LightningComponentBundle invoiceBadge (one file of a bundle of several files): its date moved with the change, and moved with the files sent back.',
+      'CustomObject Invoice__c, the object of a changed part: its date moved with the change, and did not move with the files sent back.',
+      'CustomObject Account, the object of a changed part: its date did not move with the change, and did not move with the files sent back.',
+      '',
+      'Requests to the org: R. The step took N s.',
+      'Of the types of the five files, the date moved with both deploys for ApexClass, CustomField and LightningComponentBundle, and not for ValidationRule.',
+      '::warning::The date of ValidationRule Invoice__c.Paid_Requires_Paid_Date did not move with each deploy that changed it. Record 0106 retrieves such a type every time.',
+    ]);
+    expectNoSecret(text());
+  });
+
+  it('counts a date of another component that moved, and names no component that is not of the fixture project', () => {
+    const before = new Map([
+      ['ApexClass:InvoiceService', { type: 'ApexClass', id: '01p1', at: '2026-01-01T00:00:00.000Z' }],
+      ['ApexClass:SecretPlan', { type: 'ApexClass', id: '01p2', at: '2026-01-01T00:00:00.000Z' }],
+      ['Layout:Gone-Layout', { type: 'Layout', id: '00h1', at: null }],
+    ]);
+    const after = new Map([
+      ['ApexClass:InvoiceService', { type: 'ApexClass', id: '01p9', at: '2026-01-01T00:00:00.000Z' }],
+      ['ApexClass:SecretPlan', { type: 'ApexClass', id: '01p2', at: '2026-03-01T00:00:00.000Z' }],
+      ['CustomObject:Secret__c', { type: 'CustomObject', id: '01I1', at: '2026-03-01T00:00:00.000Z' }],
+    ]);
+    const moves = movesOf(before, after);
+    expect(moves.moved).toEqual(['ApexClass:SecretPlan']);
+    expect(
+      moveLines(
+        publicLog(() => undefined),
+        'From one to the other',
+        moves,
+        (id) => id === 'ApexClass:InvoiceService',
+      ),
+    ).toEqual([
+      'From one to the other: 1 date moved.',
+      'TYPE          LISTED  MOVED  OF THE FIXTURE  NEW ID  NEW  GONE',
+      'ApexClass     2       1      0               1       0    0',
+      'CustomObject  1       0      0               0       1    0',
+      'Layout        0       0      0               0       0    1',
+      'Components that are not of the fixture project whose date moved: 1. Their names are not shown.',
+    ]);
+    expect(
+      moveLines(
+        publicLog(() => undefined),
+        'Nothing',
+        movesOf(after, after),
+        () => true,
+      ),
+    ).toEqual(['Nothing: no date moved, and no component is new or gone.']);
+  });
+
+  it('sends the files back where the change is refused, and fails', async () => {
+    movingOrg();
+    metadata.problemsOf = (sent) =>
+      [...sent.texts.values()].some((one) => one.includes('(changed)'))
+        ? [
+            {
+              type: 'CustomField',
+              fullName: 'Invoice__c.Amount__c',
+              fileName: 'objects/Invoice__c.object',
+              problem: 'Something Salesforce never said before',
+            },
+          ]
+        : [];
+    const { log, text } = collected();
+    await measureDates(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(true);
+    expect(metadata.deploys).toHaveLength(2);
+    expect([...(metadata.deploys[1]?.texts.values() ?? [])].join('\n')).not.toMatch(/changed\)/);
+    const lines = text()
+      .replace(/after \d+ seconds/g, 'after N seconds')
+      .split('\n');
+    expect(lines).toContain('::error::The deploy of the five changed files ended as Failed after N seconds.');
+    expect(lines).toContain('1. CustomField Invoice__c.Amount__c, file objects/Invoice__c.object');
+    expect(lines.slice(-4)).toEqual([
+      'The deploy of the five files as the repository holds them ended as Succeeded after N seconds.',
+      'Components sent: 5. Salesforce counted 5, deployed 5 and found errors in 0.',
+      'Of the components Salesforce accepted, 2 are new in the org, 3 were changed, and 0 were as they are.',
+      'The five files are in the test org as the repository holds them. Nothing was measured.',
+    ]);
+    // The org was listed once, before the change.
+    expect(lines.filter((line) => line.startsWith('Listed '))).toHaveLength(1);
+    expectNoSecret(text());
+  });
+
+  it('says where the files may not be back, and sends nothing where the org does not list the five', async () => {
+    metadata.problemsOf = () => [
+      { type: 'ApexClass', fullName: 'InvoiceService', fileName: 'classes/InvoiceService.cls', problem: 'Nope' },
+    ];
+    const refused = collected();
+    await measureDates(refused.log, { env: environment(), pollMs: 5 });
+    expect(refused.log.failed).toBe(true);
+    expect(metadata.deploys).toHaveLength(2);
+    expect(refused.text().split('\n').at(-1)).toBe(
+      'The test org may still hold the five changed files. Deploy the fixture project again (the step "deploy").',
+    );
+
+    metadata.problemsOf = null;
+    metadata.deploys.length = 0;
+    metadata.failing.add('ApexClass');
+    const unlisted = collected();
+    await measureDates(unlisted.log, { env: environment(), pollMs: 5 });
+    expect(unlisted.log.failed).toBe(true);
+    expect(unlisted.text().split('\n').at(-1)).toBe(
+      '::error::The org does not list ApexClass InvoiceService. Nothing was sent: deploy the fixture project first.',
+    );
+    expect(metadata.deploys).toEqual([]);
+  });
+
+  it('says which secrets are missing and sends nothing, and with codes only that the login failed', async () => {
+    const missing = collected();
+    await measureDates(missing.log, { env: { ...environment(), ORGLENS_JWT_TEST_ORG_KEY: '' } });
+    expect(missing.log.failed).toBe(true);
+    expect(missing.text().split('\n')[0]).toBe('::error::The test org was not logged in to: secrets are missing.');
+    expect(mock.requests).toEqual([]);
+
+    mock.key = null;
+    const refused = collected();
+    await measureDates(refused.log, { env: environment() });
+    expect(refused.log.failed).toBe(true);
+    expect(refused.text()).toBe(
+      [
+        '::error::Nothing was sent, because the login to the test org failed: LOGIN_FAILED (JWT_REJECTED).',
+        'The message is not shown here. docs/cli.md lists the codes.',
+      ].join('\n'),
+    );
+    expect(metadata.deploys).toEqual([]);
+  });
+
+  it('makes the five files from the project, each changed in one place', async () => {
+    expect(CHANGES.map((one) => `${one.type}:${one.fullName}`).sort()).toEqual(FIVE);
+    const repository = fixtureFiles();
+    for (const one of CHANGES) {
+      const text = repository.get(one.path)?.toString('utf8');
+      expect(text).toBeDefined();
+      expect(one.change(text ?? '')).not.toBe(text);
+    }
+    const { changed, back, entries } = await changeZips();
+    expect(changed.equals(back)).toBe(false);
+    expect([...entries].sort()).toContain('package.xml');
   });
 });
 
@@ -5214,6 +5466,22 @@ describe('a tool of the live-org workflow as a program', () => {
     expect(missing.stderr).toBe('');
     expect(missing.stdout.split('\n')[0]).toBe('::error::The test org was not logged in to: secrets are missing.');
     expect(metadata.retrieves).toEqual([]);
+    expect(mock.requests).toEqual([]);
+  });
+
+  it('sends nothing when the tool that measures the dates of change is started with an argument or without secrets', async () => {
+    const home = dirs.next();
+    const env = { ...environment(), HOME: home, USERPROFILE: home };
+    expect(await run('measure-dates.ts', env, 'ApexClass')).toEqual({
+      code: 1,
+      stderr: '',
+      stdout: '::error::The tool that measures the dates of change takes no argument. Nothing was sent.\n',
+    });
+    const missing = await run('measure-dates.ts', { ...env, ORGLENS_JWT_TEST_ORG_KEY: '' });
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).toBe('');
+    expect(missing.stdout.split('\n')[0]).toBe('::error::The test org was not logged in to: secrets are missing.');
+    expect(metadata.deploys).toEqual([]);
     expect(mock.requests).toEqual([]);
   });
 

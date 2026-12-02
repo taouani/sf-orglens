@@ -38,6 +38,12 @@ name: Live org
 #           prints what each retrieve gives against the repository, how
 #           long it takes and how large it is, and which rows of the
 #           Dependency API have an end of these types. It writes nothing.
+#   dates   lists the test org as a snapshot does, sends it five files of
+#           the fixture project changed, lists it again, sends the five
+#           files back as the repository holds them, and lists it a third
+#           time (decision record 0106). It prints which dates of change
+#           moved, by type, and of the five changed components by name.
+#           After it the org holds the fixture project as before.
 #   validate
 #           asks the test org to validate each delete and each change of
 #           type of the history of the fixture project (fixtures/history),
@@ -47,7 +53,7 @@ name: Live org
 #           Nothing is changed in the org. An answer that does not say
 #           that a validation is only checked ends the step at once.
 #
-# The steps run in this order: deploy, draft, read, probe, access, validate. A step
+# The steps run in this order: deploy, draft, read, probe, access, dates, validate. A step
 # that fails ends the run.
 #
 # The secrets belong to the environment "live-org", which hands them only to
@@ -86,8 +92,9 @@ on:
           - draft
           - draft, read and probe
           - access
+          - dates
           - validate
-          - deploy, read, access and validate
+          - deploy, read, access, dates and validate
   schedule:
     # Mondays at 05:17 UTC.
     - cron: '17 5 * * 1'
@@ -107,8 +114,8 @@ jobs:
     if: github.repository == 'taouani/sf-orglens'
     runs-on: ubuntu-latest
     # A snapshot of an org takes its time. Each step has a limit of its own, and the job one for the longest choice,
-    # "deploy, read, access and validate".
-    timeout-minutes: 255
+    # "deploy, read, access, dates and validate".
+    timeout-minutes: 295
     environment: live-org
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -192,6 +199,18 @@ jobs:
           ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/measure-access.ts
+      # Five changed files and then the same five as the repository holds them: two deploys of 10 minutes at most and
+      # three listings of the org.
+      - name: Measure which dates of change move
+        if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'dates')
+        timeout-minutes: 40
+        env:
+          ORGLENS_JWT_TEST_ORG_LOGIN_URL: ${{ secrets.ORGLENS_TEST_ORG_LOGIN_URL }}
+          ORGLENS_JWT_TEST_ORG_USERNAME: ${{ secrets.ORGLENS_TEST_ORG_USERNAME }}
+          ORGLENS_JWT_TEST_ORG_CLIENT_ID: ${{ secrets.ORGLENS_TEST_ORG_CLIENT_ID }}
+          ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
+          SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
+        run: node --no-warnings packages/engine/test/live/measure-dates.ts
       # Each validation is a deploy that Salesforce checks and does not make. The org must hold the fixture project.
       # The tool sends no validation after 45 minutes, and waits 10 minutes at most for one.
       - name: Validate the changes of the history
