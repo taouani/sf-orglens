@@ -6,6 +6,7 @@ Notes written while Phase 4 is built. Claims are marked with the run or the chec
 | Note | What it holds |
 | --- | --- |
 | [describe-helpers.md](describe-helpers.md) | The measure of work package 1 for the describe helpers of NPSP and EDA (record 0112): of the 91 and 46 places of the search of Phase 3, 72 and 34 now get a warning, and the other 19 and 12 are names of fields, which the rule does not read; 65 and 17 more places on other lines are covered, and none is lost; Volunteers for Salesforce, which has the same helper, gets 139 warnings too. |
+| [real-org.md](real-org.md) | Runs 38 and 39 of "Live org" with the fixture project of Phase 4 (work package 2): Salesforce takes all 157 components, the analysis misses none of 342 pairs; the retrieve of record 0105 gives every access component whole, and a profile retrieved alone holds none of its permissions on components; the dates of a class, a field, a validation rule and a Lightning web component move with a change, that of a custom object does not, and a standard object has none; 23 of 33 validations ended as the key said, and five showed that Salesforce takes the delete of an action a workflow rule runs and of a permission set of a group, so six verdicts of the key are now `reached`. |
 
 The notes are kept as written and are not updated when later work supersedes them. The phase plan and the decision
 records are the current truth.
