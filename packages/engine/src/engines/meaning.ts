@@ -616,6 +616,99 @@ export function compareFiles(first: FileMeaning, second: FileMeaning, sides: Sid
 
 const rootPlace = (element: MeaningElement): Place => ({ type: element.name, path: [], at: '', element: '' });
 
+/** The file without the elements of its root that hold parts of its component, which are compared on their own. */
+export function withoutParts(meaning: FileMeaning, elements: ReadonlySet<string>): FileMeaning {
+  if (meaning.form !== 'xml' || elements.size === 0) return meaning;
+  const children = meaning.root.children.filter((child) => !elements.has(child.name));
+  return { form: 'xml', root: { ...meaning.root, children } };
+}
+
+/** Where a part stands in the file of its component, such as a label in the file of the labels. */
+interface PartOf {
+  /** The name of the elements of the file that hold the parts of its type, such as `labels`. */
+  readonly element: string;
+  /** The name of the element inside one of them that holds the name of the part. */
+  readonly nameElement: string;
+  /**
+   * The names the part may have there, the first one the file holds is taken: its full name, and that without the
+   * name of its component, which the file of a rule of workflow does not repeat.
+   */
+  readonly names: readonly string[];
+}
+
+/** What a side has of a part: the file of its component with where the part stands in it, or a file of its own. */
+export interface PartFile {
+  readonly meaning: FileMeaning;
+  /** Where the part stands in the file. Not given where the file is the part. */
+  readonly part?: PartOf | undefined;
+}
+
+/** The entry of a part in a file, with the root of the file and the place of the entry. */
+interface Located {
+  readonly entry: MeaningElement;
+  readonly root: MeaningElement;
+  readonly place: Place;
+  readonly at: string;
+}
+
+/** The entries of the parts of a file, by the element that holds them and the element of their name, then by name. */
+const entriesOfFiles = new WeakMap<MeaningElement, Map<string, Map<string, MeaningElement>>>();
+
+/** The entries of a file that hold parts of one type, by their names. A name that stands twice keeps its first. */
+function entriesOf(root: MeaningElement, part: PartOf): ReadonlyMap<string, MeaningElement> {
+  let byElement = entriesOfFiles.get(root);
+  if (byElement === undefined) entriesOfFiles.set(root, (byElement = new Map<string, Map<string, MeaningElement>>()));
+  const of = `${part.element}\n${part.nameElement}`;
+  let entries = byElement.get(of);
+  if (entries === undefined) {
+    entries = new Map<string, MeaningElement>();
+    for (const child of root.children) {
+      if (child.name !== part.element) continue;
+      const name = childNamed(child, part.nameElement)?.text;
+      if (name !== undefined && name !== null && !entries.has(name)) entries.set(name, child);
+    }
+    byElement.set(of, entries);
+  }
+  return entries;
+}
+
+/** Where a side has a part: its entry in the file of its component, or the root of its own file. `null`: nowhere. */
+function located(file: PartFile): Located | null {
+  if (file.meaning.form !== 'xml') return null;
+  const { root } = file.meaning;
+  if (file.part === undefined) return { entry: root, root, place: rootPlace(root), at: '' };
+  const entries = entriesOf(root, file.part);
+  for (const name of file.part.names) {
+    const entry = entries.get(name);
+    if (entry === undefined) continue;
+    const place = below(rootPlace(root), file.part.element);
+    return { entry, root, place, at: `${place.at}[${name}]` };
+  }
+  return null;
+}
+
+/**
+ * Where a part differs, such as a label: its entry in the file of its component on one side held against its entry,
+ * or its own file, on the other. The two files may be any files of the sides, as where a project puts its labels in
+ * two folders. A difference has the place of the entry (`labels[Thanks]/value`). Where only one file holds the entry,
+ * the whole entry is the difference, and where neither does there is none.
+ */
+export function comparePart(first: PartFile, second: PartFile, sides: Sides = {}): Difference[] {
+  const one = located(first);
+  const other = located(second);
+  if (one === null && other === null) return [];
+  if (one === null || other === null) {
+    const held = one ?? other;
+    if (held === null) return [];
+    return [oneSided(held.place, held.at, one === null ? 'added' : 'removed', held.entry, null, true)];
+  }
+  // An entry and a file of its own are compared at the place of the entry, which gives the type of the part.
+  const { place, at } = first.part === undefined && second.part !== undefined ? other : one;
+  const out: Difference[] = [];
+  compareElements(one.entry, other.entry, place, at, { first: one.root, second: other.root }, sides, out);
+  return out;
+}
+
 /** True if two files differ in what they mean, where the table does not explain it. */
 export function differ(differences: readonly Difference[]): boolean {
   return differences.some((difference) => difference.explained === null);
@@ -641,23 +734,33 @@ export function recordTypeContext(path: string, read: (path: string) => Uint8Arr
   const match = /^(|.*\/)objects\/([^/]+)\/recordTypes\/[^/]+\.recordType-meta\.xml$/.exec(path);
   if (match === null) return undefined;
   const [, root = '', object = ''] = match;
+  // Each file is read once, and each picklist worked out once: a record type names every picklist of its object.
+  const files = new Map<string, MeaningElement | null>();
   const xmlOf = (file: string): MeaningElement | null => {
-    const bytes = read(file);
-    const meaning = bytes === null ? null : fileMeaning(file, bytes);
-    return meaning?.form === 'xml' ? meaning.root : null;
+    if (!files.has(file)) {
+      const bytes = read(file);
+      const meaning = bytes === null ? null : fileMeaning(file, bytes);
+      files.set(file, meaning?.form === 'xml' ? meaning.root : null);
+    }
+    return files.get(file) ?? null;
   };
+  const valuesOf = (picklist: string): readonly string[] | null => {
+    const set = xmlOf(`${root}objects/${object}/fields/${picklist}.field-meta.xml`)?.children.find(
+      (child) => child.name === 'valueSet',
+    );
+    if (set === undefined) return null;
+    const definition = childNamed(set, 'valueSetDefinition');
+    if (definition !== undefined) return activeValues(definition, 'value');
+    const global = childNamed(set, 'valueSetName')?.text;
+    if (global === undefined || global === null) return null;
+    const values = xmlOf(`${root}globalValueSets/${global}.globalValueSet-meta.xml`);
+    return values === null ? null : activeValues(values, 'customValue');
+  };
+  const known = new Map<string, readonly string[] | null>();
   return {
     picklistValues(picklist: string): readonly string[] | null {
-      const set = xmlOf(`${root}objects/${object}/fields/${picklist}.field-meta.xml`)?.children.find(
-        (child) => child.name === 'valueSet',
-      );
-      if (set === undefined) return null;
-      const definition = childNamed(set, 'valueSetDefinition');
-      if (definition !== undefined) return activeValues(definition, 'value');
-      const global = childNamed(set, 'valueSetName')?.text;
-      if (global === undefined || global === null) return null;
-      const values = xmlOf(`${root}globalValueSets/${global}.globalValueSet-meta.xml`);
-      return values === null ? null : activeValues(values, 'customValue');
+      if (!known.has(picklist)) known.set(picklist, valuesOf(picklist));
+      return known.get(picklist) ?? null;
     },
   };
 }

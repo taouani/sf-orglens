@@ -17,6 +17,9 @@ May import from: `core`, `sources`, `extraction`.
 | `analysis.ts`              | `writeAnalysis`: the components and references of a snapshot, coverage per origin    |
 |                            | and the number of analysed components per type                                       |
 | `graph.ts`                 | `SnapshotGraph`: the one interface an engine reads components and references through |
+| `contents.ts`              | What a comparison reads of a snapshot: the blob of each file, whether it was         |
+|                            | analysed, each component with its version, and the references of the versions        |
+|                            | it asks for, by their ends, kind and `op`                                            |
 | `probe.ts`                 | What the SQLite build at hand can do                                                 |
 
 Decision records: [0025](../../../../docs/adr/0025-sqlite-driver.md) for the drivers,

@@ -1,0 +1,438 @@
+/**
+ * The comparison of two snapshots (decision records 0103 and 0114).
+ *
+ * A comparison holds two snapshots against each other, whatever their sources: an org and its repository, a sandbox
+ * and its org, two commits. It joins their components by key, which never holds the org, the source or the snapshot.
+ * A component is a component the source resolves its files into, such as a class with its two files, a field, or a
+ * label inside the file of the labels. What the analysis found below it, the members of a class or the elements of a
+ * flow, belongs to it. What the analysis holds and no file defines, such as a standard object of which a repository
+ * holds only fields, is a component of its own, without files.
+ *
+ * A component that one side defines and the other does not is `added` or `removed`. One that both define is
+ * `changed` where they differ in what a file means (`meaning.ts`) and no line of the table of defaults explains it,
+ * where a file is only on one side, where the analysis found a reference on one side only, or where it holds a part
+ * on one side only. Else it is `same`, and a file the table explains still says where it differs.
+ *
+ * Where both files of a pair have the same content, their hashes decide and neither is read. A part inside the file
+ * of another, such as a label, is compared by its own entry of that file on each side, and the file of its component
+ * without the entries of parts. Where both snapshots hold the same version of what the analysis found, the references
+ * are not read. A reference is held by its two ends, its kind and its `op`, and not by its place, its tier or its
+ * origin: an org adds elements, which moves the places, and checks names against its descriptions, which changes the
+ * tiers. What the analyses found is compared only where both sides were analysed by one version of the engine.
+ */
+import { buildKey, parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
+import type { ResolvedComponent } from '../sources/resolve.ts';
+import type { ReferenceEnds, SnapshotContents } from '../store/contents.ts';
+import {
+  compareFiles,
+  comparePart,
+  fileMeaning,
+  recordTypeContext,
+  withoutParts,
+  type Difference,
+  type FileMeaning,
+  type PartFile,
+  type SideContext,
+} from './meaning.ts';
+
+/** One side of a comparison: a snapshot as the comparison reads it. */
+export interface ComparedSide {
+  /** The components the source resolves the files of the snapshot into, with their files. */
+  readonly components: readonly ResolvedComponent[];
+  /** The content of each file, and what the analysis holds of each component. */
+  readonly contents: SnapshotContents;
+  /** The bytes of a file of the snapshot. */
+  read(path: string): Uint8Array;
+  /** The references of versions of components, by version (`readReferences` of `store/contents.ts`). */
+  references(versions: readonly number[]): ReadonlyMap<number, readonly ReferenceEnds[]>;
+}
+
+type Side = 'first' | 'second';
+
+/** A file of a component that differs, or that only one side holds. */
+interface FileComparison {
+  /** The path in the first snapshot. `null` where only the second holds the file. */
+  readonly first: string | null;
+  /** The path in the second snapshot. `null` where only the first holds the file. */
+  readonly second: string | null;
+  /** Where the two differ in what they mean, the second held against the first. Empty where one side has no file. */
+  readonly differences: readonly Difference[];
+}
+
+/** A component as two snapshots hold it. */
+export interface ComparedComponent {
+  readonly key: ComponentKey;
+  readonly type: string;
+  /** The full name as the first side spells it, or the second where only the second defines the component. */
+  readonly fullName: string;
+  /**
+   * `added` or `removed` where one side defines the component and the other does not: it does not hold it, or
+   * holds it only because the analysis found parts of it, as a repository does with a standard object of which it
+   * holds only fields.
+   */
+  readonly change: 'added' | 'removed' | 'changed' | 'same';
+  /**
+   * The files that differ, also where the table explains every difference, and those only one side holds. A part
+   * inside the file of another, such as a label, has the differences of its own entry of that file, and the file of
+   * its component has the others. Empty for a component that one side does not define.
+   */
+  readonly files: readonly FileComparison[];
+  /** The references of the component and of its parts that the analysis found on one side only. */
+  readonly references: readonly { readonly side: Side; readonly reference: ReferenceEnds }[];
+  /** The component or a part of it, such as a method, that the analysis of one side holds and that of the other not. */
+  readonly analysed: readonly { readonly side: Side; readonly key: ComponentKey }[];
+  /** True for a changed component that differs only where a file may hold a default the table does not know. */
+  readonly mayBeDefault: boolean;
+}
+
+/** What two snapshots hold against each other. */
+export interface Comparison {
+  /** Every component of either side, sorted by key. */
+  readonly components: readonly ComparedComponent[];
+  /** The components the source resolves that cannot be given a key, and so are not compared. */
+  readonly notCompared: readonly { readonly side: Side; readonly type: string; readonly fullName: string }[];
+  /**
+   * Whether what the analyses found is compared: where both sides were analysed by one version of the engine
+   * (`compared`). Else only the files are, and a component that only an analysis holds is in no list: a side was
+   * not analysed (`notAnalysed`), or two versions of the engine analysed them, which may find other references in
+   * the same files (`otherEngines`).
+   */
+  readonly analysis: 'compared' | 'notAnalysed' | 'otherEngines';
+}
+
+/** A component of one side, with its files and what the analysis holds of it and of its parts. */
+interface Unit {
+  readonly key: ComponentKey;
+  readonly type: string;
+  readonly fullName: string;
+  readonly files: string[];
+  /** For a component inside the file of another: that file, and the element of the file that holds it. */
+  readonly within?: NonNullable<ResolvedComponent['within']>;
+  /** The keys the analysis holds of the component and of its parts. */
+  readonly analysed: Set<ComponentKey>;
+}
+
+/** Whether a side defines a component: with files of its own, or with an entry in the file of another. */
+const defines = (unit: Unit): boolean => unit.files.length > 0 || unit.within !== undefined;
+
+const byText = (one: string, other: string): number => (one < other ? -1 : one > other ? 1 : 0);
+
+/** The number of components above a key: 0 for a component that is part of none. */
+function depthOf(key: ComponentKey): number {
+  let depth = 0;
+  for (let at = parentKey(key); at !== undefined; at = parentKey(at)) depth += 1;
+  return depth;
+}
+
+/** The components of one side, by key, with what the analysis holds of each where it is compared. */
+function unitsOf(
+  side: ComparedSide,
+  which: Side,
+  analysed: boolean,
+  notCompared: Comparison['notCompared'][number][],
+): Map<ComponentKey, Unit> {
+  const units = new Map<ComponentKey, Unit>();
+  for (const component of side.components) {
+    let key: ComponentKey;
+    try {
+      key = buildKey({ type: component.type, fullName: component.fullName });
+    } catch {
+      notCompared.push({ side: which, type: component.type, fullName: component.fullName });
+      continue;
+    }
+    const held = units.get(key);
+    // Two components of one key, whose names differ only in case, are compared as one with all their files.
+    if (held !== undefined) held.files.push(...component.files);
+    else {
+      units.set(key, {
+        key,
+        type: component.type,
+        fullName: component.fullName,
+        files: [...component.files],
+        ...(component.within === undefined ? {} : { within: component.within }),
+        analysed: new Set(),
+      });
+    }
+  }
+  if (!analysed) return units;
+  // A key the analysis holds belongs to the nearest component up its chain, itself first. One with none is a
+  // component of its own, without files. The keys are taken from the top down, so that such a component is there
+  // before its parts look for it.
+  const keys = [...side.contents.components.keys()]
+    .map((key) => ({ key, depth: depthOf(key) }))
+    .sort((one, other) => one.depth - other.depth || byText(one.key, other.key));
+  for (const { key } of keys) {
+    let unit: Unit | undefined;
+    for (let at: ComponentKey | undefined = key; at !== undefined && unit === undefined; at = parentKey(at)) {
+      unit = units.get(at);
+    }
+    if (unit === undefined) {
+      const { type, name } = parseKey(key);
+      unit = { key, type, fullName: side.contents.components.get(key)?.name ?? name, files: [], analysed: new Set() };
+      units.set(key, unit);
+    }
+    unit.analysed.add(key);
+  }
+  return units;
+}
+
+/** The folder of a path, with its slash at the end. `''` for a path at the top. */
+const folderOf = (path: string): string => path.slice(0, path.lastIndexOf('/') + 1);
+
+/**
+ * The name of each file within its component. A file is named by its path below the folder of the file of metadata
+ * (`-meta.xml`) of the component that it lies in, or else below the folder that holds all files of the component. Two
+ * sides lay out a component alike below that folder, wherever it is: a repository in the folders of a package, an org
+ * without them. A file of metadata is named without `-meta.xml` where the component has no other file of that name,
+ * as an object has none: so it is named as the file of the format of the Metadata API (`.object`). A component whose
+ * files lie in two folders, such as an object whose own file a project has in two folders of packages, has files of
+ * the same name.
+ */
+function namesOf(files: readonly string[]): Map<string, string> {
+  const all = new Set(files);
+  // Only the highest folders: a file of a static resource can end with `-meta.xml` and is no file of metadata.
+  const metadata = [...new Set(files.filter((file) => file.endsWith('-meta.xml')).map(folderOf))].sort(byText);
+  const anchors = metadata
+    .filter((folder) => !metadata.some((other) => other !== folder && folder.startsWith(other)))
+    .sort((one, other) => other.length - one.length);
+  let common = folderOf(files[0] ?? '');
+  for (const file of files) {
+    while (!file.startsWith(common)) common = folderOf(common.slice(0, -1));
+  }
+  const names = new Map<string, string>();
+  for (const file of files) {
+    const anchor = anchors.find((folder) => file.startsWith(folder)) ?? common;
+    const name = file.slice(anchor.length);
+    const bare = name.endsWith('-meta.xml') ? file.slice(0, -'-meta.xml'.length) : null;
+    names.set(file, bare !== null && !all.has(bare) ? name.slice(0, -'-meta.xml'.length) : name);
+  }
+  return names;
+}
+
+/**
+ * The files of a component on two sides, in pairs. A file at the same path on both sides is a pair. The others are
+ * paired by their names within the component (`namesOf`). A name that one side holds once is paired with every file of
+ * that name of the other side, so that each of two files of an object in two folders is held against the object of
+ * an org. A name that both sides hold more than once, or one side only, gives files of one side only.
+ */
+function pairsOf(
+  mine: readonly string[],
+  theirs: readonly string[],
+): { pairs: (readonly [string, string])[]; first: string[]; second: string[] } {
+  const inMine = new Set(mine);
+  const inTheirs = new Set(theirs);
+  const pairs: (readonly [string, string])[] = mine.filter((path) => inTheirs.has(path)).map((path) => [path, path]);
+  const byName = (files: readonly string[], paired: ReadonlySet<string>): Map<string, string[]> => {
+    const grouped = new Map<string, string[]>();
+    for (const [path, name] of namesOf(files)) {
+      if (!paired.has(path)) grouped.set(name, [...(grouped.get(name) ?? []), path]);
+    }
+    return grouped;
+  };
+  const left = byName(mine, inTheirs);
+  const right = byName(theirs, inMine);
+  const first: string[] = [];
+  const second: string[] = [];
+  for (const name of [...new Set([...left.keys(), ...right.keys()])].sort(byText)) {
+    const one = left.get(name) ?? [];
+    const other = right.get(name) ?? [];
+    if (one.length > 0 && other.length > 0 && (one.length === 1 || other.length === 1)) {
+      for (const path of one) for (const match of other) pairs.push([path, match]);
+    } else {
+      first.push(...one);
+      second.push(...other);
+    }
+  }
+  return { pairs, first, second };
+}
+
+/** What a comparison reads of a side: what a file means, and what a record type needs to know. */
+interface Reader {
+  meaning(path: string): FileMeaning;
+  context(path: string): SideContext | undefined;
+}
+
+/**
+ * Reads a side. A file that holds parts, such as the file of the labels, is read once for all of them, and kept. Any
+ * other file is read for its pair alone, so that what a comparison keeps does not grow with the files that differ.
+ */
+function readerOf(side: ComparedSide, partsIn: ReadonlyMap<string, unknown>): Reader {
+  const meanings = new Map<string, FileMeaning>();
+  const contexts = new Map<string, SideContext>();
+  const held = (path: string): Uint8Array | null => (side.contents.files.has(path) ? side.read(path) : null);
+  return {
+    meaning(path: string): FileMeaning {
+      const kept = meanings.get(path);
+      if (kept !== undefined) return kept;
+      const meaning = fileMeaning(path, side.read(path));
+      if (partsIn.has(path)) meanings.set(path, meaning);
+      return meaning;
+    },
+    // The record types of an object share what they need to know: the values of its picklists.
+    context(path: string): SideContext | undefined {
+      const folder = folderOf(path);
+      let context = contexts.get(folder);
+      if (context === undefined) {
+        context = recordTypeContext(path, held);
+        if (context !== undefined) contexts.set(folder, context);
+      }
+      return context;
+    },
+  };
+}
+
+/** The elements of each file of a side that hold parts, such as `labels` in the file of the labels. */
+function partElementsOf(units: ReadonlyMap<ComponentKey, Unit>): Map<string, Set<string>> {
+  const elements = new Map<string, Set<string>>();
+  for (const unit of units.values()) {
+    if (unit.within === undefined) continue;
+    const held = elements.get(unit.within.file) ?? new Set<string>();
+    held.add(unit.within.element);
+    elements.set(unit.within.file, held);
+  }
+  return elements;
+}
+
+/** What a side has of a part in a file: where its entry stands, by its full name or that without its component. */
+function partFile(unit: Unit, meaning: FileMeaning): PartFile {
+  if (unit.within === undefined) return { meaning };
+  const dot = unit.fullName.indexOf('.');
+  const names = dot === -1 ? [unit.fullName] : [unit.fullName, unit.fullName.slice(dot + 1)];
+  return { meaning, part: { element: unit.within.element, nameElement: unit.within.nameElement, names } };
+}
+
+/** Compares two snapshots: every component either holds, joined by key. */
+export function compareSnapshots(first: ComparedSide, second: ComparedSide): Comparison {
+  const notCompared: Comparison['notCompared'][number][] = [];
+  const [one, other] = [first.contents.analysedBy, second.contents.analysedBy];
+  const analysis = one === null || other === null ? 'notAnalysed' : one === other ? 'compared' : 'otherEngines';
+  const units = {
+    first: unitsOf(first, 'first', analysis === 'compared', notCompared),
+    second: unitsOf(second, 'second', analysis === 'compared', notCompared),
+  };
+  const partElements = { first: partElementsOf(units.first), second: partElementsOf(units.second) };
+  const readers = { first: readerOf(first, partElements.first), second: readerOf(second, partElements.second) };
+  const sameBlob = (path: string, match: string): boolean => {
+    const blob = first.contents.files.get(path);
+    return blob !== undefined && blob === second.contents.files.get(match);
+  };
+
+  /** The files of a component both sides define that differ, or that one side holds. */
+  const filesOf = (mine: Unit, theirs: Unit): FileComparison[] => {
+    const found: FileComparison[] = [];
+    if (mine.within !== undefined || theirs.within !== undefined) {
+      // A part inside a file is compared by its own entry, with its own file where the other side gives it one.
+      const left = mine.within === undefined ? mine.files : [mine.within.file];
+      const right = theirs.within === undefined ? theirs.files : [theirs.within.file];
+      for (const path of left) {
+        for (const match of right) {
+          if (mine.within !== undefined && theirs.within !== undefined && sameBlob(path, match)) continue;
+          const differences = comparePart(
+            partFile(mine, readers.first.meaning(path)),
+            partFile(theirs, readers.second.meaning(match)),
+          );
+          if (differences.length > 0) found.push({ first: path, second: match, differences });
+        }
+      }
+      return found;
+    }
+    const { pairs, first: alone, second: added } = pairsOf(mine.files, theirs.files);
+    for (const [path, match] of pairs) {
+      if (sameBlob(path, match)) continue;
+      // The entries of parts, such as the labels, are compared as the parts, and their order means nothing.
+      const parts = new Set([...(partElements.first.get(path) ?? []), ...(partElements.second.get(match) ?? [])]);
+      const differences = compareFiles(
+        withoutParts(readers.first.meaning(path), parts),
+        withoutParts(readers.second.meaning(match), parts),
+        { first: readers.first.context(path), second: readers.second.context(match) },
+      );
+      if (differences.length > 0) found.push({ first: path, second: match, differences });
+    }
+    for (const path of alone) found.push({ first: path, second: null, differences: [] });
+    for (const path of added) found.push({ first: null, second: path, differences: [] });
+    return found.sort((a, b) => byText(a.first ?? a.second ?? '', b.first ?? b.second ?? ''));
+  };
+
+  const keys = [...new Set([...units.first.keys(), ...units.second.keys()])].sort(byText);
+  /** Whether both sides define a component, or neither does, so that it is compared. */
+  const compared = (key: ComponentKey): boolean => {
+    const mine = units.first.get(key);
+    const theirs = units.second.get(key);
+    return mine !== undefined && theirs !== undefined && defines(mine) === defines(theirs);
+  };
+
+  // The references of the versions that differ, read at once for each side.
+  const versions = { first: new Set<number>(), second: new Set<number>() };
+  for (const key of keys) {
+    if (!compared(key)) continue;
+    for (const part of units.first.get(key)?.analysed ?? []) {
+      const mine = first.contents.components.get(part);
+      const theirs = second.contents.components.get(part);
+      if (mine === undefined || theirs === undefined || mine.version === theirs.version) continue;
+      versions.first.add(mine.version);
+      versions.second.add(theirs.version);
+    }
+  }
+  const referencesOf = {
+    first:
+      versions.first.size === 0 ? new Map<number, readonly ReferenceEnds[]>() : first.references([...versions.first]),
+    second:
+      versions.second.size === 0
+        ? new Map<number, readonly ReferenceEnds[]>()
+        : second.references([...versions.second]),
+  };
+  const textOf = (reference: ReferenceEnds): string => JSON.stringify([reference.to, reference.kind, reference.op]);
+
+  const components = keys.map((key): ComparedComponent => {
+    const mine = units.first.get(key);
+    const theirs = units.second.get(key);
+    if (!compared(key) || mine === undefined || theirs === undefined) {
+      const added = mine === undefined || (theirs !== undefined && !defines(mine));
+      const held = added ? theirs : mine;
+      if (held === undefined) throw new Error('A key of the comparison has a component on neither side.');
+      const change = added ? 'added' : 'removed';
+      const base = { key, type: held.type, fullName: held.fullName };
+      return { ...base, change, files: [], references: [], analysed: [], mayBeDefault: false };
+    }
+    const found = filesOf(mine, theirs);
+    const analysed: { side: Side; key: ComponentKey }[] = [];
+    for (const part of mine.analysed) {
+      if (!second.contents.components.has(part)) analysed.push({ side: 'first', key: part });
+    }
+    for (const part of theirs.analysed) {
+      if (!first.contents.components.has(part)) analysed.push({ side: 'second', key: part });
+    }
+    const references: { side: Side; reference: ReferenceEnds }[] = [];
+    for (const part of mine.analysed) {
+      const held = first.contents.components.get(part);
+      const match = second.contents.components.get(part);
+      // The same version holds the same references.
+      if (held === undefined || match === undefined || held.version === match.version) continue;
+      const left = referencesOf.first.get(held.version) ?? [];
+      const right = referencesOf.second.get(match.version) ?? [];
+      const inLeft = new Set(left.map(textOf));
+      const inRight = new Set(right.map(textOf));
+      for (const reference of left) if (!inRight.has(textOf(reference))) references.push({ side: 'first', reference });
+      for (const reference of right) if (!inLeft.has(textOf(reference))) references.push({ side: 'second', reference });
+    }
+    const unexplained = found.flatMap((file) => file.differences.filter((difference) => difference.explained === null));
+    const oneSided = found.some((file) => file.first === null || file.second === null);
+    const changed = oneSided || unexplained.length > 0 || references.length > 0 || analysed.length > 0;
+    return {
+      key,
+      type: mine.type,
+      fullName: mine.fullName,
+      change: changed ? 'changed' : 'same',
+      files: found,
+      references,
+      analysed,
+      mayBeDefault:
+        changed &&
+        !oneSided &&
+        references.length === 0 &&
+        analysed.length === 0 &&
+        unexplained.every((difference) => difference.mayBeDefault),
+    };
+  });
+  return { components, notCompared, analysis };
+}

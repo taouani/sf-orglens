@@ -341,6 +341,20 @@ packages/cli   the `orglens` binary                            imports only `@sf
   component of a package that the org listed and that is not in the snapshot makes its type partial for an answer
   only where a reference of the snapshot names it (a chain can go through it), or for what refers to a component
   with `--packages`.
+- Two snapshots are compared by what their files mean (`engines/meaning.ts`, decision records 0103 and 0113). A file
+  of Apex, JavaScript, markup or a style is text without its line ends at the end, a file of metadata is XML whose
+  entities, comments, namespaces, white space around texts and order of elements of different names mean nothing, and
+  any other file is its bytes. An element that holds what Salesforce writes where a file gives nothing, by the table
+  of `engines/defaults.ts`, means the same as none, and each line of the table names the note of the test org that
+  shows the element. A list is in order unless the table makes it a set, and its entries are matched by their names.
+  `engines/compare.ts` joins the components of two snapshots by key (decision record 0114): a component is what the
+  source resolves its files into, with what the analysis holds below it, and one that a side holds only through its
+  parts is `added` or `removed`. Its files are paired by their names below the folder of their `-meta.xml` file and
+  read only where their blobs differ. A part inside the file of another is compared by its own entry on each side, and
+  that file without the entries of parts. The references are held by their two ends, their kind and `op`, read only
+  for versions that differ, and compared only where both sides were analysed by one version of the engine. The step
+  "read" of "Live org" compares the files of the fixture project that the org hands back by what they mean, and names
+  elements, never values.
 - A snapshot of an org is cross-checked (decision records 0034 and 0045). `snapshot` asks the Dependency API of
   Salesforce after the last chunk and stores its rows beside the snapshot, as Salesforce wrote them
   (`store/dependencies.ts`). They are no references: the graph never reads them, and `impact` never shows one. Every

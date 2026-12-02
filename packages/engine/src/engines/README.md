@@ -7,8 +7,9 @@ component, level by level, through the interface `SnapshotGraph` of the store, a
 cover. It knows nothing of SQL, of sources or of the command line.
 
 `meaning.ts` reads what a file means and says where two files differ in it, and `defaults.ts` is the table of what
-Salesforce writes where a file gives nothing (decision records 0103 and 0113). The comparison of two snapshots, which
-is not built yet, is to use them. Access and coverage do not exist yet.
+Salesforce writes where a file gives nothing (decision records 0103 and 0113). `compare.ts` compares two snapshots
+with them: the components joined by key, their files by what they mean, and the references the analysis found on one
+side only (decision record 0114). Access and coverage do not exist yet.
 
 May import from: `core`, `sources`, `extraction`, `store`.
 
