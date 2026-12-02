@@ -27,8 +27,12 @@
  * - the test org held against a snapshot of the fixture project by the
  *   comparison of the engine (decision records 0114 and 0115): the change
  *   of each component of the fixture project, with the elements of its
- *   differences and the kinds of the references only one side holds, and
- *   of what only the org holds a count per type, without a name,
+ *   differences and the references and parts only one side holds. An end
+ *   or a part the fixture project holds is always named, as it is a name of
+ *   the project. One the org holds is named only where it is a key of the
+ *   project, of what its analysis holds or a target of its answer key. Of
+ *   what only the org holds, a count per type, without a name. A comparison
+ *   that fails is a warning,
  * - the descriptions of the objects that the org gave the snapshot: how
  *   many objects were asked for and described, and whether they hold the
  *   fields of the fixture project and those the mock org of the tests
@@ -62,7 +66,8 @@
  * that a description lacks, a file of the fixture project that differs
  * from the repository where the table of defaults does not explain it, and
  * a component of the fixture project that the comparison does not find the
- * same, but for the user of the outbound message and entries read in part.
+ * same, but for the user of the outbound message. A component that differs
+ * only by entries the snapshot reads in part gets a warning of its own.
  *
  *   node --no-warnings packages/engine/test/live/read-org.ts
  */
@@ -94,6 +99,7 @@ import { requestFailure } from '../../src/sources/org-http.ts';
 import { connectToOrg, type OrgSession } from '../../src/sources/org.ts';
 import { getBlob } from '../../src/store/blobs.ts';
 import { readDependencyRows, readFlowVersionIds, readListedIds, type ListedId } from '../../src/store/dependencies.ts';
+import { readSnapshotContents } from '../../src/store/contents.ts';
 import { readDescriptions } from '../../src/store/descriptions.ts';
 import { sqlGraph, type GraphReference } from '../../src/store/graph.ts';
 import { openStore, type Store } from '../../src/store/open.ts';
@@ -288,17 +294,20 @@ const NOT_READ_BECAUSE: Readonly<Record<ComparisonReport['notRead'][number]['rea
  * The test org held against a snapshot of the fixture project by the comparison of the engine (decision records 0114
  * and 0115): the fixture project is the first side, the org the second. Each component of the fixture project that is
  * not the same is named, with the type and the elements of each difference, never a value, and the kinds of the
- * references and the parts only one side holds. A name the org gives is shown only where `named` holds its key: the
- * keys of the fixture project and the targets its answer key names. Of what only the org holds, a count per type.
+ * references and the parts only one side holds. An end or a part of the fixture project is always shown, as it is a
+ * name of the project. A name the org gives is shown only where `named` holds its key: the keys of the fixture project,
+ * of what its analysis holds, and the targets its answer key names. Of what only the org holds, a count per type.
  * `unexplained` counts the components of the fixture project that are not the same as in the repository, but for the
- * user of the outbound message, which the tool of the tests changes on the way, and entries the snapshot reads in
- * part: the pass mark of work package 3 of Phase 4 is that it is 0.
+ * user of the outbound message, which the tool of the tests changes on the way, and but for those that differ only by
+ * entries the snapshot reads in part. Those are counted apart (`inPart`), as work package 6 reads the permissions
+ * whole. The pass mark of work package 3 of Phase 4 excepts only the user, so it is met when both are 0. Each has a
+ * warning of its own.
  */
 export function comparisonLines(
   log: PublicLog,
   report: ComparisonReport,
   named: ReadonlySet<string>,
-): { readonly lines: string[]; readonly unexplained: number } {
+): { readonly lines: string[]; readonly unexplained: number; readonly inPart: number } {
   const keyShown = (key: string, side: 'first' | 'second'): string =>
     side === 'first' || named.has(key) ? key : '(a name of the org that is not shown)';
   const elementName = (element: string): string => {
@@ -330,7 +339,7 @@ export function comparisonLines(
         if (kind !== 'other') continue;
         const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}`;
         said.push(
-          `${difference.type === '' ? '(text)' : typeName(difference.type)} ${elementName(difference.element)} (${how})`,
+          `${difference.type === '' ? '(not XML)' : typeName(difference.type)} ${elementName(difference.element)} (${how})`,
         );
       }
     }
@@ -423,10 +432,17 @@ export function comparisonLines(
             .join(', ')}.`
     }`,
   );
+  const unkeyed = (side: 'first' | 'second'): number => report.notCompared.filter((one) => one.side === side).length;
   if (report.notCompared.length > 0) {
-    lines.push(`Components whose name no key can hold, not compared: ${String(report.notCompared.length)}.`);
+    lines.push(
+      `Components whose name no key can hold, not compared: of the fixture project ${String(unkeyed('first'))}, of the org ${String(unkeyed('second'))}.`,
+    );
   }
-  return { lines, unexplained: otherChanged + notInOrg + notReadByOrg };
+  return {
+    lines,
+    unexplained: otherChanged + notInOrg + notReadByOrg + unkeyed('first'),
+    inPart: counts.inPart,
+  };
 }
 
 /**
@@ -2298,7 +2314,6 @@ export async function readOrg(
   };
   process.once('exit', remove);
   writeFileSync(join(root, 'orglens.toml'), CONFIG);
-  cpSync(FIXTURE_PROJECT, join(root, PROJECT), { recursive: true });
 
   // Every request the engine sends to the Metadata API, counted where the HTTP library announces it.
   let requests = 0;
@@ -2337,6 +2352,7 @@ export async function readOrg(
   };
 
   try {
+    cpSync(FIXTURE_PROJECT, join(root, PROJECT), { recursive: true });
     let failure: unknown;
     let taken: CoverageReport['snapshot'] | undefined;
     let crossCheck: CrossCheckReport | null = null;
@@ -2351,6 +2367,8 @@ export async function readOrg(
       failure = error;
     }
     const ended = Date.now();
+    // The memory of the snapshot, before the snapshot of the fixture project and the comparison.
+    const memory = process.resourceUsage().maxRSS;
 
     // The fixture project as a repository, which the snapshot of the org is held against, after the time is taken.
     let comparison: ComparisonReport | undefined;
@@ -2376,7 +2394,7 @@ export async function readOrg(
       );
     }
     log.say(
-      `Requests to the Metadata API: ${String(requests)}. Largest memory of the process: ${String(Math.round(process.resourceUsage().maxRSS / 1024))} MB.`,
+      `Requests to the Metadata API: ${String(requests)}. Largest memory of the process: ${String(Math.round(memory / 1024))} MB.`,
     );
 
     let fixtureWhole = false;
@@ -2392,12 +2410,27 @@ export async function readOrg(
         );
         if (row !== undefined) fixtureWhole = describe(log, store, count(row['id']));
         if (comparison !== undefined) {
-          const held = comparisonLines(log, comparison, fixtureKeys());
+          // What the analysis of the project holds is of the repository, and may be named.
+          const named = new Set<string>([
+            ...fixtureKeys(),
+            ...readSnapshotContents(store, comparison.first.id).components.keys(),
+          ]);
+          const held = comparisonLines(log, comparison, named);
           log.say('');
           for (const line of held.lines) log.say(line);
           if (held.unexplained > 0) {
             log.say(
               `::warning::${plural(held.unexplained, 'component', 'components')} of the fixture project ${held.unexplained === 1 ? 'is' : 'are'} not the same in the test org as in the repository, but for the user of the outbound message and entries read in part. The lines above name ${held.unexplained === 1 ? 'it' : 'them'}.`,
+            );
+          }
+          if (held.inPart > 0) {
+            log.say(
+              `::warning::${plural(held.inPart, 'component', 'components')} of the fixture project ${held.inPart === 1 ? 'differs' : 'differ'} from the repository only by entries the snapshot reads in part. The pass mark of work package 3 of Phase 4 excepts only the user of the outbound message: ${held.inPart === 1 ? 'it is' : 'they are'} the same only once work package 6 reads the permissions whole.`,
+            );
+          }
+          if (comparison.analysis !== 'compared') {
+            log.say(
+              '::warning::What the analyses found is not compared, so a reference only one side holds is not shown. The line above says why.',
             );
           }
         } else if (comparisonFailure !== undefined) {

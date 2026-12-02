@@ -432,13 +432,13 @@ describe('the test org held against the fixture project by the comparison of the
     fullName: string,
     change: Component['change'],
     differences: readonly Difference[] = [],
-    more: Partial<Pick<Component, 'references' | 'analysed'>> = {},
+    more: Partial<Pick<Component, 'references' | 'analysed' | 'files'>> = {},
   ): Component => ({
     key: buildKey({ type, fullName }),
     type,
     fullName,
     change,
-    files: differences.length === 0 ? [] : [{ first: 'a', second: 'a', differences }],
+    files: more.files ?? (differences.length === 0 ? [] : [{ first: 'a', second: 'a', differences }]),
     references: more.references ?? [],
     analysed: more.analysed ?? [],
     mayBeDefault: false,
@@ -555,20 +555,76 @@ describe('the test org held against the fixture project by the comparison of the
       ...report.components.filter((one) => !/secret|hidden/i.test(one.fullName)).map((one) => one.key),
       buildKey({ type: 'ApexPage', fullName: 'Invoices' }),
     ]);
-    const { lines, unexplained } = comparisonLines(log, report, named);
+    const { lines, unexplained, inPart } = comparisonLines(log, report, named);
     expect(lines).toEqual([
       'The test org held against the fixture project, component by component, by the comparison of the engine (decision records 0114 and 0115):',
       'The comparison is not complete: the snapshot of the test org is partial.',
       'What the analyses found is compared too.',
       'Components of the fixture project: 12. The same: 5. The same but for defaults the table of the engine explains: 1. Changed only by the user of the outbound message: 1. Changed only by entries the snapshot reads in part: 1. Changed otherwise: 2. Not in the org: 1. Not read by the org: 1.',
-      '- ApexClass InvoiceService: (text) (the whole file) (another value); a reference only the org holds: ApexClass:invoiceservice reads (a name of the org that is not shown); a reference only the repository holds: ApexClass:invoiceservice reads CustomField:invoice__c.amount__c',
+      '- ApexClass InvoiceService: (not XML) (the whole file) (another value); a reference only the org holds: ApexClass:invoiceservice reads (a name of the org that is not shown); a reference only the repository holds: ApexClass:invoiceservice reads CustomField:invoice__c.amount__c',
       '- ApexClass Gone: not in the org',
       '- CustomField Invoice__c.Note__c: CustomField somethingNew (the org added, may be a default)',
       '- ApexPage Invoices: not compared, the org listed it and did not hand it out',
       'Components only the org holds: 4, by type: CustomObject 2, CustomTab 1, StaticResource 1.',
     ]);
-    expect(unexplained).toBe(4);
+    expect([unexplained, inPart]).toEqual([4, 1]);
     expect(lines.join('\n')).not.toMatch(/secret|maybe|someone|hidden|plan__c/i);
+  });
+
+  it('names a part or an end the org holds only where it is of the project, and counts what has no key by side', () => {
+    const { log } = collected();
+    const service = buildKey({ type: 'ApexClass', fullName: 'InvoiceService' });
+    const flow = buildKey({ type: 'Flow', fullName: 'Invoice_Flow' });
+    const other: ComparisonReport = {
+      ...report,
+      second: snapshot(1, 'org'),
+      analysis: 'otherEngines',
+      complete: true,
+      types: [counts('ApexClass', { changed: 2 }), counts('Flow', { changed: 1 })],
+      components: [
+        component('ApexClass', 'InvoiceService', 'changed', [], {
+          references: [
+            {
+              side: 'second',
+              from: 'ApexClass:secretclass' as ComponentKey,
+              to: 'CustomField:invoice__c.amount__c',
+              kind: 'reads',
+              op: 'read',
+            },
+          ],
+          analysed: [
+            { side: 'first', key: `${service}#method:total()` as ComponentKey },
+            { side: 'second', key: `${service}#method:secretplan()` as ComponentKey },
+          ],
+        }),
+        component('ApexClass', 'SecretWidget', 'changed', [], {
+          files: [{ first: null, second: 'classes/SecretWidget.cls', differences: [] }],
+        }),
+        component('Flow', 'Invoice_Flow', 'changed', [
+          difference('Secret-Type', 'secretElement-x', 'changed', 'a', 'b'),
+        ]),
+      ],
+      notRead: [],
+      notCompared: [
+        { side: 'first', type: 'ApexClass', fullName: 'Odd' },
+        { side: 'second', type: 'ApexClass', fullName: 'SecretOdd' },
+      ],
+    };
+    const named = new Set<string>([service, flow, 'CustomField:invoice__c.amount__c']);
+    const { lines, unexplained, inPart } = comparisonLines(log, other, named);
+    expect(lines).toEqual([
+      'The test org held against the fixture project, component by component, by the comparison of the engine (decision records 0114 and 0115):',
+      'The comparison is complete.',
+      'Only the files are compared: two versions of the engine analysed them.',
+      'Components of the fixture project: 3. The same: 0. The same but for defaults the table of the engine explains: 0. Changed only by the user of the outbound message: 0. Changed only by entries the snapshot reads in part: 0. Changed otherwise: 3. Not in the org: 0. Not read by the org: 0.',
+      '- ApexClass InvoiceService: a reference only the org holds: (a name of the org that is not shown) reads CustomField:invoice__c.amount__c; a part only the repository holds: ApexClass:invoiceservice#method:total(); a part only the org holds: (a name of the org that is not shown)',
+      '- ApexClass (a name that is not shown): a file only the org holds',
+      '- Flow Invoice_Flow: (a type that is not shown) (an element that is not shown) (another value)',
+      'Components only the org holds: 0.',
+      'Components whose name no key can hold, not compared: of the fixture project 1, of the org 1.',
+    ]);
+    expect([unexplained, inPart]).toEqual([4, 0]);
+    expect(lines.join('\n')).not.toMatch(/secret/i);
   });
 });
 
