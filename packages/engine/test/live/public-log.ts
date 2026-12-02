@@ -66,7 +66,11 @@
  * many dates moved, how many components have a new id, are new or are
  * gone, and of a component of the fixture project or of an object of its
  * fields whether its date moved and what Salesforce said of it in its
- * answer to a deploy, and no date (`measure-dates.ts`). On top of the forms, nothing is printed that
+ * answer to a deploy, and no date (`measure-dates.ts`). Of a file of the
+ * fixture project that came back from the org, a tool may show where it
+ * differs from the repository in what it means: the type of the component
+ * and the names of the elements, how it differs, whether the table of
+ * defaults of the engine explains it, and no value (`read-org.ts`). On top of the forms, nothing is printed that
  * contains a word of the settings of the login or of the address or the id
  * of the org.
  */

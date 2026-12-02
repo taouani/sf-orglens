@@ -125,6 +125,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0110](0110-a-pair-to-a-type-that-holds-no-metadata-is-counted-apart.md)   | A pair to a type of Apex that holds no metadata is counted apart                                                         | Accepted                                                               |            |
 | [0111](0111-an-answer-can-be-limited-and-marks-what-calls-lead-to.md)      | An impact answer can be limited, and marks what calls lead to                                                            | Accepted                                                               |            |
 | [0112](0112-a-name-from-the-describe-a-class-keeps-is-not-followed.md)     | A name taken from the describe a class keeps is not followed, and says so                                                | Accepted                                                               |            |
+| [0113](0113-the-meaning-of-a-file-and-the-table-of-defaults.md)            | The meaning of a file, and the table of what Salesforce writes where a file gives nothing                                | Accepted                                                               |            |
 
 ## Writing a record
 

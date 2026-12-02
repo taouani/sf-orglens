@@ -19,8 +19,11 @@
  *   in how many files the child relationship `Contacts` stands, by the
  *   element of metadata or the folder,
  * - the components and the files of the fixture project: whether they are
- *   in the snapshot, and how a file that came back differs from the file
- *   of the repository,
+ *   in the snapshot, and where a file that came back differs from the file
+ *   of the repository in what it means (decision records 0103 and 0113):
+ *   the type and the element, whether the org added it, left it out or
+ *   wrote another value or another order, and whether the table of
+ *   defaults of the engine explains it, and never a value,
  * - the descriptions of the objects that the org gave the snapshot: how
  *   many objects were asked for and described, and whether they hold the
  *   fields of the fixture project and those the mock org of the tests
@@ -51,7 +54,8 @@
  * parts that the engine calls whole lacks a row of that reading. A real
  * org lists components it does not hand out, so a snapshot that is partial
  * for that reason is a warning, and so is a field of the fixture project
- * that a description lacks.
+ * that a description lacks, and a file of the fixture project that differs
+ * from the repository where the table of defaults does not explain it.
  *
  *   node --no-warnings packages/engine/test/live/read-org.ts
  */
@@ -68,6 +72,7 @@ import { openWorkspace } from '../../src/api/workspace.ts';
 import { buildKey, parseKey, type ComponentKey } from '../../src/core/keys.ts';
 import { isReferenceKind, RESOLUTIONS } from '../../src/core/references.ts';
 import { holdsNoMetadata, listedMatcher, type CrossCheckPair } from '../../src/engines/cross-check.ts';
+import { compareFiles, fileMeaning, recordTypeContext, type Difference } from '../../src/engines/meaning.ts';
 import {
   dependencyLimits,
   readDependencies,
@@ -85,7 +90,7 @@ import { sqlGraph, type GraphReference } from '../../src/store/graph.ts';
 import { openStore, type Store } from '../../src/store/open.ts';
 import { readPackages } from '../../src/store/packages.ts';
 import { descriptionsOfFolder } from '../helpers/mock-descriptions.ts';
-import { draftPlaces, FLOW_WITH_DRAFT } from './deploy-fixture.ts';
+import { draftPlaces, FLOW_WITH_DRAFT, MADE_UP_USER } from './deploy-fixture.ts';
 import { asStep } from './own-output.ts';
 import { everydayWords, type PublicLog } from './public-log.ts';
 import {
@@ -144,74 +149,113 @@ function table(rows: readonly (readonly string[])[]): string[] {
 const count = (value: unknown): number => (typeof value === 'number' ? value : Number(value ?? 0));
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
-/** The characters a metadata file can write as a reference. */
-const REFERENCES: Readonly<Record<string, string>> = { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' };
+/** The words of a line for how the file of the org differs from the repository. */
+const CHANGES: Readonly<Record<Difference['change'], string>> = {
+  added: 'the org added',
+  removed: 'the org left out',
+  changed: 'another value',
+  order: 'another order',
+};
 
-/** How often each element stands in a metadata file. */
-function elementsOf(xml: string): Map<string, number> {
-  const elements = new Map<string, number>();
-  for (const [, name = ''] of xml.matchAll(/<([A-Za-z][A-Za-z0-9]*)(?=[\s>/])/g)) {
-    elements.set(name, (elements.get(name) ?? 0) + 1);
+/**
+ * The types whose components a snapshot reads in part (`ACCESS_INCOMPLETE`): an entry the org left out of them is
+ * one the chunk of the snapshot did not let through, until work package 6 of Phase 4 reads them whole.
+ */
+const READ_IN_PART = new Set(['MutingPermissionSet', 'PermissionSet', 'Profile']);
+
+/** How a difference is counted: the table explains it, it is one the tools of the tests make, or neither. */
+function kindOf(difference: Difference): 'explained' | 'user' | 'in part' | 'other' {
+  if (difference.explained !== null) return 'explained';
+  if (
+    difference.type === 'WorkflowOutboundMessage' &&
+    difference.element === 'outboundMessages/integrationUser' &&
+    difference.change === 'changed' &&
+    difference.first === MADE_UP_USER
+  ) {
+    return 'user';
   }
-  return elements;
+  return READ_IN_PART.has(difference.type) && difference.change === 'removed' ? 'in part' : 'other';
 }
 
 /**
- * How the file of the fixture project that came back from an org differs
- * from the file of the repository, in words that hold nothing of either
- * but the names of elements. `null` if the two are the same, byte for byte.
+ * How the files of the fixture project that came back from the org differ from the repository in what they mean
+ * (decision records 0103 and 0113), in lines that name types and elements, and no value. `theirs` gives the bytes
+ * of a file of the snapshot, or `null` where it holds none. `unexplained` counts the files that differ where neither
+ * the table of defaults nor the tools of the tests explain it.
  */
-export function fileDifference(log: PublicLog, path: string, ours: Uint8Array, theirs: Uint8Array): string | null {
-  if (Buffer.compare(ours, theirs) === 0) return null;
-  const mine = Buffer.from(ours).toString('utf8');
-  const other = Buffer.from(theirs).toString('utf8');
-  const size = `${String(ours.length)} bytes here, ${String(theirs.length)} from the org`;
-  if (mine.replace(/\r\n/g, '\n') === other.replace(/\r\n/g, '\n')) return `only the line ends differ (${size})`;
-  const trimmed = (value: string): string =>
-    value
-      .split(/\r?\n/)
-      .map((line) => line.trimEnd())
-      .join('\n')
-      .trim();
-  if (trimmed(mine) === trimmed(other)) return `only white space at the end of lines or of the file differs (${size})`;
-
-  if (path.endsWith('.xml')) {
-    const here = elementsOf(mine);
-    const there = elementsOf(other);
-    const added: string[] = [];
-    const removed: string[] = [];
-    for (const name of [...new Set([...here.keys(), ...there.keys()])].sort()) {
-      const shown = log.name(name) ?? '(an element that is not shown)';
-      const change = (there.get(name) ?? 0) - (here.get(name) ?? 0);
-      if (change > 0) added.push(`${shown} (${String(change)})`);
-      if (change < 0) removed.push(`${shown} (${String(-change)})`);
+export function meaningLines(
+  log: PublicLog,
+  ours: ReadonlyMap<string, Uint8Array>,
+  theirs: (path: string) => Uint8Array | null,
+): { readonly lines: string[]; readonly unexplained: number } {
+  const elementName = (difference: Difference): string => {
+    if (difference.element === '') return '(the whole file)';
+    const names = difference.element.split('/').map((name) => log.name(name));
+    return names.every((name) => name !== null) ? names.join('/') : '(an element that is not shown)';
+  };
+  const typeName = (difference: Difference): string =>
+    difference.type === '' ? 'text' : (log.name(difference.type) ?? '(a type that is not shown)');
+  const rows = new Map<string, { files: Set<string>; entries: number; explained: number; mayBe: number }>();
+  const files = { same: 0, defaults: 0, user: 0, inPart: 0, other: [] as string[] };
+  const mine = (path: string): Uint8Array | null => ours.get(path) ?? null;
+  for (const [path, content] of ours) {
+    const other = theirs(path);
+    if (other === null) continue;
+    const differences = compareFiles(fileMeaning(path, content), fileMeaning(path, other), {
+      first: recordTypeContext(path, mine),
+      second: recordTypeContext(path, theirs),
+    });
+    for (const difference of differences) {
+      const key = [typeName(difference), elementName(difference), CHANGES[difference.change]].join('\t');
+      const row = rows.get(key) ?? { files: new Set(), entries: 0, explained: 0, mayBe: 0 };
+      row.files.add(path);
+      row.entries += 1;
+      if (difference.explained !== null) row.explained += 1;
+      if (difference.mayBeDefault) row.mayBe += 1;
+      rows.set(key, row);
     }
-    if (added.length === 0 && removed.length === 0) {
-      const flat = (value: string): string => value.replace(/>\s+</g, '><').trim();
-      if (flat(mine) === flat(other)) return `only white space between elements differs (${size})`;
-      // A character can be written as itself or as a reference to it: `'` or `&apos;`.
-      const plain = (value: string): string =>
-        flat(value).replace(/&(quot|apos|lt|gt|amp);/g, (_, name: string) => REFERENCES[name] ?? '');
-      return plain(mine) === plain(other)
-        ? `only how characters such as quotes are written differs (${size})`
-        : `the same elements, in another order or with other values (${size})`;
-    }
-    return [
-      added.length > 0 ? `the org added ${added.join(', ')}` : null,
-      removed.length > 0 ? `the org left out ${removed.join(', ')}` : null,
-      size,
-    ]
-      .filter((part) => part !== null)
-      .join('; ');
+    const kinds = new Set(differences.map(kindOf));
+    kinds.delete('explained');
+    if (differences.length === 0) files.same += 1;
+    else if (kinds.size === 0) files.defaults += 1;
+    else if (kinds.has('other')) {
+      const said = differences
+        .filter((difference) => kindOf(difference) === 'other')
+        .map((difference) => {
+          const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}`;
+          return `${typeName(difference)} ${elementName(difference)} (${how})`;
+        });
+      files.other.push(`- ${path}: ${[...new Set(said)].join('; ')}`);
+    } else if (kinds.has('in part')) files.inPart += 1;
+    else files.user += 1;
   }
-
-  const here = trimmed(mine).split('\n');
-  const there = trimmed(other).split('\n');
-  if (here.length !== there.length) {
-    return `${String(here.length)} lines here, ${String(there.length)} from the org (${size})`;
+  const lines = [
+    'What the files of the fixture project mean, held against the repository (decision records 0103 and 0113):',
+    `The same: ${String(files.same)}. The same but for defaults the table of the engine explains: ${String(files.defaults)}. ` +
+      `Different only by the user of the outbound message, which the tool of the tests changes on the way: ${String(files.user)}. ` +
+      `Different only by entries the snapshot reads in part: ${String(files.inPart)}. Different otherwise: ${String(files.other.length)}.`,
+  ];
+  if (rows.size > 0) {
+    lines.push(
+      ...table([
+        ['TYPE', 'ELEMENT', 'CHANGE', 'FILES', 'ENTRIES', 'EXPLAINED', 'MAY BE A DEFAULT'],
+        ...[...rows]
+          .sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0))
+          .map(([key, row]) => [
+            ...key.split('\t'),
+            String(row.files.size),
+            String(row.entries),
+            String(row.explained),
+            String(row.mayBe),
+          ]),
+      ]),
+    );
   }
-  const differing = here.filter((line, index) => line !== there[index]).length;
-  return `${plural(differing, 'line differs', 'lines differ')} of ${String(here.length)} (${size})`;
+  lines.push(...files.other.slice(0, DIFFERENCES_SHOWN));
+  if (files.other.length > DIFFERENCES_SHOWN) {
+    lines.push(`- and ${String(files.other.length - DIFFERENCES_SHOWN)} more files that differ.`);
+  }
+  return { lines, unexplained: files.other.length };
 }
 
 /**
@@ -955,28 +999,29 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
   if (incomplete.length > MISSING_SHOWN) log.say(`- and ${String(incomplete.length - MISSING_SHOWN)} more components.`);
 
   const missing: string[] = [];
-  const differences: string[] = [];
   let same = 0;
-  for (const [path, content] of ours) {
+  const theirs = (path: string): Uint8Array | null => {
     const blob = inSnapshot.get(path);
-    if (blob === undefined) {
-      missing.push(path);
-      continue;
-    }
-    const difference = fileDifference(log, path, content, getBlob(store, blob));
-    if (difference === null) same += 1;
-    else differences.push(`- ${path}: ${difference}`);
+    return blob === undefined ? null : getBlob(store, blob);
+  };
+  for (const [path, content] of ours) {
+    const other = theirs(path);
+    if (other === null) missing.push(path);
+    else if (Buffer.compare(content, other) === 0) same += 1;
   }
   log.say(
     `Files of the fixture project: ${String(ours.size)}. In the snapshot: ${String(ours.size - missing.length)}. ` +
-      `The same byte for byte: ${String(same)}. Different: ${String(differences.length)}.`,
+      `The same byte for byte: ${String(same)}. Different: ${String(ours.size - missing.length - same)}.`,
   );
   for (const path of missing.slice(0, MISSING_SHOWN)) log.say(`- ${path}: not in the snapshot`);
   if (missing.length > MISSING_SHOWN)
     log.say(`- and ${String(missing.length - MISSING_SHOWN)} more files that are not in the snapshot.`);
-  for (const line of differences.slice(0, DIFFERENCES_SHOWN)) log.say(line);
-  if (differences.length > DIFFERENCES_SHOWN) {
-    log.say(`- and ${String(differences.length - DIFFERENCES_SHOWN)} more files that differ.`);
+  const meant = meaningLines(log, ours, theirs);
+  for (const line of meant.lines) log.say(line);
+  if (meant.unexplained > 0) {
+    log.say(
+      `::warning::${plural(meant.unexplained, 'file', 'files')} of the fixture project ${meant.unexplained === 1 ? 'differs' : 'differ'} from the repository in what ${meant.unexplained === 1 ? 'it means' : 'they mean'}, where the table of defaults of the engine does not explain it. The lines above name the elements.`,
+    );
   }
   for (const line of flowLines(log, (path) => (inSnapshot.has(path) ? fileText(path) : null))) {
     log.say(line);

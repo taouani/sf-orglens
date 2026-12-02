@@ -51,7 +51,7 @@ import {
   descriptionLines,
   DESCRIPTIONS_HEADING,
   failedRequestLines,
-  fileDifference,
+  meaningLines,
   flowLines,
   flowVersionLines,
   flowVersionsNotReadLine,
@@ -345,47 +345,55 @@ describe('a problem of a deploy, as it is printed', () => {
   });
 });
 
-describe('how a file that came back differs', () => {
-  const { log } = collected();
-  const difference = (path: string, ours: string, theirs: string): string | null =>
-    fileDifference(log, path, Buffer.from(ours), Buffer.from(theirs));
+describe('how the files that came back differ in what they mean', () => {
+  const field = (inner: string): string =>
+    `<?xml version="1.0" encoding="UTF-8"?>\n<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">\n    <fullName>A__c</fullName>\n${inner}</CustomField>\n`;
+  const workflow = (user: string): string =>
+    `<Workflow><outboundMessages><fullName>Notify</fullName><integrationUser>${user}</integrationUser></outboundMessages></Workflow>`;
+  const ours = new Map(
+    Object.entries({
+      'classes/A.cls': 'class A {\n}\n',
+      'objects/X__c/fields/A__c.field-meta.xml': field('    <label>A</label>\n'),
+      'objects/X__c/fields/B__c.field-meta.xml': field('    <description>secret words</description>\n'),
+      'objects/X__c/fields/C__c.field-meta.xml': field('    <label>C</label>\n'),
+      'profiles/P.profile-meta.xml':
+        '<Profile><classAccesses><apexClass>A</apexClass><enabled>true</enabled></classAccesses><custom>true</custom></Profile>',
+      'workflows/X__c.workflow-meta.xml': workflow(MADE_UP_USER),
+      'pages/Missing.page': '<apex:page/>',
+    }).map(([path, text]) => [path, Buffer.from(text)]),
+  );
+  const theirs = new Map(
+    Object.entries({
+      'classes/A.cls': 'class A {\r\n}',
+      'objects/X__c/fields/A__c.field-meta.xml': field(
+        '    <label>A</label>\n    <trackTrending>false</trackTrending>\n',
+      ),
+      'objects/X__c/fields/B__c.field-meta.xml': field('    <description>other secret</description>\n'),
+      'objects/X__c/fields/C__c.field-meta.xml': field(
+        '    <label>C</label>\n    <somethingNew>maybe</somethingNew>\n',
+      ),
+      'profiles/P.profile-meta.xml': '<Profile><custom>true</custom></Profile>',
+      'workflows/X__c.workflow-meta.xml': workflow('someone@example.com'),
+    }).map(([path, text]) => [path, Buffer.from(text)]),
+  );
 
-  it('says nothing of two files that are the same', () => {
-    expect(difference('classes/A.cls', 'class A {}\n', 'class A {}\n')).toBeNull();
-  });
-
-  it('tells line ends and white space from content', () => {
-    expect(difference('classes/A.cls', 'class A {\n}\n', 'class A {\r\n}\r\n')).toBe(
-      'only the line ends differ (12 bytes here, 14 from the org)',
-    );
-    expect(difference('classes/A.cls', 'class A {\n}\n', 'class A {  \n}')).toBe(
-      'only white space at the end of lines or of the file differs (12 bytes here, 13 from the org)',
-    );
-    expect(difference('classes/A.cls', 'class A {\n  Integer a;\n}\n', 'class A {\n  Integer b;\n}\n')).toBe(
-      '1 line differs of 3 (25 bytes here, 25 from the org)',
-    );
-    expect(difference('classes/A.cls', 'class A {\n}\n', 'class A {\n  // more\n}\n')).toBe(
-      '2 lines here, 3 from the org (12 bytes here, 22 from the org)',
-    );
-  });
-
-  it('names the elements an org added to a metadata file or left out, and nothing of their values', () => {
-    const ours =
-      '<CustomField><fullName>A__c</fullName><label>A</label><description>secret words</description></CustomField>';
-    const theirs =
-      '<CustomField><fullName>A__c</fullName><externalId>false</externalId><label>A</label><trackTrending>false</trackTrending></CustomField>';
-    expect(difference('objects/X__c/fields/A__c.field-meta.xml', ours, theirs)).toBe(
-      'the org added externalId (1), trackTrending (1); the org left out description (1); 107 bytes here, 134 from the org',
-    );
-    expect(difference('a.xml', '<a><b>1</b><c>2</c></a>', '<a><c>2</c><b>1</b></a>')).toBe(
-      'the same elements, in another order or with other values (23 bytes here, 23 from the org)',
-    );
-    expect(difference('a.xml', "<a><b>it's</b></a>", '<a><b>it&apos;s</b></a>')).toBe(
-      'only how characters such as quotes are written differs (18 bytes here, 23 from the org)',
-    );
-    expect(difference('a.xml', '<a><b>1</b></a>', '<a>\n    <b>1</b>\n</a>')).toBe(
-      'only white space between elements differs (15 bytes here, 21 from the org)',
-    );
+  it('names the elements that differ, says which the table of defaults explains, and shows no value', () => {
+    const { log } = collected();
+    const { lines, unexplained } = meaningLines(log, ours, (path) => theirs.get(path) ?? null);
+    expect(lines).toEqual([
+      'What the files of the fixture project mean, held against the repository (decision records 0103 and 0113):',
+      'The same: 1. The same but for defaults the table of the engine explains: 1. Different only by the user of the outbound message, which the tool of the tests changes on the way: 1. Different only by entries the snapshot reads in part: 1. Different otherwise: 2.',
+      'TYPE                     ELEMENT                           CHANGE            FILES  ENTRIES  EXPLAINED  MAY BE A DEFAULT',
+      'CustomField              description                       another value     1      1        0          0',
+      'CustomField              somethingNew                      the org added     1      1        0          1',
+      'CustomField              trackTrending                     the org added     1      1        1          0',
+      'Profile                  classAccesses                     the org left out  1      1        0          0',
+      'WorkflowOutboundMessage  outboundMessages/integrationUser  another value     1      1        0          0',
+      '- objects/X__c/fields/B__c.field-meta.xml: CustomField description (another value)',
+      '- objects/X__c/fields/C__c.field-meta.xml: CustomField somethingNew (the org added, may be a default)',
+    ]);
+    expect(unexplained).toBe(2);
+    expect(lines.join('\n')).not.toMatch(/secret|maybe|someone|billing-fixture/);
   });
 });
 
@@ -2930,8 +2938,9 @@ describe('reading the test org', () => {
     expect(output).toContain(
       `Files of the fixture project: ${String(files)}. In the snapshot: ${String(files)}. The same byte for byte: ${String(files - 10)}. Different: 10.`,
     );
+    // What they mean is the same.
     expect(output).toContain(
-      '- objects/Invoice__c/fields/Summary__c.field-meta.xml: only how characters such as quotes are written differs (391 bytes here, 411 from the org)',
+      `The same: ${String(files)}. The same but for defaults the table of the engine explains: 0. Different only by the user of the outbound message, which the tool of the tests changes on the way: 0. Different only by entries the snapshot reads in part: 0. Different otherwise: 0.`,
     );
     // The org keeps a definition of each of the seven flows, which is a component of its own in the chunk.
     expect(output).toMatch(/^0 +82 +24 +\d+\.\d +1 +done$/m);
