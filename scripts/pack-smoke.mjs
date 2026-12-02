@@ -7,6 +7,8 @@
  * installed binary also takes a snapshot of the fixture project, and of the
  * project with a class that does not parse: the grammar of Apex is a file of
  * its own in a dependency, and is found only where the package is installed.
+ * Last, it runs the steps of the workflow of GitHub Actions that docs/ci.md
+ * shows, with the installed binary, on a repository of two commits.
  *
  * Run `pnpm run build` first.
  */
@@ -15,6 +17,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ciWorkflow } from '../packages/cli/test/helpers/ci-workflow.ts';
+import { commitAll } from '../packages/cli/test/helpers/git.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const windows = process.platform === 'win32';
@@ -178,6 +182,14 @@ try {
     fail(`the shipped schema is for version ${schemaVersion}, the output says ${String(status.schemaVersion)}`);
   }
 
+  // The workflow of docs/ci.md runs its steps with the installed binary, as a pull request of the repository and as
+  // one from a fork. It runs on Linux, and is not run on Windows, where `bash` is no shell of the runner.
+  if (windows) {
+    console.log('workflow of docs/ci.md: runs on Linux, not run on Windows');
+  } else {
+    for (const from of ['repository', 'fork']) runCiWorkflow(work, join(app, 'node_modules', '.bin'), from);
+  }
+
   // The engine must be importable by its package name from a plain program.
   writeFileSync(
     join(app, 'probe.mjs'),
@@ -187,6 +199,120 @@ try {
   if (engineVersion !== expectedVersion) fail(`engine import returned ${engineVersion}`);
 } finally {
   rmSync(work, { recursive: true, force: true });
+}
+
+/**
+ * Runs the steps of the workflow of docs/ci.md as GitHub would for a pull request `from` the repository or a fork,
+ * with the installed binary of `bin` in place of the version the workflow installs, on a repository of two commits
+ * that the Git helper of the tests makes: the fixture project, and a change of one method of it. `gh` is a stand-in
+ * that keeps the words it is called with. What a step evaluates (`${{ }}`, `if:`) is read from a short table, and an
+ * expression it does not know fails the run, so that the workflow cannot grow a step this run does not hold.
+ */
+function runCiWorkflow(work, bin, from) {
+  const { workflow } = ciWorkflow();
+  const runner = join(work, `workflow-${from}`);
+  const workspace = join(runner, 'workspace');
+  const temp = join(runner, 'temp');
+  const tools = join(runner, 'tools');
+  for (const dir of [workspace, temp, tools]) mkdirSync(dir, { recursive: true });
+  const summary = join(runner, 'summary.md');
+  const posted = join(runner, 'gh-words.txt');
+  writeFileSync(summary, '');
+  writeFileSync(join(tools, 'gh'), '#!/bin/sh\nprintf \'%s\\n\' "$@" > "$SMOKE_GH_WORDS"\n', { mode: 0o755 });
+
+  const contexts = {
+    'github.repository': 'owner/project',
+    'github.event.pull_request.head.repo.full_name': from === 'fork' ? 'stranger/project' : 'owner/project',
+    'github.event.pull_request.number': '7',
+    'github.token': 'not-a-token',
+  };
+  const value = (name) => {
+    if (!(name in contexts)) throw new Error(`The smoke test does not know the value ${name} of the workflow.`);
+    return contexts[name];
+  };
+  const expression = (text) => {
+    const compared = /^\s*([\w.]+)\s*(==|!=)\s*([\w.]+)\s*$/.exec(text);
+    if (compared === null) throw new Error(`The smoke test cannot evaluate "${text}" of the workflow.`);
+    const same = value(compared[1]) === value(compared[3]);
+    return compared[2] === '==' ? same : !same;
+  };
+
+  const steps = Object.values(workflow.jobs).flatMap((job) => job.steps);
+  let asked = false;
+  for (const step of steps) {
+    const label = step.name ?? step.uses ?? 'a step';
+    if (step.uses?.startsWith('actions/checkout@')) {
+      // The checkout: the fixture project at a first commit, and a second commit that changes one method.
+      const project = join(workspace, step.with?.path ?? '.');
+      cpSync(join(root, 'fixtures/billing-sfdx'), project, { recursive: true });
+      commitAll(project, runner);
+      const pricing = join(project, 'force-app/main/default/classes/InvoicePricing.cls');
+      const before = readFileSync(pricing, 'utf8');
+      const after = before.replace("'Gold' ? 0.1 : 0;", "'Gold' ? 0.15 : 0;");
+      if (after === before) throw new Error('The change of the smoke test does not apply to InvoicePricing.cls.');
+      writeFileSync(pricing, after);
+      commitAll(project, runner);
+      continue;
+    }
+    // Node.js runs this script, and the installed binary stands for the version the workflow installs.
+    if (step.uses?.startsWith('actions/setup-node@')) continue;
+    if (step.uses !== undefined) throw new Error(`The smoke test does not know the action ${step.uses}.`);
+    if (step.run === undefined) throw new Error(`The step "${label}" of the workflow runs nothing.`);
+    if (/^npm install --global /.test(step.run.trim())) continue;
+    if (step.if !== undefined && !expression(step.if)) continue;
+    const env = { ...process.env };
+    for (const [name, text] of Object.entries(step.env ?? {})) {
+      env[name] = text.replace(/\$\{\{([^}]*)\}\}/g, (_, name) => value(name.trim()));
+    }
+    Object.assign(env, {
+      PATH: [tools, bin, process.env.PATH].join(':'),
+      GITHUB_WORKSPACE: workspace,
+      GITHUB_REPOSITORY: contexts['github.repository'],
+      GITHUB_STEP_SUMMARY: summary,
+      RUNNER_TEMP: temp,
+      SMOKE_GH_WORDS: posted,
+    });
+    const script = join(runner, 'step.sh');
+    writeFileSync(script, step.run);
+    // As GitHub runs a step of `bash`.
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
+      cwd: workspace,
+      env,
+      encoding: 'utf8',
+    });
+    if (result.status !== 0) {
+      console.error(`${result.stdout}${result.stderr}`);
+      throw new Error(`The step "${label}" of the workflow ended with ${String(result.status)}.`);
+    }
+    if (step.run.includes('orglens impact')) asked = true;
+  }
+
+  const answer = join(temp, 'impact.md');
+  const markdown = asked && existsSync(answer) ? readFileSync(answer, 'utf8') : '';
+  const method = '`ApexClass:invoicepricing#method:discount(account)`';
+  if (!markdown.startsWith('## What refers to the changes\n') || !markdown.includes(`| changed | ↳ ${method} |`)) {
+    fail(`workflow of docs/ci.md (${from}): the Markdown does not name the changed method: ${markdown.slice(0, 600)}`);
+    return;
+  }
+  const words = existsSync(posted) ? readFileSync(posted, 'utf8').trim().split('\n') : [];
+  const shown = readFileSync(summary, 'utf8');
+  if (from === 'repository') {
+    const expected = ['pr', 'comment', '7', '--repo', 'owner/project', '--body-file', answer];
+    if (JSON.stringify(words) !== JSON.stringify(expected) || shown !== '') {
+      fail(
+        `workflow of docs/ci.md: gh was called with ${JSON.stringify(words)}, and the summary holds ${shown.length}`,
+      );
+      return;
+    }
+  } else if (words.length > 0 || shown !== markdown) {
+    fail(
+      `workflow of docs/ci.md (fork): gh was called with ${JSON.stringify(words)}, or the summary is not the answer`,
+    );
+    return;
+  }
+  console.log(
+    `workflow of docs/ci.md (${from}): ${from === 'fork' ? 'the summary of the job' : 'gh pr comment'} got the answer`,
+  );
 }
 
 if (process.exitCode === 1) {

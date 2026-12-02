@@ -35,5 +35,8 @@
   "dependencies": {
     "@sf-orglens/engine": "workspace:*",
     "commander": "15.1.0"
+  },
+  "devDependencies": {
+    "yaml": "2.9.1"
   }
 }

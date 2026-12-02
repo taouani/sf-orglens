@@ -3,6 +3,7 @@
  * together with the lines for a person. None of them writes to the terminal
  * or knows about exit codes of failures: that is `output.ts`.
  */
+import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   doctor,
@@ -27,6 +28,7 @@ import {
   type WorkspaceLocator,
 } from '@sf-orglens/engine';
 import { EXIT, table, UsageError, type Io, type Outcome } from './output.ts';
+import { cliVersion } from './version.ts';
 
 export interface Context {
   readonly io: Io;
@@ -951,6 +953,8 @@ export interface ImpactCommandOptions {
   readonly head?: string | undefined;
   /** The source each change is asked about in where its latest snapshot holds it. */
   readonly in?: string | undefined;
+  /** The file the answer about the changes is written to as Markdown (decision record 0121). */
+  readonly markdown?: string | undefined;
 }
 
 /** The value of `--depth` or `--limit`: a whole number from 1. */
@@ -1417,47 +1421,34 @@ function askedInName(change: ChangeImpact): string {
   return change.askedIn === 'in' ? `${named} of "${answer.snapshot.source}"` : `${named} (${change.askedIn ?? ''})`;
 }
 
-/**
- * The text of the answer about the changes between two commits (decision record 0120): the changes in a table, and
- * after it the results of each answer. Without `calls`, a table leaves out the results reached through a call.
- */
-function changesLines(report: ChangesReport, calls: boolean, asked: string): string[] {
-  const { base, head, counts } = report;
-  const commit = (snapshot: ComparedSnapshot): string =>
-    snapshot.commit === null ? `snapshot #${String(snapshot.id)}` : `commit ${shortCommit(snapshot.commit)}`;
-  const lines = [
-    `What refers to the changes of "${head.source}" from ${commit(base)} to ${commit(head)}, in snapshots #${String(base.id)} and #${String(head.id)}.`,
-  ];
-  if (report.in !== null) {
-    lines.push(
-      `A change that snapshot #${String(report.in.id)} of "${report.in.source}" holds is asked about there, and any other in the snapshot of a commit.`,
-    );
-  }
-  const components = counts.added + counts.removed + counts.changed;
-  if (components === 0) {
-    lines.push('The second commit adds, removes and changes no component.');
-  } else {
-    const kinds = [
-      counts.added > 0 ? `adds ${count(counts.added, 'component', 'components')}` : null,
-      counts.removed > 0
-        ? `removes ${counts.added > 0 ? String(counts.removed) : count(counts.removed, 'component', 'components')}`
-        : null,
-      counts.changed > 0
-        ? `changes ${counts.added + counts.removed > 0 ? String(counts.changed) : count(counts.changed, 'component', 'components')}`
-        : null,
-    ].filter((kind) => kind !== null);
-    const last = kinds.pop() ?? '';
-    const said = kinds.length === 0 ? last : `${kinds.join(', ')} and ${last}`;
-    lines.push(
-      `The second commit ${said}${counts.parts > 0 ? `, and ${count(counts.parts, 'member or element of them differs', 'members or elements of them differ')}` : ''}.`,
-    );
-  }
+/** The sentence that counts the changes between two commits. */
+function changedSentence({ counts }: ChangesReport): string {
+  if (counts.added + counts.removed + counts.changed === 0)
+    return 'The second commit adds, removes and changes no component.';
+  const kinds = [
+    counts.added > 0 ? `adds ${count(counts.added, 'component', 'components')}` : null,
+    counts.removed > 0
+      ? `removes ${counts.added > 0 ? String(counts.removed) : count(counts.removed, 'component', 'components')}`
+      : null,
+    counts.changed > 0
+      ? `changes ${counts.added + counts.removed > 0 ? String(counts.changed) : count(counts.changed, 'component', 'components')}`
+      : null,
+  ].filter((kind) => kind !== null);
+  const last = kinds.pop() ?? '';
+  const said = kinds.length === 0 ? last : `${kinds.join(', ')} and ${last}`;
+  return `The second commit ${said}${counts.parts > 0 ? `, and ${count(counts.parts, 'member or element of them differs', 'members or elements of them differ')}` : ''}.`;
+}
 
+/**
+ * The sentence that says whether the answer about the changes is complete, and if not why, or none where nothing is
+ * asked and nothing is missing. `compare` is the command that shows the comparison.
+ */
+function completeness(report: ChangesReport, compare: string): string[] {
   // What the answer does not cover comes before it: a short list must not be read as a complete one.
   const gaps: string[] = [];
   if (!report.comparisonComplete) {
     gaps.push(
-      `the comparison may miss a change: a snapshot is partial, files of it belong to no component, or an analysis had errors, as orglens compare ${base.source}@${String(base.id)} ${head.source}@${String(head.id)} says`,
+      `the comparison may miss a change: a snapshot is partial, files of it belong to no component, or an analysis had errors, as ${compare} says`,
     );
   }
   if (report.notRead.length > 0) {
@@ -1479,10 +1470,73 @@ function changesLines(report: ChangesReport, calls: boolean, asked: string): str
         : `${notComplete === answered.length ? `the ${String(answered.length)} answers` : `${String(notComplete)} of the ${String(answered.length)} answers`} ${notComplete === 1 ? 'is' : 'are'} not complete, as ${notComplete === 1 ? 'it says' : 'each says'} below`,
     );
   }
-  if (gaps.length > 0) lines.push(`The answer is not complete: ${gaps.join(', and ')}.`);
-  else if (answered.length > 0)
-    lines.push('The answer is complete: the comparison is, and so is the answer about each change.');
+  if (gaps.length > 0) return [`The answer is not complete: ${gaps.join(', and ')}.`];
+  return answered.length > 0
+    ? ['The answer is complete: the comparison is, and so is the answer about each change.']
+    : [];
+}
+
+/** Why an answer about a change is not complete, each reason without its full stop: its limit first. */
+function answerReasons(answer: ImpactReport): string[] {
+  const reasons = gapReasons(answer.notCovered);
+  if (answer.beyondLimit > 0) {
+    reasons.unshift(
+      `--limit ${String(answer.limit)} leaves out ${String(answer.beyondLimit)} of the ${String(answer.results.length + answer.beyondLimit)} components it found`,
+    );
+  }
+  return reasons;
+}
+
+/**
+ * What an answer says beside its results and its reasons: that it stops at its depth, that references name something
+ * without a component, and that a flow has a newer version than the one analysed. `name` writes a flow.
+ */
+function answerNotes(answer: ImpactReport, name: (text: string) => string): string[] {
+  const notes: string[] = [];
+  if (answer.beyondDepth) notes.push(`The answer stops at depth ${String(answer.depth)}, and references lead further.`);
+  if (answer.unresolved.length > 0) {
+    notes.push(
+      `${count(answer.unresolved.length, 'reference names', 'references name')} something that has no component in the snapshot.`,
+    );
+  }
+  for (const { flow, active } of answer.newerVersions) {
+    notes.push(
+      `${name(flow)} has a version newer than its active version ${String(active)}, which is not analysed: the answer is about the active version.`,
+    );
+  }
+  return notes;
+}
+
+/** The line that says how many components of managed packages an answer leaves out, or none. */
+function packagesNote(answer: ImpactReport): string[] {
+  if (answer.packagesLeftOut === 0) return [];
+  return [
+    `${count(answer.packagesLeftOut, 'component of a managed package refers', 'components of managed packages refer')} to it as well, and ${answer.packagesLeftOut === 1 ? 'is' : 'are'} left out. --packages keeps ${answer.packagesLeftOut === 1 ? 'it' : 'them'}.`,
+  ];
+}
+
+/**
+ * The text of the answer about the changes between two commits (decision record 0120): the changes in a table, and
+ * after it the results of each answer. Without `calls`, a table leaves out the results reached through a call.
+ */
+function changesLines(report: ChangesReport, calls: boolean, asked: string): string[] {
+  const { base, head, counts } = report;
+  const commit = (snapshot: ComparedSnapshot): string =>
+    snapshot.commit === null ? `snapshot #${String(snapshot.id)}` : `commit ${shortCommit(snapshot.commit)}`;
+  const lines = [
+    `What refers to the changes of "${head.source}" from ${commit(base)} to ${commit(head)}, in snapshots #${String(base.id)} and #${String(head.id)}.`,
+  ];
+  if (report.in !== null) {
+    lines.push(
+      `A change that snapshot #${String(report.in.id)} of "${report.in.source}" holds is asked about there, and any other in the snapshot of a commit.`,
+    );
+  }
+  lines.push(
+    changedSentence(report),
+    ...completeness(report, `orglens compare ${base.source}@${String(base.id)} ${head.source}@${String(head.id)}`),
+  );
   if (report.changes.length === 0) return lines;
+  const answered = report.changes.filter((change) => change.answer !== null);
 
   lines.push(
     '',
@@ -1513,16 +1567,12 @@ function changesLines(report: ChangesReport, calls: boolean, asked: string): str
   for (const change of answered) {
     const { answer } = change;
     if (answer === null) continue;
-    const reasons = gapReasons(answer.notCovered);
-    if (answer.beyondLimit > 0) {
-      reasons.unshift(
-        `--limit ${String(answer.limit)} leaves out ${String(answer.beyondLimit)} of the ${String(answer.results.length + answer.beyondLimit)} components it found`,
-      );
-    }
+    const reasons = answerReasons(answer);
     const shown = calls ? answer.results : answer.results.filter((result) => !result.viaCalls);
+    const packages = packagesNote(answer);
+    const notes = answerNotes(answer, (text) => text);
     // An answer that found nothing and misses nothing says all in the table. One whose results --no-calls hides says so.
-    const more = answer.beyondDepth || answer.unresolved.length > 0 || answer.newerVersions.length > 0;
-    if (answer.results.length === 0 && reasons.length === 0 && answer.packagesLeftOut === 0 && !more) continue;
+    if (answer.results.length === 0 && reasons.length === 0 && packages.length === 0 && notes.length === 0) continue;
     lines.push('', `What refers to ${change.key}, in snapshot ${askedInName(change)}:`);
     if (answer.results.length === 0) lines.push('Nothing that was analysed refers to it.');
     if (shown.length < answer.results.length) {
@@ -1531,25 +1581,9 @@ function changesLines(report: ChangesReport, calls: boolean, asked: string): str
         `${count(hidden, 'result is', 'results are')} reached through a call, and --no-calls leaves ${hidden === 1 ? 'it' : 'them'} out of the table.`,
       );
     }
-    if (answer.packagesLeftOut > 0) {
-      lines.push(
-        `${count(answer.packagesLeftOut, 'component of a managed package refers', 'components of managed packages refer')} to it as well, and ${answer.packagesLeftOut === 1 ? 'is' : 'are'} left out. --packages keeps ${answer.packagesLeftOut === 1 ? 'it' : 'them'}.`,
-      );
-    }
+    lines.push(...packages);
     if (reasons.length > 0) lines.push(`The answer is not complete: ${reasons.join(', and ')}.`);
-    if (answer.beyondDepth) {
-      lines.push(`The answer stops at depth ${String(answer.depth)}, and references lead further.`);
-    }
-    if (answer.unresolved.length > 0) {
-      lines.push(
-        `${count(answer.unresolved.length, 'reference names', 'references name')} something that has no component in the snapshot.`,
-      );
-    }
-    for (const { flow, active } of answer.newerVersions) {
-      lines.push(
-        `${flow} has a version newer than its active version ${String(active)}, which is not analysed: the answer is about the active version.`,
-      );
-    }
+    lines.push(...notes);
     if (shown.length > 0) lines.push(...resultsTable(shown, true));
   }
 
@@ -1570,6 +1604,150 @@ function changesLines(report: ChangesReport, calls: boolean, asked: string): str
     );
   }
   return lines;
+}
+
+/** How many results of each answer the Markdown lists. */
+const MARKDOWN_RESULTS = 20;
+/**
+ * The most characters the Markdown holds. GitHub takes a comment of 65,536 characters at most, and the summary of a
+ * job of 1 MiB. What does not fit is left out, the answers from the last back and then the rows of the table, and the
+ * Markdown says so.
+ */
+const MARKDOWN_CHARACTERS = 60_000;
+
+/** A text in a cell of a table of Markdown, as code. */
+const codeCell = (text: string): string => `\`${text.replaceAll('`', "'").replaceAll('|', '\\|')}\``;
+/** A text in HTML. */
+const inHtml = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+/**
+ * The answer about the changes between two commits as Markdown, for a comment on a pull request or the summary of a
+ * job (decision record 0121): the changes in a table, the first results of each answer, folded, and what the answer
+ * does not cover. Any tool can post it.
+ */
+function changesMarkdown(report: ChangesReport, version: string): string {
+  const { base, head } = report;
+  const commit = (snapshot: ComparedSnapshot): string =>
+    snapshot.commit === null ? `snapshot ${String(snapshot.id)}` : `commit ${codeCell(shortCommit(snapshot.commit))}`;
+  const where = (change: ChangeImpact): string => {
+    if (change.askedIn === 'in') return codeCell(report.in?.source ?? '');
+    return change.askedIn === 'base' ? 'first commit' : change.askedIn === 'head' ? 'second commit' : '–';
+  };
+  const top = [
+    '## What refers to the changes',
+    '',
+    `From ${commit(base)} to ${commit(head)} of ${codeCell(head.source)}, by OrgLens ${version}.`,
+    ...(report.in === null
+      ? []
+      : [`A change that the latest snapshot of ${codeCell(report.in.source)} holds is asked about there.`]),
+    changedSentence(report),
+    ...completeness(report, `orglens compare`),
+  ];
+  if (report.changes.length === 0) return `${top.join('\n')}\n`;
+
+  const answered = report.changes.filter((change) => change.answer !== null);
+  const changes = [
+    '',
+    `${count(report.counts.asked, 'change is', 'changes are')} asked about, and ${count(report.counts.results, 'component refers', 'components refer')} to ${report.counts.asked === 1 ? 'it' : 'them'}${report.changes.some((change) => (change.answer?.beyondLimit ?? 0) > 0) ? ', not counting those --limit leaves out' : ''}.${report.changes.some((change) => !change.itself) ? ' A component without an answer differs only through its parts, which are asked about.' : ''}`,
+    '',
+    '| Change | Component | Asked in | Found | Complete |',
+    '| --- | --- | --- | ---: | --- |',
+  ];
+  const rows = report.changes.map((change) => {
+    const { answer } = change;
+    return `| ${change.change} | ${change.partOf === null ? '' : '↳ '}${codeCell(change.key)} | ${where(change)} | ${answer === null ? '–' : String(answer.results.length + answer.beyondLimit)} | ${answer === null ? '–' : answer.complete ? 'yes' : 'no'} |`;
+  });
+  // Each answer with results or with a reason, folded, so that a long list does not hide the table above it.
+  const sections = answered.flatMap((change) => {
+    const { answer } = change;
+    if (answer === null) return [];
+    const reasons = answerReasons(answer);
+    // What the answer says beside its results, as one paragraph: the same lines as the text.
+    const said = [
+      ...packagesNote(answer),
+      ...(reasons.length === 0 ? [] : [`The answer is not complete: ${reasons.join(', and ')}.`]),
+      ...answerNotes(answer, codeCell),
+    ];
+    const found = answer.results.length + answer.beyondLimit;
+    if (found === 0 && said.length === 0) return [];
+    const listed = answer.results.slice(0, MARKDOWN_RESULTS);
+    const more = found - listed.length;
+    return [
+      [
+        '',
+        '<details>',
+        `<summary><code>${inHtml(change.key)}</code>: ${found === 0 ? 'nothing that was analysed refers to it' : `${count(found, 'component refers', 'components refer')} to it`}</summary>`,
+        '',
+        ...(said.length === 0 ? [] : [...said, '']),
+        ...(listed.length === 0
+          ? []
+          : [
+              '| Depth | Component | Confidence | Kind | Refers to | Where |',
+              '| ---: | --- | --- | --- | --- | --- |',
+              ...listed.map(
+                ({ depth, key, test, confidence, reference }) =>
+                  `| ${String(depth)} | ${codeCell(key)}${test ? ' (test)' : ''} | ${confidence} | ${reference.kind} | ${codeCell(reference.to)} | ${codeCell(place(reference))} |`,
+              ),
+              '',
+            ]),
+        ...(more > 0
+          ? [
+              `${count(more, 'more is', 'more are')} not listed here. ${codeCell(`orglens impact "${change.key}"`)} ${change.askedIn === 'in' ? `in the same snapshot of ${codeCell(report.in?.source ?? '')}` : `against the ${change.askedIn === 'base' ? 'first' : 'second'} commit`} lists ${more === 1 ? 'it' : 'them'}.`,
+              '',
+            ]
+          : []),
+        '</details>',
+      ].join('\n'),
+    ];
+  });
+  const foot = [
+    '',
+    '<sub>OrgLens lists what refers to each change, not what breaks. What an answer does not cover is listed in full by `orglens impact <component>` against the same commit.</sub>',
+  ];
+  // What does not fit is left out from the last answer back, and where the table alone does not fit, every answer and
+  // the rows of the table from the last back. The two lines that say so are counted with their longest numbers.
+  const length = (lines: readonly string[]): number => lines.reduce((sum, line) => sum + line.length + 1, 0);
+  const notes = ['', cutRows(report.changes.length), '', cutAnswers(sections.length)];
+  const fixed = length([...top, ...changes, ...foot, ...notes]);
+  let rowsKept = rows.length;
+  while (rowsKept > 0 && fixed + length(rows.slice(0, rowsKept)) > MARKDOWN_CHARACTERS) rowsKept -= 1;
+  let kept = rowsKept < rows.length ? 0 : sections.length;
+  while (kept > 0 && fixed + length(rows) + length(sections.slice(0, kept)) > MARKDOWN_CHARACTERS) kept -= 1;
+  const rowsLeft = rows.length - rowsKept;
+  const left = sections.length - kept;
+  return `${[
+    ...top,
+    ...changes,
+    ...rows.slice(0, rowsKept),
+    ...(rowsLeft === 0 ? [] : ['', cutRows(rowsLeft)]),
+    ...sections.slice(0, kept),
+    ...(left === 0 || rowsLeft > 0 ? [] : ['', cutAnswers(left)]),
+    ...foot,
+  ].join('\n')}\n`;
+}
+
+/** The line of the Markdown that says how many changes the table leaves out. */
+function cutRows(left: number): string {
+  return `${count(left, 'more change is', 'more changes are')} not in the table, and no answer is shown, so that the comment stays within the size GitHub takes. The command line shows them all.`;
+}
+
+/** The line of the Markdown that says how many answers it leaves out. */
+function cutAnswers(left: number): string {
+  return `${count(left, 'answer is', 'answers are')} left out, so that the comment stays within the size GitHub takes. The command line shows ${left === 1 ? 'it' : 'them'}.`;
+}
+
+/** Writes the Markdown of an answer to the file `--markdown` names, relative to the folder the command runs in. */
+function writeMarkdown(context: Context, file: string, text: string): void {
+  const target = resolve(context.io.cwd, file);
+  try {
+    writeFileSync(target, text, 'utf8');
+  } catch (error) {
+    const { code } = (error ?? {}) as { code?: unknown };
+    throw new UsageError(
+      `The file ${file} for --markdown cannot be written${typeof code === 'string' ? ` (${code})` : ''}.`,
+      'Name a file in a folder that exists and can be written.',
+    );
+  }
 }
 
 /** What refers to the changes between two commits of a repository (decision record 0120). */
@@ -1617,6 +1795,7 @@ async function impactOfChanges(context: Context, options: ImpactCommandOptions):
   ]
     .filter((option) => option !== null)
     .join(' ');
+  if (options.markdown !== undefined) writeMarkdown(context, options.markdown, changesMarkdown(report, cliVersion()));
   return {
     data: report,
     lines: changesLines(report, options.calls !== false, asked),
@@ -1633,11 +1812,15 @@ export async function impact(
   component: string | undefined,
   options: ImpactCommandOptions,
 ): Promise<Outcome> {
-  const changes = options.base !== undefined || options.head !== undefined || options.in !== undefined;
+  const changes =
+    options.base !== undefined ||
+    options.head !== undefined ||
+    options.in !== undefined ||
+    options.markdown !== undefined;
   if (component !== undefined && changes) {
     throw new UsageError(
-      'A component is asked about alone: --base, --head and --in ask about the changes between two commits, without one.',
-      'Leave out the component, or --base, --head and --in.',
+      'A component is asked about alone: --base, --head, --in and --markdown are for the changes between two commits, without one.',
+      'Leave out the component, or --base, --head, --in and --markdown.',
     );
   }
   if (component === undefined) {

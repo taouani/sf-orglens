@@ -303,6 +303,8 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'removed one in the first commit, any other in the second, or with --in in the latest snapshot of that ' +
         'source where it holds it, such as the org the repository is deployed to. A component that differs only ' +
         'through its parts is not asked about, and they are. The two snapshots stay in the database. ' +
+        '--markdown writes the answer as well into a file as Markdown, which any tool can post as a comment on ' +
+        'a pull request: the changes, the first results of each, and what it does not cover. ' +
         'The exit code is 5 if something of the source was not read that the answer claims to cover: a type ' +
         'that is analysed is held only in part, or the reading or the analysis had an error, or for two commits ' +
         'the comparison is not complete. ' +
@@ -333,6 +335,10 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     .option('--base <commit>', 'without a component: the commit the changes start from, a branch, a tag or an id')
     .option('--head <commit>', 'without a component: the commit the changes lead to')
     .option('--in <source>', 'with --base: ask about each change the latest snapshot of this source holds there')
+    .option(
+      '--markdown <file>',
+      'with --base: also write the answer to this file as Markdown, for a comment on a pull request',
+    )
     .action((component: string | undefined, options: ImpactCommandOptions, command: Command) =>
       run('impact', (context) => impact(context, component, options))(command),
     );

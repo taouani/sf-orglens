@@ -27,7 +27,9 @@ or a Git repository, builds a dependency graph on your own machine, and answers 
 > Visualforce pages are read in part. A snapshot of an org holds the active version of a flow, and marks the
 > components of managed packages. Nothing else is analysed yet. `orglens impact` shows what refers to a component
 > among those types, and an answer names the types it does not cover. `orglens compare` holds two snapshots against
-> each other, such as a repository and the org it tracks. The commands are `init`, `source`, `snapshot`, `analyse`,
+> each other, such as a repository and the org it tracks. `orglens impact --base --head` shows what refers to the
+> changes between two commits of a repository, and `--markdown` writes them as a comment for a pull request, which
+> the workflow of [docs/ci.md](docs/ci.md) posts. The commands are `init`, `source`, `snapshot`, `analyse`,
 > `coverage`, `impact`, `compare`, `status` and `doctor`. See [docs/cli.md](docs/cli.md) and
 > [docs/configuration.md](docs/configuration.md).
 

@@ -1422,6 +1422,16 @@ The example is shortened, as the one above is.
   the names without a component are left out: the last line names the command that shows them for one change, with
   the options `--depth`, `--min-confidence`, `--packages` and `--limit` that were given, so that it asks the same
   question.
+- **`--markdown <file>`** writes the answer as well into a file, as Markdown for a comment on a pull request (decision
+  record [0121](adr/0121-the-answer-about-the-changes-as-markdown.md)). The text or the JSON is written as without it.
+  The file holds the two commits, which components the second adds, removes and changes, whether the answer is
+  complete and why not, a table of the changes, and for each answer that found something or has more to say a folded
+  section with the lines the text has for that answer and its first 20 results. It is at most 60,000 characters long, which a comment of GitHub takes: where it
+  would be longer, the answers are left out from the last back, and where the table alone would be longer, every
+  answer and the rows of the table from the last back. A line says how many are left out. A path is relative to the
+  folder the command runs in. The file is written once the answer is there, and a file that exists is written over. A
+  file that cannot be written ends the command with `USAGE`, and the two snapshots stay. Any tool can post the file:
+  [`ci.md`](ci.md) has a workflow of GitHub Actions that does.
 
 The JSON output (`data`) holds:
 
@@ -1857,7 +1867,7 @@ The code is fixed now, so that scripts written today keep their meaning when the
 
 | Code                     | Exit | Situation                                                                                                                                                                                                                                                                                                                |
 | ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `USAGE`                  | 2    | The command line cannot be understood: an unknown command or option, a missing argument.                                                                                                                                                                                                                                 |
+| `USAGE`                  | 2    | The command line cannot be understood: an unknown command or option, a missing argument. Also a file that `--markdown` names and that cannot be written.                                                                                                                                                                 |
 | `CONFIG_INVALID`         | 2    | A configuration file, or an environment variable that overrides it, has a problem.                                                                                                                                                                                                                                       |
 | `CONFIG_NOT_EDITABLE`    | 2    | `orglens.toml` is written in a way OrgLens cannot change safely. Edit it by hand.                                                                                                                                                                                                                                        |
 | `WORKSPACE_NOT_FOUND`    | 2    | No workspace: no `orglens.toml` in this folder or in a folder above it.                                                                                                                                                                                                                                                  |

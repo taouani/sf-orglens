@@ -5,14 +5,42 @@
  * The changes themselves are held against answer key v4 in the engine (`changes-history.test.ts`). Here two commits of
  * the fixture project are asked about through the command line: the second changes the discount of
  * `InvoicePricing.discount(Account)` and deletes two fields of `Invoice__c`. The text and the JSON are held against
- * golden files, with the ids of the commits, the times and the version of the engine written as names.
+ * golden files, with the ids of the commits, the times and the version of the engine written as names, and so is the
+ * Markdown of `--markdown` (decision record 0121). What the command line cannot make happen, such as an answer too large
+ * for a comment, is shown by a report of the engine that is changed on its way to the Markdown.
  */
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type * as Engine from '@sf-orglens/engine';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cliVersion } from '../src/version.ts';
 import { commitAll } from './helpers/git.ts';
 import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
+
+/** How a test changes the report of the engine before the command line reads it. `null`: it does not. */
+const reports = vi.hoisted(() => ({
+  change: null as ((report: Engine.ChangesReport) => Engine.ChangesReport) | null,
+}));
+
+vi.mock('@sf-orglens/engine', async (original) => {
+  const engine = await original<typeof Engine>();
+  return {
+    ...engine,
+    openWorkspace: async (locator?: Engine.WorkspaceLocator): Promise<Engine.Workspace> => {
+      const workspace = await engine.openWorkspace(locator);
+      const change = reports.change;
+      if (change === null) return workspace;
+      return {
+        ...workspace,
+        impactOfChanges: async (source, query) => change(await workspace.impactOfChanges(source, query)),
+      };
+    },
+  };
+});
+afterEach(() => {
+  reports.change = null;
+});
 
 const dirs = tempDirs();
 afterAll(() => {
@@ -219,6 +247,8 @@ describe('orglens impact --base --head', () => {
 
   it.each([
     [['impact', 'Invoice__c.Amount__c', '--base', 'main'], 'A component is asked about alone'],
+    [['impact', 'Invoice__c.Amount__c', '--markdown', 'impact.md'], 'A component is asked about alone'],
+    [['impact', '--markdown', 'impact.md'], '--base and --head are given together'],
     [['impact'], 'Name the component to ask about, or the two commits'],
     [['impact', '--base', 'main'], '--base and --head are given together'],
     [['impact', '--head', 'main', '--source', 'project'], '--base and --head are given together'],
@@ -256,6 +286,112 @@ describe('orglens impact --base --head', () => {
     expect(none.error?.message).toContain('The workspace declares no source of the kind "git"');
   });
 
+  it('writes the answer as Markdown for a comment on a pull request', async () => {
+    const shown = await orglens(dir, [
+      'impact',
+      '--source',
+      'project',
+      '--base',
+      base,
+      '--head',
+      head,
+      '--markdown',
+      'impact.md',
+    ]);
+    expect([shown.code, shown.stderr]).toEqual([0, '']);
+    // The text is written as without --markdown.
+    expect(shown.stdout).toContain('3 changes are asked about');
+    const markdown = named(readFileSync(join(dir, 'impact.md'), 'utf8')).replaceAll(cliVersion(), '<version>');
+    await expect(markdown).toMatchFileSnapshot('./golden/impact-changes.md');
+  });
+
+  it('leaves answers out from the last back, where the Markdown would be too large for a comment', async () => {
+    // Each answer about the removed field, 120 times, under a key of its own: each lists 20 results in the Markdown.
+    reports.change = (report) => {
+      const field = report.changes.find((change) => change.key === 'CustomField:invoice__c.paid_date__c');
+      if (field === undefined) throw new Error('The report has no answer about the field.');
+      const copies = Array.from({ length: 120 }, (_, at) => ({
+        ...field,
+        key: `CustomField:invoice__c.copy_${String(at).padStart(3, '0')}__c` as typeof field.key,
+      }));
+      return { ...report, changes: [...report.changes, ...copies] };
+    };
+    const shown = await orglens(dir, [
+      'impact',
+      '--source',
+      'project',
+      '--base',
+      base,
+      '--head',
+      head,
+      '--markdown',
+      'large.md',
+    ]);
+    expect(shown.code).toBe(0);
+    const markdown = readFileSync(join(dir, 'large.md'), 'utf8');
+    expect(markdown.length).toBeLessThanOrEqual(60_000);
+    const left = /\n(\d+) answers are left out, so that the comment stays within the size GitHub takes\./.exec(
+      markdown,
+    );
+    expect(left).not.toBeNull();
+    const kept = markdown.split('\n<details>').length - 1;
+    // The table names every change, and the answers that are left out are the last ones.
+    expect(markdown).toContain('`CustomField:invoice__c.copy_119__c`');
+    expect(kept + Number(left?.[1])).toBe(123);
+    expect(markdown).not.toContain('<summary><code>CustomField:invoice__c.copy_119__c</code>');
+  });
+
+  it('leaves rows of the table out from the last back, and every answer, where the table alone is too large', async () => {
+    // The removed field without results, 1,000 times: the rows alone are longer than a comment can be.
+    reports.change = (report) => {
+      const field = report.changes.find((change) => change.key === 'CustomField:invoice__c.unused_field__c');
+      if (field === undefined) throw new Error('The report has no answer about the field.');
+      const copies = Array.from({ length: 1000 }, (_, at) => ({
+        ...field,
+        key: `CustomField:invoice__c.copy_${String(at).padStart(4, '0')}__c` as typeof field.key,
+      }));
+      return { ...report, changes: [...report.changes, ...copies] };
+    };
+    const shown = await orglens(dir, [
+      'impact',
+      '--source',
+      'project',
+      '--base',
+      base,
+      '--head',
+      head,
+      '--markdown',
+      'rows.md',
+    ]);
+    expect(shown.code).toBe(0);
+    const markdown = readFileSync(join(dir, 'rows.md'), 'utf8');
+    expect(markdown.length).toBeLessThanOrEqual(60_000);
+    const left = /\n(\d+) more changes are not in the table, and no answer is shown, /.exec(markdown);
+    expect(left).not.toBeNull();
+    const rows = markdown.split('\n').filter((line) => /^\| (added|removed|changed) \|/.test(line));
+    expect(rows.length + Number(left?.[1])).toBe(1004);
+    expect(rows.at(-1)).not.toContain('copy_0999');
+    expect(markdown).not.toContain('<details>');
+    expect(markdown).not.toContain('answers are left out');
+    expect(markdown.trimEnd().endsWith('</sub>')).toBe(true);
+  });
+
+  it('refuses a file for --markdown that cannot be written', async () => {
+    const shown = await orglensJson(dir, [
+      'impact',
+      '--source',
+      'project',
+      '--base',
+      base,
+      '--head',
+      head,
+      '--markdown',
+      join('no-such-folder', 'impact.md'),
+    ]);
+    expect([shown.code, shown.error?.code]).toEqual([2, 'USAGE']);
+    expect(shown.error?.message).toContain('for --markdown cannot be written');
+  });
+
   it('says where an answer stops at its depth, and suggests a command that asks the same question', async () => {
     const shown = await orglens(dir, [
       'impact',
@@ -271,10 +407,16 @@ describe('orglens impact --base --head', () => {
       'probable',
       '--limit',
       '2',
+      '--markdown',
+      'depth.md',
     ]);
     expect(shown.code).toBe(0);
     const lines = shown.stdout.trimEnd().split('\n');
     expect(lines).toContain('The answer stops at depth 1, and references lead further.');
+    // The Markdown says it of the same answer.
+    expect(readFileSync(join(dir, 'depth.md'), 'utf8')).toContain(
+      'The answer stops at depth 1, and references lead further.',
+    );
     // The snapshot of the commit is a new one, whose number depends on the tests before.
     expect(lines.at(-1)).toMatch(
       /^What an answer does not cover is shown in full where the change is asked about alone, as: orglens impact "ApexClass:invoicepricing#method:discount\(account\)" --source project --snapshot \d+ --depth 1 --min-confidence probable --limit 2$/,
