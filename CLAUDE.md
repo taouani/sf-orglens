@@ -294,7 +294,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   a snapshot is `complete` or `partial` says what was read. Whether its analysis is complete is said by the
   analysis: an issue of the stage `analysis` with the severity `error` makes it incomplete, a warning does not.
   A Git source is read, and its snapshot analysed, with the layout of files its own project file asks for, which
-  the snapshot keeps. The project of the folder a command runs in plays no part.
+  the snapshot keeps. The project of the folder a command runs in plays no part. `orglens snapshot <source> --ref
+<commit>` reads it at another commit, as a snapshot like any other (decision record 0118), and a test holds each
+  commit of `fixtures/history` against `changes` of key v4 (`compare-history.test.ts`).
   An analysis that fails as a whole never loses the snapshot.
 - An impact question is answered by `engines/impact.ts` through the interface `SnapshotGraph` of the store
   (`api/impact.ts`, decision record 0044). The walk goes level by level, with one question to the store per
@@ -356,9 +358,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   source resolves its files into, with what the analysis holds below it, and one that a side holds only through its
   parts is `added` or `removed`. Its files are paired by their names below the folder of their `-meta.xml` file and
   read only where their blobs differ. A part inside the file of another is compared by its own entry on each side, and
-  that file without the entries of parts. The references are held by their two ends, their kind and `op`, read only
-  for versions that differ, and compared only where both sides were analysed by one version of the engine. A
-  reference on one side only is listed, and does not make a component changed.
+  that file without the entries of parts, and the component of that file is changed with each part inside it that is
+  added, removed or changed, which it lists (`parts`, decision record 0118). The references are held by their two
+  ends, their kind and `op`, read only for versions that differ, and compared only where both sides were analysed by
+  one version of the engine. A reference on one side only is listed, and does not make a component changed.
   `orglens compare <first> [second]` (`api/compare.ts`, decision record 0115) holds the second snapshot against the
   first. A side named alone is held against the source it `tracks` or is a sandbox of, which the command line finds. A
   component that one side defines and the other may lack only because it did not read it (listed and not handed out,

@@ -360,6 +360,7 @@ describe('orglens compare', () => {
       files: differences.length === 0 ? [] : [{ first: 'a.field-meta.xml', second: 'a.field-meta.xml', differences }],
       references: [],
       analysed: [],
+      parts: [],
       mayBeDefault: false,
     });
     reports.change = (report) => ({
@@ -398,6 +399,20 @@ describe('orglens compare', () => {
           ],
         })),
         ...Array.from({ length: 25 }, (_, at) => component(`New${String(at + 10)}__c`, 'added')),
+        {
+          key: 'CustomLabels:customlabels' as Engine.ComparisonComponent['key'],
+          type: 'CustomLabels',
+          fullName: 'CustomLabels',
+          change: 'changed',
+          files: [],
+          references: [],
+          analysed: [],
+          parts: [
+            { key: 'CustomLabel:overdue' as Engine.ComparisonComponent['key'], change: 'changed' },
+            { key: 'CustomLabel:thanks' as Engine.ComparisonComponent['key'], change: 'removed' },
+          ],
+          mayBeDefault: false,
+        },
       ],
       notCompared: [{ side: 'second', type: 'ApexClass', fullName: 'Odd' }],
     });
@@ -418,6 +433,13 @@ describe('orglens compare', () => {
       'CustomField:invoice__c.referring29__c (Invoice__c.Referring29__c)',
       '  reference only in #1: CustomField:invoice__c.referring29__c reads CustomField:invoice__c.amount__c',
       'and 2 more: --json lists them all',
+    ]);
+    // A file that holds parts is changed with them, and names them (decision record 0118).
+    const labels = lines.indexOf('CustomLabels:customlabels (CustomLabels)');
+    expect(lines.slice(labels, labels + 3)).toEqual([
+      'CustomLabels:customlabels (CustomLabels)',
+      '  part inside its file that differs: CustomLabel:overdue',
+      '  part inside its file only in #1: CustomLabel:thanks',
     ]);
     expect(lines).toContain('    element19: "one" -> "two"');
     expect(lines).not.toContain('    element20: "one" -> "two"');

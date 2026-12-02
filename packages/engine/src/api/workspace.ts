@@ -231,6 +231,13 @@ export interface SnapshotOptions {
   readonly crossCheck?: boolean | undefined;
   /** Called while an org is read. It is not called for a Git source. */
   readonly onProgress?: ((event: SnapshotProgress) => void) | undefined;
+  /**
+   * A source of the kind `git` only: the branch, tag or commit to read, in place of the `ref` the source declares, or
+   * of its working tree where it declares none. The snapshot holds that commit and names it, and is a snapshot of the
+   * source like any other: the latest one afterwards (decision record 0118). A source of another kind is refused with
+   * `SOURCE_INVALID`.
+   */
+  readonly ref?: string | undefined;
 }
 
 export interface InitOptions {
@@ -531,6 +538,17 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
       snapshot: (name, options = {}) =>
         boundary(async () => {
           const source = declared(name);
+          const { ref } = options;
+          if (ref !== undefined && source.kind !== 'git') {
+            throw new EngineError(
+              'SOURCE_INVALID',
+              `The source "${name}" is of the kind "${source.kind}". Only a source of the kind "git" is read at a commit.`,
+              {
+                hint: `Take a snapshot of the org as it is now with: orglens snapshot ${name}`,
+                details: { source: name, problems: [] },
+              },
+            );
+          }
           const driver = await resolveDriver(config.store.driver);
           const open = (): ReturnType<typeof openStore> => {
             ensureDataDir(paths);
@@ -539,7 +557,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           try {
             const taken =
               source.kind === 'git'
-                ? await takeSnapshot(paths.root, source, open)
+                ? await takeSnapshot(paths.root, ref === undefined ? source : { ...source, ref }, open)
                 : await takeOrgSnapshot({
                     paths,
                     source,

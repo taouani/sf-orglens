@@ -330,7 +330,9 @@ const NOT_READ_BECAUSE: Readonly<Record<ComparisonReport['notRead'][number]['rea
  * entries the snapshot reads in part. Those are counted apart (`inPart`), as work package 6 reads the permissions
  * whole. The pass mark of work package 3 of Phase 4 excepts only the user, so it is met when both are 0. Each has a
  * warning of its own. A component that is the same and holds references that only one analysis found is named with
- * the kinds of those references, and is no difference (decision record 0117).
+ * the kinds of those references, and is no difference (decision record 0117). A component whose file holds parts, such
+ * as a file of workflow rules, differs as its parts do (decision record 0118): the file that holds the outbound message
+ * differs only by the user where the message does.
  */
 export function comparisonLines(
   log: PublicLog,
@@ -345,17 +347,10 @@ export function comparisonLines(
   const referring: string[] = [];
   const referenceSaid = (reference: ComparisonReport['components'][number]['references'][number]): string =>
     `a reference only ${reference.side === 'first' ? 'the repository' : 'the org'} holds: ${keyShown(reference.from, reference.side)} ${reference.kind} ${keyShown(reference.to, reference.side)}`;
-  for (const component of report.components) {
-    const name = `${typeName(component.type)} ${named.has(component.key) ? component.fullName : '(a name that is not shown)'}`;
-    if (component.change === 'same' && component.references.length > 0) {
-      referring.push(`- ${name}: ${[...new Set(component.references.map(referenceSaid))].join('; ')}`);
-    }
-    // The same but for defaults are counted by type, and what only the org holds below.
-    if (component.change === 'added' || component.change === 'same') continue;
-    if (component.change === 'removed') {
-      other.push(`- ${name}: not in the org`);
-      continue;
-    }
+  /** The kinds of the differences of a component, and what is said of those of the kind `other`. */
+  const differencesOf = (
+    component: ComparisonReport['components'][number],
+  ): { readonly kinds: Set<string>; readonly said: string[] } => {
     const said: string[] = [];
     const kinds = new Set<string>();
     for (const file of component.files) {
@@ -382,6 +377,33 @@ export function comparisonLines(
       );
     }
     kinds.delete('explained');
+    return { kinds, said };
+  };
+  const byKey = new Map(report.components.map((component) => [component.key, component]));
+  for (const component of report.components) {
+    const name = `${typeName(component.type)} ${named.has(component.key) ? component.fullName : '(a name that is not shown)'}`;
+    if (component.change === 'same' && component.references.length > 0) {
+      referring.push(`- ${name}: ${[...new Set(component.references.map(referenceSaid))].join('; ')}`);
+    }
+    // The same but for defaults are counted by type, and what only the org holds below.
+    if (component.change === 'added' || component.change === 'same') continue;
+    if (component.change === 'removed') {
+      other.push(`- ${name}: not in the org`);
+      continue;
+    }
+    const { kinds, said } = differencesOf(component);
+    // A component whose file holds parts differs as they do (decision record 0118). Each part is named on its own.
+    for (const part of component.parts) {
+      const held = byKey.get(part.key);
+      const theirs = part.change === 'changed' && held !== undefined ? differencesOf(held).kinds : new Set(['other']);
+      for (const kind of theirs) kinds.add(kind);
+      if (!theirs.has('other')) continue;
+      said.push(
+        part.change === 'changed'
+          ? `a part inside its file that differs: ${keyShown(part.key, 'first')}`
+          : `a part inside its file only ${part.change === 'added' ? 'the org' : 'the repository'} holds: ${keyShown(part.key, part.change === 'added' ? 'second' : 'first')}`,
+      );
+    }
     if (kinds.has('other')) other.push(`- ${name}: ${[...new Set(said)].join('; ')}`);
     else if (kinds.has('in part')) counts.inPart += 1;
     else if (kinds.has('user')) counts.user += 1;

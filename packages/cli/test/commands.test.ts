@@ -468,6 +468,31 @@ describe('orglens snapshot and coverage', () => {
     expect((await orglensJson(dir, ['coverage', 'work'])).data).toMatchObject({ snapshot: { commit }, issues: [] });
   });
 
+  it('reads a repository at another commit with --ref, and refuses it for an org and for a commit Git does not know', async () => {
+    const dir = projectWorkspace({ '.gitignore': '.orglens/\n' });
+    const first = commitAll(dir);
+    writeFileSync(join(dir, 'force-app/main/default/classes/Greeter.cls'), 'public class Greeter { Integer count; }\n');
+    const second = commitAll(dir);
+    // The older commit, whatever is checked out, as a snapshot like any other, which is the latest afterwards.
+    const older = await orglensJson(dir, ['snapshot', 'work', '--ref', first.slice(0, 12)]);
+    expect(older).toMatchObject({ code: 0, data: { snapshot: { id: 1, commit: first } } });
+    expect((await orglens(dir, ['status'])).stdout).toMatch(/^work +git +1 +#1 complete, finished /m);
+    const head = await orglensJson(dir, ['snapshot', 'work']);
+    expect(head).toMatchObject({ code: 0, data: { snapshot: { id: 2, commit: second } } });
+    const compared = await orglensJson(dir, ['compare', 'work@1', 'work@2']);
+    expect(compared.data).toMatchObject({ components: [{ key: 'ApexClass:greeter', change: 'changed' }] });
+    // Nothing in the repository changed.
+    expect(readFileSync(join(dir, 'force-app/main/default/classes/Greeter.cls'), 'utf8')).toContain('count');
+
+    const org = await orglensJson(dir, ['snapshot', 'prod', '--ref', 'main']);
+    expect(org).toMatchObject({ code: 2, error: { code: 'SOURCE_INVALID' } });
+    const unknown = await orglensJson(dir, ['snapshot', 'work', '--ref', 'no-such-branch']);
+    expect(unknown).toMatchObject({
+      code: 1,
+      error: { code: 'SOURCE_READ_FAILED', details: { reason: 'REF_NOT_FOUND', ref: 'no-such-branch' } },
+    });
+  });
+
   it('takes a snapshot of a folder on a machine without Git, and says that a commit needs it', async () => {
     const dir = projectWorkspace({
       'orglens.toml': 'schema_version = 1\n[sources.work]\nkind = "git"\n[sources.main]\nkind = "git"\nref = "main"\n',
