@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>65.0</apiVersion>
+    <assignments>
+        <name>Cap_The_Percent</name>
+        <label>Cap The Percent</label>
+        <locationX>176</locationX>
+        <locationY>287</locationY>
+        <assignmentItems>
+            <assignToReference>$Record.Percent__c</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <numberValue>0.5</numberValue>
+            </value>
+        </assignmentItems>
+    </assignments>
+    <description>Caps a discount at 50 percent before it is saved.</description>
+    <environments>Default</environments>
+    <interviewLabel>Discount Apply {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Discount Apply</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Cap_The_Percent</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Percent__c</field>
+            <operator>GreaterThan</operator>
+            <value>
+                <numberValue>0.5</numberValue>
+            </value>
+        </filters>
+        <object>Discount__c</object>
+        <recordTriggerType>CreateAndUpdate</recordTriggerType>
+        <triggerType>RecordBeforeSave</triggerType>
+    </start>
+    <status>Active</status>
+</Flow>

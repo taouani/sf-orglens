@@ -9,6 +9,7 @@ docs/research/**
 docs/plans/re-architecture-plan.md
 # Fixture files are test data. Their layout is part of the tests: the answer key records lines and columns.
 fixtures/billing-sfdx/**
+fixtures/history/**
 fixtures/parser-negative/**
 fixtures/formula-negative/**
 fixtures/flow-negative/**

@@ -1,0 +1,5 @@
+<aura:component implements="flexipage:availableForRecordHome,force:hasRecordId">
+    <lightning:card title="Discount">
+        <c:discountBadge recordId="{!v.recordId}"/>
+    </lightning:card>
+</aura:component>

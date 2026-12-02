@@ -9,7 +9,9 @@
 # What a profile, a permission set and a muting permission set give access to is keyed as `grants`, with what each
 # gives in `access`, and the permission sets a group holds as `references`. Two new parts hold what decision record
 # 0108 records of Apex: `sharing`, the keyword of sharing each class declares, and `modes`, the queries and DML
-# statements that run as the user or after a check of access.
+# statements that run as the user or after a check of access. A third, `changes`, says what each commit of the history
+# of the project (../history/history.yaml) changes, and what Salesforce does with what refers to what a commit
+# deletes or changes the type of (decision record 0107).
 #
 # It was written by hand, by reading the files, before any reader of permissions, of sharing or of checks of access
 # existed in the engine. The entries of the two Apex classes were written before the analysis of Apex was run on them.
@@ -2397,3 +2399,265 @@ modes:
   - { file: force-app/main/default/classes/InvoiceAccess.cls, line: 51, match: Tax_Code__c, from: "ApexClass:invoiceaccess#method:checkedinanothermethod()", runs: system, mark: { line: 44, match: isAccessible }, why: The check is in another method. }
   - { file: force-app/main/default/classes/InvoiceAccess.cls, line: 55, match: delete, from: "ApexClass:invoiceaccess#method:removelines(list<invoice_line__c>)", runs: user, how: access-level, mark: { line: 55, match: USER_MODE } }
   - { file: force-app/main/default/classes/InvoiceArchive.cls, line: 16, match: Invoice__c, nth: 2, from: "ApexClass:invoicearchive#method:archive(set<id>)", runs: system, how: system-mode, mark: { line: 16, match: SYSTEM_MODE }, why: The query asks for system mode. }
+
+# What each commit of the history of the project changes (version 4): `fixtures/history/history.yaml`, and
+# "What is keyed in the history" in `fixtures/README.md`. A component is named by its key. `verdicts` says, for a
+# commit that deletes or changes the type of a field, what Salesforce does with each component that refers to what
+# the commit changes, by a reference of this key.
+changes:
+  - commit: add
+    added:
+      - ApexClass:discountservice
+      - ApexPage:discountlist
+      - ApexTrigger:discounttrigger
+      - AuraDefinitionBundle:discountpanel
+      - CustomApplication:discounts
+      - CustomField:discount__c.percent__c
+      - CustomField:invoice__c.discount__c
+      - CustomLabel:discount_too_high
+      - CustomMetadata:billing_rule.max_discount
+      - CustomObject:discount__c
+      - CustomPermission:grant_large_discount
+      - CustomTab:discount__c
+      - EmailFolder:discounts
+      - EmailTemplate:billing/discount_granted
+      - ExternalCredential:discount_service_auth
+      - FieldSet:discount__c.discount_summary
+      - Flow:discount_apply
+      - GlobalValueSet:discount_reason
+      - LightningComponentBundle:discountbadge
+      - MutingPermissionSet:discount_no_delete
+      - NamedCredential:discount_service
+      - PermissionSet:discount_manager
+      - PermissionSetGroup:discount_team
+      - Profile:discount_clerk
+      - QuickAction:invoice__c.apply_discount
+      - RecordType:discount__c.seasonal
+      - ReportType:discounts
+      - ValidationRule:discount__c.percent_in_range
+      - Workflow:discount__c
+      - WorkflowAlert:discount__c.discount_granted_alert
+      - WorkflowFieldUpdate:discount__c.round_percent
+      - WorkflowOutboundMessage:discount__c.notify_discounts
+      - WorkflowRule:discount__c.large_discount
+      - WorkflowTask:discount__c.review_large_discount
+    changed:
+      - { component: CustomLabels:customlabels, what: It holds one label more. }
+  - commit: change
+    changed:
+      - { component: CustomObject:invoice_line__c, what: The description. }
+      - { component: CustomField:invoice__c.total__c, what: The formula rounds the total. }
+      - { component: CustomMetadata:billing_rule.line_quantity, what: The value of Max_Amount__c. }
+      - { component: EmailTemplate:billing/invoice_overdue, what: The body has one merge field more. }
+      - { component: FieldSet:invoice__c.invoice_summary, what: It shows one field more. }
+      - { component: Flow:invoice_purge_void, parts: ["Flow:invoice_purge_void#element:was_never_paid"], what: The label of the outcome of a decision. }
+      - { component: NamedCredential:billing_gateway, what: The address. }
+      - { component: QuickAction:invoice__c.new_line, what: The quantity a new line gets. }
+      - { component: RecordType:invoice__c.standard_invoice, what: The description. }
+      - { component: ReportType:invoices_with_lines, what: It has one column more. }
+      - { component: ValidationRule:invoice__c.void_needs_admin, what: The message. }
+      - { component: Workflow:invoice__c, what: "Its alert, a field update, the outbound message, a rule and the task change." }
+      - { component: WorkflowAlert:invoice__c.invoice_overdue_alert, what: The description. }
+      - { component: WorkflowFieldUpdate:invoice__c.stamp_legacy_code, what: The formula puts a slash between the name and the status. }
+      - { component: WorkflowOutboundMessage:invoice__c.notify_ledger, what: It sends one field more. }
+      - { component: WorkflowRule:invoice__c.follow_up_when_void, what: The description. }
+      - { component: WorkflowTask:invoice__c.follow_up_on_void, what: The priority. }
+      - { component: ApexClass:invoicepricing, parts: ["ApexClass:invoicepricing#method:discount(account)"], what: The discount of a gold account. }
+      - { component: ApexTrigger:invoicetrigger, what: It runs after a delete too. }
+      - { component: ApexPage:invoicedetail, what: It shows one field more. }
+      - { component: AuraDefinitionBundle:invoicepanel, what: The label of a button. }
+      - { component: LightningComponentBundle:invoicesummary, what: It shows one field more. }
+      - { component: PermissionSet:invoice_viewer, what: It lets one field more be read. }
+      - { component: MutingPermissionSet:invoice_no_create, what: It takes the delete away too. }
+      - { component: PermissionSetGroup:billing_team, what: The description. }
+      - { component: Profile:billing_clerk, what: The tab is no longer on by default. }
+      - { component: CustomLabels:customlabels, what: The value of a label. }
+      - { component: CustomLabel:overdue_notice, what: The value. }
+      - { component: CustomPermission:approve_large_invoices, what: The description. }
+      - { component: GlobalValueSet:billing_region, what: It has one value more. }
+      - { component: ExternalCredential:billing_gateway_auth, what: The label. }
+      - { component: EmailFolder:billing, what: The name the folder shows. }
+      - { component: CustomTab:invoice__c, what: It has a description. }
+      - { component: CustomApplication:billing, what: The description. }
+    same:
+      - { component: ValidationRule:invoice__c.paid_cannot_be_reopened, what: An apostrophe of the formula is written as an entity. }
+      - { component: ValidationRule:invoice_line__c.price_not_negative, what: "A comment, which Salesforce does not keep." }
+      - { component: PermissionSet:invoice_manager, what: "Two entries of the access to classes stand in the other order, which Salesforce does not keep." }
+      - { component: ApexClass:standardpricing, what: The file has no line end at its end. }
+  - commit: change-type
+    changed:
+      - { component: CustomField:invoice__c.due_date__c, type: { from: Date, to: Text }, what: "The type, and the default value with it." }
+    verdicts:
+      - { of: CustomField:invoice__c.due_date__c, from: "ApexClass:invoiceaccess#method:stripped()", verdict: refused, why: "Apex names it in code, and Salesforce does not change the type of a field a class or a trigger names." }
+      - { of: CustomField:invoice__c.due_date__c, from: "ApexClass:invoicequeries#method:duebefore(date,boolean)", verdict: breaks, why: "Apex compares it with a date in the text of a query, which fails once it is a text." }
+      - { of: CustomField:invoice__c.due_date__c, from: "ApexClass:invoiceselector#method:overdue()", verdict: breaks, why: "Apex compares it with a date in the text of a query, which fails once it is a text." }
+      - { of: CustomField:invoice__c.due_date__c, from: "ApexClass:invoiceservice#method:openinvoices(id)", verdict: refused, why: "Apex names it in code, and Salesforce does not change the type of a field a class or a trigger names." }
+      - { of: CustomField:invoice__c.due_date__c, from: "ApexClass:invoicetriggerhandler#method:beforeinsert(list<sobject>)", verdict: refused, why: "Apex names it in code, and Salesforce does not change the type of a field a class or a trigger names." }
+      - { of: CustomField:invoice__c.due_date__c, from: CustomField:invoice__c.days_overdue__c, verdict: refused, why: "The formula of a field names it, and Salesforce does not change the type of a field a formula names." }
+      - { of: CustomField:invoice__c.due_date__c, from: EmailTemplate:billing/invoice_overdue, verdict: reached, why: A merge field shows a text as it shows a date. }
+      - { of: CustomField:invoice__c.due_date__c, from: FieldSet:invoice__c.invoice_summary, verdict: reached, why: A field set lists a text as it lists a date. }
+      - { of: CustomField:invoice__c.due_date__c, from: "Flow:invoice_after_save#element:flow-start", verdict: refused, why: "A flow names it, and Salesforce does not change the type of a field a version of a flow names." }
+      - { of: CustomField:invoice__c.due_date__c, from: "Flow:invoice_recalculate#element:compare_totals", verdict: refused, why: "A flow names it, and Salesforce does not change the type of a field a version of a flow names." }
+      - { of: CustomField:invoice__c.due_date__c, from: "Flow:invoice_recalculate#element:is_late", verdict: refused, why: "A flow names it, and Salesforce does not change the type of a field a version of a flow names." }
+      - { of: CustomField:invoice__c.due_date__c, from: "Flow:invoice_review_screen#element:get_invoice", verdict: refused, why: "A flow names it, and Salesforce does not change the type of a field a version of a flow names." }
+      - { of: CustomField:invoice__c.due_date__c, from: "Flow:invoice_review_screen#element:review", verdict: refused, why: "A flow names it, and Salesforce does not change the type of a field a version of a flow names." }
+      - { of: CustomField:invoice__c.due_date__c, from: "Flow:invoice_review_screen#element:save_invoice", verdict: refused, why: "A flow names it, and Salesforce does not change the type of a field a version of a flow names." }
+      - { of: CustomField:invoice__c.due_date__c, from: LightningComponentBundle:invoicesummary, verdict: reached, why: The output field shows the field as what it is. }
+      - { of: CustomField:invoice__c.due_date__c, from: Profile:billing_clerk, verdict: reached, why: The permission stays. }
+      - { of: CustomField:invoice__c.due_date__c, from: WorkflowOutboundMessage:invoice__c.notify_ledger, verdict: reached, why: The outbound message sends it as a text. }
+      - { of: CustomField:invoice__c.due_date__c, from: WorkflowRule:invoice__c.remind_when_sent, verdict: refused, why: "A time trigger counts from it, which only a date or a date and time can be." }
+      - { of: CustomField:invoice__c.due_date__c, from: WorkflowTask:invoice__c.follow_up_on_void, verdict: refused, why: "The due date of the task counts from it, which only a date can be." }
+  - commit: delete-schema
+    removed:
+      - CustomField:invoice__c.amount__c
+      - CustomObject:tax_code__c
+      - CustomField:tax_code__c.rate__c
+      - GlobalValueSet:billing_region
+    verdicts:
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:accountinvoices#method:goldtotal(account)", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:accountinvoices#method:relatedcounts(set<id>)", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:dynamicaccess#method:amountbytoken(invoice__c)", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:dynamicaccess#method:canreadamount()", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:dynamicaccess#method:setamountbytoken(invoice__c,decimal)", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoiceaccess#method:enforced()", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoicearchive#method:archive(set<id>)", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoiceconstants#var:amount", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoicecontroller#method:saveamount(id,decimal)", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoiceevents#method:latefee(invoice__c)", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoicepagecontroller#ctor:()", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoicepricingtest#method:invoicewithlines()", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoicequeries#method:summaries()", verdict: breaks, why: "Apex names it only in a text, which nothing checks before the code runs." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoiceselector#method:aboveamount(decimal)", verdict: breaks, why: "Apex names it only in a text, which nothing checks before the code runs." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoiceselector#method:bystatus(string)", verdict: breaks, why: "Apex names it only in a text, which nothing checks before the code runs." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoiceselector#method:summaries()", verdict: breaks, why: "Apex names it only in a text, which nothing checks before the code runs." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoiceservice#method:createdraft(account,decimal)", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoiceservice#method:openinvoices(id)", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoiceservicetest#method:setup()", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoicetriggerhandler#method:afterupdate(list<sobject>,map<id,sobject>)", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:invoicetriggerhandler#method:refreshrisk(set<id>)", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:parsertorture#method:averagepaid()", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:parsertorture#method:typeof()", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: "ApexClass:parsertorture#prop:lastamount", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomField:invoice__c.amount__c, from: AuraDefinitionBundle:invoicepanel, verdict: breaks, why: "The markup names it in the text of an attribute, which nothing checks before the component runs." }
+      - { of: CustomField:invoice__c.amount__c, from: CustomField:invoice__c.late_fee__c, verdict: refused, why: "The formula of a field names it, and Salesforce does not delete what a formula names." }
+      - { of: CustomField:invoice__c.amount__c, from: CustomField:invoice__c.summary__c, verdict: refused, why: "The formula of a field names it, and Salesforce does not delete what a formula names." }
+      - { of: CustomField:invoice__c.amount__c, from: CustomField:invoice__c.total__c, verdict: refused, why: "The formula of a field names it, and Salesforce does not delete what a formula names." }
+      - { of: CustomField:invoice__c.amount__c, from: CustomMetadata:billing_rule.invoice_amount, verdict: refused, why: "A relationship field of a record of custom metadata points at it, and Salesforce does not delete what such a field points at." }
+      - { of: CustomField:invoice__c.amount__c, from: EmailTemplate:billing/invoice_overdue, verdict: breaks, why: "The template names it in a merge field, which nothing checks: the merge field stays empty." }
+      - { of: CustomField:invoice__c.amount__c, from: FieldSet:invoice__c.invoice_summary, verdict: refused, why: "A field set lists it, and Salesforce does not delete a field a field set lists." }
+      - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_after_save#element:amount_changed", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_after_save#element:check_result", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_before_save#element:block_large_invoice", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_before_save#element:is_above_limit", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_recalculate#element:set_amount", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_review_screen#element:confirmation", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_review_screen#element:fee", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_review_screen#element:get_invoice", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_review_screen#element:is_paid_now", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomField:invoice__c.amount__c, from: "Flow:invoice_review_screen#element:save_invoice", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomField:invoice__c.amount__c, from: LightningComponentBundle:invoicesummary, verdict: refused, why: "A module imports it, and Salesforce does not delete what a module imports." }
+      - { of: CustomField:invoice__c.amount__c, from: PermissionSet:invoice_manager, verdict: reached, why: The permission goes with it. }
+      - { of: CustomField:invoice__c.amount__c, from: PermissionSet:invoice_viewer, verdict: reached, why: The permission goes with it. }
+      - { of: CustomField:invoice__c.amount__c, from: Profile:billing_clerk, verdict: reached, why: The permission goes with it. }
+      - { of: CustomField:invoice__c.amount__c, from: QuickAction:invoice__c.new_line, verdict: refused, why: "A value the quick action sets reads it in a formula, and Salesforce does not delete what a formula names." }
+      - { of: CustomField:invoice__c.amount__c, from: ReportType:invoices_with_lines, verdict: reached, why: Salesforce takes the field out of the layout of the report type. }
+      - { of: CustomField:invoice__c.amount__c, from: ValidationRule:invoice__c.amount_within_credit_limit, verdict: refused, why: "The formula of a validation rule names it, and Salesforce does not delete what a formula names." }
+      - { of: CustomField:invoice__c.amount__c, from: ValidationRule:invoice__c.credit_note_is_negative, verdict: refused, why: "The formula of a validation rule names it, and Salesforce does not delete what a formula names." }
+      - { of: CustomField:invoice__c.amount__c, from: ValidationRule:invoice__c.large_amount_needs_permission, verdict: refused, why: "The formula of a validation rule names it, and Salesforce does not delete what a formula names." }
+      - { of: CustomField:invoice__c.amount__c, from: ValidationRule:invoice__c.locked_when_paid, verdict: refused, why: "The formula of a validation rule names it, and Salesforce does not delete what a formula names." }
+      - { of: CustomField:invoice__c.amount__c, from: WorkflowOutboundMessage:invoice__c.notify_ledger, verdict: refused, why: "An outbound message sends it, and Salesforce does not delete a field an outbound message sends." }
+      - { of: CustomField:invoice__c.amount__c, from: WorkflowRule:invoice__c.remind_when_sent, verdict: refused, why: "The criteria of a workflow rule name it, and Salesforce does not delete what they name." }
+      - { of: CustomField:invoice__c.amount__c, from: WorkflowRule:invoice_line__c.stamp_when_billed, verdict: refused, why: "The criteria of a workflow rule name it, and Salesforce does not delete what they name." }
+      - { of: CustomObject:tax_code__c, from: "ApexClass:invoiceaccess#method:canreadtaxcodes()", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomObject:tax_code__c, from: "ApexClass:invoiceaccess#method:checkedinanothermethod()", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
+      - { of: CustomObject:tax_code__c, from: "ApexClass:invoicequeries#method:taxcodes(string)", verdict: breaks, why: "Apex names it only in a text, which nothing checks before the code runs." }
+      - { of: CustomObject:tax_code__c, from: "Flow:invoice_review_screen#element:tax_code_choices", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomObject:tax_code__c, from: PermissionSet:invoice_viewer, verdict: reached, why: The permission goes with it. }
+      - { of: CustomObject:tax_code__c, from: ValidationRule:invoice__c.tax_rate_matches_code, verdict: refused, why: "The formula of a validation rule names it, and Salesforce does not delete what a formula names." }
+      - { of: GlobalValueSet:billing_region, from: CustomField:account.billing_region__c, verdict: refused, why: "A picklist field takes its values from it, and Salesforce does not delete a global value set a field uses." }
+      - { of: GlobalValueSet:billing_region, from: CustomField:user.billing_region__c, verdict: refused, why: "A picklist field takes its values from it, and Salesforce does not delete a global value set a field uses." }
+  - commit: delete-code
+    removed:
+      - ApexClass:invoicecontroller
+      - ApexTrigger:invoicelinetrigger
+      - ApexPage:invoicelist
+      - LightningComponentBundle:invoicebadge
+      - NamedCredential:billing_gateway
+    verdicts:
+      - { of: ApexClass:invoicecontroller, from: AuraDefinitionBundle:invoicepanel, verdict: refused, why: "The markup names the class as its controller, and Salesforce does not delete the controller of a component." }
+      - { of: ApexClass:invoicecontroller, from: LightningComponentBundle:invoicesummary, verdict: refused, why: "A module imports methods of the class, and Salesforce does not delete what a module imports." }
+      - { of: ApexClass:invoicecontroller, from: PermissionSet:invoice_manager, verdict: reached, why: The permission goes with it. }
+      - { of: ApexClass:invoicecontroller, from: Profile:billing_clerk, verdict: reached, why: The permission goes with it. }
+      - { of: ApexPage:invoicelist, from: PermissionSet:invoice_manager, verdict: reached, why: The access to the page goes with it. }
+      - { of: LightningComponentBundle:invoicebadge, from: AuraDefinitionBundle:invoicepanel, verdict: refused, why: "The markup holds it, and Salesforce does not delete a component the markup of another holds." }
+      - { of: LightningComponentBundle:invoicebadge, from: LightningComponentBundle:invoicesummary, verdict: refused, why: "The template holds it, and Salesforce does not delete a component the template of another holds." }
+      - { of: NamedCredential:billing_gateway, from: "ApexClass:invoicecalloutservice#method:send(invoice__c)", verdict: breaks, why: "Apex names the credential in the text of an address, which nothing checks before the callout runs." }
+  - commit: delete-configuration
+    removed:
+      - Flow:invoice_recalculate
+      - EmailTemplate:billing/invoice_overdue
+      - CustomMetadata:billing_rule.default
+      - FieldSet:invoice__c.invoice_summary
+      - QuickAction:invoice__c.new_line
+      - RecordType:invoice__c.credit_note
+      - ReportType:invoices_with_lines
+      - ValidationRule:invoice_line__c.quantity_positive
+      - Workflow:invoice_line__c
+      - WorkflowRule:invoice_line__c.stamp_when_billed
+      - WorkflowFieldUpdate:invoice_line__c.stamp_tax_code_of_invoice
+      - WorkflowFieldUpdate:invoice__c.stamp_legacy_code
+      - WorkflowOutboundMessage:invoice__c.notify_ledger
+      - WorkflowTask:invoice__c.follow_up_on_void
+      - EmailFolder:billing
+      - CustomLabels:customlabels
+      - CustomLabel:overdue_notice
+    changed:
+      - { component: Workflow:invoice__c, what: "The file loses a field update, the outbound message and the task." }
+    verdicts:
+      - { of: CustomLabel:overdue_notice, from: AuraDefinitionBundle:invoicepanel, verdict: refused, why: "The markup names it in an expression, and Salesforce does not delete a label the markup of a component names." }
+      - { of: CustomLabel:overdue_notice, from: CustomField:invoice__c.status_notice__c, verdict: refused, why: "The formula of a field names it, and Salesforce does not delete what a formula names." }
+      - { of: CustomLabel:overdue_notice, from: "Flow:invoice_review_screen#element:confirmation", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomLabel:overdue_notice, from: LightningComponentBundle:invoicesummary, verdict: refused, why: "A module imports it, and Salesforce does not delete what a module imports." }
+      - { of: CustomMetadata:billing_rule.default, from: ValidationRule:invoice__c.large_amount_needs_permission, verdict: refused, why: "The formula of a validation rule reads a field of the record, and Salesforce does not delete what a formula names." }
+      - { of: EmailTemplate:billing/invoice_overdue, from: WorkflowAlert:invoice__c.invoice_overdue_alert, verdict: refused, why: "An email alert sends the template, and Salesforce does not delete a template an alert sends." }
+      - { of: FieldSet:invoice__c.invoice_summary, from: "ApexClass:invoicequeries#method:summaries()", verdict: breaks, why: "Apex names it only in a text, which nothing checks before the code runs." }
+      - { of: Flow:invoice_recalculate, from: "Flow:invoice_after_save#element:recalculate", verdict: refused, why: "A flow runs it as a subflow, and Salesforce does not delete what a version of a flow names." }
+      - { of: RecordType:invoice__c.credit_note, from: "Flow:invoice_review_screen#element:is_paid_now", verdict: breaks, why: "The flow compares a text with the name of the record type, which nothing checks." }
+      - { of: RecordType:invoice__c.credit_note, from: PermissionSet:invoice_manager, verdict: reached, why: The visibility of the record type goes with it. }
+      - { of: WorkflowFieldUpdate:invoice__c.stamp_legacy_code, from: WorkflowRule:invoice__c.stamp_code_when_paid, verdict: refused, why: "A workflow rule runs it as an action, and Salesforce does not delete an action a rule names." }
+      - { of: WorkflowOutboundMessage:invoice__c.notify_ledger, from: WorkflowRule:invoice__c.remind_when_sent, verdict: refused, why: "A workflow rule runs it as an action, and Salesforce does not delete an action a rule names." }
+      - { of: WorkflowTask:invoice__c.follow_up_on_void, from: WorkflowRule:invoice__c.follow_up_when_void, verdict: refused, why: "A workflow rule runs it as an action, and Salesforce does not delete an action a rule names." }
+  - commit: delete-access
+    removed:
+      - PermissionSet:invoice_viewer
+      - MutingPermissionSet:invoice_no_create
+      - Profile:billing_clerk
+      - CustomPermission:approve_large_invoices
+    verdicts:
+      - { of: CustomPermission:approve_large_invoices, from: "Flow:invoice_before_save#element:is_above_limit", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomPermission:approve_large_invoices, from: "Flow:invoice_recalculate#element:is_late", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }
+      - { of: CustomPermission:approve_large_invoices, from: LightningComponentBundle:invoicesummary, verdict: refused, why: "A module imports it, and Salesforce does not delete what a module imports." }
+      - { of: CustomPermission:approve_large_invoices, from: PermissionSet:invoice_manager, verdict: reached, why: The permission goes with it. }
+      - { of: CustomPermission:approve_large_invoices, from: ValidationRule:invoice__c.large_amount_needs_permission, verdict: refused, why: "The formula of a validation rule names it, and Salesforce does not delete what a formula names." }
+      - { of: MutingPermissionSet:invoice_no_create, from: PermissionSetGroup:billing_team, verdict: refused, why: "The group holds it, and Salesforce does not delete a permission set of a group." }
+      - { of: PermissionSet:invoice_viewer, from: PermissionSetGroup:billing_team, verdict: refused, why: "The group holds it, and Salesforce does not delete a permission set of a group." }
+  - commit: delete-rest
+    removed:
+      - AuraDefinitionBundle:invoicepanel
+      - WorkflowAlert:invoice__c.invoice_overdue_alert
+      - PermissionSetGroup:billing_team
+      - ExternalCredential:billing_gateway_auth
+      - CustomTab:invoice__c
+      - CustomApplication:billing
+    changed:
+      - { component: Workflow:invoice__c, what: The file loses the alert. }
+    verdicts:
+      - { of: CustomApplication:billing, from: PermissionSet:invoice_manager, verdict: reached, why: The visibility of the application goes with it. }
+      - { of: CustomApplication:billing, from: PermissionSet:invoice_viewer, verdict: reached, why: The visibility of the application goes with it. }
+      - { of: CustomApplication:billing, from: Profile:billing_clerk, verdict: reached, why: The visibility of the application goes with it. }
+      - { of: CustomTab:invoice__c, from: PermissionSet:invoice_manager, verdict: reached, why: The setting of the tab goes with it. }
+      - { of: CustomTab:invoice__c, from: PermissionSet:invoice_viewer, verdict: reached, why: The setting of the tab goes with it. }
+      - { of: CustomTab:invoice__c, from: Profile:billing_clerk, verdict: reached, why: The setting of the tab goes with it. }
+      - { of: ExternalCredential:billing_gateway_auth, from: NamedCredential:billing_gateway, verdict: refused, why: "The named credential signs in with it, and Salesforce does not delete an external credential a named credential uses." }
+      - { of: WorkflowAlert:invoice__c.invoice_overdue_alert, from: "Flow:invoice_after_save#element:send_overdue_alert", verdict: refused, why: "A flow sends the alert, and Salesforce does not delete what a version of a flow names." }
+      - { of: WorkflowAlert:invoice__c.invoice_overdue_alert, from: WorkflowRule:invoice__c.remind_when_sent, verdict: refused, why: "A workflow rule runs it as an action, and Salesforce does not delete an action a rule names." }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ReportType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <baseObject>Discount__c</baseObject>
+    <category>other</category>
+    <deployed>true</deployed>
+    <description>Discounts and their percent.</description>
+    <label>Discounts</label>
+    <sections>
+        <columns>
+            <checkedByDefault>true</checkedByDefault>
+            <field>Name</field>
+            <table>Discount__c</table>
+        </columns>
+        <columns>
+            <checkedByDefault>true</checkedByDefault>
+            <field>Percent__c</field>
+            <table>Discount__c</table>
+        </columns>
+        <masterLabel>Discounts</masterLabel>
+    </sections>
+</ReportType>

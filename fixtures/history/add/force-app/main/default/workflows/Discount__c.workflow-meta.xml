@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Workflow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <alerts>
+        <fullName>Discount_Granted_Alert</fullName>
+        <description>Discount Granted Alert</description>
+        <protected>false</protected>
+        <recipients>
+            <type>owner</type>
+        </recipients>
+        <senderType>CurrentUser</senderType>
+        <template>Billing/Discount_Granted</template>
+    </alerts>
+    <fieldUpdates>
+        <fullName>Round_Percent</fullName>
+        <field>Percent__c</field>
+        <formula>ROUND(Percent__c, 2)</formula>
+        <name>Round Percent</name>
+        <notifyAssignee>false</notifyAssignee>
+        <operation>Formula</operation>
+        <protected>false</protected>
+    </fieldUpdates>
+    <outboundMessages>
+        <fullName>Notify_Discounts</fullName>
+        <apiVersion>65.0</apiVersion>
+        <description>Sends the percent of a discount to the discount service.</description>
+        <endpointUrl>https://discounts.example.com/granted</endpointUrl>
+        <fields>Id</fields>
+        <fields>Percent__c</fields>
+        <includeSessionId>false</includeSessionId>
+        <integrationUser>integration.user@billing-fixture.invalid</integrationUser>
+        <name>Notify Discounts</name>
+        <protected>false</protected>
+        <useDeadLetterQueue>false</useDeadLetterQueue>
+    </outboundMessages>
+    <rules>
+        <fullName>Large_Discount</fullName>
+        <actions>
+            <name>Discount_Granted_Alert</name>
+            <type>Alert</type>
+        </actions>
+        <actions>
+            <name>Notify_Discounts</name>
+            <type>OutboundMessage</type>
+        </actions>
+        <actions>
+            <name>Review_Large_Discount</name>
+            <type>Task</type>
+        </actions>
+        <actions>
+            <name>Round_Percent</name>
+            <type>FieldUpdate</type>
+        </actions>
+        <active>true</active>
+        <criteriaItems>
+            <field>Discount__c.Percent__c</field>
+            <operation>greaterThan</operation>
+            <value>0.2</value>
+        </criteriaItems>
+        <description>A discount above 20 percent is reviewed.</description>
+        <triggerType>onCreateOrTriggeringUpdate</triggerType>
+    </rules>
+    <tasks>
+        <fullName>Review_Large_Discount</fullName>
+        <assignedToType>owner</assignedToType>
+        <dueDateOffset>1</dueDateOffset>
+        <notifyAssignee>false</notifyAssignee>
+        <priority>Normal</priority>
+        <protected>false</protected>
+        <status>Not Started</status>
+        <subject>Review a large discount</subject>
+    </tasks>
+</Workflow>

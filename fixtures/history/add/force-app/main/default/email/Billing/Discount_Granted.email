@@ -1,0 +1,5 @@
+Dear customer,
+
+you get the discount {!Discount__c.Name} of {!Discount__c.Percent__c}.
+
+{!Organization.Name}
