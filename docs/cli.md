@@ -1424,14 +1424,19 @@ The example is shortened, as the one above is.
   question.
 - **`--markdown <file>`** writes the answer as well into a file, as Markdown for a comment on a pull request (decision
   record [0121](adr/0121-the-answer-about-the-changes-as-markdown.md)). The text or the JSON is written as without it.
-  The file holds the two commits, which components the second adds, removes and changes, whether the answer is
-  complete and why not, a table of the changes, and for each answer that found something or has more to say a folded
-  section with the lines the text has for that answer and its first 20 results. It is at most 60,000 characters long, which a comment of GitHub takes: where it
-  would be longer, the answers are left out from the last back, and where the table alone would be longer, every
-  answer and the rows of the table from the last back. A line says how many are left out. A path is relative to the
-  folder the command runs in. The file is written once the answer is there, and a file that exists is written over. A
-  file that cannot be written ends the command with `USAGE`, and the two snapshots stay. Any tool can post the file:
-  [`ci.md`](ci.md) has a workflow of GitHub Actions that does.
+  The file holds the two commits, which components the second adds, removes and changes, whether the answer is complete
+  and why not, a table of the changes, and for each answer that found something or has more to say a folded section with
+  the lines the text has for that answer and its first 20 results. `--no-calls` holds for those results as for the text.
+  Where an answer has more, a line names the command that lists them with the options that were given, in a snapshot of
+  the commit or of the source of `--in` that a reader takes. A name or a path that holds a line feed or another control
+  character has the replacement character in its place, as in the text. The file is at most 60,000 characters long,
+  which a comment of GitHub takes: where it would be longer, the answers are left out from the last back, and where the
+  table alone would be longer, every answer and the rows of the table from the last back. A line says how many are left
+  out. A path is relative to the folder the command runs in. The file is written once the answer is there, and a file
+  that exists is written over. A file in a folder that does not exist or cannot be written, or a folder, ends the
+  command with `USAGE` before any snapshot is taken. Where the file cannot be written all the same once the answer is
+  there, as on a full disk, the command ends with `WORKSPACE_IO`, and the two snapshots stay. Any tool can post the
+  file: [`ci.md`](ci.md) has a workflow of GitHub Actions that does.
 
 The JSON output (`data`) holds:
 
@@ -1867,7 +1872,7 @@ The code is fixed now, so that scripts written today keep their meaning when the
 
 | Code                     | Exit | Situation                                                                                                                                                                                                                                                                                                                |
 | ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `USAGE`                  | 2    | The command line cannot be understood: an unknown command or option, a missing argument. Also a file that `--markdown` names and that cannot be written.                                                                                                                                                                 |
+| `USAGE`                  | 2    | The command line cannot be understood: an unknown command or option, a missing argument. Also a file that `--markdown` names and that cannot be written, found before anything is changed.                                                                                                                               |
 | `CONFIG_INVALID`         | 2    | A configuration file, or an environment variable that overrides it, has a problem.                                                                                                                                                                                                                                       |
 | `CONFIG_NOT_EDITABLE`    | 2    | `orglens.toml` is written in a way OrgLens cannot change safely. Edit it by hand.                                                                                                                                                                                                                                        |
 | `WORKSPACE_NOT_FOUND`    | 2    | No workspace: no `orglens.toml` in this folder or in a folder above it.                                                                                                                                                                                                                                                  |
@@ -1882,7 +1887,7 @@ The code is fixed now, so that scripts written today keep their meaning when the
 | `KEY_INVALID`            | 2    | A component key does not follow the key grammar.                                                                                                                                                                                                                                                                         |
 | `LOGIN_FAILED`           | 4    | No login for the org of a source was found, the login did not work, or the org is silent.                                                                                                                                                                                                                                |
 | `ORG_MISMATCH`           | 4    | The login belongs to another org than the one the source declares, or than the one the source stands for.                                                                                                                                                                                                                |
-| `WORKSPACE_IO`           | 1    | A file or folder of the workspace could not be read or written.                                                                                                                                                                                                                                                          |
+| `WORKSPACE_IO`           | 1    | A file or folder of the workspace could not be read or written, or the file of `--markdown` once the answer is there.                                                                                                                                                                                                    |
 | `SOURCE_READ_FAILED`     | 1    | A source could not be read: its repository, its folders, its commit, or an org that stopped answering as expected.                                                                                                                                                                                                       |
 | `SNAPSHOT_RUNNING`       | 1    | Another process is taking a snapshot of this source.                                                                                                                                                                                                                                                                     |
 | `SNAPSHOT_NOT_ANALYSED`  | 1    | The snapshot has no analysis, so nothing is known about its references. The hint names the command.                                                                                                                                                                                                                      |

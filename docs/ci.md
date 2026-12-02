@@ -20,15 +20,22 @@ name: OrgLens
 on:
   pull_request:
 
-permissions:
-  contents: read
-  pull-requests: write
+# A newer push to the pull request stops the run of the push before it, so that an older answer is not posted after a
+# newer one.
+concurrency:
+  group: orglens-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
 
 jobs:
   impact:
     name: What refers to the changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # This job installs OrgLens and its dependencies and runs it, so its token can only read.
+    permissions:
+      contents: read
     steps:
       - name: Check out the pull request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,18 +55,41 @@ jobs:
           orglens source add project --kind git --repo project
           # The pull request is checked out as the commit that would merge it. Its first parent is the base branch.
           status=0
-          orglens impact --base HEAD^1 --head HEAD --markdown "$RUNNER_TEMP/impact.md" || status=$?
+          orglens impact --base HEAD^1 --head HEAD --markdown impact.md || status=$?
           # 5: the answer may miss something, and says what. Any other code than 0 and 5 is a failure.
           if [ "$status" -ne 0 ] && [ "$status" -ne 5 ]; then exit "$status"; fi
-      - name: Post the answer on the pull request
+      - name: Keep the answer for the job that posts it
         if: github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: orglens-impact
+          path: impact.md
+          if-no-files-found: error
+          retention-days: 1
+      - name: Write the answer into the summary of the job
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        run: cat impact.md >> "$GITHUB_STEP_SUMMARY"
+
+  comment:
+    name: Post the answer on the pull request
+    needs: impact
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # This job runs no code of the pull request and nothing from npm: only GitHub's own `gh`.
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Take the answer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: orglens-impact
+      - name: Post it on the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}
-        run: gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/impact.md"
-      - name: Write the answer into the summary of the job
-        if: github.event.pull_request.head.repo.full_name != github.repository
-        run: cat "$RUNNER_TEMP/impact.md" >> "$GITHUB_STEP_SUMMARY"
+        run: gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file impact.md
 ```
 
 ## What it does
@@ -67,15 +97,18 @@ jobs:
 1. It checks out the pull request into the folder `project`. For a pull request, GitHub checks out the commit that
    would merge it into the base branch, and `fetch-depth: 2` fetches that commit and its two parents: the base branch
    and the last commit of the pull request. So the changes are what merging the pull request would change.
-2. It installs the version of OrgLens it names. A newer version is taken only where you change the line.
+2. It installs the version of OrgLens it names. A newer version of OrgLens is taken only where you change the line.
+   The dependencies of OrgLens are found by npm when the job runs, within the versions the package allows.
 3. It makes the folder of the job a workspace, with the checkout as its only source, and asks what refers to the
    changes from the first parent to the commit that merges. OrgLens takes a snapshot of each and compares them. The
-   text of the answer is in the log of the job, and the Markdown in a file of the runner.
-4. It posts the file as a comment on the pull request, or for a pull request from a fork writes it into the summary
-   of the job.
+   text of the answer is in the log of the job, and the Markdown in the file `impact.md`.
+4. For a pull request of the repository, it keeps the file as an artifact of the run for a day, and a second job
+   takes it and posts it as a comment on the pull request. For a pull request from a fork, the first job writes it into
+   the summary of the job, and the second does not run.
 
-The step fails where OrgLens ends with another code than `0` or `5`, such as `1` where Git cannot read a commit. `5` says
-that the answer may miss something, which the comment says too.
+The step fails where OrgLens ends with another code than `0` or `5`, such as `1` where Git cannot read a commit, and then
+nothing is posted. `5` says that the answer may miss something, which the comment says too. A push to the pull request
+while a run works stops that run, and the run of the push posts its answer.
 
 ## What you may change
 
@@ -96,13 +129,17 @@ that the answer may miss something, which the comment says too.
 - It runs on `pull_request`, never on `pull_request_target`. On `pull_request_target`, a workflow runs with the
   rights and the secrets of the repository, and a workflow that checks out the pull request then runs code a stranger
   wrote with them.
-- The token of the job can read the repository and write on pull requests, and nothing more. For a pull request from
-  a fork, GitHub gives a token that can only read, which is why the answer goes into the summary of the job there.
+- The job that installs OrgLens with npm and runs it has a token that can only read the repository. The token that can
+  write on pull requests belongs to a second job, which runs no code of the pull request and nothing from npm: it takes
+  the file and runs `gh`. So a package of npm that was changed to do harm finds no token in its job that can write. For
+  a pull request from a fork, GitHub gives a token that can only read, which is why the answer goes into the summary
+  of the job there, and the second job does not run.
 - It uses no secret, and the checkout keeps no credentials in the folder (`persist-credentials: false`).
 - OrgLens only reads files and starts Git. It runs no code of the project.
 - A value of the pull request, such as its number, reaches a script only through a variable of `env:`, never as an
   expression inside the script, so that no text of a pull request can become a command.
-- The actions are named by the commit of their release, so that a moved tag cannot change what runs.
+- The actions are named by the commit of their release, so that a moved tag cannot change what runs. That does not
+  hold for the dependencies npm installs with OrgLens, which is why their job can only read.
 
 ## What it does not do
 
@@ -115,9 +152,12 @@ that the answer may miss something, which the comment says too.
 ## How this repository tests it
 
 The workflow is not one of this repository's workflows. `packages/cli/test/ci-workflow.test.ts` reads the block of
-this page and checks its trigger, its permissions, the commits of its actions, the version it installs, and that no
-script holds an expression. `scripts/pack-smoke.mjs` runs its steps, the same commands, with the packed build on a
-repository of two commits that the Git helper of the tests makes: once as a pull request of the repository, with a
-stand-in for `gh` that keeps what it is asked to post, and once as a pull request from a fork. It does so on Linux and
-macOS. On Windows it is not run, since the workflow runs on Linux. The first run on GitHub itself is a step of the test
+this page and checks its trigger, the permissions of each job, the commits of its actions, the version it installs,
+and that no script holds an expression. `scripts/pack-smoke.mjs` runs its jobs and steps, the same commands, with the
+packed build, a folder of its own for each job and a stand-in for `gh` that keeps what it is asked to post. The
+repository is made with Git as GitHub would check it out: a commit that merges a branch, cloned with a depth of 2. It
+runs three times: as a pull request of the repository, which posts the answer; as one from a fork whose change holds a
+class that does not parse, so that OrgLens ends with `5` and the answer goes into the summary; and with a depth of 1,
+where the first parent is missing, OrgLens ends with `1`, and nothing is posted. It does so on Linux and macOS. On
+Windows it is not run, since the workflow runs on Linux. The first run on GitHub itself is a step of the test
 plan of Phase 4, once 0.1.0-next.4 is published.

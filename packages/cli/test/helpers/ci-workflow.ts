@@ -20,6 +20,8 @@ export interface WorkflowStep {
 /** A job of the workflow. */
 interface WorkflowJob {
   readonly 'runs-on'?: unknown;
+  readonly needs?: string;
+  readonly if?: string;
   readonly permissions?: unknown;
   readonly steps: readonly WorkflowStep[];
 }
@@ -28,6 +30,7 @@ interface WorkflowJob {
 export interface Workflow {
   readonly name?: string;
   readonly on?: unknown;
+  readonly concurrency?: unknown;
   readonly permissions?: unknown;
   readonly jobs: Readonly<Record<string, WorkflowJob>>;
 }

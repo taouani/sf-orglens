@@ -3,10 +3,11 @@
  * together with the lines for a person. None of them writes to the terminal
  * or knows about exit codes of failures: that is `output.ts`.
  */
-import { writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { accessSync, constants, statSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import {
   doctor,
+  EngineError,
   initWorkspace,
   openWorkspace,
   type CompareSide,
@@ -27,7 +28,7 @@ import {
   type SourceStatus,
   type WorkspaceLocator,
 } from '@sf-orglens/engine';
-import { EXIT, table, UsageError, type Io, type Outcome } from './output.ts';
+import { EXIT, printable, table, UsageError, type Io, type Outcome } from './output.ts';
 import { cliVersion } from './version.ts';
 
 export interface Context {
@@ -1615,31 +1616,58 @@ const MARKDOWN_RESULTS = 20;
  */
 const MARKDOWN_CHARACTERS = 60_000;
 
-/** A text in a cell of a table of Markdown, as code. */
-const codeCell = (text: string): string => `\`${text.replaceAll('`', "'").replaceAll('|', '\\|')}\``;
-/** A text in HTML. */
-const inHtml = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+/**
+ * A text as code in Markdown. A character that would end the line or reorder the text, such as a line feed in the name
+ * of a file, becomes the replacement character, as in the text of the terminal. The fence of backticks is longer than
+ * any run of backticks in the text, so that the text stays as it is.
+ */
+function codeSpan(text: string): string {
+  const shown = printable(text);
+  const fence = '`'.repeat(Math.max(0, ...[...shown.matchAll(/`+/g)].map((run) => run[0].length)) + 1);
+  const space = shown.startsWith('`') || shown.endsWith('`') ? ' ' : '';
+  return `${fence}${space}${shown}${space}${fence}`;
+}
+/** A text as code in a cell of a table of Markdown, where a pipe would end the cell. */
+const codeCell = (text: string): string => codeSpan(text).replaceAll('|', '\\|');
+/** A text in HTML, on one line. */
+const inHtml = (text: string): string =>
+  printable(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 /**
  * The answer about the changes between two commits as Markdown, for a comment on a pull request or the summary of a
  * job (decision record 0121): the changes in a table, the first results of each answer, folded, and what the answer
- * does not cover. Any tool can post it.
+ * does not cover. Any tool can post it. `calls` and `asked` are as for the text: without `calls`, a table leaves out
+ * the results reached through a call, and `asked` holds the options of the answers.
  */
-function changesMarkdown(report: ChangesReport, version: string): string {
+function changesMarkdown(report: ChangesReport, version: string, calls: boolean, asked: string): string {
   const { base, head } = report;
   const commit = (snapshot: ComparedSnapshot): string =>
-    snapshot.commit === null ? `snapshot ${String(snapshot.id)}` : `commit ${codeCell(shortCommit(snapshot.commit))}`;
+    snapshot.commit === null ? `snapshot ${String(snapshot.id)}` : `commit ${codeSpan(shortCommit(snapshot.commit))}`;
   const where = (change: ChangeImpact): string => {
     if (change.askedIn === 'in') return codeCell(report.in?.source ?? '');
     return change.askedIn === 'base' ? 'first commit' : change.askedIn === 'head' ? 'second commit' : '–';
   };
+  // The command that lists an answer in full asks the same question, in a snapshot of what the change was asked in.
+  // The snapshots of the job are gone once it ends, so a reader takes one of their own.
+  const listedBy = (change: ChangeImpact, more: number): string => {
+    const source = change.askedIn === 'in' ? (report.in?.source ?? '') : head.source;
+    const command = `orglens impact "${change.key}" --source ${source}${asked === '' ? '' : ` ${asked}`}${calls ? '' : ' --no-calls'}`;
+    const snapshot = change.askedIn === 'base' ? base : head;
+    const of =
+      change.askedIn === 'in'
+        ? `a snapshot of ${codeSpan(source)}`
+        : snapshot.commit === null
+          ? `snapshot ${String(snapshot.id)}`
+          : `a snapshot of commit ${codeSpan(shortCommit(snapshot.commit))}, such as ${codeSpan(`orglens snapshot ${source} --ref ${shortCommit(snapshot.commit)}`)} takes`;
+    return `${count(more, 'more is', 'more are')} not listed here. ${codeSpan(command)} lists ${more === 1 ? 'it' : 'them'} in ${of}.`;
+  };
   const top = [
     '## What refers to the changes',
     '',
-    `From ${commit(base)} to ${commit(head)} of ${codeCell(head.source)}, by OrgLens ${version}.`,
+    `From ${commit(base)} to ${commit(head)} of ${codeSpan(head.source)}, by OrgLens ${version}.`,
     ...(report.in === null
       ? []
-      : [`A change that the latest snapshot of ${codeCell(report.in.source)} holds is asked about there.`]),
+      : [`A change that the latest snapshot of ${codeSpan(report.in.source)} holds is asked about there.`]),
     changedSentence(report),
     ...completeness(report, `orglens compare`),
   ];
@@ -1657,21 +1685,28 @@ function changesMarkdown(report: ChangesReport, version: string): string {
     const { answer } = change;
     return `| ${change.change} | ${change.partOf === null ? '' : '↳ '}${codeCell(change.key)} | ${where(change)} | ${answer === null ? '–' : String(answer.results.length + answer.beyondLimit)} | ${answer === null ? '–' : answer.complete ? 'yes' : 'no'} |`;
   });
-  // Each answer with results or with a reason, folded, so that a long list does not hide the table above it.
+  // Each answer with results or with something to say, folded, so that a long list does not hide the table above it.
   const sections = answered.flatMap((change) => {
     const { answer } = change;
     if (answer === null) return [];
     const reasons = answerReasons(answer);
+    const shown = calls ? answer.results : answer.results.filter((result) => !result.viaCalls);
+    const hidden = answer.results.length - shown.length;
     // What the answer says beside its results, as one paragraph: the same lines as the text.
     const said = [
+      ...(hidden === 0
+        ? []
+        : [
+            `${count(hidden, 'result is', 'results are')} reached through a call, and --no-calls leaves ${hidden === 1 ? 'it' : 'them'} out of the table.`,
+          ]),
       ...packagesNote(answer),
       ...(reasons.length === 0 ? [] : [`The answer is not complete: ${reasons.join(', and ')}.`]),
-      ...answerNotes(answer, codeCell),
+      ...answerNotes(answer, codeSpan),
     ];
     const found = answer.results.length + answer.beyondLimit;
     if (found === 0 && said.length === 0) return [];
-    const listed = answer.results.slice(0, MARKDOWN_RESULTS);
-    const more = found - listed.length;
+    const listed = shown.slice(0, MARKDOWN_RESULTS);
+    const more = shown.length - listed.length;
     return [
       [
         '',
@@ -1690,29 +1725,33 @@ function changesMarkdown(report: ChangesReport, version: string): string {
               ),
               '',
             ]),
-        ...(more > 0
-          ? [
-              `${count(more, 'more is', 'more are')} not listed here. ${codeCell(`orglens impact "${change.key}"`)} ${change.askedIn === 'in' ? `in the same snapshot of ${codeCell(report.in?.source ?? '')}` : `against the ${change.askedIn === 'base' ? 'first' : 'second'} commit`} lists ${more === 1 ? 'it' : 'them'}.`,
-              '',
-            ]
-          : []),
+        ...(more > 0 ? [listedBy(change, more), ''] : []),
         '</details>',
       ].join('\n'),
     ];
   });
   const foot = [
     '',
-    '<sub>OrgLens lists what refers to each change, not what breaks. What an answer does not cover is listed in full by `orglens impact <component>` against the same commit.</sub>',
+    '<sub>OrgLens lists what refers to each change, not what breaks. What an answer does not cover is listed in full where its change is asked about alone with `orglens impact`, in a snapshot of the same commit.</sub>',
   ];
   // What does not fit is left out from the last answer back, and where the table alone does not fit, every answer and
   // the rows of the table from the last back. The two lines that say so are counted with their longest numbers.
   const length = (lines: readonly string[]): number => lines.reduce((sum, line) => sum + line.length + 1, 0);
+  /** How many of the lines, from the first, fit into `room` characters. */
+  const fitting = (lines: readonly string[], room: number): number => {
+    let used = 0;
+    let kept = 0;
+    for (const line of lines) {
+      used += line.length + 1;
+      if (used > room) break;
+      kept += 1;
+    }
+    return kept;
+  };
   const notes = ['', cutRows(report.changes.length), '', cutAnswers(sections.length)];
   const fixed = length([...top, ...changes, ...foot, ...notes]);
-  let rowsKept = rows.length;
-  while (rowsKept > 0 && fixed + length(rows.slice(0, rowsKept)) > MARKDOWN_CHARACTERS) rowsKept -= 1;
-  let kept = rowsKept < rows.length ? 0 : sections.length;
-  while (kept > 0 && fixed + length(rows) + length(sections.slice(0, kept)) > MARKDOWN_CHARACTERS) kept -= 1;
+  const rowsKept = fitting(rows, MARKDOWN_CHARACTERS - fixed);
+  const kept = rowsKept < rows.length ? 0 : fitting(sections, MARKDOWN_CHARACTERS - fixed - length(rows));
   const rowsLeft = rows.length - rowsKept;
   const left = sections.length - kept;
   return `${[
@@ -1736,16 +1775,44 @@ function cutAnswers(left: number): string {
   return `${count(left, 'answer is', 'answers are')} left out, so that the comment stays within the size GitHub takes. The command line shows ${left === 1 ? 'it' : 'them'}.`;
 }
 
-/** Writes the Markdown of an answer to the file `--markdown` names, relative to the folder the command runs in. */
-function writeMarkdown(context: Context, file: string, text: string): void {
+/**
+ * The path of the file `--markdown` names, relative to the folder the command runs in, once it is clear that it can be
+ * written: a file that can be written, or none in a folder that can. This is asked before anything is changed, so that
+ * a wrong path costs no snapshot.
+ */
+function markdownTarget(context: Context, file: string): string {
   const target = resolve(context.io.cwd, file);
   try {
-    writeFileSync(target, text, 'utf8');
+    const found = statSync(target, { throwIfNoEntry: false });
+    if (found?.isDirectory() === true) throw Object.assign(new Error('A folder.'), { code: 'EISDIR' });
+    accessSync(found === undefined ? dirname(target) : target, constants.W_OK);
   } catch (error) {
     const { code } = (error ?? {}) as { code?: unknown };
     throw new UsageError(
       `The file ${file} for --markdown cannot be written${typeof code === 'string' ? ` (${code})` : ''}.`,
       'Name a file in a folder that exists and can be written.',
+    );
+  }
+  return target;
+}
+
+/**
+ * Writes the Markdown of an answer to the file `--markdown` names. The snapshots are taken by now, so a file that cannot
+ * be written all the same, such as on a full disk, is a failure of input and output, not of the command line.
+ */
+function writeMarkdown(target: string, file: string, text: string): void {
+  try {
+    writeFileSync(target, text, 'utf8');
+  } catch (error) {
+    const { code } = (error ?? {}) as { code?: unknown };
+    throw new EngineError(
+      'WORKSPACE_IO',
+      `The file ${file} for --markdown could not be written${typeof code === 'string' ? ` (${code})` : ''}. The two snapshots are taken.`,
+      {
+        hint: 'Free space or give rights for the file, and ask again.',
+        details: { file, ...(typeof code === 'string' ? { code } : {}) },
+        cause: error,
+      },
     );
   }
 }
@@ -1773,6 +1840,9 @@ async function impactOfChanges(context: Context, options: ImpactCommandOptions):
   }
   const depth = wholeNumber('--depth', options.depth);
   const limit = wholeNumber('--limit', options.limit);
+  // The file of --markdown is checked before any snapshot is taken.
+  const file = options.markdown;
+  const markdown = file === undefined ? undefined : { file, target: markdownTarget(context, file) };
   const workspace = await openWorkspace(locator(context));
   const source = onlyGitSource(options.source, await workspace.sources.list());
   const report = await workspace.impactOfChanges(source, {
@@ -1795,10 +1865,13 @@ async function impactOfChanges(context: Context, options: ImpactCommandOptions):
   ]
     .filter((option) => option !== null)
     .join(' ');
-  if (options.markdown !== undefined) writeMarkdown(context, options.markdown, changesMarkdown(report, cliVersion()));
+  const calls = options.calls !== false;
+  if (markdown !== undefined) {
+    writeMarkdown(markdown.target, markdown.file, changesMarkdown(report, cliVersion(), calls, asked));
+  }
   return {
     data: report,
-    lines: changesLines(report, options.calls !== false, asked),
+    lines: changesLines(report, calls, asked),
     exitCode: report.mayMiss ? EXIT.partial : EXIT.ok,
   };
 }

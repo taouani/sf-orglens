@@ -7,21 +7,31 @@
  * installed binary also takes a snapshot of the fixture project, and of the
  * project with a class that does not parse: the grammar of Apex is a file of
  * its own in a dependency, and is found only where the package is installed.
- * Last, it runs the steps of the workflow of GitHub Actions that docs/ci.md
- * shows, with the installed binary, on a repository of two commits.
+ * Last, it runs the jobs of the workflow of GitHub Actions that docs/ci.md
+ * shows, with the installed binary, on a repository with a commit that merges.
  *
  * Run `pnpm run build` first.
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ciWorkflow } from '../packages/cli/test/helpers/ci-workflow.ts';
-import { commitAll } from '../packages/cli/test/helpers/git.ts';
+import { commitAll, runGit } from '../packages/cli/test/helpers/git.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const windows = process.platform === 'win32';
+
+/**
+ * The runs of the workflow of docs/ci.md: for a pull request `from` the repository or a fork, with the depth of the
+ * checkout, whether the change holds a class that does not parse, and what the run is to end in.
+ */
+const CI_SCENARIOS = [
+  { name: 'repository', from: 'repository', depth: 2, broken: false, ends: 'posted' },
+  { name: 'fork', from: 'fork', depth: 2, broken: true, ends: 'summary' },
+  { name: 'shallow', from: 'repository', depth: 1, broken: false, ends: 'failed' },
+];
 
 /** Quotes one argument for cmd.exe. Paths with spaces would otherwise be split. */
 const quote = (text) => (/[\s"&|<>^()]/.test(text) ? `"${text.replaceAll('"', '\\"')}"` : text);
@@ -182,12 +192,13 @@ try {
     fail(`the shipped schema is for version ${schemaVersion}, the output says ${String(status.schemaVersion)}`);
   }
 
-  // The workflow of docs/ci.md runs its steps with the installed binary, as a pull request of the repository and as
-  // one from a fork. It runs on Linux, and is not run on Windows, where `bash` is no shell of the runner.
+  // The workflow of docs/ci.md runs its jobs with the installed binary: as a pull request of the repository, as one
+  // from a fork whose change does not parse, and with a checkout too shallow to hold the base. It runs on Linux, and
+  // is not run on Windows, where `bash` is no shell of the runner.
   if (windows) {
     console.log('workflow of docs/ci.md: runs on Linux, not run on Windows');
   } else {
-    for (const from of ['repository', 'fork']) runCiWorkflow(work, join(app, 'node_modules', '.bin'), from);
+    for (const scenario of CI_SCENARIOS) runCiWorkflow(work, join(app, 'node_modules', '.bin'), scenario);
   }
 
   // The engine must be importable by its package name from a plain program.
@@ -202,19 +213,48 @@ try {
 }
 
 /**
- * Runs the steps of the workflow of docs/ci.md as GitHub would for a pull request `from` the repository or a fork,
- * with the installed binary of `bin` in place of the version the workflow installs, on a repository of two commits
- * that the Git helper of the tests makes: the fixture project, and a change of one method of it. `gh` is a stand-in
- * that keeps the words it is called with. What a step evaluates (`${{ }}`, `if:`) is read from a short table, and an
- * expression it does not know fails the run, so that the workflow cannot grow a step this run does not hold.
+ * The checkout of a pull request as GitHub makes it: the fixture project at a first commit, a branch that changes one
+ * method (and adds a class that does not parse, where `broken`), the commit that merges the branch, and a clone of it
+ * `depth` commits deep into `project`.
  */
-function runCiWorkflow(work, bin, from) {
+function checkOut(runner, project, { depth, broken }) {
+  const origin = join(runner, 'origin');
+  cpSync(join(root, 'fixtures/billing-sfdx'), origin, { recursive: true });
+  commitAll(origin, runner);
+  runGit(origin, runner, 'checkout', '--quiet', '-b', 'change');
+  const classes = join(origin, 'force-app/main/default/classes');
+  const pricing = join(classes, 'InvoicePricing.cls');
+  const before = readFileSync(pricing, 'utf8');
+  const after = before.replace("'Gold' ? 0.1 : 0;", "'Gold' ? 0.15 : 0;");
+  if (after === before) throw new Error('The change of the smoke test does not apply to InvoicePricing.cls.');
+  writeFileSync(pricing, after);
+  if (broken) {
+    writeFileSync(join(classes, 'Broken.cls'), 'public class Broken {\n    void run( {\n}\n');
+    cpSync(join(classes, 'InvoicePricing.cls-meta.xml'), join(classes, 'Broken.cls-meta.xml'));
+  }
+  runGit(origin, runner, 'add', '--all');
+  runGit(origin, runner, 'commit', '--quiet', '-m', 'The change');
+  runGit(origin, runner, 'checkout', '--quiet', 'main');
+  runGit(origin, runner, 'merge', '--quiet', '--no-ff', '-m', 'Merge the change', 'change');
+  // Git keeps the depth only for a clone of a URL, not of a path.
+  runGit(dirname(project), runner, 'clone', '--quiet', '--depth', String(depth), pathToFileURL(origin).href, project);
+}
+
+/**
+ * Runs the jobs of the workflow of docs/ci.md as GitHub would for a pull request, with the installed binary of `bin`
+ * in place of the version the workflow installs. Each job has a folder of its own, and an artifact is a folder the
+ * jobs share. `gh` is a stand-in that keeps the words it is called with. What the workflow evaluates (`${{ }}`, `if:`)
+ * is read from a short table, and an expression or an action it does not know fails the run, so that the workflow
+ * cannot grow a step this run does not hold.
+ */
+function runCiWorkflow(work, bin, scenario) {
   const { workflow } = ciWorkflow();
-  const runner = join(work, `workflow-${from}`);
-  const workspace = join(runner, 'workspace');
+  const label = `workflow of docs/ci.md (${scenario.name})`;
+  const runner = join(work, `workflow-${scenario.name}`);
   const temp = join(runner, 'temp');
   const tools = join(runner, 'tools');
-  for (const dir of [workspace, temp, tools]) mkdirSync(dir, { recursive: true });
+  const artifacts = join(runner, 'artifacts');
+  for (const dir of [temp, tools, artifacts]) mkdirSync(dir, { recursive: true });
   const summary = join(runner, 'summary.md');
   const posted = join(runner, 'gh-words.txt');
   writeFileSync(summary, '');
@@ -222,7 +262,7 @@ function runCiWorkflow(work, bin, from) {
 
   const contexts = {
     'github.repository': 'owner/project',
-    'github.event.pull_request.head.repo.full_name': from === 'fork' ? 'stranger/project' : 'owner/project',
+    'github.event.pull_request.head.repo.full_name': scenario.from === 'fork' ? 'stranger/project' : 'owner/project',
     'github.event.pull_request.number': '7',
     'github.token': 'not-a-token',
   };
@@ -237,82 +277,129 @@ function runCiWorkflow(work, bin, from) {
     return compared[2] === '==' ? same : !same;
   };
 
-  const steps = Object.values(workflow.jobs).flatMap((job) => job.steps);
-  let asked = false;
-  for (const step of steps) {
-    const label = step.name ?? step.uses ?? 'a step';
-    if (step.uses?.startsWith('actions/checkout@')) {
-      // The checkout: the fixture project at a first commit, and a second commit that changes one method.
-      const project = join(workspace, step.with?.path ?? '.');
-      cpSync(join(root, 'fixtures/billing-sfdx'), project, { recursive: true });
-      commitAll(project, runner);
-      const pricing = join(project, 'force-app/main/default/classes/InvoicePricing.cls');
-      const before = readFileSync(pricing, 'utf8');
-      const after = before.replace("'Gold' ? 0.1 : 0;", "'Gold' ? 0.15 : 0;");
-      if (after === before) throw new Error('The change of the smoke test does not apply to InvoicePricing.cls.');
-      writeFileSync(pricing, after);
-      commitAll(project, runner);
+  /** What the step that failed wrote. */
+  let failure = '';
+  /** Runs the steps of a job in its folder, and says whether each ended well. */
+  const runJob = (job, workspace) => {
+    for (const step of job.steps) {
+      const named = step.name ?? step.uses ?? 'a step';
+      if (step.if !== undefined && !expression(step.if)) continue;
+      const action = step.uses?.slice(0, step.uses.indexOf('@'));
+      if (action === 'actions/checkout') {
+        checkOut(runner, join(workspace, step.with?.path ?? '.'), scenario);
+        continue;
+      }
+      // Node.js runs this script, and the installed binary stands for the version the workflow installs.
+      if (action === 'actions/setup-node') continue;
+      if (action === 'actions/upload-artifact') {
+        const file = join(workspace, step.with?.path ?? '');
+        if (!existsSync(file)) throw new Error(`The step "${named}" finds no file ${String(step.with?.path)}.`);
+        mkdirSync(join(artifacts, step.with?.name), { recursive: true });
+        cpSync(file, join(artifacts, step.with?.name, basename(file)));
+        continue;
+      }
+      if (action === 'actions/download-artifact') {
+        cpSync(join(artifacts, step.with?.name), join(workspace, step.with?.path ?? '.'), { recursive: true });
+        continue;
+      }
+      if (step.uses !== undefined) throw new Error(`The smoke test does not know the action ${step.uses}.`);
+      if (step.run === undefined) throw new Error(`The step "${named}" of the workflow runs nothing.`);
+      if (/^npm install --global /.test(step.run.trim())) continue;
+      const env = { ...process.env };
+      for (const [name, text] of Object.entries(step.env ?? {})) {
+        env[name] = text.replace(/\$\{\{([^}]*)\}\}/g, (_, name) => value(name.trim()));
+      }
+      Object.assign(env, {
+        PATH: [tools, bin, process.env.PATH].join(':'),
+        GITHUB_WORKSPACE: workspace,
+        GITHUB_REPOSITORY: contexts['github.repository'],
+        GITHUB_STEP_SUMMARY: summary,
+        RUNNER_TEMP: temp,
+        SMOKE_GH_WORDS: posted,
+      });
+      const script = join(runner, 'step.sh');
+      writeFileSync(script, step.run);
+      // As GitHub runs a step of `bash`. A step that fails ends its job.
+      const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
+        cwd: workspace,
+        env,
+        encoding: 'utf8',
+      });
+      if (result.status !== 0) {
+        failure = `${result.stdout}${result.stderr}`;
+        if (scenario.ends !== 'failed') console.error(failure);
+        return false;
+      }
+    }
+    return true;
+  };
+
+  // The jobs in their order. A job runs where the job it needs ended well and its condition holds.
+  const ended = {};
+  for (const [name, job] of Object.entries(workflow.jobs)) {
+    if ((job.needs !== undefined && ended[job.needs] !== 'success') || (job.if !== undefined && !expression(job.if))) {
+      ended[name] = 'skipped';
       continue;
     }
-    // Node.js runs this script, and the installed binary stands for the version the workflow installs.
-    if (step.uses?.startsWith('actions/setup-node@')) continue;
-    if (step.uses !== undefined) throw new Error(`The smoke test does not know the action ${step.uses}.`);
-    if (step.run === undefined) throw new Error(`The step "${label}" of the workflow runs nothing.`);
-    if (/^npm install --global /.test(step.run.trim())) continue;
-    if (step.if !== undefined && !expression(step.if)) continue;
-    const env = { ...process.env };
-    for (const [name, text] of Object.entries(step.env ?? {})) {
-      env[name] = text.replace(/\$\{\{([^}]*)\}\}/g, (_, name) => value(name.trim()));
-    }
-    Object.assign(env, {
-      PATH: [tools, bin, process.env.PATH].join(':'),
-      GITHUB_WORKSPACE: workspace,
-      GITHUB_REPOSITORY: contexts['github.repository'],
-      GITHUB_STEP_SUMMARY: summary,
-      RUNNER_TEMP: temp,
-      SMOKE_GH_WORDS: posted,
-    });
-    const script = join(runner, 'step.sh');
-    writeFileSync(script, step.run);
-    // As GitHub runs a step of `bash`.
-    const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
-      cwd: workspace,
-      env,
-      encoding: 'utf8',
-    });
-    if (result.status !== 0) {
-      console.error(`${result.stdout}${result.stderr}`);
-      throw new Error(`The step "${label}" of the workflow ended with ${String(result.status)}.`);
-    }
-    if (step.run.includes('orglens impact')) asked = true;
+    const workspace = join(runner, name);
+    mkdirSync(workspace, { recursive: true });
+    ended[name] = runJob(job, workspace) ? 'success' : 'failure';
   }
 
-  const answer = join(temp, 'impact.md');
-  const markdown = asked && existsSync(answer) ? readFileSync(answer, 'utf8') : '';
-  const method = '`ApexClass:invoicepricing#method:discount(account)`';
-  if (!markdown.startsWith('## What refers to the changes\n') || !markdown.includes(`| changed | ↳ ${method} |`)) {
-    fail(`workflow of docs/ci.md (${from}): the Markdown does not name the changed method: ${markdown.slice(0, 600)}`);
-    return;
-  }
+  const answer = join(runner, 'impact', 'impact.md');
+  const markdown = existsSync(answer) ? readFileSync(answer, 'utf8') : '';
   const words = existsSync(posted) ? readFileSync(posted, 'utf8').trim().split('\n') : [];
   const shown = readFileSync(summary, 'utf8');
-  if (from === 'repository') {
-    const expected = ['pr', 'comment', '7', '--repo', 'owner/project', '--body-file', answer];
-    if (JSON.stringify(words) !== JSON.stringify(expected) || shown !== '') {
+  const method = '`ApexClass:invoicepricing#method:discount(account)`';
+  const named =
+    markdown.startsWith('## What refers to the changes\n') && markdown.includes(`| changed | ↳ ${method} |`);
+  const jobs = JSON.stringify(ended);
+  if (scenario.ends === 'failed') {
+    const missing = failure.includes('The repository has no branch, tag or commit "HEAD^1".');
+    if (jobs !== '{"impact":"failure","comment":"skipped"}' || !missing || words.length > 0 || shown !== '') {
       fail(
-        `workflow of docs/ci.md: gh was called with ${JSON.stringify(words)}, and the summary holds ${shown.length}`,
+        `${label}: the jobs ended ${jobs}, the first parent was missing: ${String(missing)}, gh was called with ${JSON.stringify(words)}, the summary holds ${shown.length}`,
       );
       return;
     }
-  } else if (words.length > 0 || shown !== markdown) {
+    console.log(`${label}: the first parent is missing, the job failed, and nothing was posted`);
+    return;
+  }
+  if (!named) {
+    fail(`${label}: the Markdown does not name the changed method: ${markdown.slice(0, 600)}`);
+    return;
+  }
+  if (scenario.ends === 'posted') {
+    const expected = ['pr', 'comment', '7', '--repo', 'owner/project', '--body-file', 'impact.md'];
+    const body = join(runner, 'comment', 'impact.md');
+    const same = existsSync(body) && readFileSync(body, 'utf8') === markdown;
+    if (
+      jobs !== '{"impact":"success","comment":"success"}' ||
+      JSON.stringify(words) !== JSON.stringify(expected) ||
+      !same ||
+      shown !== ''
+    ) {
+      fail(
+        `${label}: the jobs ended ${jobs}, gh was called with ${JSON.stringify(words)}, the file it posts is the answer: ${String(same)}, the summary holds ${shown.length}`,
+      );
+      return;
+    }
+    console.log(`${label}: the second job posted the answer with gh pr comment`);
+    return;
+  }
+  // From a fork, with a class that does not parse: OrgLens ends with 5, the job goes on, and the summary gets the answer.
+  if (
+    jobs !== '{"impact":"success","comment":"skipped"}' ||
+    words.length > 0 ||
+    shown !== markdown ||
+    !markdown.includes('the comparison may miss a change')
+  ) {
     fail(
-      `workflow of docs/ci.md (fork): gh was called with ${JSON.stringify(words)}, or the summary is not the answer`,
+      `${label}: the jobs ended ${jobs}, gh was called with ${JSON.stringify(words)}, or the summary is not the answer that may miss a change`,
     );
     return;
   }
-  console.log(
-    `workflow of docs/ci.md (${from}): ${from === 'fork' ? 'the summary of the job' : 'gh pr comment'} got the answer`,
-  );
+  console.log(`${label}: OrgLens ended with 5, and the summary of the job got the answer`);
 }
 
 if (process.exitCode === 1) {

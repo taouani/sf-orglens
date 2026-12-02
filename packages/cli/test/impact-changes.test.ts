@@ -160,11 +160,20 @@ describe('orglens impact --base --head', () => {
       head,
       '--in',
       'deployed',
+      '--markdown',
+      'in.md',
     ]);
     expect(text.stdout).toContain(
       'A change that snapshot #5 of "deployed" holds is asked about there, and any other in the snapshot of a commit.',
     );
     expect(text.stdout).toContain('What refers to CustomField:invoice__c.paid_date__c, in snapshot #5 of "deployed":');
+    // The Markdown names the source, as a reader has snapshots of their own.
+    const markdown = readFileSync(join(dir, 'in.md'), 'utf8').split('\n');
+    expect(markdown).toContain('A change that the latest snapshot of `deployed` holds is asked about there.');
+    expect(markdown).toContain('| removed | `CustomField:invoice__c.paid_date__c` | `deployed` | 27 | no |');
+    expect(markdown).toContain(
+      '7 more are not listed here. `orglens impact "CustomField:invoice__c.paid_date__c" --source deployed` lists them in a snapshot of `deployed`.',
+    );
   });
 
   it('counts the results the answers list, and says when --limit leaves some out', async () => {
@@ -338,6 +347,12 @@ describe('orglens impact --base --head', () => {
     // The table names every change, and the answers that are left out are the last ones.
     expect(markdown).toContain('`CustomField:invoice__c.copy_119__c`');
     expect(kept + Number(left?.[1])).toBe(123);
+    // It keeps as many as fit: one answer more, as long as the others, would not.
+    expect(kept).toBeGreaterThan(0);
+    const last = markdown.lastIndexOf('\n<details>');
+    const section = markdown.indexOf('</details>', last) + '</details>'.length - last;
+    // The line that would say how many rows are left out is counted in what stays free, about 200 characters.
+    expect(markdown.length + section + 250).toBeGreaterThan(60_000);
     expect(markdown).not.toContain('<summary><code>CustomField:invoice__c.copy_119__c</code>');
   });
 
@@ -370,6 +385,9 @@ describe('orglens impact --base --head', () => {
     expect(left).not.toBeNull();
     const rows = markdown.split('\n').filter((line) => /^\| (added|removed|changed) \|/.test(line));
     expect(rows.length + Number(left?.[1])).toBe(1004);
+    // It keeps as many rows as fit: one row more would not.
+    expect(rows.length).toBeGreaterThan(4);
+    expect(markdown.length).toBeGreaterThan(60_000 - 150);
     expect(rows.at(-1)).not.toContain('copy_0999');
     expect(markdown).not.toContain('<details>');
     expect(markdown).not.toContain('answers are left out');
@@ -377,6 +395,7 @@ describe('orglens impact --base --head', () => {
   });
 
   it('refuses a file for --markdown that cannot be written', async () => {
+    const before = await orglensJson(dir, ['status']);
     const shown = await orglensJson(dir, [
       'impact',
       '--source',
@@ -390,6 +409,151 @@ describe('orglens impact --base --head', () => {
     ]);
     expect([shown.code, shown.error?.code]).toEqual([2, 'USAGE']);
     expect(shown.error?.message).toContain('for --markdown cannot be written');
+    // It is refused before any snapshot is taken, and so is a folder.
+    const folder = await orglens(dir, [
+      'impact',
+      '--source',
+      'project',
+      '--base',
+      base,
+      '--head',
+      head,
+      '--markdown',
+      '.',
+    ]);
+    expect([folder.code, folder.stdout]).toEqual([2, '']);
+    expect(folder.stderr).toContain('The file . for --markdown cannot be written (EISDIR).');
+    const after = await orglensJson(dir, ['status']);
+    expect(after.data).toEqual(before.data);
+  });
+
+  it('leaves the results reached through a call out of the Markdown with --no-calls, as out of the text', async () => {
+    // 25 results more of the answer about the removed field, not through a call, so that it lists more than 20.
+    reports.change = (report) => ({
+      ...report,
+      changes: report.changes.map((change) => {
+        const { answer } = change;
+        const direct = answer?.results.find((result) => !result.viaCalls);
+        if (change.key !== 'CustomField:invoice__c.paid_date__c' || answer == null || direct === undefined)
+          return change;
+        const copies = Array.from({ length: 25 }, (_, at) => ({
+          ...direct,
+          key: `ApexClass:copy_${String(at)}` as typeof direct.key,
+        }));
+        return { ...change, answer: { ...answer, results: [...answer.results, ...copies] } };
+      }),
+    });
+    const shown = await orglens(dir, [
+      'impact',
+      '--source',
+      'project',
+      '--base',
+      base,
+      '--head',
+      head,
+      '--no-calls',
+      '--markdown',
+      'no-calls.md',
+    ]);
+    expect(shown.code).toBe(0);
+    const hidden = shown.stdout.split('\n').filter((line) => line.includes('reached through a call, and --no-calls'));
+    expect(hidden.length).toBeGreaterThan(0);
+    const markdown = readFileSync(join(dir, 'no-calls.md'), 'utf8');
+    for (const line of hidden) expect(markdown.split('\n')).toContain(line);
+    // No result that the text leaves out is in the section of its answer.
+    const data = (
+      await orglensJson(dir, ['impact', '--source', 'project', '--base', base, '--head', head, '--no-calls'])
+    ).data as { changes: { key: string; answer: { results: { key: string; viaCalls: boolean }[] } | null }[] };
+    const sections = markdown.split('\n<details>');
+    let left = 0;
+    for (const change of data.changes) {
+      const section = sections.find((part) => part.includes(`<summary><code>${change.key}</code>`)) ?? '';
+      for (const result of change.answer?.results ?? []) {
+        if (!result.viaCalls) continue;
+        left += 1;
+        expect(section).not.toContain(`| \`${result.key}\``);
+      }
+    }
+    expect(left).toBeGreaterThan(0);
+    // The command that lists the rest asks the same question.
+    const more = markdown.split('\n').filter((line) => line.includes(' not listed here. '));
+    expect(more.length).toBeGreaterThan(0);
+    for (const line of more) expect(line).toContain(' --no-calls` lists');
+  });
+
+  it('writes the Markdown where --json is given too, and the JSON as without it', async () => {
+    const args = ['impact', '--source', 'project', '--base', base, '--head', head, '--depth', '1'];
+    const without = await orglensJson(dir, args);
+    const shown = await orglensJson(dir, [...args, '--markdown', 'json.md']);
+    expect([shown.ok, shown.code]).toEqual([true, 0]);
+    // The snapshots of the second run are new ones.
+    expect(stable(shown.data).replace(/"id": \d+/g, '"id": 0')).toBe(
+      stable(without.data).replace(/"id": \d+/g, '"id": 0'),
+    );
+    expect(readFileSync(join(dir, 'json.md'), 'utf8')).toMatch(/^## What refers to the changes\n/);
+  });
+
+  it('writes the Markdown where the second commit changes nothing', async () => {
+    const shown = await orglens(dir, [
+      'impact',
+      '--source',
+      'project',
+      '--base',
+      head,
+      '--head',
+      head,
+      '--markdown',
+      'same.md',
+    ]);
+    expect(shown.code).toBe(0);
+    expect(named(readFileSync(join(dir, 'same.md'), 'utf8')).replaceAll(cliVersion(), '<version>')).toBe(
+      '## What refers to the changes\n\nFrom commit `<head>` to commit `<head>` of `project`, by OrgLens <version>.\nThe second commit adds, removes and changes no component.\n',
+    );
+  });
+
+  it('keeps what a name or a path holds from ending a line, a cell or a span of code in the Markdown', async () => {
+    reports.change = (report) => {
+      const field = report.changes.find((change) => change.key === 'CustomField:invoice__c.paid_date__c');
+      const first = field?.answer?.results[0];
+      if (field?.answer == null || first === undefined) throw new Error('The report has no result about the field.');
+      // 21 results, of which one is not listed, and the first with a name and a path no metadata has.
+      const odd = {
+        ...first,
+        key: 'ApexClass:a|b`c' as typeof first.key,
+        reference: { ...first.reference, file: 'force-app/x\n\n## Injected\n|`y`.cls' },
+      };
+      const results = [odd, ...field.answer.results.slice(1, 21)];
+      const answer = { ...field.answer, results, beyondLimit: 0 };
+      const key = 'CustomField:invoice__c.a<b>&c__c' as typeof field.key;
+      return { ...report, changes: [{ ...field, key, answer }] };
+    };
+    const shown = await orglens(dir, [
+      'impact',
+      '--source',
+      'project',
+      '--base',
+      base,
+      '--head',
+      head,
+      '--markdown',
+      'odd.md',
+    ]);
+    expect(shown.code).toBe(0);
+    const lines = readFileSync(join(dir, 'odd.md'), 'utf8').split('\n');
+    expect(lines).not.toContain('## Injected');
+    const row = lines.find((line) => line.includes('``ApexClass:a\\|b`c``'));
+    expect(row).toMatch(/^\| \d+ \| ``ApexClass:a\\\|b`c`` \| /);
+    expect(row).toContain(' | ``force-app/x\ufffd\ufffd## Injected\ufffd\\|`y`.cls:');
+    expect(lines).toContain(
+      '<summary><code>CustomField:invoice__c.a&lt;b&gt;&amp;c__c</code>: 21 components refer to it</summary>',
+    );
+    expect(lines).toContain(
+      '1 more is not listed here. `orglens impact "CustomField:invoice__c.a<b>&c__c" --source project` lists it in a snapshot of commit `' +
+        base.slice(0, 10) +
+        '`, such as `orglens snapshot project --ref ' +
+        base.slice(0, 10) +
+        '` takes.',
+    );
   });
 
   it('says where an answer stops at its depth, and suggests a command that asks the same question', async () => {

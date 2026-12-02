@@ -56,7 +56,7 @@ The answer is not complete: 7 types are not analysed yet, and 3 types are read o
 | 2 | `ApexClass:invoicepaidaction` | confirmed | calls | `ApexClass:invoiceservice#method:markpaid(id)` | `force-app/main/default/classes/InvoicePaidAction.cls:8` |
 | 2 | `ApexClass:invoicepaidaction#method:markpaid(list<id>)` | confirmed | calls | `ApexClass:invoiceservice#method:markpaid(id)` | `force-app/main/default/classes/InvoicePaidAction.cls:8` |
 
-7 more are not listed here. `orglens impact "CustomField:invoice__c.paid_date__c"` against the first commit lists them.
+7 more are not listed here. `orglens impact "CustomField:invoice__c.paid_date__c" --source project` lists them in a snapshot of commit `<base>`, such as `orglens snapshot project --ref <base>` takes.
 
 </details>
 
@@ -67,4 +67,4 @@ The answer is not complete: 7 types are not analysed yet, and 3 types are read o
 
 </details>
 
-<sub>OrgLens lists what refers to each change, not what breaks. What an answer does not cover is listed in full by `orglens impact <component>` against the same commit.</sub>
+<sub>OrgLens lists what refers to each change, not what breaks. What an answer does not cover is listed in full where its change is asked about alone with `orglens impact`, in a snapshot of the same commit.</sub>

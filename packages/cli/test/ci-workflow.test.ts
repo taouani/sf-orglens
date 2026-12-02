@@ -24,9 +24,24 @@ describe('the workflow of docs/ci.md', () => {
     expect(text).not.toContain('workflow_run');
   });
 
-  it('may read the repository and write on pull requests, and nothing more', () => {
-    expect(workflow.permissions).toEqual({ contents: 'read', 'pull-requests': 'write' });
-    for (const job of jobs) expect(job.permissions).toBeUndefined();
+  it('lets only the job that runs no code of npm write on pull requests', () => {
+    expect(workflow.permissions).toEqual({});
+    const { impact, comment } = workflow.jobs;
+    expect(Object.keys(workflow.jobs)).toEqual(['impact', 'comment']);
+    expect(impact?.permissions).toEqual({ contents: 'read' });
+    expect(comment?.permissions).toEqual({ contents: 'read', 'pull-requests': 'write' });
+    // The job that writes runs nothing but actions of GitHub and `gh`.
+    expect(comment?.needs).toBe('impact');
+    for (const step of comment?.steps ?? []) {
+      if (step.run !== undefined) expect(step.run.trim()).toMatch(/^gh pr comment /);
+    }
+  });
+
+  it('stops the run of an older push to the same pull request', () => {
+    expect(workflow.concurrency).toEqual({
+      group: 'orglens-${{ github.event.pull_request.number }}',
+      'cancel-in-progress': true,
+    });
   });
 
   it('uses each action at the commit of a release, and keeps no credentials of the checkout', () => {
@@ -34,11 +49,15 @@ describe('the workflow of docs/ci.md', () => {
     expect(actions.map((action) => action.slice(0, action.indexOf('@')))).toEqual([
       'actions/checkout',
       'actions/setup-node',
+      'actions/upload-artifact',
+      'actions/download-artifact',
     ]);
-    for (const action of actions) expect(action).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
-    // The comment after each commit names its release.
-    expect(text).toMatch(/actions\/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+\n/);
-    expect(text).toMatch(/actions\/setup-node@[0-9a-f]{40} # v\d+\.\d+\.\d+\n/);
+    for (const action of actions) {
+      expect(action).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
+      // The comment after each commit names its release.
+      const named = `${action.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} # v\\d+\\.\\d+\\.\\d+\\n`;
+      expect(text).toMatch(new RegExp(named));
+    }
     const checkout = steps.find((step) => step.uses?.startsWith('actions/checkout@') === true);
     expect(checkout?.with).toMatchObject({ 'persist-credentials': false, 'fetch-depth': 2 });
   });
@@ -54,15 +73,23 @@ describe('the workflow of docs/ci.md', () => {
   });
 
   it('asks about the changes and posts the answer where the token can write, else writes it into the summary', () => {
+    const same = 'github.event.pull_request.head.repo.full_name == github.repository';
     const ask = stepThatRuns('orglens impact');
-    expect(ask.run).toContain('orglens impact --base HEAD^1 --head HEAD --markdown "$RUNNER_TEMP/impact.md"');
-    const post = stepThatRuns('gh pr comment');
-    expect(post.if).toBe('github.event.pull_request.head.repo.full_name == github.repository');
-    expect(post.run).toContain('--body-file "$RUNNER_TEMP/impact.md"');
-    const summary = stepThatRuns('$GITHUB_STEP_SUMMARY');
-    expect(summary.if).toBe('github.event.pull_request.head.repo.full_name != github.repository');
-    expect(summary.run).toContain('"$RUNNER_TEMP/impact.md"');
+    expect(ask.run).toContain('orglens impact --base HEAD^1 --head HEAD --markdown impact.md');
+    const { impact, comment } = workflow.jobs;
+    const after = impact?.steps.slice(impact.steps.indexOf(ask) + 1) ?? [];
     // Every step after the question runs only on one of the two conditions.
-    expect(steps.slice(steps.indexOf(ask) + 1)).toEqual([post, summary]);
+    expect(after.map((step) => [step.if, step.uses?.slice(0, step.uses.indexOf('@')) ?? step.run?.trim()])).toEqual([
+      [same, 'actions/upload-artifact'],
+      ['github.event.pull_request.head.repo.full_name != github.repository', 'cat impact.md >> "$GITHUB_STEP_SUMMARY"'],
+    ]);
+    expect(after[0]?.with).toMatchObject({ name: 'orglens-impact', path: 'impact.md', 'if-no-files-found': 'error' });
+    // The second job runs on the same condition, takes the file and posts it.
+    expect(comment?.if).toBe(same);
+    expect(comment?.steps.map((step) => step.uses?.slice(0, step.uses.indexOf('@')) ?? step.run?.trim())).toEqual([
+      'actions/download-artifact',
+      'gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file impact.md',
+    ]);
+    expect(comment?.steps[0]?.with).toEqual({ name: 'orglens-impact' });
   });
 });

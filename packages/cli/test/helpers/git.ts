@@ -24,26 +24,31 @@ const SETTINGS = [
 ].flatMap((one) => ['-c', one]);
 
 /**
- * Makes the folder a Git repository with one commit of everything in it,
- * and returns the id of the commit. `emptyDir` is a folder of the test, for
- * a settings file with nothing in it.
+ * Runs Git in the folder, without the settings of the machine and of the user, and returns what it wrote. `emptyDir`
+ * is a folder of the test, for a settings file with nothing in it. A failure throws.
  */
-export function commitAll(dir: string, emptyDir: string): string {
+export function runGit(dir: string, emptyDir: string, ...args: string[]): string {
   const config = join(emptyDir, 'gitconfig');
   writeFileSync(config, '');
   const env: NodeJS.ProcessEnv = { GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: '1' };
   for (const [name, value] of Object.entries(process.env)) {
     if (!name.toUpperCase().startsWith('GIT_')) env[name] = value;
   }
-  const git = (...args: string[]): string => {
-    const result = spawnSync('git', [...SETTINGS, ...args], { cwd: dir, encoding: 'utf8', env });
-    if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr || String(result.error)}`);
-    return result.stdout.trim();
-  };
-  git('init', '--quiet');
-  git('add', '--all');
-  git('commit', '--quiet', '-m', 'A commit');
-  return git('rev-parse', 'HEAD');
+  const result = spawnSync('git', [...SETTINGS, ...args], { cwd: dir, encoding: 'utf8', env });
+  if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr || String(result.error)}`);
+  return result.stdout.trim();
+}
+
+/**
+ * Makes the folder a Git repository with one commit of everything in it,
+ * and returns the id of the commit. `emptyDir` is a folder of the test, for
+ * a settings file with nothing in it.
+ */
+export function commitAll(dir: string, emptyDir: string): string {
+  runGit(dir, emptyDir, 'init', '--quiet');
+  runGit(dir, emptyDir, 'add', '--all');
+  runGit(dir, emptyDir, 'commit', '--quiet', '-m', 'A commit');
+  return runGit(dir, emptyDir, 'rev-parse', 'HEAD');
 }
 
 /** The name of the variable programs are found with. On Windows it is usually written `Path`. */
