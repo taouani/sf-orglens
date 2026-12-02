@@ -460,7 +460,7 @@ describe('the test org held against the fixture project by the comparison of the
     fullName: string,
     change: Component['change'],
     differences: readonly Difference[] = [],
-    more: Partial<Pick<Component, 'references' | 'analysed' | 'files'>> = {},
+    more: Partial<Pick<Component, 'references' | 'analysed' | 'files' | 'parts'>> = {},
   ): Component => ({
     key: buildKey({ type, fullName }),
     type,
@@ -469,6 +469,7 @@ describe('the test org held against the fixture project by the comparison of the
     files: more.files ?? (differences.length === 0 ? [] : [{ first: 'a', second: 'a', differences }]),
     references: more.references ?? [],
     analysed: more.analysed ?? [],
+    parts: more.parts ?? [],
     mayBeDefault: false,
   });
   const snapshot = (id: number, kind: 'git' | 'org'): ComparisonReport['first'] => ({
@@ -513,6 +514,7 @@ describe('the test org held against the fixture project by the comparison of the
       counts('Profile', { changed: 1 }),
       counts('RecordType', { same: 1, sameButForReferences: 1 }),
       counts('StaticResource', { added: 1 }),
+      counts('Workflow', { changed: 1 }),
       counts('WorkflowOutboundMessage', { changed: 1 }),
     ],
     components: [
@@ -562,6 +564,12 @@ describe('the test org held against the fixture project by the comparison of the
         ],
       }),
       component('StaticResource', 'Hidden', 'added'),
+      // The file that holds the outbound message differs as the message does: only by the user.
+      component('Workflow', 'Invoice__c', 'changed', [], {
+        parts: [
+          { key: buildKey({ type: 'WorkflowOutboundMessage', fullName: 'Invoice__c.Notify' }), change: 'changed' },
+        ],
+      }),
       component('WorkflowOutboundMessage', 'Invoice__c.Notify', 'changed', [
         difference(
           'WorkflowOutboundMessage',
@@ -602,7 +610,7 @@ describe('the test org held against the fixture project by the comparison of the
       'The test org held against the fixture project, component by component, by the comparison of the engine (decision records 0114 and 0115):',
       'The comparison is not complete: the snapshot of the test org is partial.',
       'What the analyses found is compared too.',
-      'Components of the fixture project: 13. The same: 6. The same but for defaults the table of the engine explains: 1. Changed only by the user of the outbound message: 1. Changed only by entries the snapshot reads in part: 1. Changed otherwise: 2. Not in the org: 1. Not read by the org: 1.',
+      'Components of the fixture project: 14. The same: 6. The same but for defaults the table of the engine explains: 1. Changed only by the user of the outbound message: 2. Changed only by entries the snapshot reads in part: 1. Changed otherwise: 2. Not in the org: 1. Not read by the org: 1.',
       '- ApexClass InvoiceService: (not XML) (the whole file) (another value); a reference only the org holds: ApexClass:invoiceservice reads (a name of the org that is not shown); a reference only the repository holds: ApexClass:invoiceservice reads CustomField:invoice__c.amount__c',
       '- ApexClass Gone: not in the org',
       '- CustomField Invoice__c.Note__c: CustomField somethingNew (the org added, may be a default)',
@@ -702,12 +710,19 @@ describe('the test org held against the fixture project by the comparison of the
     const { log } = collected();
     const service = buildKey({ type: 'ApexClass', fullName: 'InvoiceService' });
     const flow = buildKey({ type: 'Flow', fullName: 'Invoice_Flow' });
+    const labelKey = buildKey({ type: 'CustomLabel', fullName: 'Overdue' });
+    const labels = buildKey({ type: 'CustomLabels', fullName: 'CustomLabels' });
     const other: ComparisonReport = {
       ...report,
       second: snapshot(1, 'org'),
       analysis: 'otherEngines',
       complete: true,
-      types: [counts('ApexClass', { changed: 2 }), counts('Flow', { changed: 1 })],
+      types: [
+        counts('ApexClass', { changed: 2 }),
+        counts('CustomLabel', { changed: 1, added: 1 }),
+        counts('CustomLabels', { changed: 1 }),
+        counts('Flow', { changed: 1 }),
+      ],
       components: [
         component('ApexClass', 'InvoiceService', 'changed', [], {
           references: [
@@ -727,6 +742,15 @@ describe('the test org held against the fixture project by the comparison of the
         component('ApexClass', 'SecretWidget', 'changed', [], {
           files: [{ first: null, second: 'classes/SecretWidget.cls', differences: [] }],
         }),
+        component('CustomLabel', 'Overdue', 'changed', [difference('CustomLabel', 'value', 'changed', 'a', 'b')]),
+        component('CustomLabel', 'SecretLabel', 'added'),
+        // The file of the labels differs as its labels do, and names a label of the org alone by no name.
+        component('CustomLabels', 'CustomLabels', 'changed', [], {
+          parts: [
+            { key: labelKey, change: 'changed' },
+            { key: buildKey({ type: 'CustomLabel', fullName: 'SecretLabel' }), change: 'added' },
+          ],
+        }),
         component('Flow', 'Invoice_Flow', 'changed', [
           difference('Secret-Type', 'secretElement-x', 'changed', 'a', 'b'),
         ]),
@@ -737,20 +761,22 @@ describe('the test org held against the fixture project by the comparison of the
         { side: 'second', type: 'ApexClass', fullName: 'SecretOdd' },
       ],
     };
-    const named = new Set<string>([service, flow, 'CustomField:invoice__c.amount__c']);
+    const named = new Set<string>([service, flow, labelKey, labels, 'CustomField:invoice__c.amount__c']);
     const { lines, unexplained, inPart } = comparisonLines(log, other, named);
     expect(lines).toEqual([
       'The test org held against the fixture project, component by component, by the comparison of the engine (decision records 0114 and 0115):',
       'The comparison is complete.',
       'Only the files are compared: two versions of the engine analysed them.',
-      'Components of the fixture project: 3. The same: 0. The same but for defaults the table of the engine explains: 0. Changed only by the user of the outbound message: 0. Changed only by entries the snapshot reads in part: 0. Changed otherwise: 3. Not in the org: 0. Not read by the org: 0.',
+      'Components of the fixture project: 5. The same: 0. The same but for defaults the table of the engine explains: 0. Changed only by the user of the outbound message: 0. Changed only by entries the snapshot reads in part: 0. Changed otherwise: 5. Not in the org: 0. Not read by the org: 0.',
       '- ApexClass InvoiceService: a reference only the org holds: (a name of the org that is not shown) reads CustomField:invoice__c.amount__c; a part only the repository holds: ApexClass:invoiceservice#method:total(); a part only the org holds: (a name of the org that is not shown)',
       '- ApexClass (a name that is not shown): a file only the org holds',
+      '- CustomLabel Overdue: CustomLabel value (another value)',
+      '- CustomLabels CustomLabels: a part inside its file that differs: CustomLabel:overdue; a part inside its file only the org holds: (a name of the org that is not shown)',
       '- Flow Invoice_Flow: (a type that is not shown) (an element that is not shown) (another value)',
-      'Components only the org holds: 0.',
+      'Components only the org holds: 1, by type: CustomLabel 1.',
       'Components whose name no key can hold, not compared: of the fixture project 1, of the org 1.',
     ]);
-    expect([unexplained, inPart]).toEqual([4, 0]);
+    expect([unexplained, inPart]).toEqual([6, 0]);
     expect(lines.join('\n')).not.toMatch(/secret/i);
   });
 });

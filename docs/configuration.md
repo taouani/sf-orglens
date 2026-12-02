@@ -158,6 +158,9 @@ workspace. A slash at the end of a folder is ignored.
   is read from the repository, whatever is checked out. This needs the `git` program, version 2.30 or newer. The
   repository is never changed and nothing is fetched: a branch of a remote is named with the remote, as in
   `origin/main`, and has to be fetched before. A partial clone that lacks files of the commit cannot be read.
+- **`orglens snapshot <source> --ref <ref>`** reads one snapshot at another branch, tag or commit, in place of `ref`
+  or of the working tree, as a source with that `ref` is read. The file is not changed
+  ([record 0118](adr/0118-a-repository-read-at-another-commit.md)).
 - **Git reads the repository of `repo`, whatever the environment says.** Variables such as `GIT_DIR`, which point
   Git at another repository and which Git sets for the hooks it runs, are not handed on to it.
 - **The folders** are those of `paths`. Without `paths`, they are the package directories of the

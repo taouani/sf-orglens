@@ -17,8 +17,9 @@
  *
  * Where both files of a pair have the same content, their hashes decide and neither is read. A part inside the file
  * of another, such as a label, is compared by its own entry of that file on each side, and the file of its component
- * without the entries of parts. Where both snapshots hold the same version of what the analysis found, the references
- * are not read. A reference is held by its two ends, its kind and its `op`, and not by its place, its tier or its
+ * without the entries of parts. That component is changed with each part inside its file that is added, removed or
+ * changed, and lists it (decision record 0118): its file differs by the entry. Where both snapshots hold the same
+ * version of what the analysis found, the references are not read. A reference is held by its two ends, its kind and its `op`, and not by its place, its tier or its
  * origin: an org adds elements, which moves the places, and checks names against its descriptions, which changes the
  * tiers. What the analyses found is compared only where both sides were analysed by one version of the engine.
  */
@@ -91,8 +92,26 @@ export interface ComparedComponent {
   readonly references: readonly { readonly side: Side; readonly reference: ReferenceEnds }[];
   /** The component or a part of it, such as a method, that the analysis of one side holds and that of the other not. */
   readonly analysed: readonly { readonly side: Side; readonly key: ComponentKey }[];
+  /**
+   * The parts inside its files that are added, removed or changed, such as a label of the file of the labels or a rule
+   * of a file of workflow rules, sorted by key (decision record 0118). Each makes it changed: its file differs by the
+   * entry of the part. An added part counts where the second side holds it inside a file of the component, a removed
+   * one where the first does, and a changed one where both do and its entry differs. A part one side may lack only
+   * because it did not read it (`mayLack`) does not count. Empty for a component that one side does not define.
+   */
+  readonly parts: readonly { readonly key: ComponentKey; readonly change: 'added' | 'removed' | 'changed' }[];
   /** True for a changed component that differs only where a file may hold a default the table does not know. */
   readonly mayBeDefault: boolean;
+}
+
+/** How a comparison is made. */
+export interface CompareOptions {
+  /**
+   * Whether a side may lack a component only because it did not read it, as where an org listed a label and did not
+   * hand it out. Such a part does not change the component whose file holds it on the other side. By default no side
+   * may.
+   */
+  readonly mayLack?: ((key: ComponentKey, side: Side) => boolean) | undefined;
 }
 
 /** What two snapshots hold against each other. */
@@ -330,8 +349,15 @@ function partFile(unit: Unit, meaning: FileMeaning): PartFile {
   return { meaning, part: { element: unit.within.element, nameElement: unit.within.nameElement, names } };
 }
 
+/** The component whose files hold each file of a side, by path. */
+function ownersOf(units: ReadonlyMap<ComponentKey, Unit>): Map<string, ComponentKey> {
+  const owners = new Map<string, ComponentKey>();
+  for (const unit of units.values()) for (const file of unit.files) owners.set(file, unit.key);
+  return owners;
+}
+
 /** Compares two snapshots: every component either holds, joined by key. */
-export function compareSnapshots(first: ComparedSide, second: ComparedSide): Comparison {
+export function compareSnapshots(first: ComparedSide, second: ComparedSide, options: CompareOptions = {}): Comparison {
   const notCompared: Comparison['notCompared'][number][] = [];
   const [one, other] = [first.contents.analysedBy, second.contents.analysedBy];
   const analysis = one === null || other === null ? 'notAnalysed' : one === other ? 'compared' : 'otherEngines';
@@ -425,7 +451,7 @@ export function compareSnapshots(first: ComparedSide, second: ComparedSide): Com
       if (held === undefined) throw new Error('A key of the comparison has a component on neither side.');
       const change = added ? 'added' : 'removed';
       const base = { key, type: held.type, fullName: held.fullName };
-      return { ...base, change, files: [], references: [], analysed: [], mayBeDefault: false };
+      return { ...base, change, files: [], references: [], analysed: [], parts: [], mayBeDefault: false };
     }
     const found = filesOf(mine, theirs);
     const analysed: { side: Side; key: ComponentKey }[] = [];
@@ -459,9 +485,69 @@ export function compareSnapshots(first: ComparedSide, second: ComparedSide): Com
       files: found,
       references,
       analysed,
+      parts: [],
       mayBeDefault:
         changed && !oneSided && analysed.length === 0 && unexplained.every((difference) => difference.mayBeDefault),
     };
   });
-  return { components, notCompared, analysis };
+  return { components: withParts(components, units, options.mayLack ?? (() => false)), notCompared, analysis };
+}
+
+/**
+ * Each component changed with the parts inside its files that are added, removed or changed (decision record 0118).
+ * A part counts where it stands inside a file of the component: an added part on the second side, a removed one on
+ * the first, and a changed one where both sides hold it inside a file and its entry differs. A part that is changed
+ * only because one analysis holds something below it that the other does not leaves its component as it is, and so
+ * does a part that the other side may lack only because it did not read it. `mayBeDefault` is true only where the
+ * component itself is the same or may be a default, and every part is changed and may be a default.
+ */
+function withParts(
+  components: readonly ComparedComponent[],
+  units: { readonly first: ReadonlyMap<ComponentKey, Unit>; readonly second: ReadonlyMap<ComponentKey, Unit> },
+  mayLack: NonNullable<CompareOptions['mayLack']>,
+): ComparedComponent[] {
+  const owners = { first: ownersOf(units.first), second: ownersOf(units.second) };
+  type Part = ComparedComponent['parts'][number] & { readonly mayBeDefault: boolean };
+  const partsOf = new Map<ComponentKey, Map<ComponentKey, Part>>();
+  /** The component whose file holds the part on a side, or `undefined` where the part has a file of its own there. */
+  const ownerOn = (side: Side, key: ComponentKey): ComponentKey | undefined => {
+    const within = units[side].get(key)?.within;
+    return within === undefined ? undefined : owners[side].get(within.file);
+  };
+  for (const { key, change, mayBeDefault, files } of components) {
+    if (change === 'same') continue;
+    let held: (ComponentKey | undefined)[] = [];
+    if (change === 'added') held = mayLack(key, 'first') ? [] : [ownerOn('second', key)];
+    else if (change === 'removed') held = mayLack(key, 'second') ? [] : [ownerOn('first', key)];
+    else {
+      const [mine, theirs] = [ownerOn('first', key), ownerOn('second', key)];
+      // The file differs by the entry of the part, and not by what an analysis holds below it.
+      const entryDiffers = files.some(
+        (file) =>
+          file.first === null ||
+          file.second === null ||
+          file.differences.some((difference) => difference.explained === null),
+      );
+      if (mine !== undefined && theirs !== undefined && entryDiffers) held = [mine, theirs];
+    }
+    for (const owner of held) {
+      if (owner === undefined || owner === key) continue;
+      const parts = partsOf.get(owner) ?? new Map<ComponentKey, Part>();
+      parts.set(key, { key, change, mayBeDefault });
+      partsOf.set(owner, parts);
+    }
+  }
+  return components.map((component) => {
+    const parts = partsOf.get(component.key);
+    if (parts === undefined || component.change === 'added' || component.change === 'removed') return component;
+    const sorted = [...parts.values()].sort((one, other) => byText(one.key, other.key));
+    return {
+      ...component,
+      change: 'changed',
+      parts: sorted.map(({ key, change }) => ({ key, change })),
+      mayBeDefault:
+        (component.change === 'same' || component.mayBeDefault) &&
+        sorted.every((part) => part.change === 'changed' && part.mayBeDefault),
+    };
+  });
 }

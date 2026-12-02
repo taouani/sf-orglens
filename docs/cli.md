@@ -97,6 +97,16 @@ The folders of a repository are read as they are on disk, or from a commit when 
 [configuration.md](configuration.md#how-a-git-source-is-read) says which folders and files are read. The snapshot
 is stored in one step: it is there with all its files, or not at all.
 
+- `--ref <ref>` reads the repository at another branch, tag or commit than the `ref` of the source, or at a commit
+  where the source reads its working tree. The snapshot holds what the commit holds below the folders of the source,
+  with the project file and the `.forceignore` of that commit, and `snapshot.commit` names the commit. It is a
+  snapshot of the source like any other: the latest one until the next is taken, so that `impact`, `coverage` and
+  `compare` without a number of a snapshot ask it. Nothing in the repository and in `orglens.toml` changes, and
+  nothing is fetched: a branch of a remote is named with the remote, such as `origin/main`, and has to be fetched
+  first. A name Git does not know ends with `SOURCE_READ_FAILED` (`REF_NOT_FOUND`), and an empty `--ref` with `USAGE`.
+  `--ref` for an org or a sandbox ends with `SOURCE_INVALID`
+  ([record 0118](adr/0118-a-repository-read-at-another-commit.md)).
+
 - The snapshot is partial for: a folder that is declared and does not exist or is not a folder, a folder that
   cannot be listed, a file that cannot be opened, a file or folder with a name that is not UTF-8, a `-meta.xml`
   file the Salesforce library cannot place, an Apex file that belongs to no component.
@@ -1350,7 +1360,8 @@ What is not done, and what a user should know:
 source: an org and its repository, a sandbox and its org, two orgs, two commits of a repository. It says which
 components the second adds, removes and changes (decision records
 [0103](adr/0103-a-comparison-compares-what-a-file-means.md), [0114](adr/0114-the-comparison-of-two-snapshots.md) and
-[0115](adr/0115-the-command-that-compares-two-snapshots.md)).
+[0115](adr/0115-the-command-that-compares-two-snapshots.md), with the changes of
+[0117](adr/0117-what-run-40-changes-in-the-comparison.md) and [0118](adr/0118-a-repository-read-at-another-commit.md)).
 
 ```
 $ orglens compare repo@1 repo
@@ -1411,6 +1422,11 @@ that both define is changed where:
   case of names mean nothing. Apex, JavaScript, markup and styles are compared as text, without the line ends at the
   end. Any other file is compared by its bytes. Where both files have the same content, neither is read;
 - a file is on one side only;
+- a part inside its file, such as a label of the file of the labels or a rule of a file of workflow rules, is added,
+  removed or changed: the file of the labels changes with each label. An added part counts where the second side holds
+  it inside a file of the component, a removed one where the first does, and a changed one where both do and its entry
+  differs. A part that the other side may lack only because it did not read it does not count, and neither does one
+  that differs only by what an analysis holds of it;
 - the analysis holds a part, such as a method, on one side only.
 
 Else it is the same. An element that holds what Salesforce writes into a file where the file gives nothing, such as
@@ -1455,9 +1471,10 @@ the component or for the component it is part of:
 **What the text holds.** The table counts the components of each type: the same, changed, added, removed, and with a
 column `NOT READ` where one is. Each changed component follows with its files: at most 10 differences of each file
 that the table does not explain, each with its element and both values, cut after 60 characters, a file of text by
-the first line that differs, and a count of the differences the table explains, by kind. Then the references and the
-parts on one side only, at most 10 of each. The components that are the same and hold references on one side only
-follow, at most 20, each with at most 10 of them. The added, removed and not read components are named by type, at most 20 of each type.
+the first line that differs, and a count of the differences the table explains, by kind. Then the parts inside its
+files that differ or that one side holds, the references and the parts of the analysis on one side only, at most 10 of
+each. The components that are the same and hold references on one side only follow, at most 20, each with at most 10
+of them. The added, removed and not read components are named by type, at most 20 of each type.
 `--json` holds everything.
 
 **The JSON output** (`data`):
@@ -1469,7 +1486,7 @@ follow, at most 20, each with at most 10 of them. The added, removed and not rea
 | `analysis`    | `compared`: what the analyses found is compared too. `notAnalysed`: a snapshot is not analysed, and only the files are compared. `otherEngines`: two versions of OrgLens analysed them, and only the files are compared.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `complete`    | `false` where something may be missing that the comparison does not show: a snapshot is partial, files or components of a snapshot cannot be placed, or, where the analyses are compared, an analysis had errors. A pair of the Dependency API that the analysis lacks (`REFERENCE_MISSED`) does not count: the same files on the other side lack it too.                                                                                                                                                                                                                                                                                                                                    |
 | `types`       | Per type, sorted: `same`, `sameButForDefaults` (of the same, those with a file that differs only where the table explains it), `sameButForReferences` (of the same, those with references that the analysis found on one side only), `changed`, `added`, `removed`, `notRead`.                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `components`  | Sorted by key: every component that is not the same, and every one that is the same but for what the table explains or for references found on one side only. Each has `key`, `type`, `fullName`, `change`, `files`, `references`, `analysed` and `mayBeDefault`.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `components`  | Sorted by key: every component that is not the same, and every one that is the same but for what the table explains or for references found on one side only. Each has `key`, `type`, `fullName`, `change`, `files`, `references`, `analysed`, `parts` and `mayBeDefault`.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `notRead`     | Sorted by key: `key`, `type`, `fullName`, `heldBy` (`first` or `second`: the side that holds it) and `reason`: `notRetrieved`, `typeNotRead` or `readErrors`, as above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `notCompared` | The components a source resolves whose name no key can hold: `side`, `type` and `fullName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
@@ -1498,6 +1515,9 @@ A component of `components`:
   the component changed.
 - `analysed` lists the parts, or the component itself, that the analysis of one side holds and that of the other not:
   `side` and `key`.
+- `parts` lists the parts inside its files that are added, removed or changed, sorted by key: `key` and `change`
+  (`added`, `removed` or `changed`). Each makes the component changed, and is in `components` too. A part that the
+  other side may lack only because it did not read it is not there. An added or removed component has none.
 - `mayBeDefault` is `true` for a changed component whose every difference may be a default the table does not know.
 
 **The exit code** is `0` whether or not the two snapshots differ, and `5` where the comparison is not complete
@@ -1714,36 +1734,36 @@ The code is fixed now, so that scripts written today keep their meaning when the
 
 ## Error codes
 
-| Code                     | Exit | Situation                                                                                                          |
-| ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------ |
-| `USAGE`                  | 2    | The command line cannot be understood: an unknown command or option, a missing argument.                           |
-| `CONFIG_INVALID`         | 2    | A configuration file, or an environment variable that overrides it, has a problem.                                 |
-| `CONFIG_NOT_EDITABLE`    | 2    | `orglens.toml` is written in a way OrgLens cannot change safely. Edit it by hand.                                  |
-| `WORKSPACE_NOT_FOUND`    | 2    | No workspace: no `orglens.toml` in this folder or in a folder above it.                                            |
-| `WORKSPACE_EXISTS`       | 2    | A workspace cannot be created here, because the folder already belongs to one.                                     |
-| `SOURCE_NOT_FOUND`       | 2    | No source with this name is declared.                                                                              |
-| `SOURCE_EXISTS`          | 2    | A source with this name is already declared.                                                                       |
-| `SOURCE_INVALID`         | 2    | The declaration of a source breaks a rule of the configuration.                                                    |
-| `SOURCE_IN_USE`          | 2    | The source cannot be removed, because another source refers to it.                                                 |
-| `SNAPSHOT_NOT_FOUND`     | 2    | The source has no snapshot yet, or none with the given number, or none that can be analysed or asked.              |
-| `COMPONENT_NOT_FOUND`    | 2    | The snapshot knows no component with the name that was given to `impact`.                                          |
-| `COMPONENT_AMBIGUOUS`    | 2    | The name fits components of several types, and `impact` chooses none. `details.candidates` lists their keys.       |
-| `KEY_INVALID`            | 2    | A component key does not follow the key grammar.                                                                   |
-| `LOGIN_FAILED`           | 4    | No login for the org of a source was found, the login did not work, or the org is silent.                          |
-| `ORG_MISMATCH`           | 4    | The login belongs to another org than the one the source declares, or than the one the source stands for.          |
-| `WORKSPACE_IO`           | 1    | A file or folder of the workspace could not be read or written.                                                    |
-| `SOURCE_READ_FAILED`     | 1    | A source could not be read: its repository, its folders, its commit, or an org that stopped answering as expected. |
-| `SNAPSHOT_RUNNING`       | 1    | Another process is taking a snapshot of this source.                                                               |
-| `SNAPSHOT_NOT_ANALYSED`  | 1    | The snapshot has no analysis, so nothing is known about its references. The hint names the command.                |
-| `STORE_NOT_FOUND`        | 1    | The workspace has no database yet, and the command only reads.                                                     |
-| `STORE_FOREIGN`          | 1    | The file at the place of the workspace database was not created by OrgLens.                                        |
-| `STORE_NEWER`            | 1    | The database was written by a newer version of OrgLens.                                                            |
-| `STORE_OUTDATED`         | 1    | The database needs a migration, and the command only reads.                                                        |
-| `STORE_BUSY`             | 1    | Another process holds the write lock of the database.                                                              |
-| `STORE_MIGRATION_FAILED` | 1    | A migration of the database failed and was rolled back.                                                            |
-| `STORE_FAILED`           | 1    | The database could not be opened, read or written.                                                                 |
-| `REFERENCE_INVALID`      | 1    | A reference record breaks a rule of the reference vocabulary. This points at a bug.                                |
-| `INTERNAL`               | 1    | An unexpected failure. This is a bug in OrgLens.                                                                   |
+| Code                     | Exit | Situation                                                                                                                                                                               |
+| ------------------------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `USAGE`                  | 2    | The command line cannot be understood: an unknown command or option, a missing argument.                                                                                                |
+| `CONFIG_INVALID`         | 2    | A configuration file, or an environment variable that overrides it, has a problem.                                                                                                      |
+| `CONFIG_NOT_EDITABLE`    | 2    | `orglens.toml` is written in a way OrgLens cannot change safely. Edit it by hand.                                                                                                       |
+| `WORKSPACE_NOT_FOUND`    | 2    | No workspace: no `orglens.toml` in this folder or in a folder above it.                                                                                                                 |
+| `WORKSPACE_EXISTS`       | 2    | A workspace cannot be created here, because the folder already belongs to one.                                                                                                          |
+| `SOURCE_NOT_FOUND`       | 2    | No source with this name is declared.                                                                                                                                                   |
+| `SOURCE_EXISTS`          | 2    | A source with this name is already declared.                                                                                                                                            |
+| `SOURCE_INVALID`         | 2    | The declaration of a source breaks a rule of the configuration, or a command asks of a source what its kind does not have: a login of a Git source, or a commit of an org or a sandbox. |
+| `SOURCE_IN_USE`          | 2    | The source cannot be removed, because another source refers to it.                                                                                                                      |
+| `SNAPSHOT_NOT_FOUND`     | 2    | The source has no snapshot yet, or none with the given number, or none that can be analysed or asked.                                                                                   |
+| `COMPONENT_NOT_FOUND`    | 2    | The snapshot knows no component with the name that was given to `impact`.                                                                                                               |
+| `COMPONENT_AMBIGUOUS`    | 2    | The name fits components of several types, and `impact` chooses none. `details.candidates` lists their keys.                                                                            |
+| `KEY_INVALID`            | 2    | A component key does not follow the key grammar.                                                                                                                                        |
+| `LOGIN_FAILED`           | 4    | No login for the org of a source was found, the login did not work, or the org is silent.                                                                                               |
+| `ORG_MISMATCH`           | 4    | The login belongs to another org than the one the source declares, or than the one the source stands for.                                                                               |
+| `WORKSPACE_IO`           | 1    | A file or folder of the workspace could not be read or written.                                                                                                                         |
+| `SOURCE_READ_FAILED`     | 1    | A source could not be read: its repository, its folders, its commit, or an org that stopped answering as expected.                                                                      |
+| `SNAPSHOT_RUNNING`       | 1    | Another process is taking a snapshot of this source.                                                                                                                                    |
+| `SNAPSHOT_NOT_ANALYSED`  | 1    | The snapshot has no analysis, so nothing is known about its references. The hint names the command.                                                                                     |
+| `STORE_NOT_FOUND`        | 1    | The workspace has no database yet, and the command only reads.                                                                                                                          |
+| `STORE_FOREIGN`          | 1    | The file at the place of the workspace database was not created by OrgLens.                                                                                                             |
+| `STORE_NEWER`            | 1    | The database was written by a newer version of OrgLens.                                                                                                                                 |
+| `STORE_OUTDATED`         | 1    | The database needs a migration, and the command only reads.                                                                                                                             |
+| `STORE_BUSY`             | 1    | Another process holds the write lock of the database.                                                                                                                                   |
+| `STORE_MIGRATION_FAILED` | 1    | A migration of the database failed and was rolled back.                                                                                                                                 |
+| `STORE_FAILED`           | 1    | The database could not be opened, read or written.                                                                                                                                      |
+| `REFERENCE_INVALID`      | 1    | A reference record breaks a rule of the reference vocabulary. This points at a bug.                                                                                                     |
+| `INTERNAL`               | 1    | An unexpected failure. This is a bug in OrgLens.                                                                                                                                        |
 
 `USAGE` is raised by the command line itself. All other codes come from the engine, so the local web UI and other
 clients of the engine see the same codes.

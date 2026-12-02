@@ -145,7 +145,8 @@ export interface ComparisonComponent {
   readonly fullName: string;
   /**
    * `added`: the second snapshot defines it, the first does not. `removed`: the other way round. `changed`: both
-   * define it, and they differ in what a file means, in a file only one holds, or in a part only one holds. `same`:
+   * define it, and they differ in what a file means, in a file only one holds, in a part only one holds, or in a part
+   * inside its file that is added, removed or changed (`parts`, decision record 0118). `same`:
    * their files differ only where the table of defaults explains it, and the analyses may have found other references
    * (decision record 0117).
    */
@@ -164,6 +165,12 @@ export interface ComparisonComponent {
   }[];
   /** The component or a part of it that the analysis of one side holds and that of the other not. */
   readonly analysed: readonly { readonly side: 'first' | 'second'; readonly key: ComponentKey }[];
+  /**
+   * The parts inside its files that are added, removed or changed, such as a label of the file of the labels, each of
+   * which makes it changed (decision record 0118). Each is in `components` too. A part that the other side may lack
+   * only because it did not read it (`notRead`) is not here.
+   */
+  readonly parts: readonly { readonly key: ComponentKey; readonly change: 'added' | 'removed' | 'changed' }[];
   /** True for a changed component that differs only where a file may hold a default the table does not know. */
   readonly mayBeDefault: boolean;
 }
@@ -398,6 +405,7 @@ const componentOf = (component: ComparedComponent): ComparisonComponent => ({
   })),
   references: component.references.map(({ side, reference }) => ({ side, ...reference })),
   analysed: component.analysed,
+  parts: component.parts,
   mayBeDefault: component.mayBeDefault,
 });
 
@@ -408,7 +416,9 @@ export async function compareOf(store: Store, first: CompareSide, second: Compar
   const one = await readSide(store, firstRecord);
   // A snapshot held against itself is read once.
   const other = secondRecord.id === firstRecord.id ? one : await readSide(store, secondRecord);
-  const comparison = compareSnapshots(one.side, other.side);
+  const comparison = compareSnapshots(one.side, other.side, {
+    mayLack: (key, side) => notReadBy(side === 'first' ? one.notHeld : other.notHeld, key) !== undefined,
+  });
 
   const types = new Map<string, { -readonly [count in keyof Omit<ComparisonType, 'type'>]: number }>();
   const countOf = (type: string): { -readonly [count in keyof Omit<ComparisonType, 'type'>]: number } => {

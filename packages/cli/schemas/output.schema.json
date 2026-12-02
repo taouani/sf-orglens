@@ -1580,7 +1580,7 @@
     "comparisonComponent": {
       "description": "A component that differs, one whose files differ only where the table of defaults explains it, or one with references that the analysis found on one side only.",
       "type": "object",
-      "required": ["key", "type", "fullName", "change", "files", "references", "analysed", "mayBeDefault"],
+      "required": ["key", "type", "fullName", "change", "files", "references", "analysed", "parts", "mayBeDefault"],
       "additionalProperties": false,
       "properties": {
         "key": { "type": "string" },
@@ -1590,7 +1590,7 @@
           "type": "string"
         },
         "change": {
-          "description": "`added`: the second snapshot defines it, the first does not. `removed`: the other way round. `changed`: both define it, and they differ in what a file means, in a file only one holds, or in a part only one holds. `same`: their files differ only where the table of defaults explains it, and the analyses may have found other references.",
+          "description": "`added`: the second snapshot defines it, the first does not. `removed`: the other way round. `changed`: both define it, and they differ in what a file means, in a file only one holds, in a part only one holds, or in a part inside its file that is added, removed or changed (`parts`). `same`: their files differ only where the table of defaults explains it, and the analyses may have found other references.",
           "enum": ["added", "removed", "changed", "same"]
         },
         "files": {
@@ -1661,6 +1661,19 @@
             "properties": {
               "side": { "enum": ["first", "second"] },
               "key": { "type": "string" }
+            }
+          }
+        },
+        "parts": {
+          "description": "The parts inside its files that are added, removed or changed, such as a label of the file of the labels or a rule of a file of workflow rules, sorted by key. Each makes the component changed, and is in `components` too. An added part counts where the second side holds it inside a file of the component, a removed one where the first does, and a changed one where both do and its entry differs. A part that the other side may lack only because it did not read it is not here, and neither is one that differs only by what an analysis holds of it. Empty for an added or removed component.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "change"],
+            "additionalProperties": false,
+            "properties": {
+              "key": { "type": "string" },
+              "change": { "enum": ["added", "removed", "changed"] }
             }
           }
         },

@@ -839,12 +839,19 @@ const verdictOf = (report: CoverageReport): string =>
 export async function snapshot(
   context: Context,
   source: string,
-  options: { restart?: boolean | undefined; crossCheck?: boolean | undefined } = {},
+  options: { restart?: boolean | undefined; crossCheck?: boolean | undefined; ref?: string | undefined } = {},
 ): Promise<Outcome> {
+  if (options.ref?.trim() === '') {
+    throw new UsageError(
+      '--ref names a branch, tag or commit, and is empty here.',
+      `Such as: orglens snapshot ${source} --ref main`,
+    );
+  }
   const workspace = await openWorkspace(locator(context));
   const report = await workspace.snapshot(source, {
     restart: options.restart,
     crossCheck: options.crossCheck,
+    ref: options.ref,
     onProgress: progressLines(source, context.progress),
   });
   return {
@@ -1539,6 +1546,15 @@ function changedLines(component: ComparisonComponent, label: Readonly<Record<'fi
     }
   }
   lines.push(
+    ...someOf(
+      component.parts.map((part) =>
+        part.change === 'changed'
+          ? `  part inside its file that differs: ${part.key}`
+          : `  part inside its file only in ${label[part.change === 'added' ? 'second' : 'first']}: ${part.key}`,
+      ),
+      MOST_DIFFERENCES_SHOWN,
+      '  ',
+    ),
     ...referenceLines(component, label),
     ...someOf(
       component.analysed.map((part) => `  only the analysis of ${label[part.side]} holds ${part.key}`),

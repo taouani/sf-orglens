@@ -30,7 +30,8 @@ export const ERROR_CODES = {
   CONFIG_NOT_EDITABLE: 'orglens.toml is written in a way OrgLens cannot change safely. It has to be edited by hand.',
   SOURCE_NOT_FOUND: 'No source with this name is declared in orglens.toml.',
   SOURCE_EXISTS: 'A source with this name is already declared in orglens.toml.',
-  SOURCE_INVALID: 'The declaration of a source breaks a rule of the configuration.',
+  SOURCE_INVALID:
+    'The declaration of a source breaks a rule of the configuration, or a command asks of a source what its kind does not have: a login of a Git source, or a commit of an org or a sandbox.',
   SOURCE_IN_USE: 'The source cannot be removed, because another source refers to it.',
   SOURCE_READ_FAILED:
     'A source could not be read: its repository, its folders or the commit it names, or an org that stopped answering as expected while it was read.',

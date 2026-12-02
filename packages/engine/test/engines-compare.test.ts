@@ -374,9 +374,81 @@ describe('a comparison of two snapshots', () => {
         'CustomLabel:a': 'changed',
         'CustomLabel:b': 'removed',
         'CustomLabel:c': 'added',
-        'CustomLabels:customlabels': 'same',
+        'CustomLabels:customlabels': 'changed',
       });
       expect(placesOf(components[0])).toEqual([[file, file, ['labels[A]/value']]]);
+      // The file of the labels differs by their entries only, and changes with them (decision record 0118).
+      expect(components[3]?.files).toEqual([]);
+      expect(components[3]?.parts).toEqual([
+        { key: 'CustomLabel:a', change: 'changed' },
+        { key: 'CustomLabel:b', change: 'removed' },
+        { key: 'CustomLabel:c', change: 'added' },
+      ]);
+      expect(components[3]?.mayBeDefault).toBe(false);
+    });
+
+    it('leaves its component the same where it is the same, also in another order', () => {
+      const { components } = compareSnapshots(
+        side({ [file]: labels('A', 'B') }, parts('A', 'B')),
+        side({ [file]: labels('B', 'A') }, parts('A', 'B')),
+      );
+      expect(changes(components)).toEqual({
+        'CustomLabel:a': 'same',
+        'CustomLabel:b': 'same',
+        'CustomLabels:customlabels': 'same',
+      });
+      expect(components.map((component) => component.parts)).toEqual([[], [], []]);
+    });
+
+    it('does not change its component where the other side may lack it only because it did not read it', () => {
+      const mayLack = (key: ComponentKey, which: 'first' | 'second'): boolean =>
+        key === 'CustomLabel:c' && which === 'first';
+      const { components } = compareSnapshots(
+        side({ [file]: labels('A') }, parts('A')),
+        side({ [file]: labels('A', 'C') }, parts('A', 'C')),
+        { mayLack },
+      );
+      expect(changes(components)).toEqual({
+        'CustomLabel:a': 'same',
+        'CustomLabel:c': 'added',
+        'CustomLabels:customlabels': 'same',
+      });
+      expect(components[2]?.parts).toEqual([]);
+      // The other way round, the first side holds it and the second may lack it.
+      const other = compareSnapshots(
+        side({ [file]: labels('A', 'C') }, parts('A', 'C')),
+        side({ [file]: labels('A') }, parts('A')),
+        { mayLack: (key, which) => key === 'CustomLabel:c' && which === 'second' },
+      );
+      expect(changes(other.components)['CustomLabels:customlabels']).toBe('same');
+    });
+
+    it('calls its component a default it may not know only where every part is changed and may be one', () => {
+      // An element of a label that the table does not know, which only the second side has.
+      const unknown = (...entries: string[]): string =>
+        labels(...entries).replace('Hello</value>', 'Hello</value><categories>Billing</categories>');
+      const changed = compareSnapshots(
+        side({ [file]: labels('A') }, parts('A')),
+        side({ [file]: unknown('A') }, parts('A')),
+      );
+      expect(changes(changed.components)).toEqual({
+        'CustomLabel:a': 'changed',
+        'CustomLabels:customlabels': 'changed',
+      });
+      expect(changed.components.map((component) => component.mayBeDefault)).toEqual([true, true]);
+      // A part that one side holds alone is no default.
+      const added = compareSnapshots(
+        side({ [file]: labels('A') }, parts('A')),
+        side({ [file]: unknown('A', 'B') }, parts('A', 'B')),
+      );
+      expect(added.components.find((component) => component.key === key('CustomLabels:customlabels'))).toMatchObject({
+        change: 'changed',
+        parts: [
+          { key: 'CustomLabel:a', change: 'changed' },
+          { key: 'CustomLabel:b', change: 'added' },
+        ],
+        mayBeDefault: false,
+      });
     });
 
     it('is compared by its own entry wherever each side has it, and its order in the file means nothing', async () => {
@@ -392,9 +464,10 @@ describe('a comparison of two snapshots', () => {
       expect(changes(components)).toEqual({
         'CustomLabel:a': 'same',
         'CustomLabel:b': 'changed',
-        'CustomLabels:customlabels': 'same',
+        'CustomLabels:customlabels': 'changed',
       });
       expect(placesOf(components[1])).toEqual([['b/labels/CustomLabels.labels-meta.xml', file, ['labels[B]/value']]]);
+      expect(components[2]?.parts).toEqual([{ key: 'CustomLabel:b', change: 'changed' }]);
     });
 
     it('is found by its name without that of its component, as a rule of workflow is', () => {
@@ -415,9 +488,10 @@ describe('a comparison of two snapshots', () => {
         side({ [path]: workflow('false') }, components),
       ).components;
       expect(changes(compared)).toEqual({
-        'Workflow:invoice__c': 'same',
+        'Workflow:invoice__c': 'changed',
         'WorkflowRule:invoice__c.follow_up': 'changed',
       });
+      expect(compared[0]?.parts).toEqual([{ key: 'WorkflowRule:invoice__c.follow_up', change: 'changed' }]);
       expect(placesOf(compared[1])).toEqual([[path, path, ['rules[Follow_Up]/active']]]);
     });
 
@@ -430,6 +504,41 @@ describe('a comparison of two snapshots', () => {
         ]),
       );
       expect(placesOf(components[0])).toEqual([[file, own, ['labels[A]/value']]]);
+    });
+
+    it('does not change the component of a side where it has a file of its own on the other', () => {
+      const own = 'labels/A.label-meta.xml';
+      const { components } = compareSnapshots(
+        side({ [file]: labels('A', 'B') }, parts('A', 'B')),
+        side(
+          {
+            [file]: labels('B'),
+            [own]: `<CustomLabel ${META}><fullName>A</fullName><value>Hi</value></CustomLabel>`,
+          },
+          [...parts('B'), { type: 'CustomLabel', fullName: 'A', files: [own] }],
+        ),
+      );
+      // The label differs, and the file of the labels of the second side does not hold it.
+      expect(changes(components)).toEqual({
+        'CustomLabel:a': 'changed',
+        'CustomLabel:b': 'same',
+        'CustomLabels:customlabels': 'same',
+      });
+    });
+
+    it('does not change its component where only an analysis holds the part on one side', () => {
+      // The files are the same. The analysis of the first side holds the label B, and that of the second does not.
+      const { components } = compareSnapshots(
+        side({ [file]: labels('A', 'B') }, parts('A', 'B'), { analysed: { 'CustomLabel:b': { version: 1 } } }),
+        side({ [file]: labels('A', 'B') }, parts('A', 'B')),
+      );
+      expect(changes(components)).toEqual({
+        'CustomLabel:a': 'same',
+        'CustomLabel:b': 'changed',
+        'CustomLabels:customlabels': 'same',
+      });
+      expect(components[1]?.analysed).toEqual([{ side: 'first', key: 'CustomLabel:b' }]);
+      expect(components[2]?.parts).toEqual([]);
     });
   });
 
@@ -519,6 +628,7 @@ describe('a comparison of two snapshots', () => {
           files: [],
           references: [],
           analysed: [],
+          parts: [],
           mayBeDefault: false,
         },
       ]);
@@ -545,6 +655,7 @@ describe('a comparison of two snapshots', () => {
           files: [],
           references: [],
           analysed: [],
+          parts: [],
           mayBeDefault: false,
         },
       ]);
