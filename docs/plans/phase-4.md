@@ -199,9 +199,11 @@ sharing` that calls one `without sharing`.
   permission set retrieved alone hold their permissions; what the retrieve of Q4 gives and how long it takes; which rows
   the Dependency API reports from and to a permission set; and the dates of change the listing gives. By your answer (a)
   of Q5 (record 0106) a second step deploys five files of the project changed, lists the org, and deploys them back as
-  the repository holds them, so that the org holds the project as before. By your answer (b) of Q6 (record 0107) a third
-  step validates the deletes and changes of type of the key without making them. The log names elements, types and
-  counts, and no value of a file.
+  the repository holds them, so that the org holds the project as before. The five are a class, a field of a custom
+  and of a standard object, a validation rule and a file of a Lightning web component; `docs/live-org-setup.md` names
+  them and says why each. Every other type gets no measure from the test org, so a refresh retrieves it every time
+  (finding 5). By your answer (b) of Q6 (record 0107) a third step validates the deletes and changes of type of the key
+  without making them. The log names elements, types and counts, and no value of a file.
 
 Accepted when Salesforce takes the deploy, `fixture-key.test.ts` passes with the new key and the old ones, and the
 run is written into a note: which way of Q4 gives the permissions whole, which dates move, and what the validations
@@ -328,8 +330,9 @@ CI passes.
   another date of change, or a component that did not come back then, is retrieved. Every other component takes over
   its files from the snapshot before, which costs nothing in the store (finding 2). A component that is no longer
   listed is gone. What did not come back again stays an issue, as in a whole snapshot.
-- **What is always retrieved:** the types whose date the test org shows not to move, standard objects, whose dates I
-  expect not to follow their fields `[unverified]`, and the permissions of work package 6 with every object.
+- **What is always retrieved:** every type whose date the test org does not show to move, which includes the types
+  the step "dates" does not measure (work package 2), standard objects, whose dates I expect not to follow their
+  fields `[unverified]`, and the permissions of work package 6 with every object.
 - **What it says.** The snapshot names the snapshot it refreshed and how many components it took over. `--full`
   takes a whole snapshot. The analysis runs over the whole snapshot, as before.
 - **On the test org,** in one run of the read step, since the step removes its workspace when it ends: a snapshot,

@@ -51,7 +51,10 @@ These rules come from the maintainer and apply to every phase.
   the tests (`packages/engine/test/live/deploy-fixture.ts`). The tool changes one thing on the way: the made-up
   user of the outbound message becomes the user it logs in as. In a step of its own it sends one more thing, and
   nothing else: one flow of the project as a draft, so that the org holds an active version of it and a newer
-  one. A third tool asks the test org to validate the deletes and the changes of type of the history of the project
+  one. A second tool sends five components of the project changed, and then the same five as the project holds
+  them, so that the org holds the project as before (`packages/engine/test/live/measure-dates.ts`, decision record
+  0106). It sends the other files of the class and of the bundle as they are, and of an object only the changed
+  parts. A third tool asks the test org to validate the deletes and the changes of type of the history of the project
   (`fixtures/history`) without making them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision
   record 0107): Salesforce checks such a deploy as it would one that is made, and makes nothing of it.
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
