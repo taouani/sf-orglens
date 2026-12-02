@@ -164,7 +164,11 @@ export function chooseCliLogin(
       via: 'none',
       reason: 'NO_LOGIN',
       message: `No login of the Salesforce CLI on this machine belongs to the org of the source "${source.name}" (${orgId}).`,
-      hint: 'Log in to the org with the Salesforce CLI (sf org login web), then run the command again.',
+      // A refreshed sandbox has a new org id, and a login to it belongs to that org (decision record 0109).
+      hint:
+        source.kind === 'sandbox'
+          ? `Log in to the org with the Salesforce CLI (sf org login web), then run the command again. If the sandbox was refreshed, it has a new org id: set org_id of the source "${source.name}" in orglens.toml to it.`
+          : 'Log in to the org with the Salesforce CLI (sf org login web), then run the command again.',
     };
   }
   if (ofOrg.length > 1) {

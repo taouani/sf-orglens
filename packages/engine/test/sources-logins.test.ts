@@ -202,6 +202,19 @@ describe('chooseCliLogin', () => {
     expect(choice).toMatchObject({ via: 'none', reason: 'LOGIN_AMBIGUOUS' });
     expect(JSON.stringify(choice)).not.toContain('example.com');
   });
+
+  it('says to a sandbox without a login of its org that a refresh gives it a new org id', () => {
+    // After a refresh, a login of the same user belongs to the new org (decision record 0109).
+    expect(chooseCliLogin({ ...sandbox, orgId: ORG_ID }, undefined, [adam])).toEqual({
+      via: 'none',
+      reason: 'NO_LOGIN',
+      message: `No login of the Salesforce CLI on this machine belongs to the org of the source "uat" (${ORG_ID}).`,
+      hint: 'Log in to the org with the Salesforce CLI (sf org login web), then run the command again. If the sandbox was refreshed, it has a new org id: set org_id of the source "uat" in orglens.toml to it.',
+    });
+    expect(chooseCliLogin(org(), undefined, [adam])).toMatchObject({
+      hint: 'Log in to the org with the Salesforce CLI (sf org login web), then run the command again.',
+    });
+  });
 });
 
 describe('the variables for a login with a key', () => {
@@ -617,7 +630,15 @@ describe('connectToOrg with a login of the Salesforce CLI', () => {
     const error = await failure(() => connectToOrg(org(), 'main', {}));
     expect(error).toMatchObject({
       code: 'ORG_MISMATCH',
+      hint: 'Use a login of the declared org, or correct "org_id" of the source in orglens.toml.',
       details: { source: 'prod', declared: ORG_ID, found: OTHER_ORG_ID },
+    });
+    // A sandbox is told why its org can be another one (decision record 0109).
+    const ofSandbox = await failure(() => connectToOrg({ ...sandbox, orgId: ORG_ID }, 'main', {}));
+    expect(ofSandbox).toMatchObject({
+      code: 'ORG_MISMATCH',
+      hint: 'Use a login of the declared org, or correct "org_id" of the source in orglens.toml. A sandbox has a new org id after its refresh.',
+      details: { source: 'uat', declared: ORG_ID, found: OTHER_ORG_ID },
     });
     expect(mock.requests).toEqual([]);
   });

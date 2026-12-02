@@ -352,6 +352,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
               finishedAt: null,
               engineVersion: '0.0.0',
               apiVersion: '66.0',
+              orgId: null,
               gitCommit: null,
             }),
           );

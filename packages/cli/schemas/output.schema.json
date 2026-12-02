@@ -1505,6 +1505,7 @@
         "kind",
         "status",
         "finishedAt",
+        "orgId",
         "commit",
         "analysedBy",
         "readErrors",
@@ -1523,6 +1524,10 @@
           "enum": ["complete", "partial"]
         },
         "finishedAt": { "type": ["string", "null"] },
+        "orgId": {
+          "description": "The id of the org the snapshot was read from. `null` for a Git source. Two snapshots of one sandbox can be of two orgs: one before a refresh of the sandbox and one after it.",
+          "type": ["string", "null"]
+        },
         "commit": {
           "description": "The commit whose content a snapshot of a Git source holds, if it holds exactly that.",
           "type": ["string", "null"]

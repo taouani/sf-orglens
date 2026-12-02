@@ -321,6 +321,7 @@ export async function takeSnapshot(
         startedAt,
         finishedAt: null,
         engineVersion: engineVersion(),
+        orgId: null,
         gitCommit: null,
         layout: reading.layout,
       });

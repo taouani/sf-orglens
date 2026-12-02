@@ -28,6 +28,7 @@ const temp = tempDirs();
 afterEach(temp.cleanUp);
 
 const T0 = '2026-01-31T09:30:00.000Z';
+const ORG_ID = '00Dxx0000000001EAA';
 const META = 'xmlns="http://soap.sforce.com/2006/04/metadata"';
 const XML = '<?xml version="1.0" encoding="UTF-8"?>\n';
 
@@ -137,12 +138,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
   ): number {
     return inStore(database, (store) => {
       const id = insertSnapshot(store, {
-        sourceId: ensureSource(store, { name: 'prod', kind: 'org', createdAt: T0 }),
+        sourceId: ensureSource(store, { name: 'prod', kind: 'org', createdAt: T0, orgId: ORG_ID }),
         status,
         startedAt: T0,
         finishedAt: T0,
         engineVersion: '0.0.0',
         apiVersion: '66.0',
+        orgId: ORG_ID,
         gitCommit: null,
       });
       const files = {
@@ -198,6 +200,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
       kind: 'org',
       status: 'complete',
       finishedAt: T0,
+      orgId: ORG_ID,
       commit: null,
       analysedBy: expect.any(String) as string,
       readErrors: 0,
@@ -206,7 +209,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
       filesNotPlaced: 0,
       componentsNotPlaced: 0,
     });
-    expect(report.second).toMatchObject({ id: 1, source: 'repo', kind: 'git', status: 'complete' });
+    expect(report.second).toMatchObject({ id: 1, source: 'repo', kind: 'git', status: 'complete', orgId: null });
     expect(outline(report)).toEqual({
       complete: true,
       analysis: 'compared',

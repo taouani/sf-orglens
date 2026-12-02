@@ -61,6 +61,7 @@ describe.each(DRIVERS)('what a comparison reads of a snapshot, with $name', (dri
         startedAt: T0,
         finishedAt: T0,
         engineVersion: '0.2.0',
+        orgId: null,
         gitCommit: 'a'.repeat(40),
       });
       addSnapshotFile(store, id, FILE, Buffer.from('class InvoiceService {}'));

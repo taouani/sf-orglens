@@ -17,8 +17,9 @@ import {
 import { addInventory, markRetrieved } from '../src/store/journal.ts';
 import { MIGRATIONS } from '../src/store/migrate.ts';
 import { openStore, type Store } from '../src/store/open.ts';
-import { ensureSource, insertSnapshot } from '../src/store/snapshots.ts';
+import { ensureSource } from '../src/store/snapshots.ts';
 import { codeOf, DRIVERS, tempDirs } from './helpers/store.ts';
+import { insertSnapshotOfItsSchema } from './helpers/old-store.ts';
 
 const T0 = '2026-01-31T09:30:00.000Z';
 const T1 = '2026-01-31T09:31:10.500Z';
@@ -57,12 +58,13 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
   const open = (): Store => openStore({ path: join(temp.next(), 'orglens.sqlite'), driver });
   const snapshot = (store: Store, name = 'prod'): number =>
     store.write(() =>
-      insertSnapshot(store, {
+      insertSnapshotOfItsSchema(store, {
         sourceId: ensureSource(store, { name, kind: 'org', createdAt: T0 }),
         status: 'complete',
         startedAt: T0,
         finishedAt: T0,
         engineVersion: '0.2.0',
+        orgId: null,
         gitCommit: null,
       }),
     );

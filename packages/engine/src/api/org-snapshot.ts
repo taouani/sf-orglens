@@ -41,6 +41,7 @@ import {
   type MetadataApiLimits,
   type RetrieveState,
 } from '../sources/metadata-api.ts';
+import { sameOrg } from '../sources/logins.ts';
 import { loginFailed, saidBy, unreachable } from '../sources/org-errors.ts';
 import { describeObjects, type DescribeLimits } from '../sources/describe.ts';
 import { connectToOrg, type OrgSession } from '../sources/org.ts';
@@ -502,23 +503,30 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
     // Whatever an earlier run left behind is of a chunk that was not stored.
     rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 
-    const declared = { name: source.name, kind: source.kind, orgId: session.orgId };
+    // A sandbox whose `org_id` names the org it reads takes it, also after a refresh (decision record 0109).
+    const declared = { name: source.name, kind: source.kind, orgId: session.orgId, declaredOrgId: source.orgId };
     // The snapshot that was interrupted, if it is to be continued. One that is not is ended as failed.
     const interrupted = store.write(() => {
       checkSource(store, declared);
       const running = readRunningSnapshot(store, source.name);
       if (running === undefined) return undefined;
       const sameEngine = running.engineVersion === engineVersion();
-      if (job.restart !== true && sameEngine) return running;
+      // A snapshot of the sandbox before its refresh is never continued with the new org.
+      const ofTheOrg = running.orgId === null || sameOrg(running.orgId, session.orgId);
+      if (job.restart !== true && sameEngine && ofTheOrg) return running;
       issue(
         store,
         running.id,
         'info',
         'SNAPSHOT_GIVEN_UP',
-        sameEngine
-          ? 'The snapshot was interrupted and was given up, because a new one was asked for with --restart.'
-          : `The snapshot was interrupted and was given up, because it was begun by another version of OrgLens (${running.engineVersion}).`,
-        { engineVersion: running.engineVersion },
+        !ofTheOrg
+          ? `The snapshot was interrupted and was given up, because it was begun in the org ${running.orgId}, and the source now stands for the org ${session.orgId}.`
+          : sameEngine
+            ? 'The snapshot was interrupted and was given up, because a new one was asked for with --restart.'
+            : `The snapshot was interrupted and was given up, because it was begun by another version of OrgLens (${running.engineVersion}).`,
+        ofTheOrg
+          ? { engineVersion: running.engineVersion }
+          : { engineVersion: running.engineVersion, orgId: running.orgId, found: session.orgId },
       );
       finishSnapshot(store, running.id, { status: 'failed', finishedAt: now(), gitCommit: null });
       return undefined;
@@ -544,6 +552,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
           finishedAt: null,
           engineVersion: engineVersion(),
           apiVersion: session.apiVersion,
+          orgId: session.orgId,
           gitCommit: null,
         });
         addInventory(

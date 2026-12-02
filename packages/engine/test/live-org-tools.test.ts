@@ -449,6 +449,7 @@ describe('the test org held against the fixture project by the comparison of the
     kind,
     status: 'complete',
     finishedAt: null,
+    orgId: kind === 'git' ? null : '00Dxx0000000001EAA',
     commit: null,
     analysedBy: '0.0.0',
     readErrors: 0,
