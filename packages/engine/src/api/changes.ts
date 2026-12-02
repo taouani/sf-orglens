@@ -83,7 +83,7 @@ export interface ChangesReport {
     readonly parts: number;
     /** The changes that are asked about. */
     readonly asked: number;
-    /** The components among the results of all the answers, each once. */
+    /** The components among the results the answers list, each once. Those `limit` leaves out are not counted. */
     readonly results: number;
   };
   /** The components one snapshot holds and the other did not read, which are not compared (`orglens compare`). */

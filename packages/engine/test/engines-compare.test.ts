@@ -298,6 +298,14 @@ describe('a comparison of two snapshots', () => {
       { side: 'first', key: 'ApexClass:invoiceservice#method:old()' },
       { side: 'second', key: 'ApexClass:invoiceservice#method:new()' },
     ]);
+    // Neither side knows what a version holds of its own, as a version stored before the column was there: a member
+    // whose versions differ is changed, and the class, whose version is the same, does not differ itself.
+    expect(service?.parts).toEqual([
+      { key: 'ApexClass:invoiceservice#method:new()', change: 'added' },
+      { key: 'ApexClass:invoiceservice#method:old()', change: 'removed' },
+      { key: 'ApexClass:invoiceservice#method:run()', change: 'changed' },
+    ]);
+    expect(service?.itself).toBe(false);
     // Two versions with the same references, at other places, are the same.
     const moved = compareSnapshots(
       side(CLASS_FILES, [CLASS], {
@@ -878,6 +886,58 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           itself: false,
         },
         { key: 'Flow:invoice_recalculate', parts: [], itself: true },
+      ]);
+    });
+
+    it('lists the one member that changes in a file written with other line ends', async () => {
+      const { components } = await twice((folder) => {
+        const batch = join(folder, 'classes', 'InvoiceBatch.cls');
+        const text = readFileSync(batch, 'utf8');
+        expect(text).toContain('processed++;');
+        writeFileSync(batch, text.replace('processed++;', 'processed += 1;').replaceAll('\n', '\r\n'));
+        // Only the line ends of this class change.
+        const service = join(folder, 'classes', 'InvoiceService.cls');
+        writeFileSync(service, readFileSync(service, 'utf8').replaceAll('\n', '\r\n'));
+      });
+      expect(
+        components
+          .filter((one) => one.change !== 'same')
+          .map(({ key: changedKey, parts, itself }) => ({ key: changedKey, parts, itself })),
+      ).toEqual([
+        {
+          key: 'ApexClass:invoicebatch',
+          parts: [{ key: 'ApexClass:invoicebatch#inner:result/method:add(invoice__c)', change: 'changed' }],
+          itself: false,
+        },
+      ]);
+    });
+
+    it('says that a class whose members only move differs itself, and lists an added inner class alone', async () => {
+      const { components } = await twice((folder) => {
+        const pricing = join(folder, 'classes', 'InvoicePricing.cls');
+        const text = readFileSync(pricing, 'utf8');
+        const decimal = '    public Decimal round(Decimal amount) {\n        return amount.setScale(2);\n    }\n';
+        const integer = '    public Decimal round(Integer amount) {\n        return Decimal.valueOf(amount);\n    }\n';
+        expect(text).toContain(`${decimal}\n${integer}`);
+        writeFileSync(pricing, text.replace(`${decimal}\n${integer}`, `${integer}\n${decimal}`));
+        const batch = join(folder, 'classes', 'InvoiceBatch.cls');
+        const inner = '\n    class Extra {\n        void go() { }\n    }\n}\n';
+        writeFileSync(batch, readFileSync(batch, 'utf8').replace(/\n\}\n$/, `\n${inner}`));
+      });
+      expect(
+        components
+          .filter((one) => one.change !== 'same')
+          .map(({ key: changedKey, parts, itself }) => ({ key: changedKey, parts, itself })),
+      ).toEqual([
+        // The method of the inner class comes with it, and an answer about the inner class covers it.
+        {
+          key: 'ApexClass:invoicebatch',
+          parts: [{ key: 'ApexClass:invoicebatch#inner:extra', change: 'added' }],
+          itself: false,
+        },
+        // No member and no line of its own differs, and the class is changed: it differs itself, so that the change
+        // is not lost.
+        { key: 'ApexClass:invoicepricing', parts: [], itself: true },
       ]);
     });
 

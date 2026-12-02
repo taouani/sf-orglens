@@ -55,4 +55,4 @@ What refers to CustomField:invoice__c.unused_field__c, in snapshot #1 (base):
 Nothing that was analysed refers to it.
 The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
 
-What an answer does not cover is shown in full where the change is asked about alone, as: orglens impact ApexClass:invoicepricing#method:discount(account) --source project --snapshot 2
+What an answer does not cover is shown in full where the change is asked about alone, as: orglens impact "ApexClass:invoicepricing#method:discount(account)" --source project --snapshot 2

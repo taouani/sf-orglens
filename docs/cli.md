@@ -35,11 +35,10 @@ Salesforce.
 | `orglens compare <first> [second]`   | Holds a snapshot against another: the components it adds, removes and changes.               | No data                  |
 | `orglens doctor`                     | Checks Node.js, SQLite, Git, the workspace, its configuration, its database and the logins.  | No data                  |
 
-`status`, `coverage`, `impact`, `compare` and `doctor` change neither the configuration nor the content of the database, but
-for `impact` with `--base` and `--head`, which takes two snapshots. They
-open the
-database to read it, and SQLite can then create its two helper files beside it (`orglens.db-wal` and
-`orglens.db-shm`) and leave them there. Both are in the ignored folder `.orglens`.
+`status`, `coverage`, `impact`, `compare` and `doctor` change neither the configuration nor the content of the
+database, except `impact` with `--base` and `--head`, which takes two snapshots. These commands open the database to
+read it, and SQLite can then create its two helper files beside it (`orglens.db-wal` and `orglens.db-shm`) and leave
+them there. Both are in the ignored folder `.orglens`.
 
 `orglens <command> --help` shows the arguments and options of a command. [configuration.md](configuration.md)
 describes the file the `source` commands edit and how a command finds its workspace.
@@ -1285,8 +1284,9 @@ records the types it read. A snapshot that an older version analysed covers what
 version 4 or older) has none, and a type then counts as analysed if the snapshot holds an analysed component of
 it. An analysed type of which such a snapshot holds nothing is listed as not analysed there, not as partial.
 
-`impact` only reads, so it does not migrate a database that an older version of OrgLens wrote. It ends with
-`STORE_OUTDATED`. `orglens analyse <source>` or `orglens snapshot <source>` migrates the database.
+`impact` about one component only reads, so it does not migrate a database that an older version of OrgLens wrote. It
+ends with `STORE_OUTDATED`. `orglens analyse <source>` or `orglens snapshot <source>` migrates the database, and so
+does `impact` with `--base` and `--head`, which takes snapshots.
 
 **Exit codes.** `0` for an answer that misses nothing of a type it covers. Types that are not analysed yet do not change
 that: the answer names them, and a script would otherwise fail on every run. Warnings of the analysis and components the
@@ -1388,11 +1388,15 @@ DEPTH  COMPONENT                                           TEST  CONFIDENCE  KIN
 1      ApexClass:standardpricing#method:discount(account)  no    confirmed   calls  ApexClass:invoicepricing#method:discount(account)  force-app/…/StandardPricing.cls:14
 …
 
-What an answer does not cover is shown in full where the change is asked about alone, as: orglens impact ApexClass:invoicepricing#method:discount(account) --source project --snapshot 2
+What an answer does not cover is shown in full where the change is asked about alone, as: orglens impact "ApexClass:invoicepricing#method:discount(account)" --source project --snapshot 2
 ```
 
 The example is shortened, as the one above is.
 
+- **The commits.** Git is asked for both before a snapshot is taken: a name it does not know ends the command with
+  `SOURCE_READ_FAILED` (`REF_NOT_FOUND`), and no snapshot is taken. Where the snapshot of the second commit fails for
+  another reason, such as a project file the commit deletes, that of the first is stored by then and is the latest
+  snapshot of the source: the error says so and names the commit in `details.commit`.
 - **The changes.** Every component that the second commit adds, removes or changes, as `orglens compare` finds it, and
   after each changed class, trigger and flow the members and elements whose own lines or block differ (decision record
   [0119](adr/0119-the-members-and-elements-a-change-touches.md)). A component that is the same is no change, also where
@@ -1425,7 +1429,8 @@ The JSON output (`data`) holds:
   - `askedIn`: `base`, `head`, `in`, or `null` where it is not asked about.
   - `answer`: the answer of `orglens impact <key>` in that snapshot, as the section above describes it, or `null`.
 - `counts`: `added`, `removed` and `changed` count the components, `parts` the members and elements, `asked` the
-  answers, and `results` the components among the results of all answers, each once.
+  answers, and `results` the components among the results the answers list, each once. Those `--limit` leaves out
+  are not counted: `beyondLimit` of each answer counts them.
 - `notRead`, `notCompared`: as in `orglens compare`.
 - `complete`: true where the comparison is complete, nothing is left out of it, and every answer is complete.
 - `mayMiss`: true where the comparison is not complete or an answer may miss something. The exit code is then `5`.
@@ -1518,12 +1523,14 @@ that both define is changed where:
 
 Where the analyses are compared, a changed class, trigger or flow also says which of its parts differ (decision record
 [0119](adr/0119-the-members-and-elements-a-change-touches.md)). A member or an inner class differs where its own lines
-do. An element of a flow differs where a difference of the file that the table does not explain is inside its entry.
-A part that only one analysis holds is added or removed. The component says whether it also differs outside its parts:
-a class or a trigger in its lines outside every member or in the file of its metadata, a flow outside every element,
-a file of labels or of workflow rules outside the entries of its parts. The lines a class holds of its own are those
-outside every member and inner class, without the white space at the ends of what stands between two of them, so a
-member that comes, goes or moves with its blank lines leaves them as they are. A comment between two methods is a line
+do. An element of a flow differs where a difference of the file that the table does not explain is inside its entry. A
+part that only one analysis holds is added or removed, and the members of an inner class that is added or removed come
+and go with it and are not listed apart. The component says whether it also differs outside its parts: a class or a
+trigger in its lines outside every member or in the file of its metadata, a flow outside every element, a file of labels
+or of workflow rules outside the entries of its parts. The lines a class holds of its own are those outside every member
+and inner class, without the white space at the ends of what stands between two of them, so a member that comes, goes or
+moves with its blank lines leaves them as they are, but for the first member a class gets and the last it loses: the
+lines of a class without members are all of it, so such a class differs itself. A comment between two methods is a line
 of the class.
 
 Else it is the same. An element that holds what Salesforce writes into a file where the file gives nothing, such as

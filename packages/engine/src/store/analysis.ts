@@ -185,7 +185,9 @@ function byPlace(a: Prepared, b: Prepared): number {
 
 /**
  * The number of the form of the text a digest is taken over. A change to what that text holds, or to how it
- * is written, gives every component a new version in the next snapshot. The number says that this happened.
+ * is written, gives every component a new version in the next snapshot. The number says that this happened. The
+ * hash of what a version holds of its own (`content_hash`) is not in the text, so a change of how it is taken changes
+ * this number too, or empties the column by a migration (decision record 0119).
  */
 const DIGEST_FORMAT = 1;
 

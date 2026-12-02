@@ -33,17 +33,24 @@ member both hold has changed:
 The statements below are choices of the author of this record. The maintainer can strike any of them.
 
 1. **The store keeps what a version holds of its own.** Migration 17 adds the column `content_hash` to
-   `component_version`. It holds the SHA-256 of the text that defines the version in its file, as the analysis read it:
-   the file, or the entry or the lines of a part of it. For a class, a trigger and an inner class it is the text
+   `component_version`. It holds the SHA-256 of the text that defines the version in its file, as the analysis read
+   it: the file, or the entry or the lines of a part of it. For a class, a trigger and an inner class it is the text
    without the lines of its members and inner classes, which are components of their own. What stands between two of
-   them is kept without the white space at its ends, and where nothing is left it is left out. So a member that comes,
-   goes or moves with its blank lines leaves the class as it is. The digest covers the text of the version, so a
-   version of the same digest holds the same. A version stored before migration 17 gets the hash from the next
-   analysis that holds it. The digest does not change, so every version stored before stays shared.
+   them is kept without the white space at its ends, and where nothing is left it is left out. So a member that
+   comes, goes or moves with its blank lines leaves the class as it is. The first member that a class gets, and the
+   last it loses, are the exception: the text of a class without members is all of it, written as it is, and that
+   differs from what the class holds of its own with members. Such a class differs itself and is asked about whole,
+   which asks more than is needed and misses nothing. Of a class, a trigger and a member, each line end is written as
+   one line feed before the hash is taken, as the meaning of a file of Apex reads it (record 0103): a file whose line
+   ends are converted holds the same text of its own, and a change of one method in it changes only that method. The
+   digest covers the text of the version, so a version of the same digest holds the same. A version stored before
+   migration 17 gets the hash from the next analysis that holds it. The digest does not change, so every version
+   stored before stays shared.
 2. **A member of a class or a trigger differs where its own lines do.** A comparison lists in `parts` each member or
-   inner class that one analysis holds and the other not (`added` or `removed`). It also lists each one both hold whose
-   own text differs (`changed`). Where a side does not know the hash, which only a version stored before the column
-   was there can lack, the member counts as changed where its versions differ.
+   inner class that one analysis holds and the other not (`added` or `removed`), but not the members of an inner
+   class that is added or removed, which come and go with it: an answer about the inner class covers them. It also
+   lists each one both hold whose own text differs (`changed`). Where a side does not know the hash, which only a
+   version stored before the column was there can lack, the member counts as changed where its versions differ.
 3. **An element of a flow differs where its entry means something else.** The XML of an element in the file is not its
    meaning: an org lays a flow out again and moves every element, which the table of defaults explains (record
    [0117](0117-what-run-40-changes-in-the-comparison.md)). So an element counts as changed where a difference of the
@@ -76,5 +83,9 @@ The statements below are choices of the author of this record. The maintainer ca
   count as changed by their versions until an analysis holds them again, which `orglens analyse` does.
 - The text a class holds of its own is a rule of this engine, not of Salesforce. A comment or a blank line between two
   methods is a line of the class. White space at the ends of what stands between members is not.
+- The hash is written only where a version has none, and the digest does not cover it. So a change of the rule of the
+  text of its own, or of how its line ends are written, also changes `DIGEST_FORMAT` of `store/analysis.ts` or brings a
+  migration that empties the column. Otherwise the versions stored before keep hashes of the old rule, and a comparison
+  finds changes where there are none.
 - `itself` is a new field of each component of the JSON of `orglens compare`, which `docs/cli.md` and the schema hold.
   A pre-release may change it.

@@ -124,6 +124,23 @@ describe('orglens compare', () => {
     expect(data).toMatchObject({ complete: true, analysis: 'compared', notRead: [], notCompared: [] });
   });
 
+  it('lists an inner class that a class adds once, without the members that come with it', async () => {
+    const dir = fixtureWorkspace();
+    await snapshot(dir);
+    edit(
+      dir,
+      `${DEFAULT}/classes/InvoiceBatch.cls`,
+      '    public void finish(',
+      '    class Extra {\n        void go() { }\n        void stop() { }\n    }\n\n    public void finish(',
+    );
+    await snapshot(dir);
+    const shown = await orglens(dir, ['compare', 'fixture@1', 'fixture@2']);
+    expect(shown).toMatchObject({ code: 0, stderr: '' });
+    expect(shown.stdout).toContain('ApexClass:invoicebatch (InvoiceBatch): only its parts differ\n');
+    expect(shown.stdout).toContain('  part only in #2: ApexClass:invoicebatch#inner:extra\n');
+    expect(shown.stdout).not.toContain('#inner:extra/');
+  });
+
   it('compares a source with itself as the same, and says so', async () => {
     const dir = fixtureWorkspace();
     await snapshot(dir);

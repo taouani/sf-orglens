@@ -21,6 +21,7 @@ import {
 import { addSourceText, linkLoginText, removeSourceText, unlinkLoginText } from '../core/config/edit.ts';
 import { EngineError, isEngineError } from '../core/errors.ts';
 import { createFileSink, createLogger, type Logger } from '../core/logger.ts';
+import { commitOfSource } from '../sources/local.ts';
 import { chooseCliLogin, listCliLogins, sameOrg } from '../sources/logins.ts';
 import { orgMismatch } from '../sources/org.ts';
 import { loadBetterSqlite3Driver } from '../store/better-sqlite3.ts';
@@ -686,21 +687,39 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           }
           checkImpactQuery(query);
           const driver = await resolveDriver(config.store.driver);
-          // The snapshot of the other source is found first, so that a missing one is said before two snapshots are
-          // taken.
+          // The two commits and the snapshot of the other source are found first, so that a name Git does not know or
+          // a missing snapshot is said before any snapshot is taken. The snapshots are taken of the commits found
+          // here, whatever a branch points at by then.
+          const commits = {
+            base: commitOfSource(paths.root, source, query.base),
+            head: commitOfSource(paths.root, source, query.head),
+          };
           let other: { readonly source: string; readonly snapshot: number } | null = null;
           if (query.in !== undefined) {
             declared(query.in);
             if (!existsSync(paths.databaseFile)) throw noSnapshot(query.in, undefined);
-            const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+            // The command writes the database anyway, so it is opened to write, which brings an older one up to date.
+            const store = openStore({ path: paths.databaseFile, driver });
             try {
               other = { source: query.in, snapshot: analysedSnapshot(store, query.in, undefined).snapshot.id };
             } finally {
               store.close();
             }
           }
-          const base = await takeOne(name, { ref: query.base });
-          const head = await takeOne(name, { ref: query.head });
+          const base = await takeOne(name, { ref: commits.base });
+          const head = await takeOne(name, { ref: commits.head }).catch((error: unknown) => {
+            // The snapshot of the first commit is stored by now, and is the latest of the source: the error says so.
+            if (!isEngineError(error)) throw error;
+            throw new EngineError(
+              error.code,
+              `The snapshot of the second commit, ${commits.head.slice(0, 10)}, failed, and snapshot #${String(base.snapshot.id)} of the first commit is the latest of "${name}" now. ${error.message}`,
+              {
+                ...(error.hint === undefined ? {} : { hint: error.hint }),
+                details: { ...error.details, commit: commits.head },
+                cause: error,
+              },
+            );
+          });
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
           try {
             return await changesOf(

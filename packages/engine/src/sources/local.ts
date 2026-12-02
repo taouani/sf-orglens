@@ -61,8 +61,8 @@ const NO_COMMIT_BECAUSE = {
   GIT_FAILED: 'Git could not say which commit is checked out. "git rev-parse HEAD" in the repository says why.',
 } as const;
 
-/** Reads the folders of a Git source. `workspaceRoot` is what the `repo` of the source is relative to. */
-export async function readLocalSource(workspaceRoot: string, source: GitSource): Promise<LocalReading> {
+/** The folder of the repository of a Git source. A `repo` that is not a folder is `SOURCE_READ_FAILED`. */
+function repoDirOf(workspaceRoot: string, source: GitSource): string {
   const repoDir = resolve(workspaceRoot, ...source.repo.split('/'));
   if (statSync(repoDir, { throwIfNoEntry: false })?.isDirectory() !== true) {
     throw new EngineError('SOURCE_READ_FAILED', `The repository of the source "${source.name}" is not a folder.`, {
@@ -70,6 +70,20 @@ export async function readLocalSource(workspaceRoot: string, source: GitSource):
       details: { reason: 'REPO_NOT_FOUND', source: source.name, repo: repoDir },
     });
   }
+  return repoDir;
+}
+
+/**
+ * The full id of the commit that a branch, tag or commit names in the repository of a Git source, read before
+ * anything is stored, so that a name Git does not know is said before any snapshot is taken (decision record 0120).
+ */
+export function commitOfSource(workspaceRoot: string, source: GitSource, ref: string): string {
+  return commitOf(repoDirOf(workspaceRoot, source), ref);
+}
+
+/** Reads the folders of a Git source. `workspaceRoot` is what the `repo` of the source is relative to. */
+export async function readLocalSource(workspaceRoot: string, source: GitSource): Promise<LocalReading> {
+  const repoDir = repoDirOf(workspaceRoot, source);
   const issues: SourceIssue[] = [];
   const fromCommit = source.ref === null ? null : commitOf(repoDir, source.ref);
 

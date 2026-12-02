@@ -1474,7 +1474,9 @@ function changesLines(report: ChangesReport, calls: boolean): string[] {
   const notComplete = answered.filter((change) => change.answer?.complete === false).length;
   if (notComplete > 0) {
     gaps.push(
-      `${notComplete === answered.length ? (answered.length === 1 ? 'the answer' : `the ${String(answered.length)} answers`) : `${String(notComplete)} of the ${String(answered.length)} answers`} ${notComplete === 1 ? 'is' : 'are'} not complete, as ${notComplete === 1 ? 'it says' : 'each says'} below`,
+      answered.length === 1
+        ? 'what refers to the one change asked about is not all known, as its answer says below'
+        : `${notComplete === answered.length ? `the ${String(answered.length)} answers` : `${String(notComplete)} of the ${String(answered.length)} answers`} ${notComplete === 1 ? 'is' : 'are'} not complete, as ${notComplete === 1 ? 'it says' : 'each says'} below`,
     );
   }
   if (gaps.length > 0) lines.push(`The answer is not complete: ${gaps.join(', and ')}.`);
@@ -1484,7 +1486,7 @@ function changesLines(report: ChangesReport, calls: boolean): string[] {
 
   lines.push(
     '',
-    `${count(counts.asked, 'change is', 'changes are')} asked about, and ${count(counts.results, 'component refers', 'components refer')} to ${counts.asked === 1 ? 'it' : 'them'}.`,
+    `${count(counts.asked, 'change is', 'changes are')} asked about, and ${count(counts.results, 'component refers', 'components refer')} to ${counts.asked === 1 ? 'it' : 'them'}${report.changes.some((change) => (change.answer?.beyondLimit ?? 0) > 0) ? ', not counting those --limit leaves out' : ''}.`,
   );
   if (report.changes.some((change) => !change.itself)) {
     lines.push(
@@ -1518,7 +1520,8 @@ function changesLines(report: ChangesReport, calls: boolean): string[] {
       );
     }
     const shown = calls ? answer.results : answer.results.filter((result) => !result.viaCalls);
-    if (shown.length === 0 && reasons.length === 0 && answer.packagesLeftOut === 0) continue;
+    // An answer that found nothing and misses nothing says all in the table. One whose results --no-calls hides says so.
+    if (answer.results.length === 0 && reasons.length === 0 && answer.packagesLeftOut === 0) continue;
     lines.push('', `What refers to ${change.key}, in snapshot ${askedInName(change)}:`);
     if (answer.results.length === 0) lines.push('Nothing that was analysed refers to it.');
     if (shown.length < answer.results.length) {
@@ -1541,7 +1544,7 @@ function changesLines(report: ChangesReport, calls: boolean): string[] {
     const { snapshot } = first.answer;
     lines.push(
       '',
-      `What an answer does not cover is shown in full where the change is asked about alone, as: orglens impact ${first.key} --source ${snapshot.source} --snapshot ${String(snapshot.id)}`,
+      `What an answer does not cover is shown in full where the change is asked about alone, as: orglens impact "${first.key}" --source ${snapshot.source} --snapshot ${String(snapshot.id)}`,
     );
   }
   return lines;
@@ -1738,8 +1741,10 @@ const EXPLAINED_AS: Readonly<Record<NonNullable<ComparisonDifference['explained'
 
 /** The lines of a changed component. */
 function changedLines(component: ComparisonComponent, label: Readonly<Record<'first' | 'second', string>>): string[] {
-  // A member or an element on one side only is a part, which is listed once.
+  // A member or an element on one side only is a part, which is listed once. The members of an inner class that is
+  // added or removed come and go with it, and are not listed apart (decision record 0119).
   const listed = new Set<string>(component.parts.map((part) => part.key));
+  const comeAndGo = component.parts.filter((part) => part.change !== 'changed').map((part) => `${part.key}/`);
   const only = component.parts.length > 0 && !component.itself ? ': only its parts differ' : '';
   const lines = [
     `${component.key} (${component.fullName})${only}${component.mayBeDefault ? ': every difference may be a default the table does not know' : ''}`,
@@ -1790,7 +1795,7 @@ function changedLines(component: ComparisonComponent, label: Readonly<Record<'fi
     ...referenceLines(component, label),
     ...someOf(
       component.analysed
-        .filter((part) => !listed.has(part.key))
+        .filter((part) => !listed.has(part.key) && !comeAndGo.some((above) => part.key.startsWith(above)))
         .map((part) => `  only the analysis of ${label[part.side]} holds ${part.key}`),
       MOST_DIFFERENCES_SHOWN,
       '  ',

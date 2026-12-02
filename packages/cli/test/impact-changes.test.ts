@@ -139,6 +139,66 @@ describe('orglens impact --base --head', () => {
     expect(text.stdout).toContain('What refers to CustomField:invoice__c.paid_date__c, in snapshot #5 of "deployed":');
   });
 
+  it('counts the results the answers list, and says when --limit leaves some out', async () => {
+    const shown = await orglens(dir, ['impact', '--source', 'project', '--base', base, '--head', head, '--limit', '1']);
+    expect(shown.stdout).toContain(
+      '3 changes are asked about, and 4 components refer to them, not counting those --limit leaves out.',
+    );
+    const data = (
+      await orglensJson(dir, ['impact', '--source', 'project', '--base', base, '--head', head, '--limit', '1'])
+    ).data as {
+      counts: { results: number };
+      changes: { answer: { results: unknown[]; beyondLimit: number } | null }[];
+    };
+    // Each answer lists the first result and the class beside the member it is found by.
+    expect(data.counts.results).toBe(4);
+    expect(data.changes.map((change) => change.answer?.beyondLimit ?? null)).toEqual([null, 3, 25, 0]);
+  });
+
+  it('ends with 5 where an analysis had an error, as the comparison may then miss a change', async () => {
+    const broken = dirs.next();
+    cpSync(FIXTURE, join(broken, 'project'), { recursive: true });
+    const first = commitAll(join(broken, 'project'), dirs.next());
+    const classes = join(broken, DEFAULT, 'classes');
+    writeFileSync(join(classes, 'Broken.cls'), 'public class Broken {\n    void run( {\n}\n');
+    cpSync(join(classes, 'InvoicePricing.cls-meta.xml'), join(classes, 'Broken.cls-meta.xml'));
+    const second = commitAll(join(broken, 'project'), dirs.next());
+    writeFileSync(
+      join(broken, 'orglens.toml'),
+      'schema_version = 1\n[sources.project]\nkind = "git"\nrepo = "project"\n',
+    );
+    const shown = await orglensJson(broken, ['impact', '--base', first, '--head', second, '--depth', '1']);
+    expect(shown.code).toBe(5);
+    expect(shown.data).toMatchObject({ comparisonComplete: false, complete: false, mayMiss: true });
+    const text = await orglens(broken, ['impact', '--base', first, '--head', second, '--depth', '1']);
+    expect(text.code).toBe(5);
+    expect(text.stdout).toContain('the comparison may miss a change');
+    // The one change, the class, is asked about, and its answer is not complete either.
+    expect(text.stdout).toContain(
+      ', and what refers to the one change asked about is not all known, as its answer says below.',
+    );
+  });
+
+  it('says which commit failed where the snapshot of the second one fails', async () => {
+    const failing = dirs.next();
+    cpSync(FIXTURE, join(failing, 'project'), { recursive: true });
+    const first = commitAll(join(failing, 'project'), dirs.next());
+    rmSync(join(failing, 'project', 'sfdx-project.json'));
+    const second = commitAll(join(failing, 'project'), dirs.next());
+    writeFileSync(
+      join(failing, 'orglens.toml'),
+      'schema_version = 1\n[sources.project]\nkind = "git"\nrepo = "project"\n',
+    );
+    const shown = await orglensJson(failing, ['impact', '--base', first, '--head', second]);
+    expect(shown.error).toMatchObject({
+      code: 'SOURCE_READ_FAILED',
+      details: { reason: 'PROJECT_FILE_MISSING', commit: second },
+    });
+    expect(shown.error?.message).toContain(
+      `The snapshot of the second commit, ${second.slice(0, 10)}, failed, and snapshot #1 of the first commit is the latest of "project" now.`,
+    );
+  });
+
   it('says so where the second commit changes nothing', async () => {
     const shown = await orglens(dir, ['impact', '--source', 'project', '--base', head, '--head', head]);
     expect(named(shown.stdout).split('\n').slice(1)).toEqual([
@@ -180,5 +240,10 @@ describe('orglens impact --base --head', () => {
     expect([itself.code, itself.error?.code]).toEqual([2, 'SOURCE_INVALID']);
     const missing = await orglensJson(other, ['impact', '--base', 'main', '--head', 'main', '--in', 'prod']);
     expect([missing.code, missing.error?.code]).toEqual([2, 'SNAPSHOT_NOT_FOUND']);
+    // A workspace without a repository among its sources.
+    writeFileSync(join(other, 'orglens.toml'), 'schema_version = 1\n[sources.prod]\nkind = "org"\n');
+    const none = await orglensJson(other, ['impact', '--base', 'main', '--head', 'main']);
+    expect([none.code, none.error?.code]).toEqual([2, 'USAGE']);
+    expect(none.error?.message).toContain('The workspace declares no source of the kind "git"');
   });
 });

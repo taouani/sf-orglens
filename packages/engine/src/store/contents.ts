@@ -36,8 +36,9 @@ interface HeldComponent {
   readonly name: string;
   /**
    * The SHA-256 of what the version holds of its own, in hex (decision record 0119): for a member of a class, its
-   * lines, and for a class, a trigger or an inner class, its lines without those of its members. `null` where no file
-   * defines the component, or the version was stored before the engine kept it.
+   * lines, and for a class, a trigger or an inner class, its lines without those of its members, each line end
+   * written as one line feed. `null` where no file defines the component, or the version was stored before the engine
+   * kept it.
    */
   readonly content: string | null;
 }

@@ -100,8 +100,9 @@ export interface ComparedComponent {
    * as removed where the first does, and as changed where both do and its entry differs. One that a side may lack only
    * because it did not read it (`mayLack`) does not count. A member of a class or a trigger counts where its own lines
    * differ, and an element of a flow where a difference of the file that the table does not explain is in its entry
-   * (decision record 0119). Empty for a component that one side does not define, and members and elements only where
-   * the analyses are compared.
+   * (decision record 0119). The members of an inner class that is added or removed come and go with it and are not
+   * listed. Empty for a component that one side does not define, and members and elements only where the analyses
+   * are compared.
    */
   readonly parts: readonly { readonly key: ComponentKey; readonly change: 'added' | 'removed' | 'changed' }[];
   /**
@@ -570,7 +571,16 @@ function partsBelow(
       } else if (part === undefined || (!mine.analysed.has(part) && !theirs.analysed.has(part))) itself = true;
     }
   }
-  return { parts: [...parts.values()].sort((one, other) => byText(one.key, other.key)), itself };
+  // A part inside one that is added or removed comes and goes with it, and is not listed again.
+  const comesWith = (part: ComponentKey): boolean => {
+    for (let up = parentKey(part); up !== undefined && up !== key; up = parentKey(up)) {
+      const change = parts.get(up)?.change;
+      if (change === 'added' || change === 'removed') return true;
+    }
+    return false;
+  };
+  const listed = [...parts.values()].filter((part) => !comesWith(part.key));
+  return { parts: listed.sort((one, other) => byText(one.key, other.key)), itself };
 }
 
 /**

@@ -134,6 +134,12 @@ const HIDDEN = '(hidden)';
 /** It drops a byte order mark, which is no Apex, so that the places of the text are those the reader gives. */
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
+/**
+ * A text of Apex with each line end written as one line feed, so that a file written with other line ends holds the same
+ * text of its own, as it means the same (decision record 0119).
+ */
+const withLineFeeds = (text: string): string => text.replace(/\r\n?/g, '\n');
+
 /** The text a span of a declaration covers. */
 function spannedText(source: string, starts: readonly number[], span: Span): string {
   const [from, to] = spannedRange(starts, source.length, span);
@@ -595,15 +601,15 @@ export function analyseSource(
     for (let at = source.indexOf('\n'); at !== -1; at = source.indexOf('\n', at + 1)) starts.push(at + 1);
     const what = type === 'ApexTrigger' ? 'member of a trigger' : 'member of a class';
     const dropped: string[] = [];
-    /** The definition with the text the part holds of its own, where it holds other parts. */
-    const withOwn = (part: ApexPart, held: NonNullable<Entry['definition']>): Entry['definition'] => {
-      const own = ownText(source, starts, reading.parts, part);
-      return own === null ? held : { ...held, ownHash: sha256(own) };
+    /** The definition with the hash of what the part holds of its own: all its text where it holds no other part. */
+    const withOwn = (part: ApexPart, held: NonNullable<Entry['definition']>, whole: string): Entry['definition'] => {
+      const own = ownText(source, starts, reading.parts, part) ?? whole;
+      return { ...held, ownHash: sha256(withLineFeeds(own)) };
     };
     for (const part of reading.parts) {
       const apexOf = { file, unit: key, attrs: part.attrs, uses: part.uses };
       if (part.subs.length === 0) {
-        const own = definition === null ? null : withOwn(part, definition);
+        const own = definition === null ? null : withOwn(part, definition, source);
         entries.push({ key, type, name, definition: own, readings: [], apex: apexOf });
         unitParts.push({ key, part });
         continue;
@@ -621,7 +627,7 @@ export function analyseSource(
         key: member,
         type,
         name: part.name,
-        definition: withOwn(part, { path: file, contentHash: sha256(text) }),
+        definition: withOwn(part, { path: file, contentHash: sha256(text) }, text),
         readings: [],
         apex: apexOf,
       });

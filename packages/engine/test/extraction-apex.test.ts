@@ -236,9 +236,11 @@ describe('the analysis of Apex', () => {
       'ApexTrigger:oninvoice#inner:helper/method:run(invoice__c) OnInvoice.Helper.run(Invoice__c) {}',
     ]);
     // The two static initialisers are one component: its definition is the text of both, and it uses what both use.
+    const both = hash('sha256', 'static { Invoice__c zero; }\nstatic { Invoice__c first; }', 'buffer');
     expect(analysis.components.find((one) => one.key === 'ApexClass:parts#init:static')?.definition).toEqual({
       path: 'classes/Parts.cls',
-      contentHash: hash('sha256', 'static { Invoice__c zero; }\nstatic { Invoice__c first; }', 'buffer'),
+      contentHash: both,
+      ownHash: both,
     });
     expect(usesOf(analysis)).toEqual([
       // The instance initialiser sets the variable `b`, which the resolver reads (`extraction-apex-resolver.test.ts`).
@@ -262,11 +264,45 @@ describe('the analysis of Apex', () => {
       before?.get('ApexClass:spans#method:a()')?.contentHash,
     );
     expect(after?.get('ApexClass:spans#method:b()')).toEqual(before?.get('ApexClass:spans#method:b()'));
-    // The annotation stands in the text of the method.
+    // The annotation stands in the text of the method, which holds no other part: all of it is its own.
+    const text = hash('sha256', '@TestVisible void b() { }', 'buffer');
     expect(before?.get('ApexClass:spans#method:b()')).toEqual({
       path: 'classes/Spans.cls',
-      contentHash: hash('sha256', '@TestVisible void b() { }', 'buffer'),
+      contentHash: text,
+      ownHash: text,
     });
+  });
+
+  it('gives a class and each member the hash of the text of its own, whatever the line ends and the order of members', () => {
+    /** The hash of the text of its own of each part of the class, and the hash of the content of each. */
+    const hashesOf = (text: string): { own: Map<string, string>; content: Map<string, string> } => {
+      const source = new ApexSource();
+      source.apexClass('Own', text);
+      const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+      const hex = (bytes: Uint8Array | undefined): string => Buffer.from(bytes ?? []).toString('hex');
+      return {
+        own: new Map(analysis.components.map((one) => [one.key as string, hex(one.definition?.ownHash)])),
+        content: new Map(analysis.components.map((one) => [one.key as string, hex(one.definition?.contentHash)])),
+      };
+    };
+    const a = '    void a() {\n        Integer i;\n    }\n';
+    const b = '    void b() {\n        Integer j;\n    }\n';
+    // What stands between the two methods takes two lines, so that its line ends are of the text of the class.
+    const written = (members: string, between = '    // Between\n    // the two.\n'): string =>
+      `public class Own {\n${members.replace('\n\n', `\n${between}\n`)}}\n`;
+    const first = hashesOf(written(`${a}\n${b}`));
+    expect([...first.own.keys()]).toEqual(['ApexClass:own', 'ApexClass:own#method:a()', 'ApexClass:own#method:b()']);
+    expect([...first.own.values()].every((one) => /^[0-9a-f]{64}$/.test(one))).toBe(true);
+    // Each line end written as a carriage return and a line feed: the same text of its own, another content.
+    const crlf = hashesOf(written(`${a}\n${b}`).replaceAll('\n', '\r\n'));
+    expect(crlf.own).toEqual(first.own);
+    expect(crlf.content.get('ApexClass:own#method:a()')).not.toBe(first.content.get('ApexClass:own#method:a()'));
+    // The two methods in the other order, each with its blank line: the class holds the same of its own.
+    expect(hashesOf(written(`${b}\n${a}`)).own).toEqual(first.own);
+    // A comment between them is a line of the class.
+    const other = hashesOf(written(`${a}\n${b}`, '    // Between\n    // them.\n')).own;
+    expect(other.get('ApexClass:own')).not.toBe(first.own.get('ApexClass:own'));
+    expect(other.get('ApexClass:own#method:a()')).toBe(first.own.get('ApexClass:own#method:a()'));
   });
 
   it('marks a test class with all its members, and a test method of either kind', () => {

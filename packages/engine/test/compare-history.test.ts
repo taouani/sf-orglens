@@ -101,8 +101,10 @@ describe('the history of the fixture project', () => {
         changed: sorted((change?.changed ?? []).map((one) => one.component)),
       });
       // A file that holds parts lists those that the commit adds, removes or changes inside it, and nothing else does.
+      // The members and elements below a component, whose keys hold `#`, are held against the key further down.
       for (const component of report.components.filter((one) => one.change === 'changed')) {
-        expect({ key: component.key, parts: component.parts }).toEqual({
+        const inFile = component.parts.filter((part) => !part.key.includes('#'));
+        expect({ key: component.key, parts: inFile }).toEqual({
           key: component.key,
           parts: partsInFile(component.key, change),
         });

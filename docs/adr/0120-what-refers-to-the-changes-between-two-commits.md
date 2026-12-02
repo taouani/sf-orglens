@@ -24,10 +24,15 @@ The statements below are choices of the author of this record. The maintainer ca
    two commits. It is asked of a source of the kind `git`: the one `--source` names, or the only one the workspace
    declares. A source of another kind is refused with `SOURCE_INVALID`. A component with `--base`, `--head` or `--in`,
    one of the two without the other, and `--snapshot` or `--outgoing` with them are usage errors.
-2. **Two snapshots.** The command takes a snapshot of the source at each commit, as `orglens snapshot --ref` takes one,
-   the first commit first, so that the second is the latest snapshot of the source afterwards. Both stay in the
-   database. A snapshot of the same commit taken before is not used again: the layout of the files and the version of
-   the engine can have changed since, and finding out whether they did is left for later.
+2. **Two snapshots.** The command takes a snapshot of the source at each commit, as `orglens snapshot --ref` takes
+   one, the first commit first, so that the second is the latest snapshot of the source afterwards. Both stay in the
+   database. Git is asked for the two commits before either snapshot is taken, and the snapshots are taken of those
+   commits: a name Git does not know ends the command with `SOURCE_READ_FAILED` (`REF_NOT_FOUND`) while the latest
+   snapshot of the source is still the one it was, and a branch that moves while the command runs does not move it.
+   Where the snapshot of the second commit fails for another reason, such as a project file the commit deletes, the
+   snapshot of the first is stored by then and is the latest: the error says so and names the commit
+   (`details.commit`). A snapshot of the same commit taken before is not used again: the layout of the files and the
+   version of the engine can have changed since, and finding out whether they did is left for later.
 3. **The changes.** Every component that the comparison of the two snapshots finds added, removed or changed is a
    change, as `orglens compare` finds it. After a changed class, trigger or flow come the members and elements that
    comparison lists in `parts` (record 0119), each a change of its own with the component in `partOf`. A part inside
@@ -45,11 +50,14 @@ The statements below are choices of the author of this record. The maintainer ca
    org does not hold what the branch adds, and asking for it there would be an error, so such a change is asked about
    as without `--in`, and each change says where it was asked (`askedIn`). That snapshot is looked for before the two
    are taken, and the command ends with `SNAPSHOT_NOT_FOUND` or `SNAPSHOT_NOT_ANALYSED` without taking them where it
-   is missing. `--in` that names the source itself is refused with `SOURCE_INVALID`.
+   is missing. The database is opened to write for it, so that one an older version of OrgLens wrote is brought up
+   to date first, as the snapshots would bring it. `--in` that names the source itself is refused with
+   `SOURCE_INVALID`.
 6. **Each answer is an answer of `orglens impact`**, in the JSON the same object, with the depth, the least confidence,
    the packages and the limit of the question. The answer is always about what refers to the change.
 7. **What the answer covers.** It counts the components the second commit adds, removes and changes, the members and
-   elements that differ, the answers, and the components among the results of all answers, each once. It is
+   elements that differ, the answers, and the components among the results the answers list, each once: those
+   `--limit` leaves out are not counted. It is
    `complete` where the comparison is complete, nothing is left out of it and every answer is complete. It `mayMiss`
    where the comparison is not complete or an answer may miss something, and the exit code is then `5`.
 8. **The text** lists the changes in a table, with the snapshot each is asked about in, how many components it found

@@ -15,8 +15,9 @@ export interface AnalysedComponent {
   /**
    * What defines the component in the source: the path of its file, and the SHA-256 of its content. For a
    * component that is a part of a file, the content is that part. `null`: the source names the component and
-   * does not define it. `ownHash` is the SHA-256 of what a class, a trigger or an inner class holds of its own: its
-   * content without its members and inner classes (decision record 0119). Not given where that is the content.
+   * does not define it. `ownHash` is the SHA-256 of what a class, a trigger or a member holds of its own: its content
+   * without its members and inner classes, each line end written as one line feed (decision record 0119). Always given
+   * for a class, a trigger and a member that parsed, and for nothing else.
    */
   readonly definition: {
     readonly path: string;

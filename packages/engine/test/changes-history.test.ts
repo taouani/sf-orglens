@@ -6,14 +6,17 @@
  * has to name exactly the components the commit adds, removes and changes, with the members and elements of key v4,
  * and to find each component that a verdict of the key says the change reaches.
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ChangesReport } from '../src/api/changes.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
+import { MIGRATIONS } from '../src/store/migrate.ts';
+import { openStore } from '../src/store/open.ts';
+import { ensureSource, insertSnapshot } from '../src/store/snapshots.ts';
 import { loadAnswerKey } from './helpers/answer-key.ts';
 import { readHistory, writeHistory } from './helpers/fixture-history.ts';
-import { tempDirs } from './helpers/store.ts';
+import { DRIVERS, tempDirs } from './helpers/store.ts';
 
 const temp = tempDirs();
 const key = loadAnswerKey(4);
@@ -21,6 +24,16 @@ const history = readHistory();
 
 const sorted = (keys: Iterable<string>): string[] => [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 const refOf = (name: string): string => (name === 'base' ? 'main' : name);
+
+/** The error a piece of work fails with. */
+async function failure(work: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await work();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('It did not fail.');
+}
 
 describe('what refers to the changes of the history of the fixture project', () => {
   let workspace: Workspace;
@@ -172,6 +185,64 @@ describe('what refers to the changes of the history of the fixture project', () 
     }
   }, 120_000);
 
+  it('takes no snapshot where Git does not know a commit, so that the latest one stays as it was', async () => {
+    const latest = (await workspace.coverage('project')).snapshot.id;
+    for (const query of [
+      { base: 'main', head: 'no-such-branch' },
+      { base: 'no-such-branch', head: 'add' },
+    ]) {
+      expect(await failure(() => workspace.impactOfChanges('project', query))).toMatchObject({
+        code: 'SOURCE_READ_FAILED',
+        details: { reason: 'REF_NOT_FOUND', ref: 'no-such-branch' },
+      });
+    }
+    expect((await workspace.coverage('project')).snapshot.id).toBe(latest);
+  }, 60_000);
+
+  it('brings an older database up to date for in, and refuses a snapshot of in that was not analysed', async () => {
+    const root = temp.next();
+    writeHistory(join(root, 'project'));
+    writeFileSync(
+      join(root, 'orglens.toml'),
+      'schema_version = 1\n[sources.project]\nkind = "git"\nrepo = "project"\n' +
+        '[sources.deployed]\nkind = "git"\nrepo = "project"\nref = "main"\n',
+    );
+    // A database as the version before migration 17 left it, with no snapshot.
+    mkdirSync(join(root, '.orglens'));
+    const path = join(root, '.orglens', 'orglens.db');
+    const [driver] = DRIVERS;
+    if (driver === undefined) throw new Error('no driver');
+    openStore({ path, driver, migrations: MIGRATIONS.slice(0, 16) }).close();
+    const other = await openWorkspace({ root, env: {} });
+    expect((await other.status()).store.state).toBe('outdated');
+    const changes = (): Promise<unknown> =>
+      other.impactOfChanges('project', { base: 'main', head: 'add', in: 'deployed' });
+    expect(await failure(changes)).toMatchObject({ code: 'SNAPSHOT_NOT_FOUND', details: { source: 'deployed' } });
+    expect((await other.status()).store).toMatchObject({ state: 'ready', schemaVersion: MIGRATIONS.length });
+
+    // A snapshot of the other source as a version before the analysis left it: finished, and not analysed.
+    const at = '2026-12-02T09:00:00.000Z';
+    const store = openStore({ path, driver });
+    try {
+      store.write(() =>
+        insertSnapshot(store, {
+          sourceId: ensureSource(store, { name: 'deployed', kind: 'git', createdAt: at }),
+          status: 'complete',
+          startedAt: at,
+          finishedAt: at,
+          engineVersion: '0.0.0',
+          orgId: null,
+          gitCommit: null,
+        }),
+      );
+    } finally {
+      store.close();
+    }
+    expect(await failure(changes)).toMatchObject({ code: 'SNAPSHOT_NOT_ANALYSED', details: { source: 'deployed' } });
+    // Nothing of the project was taken.
+    expect(await failure(() => other.coverage('project'))).toMatchObject({ code: 'SNAPSHOT_NOT_FOUND' });
+  }, 60_000);
+
   it('refuses a source of another kind, the source itself with in, and a source of in without a snapshot', async () => {
     const root = temp.next();
     writeHistory(join(root, 'project'));
@@ -180,14 +251,6 @@ describe('what refers to the changes of the history of the fixture project', () 
       'schema_version = 1\n[sources.project]\nkind = "git"\nrepo = "project"\n[sources.prod]\nkind = "org"\n',
     );
     const other = await openWorkspace({ root, env: {} });
-    const failure = async (work: () => Promise<unknown>): Promise<unknown> => {
-      try {
-        await work();
-      } catch (error) {
-        return error;
-      }
-      throw new Error('It did not fail.');
-    };
     expect(await failure(() => other.impactOfChanges('prod', { base: 'main', head: 'add' }))).toMatchObject({
       code: 'SOURCE_INVALID',
     });
