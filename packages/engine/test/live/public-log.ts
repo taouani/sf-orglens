@@ -58,10 +58,11 @@
  * (`namedIn` in `validate-changes.ts`). Of a file of a profile, a permission
  * set, a group of them or a muting permission set, a tool may show the names
  * of its elements, numbers of entries, the targets of the entries of the
- * repository, and which child elements of such an entry the org writes
- * otherwise or beside them, and no value (`measure-access.ts`). On top of the forms,
- * nothing is printed that contains a word of the settings of the login or
- * of the address or the id of the org.
+ * repository, which child elements of such an entry the org writes
+ * otherwise or beside them, and whether an element with one value is as
+ * the repository writes it, and no value (`measure-access.ts`). On top of
+ * the forms, nothing is printed that contains a word of the settings of the
+ * login or of the address or the id of the org.
  */
 
 /** A code: capitals, digits and underscores. */

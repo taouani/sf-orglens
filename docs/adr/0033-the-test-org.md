@@ -192,9 +192,10 @@ December 2026, requests of a new kind and one more thing a step may print.
 - A step of its own retrieves the profiles, permission sets, permission set groups and muting permission sets of the
   test org as decision record [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md) has a snapshot
   do it, to measure what that gives (`test/live/measure-access.ts`): those of the fixture project alone, and then all
-  of them with every component of the types they can give access to that the org lists. It reads the files in memory
-  and keeps none, and reads the Dependency API as the read step does. Of a file it prints the names of its elements,
-  numbers of entries, the targets of the entries of the repository, which the repository writes, and which child
-  elements of such an entry the org writes otherwise or beside them, never a value. A file of a component that is not
-  of the fixture project is counted, and its name is not printed. That is what this step adds to what a step may
-  print.
+  of them with every component of the types they can give access to that the org lists, and every object that only a
+  listed field or record type names. It reads the files in memory and keeps none, and reads the Dependency API as the
+  probe step does, without the ids of the components. Of a file it prints the names of its elements, numbers of
+  entries, the targets of the entries of the repository, which the repository writes, which child elements of such an
+  entry the org writes otherwise or beside them, and whether an element with one value is as the repository writes
+  it, never a value. A file of a component that is not of the fixture project is counted, and its name is not
+  printed. That is what this step adds to what a step may print.

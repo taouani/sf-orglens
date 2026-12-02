@@ -108,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     # A snapshot of an org takes its time. Each step has a limit of its own, and the job one for the longest choice,
     # "deploy, read, access and validate".
-    timeout-minutes: 240
+    timeout-minutes: 255
     environment: live-org
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -179,10 +179,12 @@ jobs:
           ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/probe-org.ts
-      # Two retrieves of the profiles and permission sets: one waits 20 minutes at most.
+      # Two retrieves of the profiles and permission sets: the tool waits for each 20 minutes at most and for both
+      # 40 minutes from its start, and fetches each zip file within 10 minutes. After 45 minutes it does not read the
+      # Dependency API.
       - name: Measure how the org hands out access
         if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'access')
-        timeout-minutes: 45
+        timeout-minutes: 60
         env:
           ORGLENS_JWT_TEST_ORG_LOGIN_URL: ${{ secrets.ORGLENS_TEST_ORG_LOGIN_URL }}
           ORGLENS_JWT_TEST_ORG_USERNAME: ${{ secrets.ORGLENS_TEST_ORG_USERNAME }}

@@ -10,20 +10,27 @@
  *
  * - retrieve 1: the access components of the fixture project alone, and what each holds against the repository;
  * - retrieve 2: the retrieve of record 0105, with every access component the org lists and every object, class,
- *   page, tab, application, custom permission, flow and record type it lists: how long it takes, how many files
- *   and bytes it gives, and what each access component of the fixture project holds then;
+ *   page, tab, application, custom permission, flow and record type it lists, and, as a snapshot does, every object
+ *   that only a listed field or record type names: how long it takes, how many files and bytes it gives, and what
+ *   each access component of the fixture project holds then;
  * - of the access components of the org that are not of the fixture project, what retrieve 2 gives, in numbers;
  * - which rows of the Dependency API have an end of one of the four types.
  *
- * Nothing is written to the org. The files are read in memory and not kept. What is printed follows the rule of
- * `public-log.ts`: of a file, the names of its elements, numbers of entries, whether the target of an entry is a
- * component of the fixture project, the targets of the entries of the repository, which the repository writes, and
- * which child elements of such an entry the org writes otherwise or not at all. No value of a file of the org is
- * printed, and no name of a component that is not of the fixture project.
+ * Nothing is written to the org. The files are read in memory and not kept: of retrieve 2 only those of the four
+ * types are held, the others are counted. What is printed follows the rule of `public-log.ts`: of a file, the names
+ * of its elements, numbers of entries, whether the target of an entry is a component of the fixture project, the
+ * targets of the entries of the repository, which the repository writes, which child elements of such an entry the
+ * org writes otherwise, beside them or not at all, and whether an element with one value is as the repository writes
+ * it. No value of a file of the org is printed, and no name of a component that is not of the fixture project.
  *
- * The step fails when the org cannot be asked, or a retrieve does not end as succeeded: then a measure is missing.
- * It ends with a warning where retrieve 2 does not give an access component of the fixture project as the
- * repository writes it, since record 0105 expects it to.
+ * The step fails when the org cannot be asked, does not list a type, or a retrieve does not end as succeeded: then a
+ * measure is missing. It ends with a warning where retrieve 2 does not give an access component of the fixture
+ * project as the repository writes it, since record 0105 expects it to. An entry of the repository that gives nothing
+ * and is not in the file of the org is said apart and does not count: record 0105 reads no reference from it.
+ *
+ * The step has 60 minutes in the workflow. A retrieve is waited for 20 minutes at most, and both together 40 minutes
+ * from the start; the zip file of each takes at most 10 minutes more to fetch. After 45 minutes the Dependency API is
+ * not read, so the last lines are printed in time.
  *
  *   node --no-warnings packages/engine/test/live/measure-access.ts
  */
@@ -44,10 +51,14 @@ import { asStep } from './own-output.ts';
 import type { PublicLog } from './public-log.ts';
 import { failureLines, fixtureComponents, fixtureFiles, loginEnvironment, SOURCE } from './test-org.ts';
 
-/** The first pause before the state of a retrieve is asked for, the longest one, and how long a retrieve may take. */
+/** The first pause before the state of a retrieve is asked for, and the longest one. */
 const POLL_FIRST_MS = 250;
 const POLL_MS = 5_000;
+/** How long one retrieve is waited for, and both together from the start of the step. */
 const RETRIEVE_MS = 20 * 60_000;
+const RETRIEVES_MS = 40 * 60_000;
+/** After this long from the start of the step, the Dependency API is not read. */
+const ROWS_UNTIL_MS = 45 * 60_000;
 /** At most this many lines are printed of one list. */
 const SHOWN = 40;
 
@@ -93,7 +104,8 @@ const TARGETS: Readonly<Record<string, { readonly child: string | null; readonly
   mutingPermissionSets: { child: null, type: 'MutingPermissionSet' },
 };
 
-/** The visibilities of a tab that give no access to it. */
+/** The elements that give access to a tab by its visibility, and the visibilities that give none. */
+const TAB_ELEMENTS: ReadonlySet<string> = new Set(['tabSettings', 'tabVisibilities']);
 const HIDDEN_TABS: ReadonlySet<string> = new Set(['None', 'Hidden']);
 
 /** One entry of a file: an element of the file that gives access, or that has elements of its own. */
@@ -101,11 +113,21 @@ export interface Entry {
   readonly element: string;
   /** What it gives access to, as the file names it, or `null` where it names nothing that is known. */
   readonly target: string | null;
-  /** The entry within its file: the element and the target, or the element and all it holds. */
+  /**
+   * The entry within its file: the element and the target, or else the element and all it holds. So an entry
+   * without a target, such as the layout of a record type, of which the org writes a child element more or less,
+   * counts as missing and not as written otherwise.
+   */
   readonly id: string;
-  /** Its child elements and their values, trimmed. A child with elements of its own holds them as text. */
+  /**
+   * Its child elements and their values, trimmed. A child with elements of its own holds them as text. A child that
+   * stands more than once holds its values one after the other, in the order of the file.
+   */
   readonly values: ReadonlyMap<string, string>;
-  /** Whether it gives access: `false` where every flag is false or a tab is hidden, `null` where it has neither. */
+  /**
+   * Whether it gives access: `false` where every flag is false or a tab is hidden, `null` where it has neither. In a
+   * muting permission set a flag that is true takes access away, so there `false` means that it mutes nothing.
+   */
   readonly grants: boolean | null;
 }
 
@@ -135,11 +157,14 @@ export function readAccessFile(bytes: Uint8Array): AccessFile | null {
       continue;
     }
     const values = new Map<string, string>();
-    for (const inner of child.children) values.set(inner.local, valueOf(inner));
+    for (const inner of child.children) {
+      const before = values.get(inner.local);
+      values.set(inner.local, before === undefined ? valueOf(inner) : `${before}\u0000${valueOf(inner)}`);
+    }
     const named =
       target === undefined ? null : target.child === null ? valueOf(child) : (values.get(target.child) ?? null);
     const flags = [...values.values()].filter((value) => value === 'true' || value === 'false');
-    const visibility = values.get('visibility');
+    const visibility = TAB_ELEMENTS.has(child.local) ? values.get('visibility') : undefined;
     const grants =
       visibility !== undefined ? !HIDDEN_TABS.has(visibility) : flags.length > 0 ? flags.includes('true') : null;
     const all = [...values].map(([name, value]) => `${name}=${value}`).sort();
@@ -166,7 +191,10 @@ export interface EntryState {
 
 /** What a file of the org holds against the file of the repository. */
 export interface Comparison {
-  /** Per element: entries of the repository, of the org, of the repository as it writes them, of the fixture project, that give nothing. */
+  /**
+   * Per element: entries of the repository, of the org, of the repository as it writes them, of the org that give
+   * access to a component of the fixture project, and of the org that give nothing.
+   */
   readonly elements: ReadonlyMap<
     string,
     { here: number; there: number; asHere: number; ofFixture: number; nothing: number }
@@ -209,8 +237,8 @@ export function compareAccess(
     const counts = row(entry.element);
     counts.there += 1;
     const type = TARGETS[entry.element]?.type ?? null;
-    if (type !== null && entry.target !== null && isFixture(type, entry.target)) counts.ofFixture += 1;
     if (entry.grants === false) counts.nothing += 1;
+    else if (type !== null && entry.target !== null && isFixture(type, entry.target)) counts.ofFixture += 1;
   }
   const otherwise: EntryState[] = [];
   const added = new Set<string>();
@@ -248,9 +276,16 @@ export function compareAccess(
   return { elements, otherwise, added, scalars };
 }
 
-/** Whether every entry of the repository came back as the repository writes it. */
-export const isWhole = (comparison: Comparison): boolean =>
-  comparison.otherwise.every((one) => one.state !== 'missing' && one.state.differs.length === 0);
+/**
+ * Whether an entry of the repository that the org does not write as the repository does counts against the file. One
+ * that gives nothing and is not in the file does not: record 0105 reads no reference from it, and an org may write no
+ * entry for what a permission set does not give.
+ */
+const matters = ({ entry, state }: EntryState): boolean =>
+  state === 'missing' ? entry.grants !== false : state.differs.length > 0;
+
+/** Whether every entry of the repository came back as the repository writes it, but for those that do not count. */
+export const isWhole = (comparison: Comparison): boolean => !comparison.otherwise.some(matters);
 
 /** Lines of a table: the columns are as wide as their widest cell. */
 function table(rows: readonly (readonly string[])[]): string[] {
@@ -317,38 +352,50 @@ export function comparisonLines(
       `Elements with one value: ${scalars.map((name) => `${element(name)} ${said(alone, name)} alone and ${said(withAll, name)} with all`).join('; ')}.`,
     );
   }
+  const what = ({ entry }: EntryState): string =>
+    `${element(entry.element)}${entry.target === null ? '' : ` ${entry.target}`}`;
   for (const [which, comparison] of [
     ['alone', alone],
     ['with all', withAll],
   ] as const) {
     if (comparison === null) continue;
-    const missing = comparison.otherwise.filter((one) => one.state === 'missing');
-    const differing = comparison.otherwise.filter((one) => one.state !== 'missing' && one.state.differs.length > 0);
-    if (missing.length === 0 && differing.length === 0) {
-      lines.push(`Retrieved ${which}, every entry of the repository came back as the repository writes it.`);
-      continue;
-    }
-    lines.push(
-      `Retrieved ${which}, ${plural(missing.length + differing.length, 'entry', 'entries')} of the repository did not come back as the repository writes ${missing.length + differing.length === 1 ? 'it' : 'them'}:`,
-    );
-    const shown = [...missing, ...differing].slice(0, SHOWN);
-    for (const { entry, state } of shown) {
-      const what = `${element(entry.element)}${entry.target === null ? '' : ` ${entry.target}`}`;
+    const counted = comparison.otherwise.filter(matters);
+    const empty = comparison.otherwise.filter((one) => one.state === 'missing' && !matters(one));
+    if (counted.length === 0) {
       lines.push(
-        state === 'missing'
-          ? `- ${what}: not in the file.`
-          : `- ${what}: the org writes ${listed(state.differs.map(element))} otherwise or not at all.`,
+        `Retrieved ${which}, every ${empty.length === 0 ? '' : 'other '}entry of the repository came back as the repository writes it.`,
+      );
+    } else {
+      lines.push(
+        `Retrieved ${which}, ${plural(counted.length, 'entry', 'entries')} of the repository did not come back as the repository writes ${counted.length === 1 ? 'it' : 'them'}:`,
+      );
+      // Those that are not in the file first, then those the org writes otherwise.
+      const ordered = [
+        ...counted.filter((one) => one.state === 'missing'),
+        ...counted.filter((one) => one.state !== 'missing'),
+      ];
+      for (const one of ordered.slice(0, SHOWN)) {
+        lines.push(
+          one.state === 'missing'
+            ? `- ${what(one)}: not in the file.`
+            : `- ${what(one)}: the org writes ${listed(one.state.differs.map(element))} otherwise or not at all.`,
+        );
+      }
+      if (ordered.length > SHOWN) lines.push(`- and ${String(ordered.length - SHOWN)} more.`);
+    }
+    if (empty.length > 0) {
+      const named = empty.slice(0, SHOWN).map(what);
+      if (empty.length > SHOWN) named.push(`${String(empty.length - SHOWN)} more`);
+      lines.push(
+        `Retrieved ${which}, ${plural(empty.length, 'entry', 'entries')} of the repository that ${empty.length === 1 ? 'gives nothing is' : 'give nothing are'} not in the file, which does not count: ${listed(named)}.`,
       );
     }
-    if (missing.length + differing.length > SHOWN) {
-      lines.push(`- and ${String(missing.length + differing.length - SHOWN)} more.`);
+    const added = [...comparison.added].sort();
+    if (added.length > 0) {
+      lines.push(
+        `In entries of the repository, retrieved ${which}, the org also writes ${listed(added.map(element))}, which the repository leaves out.`,
+      );
     }
-  }
-  const added = [...(withAll?.added ?? [])].sort();
-  if (added.length > 0) {
-    lines.push(
-      `In entries of the repository, retrieved with all, the org also writes ${listed(added.map(element))}, which the repository leaves out.`,
-    );
   }
   return lines;
 }
@@ -360,43 +407,49 @@ interface Counts {
   nothing: number;
 }
 
-/** What a retrieve gave: how it went, and the files by their path below `unpackaged`. */
+/** What a retrieve gave: how it went, and the files of the four types by their path below `unpackaged`. */
 interface Retrieved {
   /** `null` where it ended as succeeded and its zip file was read, else the end of a sentence that says what went wrong. */
   readonly failed: string | null;
   readonly ms: number;
   readonly files: ReadonlyMap<string, Uint8Array>;
+  /** How many files it gave, `package.xml` not counted. */
+  readonly count: number;
   readonly zipped: number;
   readonly unzipped: number;
-  readonly notFound: number;
+  /** The members Salesforce says it cannot find, by their type as it is shown. */
+  readonly notFound: ReadonlyMap<string, number>;
   readonly otherRemarks: number;
 }
 
-/** Asks for the members in one retrieve, and reads what comes back. */
+/** A time as it is said: in minutes from one minute on. */
+const duration = (ms: number): string =>
+  ms >= 60_000 ? plural(Math.round(ms / 60_000), 'minute', 'minutes') : `${seconds(ms)} s`;
+
+/** Asks for the members in one retrieve, and reads what comes back. It is not waited for after the deadline. */
 async function retrieve(
   log: PublicLog,
   api: MetadataApi,
   members: readonly Member[],
-  options: { pollMs?: number; retrieveMs?: number },
+  wait: { readonly deadline: number; readonly limits: string; readonly pollMs: number },
   counter: { requests: number },
 ): Promise<Retrieved> {
   const started = Date.now();
-  const nothing = { files: new Map<string, Uint8Array>(), zipped: 0, unzipped: 0, notFound: 0, otherRemarks: 0 };
+  const nothing = { files: new Map<string, Uint8Array>(), count: 0, zipped: 0, unzipped: 0, otherRemarks: 0 };
   let state: Awaited<ReturnType<MetadataApi['retrieveState']>>;
   try {
     counter.requests += 1;
     const job = await api.startRetrieve(members);
-    const deadline = started + (options.retrieveMs ?? RETRIEVE_MS);
-    const longest = options.pollMs ?? POLL_MS;
-    for (let wait = Math.min(POLL_FIRST_MS, longest); ; wait = Math.min(wait * 2, longest)) {
-      await pause(wait);
+    for (let pauseMs = Math.min(POLL_FIRST_MS, wait.pollMs); ; pauseMs = Math.min(pauseMs * 2, wait.pollMs)) {
+      await pause(pauseMs);
       counter.requests += 1;
       if ((await api.retrieveState(job, false)).done) break;
-      if (Date.now() >= deadline) {
+      if (Date.now() >= wait.deadline) {
         return {
           ...nothing,
+          notFound: new Map(),
           ms: Date.now() - started,
-          failed: `did not end within ${String(Math.round((options.retrieveMs ?? RETRIEVE_MS) / 60_000))} minutes`,
+          failed: `had not ended, and was not waited for any longer: ${wait.limits}`,
         };
       }
     }
@@ -404,11 +457,21 @@ async function retrieve(
     state = await api.retrieveState(job, true);
   } catch (error) {
     const code = error instanceof MetadataRequestError ? log.code(error.code) : codeOf(log, error);
-    return { ...nothing, ms: Date.now() - started, failed: `was refused or not answered (${code ?? 'NO_CODE'})` };
+    return {
+      ...nothing,
+      notFound: new Map(),
+      ms: Date.now() - started,
+      failed: `was refused or not answered (${code ?? 'NO_CODE'})`,
+    };
   }
   const ms = Date.now() - started;
-  const notFound = notFoundIn(state.problems).length;
-  const remarks = { notFound, otherRemarks: state.problems.length - notFound };
+  const notFound = new Map<string, number>();
+  const missing = notFoundIn(state.problems);
+  for (const { type } of missing) {
+    const shown = log.name(type) ?? '(a type that is not shown)';
+    notFound.set(shown, (notFound.get(shown) ?? 0) + 1);
+  }
+  const remarks = { notFound, otherRemarks: state.problems.length - missing.length };
   const code = log.code(state.errorCode);
   if (!state.succeeded || state.zip === null) {
     const status = log.name(state.status) ?? 'a state that is not shown';
@@ -419,7 +482,9 @@ async function retrieve(
       failed: `ended as ${status}${code === null ? '' : ` (${code})`}${state.succeeded ? ', and gave no zip file' : ''}`,
     };
   }
+  // Only the files of the four types are kept. The others are counted.
   const files = new Map<string, Uint8Array>();
+  let count = 0;
   let unzipped = 0;
   try {
     const zip = await JSZip.loadAsync(state.zip);
@@ -427,28 +492,37 @@ async function retrieve(
       if (entry.dir) continue;
       const bytes = await entry.async('uint8array');
       unzipped += bytes.length;
-      files.set(name.replace(/^unpackaged\//, ''), bytes);
+      const path = name.replace(/^unpackaged\//, '');
+      if (path !== 'package.xml') count += 1;
+      if (accessOf(path) !== null) files.set(path, bytes);
     }
   } catch {
     return { ...nothing, ...remarks, ms, failed: 'ended as Succeeded, and its zip file could not be read' };
   }
-  return { failed: null, ms, files, zipped: state.zip.length, unzipped, ...remarks };
+  return { failed: null, ms, files, count, zipped: state.zip.length, unzipped, ...remarks };
 }
 
 /** The sentence about a retrieve that ended. */
 function retrieveLine(title: string, members: number, types: number, got: Retrieved): string {
   const head = `${title}: ${plural(members, 'member', 'members')} of ${plural(types, 'type', 'types')}.`;
-  if (got.failed !== null) return `${head} The retrieve ${got.failed} after ${seconds(got.ms)} s.`;
-  const files = [...got.files.keys()].filter((path) => path !== 'package.xml').length;
+  if (got.failed !== null) return `${head} After ${seconds(got.ms)} s, the retrieve ${got.failed}.`;
+  const notFound = [...got.notFound.values()].reduce((sum, one) => sum + one, 0);
+  const byType = [...got.notFound]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([type, one]) => `${type} ${String(one)}`)
+    .join(', ');
   const remarks =
-    got.notFound + got.otherRemarks === 0
+    notFound + got.otherRemarks === 0
       ? 'Salesforce made no remark.'
-      : `Salesforce remarked of ${plural(got.notFound, 'member', 'members')} that it cannot find ${got.notFound === 1 ? 'it' : 'them'}, and made ${plural(got.otherRemarks, 'other remark', 'other remarks')}.`;
-  return `${head} The retrieve ended as Succeeded after ${seconds(got.ms)} s, with ${plural(files, 'file', 'files')}, ${String(got.zipped)} bytes zipped and ${String(got.unzipped)} unzipped. ${remarks}`;
+      : `Salesforce remarked of ${plural(notFound, 'member', 'members')} that it cannot find ${notFound === 1 ? 'it' : 'them'}${notFound === 0 ? '' : ` (${byType})`}, and made ${plural(got.otherRemarks, 'other remark', 'other remarks')}.`;
+  return `${head} The retrieve ended as Succeeded after ${seconds(got.ms)} s, with ${plural(got.count, 'file', 'files')}, ${String(got.zipped)} bytes zipped and ${String(got.unzipped)} unzipped. ${remarks}`;
 }
 
-/** The type and the name of a file of one of the four types, by its path below `unpackaged`, or `null`. */
-function accessOf(path: string): { type: string; name: string } | null {
+/**
+ * The type and the name of a file of one of the four types, by its path below `unpackaged`, or `null`. The name is
+ * decoded, as the org encodes a profile such as `Custom%3A Sales`.
+ */
+export function accessOf(path: string): { type: string; name: string } | null {
   for (const { type, folder, ending } of ACCESS_TYPES) {
     if (path.startsWith(`${folder}/`) && path.endsWith(ending) && !path.slice(folder.length + 1).includes('/')) {
       let name = path.slice(folder.length + 1, -ending.length);
@@ -502,7 +576,11 @@ export async function measureAccess(
   options: {
     env?: Readonly<Record<string, string | undefined>>;
     pollMs?: number;
+    /** How long one retrieve is waited for, and both together from the start. */
     retrieveMs?: number;
+    retrievesMs?: number;
+    /** After this long from the start, the Dependency API is not read. */
+    rowsUntilMs?: number;
   } = {},
 ): Promise<void> {
   const env = loginEnvironment(log, options.env);
@@ -526,6 +604,13 @@ export async function measureAccess(
   );
   const repository = fixtureFiles();
   const counter = { requests: 0 };
+  const retrieveMs = options.retrieveMs ?? RETRIEVE_MS;
+  const retrievesMs = options.retrievesMs ?? RETRIEVES_MS;
+  const waitFor = (from: number): { deadline: number; limits: string; pollMs: number } => ({
+    deadline: Math.min(from + retrieveMs, started + retrievesMs),
+    limits: `one retrieve is waited for ${duration(retrieveMs)}, and both together ${duration(retrievesMs)} from the start of the step`,
+    pollMs: options.pollMs ?? POLL_MS,
+  });
 
   log.say(
     'How the test org hands out profiles, permission sets, permission set groups and muting permission sets (decision record 0105)',
@@ -543,24 +628,40 @@ export async function measureAccess(
       `After ${seconds(Date.now() - started)} s: logged in.${version === null ? '' : ` The org is read with API version ${version}.`}`,
     );
 
-    // What the org lists of the four types and of what they can give access to.
+    // What the org lists of the four types, of what they can give access to, and of fields, whose objects a
+    // snapshot asks for where the org does not list them. A type the org does not list is left out of retrieve 2.
     const listings = new Map<string, ListedComponent[]>();
-    for (const type of [...ACCESS_TYPES.map((one) => one.type), ...GRANTED_TYPES]) {
+    const refused: string[] = [];
+    for (const type of [...ACCESS_TYPES.map((one) => one.type), ...GRANTED_TYPES, 'CustomField']) {
       try {
         counter.requests += 1;
         listings.set(type, await api.list(type));
       } catch (error) {
         const code = error instanceof MetadataRequestError ? log.code(error.code) : codeOf(log, error);
-        log.fail([
-          `The org did not list the components of the type ${type} (${code ?? 'NO_CODE'}). Nothing was retrieved.`,
-        ]);
-        return;
+        refused.push(type);
+        log.say(
+          `The org did not list the components of the type ${type} (${code ?? 'NO_CODE'}). Retrieve 2 is asked without what it would have added, and the step fails at its end.`,
+        );
       }
     }
     const listedOf = (types: readonly string[]): string =>
-      types.map((type) => `${type} ${String(listings.get(type)?.length ?? 0)}`).join(', ');
+      types
+        .map((type) => `${type} ${listings.has(type) ? String(listings.get(type)?.length ?? 0) : 'not listed'}`)
+        .join(', ');
     log.say(`The org lists of the four types: ${listedOf(ACCESS_TYPES.map((one) => one.type))}.`);
     log.say(`It lists of what they can give access to: ${listedOf(GRANTED_TYPES)}.`);
+    // A field or a record type is named with its object. An object the org does not list is asked for by that name.
+    const objects = new Set((listings.get('CustomObject') ?? []).map((one) => one.fullName));
+    const parents = new Set<string>();
+    for (const type of ['CustomField', 'RecordType']) {
+      for (const { fullName } of listings.get(type) ?? []) {
+        const dot = fullName.indexOf('.');
+        if (dot > 0 && !objects.has(fullName.slice(0, dot))) parents.add(fullName.slice(0, dot));
+      }
+    }
+    log.say(
+      `Fields it lists: ${String(listings.get('CustomField')?.length ?? 'none, since it did not list them')}. Objects that only a listed field or record type names, which retrieve 2 asks for as well: ${String(parents.size)}.`,
+    );
     const isListed = (type: string, name: string): boolean =>
       (listings.get(type) ?? []).some((one) => one.fullName === name);
     const unlisted = ofFixture.filter((one) => !isListed(one.type, one.fullName));
@@ -571,8 +672,8 @@ export async function measureAccess(
           : ` Not listed: ${unlisted.map((one) => `${one.type} ${one.fullName}`).join(', ')}.`),
     );
 
-    // Retrieve 1: the access components of the fixture project alone.
-    const alone = await retrieve(log, api, ofFixture, options, counter);
+    // Retrieve 1: the access components of the fixture project alone. It needs no listing.
+    const alone = await retrieve(log, api, ofFixture, waitFor(Date.now()), counter);
     log.say(
       retrieveLine(
         'Retrieve 1, the access components of the fixture project alone',
@@ -583,10 +684,13 @@ export async function measureAccess(
     );
 
     // Retrieve 2: every access component the org lists, with every component they can give access to.
-    const members: Member[] = [...ACCESS_TYPES.map((one) => one.type), ...GRANTED_TYPES].flatMap((type) =>
-      (listings.get(type) ?? []).map((one) => ({ type, fullName: one.fullName })),
-    );
-    const withAll = await retrieve(log, api, members, options, counter);
+    const members: Member[] = [
+      ...[...ACCESS_TYPES.map((one) => one.type), ...GRANTED_TYPES].flatMap((type) =>
+        (listings.get(type) ?? []).map((one) => ({ type, fullName: one.fullName })),
+      ),
+      ...[...parents].sort().map((fullName) => ({ type: 'CustomObject', fullName })),
+    ];
+    const withAll = await retrieve(log, api, members, waitFor(Date.now()), counter);
     const types = new Set(members.map((one) => one.type)).size;
     log.say(
       retrieveLine(
@@ -597,10 +701,8 @@ export async function measureAccess(
       ),
     );
     if (withAll.failed === null) {
-      const files = [...withAll.files.keys()].filter((path) => path !== 'package.xml');
-      const ofAccess = files.filter((path) => accessOf(path) !== null).length;
       log.say(
-        `Of its files, ${String(ofAccess)} are of the four types. The limits of a retrieve are 10000 files, 39 MB zipped and 600 MB unzipped: it holds ${String(Math.round((files.length / 10_000) * 100))} %, ${String(Math.round((withAll.zipped / 39_000_000) * 100))} % and ${String(Math.round((withAll.unzipped / 600_000_000) * 100))} % of them.`,
+        `Of its files, ${String(withAll.files.size)} are of the four types. The limits of a retrieve are 10,000 files, 39 MB zipped and 600 MB unzipped, taken here as 39,000,000 and 600,000,000 bytes: it holds ${String(Math.round((withAll.count / 10_000) * 100))} %, ${String(Math.round((withAll.zipped / 39_000_000) * 100))} % and ${String(Math.round((withAll.unzipped / 600_000_000) * 100))} % of them.`,
       );
     }
 
@@ -639,7 +741,7 @@ export async function measureAccess(
     if (ofFixture.length > 0) {
       log.say('');
       log.say(
-        'HERE counts the entries of the repository, ALONE and WITH ALL those of the file of retrieve 1 and 2, AS HERE those of the repository that came back with the values it writes, OF THE FIXTURE those of retrieve 2 that give access to a component of the fixture project, and GIVE NOTHING those of retrieve 2 whose every flag is false or whose tab is hidden.',
+        'HERE counts the entries of the repository, ALONE and WITH ALL those of the file of retrieve 1 and 2, AS HERE those of the repository that came back with the values it writes, OF THE FIXTURE those of retrieve 2 that give access to a component of the fixture project, and GIVE NOTHING those of retrieve 2 whose every flag is false or whose tab is hidden. In a muting permission set a flag that is true takes access away: there OF THE FIXTURE counts the entries that mute something of the fixture project, and GIVE NOTHING those that mute nothing.',
       );
     }
 
@@ -661,8 +763,8 @@ export async function measureAccess(
           const counts = ofType.elements.get(entry.element) ?? { entries: 0, fixture: 0, nothing: 0 };
           counts.entries += 1;
           const target = TARGETS[entry.element]?.type ?? null;
-          if (target !== null && entry.target !== null && isFixture(target, entry.target)) counts.fixture += 1;
           if (entry.grants === false) counts.nothing += 1;
+          else if (target !== null && entry.target !== null && isFixture(target, entry.target)) counts.fixture += 1;
           ofType.elements.set(entry.element, counts);
         }
         others.set(access.type, ofType);
@@ -689,33 +791,53 @@ export async function measureAccess(
       }
     }
 
-    // The rows of the Dependency API with an end of one of the four types.
+    // The rows of the Dependency API with an end of one of the four types. The reading is given no ids of the
+    // components, as in the probe step: a query near the limit of rows that has no smaller part is counted as cut
+    // off, and not asked again per component. The test org is far from that limit.
     log.say('');
-    log.say('The Dependency API (MetadataComponentDependency), read as a snapshot reads it');
-    const reading = await readDependencies(session);
-    counter.requests += reading.requests;
-    if (reading.state === 'none') {
-      log.say(`No query of the Dependency API was answered (${log.code(reading.code) ?? 'a code that is not shown'}).`);
+    log.say('The Dependency API (MetadataComponentDependency)');
+    const rowsUntilMs = options.rowsUntilMs ?? ROWS_UNTIL_MS;
+    let rowsRead = false;
+    if (Date.now() - started >= rowsUntilMs) {
+      log.say(
+        `Not read: ${duration(rowsUntilMs)} have passed since the start of the step, and the step has to end within its time limit.`,
+      );
     } else {
-      for (const line of accessRowLines(log, reading.rows, isFixture)) log.say(line);
-      if (reading.state === 'partial') {
-        log.say('Rows are missing, or may be: the numbers are a lower bound.');
+      const reading = await readDependencies(session);
+      counter.requests += reading.requests;
+      if (reading.state === 'none') {
+        log.say(
+          `No query of the Dependency API was answered (${log.code(reading.code) ?? 'a code that is not shown'}).`,
+        );
+      } else {
+        rowsRead = true;
+        for (const line of accessRowLines(log, reading.rows, isFixture)) log.say(line);
+        if (reading.state === 'partial') {
+          log.say('Rows are missing, or may be: the numbers are a lower bound.');
+        }
       }
     }
 
     log.say('');
     log.say(`Requests to the org: ${String(counter.requests)}. The step took ${seconds(Date.now() - started)} s.`);
     log.say(
-      `Of the ${String(ofFixture.length)} access components of the fixture project, retrieve 1 gave ${String(whole.alone)} with every entry of the repository as the repository writes it, and retrieve 2 gave ${String(whole.withAll)}.`,
+      `Of the ${String(ofFixture.length)} access components of the fixture project, retrieve 1 gave ${String(whole.alone)} with every entry of the repository as the repository writes it, and retrieve 2 gave ${String(whole.withAll)}. An entry that gives nothing and is not in the file of the org does not count.`,
     );
+    if (!rowsRead) log.say('::warning::The rows of the Dependency API were not read. The lines above say why.');
     const failed = [alone.failed === null ? null : 'Retrieve 1', withAll.failed === null ? null : 'retrieve 2'].filter(
       (one) => one !== null,
     );
-    if (failed.length > 0) {
-      const said = listed(failed);
-      log.fail([
-        `${said.charAt(0).toUpperCase()}${said.slice(1)} did not end as succeeded, so a measure is missing. The lines above say how it ended.`,
-      ]);
+    const lost = [
+      ...(failed.length === 0 ? [] : [`${listed(failed)} did not end as succeeded.`]),
+      ...(refused.length === 0
+        ? []
+        : [
+            `The org did not list ${listed(refused)}, so retrieve 2 was asked without what ${refused.length === 1 ? 'it' : 'they'} would have added.`,
+          ]),
+    ];
+    if (lost.length > 0) {
+      const said = lost.join(' ');
+      log.fail([`${said.charAt(0).toUpperCase()}${said.slice(1)} So a measure is missing. The lines above say how.`]);
     } else if (notWhole.length > 0) {
       log.say(
         `::warning::Retrieve 2 did not give ${listed(notWhole)} as the repository writes ${notWhole.length === 1 ? 'it' : 'them'}, though decision record 0105 expects it to. The lines above say which entries.`,

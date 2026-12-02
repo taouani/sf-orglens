@@ -220,15 +220,26 @@ The step "access" (`packages/engine/test/live/measure-access.ts`) measures what 
 [0105](adr/0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md) chose: a snapshot reads profiles and
 permission sets whole, by a retrieve of their own. Retrieve 1 asks for the five access components of the fixture
 project alone. Retrieve 2 asks for every profile, permission set, permission set group and muting permission set the
-org lists, with every component of the types they can give access to that the org lists. For each access component
-of the fixture project the step prints a table by element: the entries of the repository, those of the file of each
-retrieve, those of the repository that came back with the values it writes, and of retrieve 2 those that give access
-to a component of the fixture project and those that give nothing. It names the entries of the repository that did
-not come back as written, and the child elements the org writes otherwise or beside them, never a value. Of the
-other access components of the org it prints numbers only. It ends with a warning where retrieve 2 does not give an
-access component of the fixture project as the repository writes it, and fails where a retrieve does not end as
-succeeded. The files are read in memory and not kept. That a profile retrieved alone holds no permission on a
-component is what the documentation of the Metadata API says, and the step measures it.
+org lists, with every component of the types they can give access to that the org lists, and, as a snapshot does,
+every object that only a listed field or record type names. A type the org does not list is left out of retrieve 2,
+and the step goes on and fails at its end. For each access component of the fixture project the step prints a table
+by element: the entries of the repository, those of the file of each retrieve, those of the repository that came
+back with the values it writes, and of retrieve 2 those that give access to a component of the fixture project and
+those that give nothing (every flag false, or a tab hidden). In a muting permission set a flag that is true takes
+access away, so there the two columns count the entries that mute something of the fixture project and those that
+mute nothing. It names the entries of the repository that did not come back as written, and the child elements the
+org writes otherwise or beside them, never a value. An entry of the repository that gives nothing and is not in the
+file of the org is named apart and does not count, since record 0105 reads no reference from it. An entry without a
+target, such as the layout of a record type, is known by all it holds, so one of which the org writes a child element
+more or less is named as not in the file. Of the other access components of the org it prints numbers only. It ends
+with a warning where retrieve 2 does not give an access component of the fixture project as the repository writes it,
+or where the rows of the Dependency API were not read, and fails where a type is not listed or a retrieve does not end
+as succeeded. It waits for a retrieve 20 minutes at most and for both 40 minutes, and does not read the Dependency API
+after 45 minutes, so it ends within the 60 minutes of the step. Of retrieve 2 only the files of the four types are
+read, in memory, and none is kept. That a profile retrieved alone holds no permission on a component is what the
+documentation of the Metadata API says, and the step measures it. The dates of change that a listing gives are
+measured by the step of record [0106](adr/0106-a-snapshot-of-an-org-can-refresh-the-one-before.md), which lists the
+org before and after it deploys changed files.
 
 The probe reads through the Tooling API (`packages/engine/test/live/probe-org.ts`). The objects it asks for describe
 metadata: `MetadataComponentDependency`, which it reads with the reader of the engine
@@ -285,9 +296,10 @@ What the steps print follows the same rule as the login step, with a wider list 
   a note that says so. What is printed comes from the key and not from the problem.
 - of a file of a profile, a permission set, a permission set group or a muting permission set: the names of its
   elements, how many entries each holds and how many of them give access to a component of the fixture project or
-  give nothing, the targets of the entries of the repository, which the repository writes, and which child elements
-  of such an entry the org writes otherwise or beside them (`measure-access.ts`). No value of a file of the org is
-  printed, and no name of an access component of the org that is not of the fixture project.
+  give nothing, the targets of the entries of the repository, which the repository writes, which child elements of
+  such an entry the org writes otherwise or beside them, and whether an element with one value is as the repository
+  writes it (`measure-access.ts`). No value of a file of the org is printed, and no name of an access component of the
+  org that is not of the fixture project.
 - of a problem of a deploy and of a remark of Salesforce about a retrieve in a form the step does not know, and of
   what a library says about a file it cannot read: the words of a short list of everyday words
   (`everydayWords` in `public-log.ts`). Every other word, every
