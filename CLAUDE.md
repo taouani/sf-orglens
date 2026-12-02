@@ -64,7 +64,9 @@ These rules come from the maintainer and apply to every phase.
   the object holds and no value of a record. A test holds every address the engine asks for. A tool of the tests asks
   the test org for more of the same kind (`packages/engine/test/live/probe-org.ts`). The objects it reads describe
   metadata. The same tool asks the Metadata API for one flow of the fixture project by the numbers of its versions,
-  and keeps no file.
+  and keeps no file. Another tool retrieves the profiles, permission sets and their groups of the test org, alone and
+  with every component they can give access to (`packages/engine/test/live/measure-access.ts`, decision record 0105),
+  and keeps no file either.
 
 ## Architecture
 

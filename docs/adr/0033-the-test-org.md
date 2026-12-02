@@ -5,6 +5,7 @@
 - Decisions: none (made during the build)
 - Changed by: [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md), which adds one step to what the test org is sent, in the pull request that builds the step: five files of the fixture project changed, and then back as the repository holds them
 - Changed by: [0107](0107-the-rules-of-what-breaks-come-from-the-documentation.md), which adds requests of a new kind, in the pull request that builds them: validations of a delete or a change of type that are not made (`checkOnly`) and change no metadata
+- Changed by: [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md), whose measure on the test org adds retrieves of profiles and permission sets, alone and with every component they can give access to, in the pull request that builds it
 
 ## Context
 
@@ -188,3 +189,12 @@ December 2026, requests of a new kind and one more thing a step may print.
   Where names overlap, the longest counts. A name of the org that holds a name of the key in that way, such as a
   label `Billing` of a component of the org, makes the step name the component of the key: what that prints is
   still a name of the repository, and it can make a comparison with the key wrong, never the log less safe.
+- A step of its own retrieves the profiles, permission sets, permission set groups and muting permission sets of the
+  test org as decision record [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md) has a snapshot
+  do it, to measure what that gives (`test/live/measure-access.ts`): those of the fixture project alone, and then all
+  of them with every component of the types they can give access to that the org lists. It reads the files in memory
+  and keeps none, and reads the Dependency API as the read step does. Of a file it prints the names of its elements,
+  numbers of entries, the targets of the entries of the repository, which the repository writes, and which child
+  elements of such an entry the org writes otherwise or beside them, never a value. A file of a component that is not
+  of the fixture project is counted, and its name is not printed. That is what this step adds to what a step may
+  print.

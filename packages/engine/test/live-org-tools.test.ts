@@ -35,6 +35,7 @@ import {
 } from './live/deploy-fixture.ts';
 import { everydayWords, publicLog, type PublicLog } from './live/public-log.ts';
 import { probeOrg } from './live/probe-org.ts';
+import { compareAccess, measureAccess, readAccessFile } from './live/measure-access.ts';
 import {
   conditionForm,
   descriptionLines,
@@ -1918,6 +1919,315 @@ describe('validating the changes of the history', () => {
       ].join('\n'),
     );
     expect(metadata.deploys).toEqual([]);
+  });
+});
+
+describe('measuring how the test org hands out access', () => {
+  /** The folders and endings of the files of the four types in a retrieve. */
+  const ACCESS_FILES: Readonly<Record<string, readonly [string, string]>> = {
+    Profile: ['profiles', '.profile'],
+    PermissionSet: ['permissionsets', '.permissionset'],
+    PermissionSetGroup: ['permissionsetgroups', '.permissionsetgroup'],
+    MutingPermissionSet: ['mutingpermissionsets', '.mutingpermissionset'],
+  };
+  /** A profile of the org that is not of the fixture project, and gives access to one component of it. */
+  const OTHER_PROFILE = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<Profile xmlns="http://soap.sforce.com/2006/04/metadata">',
+    '    <custom>true</custom>',
+    '    <objectPermissions>',
+    '        <allowRead>true</allowRead>',
+    '        <object>Invoice__c</object>',
+    '    </objectPermissions>',
+    '    <userLicense>Salesforce</userLicense>',
+    '</Profile>',
+    '',
+  ].join('\n');
+
+  /**
+   * An org that holds the fixture project and a profile of its own, and hands out a file of access as the
+   * documentation of the Metadata API says: alone, without the entries that give access to a component; with
+   * everything, with entries for components of the org, without the access to a flow, with a flag the repository
+   * leaves out and without one it writes, which is what a run may show.
+   */
+  const accessOrg = async (): Promise<MockMetadata> => {
+    const dir = dirs.next();
+    cpSync(FIXTURE, join(dir, 'force-app'), { recursive: true });
+    writeFileSync(join(dir, 'force-app/main/default/profiles/Secret_Profile.profile-meta.xml'), OTHER_PROFILE);
+    const org = await metadataFromSource(join(dir, 'force-app'));
+    org.pollsBeforeDone = 0;
+    const files = fixtureFiles();
+    org.handOutIn = (member, members) => {
+      const [folder, ending] = ACCESS_FILES[member.type] ?? [];
+      if (folder === undefined || ending === undefined) return undefined;
+      const path = `${folder}/${member.fullName}${ending}`;
+      const text =
+        member.fullName === 'Secret_Profile' ? OTHER_PROFILE : files.get(`${path}-meta.xml`)?.toString('utf8');
+      if (text === undefined) return undefined;
+      // A group names its permission sets in elements of one line, which stay.
+      if (member.type === 'PermissionSetGroup') return { path, text };
+      if (!members.some((one) => one.type === 'CustomObject')) {
+        // Alone: no entry that gives access to a component.
+        return { path, text: text.replace(/ {4}<(\w+)>\n(?: {8}.*\n)+ {4}<\/\1>\n/g, '') };
+      }
+      const root = /<\/(\w+)>\s*$/.exec(text)?.[1] ?? '';
+      return {
+        path,
+        text: text
+          .replace(/ {4}<flowAccesses>\n(?: {8}.*\n)+ {4}<\/flowAccesses>\n/g, '')
+          .replace(
+            /( {4}<applicationVisibilities>\n {8}<application>[^<]*<\/application>\n)(?! {8}<default>)/g,
+            '$1        <default>false</default>\n',
+          )
+          .replace(member.type === 'MutingPermissionSet' ? / {8}<viewAllFields>[^<]*<\/viewAllFields>\n/g : /^$/, '')
+          .replace(
+            `</${root}>`,
+            '    <objectPermissions>\n        <allowRead>false</allowRead>\n        <object>Secret_Object__c</object>\n    </objectPermissions>\n' +
+              '    <classAccesses>\n        <apexClass>SecretPlan</apexClass>\n        <enabled>true</enabled>\n    </classAccesses>\n' +
+              `</${root}>`,
+          ),
+      };
+    };
+    return org;
+  };
+
+  it('reads the entries of a file of access, and whether each gives access', () => {
+    const file = readAccessFile(
+      Buffer.from(
+        [
+          '<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">',
+          '<label>A</label>',
+          '<tabSettings><tab>Invoice__c</tab><visibility>None</visibility></tabSettings>',
+          '<tabSettings><tab>Other__c</tab><visibility>Visible</visibility></tabSettings>',
+          '<fieldPermissions><editable>false</editable><field>Invoice__c.Amount__c</field><readable>false</readable></fieldPermissions>',
+          '<userPermissions><enabled>true</enabled><name>ViewSetup</name></userPermissions>',
+          '<loginIpRanges><endAddress>1</endAddress><startAddress>0</startAddress></loginIpRanges>',
+          '<permissionSets>Invoice_Viewer</permissionSets>',
+          '</PermissionSet>',
+        ].join(''),
+      ),
+    );
+    expect(file?.scalars).toEqual(new Map([['label', ['A']]]));
+    expect(file?.entries.map((entry) => [entry.element, entry.target, entry.grants])).toEqual([
+      ['tabSettings', 'Invoice__c', false],
+      ['tabSettings', 'Other__c', true],
+      ['fieldPermissions', 'Invoice__c.Amount__c', false],
+      ['userPermissions', 'ViewSetup', true],
+      ['loginIpRanges', null, null],
+      ['permissionSets', 'Invoice_Viewer', null],
+    ]);
+    expect(readAccessFile(Buffer.from('not a file of metadata'))).toBeNull();
+
+    // A file of the org against the repository: what is missing, what differs, what the org adds.
+    const here = readAccessFile(
+      Buffer.from(
+        '<Profile><classAccesses><apexClass>InvoiceService</apexClass><enabled>true</enabled></classAccesses><custom>true</custom></Profile>',
+      ),
+    );
+    const there = readAccessFile(
+      Buffer.from(
+        '<Profile><classAccesses><apexClass>InvoiceService</apexClass><enabled>false</enabled><extra>x</extra></classAccesses><userLicense>x</userLicense></Profile>',
+      ),
+    );
+    if (here === null || there === null) throw new Error('A file was not read.');
+    const compared = compareAccess(here, there, (type, name) => type === 'ApexClass' && name === 'InvoiceService');
+    expect(compared.otherwise.map(({ entry, state }) => [entry.target, state])).toEqual([
+      ['InvoiceService', { differs: ['enabled'], adds: ['extra'] }],
+    ]);
+    expect(compared.scalars).toEqual(
+      new Map([
+        ['custom', 'missing'],
+        ['userLicense', 'added'],
+      ]),
+    );
+    expect(compared.elements.get('classAccesses')).toEqual({ here: 1, there: 1, asHere: 0, ofFixture: 1, nothing: 1 });
+  });
+
+  it('says what each retrieve gives of the access components of the fixture project, against the repository', async () => {
+    const org = await accessOrg();
+    mock.metadata = org;
+    mock.dependencies = mockDependencies([
+      ...fixtureDependencyRows(org),
+      dependencyRow(org, ['PermissionSet', 'Invoice_Viewer'], ['CustomField', 'Invoice__c.Amount__c']),
+      dependencyRow(org, ['Profile', 'Secret_Profile'], ['CustomObject', 'Invoice__c']),
+    ]);
+    const { log, text } = collected();
+    await measureAccess(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(false);
+
+    // Retrieve 1 asks for the access components of the fixture project, retrieve 2 for all of the four types and for
+    // every component of the types they give access to that the org lists.
+    expect(org.retrieves).toHaveLength(2);
+    expect([...(org.retrieves[0] ?? [])].sort()).toEqual([
+      'MutingPermissionSet:Invoice_No_Create',
+      'PermissionSet:Invoice_Manager',
+      'PermissionSet:Invoice_Viewer',
+      'PermissionSetGroup:Billing_Team',
+      'Profile:Billing_Clerk',
+    ]);
+    const second = org.retrieves[1] ?? [];
+    for (const member of [
+      'Profile:Secret_Profile',
+      'Profile:Billing_Clerk',
+      'CustomObject:Invoice__c',
+      'CustomObject:Billing_Rule__mdt',
+      'ApexClass:InvoiceService',
+      'ApexPage:InvoiceList',
+      'CustomTab:Invoice__c',
+      'CustomApplication:Billing',
+      'CustomPermission:Approve_Large_Invoices',
+      'Flow:Invoice_Review_Screen',
+      'RecordType:Invoice__c.Credit_Note',
+    ]) {
+      expect(second).toContain(member);
+    }
+    expect(second.filter((member) => /^(?:CustomField|Layout|Workflow|CustomLabels?):/.test(member))).toEqual([]);
+
+    const lines = text()
+      .replace(/after \d+\.\d s/g, 'after N s')
+      .replace(/took \d+\.\d s/, 'took N s')
+      .replace(/After \d+\.\d s/, 'After N s')
+      .replace(/\d+ bytes zipped and \d+ unzipped/g, 'B bytes zipped and U unzipped')
+      .split('\n');
+    expect(lines.slice(0, 8)).toEqual([
+      'How the test org hands out profiles, permission sets, permission set groups and muting permission sets (decision record 0105)',
+      'After N s: logged in. The org is read with API version 66.0.',
+      'The org lists of the four types: Profile 2, PermissionSet 2, PermissionSetGroup 1, MutingPermissionSet 1.',
+      'It lists of what they can give access to: CustomObject 8, ApexClass 30, ApexPage 2, CustomTab 1, CustomApplication 1, CustomPermission 1, Flow 7, RecordType 2.',
+      'Access components of the fixture project: 5. Listed by the org: 5.',
+      'Retrieve 1, the access components of the fixture project alone: 5 members of 4 types. The retrieve ended as Succeeded after N s, with 5 files, B bytes zipped and U unzipped. Salesforce made no remark.',
+      'Retrieve 2, every access component the org lists with every component they can give access to: 58 members of 12 types. The retrieve ended as Succeeded after N s, with 88 files, B bytes zipped and U unzipped. Salesforce made no remark.',
+      'Of its files, 6 are of the four types. The limits of a retrieve are 10000 files, 39 MB zipped and 600 MB unzipped: it holds 1 %, 0 % and 0 % of them.',
+    ]);
+    const manager = lines.indexOf(
+      'PermissionSet Invoice_Manager (permissionsets/Invoice_Manager.permissionset): 17 entries in the repository.',
+    );
+    expect(lines.slice(manager, manager + 25)).toEqual([
+      'PermissionSet Invoice_Manager (permissionsets/Invoice_Manager.permissionset): 17 entries in the repository.',
+      'ELEMENT                     HERE  ALONE  AS HERE  WITH ALL  AS HERE  OF THE FIXTURE  GIVE NOTHING',
+      'applicationVisibilities     1     0      0        1         1        1               0',
+      'classAccesses               3     0      0        4         3        3               1',
+      'customMetadataTypeAccesses  1     0      0        1         1        1               0',
+      'customPermissions           1     0      0        1         1        1               0',
+      'fieldPermissions            5     0      0        5         5        5               1',
+      'flowAccesses                1     0      0        0         0        0               0',
+      'objectPermissions           2     0      0        3         2        2               1',
+      'pageAccesses                1     0      0        1         1        1               0',
+      'recordTypeVisibilities      1     0      0        1         1        1               0',
+      'tabSettings                 1     0      0        1         1        1               0',
+      'Elements with one value: description the same alone and the same with all; hasActivationRequired the same alone and the same with all; label the same alone and the same with all.',
+      'Retrieved alone, 17 entries of the repository did not come back as the repository writes them:',
+      '- applicationVisibilities Billing: not in the file.',
+      '- classAccesses InvoiceController: not in the file.',
+      '- classAccesses InvoicePageController: not in the file.',
+      '- classAccesses ParserTorture: not in the file.',
+      '- customMetadataTypeAccesses Billing_Rule__mdt: not in the file.',
+      '- customPermissions Approve_Large_Invoices: not in the file.',
+      '- fieldPermissions Invoice__c.Amount__c: not in the file.',
+      '- fieldPermissions Invoice__c.Legacy_Code__c: not in the file.',
+      '- fieldPermissions Invoice__c.Paid_Date__c: not in the file.',
+      '- fieldPermissions Invoice__c.Total__c: not in the file.',
+      '- fieldPermissions Invoice_Line__c.Quantity__c: not in the file.',
+    ]);
+    const withAll = lines.indexOf(
+      'Retrieved with all, 1 entry of the repository did not come back as the repository writes it:',
+      manager,
+    );
+    expect(lines.slice(withAll, withAll + 3)).toEqual([
+      'Retrieved with all, 1 entry of the repository did not come back as the repository writes it:',
+      '- flowAccesses Invoice_Review_Screen: not in the file.',
+      'In entries of the repository, retrieved with all, the org also writes default, which the repository leaves out.',
+    ]);
+    const muting = lines.indexOf(
+      'MutingPermissionSet Invoice_No_Create (mutingpermissionsets/Invoice_No_Create.mutingpermissionset): 1 entry in the repository.',
+    );
+    expect(lines.slice(muting + 1, muting + 9)).toEqual([
+      'ELEMENT            HERE  ALONE  AS HERE  WITH ALL  AS HERE  OF THE FIXTURE  GIVE NOTHING',
+      'classAccesses      0     0      0        1         0        0               0',
+      'objectPermissions  1     0      0        2         0        1               1',
+      'Elements with one value: label the same alone and the same with all.',
+      'Retrieved alone, 1 entry of the repository did not come back as the repository writes it:',
+      '- objectPermissions Invoice__c: not in the file.',
+      'Retrieved with all, 1 entry of the repository did not come back as the repository writes it:',
+      '- objectPermissions Invoice__c: the org writes viewAllFields otherwise or not at all.',
+    ]);
+    // A group: its permission sets, which the element itself names.
+    const group = lines.indexOf(
+      'PermissionSetGroup Billing_Team (permissionsetgroups/Billing_Team.permissionsetgroup): 3 entries in the repository.',
+    );
+    expect(lines.slice(group + 1, group + 6)).toEqual([
+      'ELEMENT               HERE  ALONE  AS HERE  WITH ALL  AS HERE  OF THE FIXTURE  GIVE NOTHING',
+      'mutingPermissionSets  1     1      1        1         1        1               0',
+      'permissionSets        2     2      2        2         2        2               0',
+      'Elements with one value: description the same alone and the same with all; hasActivationRequired the same alone and the same with all; label the same alone and the same with all; status the same alone and the same with all.',
+      'Retrieved alone, every entry of the repository came back as the repository writes it.',
+    ]);
+
+    // The profile of the org is counted, and not named.
+    const others = lines.indexOf(
+      'The access components of the org that are not of the fixture project, as retrieve 2 gave them, in numbers: Profile 1, PermissionSet 0, PermissionSetGroup 0, MutingPermissionSet 0.',
+    );
+    expect(lines.slice(others, others + 4)).toEqual([
+      'The access components of the org that are not of the fixture project, as retrieve 2 gave them, in numbers: Profile 1, PermissionSet 0, PermissionSetGroup 0, MutingPermissionSet 0.',
+      'TYPE     ELEMENT            ENTRIES  OF THE FIXTURE  GIVE NOTHING',
+      'Profile  classAccesses      1        0               0',
+      'Profile  objectPermissions  2        1               1',
+    ]);
+    const rows = lines.indexOf('The Dependency API (MetadataComponentDependency), read as a snapshot reads it');
+    expect(lines.slice(rows + 1, rows + 6)).toEqual([
+      `Rows with an end of one of the four types: 2 of ${String(fixtureDependencyRows(org).length + 2)}.`,
+      'FROM           TO            ROWS  OF THE FIXTURE PROJECT',
+      'PermissionSet  CustomField   1     1',
+      'Profile        CustomObject  1     0',
+      'A row is counted as of the fixture project where its end of the four types is a component of it.',
+    ]);
+    expect(lines.slice(-3)).toEqual([
+      expect.stringMatching(/^Requests to the org: \d+\. The step took N s\.$/) as string,
+      'Of the 5 access components of the fixture project, retrieve 1 gave 1 with every entry of the repository as the repository writes it, and retrieve 2 gave 3.',
+      '::warning::Retrieve 2 did not give PermissionSet Invoice_Manager and MutingPermissionSet Invoice_No_Create as the repository writes them, though decision record 0105 expects it to. The lines above say which entries.',
+    ]);
+    expectNoSecret(text());
+    expect(text()).not.toMatch(/Secret/);
+  });
+
+  it('says so where the retrieve with everything fails, and fails', async () => {
+    metadata.maxFiles = 20;
+    const { log, text } = collected();
+    await measureAccess(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(true);
+    const lines = text()
+      .replace(/after \d+\.\d s/g, 'after N s')
+      .split('\n');
+    expect(lines).toContain(
+      'Retrieve 2, every access component the org lists with every component they can give access to: 57 members of 12 types. The retrieve ended as Failed (LIMIT_EXCEEDED) after N s.',
+    );
+    expect(lines).toContain(
+      'Profile Billing_Clerk (profiles/Billing_Clerk.profile): 10 entries in the repository. No file of it that can be read came back in retrieve 2.',
+    );
+    expect(lines.at(-1)).toBe(
+      '::error::Retrieve 2 did not end as succeeded, so a measure is missing. The lines above say how it ended.',
+    );
+    expectNoSecret(text());
+  });
+
+  it('says which secrets are missing and asks nothing, and with codes only that the login failed', async () => {
+    const missing = collected();
+    await measureAccess(missing.log, { env: { ...environment(), ORGLENS_JWT_TEST_ORG_KEY: '' } });
+    expect(missing.log.failed).toBe(true);
+    expect(missing.text().split('\n')[0]).toBe('::error::The test org was not logged in to: secrets are missing.');
+    expect(mock.requests).toEqual([]);
+
+    mock.key = null;
+    const refused = collected();
+    await measureAccess(refused.log, { env: environment() });
+    expect(refused.log.failed).toBe(true);
+    expect(refused.text()).toBe(
+      [
+        '::error::Nothing was measured, because the login to the test org failed: LOGIN_FAILED (JWT_REJECTED).',
+        'The message is not shown here. docs/cli.md lists the codes.',
+      ].join('\n'),
+    );
+    expect(metadata.retrieves).toEqual([]);
   });
 });
 
@@ -4777,6 +5087,22 @@ describe('a tool of the live-org workflow as a program', () => {
     expect(missing.stderr).toBe('');
     expect(missing.stdout.split('\n')[0]).toBe('::error::The test org was not logged in to: secrets are missing.');
     expect(metadata.deploys).toEqual([]);
+    expect(mock.requests).toEqual([]);
+  });
+
+  it('measures nothing when the tool that measures access is started with an argument or without secrets', async () => {
+    const home = dirs.next();
+    const env = { ...environment(), HOME: home, USERPROFILE: home };
+    expect(await run('measure-access.ts', env, 'Profile')).toEqual({
+      code: 1,
+      stderr: '',
+      stdout: '::error::The tool that measures access takes no argument. Nothing was asked.\n',
+    });
+    const missing = await run('measure-access.ts', { ...env, ORGLENS_JWT_TEST_ORG_KEY: '' });
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).toBe('');
+    expect(missing.stdout.split('\n')[0]).toBe('::error::The test org was not logged in to: secrets are missing.');
+    expect(metadata.retrieves).toEqual([]);
     expect(mock.requests).toEqual([]);
   });
 

@@ -55,7 +55,11 @@
  * to (`missedOutsideLines` in `read-org.ts`). Of a problem of a validation
  * that is not made, a tool may show which components of the fixture project
  * it names, by their type and name as the answer key writes them
- * (`namedIn` in `validate-changes.ts`). On top of the forms,
+ * (`namedIn` in `validate-changes.ts`). Of a file of a profile, a permission
+ * set, a group of them or a muting permission set, a tool may show the names
+ * of its elements, numbers of entries, the targets of the entries of the
+ * repository, and which child elements of such an entry the org writes
+ * otherwise or beside them, and no value (`measure-access.ts`). On top of the forms,
  * nothing is printed that contains a word of the settings of the login or
  * of the address or the id of the org.
  */

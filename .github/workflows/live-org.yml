@@ -31,6 +31,13 @@ name: Live org
 #           for one flow of the fixture project by its name and by the
 #           number of its newest versions, and prints which version came
 #           back.
+#   access  retrieves the profiles, permission sets, permission set groups
+#           and muting permission sets of the test org, those of the
+#           fixture project alone, and then all of them with every
+#           component they can give access to (decision record 0105). It
+#           prints what each retrieve gives against the repository, how
+#           long it takes and how large it is, and which rows of the
+#           Dependency API have an end of these types. It writes nothing.
 #   validate
 #           asks the test org to validate each delete and each change of
 #           type of the history of the fixture project (fixtures/history),
@@ -40,7 +47,7 @@ name: Live org
 #           Nothing is changed in the org. An answer that does not say
 #           that a validation is only checked ends the step at once.
 #
-# The steps run in this order: deploy, draft, read, probe, validate. A step
+# The steps run in this order: deploy, draft, read, probe, access, validate. A step
 # that fails ends the run.
 #
 # The secrets belong to the environment "live-org", which hands them only to
@@ -78,8 +85,9 @@ on:
           - read and probe
           - draft
           - draft, read and probe
+          - access
           - validate
-          - deploy, read and validate
+          - deploy, read, access and validate
   schedule:
     # Mondays at 05:17 UTC.
     - cron: '17 5 * * 1'
@@ -99,8 +107,8 @@ jobs:
     if: github.repository == 'taouani/sf-orglens'
     runs-on: ubuntu-latest
     # A snapshot of an org takes its time. Each step has a limit of its own, and the job one for the longest choice,
-    # "deploy, read and validate".
-    timeout-minutes: 180
+    # "deploy, read, access and validate".
+    timeout-minutes: 240
     environment: live-org
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,6 +179,17 @@ jobs:
           ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/probe-org.ts
+      # Two retrieves of the profiles and permission sets: one waits 20 minutes at most.
+      - name: Measure how the org hands out access
+        if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'access')
+        timeout-minutes: 45
+        env:
+          ORGLENS_JWT_TEST_ORG_LOGIN_URL: ${{ secrets.ORGLENS_TEST_ORG_LOGIN_URL }}
+          ORGLENS_JWT_TEST_ORG_USERNAME: ${{ secrets.ORGLENS_TEST_ORG_USERNAME }}
+          ORGLENS_JWT_TEST_ORG_CLIENT_ID: ${{ secrets.ORGLENS_TEST_ORG_CLIENT_ID }}
+          ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
+          SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
+        run: node --no-warnings packages/engine/test/live/measure-access.ts
       # Each validation is a deploy that Salesforce checks and does not make. The org must hold the fixture project.
       # The tool sends no validation after 45 minutes, and waits 10 minutes at most for one.
       - name: Validate the changes of the history
