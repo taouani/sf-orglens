@@ -6,7 +6,7 @@
 - Changed by: [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md), which adds one step to what the test org is sent, in the pull request that builds the step: five components of the fixture project changed, and then back as the repository holds them
 - Changed by: [0107](0107-the-rules-of-what-breaks-come-from-the-documentation.md), which adds requests of a new kind, in the pull request that builds them: validations of a delete or a change of type that are not made (`checkOnly`) and change no metadata
 - Changed by: [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md), whose measure on the test org adds retrieves of profiles and permission sets, alone and with every component they can give access to, in the pull request that builds it
-- Changed by: [0117](0117-what-run-40-changes-in-the-comparison.md), which lets the step "read" name the user permissions of Salesforce that an entry of a profile or a permission set grants, as the maintainer answered on 2 December 2026
+- Changed by: [0117](0117-what-run-40-changes-in-the-comparison.md), which lets the step "read" name the user permissions of Salesforce that an entry of a profile, a permission set or a muting permission set names, as the maintainer answered on 2 December 2026
 
 ## Context
 
@@ -43,6 +43,9 @@ place (`packages/engine/test/live/public-log.ts`):
 - names of metadata types, of elements of a metadata file and of folders of the source format. They are the
   vocabulary of the Metadata API and the same in every org.
 - names and paths of the fixture project, which the repository holds,
+- the name of a user permission of Salesforce that an entry of a profile, a permission set or a muting permission
+  set names, where the step "read" shows where such a file differs. It is the same in every org. That is what
+  record [0117](0117-what-run-40-changes-in-the-comparison.md) adds to what a step may print.
 - a message of Salesforce only if its whole text has a form the step lists and, where the form holds a name, the
   name is a word of the fixture project or of the platform,
 - of a message in another form, the words of a short list of everyday words and nothing else: every other word,

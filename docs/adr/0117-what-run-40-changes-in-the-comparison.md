@@ -24,7 +24,8 @@ target once the field is gone.
 
 ## Decision
 
-The statements below are choices of the author of this record. The maintainer can strike any of them.
+The statements below are choices of the author of this record, but for point 11, which is the answer of the
+maintainer. The maintainer can strike any of the others.
 
 1. **Run 40 confirms the 36 lines of the table** (`confirmedBy: 40`): in each element of a line, every difference it
    counted was one the line explains.
@@ -73,10 +74,11 @@ The statements below are choices of the author of this record. The maintainer ca
     or an entry of an org for a component the other side does not define (`outside`), which may give access. An entry
     of a list that names its entries has its name in `at` also where a line explains it. The text counts the
     differences the table explains by kind.
-11. **The log of "Live org" names the user permissions an entry grants.** The maintainer answered on 2 December 2026,
-    on a card of the pull request of this record, that the step "read" may print the name of a user permission where
-    an entry of a profile, a permission set or a muting permission set that the org and the fixture project hold
-    differently grants it: `userPermissions[ViewSetup]`. A user permission is a name of Salesforce, the same in every
+11. **The log of "Live org" names the user permissions of the entries that differ.** The maintainer answered on
+    2 December 2026, on a card of the pull request of this record, that the step "read" may print the name of a user
+    permission where the org and the fixture project hold an entry of it differently, in a profile, a permission set
+    or a muting permission set: `userPermissions[ViewSetup]`. That is so whether the entry grants the permission,
+    gives nothing or, in a muting permission set, mutes it. A user permission is a name of Salesforce, the same in every
     org, and not a name of the org. The name is shown only where it has the form of a name. No other name of an entry
     of a list is shown, as it can name a component of the org. The maintainer chose this over two other answers: to
     except the five permissions of the profile from the pass mark, as the user of the outbound message is, or to wait
@@ -88,8 +90,10 @@ The statements below are choices of the author of this record. The maintainer ca
 - The next run of "Live org" with the step "read" should show one component of the 19 that still differs, the profile
   `Billing_Clerk`, with the user of the outbound message: its five user permissions name no component and give
   something. They are what Salesforce gives a new profile of its license `[my reading]`, and no rule here explains them.
-  That run names them (point 11), and they are then written into the profile of the fixture project, which compares
-  as the same afterwards, as the maintainer chose. The pass mark of work package 3 waits for that.
+  That run names them (point 11), and they are then written into the profile of the fixture project, as the
+  maintainer chose. Whether the profile then compares as the same is not known until a run after that: section 8 of
+  the research note leaves open whether the entries of the access to objects and fields that give something are all
+  explained. The pass mark of work package 3 waits for that.
 - The lines of choices 2, 5 and 6 and those of `OUTSIDE` have no `confirmedBy` until a run shows their values.
 - A comparison of two commits no longer calls a component changed whose files are the same, also where the components
   it names changed. The history of the fixture project holds that against `changes` of key v4 in work package 4.

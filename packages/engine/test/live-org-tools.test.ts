@@ -636,6 +636,68 @@ describe('the test org held against the fixture project by the comparison of the
     expect(lines.join('\n')).not.toMatch(/secret/i);
   });
 
+  it('names a user permission only in the three types that hold them, at the root of the file, and only as a name', () => {
+    const { log } = collected();
+    log.forbid('https://acmeorg.my.salesforce.example');
+    const at = (type: string, place: string, element = 'userPermissions'): Difference => ({
+      ...difference(type, element, 'removed', '<x/>', null),
+      at: place,
+    });
+    const of = (type: string, fullName: string, differences: readonly Difference[]): Component =>
+      component(type, fullName, 'changed', differences);
+    const components = [
+      // A muting permission set mutes a user permission, and a permission set grants one: both are named.
+      of('MutingPermissionSet', 'Invoice_No_Create', [at('MutingPermissionSet', 'userPermissions[ApiEnabled]')]),
+      of('PermissionSet', 'Invoice_Viewer', [at('PermissionSet', 'userPermissions[ViewSetup]')]),
+      // A group of permission sets holds none, nor does an object: a list of that name there is not shown.
+      of('PermissionSetGroup', 'Billing_Team', [at('PermissionSetGroup', 'userPermissions[ApiEnabled]')]),
+      of('CustomObject', 'Invoice__c', [at('CustomObject', 'userPermissions[ApiEnabled]')]),
+      of('Profile', 'Billing_Clerk', [
+        // A place by number, a list below the root, a forbidden word and a bracket in the name are not shown.
+        at('Profile', 'userPermissions[2]'),
+        at('Profile', 'loginFlows/userPermissions[AcmeSecret]', 'loginFlows/userPermissions'),
+        at('Profile', 'userPermissions[Acmeorg]'),
+        at('Profile', 'userPermissions[AcmeSecret]/x]/enabled', 'userPermissions/enabled'),
+      ]),
+    ];
+    const { lines } = comparisonLines(
+      log,
+      {
+        ...report,
+        types: components.map((one) => counts(one.type, { changed: 1 })),
+        components,
+        notRead: [],
+      },
+      new Set(components.map((one) => one.key)),
+    );
+    expect(lines.filter((line) => line.startsWith('- '))).toEqual([
+      '- MutingPermissionSet Invoice_No_Create: MutingPermissionSet userPermissions[ApiEnabled] (the org left out)',
+      '- PermissionSet Invoice_Viewer: PermissionSet userPermissions[ViewSetup] (the org left out)',
+      '- PermissionSetGroup Billing_Team: PermissionSetGroup userPermissions (the org left out)',
+      '- CustomObject Invoice__c: CustomObject userPermissions (the org left out)',
+      '- Profile Billing_Clerk: Profile userPermissions (the org left out); Profile loginFlows/userPermissions (the org left out); Profile userPermissions/enabled (the org left out)',
+    ]);
+    expect(lines.join('\n')).not.toMatch(/secret|acmeorg/i);
+  });
+
+  it('counts a user permission the org left out as a difference, not as an entry the snapshot reads in part', () => {
+    const { log } = collected();
+    const profile = (entries: string): Buffer => Buffer.from(`<Profile><custom>true</custom>${entries}</Profile>`);
+    const permission = (name: string, enabled: boolean): string =>
+      `<userPermissions><enabled>${String(enabled)}</enabled><name>${name}</name></userPermissions>`;
+    const access = `<classAccesses><apexClass>InvoiceService</apexClass><enabled>true</enabled></classAccesses>`;
+    const path = 'profiles/R.profile-meta.xml';
+    // The org writes the permission as giving nothing, which means the same as no entry, and leaves out the access to
+    // a class, which a chunk of the snapshot can leave out.
+    const ours = new Map([[path, profile(`${access}${permission('ViewSetup', true)}`)]]);
+    const org = profile(permission('ViewSetup', false));
+    const { lines, unexplained } = meaningLines(log, ours, (one) => (one === path ? org : null));
+    expect(lines.filter((line) => line.startsWith('- '))).toEqual([
+      '- profiles/R.profile-meta.xml: Profile userPermissions[ViewSetup] (the org left out)',
+    ]);
+    expect(unexplained).toBe(1);
+  });
+
   it('names a part or an end the org holds only where it is of the project, and counts what has no key by side', () => {
     const { log } = collected();
     const service = buildKey({ type: 'ApexClass', fullName: 'InvoiceService' });

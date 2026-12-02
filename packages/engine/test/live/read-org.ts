@@ -182,8 +182,12 @@ const CHANGES: Readonly<Record<Difference['change'], string>> = {
  */
 const READ_IN_PART = new Set(['MutingPermissionSet', 'PermissionSet', 'Profile']);
 
-/** The types whose files grant user permissions, each an entry named by the permission. */
-const GRANT_USER_PERMISSIONS = new Set(['MutingPermissionSet', 'PermissionSet', 'Profile']);
+/**
+ * The types whose files hold user permissions, each in an entry named by the permission: an entry of a profile or a
+ * permission set grants it, and one of a muting permission set mutes it. They are the types of `READ_IN_PART` today,
+ * and are kept apart because the two sets say different things.
+ */
+const WITH_USER_PERMISSIONS = new Set(['MutingPermissionSet', 'PermissionSet', 'Profile']);
 
 /**
  * Where a difference is, by the names of its elements, and no value. Of an entry of the user permissions of a profile,
@@ -195,8 +199,10 @@ function shownElement(log: PublicLog, difference: Pick<Difference, 'type' | 'at'
   if (difference.element === '') return '(the whole file)';
   const names = difference.element.split('/').map((name) => log.name(name));
   if (!names.every((name) => name !== null)) return '(an element that is not shown)';
-  const permission = GRANT_USER_PERMISSIONS.has(difference.type)
-    ? /^userPermissions\[([^\]]*)\](?:\/|$)/.exec(difference.at)?.[1]
+  // An entry of the user permissions at the root of the file, and below it only names: a place by number is no name,
+  // and a name with a bracket in it has not the form of one.
+  const permission = WITH_USER_PERMISSIONS.has(difference.type)
+    ? /^userPermissions\[([^\]]*)\](?:\/[^[\]]*)?$/.exec(difference.at)?.[1]
     : undefined;
   const shown = permission === undefined ? null : log.name(permission);
   return shown === null ? names.join('/') : [`userPermissions[${shown}]`, ...names.slice(1)].join('/');
@@ -215,7 +221,12 @@ function kindOf(
   ) {
     return 'user';
   }
-  const entry = difference.change === 'removed' && setFor(difference.type, [difference.element]) !== undefined;
+  // A snapshot reads every user permission of a file: it names no component, which a chunk of the snapshot could leave
+  // out (docs/research/phase-4/real-org.md, section 1). An entry of one that the org left out is a difference.
+  const entry =
+    difference.change === 'removed' &&
+    difference.element !== 'userPermissions' &&
+    setFor(difference.type, [difference.element]) !== undefined;
   return READ_IN_PART.has(difference.type) && entry ? 'in part' : 'other';
 }
 
@@ -232,7 +243,6 @@ export function meaningLines(
   theirs: (path: string) => Uint8Array | null,
   defines: (type: string, fullName: string) => boolean = () => true,
 ): { readonly lines: string[]; readonly unexplained: number } {
-  const elementName = (difference: Difference): string => shownElement(log, difference);
   // A file that neither side reads as XML is said by how both sides read it: as text, as bytes, or one and the other.
   const typeName = (difference: Difference, forms: string): string =>
     difference.type === '' ? `(${forms})` : (log.name(difference.type) ?? '(a type that is not shown)');
@@ -249,7 +259,7 @@ export function meaningLines(
       second: { ...recordTypeContext(path, theirs), fromOrg: true },
     });
     for (const difference of differences) {
-      const key = [typeName(difference, forms), elementName(difference), CHANGES[difference.change]].join('\t');
+      const key = [typeName(difference, forms), shownElement(log, difference), CHANGES[difference.change]].join('\t');
       const row = rows.get(key) ?? { files: new Set(), entries: 0, explained: 0, mayBe: 0 };
       row.files.add(path);
       row.entries += 1;
@@ -266,7 +276,7 @@ export function meaningLines(
         .filter((difference) => kindOf(difference) === 'other')
         .map((difference) => {
           const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}`;
-          return `${typeName(difference, forms)} ${elementName(difference)} (${how})`;
+          return `${typeName(difference, forms)} ${shownElement(log, difference)} (${how})`;
         });
       files.other.push(`- ${path}: ${[...new Set(said)].join('; ')}`);
     } else if (kinds.has('in part')) files.inPart += 1;

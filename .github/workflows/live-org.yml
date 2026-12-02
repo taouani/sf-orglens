@@ -58,9 +58,11 @@ name: Live org
 #
 # The secrets belong to the environment "live-org", which hands them only to
 # a run from the branch "main". The log of this workflow can be read by
-# everyone. A step prints sentences of its own with numbers, codes, names
-# of metadata types and of their elements, and names and paths of the
-# fixture project. It prints no name of another component of the org, and
+# everyone. A step prints sentences of its own with numbers, codes, the
+# kinds and resolutions of references, names of metadata types and of
+# their elements, the names of the user permissions of Salesforce that an
+# entry of a profile, a permission set or a muting permission set names,
+# and names and paths of the fixture project. It prints no name of another component of the org, and
 # no message that orglens, a Salesforce library or Salesforce wrote, unless
 # the whole text has a form the step lists
 # (packages/engine/test/live/public-log.ts). Of a message in another form,
