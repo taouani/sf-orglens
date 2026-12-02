@@ -647,6 +647,21 @@ describe('an entry of a list of permissions', () => {
       expect(readFileSync(join(ROOT, path), 'utf8')).toContain(`\n## ${section}. `);
     }
   });
+
+  it('confirms only the lines made for every list of permissions that a run showed alone', () => {
+    const named = (line: { type: string; element: string; confirmedBy: number | null }): string =>
+      `${line.type} ${line.element} ${String(line.confirmedBy)}`;
+    const nothing = DEFAULTS.filter((line) => 'nothing' in line.value && line.confirmedBy !== null);
+    expect(nothing.map(named)).toEqual([
+      'PermissionSet classAccesses 41',
+      'PermissionSet customPermissions 41',
+      'PermissionSet fieldPermissions 41',
+    ]);
+    expect(OUTSIDE.filter((line) => line.confirmedBy !== null).map(named)).toEqual([
+      'Profile layoutAssignments 41',
+      'Profile tabVisibilities 41',
+    ]);
+  });
 });
 
 /**

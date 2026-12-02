@@ -1517,7 +1517,8 @@ What is not done, and what a user should know:
 - Not verified: no snapshot of a real org but the test org was compared by the command. The comparison is checked on
   the fixture project and on snapshots of an org written for the tests. The step "read" of "Live org" holds the test
   org against a snapshot of the fixture project with this comparison, and names the components of the project that
-  differ. Run 40 did so first, and the changes of record 0117 come from it; no run has shown them yet.
+  differ. Run 40 did so first, and the changes of record 0117 come from it; run 41 showed them, and with them one
+  component of the project that still differed, a profile with user permissions its file did not give.
 
 ### Logins
 

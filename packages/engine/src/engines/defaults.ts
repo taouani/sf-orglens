@@ -175,6 +175,23 @@ const PERMISSION_TARGETS: Readonly<Record<string, { readonly type: string; reado
 const ACCESS_TYPES = ['MutingPermissionSet', 'PermissionSet', 'Profile'];
 
 /**
+ * The generated lines that a run showed alone, by type and element: every difference the run counted in the element,
+ * that line explained, and no other line could (section 9 of the note of the runs of Phase 4). An entry of the
+ * repository that the org left out is explained only by a line of an entry that gives nothing, since `OUTSIDE` holds an
+ * entry of an org alone; a list without such a line is explained only by `OUTSIDE`. Where both lines hold an element,
+ * the log does not say which one explained an entry, and they stay `null`.
+ */
+const NOTHING_CONFIRMED_BY: Readonly<Record<string, number>> = {
+  'PermissionSet classAccesses': 41,
+  'PermissionSet customPermissions': 41,
+  'PermissionSet fieldPermissions': 41,
+};
+const OUTSIDE_CONFIRMED_BY: Readonly<Record<string, number>> = {
+  'Profile layoutAssignments': 41,
+  'Profile tabVisibilities': 41,
+};
+
+/**
  * The lines for the entries of permissions that give nothing: of every list of permissions whose entries hold only
  * flags beside their name. A visibility of a tab and the assignment of a layout hold more.
  */
@@ -183,7 +200,15 @@ function nothingLines(): DefaultLine[] {
     Object.entries(PERMISSION_LISTS).flatMap(([element, key]) =>
       key === undefined || element === 'tabSettings' || element === 'tabVisibilities'
         ? []
-        : [{ type, element, value: { nothing: true, key } as const, source: PHASE_4_ACCESS, confirmedBy: null }],
+        : [
+            {
+              type,
+              element,
+              value: { nothing: true, key } as const,
+              source: PHASE_4_ACCESS,
+              confirmedBy: NOTHING_CONFIRMED_BY[`${type} ${element}`] ?? null,
+            },
+          ],
     ),
   );
 }
@@ -281,7 +306,7 @@ export const OUTSIDE: readonly OutsideLine[] = ACCESS_TYPES.flatMap((type) =>
     element,
     value: { names: target.type, key: target.key },
     source: PHASE_4_ACCESS,
-    confirmedBy: null,
+    confirmedBy: OUTSIDE_CONFIRMED_BY[`${type} ${element}`] ?? null,
   })),
 );
 
