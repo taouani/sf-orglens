@@ -31,9 +31,10 @@ Salesforce.
 | `orglens analyse <source>`           | Analyses a stored snapshot again, from the files it holds. The source is not read.           | The database             |
 | `orglens coverage <source>`          | Shows what a snapshot holds per metadata type, what its analysis found, and what went wrong. | No data                  |
 | `orglens impact <component>`         | Shows what refers to a component in a snapshot, directly or through other components.        | No data                  |
+| `orglens compare <first> [second]`   | Holds a snapshot against another: the components it adds, removes and changes.               | No data                  |
 | `orglens doctor`                     | Checks Node.js, SQLite, Git, the workspace, its configuration, its database and the logins.  | No data                  |
 
-`status`, `coverage`, `impact` and `doctor` change neither the configuration nor the content of the database. They
+`status`, `coverage`, `impact`, `compare` and `doctor` change neither the configuration nor the content of the database. They
 open the
 database to read it, and SQLite can then create its two helper files beside it (`orglens.db-wal` and
 `orglens.db-shm`) and leave them there. Both are in the ignored folder `.orglens`.
@@ -48,8 +49,8 @@ What the help texts do not say:
   below an existing workspace is refused too. Both end with `WORKSPACE_EXISTS`.
 - `snapshot` of an org or a sandbox takes minutes and says on the standard error stream how far it is. With
   `--json` it says nothing there.
-- Only `init` and `snapshot` create the database. `status`, `coverage`, `impact` and the `source` commands never
-  create or migrate it. `status`
+- Only `init` and `snapshot` create the database. `status`, `coverage`, `impact`, `compare` and the `source` commands
+  never create or migrate it. `status`
   reports a database that is missing, outdated, newer, foreign or busy as the `state` of the store, and still exits
   with `0`: the command did what it was asked to do. `doctor` is the command that turns a problem into an exit
   code.
@@ -1331,6 +1332,159 @@ What is not done, and what a user should know:
   key of the fixture project, and the time is measured on synthetic orgs
   ([store-benchmark.md](research/phase-1/store-benchmark.md)).
 
+### Comparison
+
+`orglens compare <first> [second]` holds a snapshot of one source against a snapshot of another, or of the same
+source: an org and its repository, a sandbox and its org, two orgs, two commits of a repository. It says which
+components the second adds, removes and changes (decision records
+[0103](adr/0103-a-comparison-compares-what-a-file-means.md), [0114](adr/0114-the-comparison-of-two-snapshots.md) and
+[0115](adr/0115-the-command-that-compares-two-snapshots.md)).
+
+```
+$ orglens compare repo@1 repo
+Snapshot #2 of "repo" held against snapshot #1 of "repo".
+Both snapshots are complete.
+What the analyses found is compared too: both snapshots were analysed by one version of OrgLens.
+
+2 changed, 1 added, 1 removed, 156 the same.
+Added: only in snapshot #2 of "repo". Removed: only in snapshot #1 of "repo".
+
+TYPE                      SAME  CHANGED  ADDED  REMOVED
+ApexClass                 29    1        0      0
+…
+CustomField               57    1        1      1
+…
+
+Changed:
+ApexClass:invoiceservice (InvoiceService)
+  file force-app/main/default/classes/InvoiceService.cls
+    the whole file: the text differs from line 9
+  reference only in #1: ApexClass:invoiceservice#method:openinvoices(id) reads CustomField:invoice__c.amount__c
+  reference only in #2: ApexClass:invoiceservice#method:openinvoices(id) reads CustomField:invoice__c.late_fee__c
+CustomField:invoice__c.amount__c (Invoice__c.Amount__c)
+  file force-app/main/default/objects/Invoice__c/fields/Amount__c.field-meta.xml
+    inlineHelpText: only #2 has it: "The amount." (may be a default)
+    label: "Amount" -> "Total amount"
+    and 1 difference that the table of defaults explains: what Salesforce writes where a file gives nothing
+
+Added, only in snapshot #2 of "repo":
+  CustomField (1): Invoice__c.Discount__c
+
+Removed, only in snapshot #1 of "repo":
+  CustomField (1): Invoice__c.Unused_Field__c
+```
+
+The example is shortened: the command prints a line for every type.
+
+**The sides.** A side is the name of a source, or the name, `@` and the number of one of its snapshots (`prod@12`).
+Without a number it is the latest snapshot of the source that ended as complete or partial. The second side is held
+against the first: a component is `added` where only the second defines it, and `removed` where only the first does.
+A side named alone is the second side, and is held against the latest snapshot of the org or sandbox the repository
+`tracks`, or of the org the sandbox is a sandbox of: `orglens compare repo` shows what a deploy of the repository
+would change in its org. An org named alone, a repository that tracks nothing and a sandbox without `sandbox_of` are
+refused with `USAGE`.
+
+**What is compared.** Components are joined by their key, which holds neither the org nor the source. A component is
+what the source resolves its files into, such as a class with its two files, a field, or a label inside the file of
+the labels, with what the analysis found below it, such as the members of a class. A component that one side defines
+and the other does not is added or removed: also a standard object of which one side holds only fields. A component
+that both define is changed where:
+
+- a file differs in what it means, and no line of the table of defaults explains the difference. A file of metadata is
+  compared as XML: entities, comments, white space around a text and the order of elements of different names mean
+  nothing, and a list whose order Salesforce does not keep is compared as a set. Apex, JavaScript, markup and styles
+  are compared as text, without the line ends at the end. Any other file is compared by its bytes. Where both files
+  have the same content, neither is read;
+- a file is on one side only;
+- the analysis found a reference on one side only, by its two ends, its kind and its `op`, not by its place or its
+  confidence. A reference whose target was not found is held by the key its name would have;
+- the analysis holds a part, such as a method, on one side only.
+
+Else it is the same. An element that holds what Salesforce writes into a file where the file gives nothing, such as
+`trackTrending` of a field, is explained by a line of the table of defaults of OrgLens, and is no difference: a
+component that differs only by such elements is the same, and the line below the totals counts it. A difference that
+no line explains, where only one side has the element, is marked `(may be a default)`: the table may not know that
+element yet.
+
+What the analyses found is compared only where both snapshots were analysed by one version of OrgLens. Where a
+snapshot is not analysed, or two versions analysed them, which may find other references in the same files, only the
+files are compared, and the third line says so and how to analyse a snapshot again.
+
+**What one side did not read.** A component that one side defines and the other may lack only because it did not
+read it is not compared, and is listed apart, by type, as not read. The reason is the first of these that holds for
+the component or for the component it is part of:
+
+- `notRetrieved`: the org of the other side listed it and did not hand it out, such as a component of a managed
+  package. It is found under the name the org listed and under the names it comes back with: a document without the
+  ending of its file, something of person accounts under `PersonAccount`, a component of a package without its prefix,
+  and a report, a dashboard or a folder of them under a path that ends with the listed name. The file of custom labels
+  of an org that lists no label is not counted: it holds nothing;
+- `typeNotRead`: the other side did not list or read its type, because the org refused to list it, the configuration
+  leaves it out or Salesforce never lists it;
+- `readErrors`: the other side has errors of its reading that name its type, such as a file of the type that could not
+  be read as metadata, or that name no type, such as a folder of a repository that could not be read. An error of the
+  second kind sets apart every component this side holds alone. An error whose cost what the org listed tells, a type
+  it did not list or components it did not hand out, also those of a retrieve that failed, counts only as above.
+
+**What the text holds.** The table counts the components of each type: the same, changed, added, removed, and with a
+column `NOT READ` where one is. Each changed component follows with its files: at most 10 differences of each file
+that the table does not explain, each with its element and both values, cut after 60 characters, a file of text by
+the first line that differs, and a count of the differences the table explains. Then the references and the parts on
+one side only, at most 10 of each. The added, removed and not read components are named by type, at most 20 of each
+type. `--json` holds everything.
+
+**The JSON output** (`data`):
+
+| Field         | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `first`       | The snapshot that is held against: `id`, `source`, `kind`, `status`, `finishedAt`, `commit`, `analysedBy` (the version of OrgLens that analysed it, or `null`), `readErrors` (errors of its reading that name no type), `readErrorTypes` (the types the other errors of its reading name, sorted), `analysisErrors` (errors of its analysis, but for `REFERENCE_MISSED`), `filesNotPlaced` (files that belong to no component as OrgLens places them now, or that the Salesforce library cannot read, which are not compared) and `componentsNotPlaced` (components whose files or parts the library cannot read). |
+| `second`      | The snapshot that is held against the first, in the same form.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `analysis`    | `compared`: what the analyses found is compared too. `notAnalysed`: a snapshot is not analysed, and only the files are compared. `otherEngines`: two versions of OrgLens analysed them, and only the files are compared.                                                                                                                                                                                                                                                                                                                                                                                           |
+| `complete`    | `false` where something may be missing that the comparison does not show: a snapshot is partial, files or components of a snapshot cannot be placed, or, where the analyses are compared, an analysis had errors. A pair of the Dependency API that the analysis lacks (`REFERENCE_MISSED`) does not count: the same files on the other side lack it too.                                                                                                                                                                                                                                                          |
+| `types`       | Per type, sorted: `same`, `sameButForDefaults` (of the same, those with a file that differs only where the table explains it), `changed`, `added`, `removed`, `notRead`.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `components`  | Sorted by key: every component that is not the same, and every one that is the same but for what the table explains. Each has `key`, `type`, `fullName`, `change`, `files`, `references`, `analysed` and `mayBeDefault`.                                                                                                                                                                                                                                                                                                                                                                                           |
+| `notRead`     | Sorted by key: `key`, `type`, `fullName`, `heldBy` (`first` or `second`: the side that holds it) and `reason`: `notRetrieved`, `typeNotRead` or `readErrors`, as above.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `notCompared` | The components a source resolves whose name no key can hold: `side`, `type` and `fullName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+A component of `components`:
+
+- `change` is `added`, `removed`, `changed`, or `same` for one that differs only where the table explains it.
+- `files` lists the files that differ and those one side holds alone: `first` and `second` are the paths on each side,
+  `null` on the side that does not hold the file, and `differences` lists where the two differ, empty for a file on
+  one side only. A part inside the file of another, such as a label, has the differences of its own entry of that
+  file. An added or removed component has no files.
+- A difference has `type` (the type of the component the element is of), `at` (the elements from the root of the
+  file down, joined by `/`, with the name or the place of an entry of a list in brackets, such as
+  `fields[Amount__c]/label`, and empty for the whole file), `element` (`at` without the brackets), `change`
+  (`added` where only the second file has the element, `removed` where only the first has it, `changed`, or `order`
+  for the same entries of a list in another order), `first` and `second` (the values: the text of an element, the
+  element as XML, or the whole text of a file of text, and `null` where a side has none, the file is neither XML
+  nor text, or the change is `order`), `explained` (the line of the table that explains it: `element`, `source`, the note of the test org that
+  names the element, and `confirmedBy`, the run of the test org that showed the value, or `null`; `null` where no line
+  does) and `mayBeDefault`.
+- `references` lists the references found on one side only: `side`, `from`, `to`, `kind` and `op`.
+- `analysed` lists the parts, or the component itself, that the analysis of one side holds and that of the other not:
+  `side` and `key`.
+- `mayBeDefault` is `true` for a changed component whose every difference may be a default the table does not know.
+
+**The exit code** is `0` whether or not the two snapshots differ, and `5` where the comparison is not complete
+(`data.complete` is `false`). The second line says why.
+
+What is not done, and what a user should know:
+
+- A comparison of more than two snapshots, and of a history over time, is not built.
+- The members of a class are not compared as text: a method whose code changes and whose references stay the same
+  shows as a change of the file of its class.
+- A project in the format of the Metadata API (`.object` files) pairs its files with those of the source format, but
+  its fields and other parts inside the file of an object are not compared one by one: each field of the other side is
+  added or removed (decision record [0114](adr/0114-the-comparison-of-two-snapshots.md)).
+- An org holds many more components than its repository, such as its standard objects and its profiles: they are
+  removed in a comparison of the repository with the org, and named 20 per type in the text.
+- The JSON of two snapshots whose classes differ much is large: it holds both texts of each class.
+- Not verified: no snapshot of a real org was compared by the command. The comparison is checked on the fixture
+  project and on snapshots of an org written for the tests. The test org is held against the fixture project file by
+  file in the step "read" of "Live org", by what the files mean.
+
 ### Logins
 
 OrgLens never asks for a password and stores no credential. For an org or a sandbox it uses a login that exists
@@ -1481,6 +1635,7 @@ with exactly and allows no other fields.
 | `snapshot`      | `snapshot` (`id`, `source`, `kind`, `status`, `startedAt`, `finishedAt`, `engineVersion`, `apiVersion`, `commit`, `files`, `bytes`), `types` (per metadata type: `listed`, `retrieved`, `analysed`, `listing`, `note`, `packaged`: how many of the listed components are of a managed package installed in the org), `analysis` (`engineVersion`, `analysedAt`, `components`, `references`, `complete`, `origins`: per origin `origin`, `components`, `failedFiles`, `references`, `unresolved`, `pathsNotFollowed`, `texts`: for `parser:apex` the names in texts by step, `written`, `metadata` and `built`, and `possible` and `pathsNotFollowed` where a part of a text is not known, and `null` for another origin and for an analysis written by an older version), or `null` for a snapshot that is not analysed, `crossCheck` (how the Dependency API was read, and `comparison`), or `null` for a snapshot the API was not asked for, `descriptions` (how the org described the objects of the snapshot), or `null` for a snapshot they were not asked for, `issues` (`stage`, `severity`, `code`, `message`, `component`, `details`): those of the reading first, then those of the analysis. |
 | `analyse`       | The same as `snapshot`, for the snapshot that was analysed again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `impact`        | `snapshot`, `component`, `sameName`, `overloads`, `parts`, `elementOf`, `direction`, `depth`, `beyondDepth`, `minConfidence`, `limit`, `results`, `testClasses`, `packagesLeftOut`, `beyondLimit`, `unresolved`, `newerVersions`, `complete`, `notCovered`, `mayMiss`. The section [Impact](#impact) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `compare`       | `first`, `second`, `analysis`, `complete`, `types`, `components`, `notRead`, `notCompared`. The section [Comparison](#comparison) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `coverage`      | The same as `snapshot`, for a snapshot that was taken before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `doctor`        | `ok`, `engineVersion`, `checks`: one object per check with `id`, `status` (`ok`, `warning`, `failed`, `skipped`), `summary` and `details`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
@@ -1519,7 +1674,7 @@ version on npm without a pre-release part, the contract can still change with a 
 snapshot it analysed is partial or its analysis is incomplete, and `source check` when a snapshot of the folders
 would be partial. A snapshot of an org that lacks something of a type outside the logic tier is complete, and
 does not end a command with `5`. `impact` ends with `5` when its answer may miss something of a type it covers
-(`data.mayMiss`). `source check`, `source link` and `snapshot` of an org end with `4` for a problem with a login.
+(`data.mayMiss`), and `compare` when the comparison may miss something (`data.complete` is `false`). `source check`, `source link` and `snapshot` of an org end with `4` for a problem with a login.
 No command ends with `3` yet.
 The code is fixed now, so that scripts written today keep their meaning when the commands that use it arrive.
 

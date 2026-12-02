@@ -1,0 +1,23 @@
+Snapshot #2 of "repo" held against snapshot #1 of "prod".
+Both snapshots are complete.
+What the analyses found is compared too: both snapshots were analysed by one version of OrgLens.
+
+1 changed, 1 added, 1 removed, 0 the same.
+Added: only in snapshot #2 of "repo". Removed: only in snapshot #1 of "prod".
+
+TYPE       SAME  CHANGED  ADDED  REMOVED  NOT READ
+ApexClass  0     1        1      1        1
+
+Changed:
+ApexClass:greeter (Greeter)
+  file classes/Greeter.cls and force-app/main/default/classes/Greeter.cls
+    the whole file: the text differs from line 2
+
+Added, only in snapshot #2 of "repo":
+  ApexClass (1): RepoOnly
+
+Removed, only in snapshot #1 of "prod":
+  ApexClass (1): GreeterTest
+
+Not compared: only in snapshot #2 of "repo", and not read by snapshot #1 of "prod", which listed them, or what they are part of, and did not hand them out:
+  ApexClass (1): Widget

@@ -24,6 +24,7 @@
         "analyse",
         "coverage",
         "impact",
+        "compare",
         "doctor",
         null
       ]
@@ -156,6 +157,15 @@
         "ok": { "const": true },
         "command": { "const": "impact" },
         "data": { "$ref": "#/$defs/impact" },
+        "error": { "type": "null" }
+      }
+    },
+    {
+      "title": "compare",
+      "properties": {
+        "ok": { "const": true },
+        "command": { "const": "compare" },
+        "data": { "$ref": "#/$defs/compare" },
         "error": { "type": "null" }
       }
     },
@@ -1399,6 +1409,299 @@
           }
         }
       ]
+    },
+    "compare": {
+      "description": "A snapshot held against another: which components the second adds, removes and changes, by what their files mean and by what the analyses found. What one side holds and the other did not read is listed apart.",
+      "type": "object",
+      "required": ["first", "second", "analysis", "complete", "types", "components", "notRead", "notCompared"],
+      "additionalProperties": false,
+      "properties": {
+        "first": { "$ref": "#/$defs/comparedSnapshot" },
+        "second": { "$ref": "#/$defs/comparedSnapshot" },
+        "analysis": {
+          "description": "`compared`: both snapshots were analysed by one version of OrgLens, and what the analyses found is compared too. Else only the files are: a snapshot is not analysed (`notAnalysed`), or two versions analysed them (`otherEngines`).",
+          "enum": ["compared", "notAnalysed", "otherEngines"]
+        },
+        "complete": {
+          "description": "False where something may be missing that the comparison does not show: a snapshot is partial, files or components of it cannot be placed (`filesNotPlaced`, `componentsNotPlaced`), or, where the analyses are compared, an analysis had errors (`analysisErrors`). The exit code is then 5.",
+          "type": "boolean"
+        },
+        "types": {
+          "description": "Per type of a component either side holds, sorted by type: how many components are the same, differ, or are not compared.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "same", "sameButForDefaults", "changed", "added", "removed", "notRead"],
+            "additionalProperties": false,
+            "properties": {
+              "type": { "type": "string" },
+              "same": {
+                "description": "The same on both sides, with those of `sameButForDefaults`.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "sameButForDefaults": {
+                "description": "The same, with a file that differs only where the table of defaults explains each difference.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "changed": { "type": "integer", "minimum": 0 },
+              "added": { "type": "integer", "minimum": 0 },
+              "removed": { "type": "integer", "minimum": 0 },
+              "notRead": {
+                "description": "Held by one side and not read by the other: in `notRead`.",
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "components": {
+          "description": "Sorted by key: every component that is not the same, and every one that is the same with a file that differs where the table of defaults explains it.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/comparisonComponent" }
+        },
+        "notRead": {
+          "description": "Sorted by key: the components one side holds and the other may lack only because it did not read them. They are not compared.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "type", "fullName", "heldBy", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "key": { "type": "string" },
+              "type": { "type": "string" },
+              "fullName": { "type": "string" },
+              "heldBy": { "description": "The side that holds it.", "enum": ["first", "second"] },
+              "reason": {
+                "description": "`notRetrieved`: the org of the other side listed it, or the component it is part of, and did not hand it out. `typeNotRead`: the other side did not list or read its type, or the type of the component it is part of. `readErrors`: the other side has errors of its reading that name its type or the type of the component it is part of (`readErrorTypes`), or that name no type (`readErrors`). The first of these that holds is given.",
+                "enum": ["notRetrieved", "typeNotRead", "readErrors"]
+              }
+            }
+          }
+        },
+        "notCompared": {
+          "description": "The components the source resolves that cannot be given a key, and so are not compared.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["side", "type", "fullName"],
+            "additionalProperties": false,
+            "properties": {
+              "side": { "enum": ["first", "second"] },
+              "type": { "type": "string" },
+              "fullName": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "comparedSnapshot": {
+      "description": "A snapshot of a comparison.",
+      "type": "object",
+      "required": [
+        "id",
+        "source",
+        "kind",
+        "status",
+        "finishedAt",
+        "commit",
+        "analysedBy",
+        "readErrors",
+        "readErrorTypes",
+        "analysisErrors",
+        "filesNotPlaced",
+        "componentsNotPlaced"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "source": { "description": "The name of the source.", "type": "string" },
+        "kind": { "enum": ["org", "sandbox", "git"] },
+        "status": {
+          "description": "`partial`: something of the source is missing in the snapshot.",
+          "enum": ["complete", "partial"]
+        },
+        "finishedAt": { "type": ["string", "null"] },
+        "commit": {
+          "description": "The commit whose content a snapshot of a Git source holds, if it holds exactly that.",
+          "type": ["string", "null"]
+        },
+        "analysedBy": {
+          "description": "The version of OrgLens that analysed the snapshot. Null: it is not analysed.",
+          "type": ["string", "null"]
+        },
+        "readErrors": {
+          "description": "The errors of its reading that name no type, and whose cost what the org listed does not tell, such as a folder of a repository that could not be read. What is missing for them is not known.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "readErrorTypes": {
+          "description": "The types that the other errors of its reading name, sorted: a file of the type could not be read as metadata, or an Apex file has no file of metadata. A warning that says the same outside the logic tier counts too. What is missing of them is not known. A type the org did not list, components it listed and did not hand out, and a retrieve that failed are not here: what the org listed tells what they cost.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "analysisErrors": {
+          "description": "The errors of its analysis, but for `REFERENCE_MISSED`: a pair the Dependency API reports that the analysis lacks is lacked in the same files on the other side too.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "filesNotPlaced": {
+          "description": "The files of the snapshot that belong to no component as OrgLens places them now, with those in a file or a folder the Salesforce library cannot read. They are not compared.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "componentsNotPlaced": {
+          "description": "The components whose parts or files the Salesforce library cannot read as OrgLens places them now.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "comparisonComponent": {
+      "description": "A component that differs, or whose files differ only where the table of defaults explains it.",
+      "type": "object",
+      "required": ["key", "type", "fullName", "change", "files", "references", "analysed", "mayBeDefault"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string" },
+        "type": { "type": "string" },
+        "fullName": {
+          "description": "The full name as the first side spells it, or the second where only the second defines the component.",
+          "type": "string"
+        },
+        "change": {
+          "description": "`added`: the second snapshot defines it, the first does not. `removed`: the other way round. `changed`: both define it, and they differ. `same`: they differ only where the table of defaults explains it.",
+          "enum": ["added", "removed", "changed", "same"]
+        },
+        "files": {
+          "description": "The files that differ, also where the table explains every difference, and those only one side holds. Empty for an added or removed component.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["first", "second", "differences"],
+            "additionalProperties": false,
+            "properties": {
+              "first": {
+                "description": "The path in the first snapshot. Null where only the second holds the file.",
+                "type": ["string", "null"]
+              },
+              "second": {
+                "description": "The path in the second snapshot. Null where only the first holds the file.",
+                "type": ["string", "null"]
+              },
+              "differences": {
+                "description": "Empty where one side has no file.",
+                "type": "array",
+                "items": { "$ref": "#/$defs/comparisonDifference" }
+              }
+            }
+          }
+        },
+        "references": {
+          "description": "The references of the component and of its parts that the analysis found on one side only, by their two ends, their kind and their `op`.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["side", "from", "to", "kind", "op"],
+            "additionalProperties": false,
+            "properties": {
+              "side": { "enum": ["first", "second"] },
+              "from": { "description": "The key of the component the reference stands in.", "type": "string" },
+              "to": {
+                "description": "The key of the target. Where the analysis found none, the key a component of its type and name would have, or where the name cannot have a key, its type and its name with a space between.",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "reads",
+                  "writes",
+                  "calls",
+                  "extends",
+                  "implements",
+                  "uses-type",
+                  "triggers-on",
+                  "grants",
+                  "references"
+                ]
+              },
+              "op": {
+                "description": "The `op` of a write, such as `update`. Null where it has none.",
+                "type": ["string", "null"]
+              }
+            }
+          }
+        },
+        "analysed": {
+          "description": "The component or a part of it, such as a method, that the analysis of one side holds and that of the other not.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["side", "key"],
+            "additionalProperties": false,
+            "properties": {
+              "side": { "enum": ["first", "second"] },
+              "key": { "type": "string" }
+            }
+          }
+        },
+        "mayBeDefault": {
+          "description": "True for a changed component that differs only where a file may hold a default the table does not know.",
+          "type": "boolean"
+        }
+      }
+    },
+    "comparisonDifference": {
+      "description": "Where two files of a component differ in what they mean, the second held against the first.",
+      "type": "object",
+      "required": ["type", "at", "element", "change", "first", "second", "explained", "mayBeDefault"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "The type of the component the element is of. Empty where neither file is read as XML.",
+          "type": "string"
+        },
+        "at": {
+          "description": "The names of the elements from the root of the file down, joined by `/`, with the name or the place of an entry of a list in brackets. Empty for the whole file.",
+          "type": "string"
+        },
+        "element": { "description": "`at` without what stands in brackets.", "type": "string" },
+        "change": {
+          "description": "`added`: only the second file has the element. `removed`: only the first. `changed`: both, with other values. `order`: both have the entries of a list in another order.",
+          "enum": ["added", "removed", "changed", "order"]
+        },
+        "first": {
+          "description": "The value in the first file: the text of an element, the element as XML, or the whole text of a file that is read as text. Null where it has none, for a file that is neither XML nor text, and for `order`, where both have the same entries.",
+          "type": ["string", "null"]
+        },
+        "second": { "type": ["string", "null"] },
+        "explained": {
+          "description": "The line of the table of defaults that says the side that has the element holds only what Salesforce writes for it. Null where no line does.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["element", "source", "confirmedBy"],
+              "additionalProperties": false,
+              "properties": {
+                "element": { "type": "string" },
+                "source": {
+                  "description": "The note of the runs of the test org that names the element.",
+                  "type": "string"
+                },
+                "confirmedBy": {
+                  "description": "The run of the test org that showed the value. Null while none has.",
+                  "type": ["integer", "null"]
+                }
+              }
+            }
+          ]
+        },
+        "mayBeDefault": {
+          "description": "True where the difference may be a default all the same, which no line of the table knows.",
+          "type": "boolean"
+        }
+      }
     },
     "doctor": {
       "type": "object",

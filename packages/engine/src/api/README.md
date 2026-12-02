@@ -13,6 +13,7 @@ May import from: every other layer.
 | `org-snapshot.ts` | Taking a snapshot of an org or a sandbox: inventory, retrieve in chunks, resume                      |
 | `analysis.ts`     | Analysing a stored snapshot from the files it holds, and the report of its analysis                  |
 | `check.ts`        | Checking a source: can it be logged in to, or read, as things are now?                               |
+| `compare.ts`      | A snapshot held against another: the sides, what one side did not read, and whether it is complete   |
 | `layout.ts`       | Where a workspace keeps its files, and how the workspace of a folder is found                        |
 | `atomic-write.ts` | Replacing a configuration file in one step, and further tries where Windows says that a file is busy |
 | `boundary.ts`     | Turns everything that is thrown inside the engine into an `EngineError` before it reaches a client   |

@@ -8,6 +8,12 @@ import {
   doctor,
   initWorkspace,
   openWorkspace,
+  type CompareSide,
+  type ComparedSnapshot,
+  type ComparisonComponent,
+  type ComparisonDifference,
+  type ComparisonNotRead,
+  type ComparisonReport,
   type ConfidenceTier,
   type CoverageReport,
   type ImpactGaps,
@@ -1387,5 +1393,298 @@ export async function impact(context: Context, component: string, options: Impac
     lines: impactLines(report, options.calls !== false),
     // The answer is there. It may miss something of a type it covers, which a script must be able to tell.
     exitCode: report.mayMiss ? EXIT.partial : EXIT.ok,
+  };
+}
+
+/** A side of `compare` as the command line gives it: a source, and after `@` the number of one of its snapshots. */
+function compareSide(text: string): CompareSide {
+  const at = text.lastIndexOf('@');
+  if (at === -1) return { source: text };
+  const number = text.slice(at + 1);
+  if (at === 0 || !/^[1-9][0-9]{0,14}$/.test(number)) {
+    throw new UsageError(
+      `"${text}" is not a side of a comparison.`,
+      'A side is the name of a source, or the name and "@" and the number of a snapshot, such as prod@12.',
+    );
+  }
+  return { source: text.slice(0, at), snapshot: Number(number) };
+}
+
+/**
+ * The side a source is held against where it is named alone: the org or the sandbox a repository `tracks`, or the
+ * org a sandbox is a sandbox of (decision record 0115).
+ */
+function againstOf(side: CompareSide, declared: readonly SourceDeclaration[]): CompareSide {
+  const source = declared.find((one) => one.name === side.source);
+  // A source that is not declared is held against itself, and the engine refuses it as it does for every command.
+  if (source === undefined) return side;
+  const against = source.kind === 'git' ? source.tracks : source.kind === 'sandbox' ? source.sandboxOf : null;
+  if (against !== null) return { source: against };
+  const why =
+    source.kind === 'git'
+      ? `The source "${source.name}" tracks no org or sandbox (tracks in orglens.toml)`
+      : source.kind === 'sandbox'
+        ? `The sandbox "${source.name}" names no org it is a sandbox of (sandbox_of in orglens.toml)`
+        : `The source "${source.name}" is an org, which is held against nothing by default`;
+  throw new UsageError(
+    `${why}. Name both sides.`,
+    'orglens compare <first> <second>, such as: orglens compare prod repo',
+  );
+}
+
+/** At most this many names of a type are listed among the components one side holds alone. */
+const MOST_NAMES_SHOWN = 20;
+/** At most this many differences, references and parts are listed for a changed component, each. */
+const MOST_DIFFERENCES_SHOWN = 10;
+/** At most this many characters of a value are shown. */
+const LONGEST_VALUE_SHOWN = 60;
+
+const snapshotName = (snapshot: ComparedSnapshot): string => `snapshot #${String(snapshot.id)} of "${snapshot.source}"`;
+
+/** A value of an element on one line, cut where it is long. */
+function valueShown(value: string | null): string {
+  if (value === null) return 'nothing';
+  const one = value.replace(/\s+/g, ' ').trim();
+  return JSON.stringify(one.length > LONGEST_VALUE_SHOWN ? `${one.slice(0, LONGEST_VALUE_SHOWN - 1)}…` : one);
+}
+
+/** The number of the first line where two texts differ. */
+function firstLineThatDiffers(first: string, second: string): number {
+  const one = first.split('\n');
+  const other = second.split('\n');
+  let line = 0;
+  while (line < one.length && line < other.length && one[line] === other[line]) line += 1;
+  return line + 1;
+}
+
+/** What a difference says, without its place. */
+function differenceShown(
+  difference: ComparisonDifference,
+  label: Readonly<Record<'first' | 'second', string>>,
+): string {
+  const { change, first, second } = difference;
+  if (change === 'order') return 'the same entries in another order';
+  if (change === 'added') return `only ${label.second} has it: ${valueShown(second)}`;
+  if (change === 'removed') return `only ${label.first} has it: ${valueShown(first)}`;
+  // A file read as text differs as a whole. The first line that differs says more than its first characters.
+  if (difference.type === '' && first !== null && second !== null) {
+    return `the text differs from line ${String(firstLineThatDiffers(first, second))}`;
+  }
+  if (difference.type === '' && difference.at === '') return 'the content differs';
+  return `${valueShown(first)} -> ${valueShown(second)}`;
+}
+
+/** At most `most` lines of a list, and a line that says how many are left out. */
+function someOf(lines: readonly string[], most: number, indent: string): string[] {
+  if (lines.length <= most) return [...lines];
+  return [...lines.slice(0, most), `${indent}and ${String(lines.length - most)} more: --json lists them all`];
+}
+
+/** The lines of a changed component. */
+function changedLines(component: ComparisonComponent, label: Readonly<Record<'first' | 'second', string>>): string[] {
+  const lines = [
+    `${component.key} (${component.fullName})${component.mayBeDefault ? ': every difference may be a default the table does not know' : ''}`,
+  ];
+  for (const file of component.files) {
+    if (file.first === null || file.second === null) {
+      const side = file.first === null ? 'second' : 'first';
+      lines.push(`  file only in ${label[side]}: ${file.first ?? file.second ?? ''}`);
+      continue;
+    }
+    lines.push(`  file ${file.first === file.second ? file.first : `${file.first} and ${file.second}`}`);
+    const unexplained = file.differences.filter((difference) => difference.explained === null);
+    lines.push(
+      ...someOf(
+        unexplained.map(
+          (difference) =>
+            `    ${difference.at === '' ? 'the whole file' : difference.at}: ${differenceShown(difference, label)}${difference.mayBeDefault ? ' (may be a default)' : ''}`,
+        ),
+        MOST_DIFFERENCES_SHOWN,
+        '    ',
+      ),
+    );
+    const explained = file.differences.length - unexplained.length;
+    if (explained > 0) {
+      lines.push(
+        `    and ${count(explained, 'difference', 'differences')} that the table of defaults explains: what Salesforce writes where a file gives nothing`,
+      );
+    }
+  }
+  lines.push(
+    ...someOf(
+      component.references.map(
+        (reference) =>
+          `  reference only in ${label[reference.side]}: ${reference.from} ${reference.kind} ${reference.to}${reference.op === null ? '' : ` (${reference.op})`}`,
+      ),
+      MOST_DIFFERENCES_SHOWN,
+      '  ',
+    ),
+    ...someOf(
+      component.analysed.map((part) => `  only the analysis of ${label[part.side]} holds ${part.key}`),
+      MOST_DIFFERENCES_SHOWN,
+      '  ',
+    ),
+  );
+  return lines;
+}
+
+/** The names of components by type, at most `MOST_NAMES_SHOWN` of each type. */
+function namesByType(components: readonly { readonly type: string; readonly fullName: string }[]): string[] {
+  const byType = new Map<string, string[]>();
+  for (const { type, fullName } of components) {
+    const names = byType.get(type);
+    if (names === undefined) byType.set(type, [fullName]);
+    else names.push(fullName);
+  }
+  return [...byType].map(([type, names]) => {
+    const shown = names.slice(0, MOST_NAMES_SHOWN).join(', ');
+    const more = names.length > MOST_NAMES_SHOWN ? `, and ${String(names.length - MOST_NAMES_SHOWN)} more` : '';
+    return `  ${type} (${String(names.length)}): ${shown}${more}`;
+  });
+}
+
+const NOT_READ_BECAUSE: Readonly<Record<ComparisonNotRead['reason'], string>> = {
+  notRetrieved: 'which listed them, or what they are part of, and did not hand them out',
+  typeNotRead: 'which did not list or read their type',
+  readErrors: 'which has errors of its reading that name their type or no type, so it may lack them for those',
+};
+
+/** The text of a comparison. */
+function compareLines(report: ComparisonReport): string[] {
+  const { first, second } = report;
+  const names = { first: snapshotName(first), second: snapshotName(second) };
+  // A side is named by its source, or by the number of its snapshot where both are of one source.
+  const label =
+    first.source === second.source
+      ? { first: `#${String(first.id)}`, second: `#${String(second.id)}` }
+      : { first: `"${first.source}"`, second: `"${second.source}"` };
+  const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+  const lines = [`${capital(names.second)} held against ${names.first}.`];
+
+  const analysed = report.analysis === 'compared';
+  const gaps: string[] = [];
+  for (const side of ['first', 'second'] as const) {
+    const snapshot = report[side];
+    if (snapshot.status === 'partial') gaps.push(`${names[side]} is partial`);
+    if (analysed && snapshot.analysisErrors > 0) {
+      gaps.push(`the analysis of ${names[side]} had ${count(snapshot.analysisErrors, 'error', 'errors')}`);
+    }
+    if (snapshot.filesNotPlaced > 0) {
+      gaps.push(
+        `${count(snapshot.filesNotPlaced, 'file', 'files')} of ${names[side]} ${snapshot.filesNotPlaced === 1 ? 'belongs' : 'belong'} to no component and ${snapshot.filesNotPlaced === 1 ? 'is' : 'are'} not compared`,
+      );
+    }
+    if (snapshot.componentsNotPlaced > 0) {
+      gaps.push(
+        `the files or parts of ${count(snapshot.componentsNotPlaced, 'component', 'components')} of ${names[side]} cannot be read as metadata`,
+      );
+    }
+  }
+  lines.push(
+    report.complete
+      ? 'Both snapshots are complete.'
+      : // A snapshot held against itself would be named twice.
+        `The comparison is not complete: ${[...new Set(gaps)].join(', and ')}. Only what both hold is compared.`,
+  );
+  if (analysed) {
+    lines.push('What the analyses found is compared too: both snapshots were analysed by one version of OrgLens.');
+  } else if (report.analysis === 'notAnalysed') {
+    // A snapshot held against itself is named once.
+    const sides = (['first', 'second'] as const).filter(
+      (side) => report[side].analysedBy === null && (side === 'first' || first.id !== second.id),
+    );
+    lines.push(
+      `Only the files are compared: ${sides.map((side) => names[side]).join(' and ')} ${sides.length === 1 ? 'is' : 'are'} not analysed. To analyse ${sides.length === 1 ? 'it' : 'them'}, run ${sides
+        .map((side) => `orglens analyse ${report[side].source} --snapshot ${String(report[side].id)}`)
+        .join(' and ')}.`,
+    );
+  } else {
+    lines.push(
+      `Only the files are compared: the two snapshots were analysed by two versions of OrgLens, ${first.analysedBy ?? ''} and ${second.analysedBy ?? ''}, which may find other references in the same files. orglens analyse analyses a snapshot again with this version.`,
+    );
+  }
+
+  const total = (field: 'same' | 'sameButForDefaults' | 'changed' | 'added' | 'removed' | 'notRead'): number =>
+    report.types.reduce((sum, type) => sum + type[field], 0);
+  lines.push(
+    '',
+    `${String(total('changed'))} changed, ${String(total('added'))} added, ${String(total('removed'))} removed, ${String(total('same'))} the same.`,
+  );
+  if (total('added') + total('removed') > 0) {
+    lines.push(`Added: only in ${names.second}. Removed: only in ${names.first}.`);
+  }
+  if (total('sameButForDefaults') > 0) {
+    lines.push(
+      `${count(total('sameButForDefaults'), 'component', 'components')} of those that are the same ${total('sameButForDefaults') === 1 ? 'has files that differ' : 'have files that differ'} only where the table of defaults explains it: what Salesforce writes where a file gives nothing.`,
+    );
+  }
+  if (report.types.length > 0) {
+    const notRead = total('notRead') > 0;
+    lines.push(
+      '',
+      ...table(
+        ['TYPE', 'SAME', 'CHANGED', 'ADDED', 'REMOVED', ...(notRead ? ['NOT READ'] : [])],
+        report.types.map((type) => [
+          type.type,
+          String(type.same),
+          String(type.changed),
+          String(type.added),
+          String(type.removed),
+          ...(notRead ? [String(type.notRead)] : []),
+        ]),
+      ),
+    );
+  }
+
+  const changed = report.components.filter((component) => component.change === 'changed');
+  if (changed.length > 0) {
+    lines.push('', 'Changed:', ...changed.flatMap((component) => changedLines(component, label)));
+  }
+  for (const [change, side] of [
+    ['added', 'second'],
+    ['removed', 'first'],
+  ] as const) {
+    const held = report.components.filter((component) => component.change === change);
+    if (held.length > 0) lines.push('', `${capital(change)}, only in ${names[side]}:`, ...namesByType(held));
+  }
+  for (const heldBy of ['first', 'second'] as const) {
+    const other = heldBy === 'first' ? 'second' : 'first';
+    for (const reason of ['notRetrieved', 'typeNotRead', 'readErrors'] as const) {
+      const held = report.notRead.filter((one) => one.heldBy === heldBy && one.reason === reason);
+      if (held.length === 0) continue;
+      lines.push(
+        '',
+        `Not compared: only in ${names[heldBy]}, and not read by ${names[other]}, ${NOT_READ_BECAUSE[reason]}:`,
+        ...namesByType(held),
+      );
+    }
+  }
+  if (report.notCompared.length > 0) {
+    lines.push(
+      '',
+      `${count(report.notCompared.length, 'component has', 'components have')} a name that no key can hold, and ${report.notCompared.length === 1 ? 'is' : 'are'} not compared:`,
+      ...someOf(
+        report.notCompared.map((one) => `  ${one.type} ${one.fullName} (in ${label[one.side]})`),
+        MOST_NAMES_SHOWN,
+        '  ',
+      ),
+    );
+  }
+  return lines;
+}
+
+export async function compare(context: Context, first: string, second: string | undefined): Promise<Outcome> {
+  const workspace = await openWorkspace(locator(context));
+  const named = compareSide(first);
+  const sides =
+    second === undefined
+      ? { first: againstOf(named, await workspace.sources.list()), second: named }
+      : { first: named, second: compareSide(second) };
+  const report = await workspace.compare(sides.first, sides.second);
+  return {
+    data: report,
+    lines: compareLines(report),
+    // Whether the two differ, the comparison is there. Where something may be missing, a script must be able to tell.
+    exitCode: report.complete ? EXIT.ok : EXIT.partial,
   };
 }

@@ -2,6 +2,7 @@ import { Command, CommanderError, Option } from 'commander';
 import { CONFIDENCE_TIERS, engineVersion } from '@sf-orglens/engine';
 import {
   analyse,
+  compare,
   coverage,
   doctorCommand,
   impact,
@@ -318,6 +319,32 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     .option('--no-calls', 'leave out of the text the results reached through a call (the JSON output keeps them)')
     .action((component: string, options: ImpactCommandOptions, command: Command) =>
       run('impact', (context) => impact(context, component, options))(command),
+    );
+
+  program
+    .command('compare')
+    .summary('show what differs between two snapshots')
+    .description(
+      'Holds a snapshot of one source against a snapshot of another, or of the same source: an org and its ' +
+        'repository, a sandbox and its org, two orgs, two commits. Components are joined by key. A component is ' +
+        'added or removed where only one side defines it, and changed where its files differ in what they mean, ' +
+        'or the analyses found a reference or a part on one side only. What Salesforce writes into a file where ' +
+        'the file gives nothing is no difference: the table of defaults of OrgLens explains it. ' +
+        'A side is the name of a source, with @ and the number of a snapshot after it where it is not the latest ' +
+        '(prod@12). With one side, it is held against the org or sandbox the repository tracks, or the org the ' +
+        'sandbox is a sandbox of. What one side holds and the other did not read, such as a component the org ' +
+        'listed and did not hand out, is listed apart and not compared. Reads only. ' +
+        'The exit code is 0 whether or not the two differ. It is 5 if the comparison is not complete: a snapshot ' +
+        'is partial, files of it belong to no component, or, where both were analysed by one version, an ' +
+        'analysis had errors.',
+    )
+    .argument(
+      '<first>',
+      'a source, or source@snapshot: the side the second is held against, or alone the side that is held against its org',
+    )
+    .argument('[second]', 'a source, or source@snapshot: the side that is held against the first')
+    .action((first: string, second: string | undefined, _options: unknown, command: Command) =>
+      run('compare', (context) => compare(context, first, second))(command),
     );
 
   program
