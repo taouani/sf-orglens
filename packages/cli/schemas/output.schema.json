@@ -1665,7 +1665,7 @@
           }
         },
         "parts": {
-          "description": "The parts inside its files that are added, removed or changed, such as a label of the file of the labels or a rule of a file of workflow rules, sorted by key. Each makes the component changed, and is in `components` too. A part counts where it stands inside a file of the component on each side that holds it. A part that the other side may lack only because it did not read it is not here. Empty for an added or removed component.",
+          "description": "The parts inside its files that are added, removed or changed, such as a label of the file of the labels or a rule of a file of workflow rules, sorted by key. Each makes the component changed, and is in `components` too. An added part counts where the second side holds it inside a file of the component, a removed one where the first does, and a changed one where both do and its entry differs. A part that the other side may lack only because it did not read it is not here, and neither is one that differs only by what an analysis holds of it. Empty for an added or removed component.",
           "type": "array",
           "items": {
             "type": "object",

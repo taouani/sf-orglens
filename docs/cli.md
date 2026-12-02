@@ -103,7 +103,8 @@ is stored in one step: it is there with all its files, or not at all.
   snapshot of the source like any other: the latest one until the next is taken, so that `impact`, `coverage` and
   `compare` without a number of a snapshot ask it. Nothing in the repository and in `orglens.toml` changes, and
   nothing is fetched: a branch of a remote is named with the remote, such as `origin/main`, and has to be fetched
-  first. `--ref` for an org or a sandbox ends with `SOURCE_INVALID`
+  first. A name Git does not know ends with `SOURCE_READ_FAILED` (`REF_NOT_FOUND`), and an empty `--ref` with `USAGE`.
+  `--ref` for an org or a sandbox ends with `SOURCE_INVALID`
   ([record 0118](adr/0118-a-repository-read-at-another-commit.md)).
 
 - The snapshot is partial for: a folder that is declared and does not exist or is not a folder, a folder that
@@ -1422,8 +1423,10 @@ that both define is changed where:
   end. Any other file is compared by its bytes. Where both files have the same content, neither is read;
 - a file is on one side only;
 - a part inside its file, such as a label of the file of the labels or a rule of a file of workflow rules, is added,
-  removed or changed: the file of the labels changes with each label. A part counts where it stands inside a file of
-  the component on each side that holds it, and not where the other side may lack it only because it did not read it;
+  removed or changed: the file of the labels changes with each label. An added part counts where the second side holds
+  it inside a file of the component, a removed one where the first does, and a changed one where both do and its entry
+  differs. A part that the other side may lack only because it did not read it does not count, and neither does one
+  that differs only by what an analysis holds of it;
 - the analysis holds a part, such as a method, on one side only.
 
 Else it is the same. An element that holds what Salesforce writes into a file where the file gives nothing, such as

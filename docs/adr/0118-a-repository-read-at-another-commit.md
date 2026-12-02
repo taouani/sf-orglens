@@ -52,13 +52,17 @@ The statements below are choices of the author of this record. The maintainer ca
    or a file of workflow rules, is `changed` where a part inside it is added, removed or changed, as the key says: the
    file differs by the entry of the part. The part is still a component of its own with its own differences, and the
    component lists it in `parts` (`key` and `change`), in the JSON of `orglens compare` and in its text. A part counts
-   where it stands inside a file of the component on each side that holds it: an added part on the second side, a
-   removed one on the first, a changed one on both. A part one side may lack only because it did not read it, which
-   `orglens compare` lists as `notRead`, does not count: the file of that side may hold only what it read. The file of
+   where it stands inside a file of the component: an added part where the second side holds it so, a removed one where
+   the first does, and a changed one where both do and its entry differs. A changed part that one side holds in a file
+   of its own does not count, since the file of the other side then holds nothing that differs from it, and neither
+   does a part that differs only because one analysis holds it and the other does not. A part one side may lack only
+   because it did not read it, which `orglens compare` lists as `notRead`, does not count: the file of that side may
+   hold only what it read. The file of
    the component is still compared without the entries of its parts, so their order means nothing. Such a component
    may be a default only where each part is changed and may be. This changes point 4 of record 0114.
 7. **The step "read" of "Live org"** judges such a component as its parts: the file of workflow rules that holds the
-   outbound message differs only by the user where the message does, and is counted with it.
+   outbound message differs only by the user where the message does, and is counted with it. No run of "Live org" has
+   checked this yet.
 
 ## Consequences
 

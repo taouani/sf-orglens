@@ -841,6 +841,12 @@ export async function snapshot(
   source: string,
   options: { restart?: boolean | undefined; crossCheck?: boolean | undefined; ref?: string | undefined } = {},
 ): Promise<Outcome> {
+  if (options.ref?.trim() === '') {
+    throw new UsageError(
+      '--ref names a branch, tag or commit, and is empty here.',
+      `Such as: orglens snapshot ${source} --ref main`,
+    );
+  }
   const workspace = await openWorkspace(locator(context));
   const report = await workspace.snapshot(source, {
     restart: options.restart,

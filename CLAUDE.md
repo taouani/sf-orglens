@@ -294,9 +294,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   a snapshot is `complete` or `partial` says what was read. Whether its analysis is complete is said by the
   analysis: an issue of the stage `analysis` with the severity `error` makes it incomplete, a warning does not.
   A Git source is read, and its snapshot analysed, with the layout of files its own project file asks for, which
-  the snapshot keeps. The project of the folder a command runs in plays no part. `orglens snapshot <source> --ref
-<commit>` reads it at another commit, as a snapshot like any other (decision record 0118), and a test holds each
-  commit of `fixtures/history` against `changes` of key v4 (`compare-history.test.ts`).
+  the snapshot keeps. The project of the folder a command runs in plays no part. A Git source is read at another
+  commit with `orglens snapshot <source> --ref <commit>`, as a snapshot like any other (decision record 0118), and a
+  test holds each commit of `fixtures/history` against `changes` of key v4 (`compare-history.test.ts`).
   An analysis that fails as a whole never loses the snapshot.
 - An impact question is answered by `engines/impact.ts` through the interface `SnapshotGraph` of the store
   (`api/impact.ts`, decision record 0044). The walk goes level by level, with one question to the store per

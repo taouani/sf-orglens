@@ -145,7 +145,7 @@ export function parseGitVersion(output: string): number[] | null {
 function failed(repoDir: string, doing: string, result: GitResult): EngineError {
   if (result.notInstalled) {
     return new EngineError('SOURCE_READ_FAILED', `Git is needed to ${doing}, and no "git" program was found.`, {
-      hint: 'Install Git, or remove "ref" from the source to read the folder as it is on disk.',
+      hint: 'Install Git, or read the folder as it is on disk: remove "ref" from the source, or leave out --ref.',
       details: { reason: 'GIT_NOT_INSTALLED', repo: repoDir },
     });
   }
@@ -182,7 +182,7 @@ export function commitOf(repoDir: string, ref: string): string {
       'SOURCE_READ_FAILED',
       `Git ${version.join('.')} is too old to read a commit. OrgLens needs Git ${MINIMUM_GIT.join('.')} or newer.`,
       {
-        hint: 'Install a newer Git, or remove "ref" from the source to read the folder as it is on disk.',
+        hint: 'Install a newer Git, or read the folder as it is on disk: remove "ref" from the source, or leave out --ref.',
         details: { reason: 'GIT_TOO_OLD', repo: repoDir, version: version.join('.') },
       },
     );

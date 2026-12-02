@@ -18,8 +18,8 @@
  * Where both files of a pair have the same content, their hashes decide and neither is read. A part inside the file
  * of another, such as a label, is compared by its own entry of that file on each side, and the file of its component
  * without the entries of parts. That component is changed with each part inside its file that is added, removed or
- * changed, and lists it (decision record 0118): its file differs by the entry. Where both snapshots hold the same version of what the analysis found, the references
- * are not read. A reference is held by its two ends, its kind and its `op`, and not by its place, its tier or its
+ * changed, and lists it (decision record 0118): its file differs by the entry. Where both snapshots hold the same
+ * version of what the analysis found, the references are not read. A reference is held by its two ends, its kind and its `op`, and not by its place, its tier or its
  * origin: an org adds elements, which moves the places, and checks names against its descriptions, which changes the
  * tiers. What the analyses found is compared only where both sides were analysed by one version of the engine.
  */
@@ -95,9 +95,9 @@ export interface ComparedComponent {
   /**
    * The parts inside its files that are added, removed or changed, such as a label of the file of the labels or a rule
    * of a file of workflow rules, sorted by key (decision record 0118). Each makes it changed: its file differs by the
-   * entry of the part. A part counts where it stands inside a file of the component on each side that holds it, and a
-   * part one side may lack only because it did not read it (`mayLack`) does not count. Empty for a component that one
-   * side does not define.
+   * entry of the part. An added part counts where the second side holds it inside a file of the component, a removed
+   * one where the first does, and a changed one where both do and its entry differs. A part one side may lack only
+   * because it did not read it (`mayLack`) does not count. Empty for a component that one side does not define.
    */
   readonly parts: readonly { readonly key: ComponentKey; readonly change: 'added' | 'removed' | 'changed' }[];
   /** True for a changed component that differs only where a file may hold a default the table does not know. */
@@ -495,10 +495,11 @@ export function compareSnapshots(first: ComparedSide, second: ComparedSide, opti
 
 /**
  * Each component changed with the parts inside its files that are added, removed or changed (decision record 0118).
- * A part counts where it stands inside a file of the component on each side that holds it: an added part on the
- * second side, a removed one on the first, a changed one on both. A part that the other side may lack only because
- * it did not read it does not count. The component differs only where a file may hold a default the table does not
- * know where that is so of itself, where it differs itself, and of each of the parts, which are all changed.
+ * A part counts where it stands inside a file of the component: an added part on the second side, a removed one on
+ * the first, and a changed one where both sides hold it inside a file and its entry differs. A part that is changed
+ * only because one analysis holds something below it that the other does not leaves its component as it is, and so
+ * does a part that the other side may lack only because it did not read it. `mayBeDefault` is true only where the
+ * component itself is the same or may be a default, and every part is changed and may be a default.
  */
 function withParts(
   components: readonly ComparedComponent[],
@@ -513,14 +514,21 @@ function withParts(
     const within = units[side].get(key)?.within;
     return within === undefined ? undefined : owners[side].get(within.file);
   };
-  for (const { key, change, mayBeDefault } of components) {
+  for (const { key, change, mayBeDefault, files } of components) {
     if (change === 'same') continue;
     let held: (ComponentKey | undefined)[] = [];
     if (change === 'added') held = mayLack(key, 'first') ? [] : [ownerOn('second', key)];
     else if (change === 'removed') held = mayLack(key, 'second') ? [] : [ownerOn('first', key)];
     else {
       const [mine, theirs] = [ownerOn('first', key), ownerOn('second', key)];
-      if (mine !== undefined && theirs !== undefined) held = [mine, theirs];
+      // The file differs by the entry of the part, and not by what an analysis holds below it.
+      const entryDiffers = files.some(
+        (file) =>
+          file.first === null ||
+          file.second === null ||
+          file.differences.some((difference) => difference.explained === null),
+      );
+      if (mine !== undefined && theirs !== undefined && entryDiffers) held = [mine, theirs];
     }
     for (const owner of held) {
       if (owner === undefined || owner === key) continue;

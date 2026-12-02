@@ -28,6 +28,34 @@ function changesOf(report: ComparisonReport): Record<'added' | 'removed' | 'chan
   return { added: of('added'), removed: of('removed'), changed: of('changed'), same: of('same') };
 }
 
+/** The types whose components stand inside the file of a component of the history: labels, and workflow rules. */
+const PARTS_IN_FILE: Readonly<Record<string, readonly string[]>> = {
+  CustomLabels: ['CustomLabel'],
+  Workflow: ['WorkflowAlert', 'WorkflowFieldUpdate', 'WorkflowOutboundMessage', 'WorkflowRule', 'WorkflowTask'],
+};
+
+/**
+ * The parts a changed component of the key lists by the rule of decision record 0118: each component that the key
+ * says the commit adds, removes or changes and that stands inside its file. A label stands in the file of the labels,
+ * and a rule or an action of a workflow in the file of workflow rules of its object.
+ */
+function partsInFile(component: string, change: (typeof key.changes)[number] | undefined): unknown[] {
+  const [type, name] = component.split(':') as [string, string];
+  const types = PARTS_IN_FILE[type] ?? [];
+  const inside = (part: string): boolean => {
+    const [partType, partName] = part.split(':') as [string, string];
+    return types.includes(partType) && (type === 'CustomLabels' || partName.startsWith(`${name}.`));
+  };
+  const listed = [
+    ...(change?.added ?? []).map((part) => ({ key: part, change: 'added' })),
+    ...(change?.removed ?? []).map((part) => ({ key: part, change: 'removed' })),
+    ...(change?.changed ?? []).map((one) => ({ key: one.component, change: 'changed' })),
+  ];
+  return listed
+    .filter((part) => inside(part.key))
+    .sort((one, other) => (one.key < other.key ? -1 : one.key > other.key ? 1 : 0));
+}
+
 describe('the history of the fixture project', () => {
   let workspace: Workspace;
   /** The number of the snapshot of each commit. */
@@ -72,6 +100,13 @@ describe('the history of the fixture project', () => {
         removed: sorted(change?.removed ?? []),
         changed: sorted((change?.changed ?? []).map((one) => one.component)),
       });
+      // A file that holds parts lists those that the commit adds, removes or changes inside it, and nothing else does.
+      for (const component of report.components.filter((one) => one.change === 'changed')) {
+        expect({ key: component.key, parts: component.parts }).toEqual({
+          key: component.key,
+          parts: partsInFile(component.key, change),
+        });
+      }
       // A component the commit touches without changing what it means is the same. It is listed only where the table
       // of defaults explains a difference of its files, which none of them has.
       const touched = new Set((change?.same ?? []).map((one) => one.component));

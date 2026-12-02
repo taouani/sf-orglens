@@ -491,6 +491,28 @@ describe('orglens snapshot and coverage', () => {
       code: 1,
       error: { code: 'SOURCE_READ_FAILED', details: { reason: 'REF_NOT_FOUND', ref: 'no-such-branch' } },
     });
+    const empty = await orglensJson(dir, ['snapshot', 'work', '--ref', ' ']);
+    expect(empty).toMatchObject({ code: 2, error: { code: 'USAGE' } });
+    expect(empty.error?.message).toContain('--ref names a branch, tag or commit, and is empty here.');
+  });
+
+  it('reads with --ref in place of the ref a source declares, and refuses --ref for a sandbox', async () => {
+    const dir = projectWorkspace({ '.gitignore': '.orglens/\n' });
+    const first = commitAll(dir);
+    writeFileSync(join(dir, 'force-app/main/default/classes/Greeter.cls'), 'public class Greeter { Integer count; }\n');
+    const second = commitAll(dir);
+    writeFileSync(
+      join(dir, 'orglens.toml'),
+      `schema_version = 1\n[sources.release]\nkind = "git"\nref = "${first}"\n` +
+        '[sources.prod]\nkind = "org"\n[sources.uat]\nkind = "sandbox"\nsandbox_of = "prod"\n',
+    );
+    // The source reads the first commit, and --ref reads the second in its place.
+    const declared = await orglensJson(dir, ['snapshot', 'release']);
+    expect(declared).toMatchObject({ code: 0, data: { snapshot: { commit: first } } });
+    const instead = await orglensJson(dir, ['snapshot', 'release', '--ref', second]);
+    expect(instead).toMatchObject({ code: 0, data: { snapshot: { commit: second } } });
+    const sandbox = await orglensJson(dir, ['snapshot', 'uat', '--ref', 'main']);
+    expect(sandbox).toMatchObject({ code: 2, error: { code: 'SOURCE_INVALID', details: { source: 'uat' } } });
   });
 
   it('takes a snapshot of a folder on a machine without Git, and says that a commit needs it', async () => {

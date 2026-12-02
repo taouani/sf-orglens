@@ -591,6 +591,45 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
     ]);
   });
 
+  it('does not change the file of the labels for a label the org listed and did not hand out, on either side', async () => {
+    const labels = (...names: string[]): string =>
+      `${XML}<CustomLabels ${META}>${names.map((name) => `<labels><fullName>${name}</fullName><language>en_US</language><protected>false</protected><shortDescription>${name}</shortDescription><value>${name}</value></labels>`).join('')}</CustomLabels>\n`;
+    const path = 'labels/CustomLabels.labels-meta.xml';
+    const { database, workspace } = await setUp({ [path]: labels('Greeting', 'Farewell') });
+    const org = orgSnapshot(database, {
+      more: (store, id) => {
+        addSnapshotFile(store, id, path, Buffer.from(labels('Greeting')));
+        addInventory(
+          store,
+          id,
+          [
+            { type: 'CustomLabels', fullName: 'CustomLabels' },
+            { type: 'CustomLabel', fullName: 'Greeting' },
+            { type: 'CustomLabel', fullName: 'Farewell' },
+          ].map((item) => ({
+            ...item,
+            salesforceId: null,
+            lastModifiedAt: null,
+            namespacePrefix: null,
+            manageableState: null,
+          })),
+        );
+      },
+    });
+    for (const [first, second] of [
+      [{ source: 'prod', snapshot: org }, { source: 'repo' }],
+      [{ source: 'repo' }, { source: 'prod', snapshot: org }],
+    ] as const) {
+      const compared = await workspace.compare(first, second);
+      // The report lists a component that is the same only where something explains a difference, which none does.
+      expect(compared.components.filter((one) => one.key.startsWith('CustomLabel'))).toEqual([]);
+      expect(compared.types.find((one) => one.type === 'CustomLabels')).toMatchObject({ same: 1, changed: 0 });
+      expect(compared.notRead.filter((one) => one.key === 'CustomLabel:farewell').map((one) => one.reason)).toEqual([
+        'notRetrieved',
+      ]);
+    }
+  });
+
   it('is not complete for each thing that may be missing alone, and for analysis errors only where it compares them', async () => {
     const { database, workspace } = await setUp();
     // A file that belongs to no component, in a snapshot that is complete and has no error.
