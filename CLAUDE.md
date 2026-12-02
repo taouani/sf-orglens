@@ -378,7 +378,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   for one component: each component added, removed or changed that differs itself, whole, and each member or element
   in its `parts`, but not a component that differs only through its parts. A removed one is asked in the first
   snapshot, any other in the second, or with `--in` in the latest snapshot of another source where that holds it. The
-  test of the history holds the changes of each commit against `changes` of key v4.
+  test of the history holds the changes of each commit against `changes` of key v4. `--markdown` writes the answer
+  also into a file, as a comment for a pull request of at most 60,000 characters (decision record 0121), and
+  `docs/ci.md` has a workflow of GitHub Actions that posts it. It is not a workflow of this repository:
+  `ci-workflow.test.ts` reads its block, and the package smoke test runs its steps with the packed build.
   The step "read" of "Live org" compares the files of the fixture project that the org hands back by what they mean,
   and holds the org against a snapshot of the project with the comparison of `orglens compare`. It names elements and
   components of the project, never values, and counts per type what only the org holds.
