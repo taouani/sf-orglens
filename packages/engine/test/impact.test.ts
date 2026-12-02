@@ -1242,6 +1242,92 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       }
     });
 
+    it('lists a class, a constructor or an inner class with the part whose reference it holds, also past a limit', async () => {
+      // An initialiser brings the constructors of its class, and a member brings every class around it, each with the
+      // reference of that part, which sorts after it (decision record 0111).
+      const root = temp.next();
+      const app = join(root, 'project', 'force-app', 'main', 'default');
+      const xml = (type: string, body: string): string =>
+        `<?xml version="1.0" encoding="UTF-8"?>\n<${type} xmlns="http://soap.sforce.com/2006/04/metadata">\n${body}</${type}>\n`;
+      mkdirSync(join(app, 'objects', 'Thing__c', 'fields'), { recursive: true });
+      mkdirSync(join(app, 'classes'));
+      writeFileSync(
+        join(root, 'project', 'sfdx-project.json'),
+        '{ "packageDirectories": [{ "path": "force-app" }] }\n',
+      );
+      writeFileSync(
+        join(app, 'objects', 'Thing__c', 'Thing__c.object-meta.xml'),
+        xml('CustomObject', '    <label>Thing</label>\n'),
+      );
+      writeFileSync(
+        join(app, 'objects', 'Thing__c', 'fields', 'A__c.field-meta.xml'),
+        xml('CustomField', '    <fullName>A__c</fullName>\n    <type>Number</type>\n'),
+      );
+      const apexClass = (name: string, lines: string[]): void => {
+        writeFileSync(join(app, 'classes', `${name}.cls`), `${lines.join('\n')}\n`);
+        writeFileSync(
+          join(app, 'classes', `${name}.cls-meta.xml`),
+          xml('ApexClass', '    <apiVersion>62.0</apiVersion>\n    <status>Active</status>\n'),
+        );
+      };
+      apexClass('Holder', [
+        'public class Holder {',
+        '    private Decimal seen;',
+        '    { seen = new Thing__c().A__c; }',
+        '    public Holder() { }',
+        '    public Holder(Integer n) { }',
+        '}',
+      ]);
+      apexClass('Outer', [
+        'public class Outer {',
+        '    public class Inner {',
+        '        public Decimal m(Thing__c t) { return t.A__c; }',
+        '    }',
+        '}',
+      ]);
+      writeFileSync(
+        join(root, 'orglens.toml'),
+        'schema_version = 1\n[sources.small]\nkind = "git"\nrepo = "project"\n',
+      );
+      const workspace = await openWorkspace({ root, env });
+      await workspace.snapshot('small');
+      const listed = async (limit?: number): Promise<[string[], number]> => {
+        const report = await workspace.impact('small', 'Thing__c.A__c', limit === undefined ? {} : { limit });
+        return [report.results.map((result) => `${result.key} ${result.reference.from}`), report.beyondLimit];
+      };
+      const init = 'ApexClass:holder#init:instance';
+      const m = 'ApexClass:outer#inner:inner/method:m(thing__c)';
+      expect(await listed()).toEqual([
+        [
+          `ApexClass:holder ${init}`,
+          `ApexClass:holder#ctor:() ${init}`,
+          `ApexClass:holder#ctor:(integer) ${init}`,
+          `${init} ${init}`,
+          `ApexClass:outer ${m}`,
+          `ApexClass:outer#inner:inner ${m}`,
+          `${m} ${m}`,
+        ],
+        0,
+      ]);
+      // A constructor brings the initialiser past the other constructor, which is left out.
+      expect(await listed(2)).toEqual([
+        [`ApexClass:holder ${init}`, `ApexClass:holder#ctor:() ${init}`, `${init} ${init}`],
+        4,
+      ]);
+      // The outer class brings the method of its inner class, and the inner class, which sorts before it, is left out.
+      expect(await listed(5)).toEqual([
+        [
+          `ApexClass:holder ${init}`,
+          `ApexClass:holder#ctor:() ${init}`,
+          `ApexClass:holder#ctor:(integer) ${init}`,
+          `${init} ${init}`,
+          `ApexClass:outer ${m}`,
+          `${m} ${m}`,
+        ],
+        1,
+      ]);
+    });
+
     it('is not complete where a limit leaves a result out, and is where it leaves none out', async () => {
       const workspace = await invoicePage({ overridden: false, page: false });
       const report = await workspace.impact('work', 'Invoice__c');

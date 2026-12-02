@@ -281,11 +281,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const at = whole.results.findIndex((result) => result.key === KEY);
       const by = whole.results.findIndex((result) => result.key === whole.results[at]?.reference.from);
       expect([at > 0, by >= at]).toEqual([true, true]);
-      const limited = async (limit: number) =>
-        (await workspace.impact('prod', 'Invoice__c.Amount__c', { limit })).newerVersions;
-      expect(await limited(at)).toEqual([]);
+      const limited = async (limit: number) => await workspace.impact('prod', 'Invoice__c.Amount__c', { limit });
+      expect((await limited(at)).newerVersions).toEqual([]);
       // The flow is listed with its element, also where the element comes after the limit.
-      expect(await limited(at + 1)).toEqual([{ flow: KEY, active: 1, newer: 'Draft' }]);
+      const withFlow = await limited(at + 1);
+      expect(withFlow.newerVersions).toEqual([{ flow: KEY, active: 1, newer: 'Draft' }]);
+      const element = whole.results[by]?.key;
+      expect(element?.startsWith(`${KEY}#element:`)).toBe(true);
+      expect(withFlow.results.map((result) => result.key)).toContain(element);
       const bare = (await ask(dir, FLOW_WITH_DRAFT, false)).rest;
       expect([bare.component.key, bare.sameName]).toEqual([KEY, ['FlowDefinition:invoice_recalculate']]);
       // A flow that has no newer version is not named, and neither is a flow that is not in the answer.

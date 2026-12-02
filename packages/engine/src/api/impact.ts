@@ -141,7 +141,8 @@ export interface ImpactReport {
    * and then by key, but for the member, the element or the initialiser whose reference a class, a flow or a
    * constructor among the first holds, which the answer lists after them, so that `results` can hold more than
    * `limit`. `0` without a limit. A result that is listed keeps the whole of its chain: the nearer end of its reference
-   * is listed too, unless it is of a package that the answer leaves out (decision record 0111).
+   * is listed too, unless it is of a package that the answer leaves out, or for `outgoing` a member of a class or an
+   * element of a flow that is listed (decision record 0111).
    */
   readonly beyondLimit: number;
   /**

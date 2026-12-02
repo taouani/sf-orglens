@@ -1,0 +1,25 @@
+What refers to ApexClass:invoicepricing#method:round(decimal) (InvoicePricing.round(Decimal)), in snapshot #1 of "fixture".
+The name also fits ApexClass:invoicepricing#method:round(integer), of the same name. The answer is about it too.
+The answer is not complete: 1 type is not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
+
+5 components refer to it, 3 of them directly.
+That is 1 more than --limit 4: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists that one too.
+2 of them are tests, in 1 test class, and TEST marks them.
+A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
+
+DEPTH  COMPONENT                                                            TEST  CONFIDENCE  KIND   REFERS TO                                           WHERE
+1      ApexClass:standardpricing                                            no    confirmed   calls  ApexClass:invoicepricing#method:round(integer)      force-app/main/default/classes/StandardPricing.cls:19
+1      ApexClass:standardpricing#method:minimum()                           no    confirmed   calls  ApexClass:invoicepricing#method:round(integer)      force-app/main/default/classes/StandardPricing.cls:19
+1      ApexClass:standardpricing#method:price(invoice__c)                   no    confirmed   calls  ApexClass:invoicepricing#method:round(decimal)      force-app/main/default/classes/StandardPricing.cls:10
+2      ApexClass:invoicepricingtest                                         yes   probable    calls  ApexClass:standardpricing#method:price(invoice__c)  force-app/main/default/classes/InvoicePricingTest.cls:20
+2      ApexClass:invoicepricingtest#method:pricesthelineslessthediscount()  yes   probable    calls  ApexClass:standardpricing#method:price(invoice__c)  force-app/main/default/classes/InvoicePricingTest.cls:20
+
+Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
+TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexPage                  2       2          in part
+AuraDefinitionBundle      1       1          in part
+ExternalCredential        1       1          no
+LightningComponentBundle  2       2          in part
+Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
+
+4 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

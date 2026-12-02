@@ -668,12 +668,12 @@
           "minimum": 0
         },
         "beyondLimit": {
-          "description": "How many results the answer found beyond `limit` and left out: those after the first `limit` by depth and then by key, once the components of packages are left out, but for the member, the element or the initialiser whose reference a class, a flow or a constructor among the first holds, which `results` holds after them. 0 without a limit. A result that is listed keeps its whole chain: the nearer end of its reference is listed too, unless it is of a package that the answer leaves out. `complete` is false where it is more than 0.",
+          "description": "How many results the answer found beyond `limit` and left out: those after the first `limit` by depth and then by key, once the components of packages are left out, but for the member, the element or the initialiser whose reference a class, a flow or a constructor among the first holds, which `results` holds after them. 0 without a limit. A result that is listed keeps its whole chain: the nearer end of its reference is listed too, unless it is of a package that the answer leaves out, or for `outgoing` a member of a class or an element of a flow that is listed. `complete` is false where it is more than 0.",
           "type": "integer",
           "minimum": 0
         },
         "unresolved": {
-          "description": "For `outgoing`: the references to a name that has no key, so that no component stands for it. Always empty for `incoming`.",
+          "description": "For `outgoing`: the references to a name that has no key, so that no component stands for it. Of the whole walk, also where `limit` leaves out the component they are from. Always empty for `incoming`.",
           "type": "array",
           "items": {
             "type": "object",

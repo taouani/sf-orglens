@@ -35,8 +35,9 @@ any of them.
 1. **The limit cuts the answer, not the walk.** The walk goes to its end, and the answer keeps the first results in the
    order it sorts them, by depth and then by key, which is the order the walk finds them in by level. So the answer can
    say exactly how many it left out (`beyondLimit`), and every chain of a listed result is whole: the nearer end of the
-   reference of a result is of the depth before, which comes first. A limit does not make the walk shorter. Its time
-   with a limit was not measured, and the output is smaller.
+   reference of a result is a result of the depth before, which comes first, or for what a component refers to a member
+   of a class or an element of a flow that is one. A limit does not make the walk shorter. Its time with a limit was not
+   measured, and the output is smaller.
 2. **The components of packages are left out first** (record
    [0076](0076-a-component-is-of-a-package-where-the-org-lists-it-as-one.md)), and the limit counts the results that are
    left. `packagesLeftOut` stays the count of components of packages, and `beyondLimit` the count of the others.
@@ -50,8 +51,9 @@ any of them.
    text says how many more. Leaving the class out instead would leave `--limit 1` with no result where the first is a
    class, as for `Invoice__c.Amount__c` of the fixture project.
 4. **An answer that leaves a result out is not complete** (`complete` is false), and its first lines say so before any
-   other reason. A limit that leaves nothing out changes nothing but `limit`. The exit code does not change: a limit is
-   no miss, and `mayMiss` says only what could not be read.
+   other reason. A limit that leaves nothing out changes nothing but `limit`, and the line of point 12 where the answer
+   lists more than the limit. The exit code does not change: a limit is no miss, and `mayMiss` says only what could not
+   be read.
 5. **What the answer does not cover is said of every result the walk found**, also those it left out: the types that are
    not analysed, the warnings that bear on the answer, the components the snapshot does not hold (`notHeld`) and, for
    what a component refers to, the names without a key (`unresolved`) are those of the whole walk. `testClasses` and
@@ -80,11 +82,13 @@ any of them.
     none is marked. A result that is shown has an unmarked nearer end, so the table never names a result it leaves out.
     The count of tests above the table is of the results the answer lists, and says how many of them the table leaves
     out. A column is shown only where a result the table shows needs it.
-12. **The text with a limit** says in the line that says whether the answer is complete that it is not and how many of
-    how many components it lists, in the line that says how many it found how many it lists and how many of those refer
-    to the component directly, where it lists more than the limit how many more and why, and below the table how many it
-    left out, with a hint to ask again with a larger limit, as it does for `--depth`. The counts of tests and of what is
-    reached through a call are of the results it lists.
+12. **The text with a limit** that leaves results out says in the line that says whether the answer is complete that it
+    is not, and how many of how many components it found the limit leaves out, in the line that says how many it found
+    how many it lists and how many of those refer to the component directly, and below the table how many it left out
+    beyond the limit, that what it says it does not cover is of all it found, where it says that, and a hint to ask
+    again with a larger limit, as it does for `--depth`. Where it lists more than the limit, also where it leaves
+    nothing out, a line says how many more and why. The counts of tests and of what is reached through a call are of the
+    results it lists.
 
 ## Consequences
 

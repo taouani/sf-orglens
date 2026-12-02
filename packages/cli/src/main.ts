@@ -285,8 +285,9 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         '--packages keeps it. ' +
         '--limit lists the first results by depth and then by key, with each part whose reference one of them ' +
         'holds, and says how many it left out. ' +
-        'A result whose chain goes through a call or a start of other code before the reference that names the ' +
-        'component is marked in the JSON output (viaCalls), and --no-calls leaves it out of the text. ' +
+        'A result whose chain goes through a call or a start of other code before its last reference, which names ' +
+        'the component, or with --outgoing the result, is marked in the JSON output (viaCalls), and --no-calls ' +
+        'leaves it out of the text. ' +
         'The component is named by its name (Account.Industry, Invoice_After_Save.Update_Account for an ' +
         'element of a flow, or InvoicePricing.round for every method of that name, and ' +
         'InvoicePricing.round(Integer) for one), by its type and name (CustomField:Account.Industry) or by its key. ' +

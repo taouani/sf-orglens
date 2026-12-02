@@ -104,8 +104,16 @@ describe('orglens impact', () => {
       ['Invoice__c.Paid_Date__c', '--limit', '20', '--no-calls'],
       'paid-date-limit-no-calls',
     ],
-    // One result is named as one.
+    // A class among the first is listed with the member whose reference it holds, past the limit.
     ['the first of what refers to a field', ['Invoice__c.Amount__c', '--limit', '1'], 'amount-limit-one'],
+    // A limit that leaves nothing out still says that the answer lists more than it.
+    ['what refers to a method, with a limit it passes', ['InvoicePricing.round', '--limit', '4'], 'round-limit-passed'],
+    // One result is named as one.
+    [
+      'the first of what a method refers to, without what a call leads to',
+      ['InvoiceController.pay', '--outgoing', '--limit', '1', '--no-calls'],
+      'pay-outgoing-limit-one',
+    ],
   ])('prints %s as its golden file says', async (_what, args, file) => {
     const dir = await fixtureWorkspace();
     const shown = await orglens(dir, ['impact', ...args]);
@@ -119,7 +127,8 @@ describe('orglens impact', () => {
     const data = json.data as { results: { key: string; depth: number; viaCalls: boolean }[] };
     const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const hidden = data.results.filter((result) => args.includes('--no-calls') && result.viaCalls);
-    if (args.includes('--no-calls')) expect(hidden.length).toBeGreaterThan(0);
+    // Each case of --no-calls that lists more than one result leaves one out of the text.
+    if (args.includes('--no-calls') && data.results.length > 1) expect(hidden.length).toBeGreaterThan(0);
     for (const result of data.results) {
       const line = new RegExp(`^${String(result.depth)} +${literal(result.key)} `, 'm');
       expect([result.key, line.test(shown.stdout)]).toEqual([result.key, !hidden.includes(result)]);
@@ -202,7 +211,7 @@ describe('orglens impact', () => {
     // --no-calls leaves out the tests that are reached through a call, and the text says so (decision record 0111).
     const quiet = (await orglens(dir, ['impact', 'InvoicePricing.round', '--no-calls'])).stdout;
     expect(quiet).toMatch(
-      /^\d+ of them (is a test|are tests), in \d+ test class(es)?(, which --no-calls leaves out of the table|\. TEST marks the \d+ the table shows, and --no-calls leaves out the others)\.$/m,
+      /^\d+ of them (is a test|are tests), in \d+ test class(es)?\. (--no-calls leaves (it|them) out of the table|TEST marks the (one|\d+) the table shows, and --no-calls leaves out the other( \d+)?)\.$/m,
     );
     const header = quiet.split('\n').find((line) => line.startsWith('DEPTH'));
     const marks = (await orglensJson(dir, ['impact', 'InvoicePricing.round'])).data as {

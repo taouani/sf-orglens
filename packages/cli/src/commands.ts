@@ -1076,7 +1076,9 @@ function impactLines(report: ImpactReport, calls = true): string[] {
   const beyond = report.limit !== null && results.length > report.limit;
   const first = results.length === 1 ? 'the first one' : `${beyond ? '' : 'the first '}${String(results.length)}`;
   if (limited) {
-    reasons.unshift(`it lists ${first} of the ${String(found)} components it found, as --limit asks`);
+    reasons.unshift(
+      `--limit ${String(report.limit)} leaves out ${String(report.beyondLimit)} of the ${String(found)} components it found`,
+    );
   }
   if (reasons.length === 0) {
     lines.push(
@@ -1113,13 +1115,13 @@ function impactLines(report: ImpactReport, calls = true): string[] {
     );
   } else if (limited) {
     const listing = `The answer lists ${first}, by depth and then by key`;
-    const leaves = `and leaves out ${String(report.beyondLimit)}, as --limit asks`;
-    // The first result is of depth 1, so one result alone refers to it directly.
+    const leaves = `and leaves out ${String(report.beyondLimit)}`;
+    // Where the components of packages are left out, the first result can be of a depth after the first.
     const which =
       results.length === 1
         ? incoming
-          ? 'which refers to it directly'
-          : 'which it refers to directly'
+          ? `which refers to it ${direct === 1 ? 'directly' : 'through others'}`
+          : `which it refers to ${direct === 1 ? 'directly' : 'through others'}`
         : incoming
           ? `of which ${String(direct)} ${direct === 1 ? 'refers' : 'refer'} to it directly`
           : `of which it refers to ${String(direct)} directly`;
@@ -1128,13 +1130,6 @@ function impactLines(report: ImpactReport, calls = true): string[] {
         ? `${count(found, 'component refers', 'components refer')} to it. ${listing}, ${which}, ${leaves}.`
         : `It refers to ${count(found, 'component', 'components')}. ${listing}, ${which}, ${leaves}.`,
     );
-    // A class, a flow or a constructor is listed with the part it is found by, so a limit can list more (record 0111).
-    if (beyond) {
-      const more = results.length - report.limit;
-      lines.push(
-        `That is ${count(more, 'more', 'more')} than --limit ${String(report.limit)}: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists ${more === 1 ? 'that one' : 'those'} too.`,
-      );
-    }
   } else if (incoming) {
     lines.push(
       `${count(results.length, 'component refers', 'components refer')} to it, ${direct === results.length ? (direct === 1 ? 'directly' : 'all of them directly') : `${String(direct)} of them directly`}.`,
@@ -1144,23 +1139,34 @@ function impactLines(report: ImpactReport, calls = true): string[] {
       `It refers to ${count(results.length, 'component', 'components')}, ${direct === results.length ? 'directly' : `to ${String(direct)} of them directly`}.`,
     );
   }
+  // A class, a flow or a constructor is listed with the part it is found by, so a limit can list more, also where it
+  // leaves nothing out (decision record 0111).
+  if (beyond) {
+    const more = results.length - report.limit;
+    lines.push(
+      `That is ${count(more, 'more', 'more')} than --limit ${String(report.limit)}: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists ${more === 1 ? 'that one' : 'those'} too.`,
+    );
+  }
   // What the table shows: `--no-calls` leaves out the results reached through a call (decision record 0111). Where a
   // limit leaves results out, the counts below are of those the answer lists.
   const shown = calls ? results : results.filter((result) => !result.viaCalls);
   const ofThem = (one: string, many: string, n: number): string =>
-    limited
-      ? `${String(n)} of the ${String(results.length)} it lists ${n === 1 ? one : many}`
-      : count(n, `of them ${one}`, `of them ${many}`);
+    !limited
+      ? count(n, `of them ${one}`, `of them ${many}`)
+      : results.length === 1
+        ? `The one it lists ${one}`
+        : `${String(n)} of the ${String(results.length)} it lists ${n === 1 ? one : many}`;
   // A test stays in an answer, and is marked (decision records 0081 and 0099).
   const tests = results.filter((result) => result.test).length;
   const testsShown = shown.filter((result) => result.test).length;
   if (tests > 0) {
+    const hidden = tests - testsShown;
     const marks =
       testsShown === tests
         ? `, and TEST marks ${tests === 1 ? 'it' : 'them'}`
         : testsShown === 0
-          ? `, which --no-calls leaves out of the table`
-          : `. TEST marks the ${String(testsShown)} the table shows, and --no-calls leaves out the others`;
+          ? `. --no-calls leaves ${tests === 1 ? 'it' : 'them'} out of the table`
+          : `. TEST marks the ${testsShown === 1 ? 'one' : String(testsShown)} the table shows, and --no-calls leaves out ${hidden === 1 ? 'the other' : `the other ${String(hidden)}`}`;
     lines.push(
       `${ofThem('is a test', 'are tests', tests)}${report.testClasses > 0 ? `, in ${count(report.testClasses, 'test class', 'test classes')}` : ''}${marks}.`,
     );
@@ -1182,7 +1188,9 @@ function impactLines(report: ImpactReport, calls = true): string[] {
       : `on the chain the answer shows from the component to ${one ? 'it' : 'each'}, a call or a start of other code comes before the reference that names ${one ? 'it' : 'each'}`;
     lines.push(
       viaCalls === 0
-        ? `${limited ? `None of the ${String(results.length)} it lists` : 'None of them'} is reached through a call, so --no-calls leaves none out.`
+        ? results.length === 1
+          ? `The ${limited ? 'one' : 'component'} it lists is not reached through a call, so --no-calls leaves it in.`
+          : `${limited ? `None of the ${String(results.length)} it lists` : 'None of them'} is reached through a call, so --no-calls leaves none out.`
         : `${ofThem('is', 'are', viaCalls)} reached through a call: ${chain}. --no-calls leaves ${one ? 'it' : 'them'} out of the table.`,
     );
   }
@@ -1264,9 +1272,20 @@ function impactLines(report: ImpactReport, calls = true): string[] {
     );
   }
   if (report.beyondLimit > 0) {
+    // What the answer does not cover, and what references name that has no component, are of every component it
+    // found, also of those the limit leaves out (decision record 0111).
+    const names = report.unresolved.length > 0;
+    const ofAll =
+      reasons.length > 1
+        ? names
+          ? 'What it does not cover and the references below that name nothing are'
+          : 'What it does not cover is'
+        : names
+          ? 'The references below that name nothing are'
+          : null;
     lines.push(
       '',
-      `The answer leaves out ${count(report.beyondLimit, 'component', 'components')} after the ${results.length === 1 ? 'one' : String(results.length)} it lists. Ask again with a larger --limit, or without it.`,
+      `The answer leaves out ${count(report.beyondLimit, 'component', 'components')} beyond --limit ${String(report.limit)}.${ofAll === null ? '' : ` ${ofAll} of all ${String(found)} components it found, not only of those it lists.`} Ask again with a larger --limit, or without it.`,
     );
   }
   if (report.unresolved.length > 0) {
