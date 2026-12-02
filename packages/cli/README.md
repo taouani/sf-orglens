@@ -9,7 +9,7 @@ your own machine.
 > types, field sets, records of custom metadata types, email templates, report types, quick actions, Apex classes and
 > triggers and named credentials in them. Lightning web components, Aura components and Visualforce pages are read in
 > part. `orglens impact` shows what refers to a component among those types, and an answer names the types it does not
-> cover. See the
+> cover. `orglens compare` holds two snapshots against each other. See the
 > [roadmap](https://github.com/taouani/sf-orglens/blob/main/docs/plans/re-architecture-plan.md#roadmap).
 
 ```sh
@@ -30,6 +30,7 @@ orglens snapshot repo                     # read the folders now and store their
 orglens coverage repo                     # what the latest snapshot holds, what it is missing, what was analysed
 orglens analyse repo                      # analyse the latest snapshot again, from the files it holds
 orglens impact Account.Industry           # what refers to a component, directly or through other components
+orglens compare repo                      # what the repository changes, held against the org it tracks
 orglens doctor                            # check that OrgLens can run here
 ```
 
@@ -38,7 +39,8 @@ alike. The JSON Schema of that output is shipped as `sf-orglens/schemas/output.s
 
 Exit codes: `0` success, `1` failure, `2` a wrong command line or configuration, `3` a gate was breached, `4` a
 login or connection problem, `5` an incomplete result. `snapshot` and `analyse` end with `5` for a partial
-snapshot or an incomplete analysis, and `impact` when its answer may miss something of a type it covers.
+snapshot or an incomplete analysis, `impact` when its answer may miss something of a type it covers, and `compare`
+when the comparison may miss something.
 `snapshot` of an org and the commands that check a login end with `4` for
 a problem with a login. No command ends with `3` yet.
 

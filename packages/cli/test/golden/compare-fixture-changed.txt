@@ -1,0 +1,60 @@
+Snapshot #2 of "fixture" held against snapshot #1 of "fixture".
+Both snapshots are complete.
+What the analyses found is compared too: both snapshots were analysed by one version of OrgLens.
+
+2 changed, 1 added, 1 removed, 156 the same.
+Added: only in snapshot #2 of "fixture". Removed: only in snapshot #1 of "fixture".
+
+TYPE                      SAME  CHANGED  ADDED  REMOVED
+ApexClass                 29    1        0      0
+ApexPage                  2     0        0      0
+ApexTrigger               2     0        0      0
+AuraDefinitionBundle      1     0        0      0
+CustomApplication         1     0        0      0
+CustomField               57    1        1      1
+CustomLabel               1     0        0      0
+CustomLabels              1     0        0      0
+CustomMetadata            5     0        0      0
+CustomObject              8     0        0      0
+CustomPermission          1     0        0      0
+CustomTab                 1     0        0      0
+EmailFolder               1     0        0      0
+EmailTemplate             1     0        0      0
+ExternalCredential        1     0        0      0
+FieldSet                  1     0        0      0
+Flow                      7     0        0      0
+GlobalValueSet            1     0        0      0
+LightningComponentBundle  2     0        0      0
+MutingPermissionSet       1     0        0      0
+NamedCredential           1     0        0      0
+PermissionSet             2     0        0      0
+PermissionSetGroup        1     0        0      0
+Profile                   1     0        0      0
+QuickAction               1     0        0      0
+RecordType                2     0        0      0
+ReportType                1     0        0      0
+ValidationRule            11    0        0      0
+Workflow                  2     0        0      0
+WorkflowAlert             1     0        0      0
+WorkflowFieldUpdate       3     0        0      0
+WorkflowOutboundMessage   1     0        0      0
+WorkflowRule              4     0        0      0
+WorkflowTask              1     0        0      0
+
+Changed:
+ApexClass:invoiceservice (InvoiceService)
+  file force-app/main/default/classes/InvoiceService.cls
+    the whole file: the text differs from line 9
+  reference only in #1: ApexClass:invoiceservice#method:openinvoices(id) reads CustomField:invoice__c.amount__c
+  reference only in #2: ApexClass:invoiceservice#method:openinvoices(id) reads CustomField:invoice__c.late_fee__c
+CustomField:invoice__c.amount__c (Invoice__c.Amount__c)
+  file force-app/main/default/objects/Invoice__c/fields/Amount__c.field-meta.xml
+    inlineHelpText: only #2 has it: "The amount." (may be a default)
+    label: "Amount" -> "Total amount"
+    and 1 difference that the table of defaults explains: what Salesforce writes where a file gives nothing
+
+Added, only in snapshot #2 of "fixture":
+  CustomField (1): Invoice__c.Discount__c
+
+Removed, only in snapshot #1 of "fixture":
+  CustomField (1): Invoice__c.Unused_Field__c

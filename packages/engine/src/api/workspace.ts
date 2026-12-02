@@ -31,6 +31,7 @@ import { analyseStored, isAnalysisFailure } from './analysis.ts';
 import { whileBusyOnWindows, writeFileAtomically } from './atomic-write.ts';
 import { boundary } from './boundary.ts';
 import { checkSource, type SourceCheck } from './check.ts';
+import { compareOf, type CompareSide, type ComparisonReport } from './compare.ts';
 import { withConfigLock, type LockOptions } from './config-lock.ts';
 import { finishedSnapshot, impactOf, type ImpactQuery, type ImpactReport } from './impact.ts';
 import { takeOrgSnapshot, type SnapshotProgress } from './org-snapshot.ts';
@@ -208,6 +209,13 @@ export interface Workspace {
    * The answer says what it does not cover. A snapshot that was never analysed gives no answer.
    */
   impact(source: string, component: string, query?: ImpactQuery): Promise<ImpactReport>;
+  /**
+   * Holds a snapshot of one source against a snapshot of another, or of the same source: which components the second
+   * adds, removes and changes, by what their files mean and by what the analyses found (decision records 0103, 0114
+   * and 0115). Each side is the latest snapshot of its source, or the one with the given number. What one side holds
+   * and the other did not read is listed apart. Reads only.
+   */
+  compare(first: CompareSide, second: CompareSide): Promise<ComparisonReport>;
 }
 
 export interface SnapshotOptions {
@@ -611,6 +619,19 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
           try {
             return impactOf(store, name, component, query);
+          } finally {
+            store.close();
+          }
+        }),
+      compare: (first, second) =>
+        boundary(async () => {
+          declared(first.source);
+          declared(second.source);
+          const driver = await resolveDriver(config.store.driver);
+          if (!existsSync(paths.databaseFile)) throw noSnapshot(first.source, first.snapshot);
+          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          try {
+            return await compareOf(store, first, second);
           } finally {
             store.close();
           }

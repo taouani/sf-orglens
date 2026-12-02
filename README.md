@@ -26,8 +26,9 @@ or a Git repository, builds a dependency graph on your own machine, and answers 
 > triggers with their members, and for its named credentials. Its Lightning web components, Aura components and
 > Visualforce pages are read in part. A snapshot of an org holds the active version of a flow, and marks the
 > components of managed packages. Nothing else is analysed yet. `orglens impact` shows what refers to a component
-> among those types, and an answer names the types it does not cover. The commands are `init`, `source`, `snapshot`,
-> `analyse`, `coverage`, `impact`, `status` and `doctor`. See [docs/cli.md](docs/cli.md) and
+> among those types, and an answer names the types it does not cover. `orglens compare` holds two snapshots against
+> each other, such as a repository and the org it tracks. The commands are `init`, `source`, `snapshot`, `analyse`,
+> `coverage`, `impact`, `compare`, `status` and `doctor`. See [docs/cli.md](docs/cli.md) and
 > [docs/configuration.md](docs/configuration.md).
 
 ## What it will do

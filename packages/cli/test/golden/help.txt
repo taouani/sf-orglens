@@ -19,6 +19,7 @@ Commands:
   coverage [options] <source>   show what a snapshot holds and what it is
                                 missing
   impact [options] <component>  show what refers to a component
+  compare <first> [second]      show what differs between two snapshots
   doctor                        check that OrgLens can run here
 
 Pre-release: an impact answer covers objects, fields, validation rules, flows,

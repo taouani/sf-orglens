@@ -42,6 +42,16 @@ export type {
   ImpactStep,
   ImpactUnresolved,
 } from '../engines/impact.ts';
+export type {
+  CompareSide,
+  ComparedSnapshot,
+  ComparisonComponent,
+  ComparisonDifference,
+  ComparisonFile,
+  ComparisonNotRead,
+  ComparisonReport,
+  ComparisonType,
+} from './compare.ts';
 export { CONFIDENCE_TIERS } from '../core/references.ts';
 export type { ConfidenceTier } from '../core/references.ts';
 export type { SnapshotProgress } from './org-snapshot.ts';
