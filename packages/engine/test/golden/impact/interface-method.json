@@ -23,6 +23,7 @@
   "depth": null,
   "beyondDepth": false,
   "minConfidence": "possible",
+  "limit": null,
   "results": [
     {
       "key": "ApexClass:invoicenotifications",
@@ -32,6 +33,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicenotifications#method:sendall(invoice__c)",
         "to": "ApexClass:emailnotifier#method:send(invoice__c)",
@@ -53,6 +55,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicenotifications#method:sendall(invoice__c)",
         "to": "ApexClass:emailnotifier#method:send(invoice__c)",
@@ -74,6 +77,7 @@
       "test": false,
       "depth": 2,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicereminderjob#method:execute(queueablecontext)",
         "to": "ApexClass:invoicenotifications#method:sendall(invoice__c)",
@@ -95,6 +99,7 @@
       "test": false,
       "depth": 2,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicereminderjob#method:execute(queueablecontext)",
         "to": "ApexClass:invoicenotifications#method:sendall(invoice__c)",
@@ -111,6 +116,7 @@
   ],
   "testClasses": 0,
   "packagesLeftOut": 0,
+  "beyondLimit": 0,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,

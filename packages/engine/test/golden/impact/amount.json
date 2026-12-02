@@ -23,6 +23,7 @@
   "depth": null,
   "beyondDepth": false,
   "minConfidence": "possible",
+  "limit": null,
   "results": [
     {
       "key": "ApexClass:accountinvoices",
@@ -32,6 +33,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:accountinvoices#method:goldtotal(account)",
         "to": "CustomField:invoice__c.amount__c",
@@ -53,6 +55,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:accountinvoices#method:goldtotal(account)",
         "to": "CustomField:invoice__c.amount__c",
@@ -74,6 +77,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:accountinvoices#method:relatedcounts(set<id>)",
         "to": "CustomField:invoice__c.amount__c",
@@ -95,6 +99,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:dynamicaccess#method:amountbytoken(invoice__c)",
         "to": "CustomField:invoice__c.amount__c",
@@ -116,6 +121,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:dynamicaccess#method:amountbytoken(invoice__c)",
         "to": "CustomField:invoice__c.amount__c",
@@ -137,6 +143,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:dynamicaccess#method:canreadamount()",
         "to": "CustomField:invoice__c.amount__c",
@@ -158,6 +165,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:dynamicaccess#method:setamountbytoken(invoice__c,decimal)",
         "to": "CustomField:invoice__c.amount__c",
@@ -179,6 +187,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceconstants#var:amount",
         "to": "CustomField:invoice__c.amount__c",
@@ -200,6 +209,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceconstants#var:amount",
         "to": "CustomField:invoice__c.amount__c",
@@ -221,6 +231,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicecontroller#method:saveamount(id,decimal)",
         "to": "CustomField:invoice__c.amount__c",
@@ -242,6 +253,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicecontroller#method:saveamount(id,decimal)",
         "to": "CustomField:invoice__c.amount__c",
@@ -263,6 +275,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceevents#method:latefee(invoice__c)",
         "to": "CustomField:invoice__c.amount__c",
@@ -284,6 +297,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceevents#method:latefee(invoice__c)",
         "to": "CustomField:invoice__c.amount__c",
@@ -305,6 +319,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicepagecontroller#ctor:()",
         "to": "CustomField:invoice__c.amount__c",
@@ -326,6 +341,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicepagecontroller#ctor:()",
         "to": "CustomField:invoice__c.amount__c",
@@ -347,6 +363,7 @@
       "test": true,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicepricingtest#method:invoicewithlines()",
         "to": "CustomField:invoice__c.amount__c",
@@ -368,6 +385,7 @@
       "test": true,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicepricingtest#method:invoicewithlines()",
         "to": "CustomField:invoice__c.amount__c",
@@ -389,6 +407,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicequeries#method:summaries()",
         "to": "CustomField:invoice__c.amount__c",
@@ -410,6 +429,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicequeries#method:summaries()",
         "to": "CustomField:invoice__c.amount__c",
@@ -431,6 +451,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceselector#method:aboveamount(decimal)",
         "to": "CustomField:invoice__c.amount__c",
@@ -452,6 +473,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceselector#method:aboveamount(decimal)",
         "to": "CustomField:invoice__c.amount__c",
@@ -473,6 +495,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceselector#method:bystatus(string)",
         "to": "CustomField:invoice__c.amount__c",
@@ -494,6 +517,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservice#method:createdraft(account,decimal)",
         "to": "CustomField:invoice__c.amount__c",
@@ -515,6 +539,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservice#method:createdraft(account,decimal)",
         "to": "CustomField:invoice__c.amount__c",
@@ -536,6 +561,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservice#method:openinvoices(id)",
         "to": "CustomField:invoice__c.amount__c",
@@ -557,6 +583,7 @@
       "test": true,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservicetest#method:setup()",
         "to": "CustomField:invoice__c.amount__c",
@@ -578,6 +605,7 @@
       "test": true,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservicetest#method:setup()",
         "to": "CustomField:invoice__c.amount__c",
@@ -599,6 +627,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicetriggerhandler#method:afterupdate(list<sobject>,map<id,sobject>)",
         "to": "CustomField:invoice__c.amount__c",
@@ -620,6 +649,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicetriggerhandler#method:afterupdate(list<sobject>,map<id,sobject>)",
         "to": "CustomField:invoice__c.amount__c",
@@ -641,6 +671,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicetriggerhandler#method:refreshrisk(set<id>)",
         "to": "CustomField:invoice__c.amount__c",
@@ -662,6 +693,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:parsertorture#method:averagepaid()",
         "to": "CustomField:invoice__c.amount__c",
@@ -683,6 +715,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:parsertorture#method:averagepaid()",
         "to": "CustomField:invoice__c.amount__c",
@@ -704,6 +737,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:parsertorture#method:typeof()",
         "to": "CustomField:invoice__c.amount__c",
@@ -725,6 +759,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:parsertorture#prop:lastamount",
         "to": "CustomField:invoice__c.amount__c",
@@ -746,6 +781,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "AuraDefinitionBundle:invoicepanel",
         "to": "CustomField:invoice__c.amount__c",
@@ -767,6 +803,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "CustomField:invoice__c.late_fee__c",
         "to": "CustomField:invoice__c.amount__c",
@@ -788,6 +825,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "CustomField:invoice__c.summary__c",
         "to": "CustomField:invoice__c.amount__c",
@@ -809,6 +847,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "CustomField:invoice__c.total__c",
         "to": "CustomField:invoice__c.amount__c",
@@ -830,6 +869,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "CustomMetadata:billing_rule.invoice_amount",
         "to": "CustomField:invoice__c.amount__c",
@@ -851,6 +891,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "EmailTemplate:billing/invoice_overdue",
         "to": "CustomField:invoice__c.amount__c",
@@ -872,6 +913,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "FieldSet:invoice__c.invoice_summary",
         "to": "CustomField:invoice__c.amount__c",
@@ -893,6 +935,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_after_save#element:amount_changed",
         "to": "CustomField:invoice__c.amount__c",
@@ -914,6 +957,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_after_save#element:amount_changed",
         "to": "CustomField:invoice__c.amount__c",
@@ -935,6 +979,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_after_save#element:check_result",
         "to": "CustomField:invoice__c.amount__c",
@@ -956,6 +1001,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_before_save#element:block_large_invoice",
         "to": "CustomField:invoice__c.amount__c",
@@ -977,6 +1023,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_before_save#element:block_large_invoice",
         "to": "CustomField:invoice__c.amount__c",
@@ -998,6 +1045,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_before_save#element:is_above_limit",
         "to": "CustomField:invoice__c.amount__c",
@@ -1019,6 +1067,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_recalculate#element:set_amount",
         "to": "CustomField:invoice__c.amount__c",
@@ -1040,6 +1089,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_recalculate#element:set_amount",
         "to": "CustomField:invoice__c.amount__c",
@@ -1061,6 +1111,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_review_screen#element:confirmation",
         "to": "CustomField:invoice__c.amount__c",
@@ -1082,6 +1133,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_review_screen#element:confirmation",
         "to": "CustomField:invoice__c.amount__c",
@@ -1103,6 +1155,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_review_screen#element:fee",
         "to": "CustomField:invoice__c.amount__c",
@@ -1124,6 +1177,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_review_screen#element:get_invoice",
         "to": "CustomField:invoice__c.amount__c",
@@ -1145,6 +1199,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_review_screen#element:is_paid_now",
         "to": "CustomField:invoice__c.amount__c",
@@ -1166,6 +1221,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_review_screen#element:save_invoice",
         "to": "CustomField:invoice__c.amount__c",
@@ -1187,6 +1243,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "LightningComponentBundle:invoicesummary",
         "to": "CustomField:invoice__c.amount__c",
@@ -1208,6 +1265,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "QuickAction:invoice__c.new_line",
         "to": "CustomField:invoice__c.amount__c",
@@ -1229,6 +1287,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ReportType:invoices_with_lines",
         "to": "CustomField:invoice__c.amount__c",
@@ -1250,6 +1309,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ValidationRule:invoice__c.amount_within_credit_limit",
         "to": "CustomField:invoice__c.amount__c",
@@ -1271,6 +1331,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ValidationRule:invoice__c.credit_note_is_negative",
         "to": "CustomField:invoice__c.amount__c",
@@ -1292,6 +1353,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ValidationRule:invoice__c.large_amount_needs_permission",
         "to": "CustomField:invoice__c.amount__c",
@@ -1313,6 +1375,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ValidationRule:invoice__c.locked_when_paid",
         "to": "CustomField:invoice__c.amount__c",
@@ -1334,6 +1397,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "WorkflowOutboundMessage:invoice__c.notify_ledger",
         "to": "CustomField:invoice__c.amount__c",
@@ -1355,6 +1419,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "WorkflowRule:invoice__c.remind_when_sent",
         "to": "CustomField:invoice__c.amount__c",
@@ -1376,6 +1441,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "WorkflowRule:invoice_line__c.stamp_when_billed",
         "to": "CustomField:invoice__c.amount__c",
@@ -1397,6 +1463,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicecontroller#method:recentinvoices(id)",
         "to": "CustomField:invoice__c.summary__c",
@@ -1418,6 +1485,7 @@
       "test": true,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicepricingtest#method:pricesthelineslessthediscount()",
         "to": "ApexClass:invoicepricingtest#method:invoicewithlines()",
@@ -1439,6 +1507,7 @@
       "test": false,
       "depth": 2,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicequeries#method:duebefore(date,boolean)",
         "to": "CustomField:invoice__c.late_fee__c",
@@ -1460,6 +1529,7 @@
       "test": false,
       "depth": 2,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicequeries#method:latefees()",
         "to": "CustomField:invoice__c.late_fee__c",
@@ -1481,6 +1551,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservice#method:totaldue(list<invoice__c>)",
         "to": "CustomField:invoice__c.total__c",
@@ -1502,6 +1573,7 @@
       "test": false,
       "depth": 2,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:triggerhandler#method:run()",
         "to": "ApexClass:invoicetriggerhandler#method:afterupdate(list<sobject>,map<id,sobject>)",
@@ -1523,6 +1595,7 @@
       "test": false,
       "depth": 2,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:triggerhandler#method:run()",
         "to": "ApexClass:invoicetriggerhandler#method:afterupdate(list<sobject>,map<id,sobject>)",
@@ -1544,6 +1617,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "CustomField:invoice__c.grand_total__c",
         "to": "CustomField:invoice__c.total__c",
@@ -1565,6 +1639,7 @@
       "test": false,
       "depth": 2,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "CustomMetadata:billing_rule.invoice_late_fee",
         "to": "CustomField:invoice__c.late_fee__c",
@@ -1586,6 +1661,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "Flow:invoice_after_save#element:recalculate",
         "to": "Flow:invoice_recalculate",
@@ -1607,6 +1683,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "WorkflowAlert:invoice__c.invoice_overdue_alert",
         "to": "EmailTemplate:billing/invoice_overdue",
@@ -1628,6 +1705,7 @@
       "test": false,
       "depth": 3,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicebatch#inner:result/method:add(invoice__c)",
         "to": "CustomField:invoice__c.grand_total__c",
@@ -1649,6 +1727,7 @@
       "test": false,
       "depth": 3,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicebatch#inner:result/method:add(invoice__c)",
         "to": "CustomField:invoice__c.grand_total__c",
@@ -1670,6 +1749,7 @@
       "test": false,
       "depth": 3,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicebatch#inner:result/method:add(invoice__c)",
         "to": "CustomField:invoice__c.grand_total__c",
@@ -1691,6 +1771,7 @@
       "test": false,
       "depth": 3,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicebatch#method:start(database.batchablecontext)",
         "to": "CustomField:invoice__c.grand_total__c",
@@ -1712,6 +1793,7 @@
       "test": false,
       "depth": 3,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicecalloutservice#method:send(invoice__c)",
         "to": "CustomField:invoice__c.grand_total__c",
@@ -1733,6 +1815,7 @@
       "test": false,
       "depth": 3,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicecalloutservice#method:send(invoice__c)",
         "to": "CustomField:invoice__c.grand_total__c",
@@ -1754,6 +1837,7 @@
       "test": false,
       "depth": 3,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicepagecontroller#method:total()",
         "to": "ApexClass:invoiceservice#method:totaldue(list<invoice__c>)",
@@ -1775,6 +1859,7 @@
       "test": false,
       "depth": 3,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicequeries#method:countabove(decimal)",
         "to": "CustomField:invoice__c.grand_total__c",
@@ -1796,6 +1881,7 @@
       "test": false,
       "depth": 3,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "ApexTrigger:invoicetrigger",
         "to": "ApexClass:triggerhandler#method:run()",
@@ -1817,6 +1903,7 @@
       "test": false,
       "depth": 3,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_after_save#element:send_overdue_alert",
         "to": "WorkflowAlert:invoice__c.invoice_overdue_alert",
@@ -1838,6 +1925,7 @@
       "test": false,
       "depth": 4,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicebatch#method:execute(database.batchablecontext,list<invoice__c>)",
         "to": "ApexClass:invoicebatch#inner:result/method:add(invoice__c)",
@@ -1859,6 +1947,7 @@
       "test": false,
       "depth": 4,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicepageextension#method:getsummary()",
         "to": "ApexClass:invoicepagecontroller#method:total()",
@@ -1880,6 +1969,7 @@
       "test": false,
       "depth": 4,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicepageextension#method:getsummary()",
         "to": "ApexClass:invoicepagecontroller#method:total()",
@@ -1896,6 +1986,7 @@
   ],
   "testClasses": 2,
   "packagesLeftOut": 0,
+  "beyondLimit": 0,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,

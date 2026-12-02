@@ -70,17 +70,19 @@ function holds(key: ComponentKey, ...references: ((from: ComponentKey) => Refere
 
 /**
  * What a test compares of a walk: each result with its depth, its confidence and the keys along its chain,
- * which is followed from result to result.
+ * which is followed from result to result. A result is marked as reached through a call exactly where a step of its
+ * chain but the last calls something (decision record 0111): for what refers to a component, the last step reaches
+ * the start, and for what a component refers to, it reaches the result.
  */
 const outline = (walk: ImpactWalk, outgoing = false): unknown[] =>
-  walk.results.map((result) => [
-    result.key,
-    result.depth,
-    result.confidence,
-    chainOf(walk.results, result, outgoing)
-      .map((step) => `${step.from} > ${step.to}`)
-      .join(' | '),
-  ]);
+  walk.results.map((result) => {
+    const chain = chainOf(walk.results, result, outgoing);
+    expect([result.key, result.viaCalls]).toEqual([
+      result.key,
+      chain.slice(0, -1).some((step) => step.kind === 'calls'),
+    ]);
+    return [result.key, result.depth, result.confidence, chain.map((step) => `${step.from} > ${step.to}`).join(' | ')];
+  });
 
 const A = field('Thing__c.A__c');
 const B = field('Thing__c.B__c');
@@ -159,6 +161,8 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
       test: false,
       depth: 2,
       confidence: 'probable',
+      // No reference of its chain is a call.
+      viaCalls: false,
       // The reference C is found by. Its other end is B, the result before, which holds the next one.
       reference: {
         from: C,
@@ -597,6 +601,33 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
       // A depth stops at a class as it stops at its members.
       const one = walk(graphOf(classes()), A, { depth: 1 });
       expect([one.results.map((result) => result.key), one.beyondDepth]).toEqual([[SVC, HELPER, ADD, RUN], true]);
+    });
+
+    it('marks what is reached through a call, and not a call of what is asked about', () => {
+      const marks = (found: ImpactWalk): [ComponentKey, boolean][] =>
+        found.results.map((result) => [result.key, result.viaCalls]);
+      // What calls a method that reads the field does not name the field, nor does the class found beside it.
+      expect(marks(walk(graphOf(classes()), A))).toEqual([
+        [SVC, false],
+        [HELPER, false],
+        [ADD, false],
+        [RUN, false],
+        [CALLER, true],
+        [GO, true],
+        [RUN_LIST, true],
+      ]);
+      // What calls the method that is asked about names it.
+      expect(marks(walk(graphOf(classes()), RUN))).toEqual([
+        [CALLER, false],
+        [GO, false],
+        [SVC, false],
+        [RUN_LIST, false],
+      ]);
+      // What a method refers to: the method it calls it names, and what that one reads it reaches through the call.
+      expect(marks(walk(graphOf(classes()), GO, { direction: 'outgoing' }))).toEqual([
+        [RUN, false],
+        [A, true],
+      ]);
     });
 
     it('keeps the way of a class that a reference of its own finds, at the same level or before, and walks from it', () => {
