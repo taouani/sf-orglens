@@ -409,6 +409,28 @@ describe('how the files that came back differ in what they mean', () => {
     expect(unexplained).toBe(4);
     expect(lines.join('\n')).not.toMatch(/secret|maybe|someone|billing-fixture/);
   });
+
+  it('names a user permission an entry of a profile grants, which is a name of Salesforce, and no other name of an entry', () => {
+    const { log } = collected();
+    const profile = (entries: string): Buffer => Buffer.from(`<Profile><custom>true</custom>${entries}</Profile>`);
+    const permission = (name: string): string =>
+      `<userPermissions><enabled>true</enabled><name>${name}</name></userPermissions>`;
+    const access = `<classAccesses><apexClass>SecretClass</apexClass><enabled>true</enabled></classAccesses>`;
+    const path = 'profiles/R.profile-meta.xml';
+    const org = profile(`${access}${permission('ApiEnabled')}${permission('Secret-Plans')}${permission('ViewSetup')}`);
+    const { lines } = meaningLines(log, new Map([[path, profile(permission('ViewSetup'))]]), (one) =>
+      one === path ? org : null,
+    );
+    // A name that has not the form of a name is not shown, nor the class of an entry of the access to classes.
+    expect(lines.slice(2)).toEqual([
+      'TYPE     ELEMENT                      CHANGE         FILES  ENTRIES  EXPLAINED  MAY BE A DEFAULT',
+      'Profile  classAccesses                the org added  1      1        0          0',
+      'Profile  userPermissions              the org added  1      1        0          0',
+      'Profile  userPermissions[ApiEnabled]  the org added  1      1        0          0',
+      '- profiles/R.profile-meta.xml: Profile classAccesses (the org added); Profile userPermissions[ApiEnabled] (the org added); Profile userPermissions (the org added)',
+    ]);
+    expect(lines.join('\n')).not.toMatch(/secret/i);
+  });
 });
 
 describe('the test org held against the fixture project by the comparison of the engine', () => {
@@ -591,6 +613,27 @@ describe('the test org held against the fixture project by the comparison of the
     ]);
     expect([unexplained, inPart]).toEqual([4, 1]);
     expect(lines.join('\n')).not.toMatch(/secret|maybe|someone|hidden|plan__c/i);
+  });
+
+  it('names a user permission an entry of a profile of the project grants, and no other name of an entry', () => {
+    const { log } = collected();
+    const clerk = component('Profile', 'Billing_Clerk', 'changed', [
+      { ...difference('Profile', 'userPermissions', 'added', null, '<x/>'), at: 'userPermissions[ApiEnabled]' },
+      { ...difference('Profile', 'classAccesses', 'added', null, '<x/>'), at: 'classAccesses[SecretClass]' },
+      {
+        ...difference('Profile', 'userPermissions/enabled', 'changed', 'true', 'false'),
+        at: 'userPermissions[ViewSetup]/enabled',
+      },
+    ]);
+    const { lines } = comparisonLines(
+      log,
+      { ...report, types: [counts('Profile', { changed: 1 })], components: [clerk], notRead: [] },
+      new Set([clerk.key]),
+    );
+    expect(lines.filter((line) => line.startsWith('- '))).toEqual([
+      '- Profile Billing_Clerk: Profile userPermissions[ApiEnabled] (the org added, may be a default); Profile classAccesses (the org added, may be a default); Profile userPermissions[ViewSetup]/enabled (another value)',
+    ]);
+    expect(lines.join('\n')).not.toMatch(/secret/i);
   });
 
   it('names a part or an end the org holds only where it is of the project, and counts what has no key by side', () => {

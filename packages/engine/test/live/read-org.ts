@@ -182,6 +182,26 @@ const CHANGES: Readonly<Record<Difference['change'], string>> = {
  */
 const READ_IN_PART = new Set(['MutingPermissionSet', 'PermissionSet', 'Profile']);
 
+/** The types whose files grant user permissions, each an entry named by the permission. */
+const GRANT_USER_PERMISSIONS = new Set(['MutingPermissionSet', 'PermissionSet', 'Profile']);
+
+/**
+ * Where a difference is, by the names of its elements, and no value. Of an entry of the user permissions of a profile,
+ * a permission set or a muting permission set, it names the permission too, where it has the form of a name: a user
+ * permission is a name of Salesforce, the same in every org, and not of the org (the maintainer's answer of 2 December
+ * 2026, decision record 0117). No other name of an entry is shown: it can be the name of a component of the org.
+ */
+function shownElement(log: PublicLog, difference: Pick<Difference, 'type' | 'at' | 'element'>): string {
+  if (difference.element === '') return '(the whole file)';
+  const names = difference.element.split('/').map((name) => log.name(name));
+  if (!names.every((name) => name !== null)) return '(an element that is not shown)';
+  const permission = GRANT_USER_PERMISSIONS.has(difference.type)
+    ? /^userPermissions\[([^\]]*)\](?:\/|$)/.exec(difference.at)?.[1]
+    : undefined;
+  const shown = permission === undefined ? null : log.name(permission);
+  return shown === null ? names.join('/') : [`userPermissions[${shown}]`, ...names.slice(1)].join('/');
+}
+
 /** How a difference is counted: the table explains it, it is one the tools of the tests make, or neither. */
 function kindOf(
   difference: Pick<Difference, 'type' | 'element' | 'change' | 'first'> & { readonly explained: unknown },
@@ -212,11 +232,7 @@ export function meaningLines(
   theirs: (path: string) => Uint8Array | null,
   defines: (type: string, fullName: string) => boolean = () => true,
 ): { readonly lines: string[]; readonly unexplained: number } {
-  const elementName = (difference: Difference): string => {
-    if (difference.element === '') return '(the whole file)';
-    const names = difference.element.split('/').map((name) => log.name(name));
-    return names.every((name) => name !== null) ? names.join('/') : '(an element that is not shown)';
-  };
+  const elementName = (difference: Difference): string => shownElement(log, difference);
   // A file that neither side reads as XML is said by how both sides read it: as text, as bytes, or one and the other.
   const typeName = (difference: Difference, forms: string): string =>
     difference.type === '' ? `(${forms})` : (log.name(difference.type) ?? '(a type that is not shown)');
@@ -313,11 +329,6 @@ export function comparisonLines(
 ): { readonly lines: string[]; readonly unexplained: number; readonly inPart: number } {
   const keyShown = (key: string, side: 'first' | 'second'): string =>
     side === 'first' || named.has(key) ? key : '(a name of the org that is not shown)';
-  const elementName = (element: string): string => {
-    if (element === '') return '(the whole file)';
-    const names = element.split('/').map((name) => log.name(name));
-    return names.every((name) => name !== null) ? names.join('/') : '(an element that is not shown)';
-  };
   const typeName = (type: string): string => log.name(type) ?? '(a type that is not shown)';
   const counts = { user: 0, inPart: 0 };
   const other: string[] = [];
@@ -348,7 +359,7 @@ export function comparisonLines(
         if (kind !== 'other') continue;
         const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}`;
         said.push(
-          `${difference.type === '' ? '(not XML)' : typeName(difference.type)} ${elementName(difference.element)} (${how})`,
+          `${difference.type === '' ? '(not XML)' : typeName(difference.type)} ${shownElement(log, difference)} (${how})`,
         );
       }
     }

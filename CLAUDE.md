@@ -34,7 +34,8 @@ These rules come from the maintainer and apply to every phase.
 - No credentials anywhere: not in code, tests, fixtures, logs, workflow files or pull request text. Credentials for the
   test org exist only as GitHub Actions secrets and are used only by the live-org workflow, which a maintainer starts
   and which logs in once a week by itself. Its log is public: a step of it prints sentences of its own. They hold
-  numbers, codes, the kinds and resolutions of references, names of metadata types and of their elements, and
+  numbers, codes, the kinds and resolutions of references, names of metadata types and of their elements, the names
+  of the user permissions of Salesforce that an entry of a profile or a permission set grants, and
   names of the fixture project, among them the standard fields and objects the mock org of the tests writes into its
   descriptions of the objects of the project. They hold no name of another component of the org, only how such a name is
   built. They hold no message that OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form
