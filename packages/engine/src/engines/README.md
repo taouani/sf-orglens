@@ -4,7 +4,11 @@ The deterministic engines: impact, comparison, access and coverage.
 
 `impact.ts` is the first of them (decision record 0044). It walks the references of one snapshot from a
 component, level by level, through the interface `SnapshotGraph` of the store, and says what an answer does not
-cover. It knows nothing of SQL, of sources or of the command line. The other three do not exist yet.
+cover. It knows nothing of SQL, of sources or of the command line.
+
+`meaning.ts` reads what a file means and says where two files differ in it, and `defaults.ts` is the table of what
+Salesforce writes where a file gives nothing (decision records 0103 and 0113). The comparison of two snapshots, which
+is not built yet, is to use them. Access and coverage do not exist yet.
 
 May import from: `core`, `sources`, `extraction`, `store`.
 
