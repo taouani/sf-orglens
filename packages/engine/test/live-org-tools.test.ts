@@ -47,6 +47,7 @@ import {
   type Listing,
 } from './live/measure-dates.ts';
 import {
+  comparisonLines,
   conditionForm,
   descriptionLines,
   DESCRIPTIONS_HEADING,
@@ -77,6 +78,7 @@ import {
   verdictLines,
 } from './live/validate-changes.ts';
 import { buildKey, type ComponentKey } from '../src/core/keys.ts';
+import type { ComparisonReport } from '../src/api/compare.ts';
 
 const FIXTURE = join(FIXTURES_DIR, 'billing-sfdx', 'force-app');
 /** The heading of the lines about the cross-check. */
@@ -402,6 +404,227 @@ describe('how the files that came back differ in what they mean', () => {
     ]);
     expect(unexplained).toBe(4);
     expect(lines.join('\n')).not.toMatch(/secret|maybe|someone|billing-fixture/);
+  });
+});
+
+describe('the test org held against the fixture project by the comparison of the engine', () => {
+  type Component = ComparisonReport['components'][number];
+  type Difference = Component['files'][number]['differences'][number];
+  const difference = (
+    type: string,
+    element: string,
+    change: Difference['change'],
+    first: string | null,
+    second: string | null,
+    explained = false,
+  ): Difference => ({
+    type,
+    at: element,
+    element,
+    change,
+    first,
+    second,
+    explained: explained ? { element, source: 'docs/research/phase-0/real-org.md#3', confirmedBy: null } : null,
+    mayBeDefault: !explained && change === 'added',
+  });
+  const component = (
+    type: string,
+    fullName: string,
+    change: Component['change'],
+    differences: readonly Difference[] = [],
+    more: Partial<Pick<Component, 'references' | 'analysed' | 'files'>> = {},
+  ): Component => ({
+    key: buildKey({ type, fullName }),
+    type,
+    fullName,
+    change,
+    files: more.files ?? (differences.length === 0 ? [] : [{ first: 'a', second: 'a', differences }]),
+    references: more.references ?? [],
+    analysed: more.analysed ?? [],
+    mayBeDefault: false,
+  });
+  const snapshot = (id: number, kind: 'git' | 'org'): ComparisonReport['first'] => ({
+    id,
+    source: kind === 'git' ? 'project' : 'test-org',
+    kind,
+    status: 'complete',
+    finishedAt: null,
+    commit: null,
+    analysedBy: '0.0.0',
+    readErrors: 0,
+    readErrorTypes: [],
+    analysisErrors: 0,
+    filesNotPlaced: 0,
+    componentsNotPlaced: 0,
+  });
+  const counts = (
+    type: string,
+    more: Partial<ComparisonReport['types'][number]>,
+  ): ComparisonReport['types'][number] => ({
+    type,
+    same: 0,
+    sameButForDefaults: 0,
+    changed: 0,
+    added: 0,
+    removed: 0,
+    notRead: 0,
+    ...more,
+  });
+  const report: ComparisonReport = {
+    first: snapshot(2, 'git'),
+    second: { ...snapshot(1, 'org'), status: 'partial' },
+    analysis: 'compared',
+    complete: false,
+    types: [
+      counts('ApexClass', { same: 3, changed: 1, removed: 1 }),
+      counts('ApexPage', { notRead: 1 }),
+      counts('CustomField', { same: 2, sameButForDefaults: 1, changed: 1 }),
+      counts('CustomObject', { same: 1, added: 2 }),
+      counts('Profile', { changed: 1 }),
+      counts('StaticResource', { added: 1 }),
+      counts('WorkflowOutboundMessage', { changed: 1 }),
+    ],
+    components: [
+      component(
+        'ApexClass',
+        'InvoiceService',
+        'changed',
+        [difference('', '', 'changed', 'class A {}', 'secret text')],
+        {
+          references: [
+            {
+              side: 'second',
+              from: buildKey({ type: 'ApexClass', fullName: 'InvoiceService' }),
+              to: 'CustomField:secret__c.plan__c',
+              kind: 'reads',
+              op: null,
+            },
+            {
+              side: 'first',
+              from: buildKey({ type: 'ApexClass', fullName: 'InvoiceService' }),
+              to: 'CustomField:invoice__c.amount__c',
+              kind: 'reads',
+              op: null,
+            },
+          ],
+        },
+      ),
+      component('ApexClass', 'Gone', 'removed'),
+      component('CustomField', 'Invoice__c.Amount__c', 'same', [
+        difference('CustomField', 'trackTrending', 'added', null, 'false', true),
+      ]),
+      component('CustomField', 'Invoice__c.Note__c', 'changed', [
+        difference('CustomField', 'somethingNew', 'added', null, 'maybe'),
+      ]),
+      component('CustomObject', 'SecretPlans__c', 'added'),
+      component('CustomObject', 'OtherSecret__c', 'added'),
+      component('Profile', 'Admin', 'changed', [difference('Profile', 'classAccesses', 'removed', '<x/>', null)]),
+      component('StaticResource', 'Hidden', 'added'),
+      component('WorkflowOutboundMessage', 'Invoice__c.Notify', 'changed', [
+        difference(
+          'WorkflowOutboundMessage',
+          'outboundMessages/integrationUser',
+          'changed',
+          MADE_UP_USER,
+          'someone@example.com',
+        ),
+      ]),
+    ],
+    notRead: [
+      {
+        key: buildKey({ type: 'ApexPage', fullName: 'Invoices' }),
+        type: 'ApexPage',
+        fullName: 'Invoices',
+        heldBy: 'first',
+        reason: 'notRetrieved',
+      },
+      {
+        key: buildKey({ type: 'CustomTab', fullName: 'Secret' }),
+        type: 'CustomTab',
+        fullName: 'Secret',
+        heldBy: 'second',
+        reason: 'readErrors',
+      },
+    ],
+    notCompared: [],
+  };
+
+  it('names each component of the fixture project that differs, counts what only the org holds, and shows no value', () => {
+    const { log } = collected();
+    const named = new Set<string>([
+      ...report.components.filter((one) => !/secret|hidden/i.test(one.fullName)).map((one) => one.key),
+      buildKey({ type: 'ApexPage', fullName: 'Invoices' }),
+    ]);
+    const { lines, unexplained, inPart } = comparisonLines(log, report, named);
+    expect(lines).toEqual([
+      'The test org held against the fixture project, component by component, by the comparison of the engine (decision records 0114 and 0115):',
+      'The comparison is not complete: the snapshot of the test org is partial.',
+      'What the analyses found is compared too.',
+      'Components of the fixture project: 12. The same: 5. The same but for defaults the table of the engine explains: 1. Changed only by the user of the outbound message: 1. Changed only by entries the snapshot reads in part: 1. Changed otherwise: 2. Not in the org: 1. Not read by the org: 1.',
+      '- ApexClass InvoiceService: (not XML) (the whole file) (another value); a reference only the org holds: ApexClass:invoiceservice reads (a name of the org that is not shown); a reference only the repository holds: ApexClass:invoiceservice reads CustomField:invoice__c.amount__c',
+      '- ApexClass Gone: not in the org',
+      '- CustomField Invoice__c.Note__c: CustomField somethingNew (the org added, may be a default)',
+      '- ApexPage Invoices: not compared, the org listed it and did not hand it out',
+      'Components only the org holds: 4, by type: CustomObject 2, CustomTab 1, StaticResource 1.',
+    ]);
+    expect([unexplained, inPart]).toEqual([4, 1]);
+    expect(lines.join('\n')).not.toMatch(/secret|maybe|someone|hidden|plan__c/i);
+  });
+
+  it('names a part or an end the org holds only where it is of the project, and counts what has no key by side', () => {
+    const { log } = collected();
+    const service = buildKey({ type: 'ApexClass', fullName: 'InvoiceService' });
+    const flow = buildKey({ type: 'Flow', fullName: 'Invoice_Flow' });
+    const other: ComparisonReport = {
+      ...report,
+      second: snapshot(1, 'org'),
+      analysis: 'otherEngines',
+      complete: true,
+      types: [counts('ApexClass', { changed: 2 }), counts('Flow', { changed: 1 })],
+      components: [
+        component('ApexClass', 'InvoiceService', 'changed', [], {
+          references: [
+            {
+              side: 'second',
+              from: 'ApexClass:secretclass' as ComponentKey,
+              to: 'CustomField:invoice__c.amount__c',
+              kind: 'reads',
+              op: 'read',
+            },
+          ],
+          analysed: [
+            { side: 'first', key: `${service}#method:total()` as ComponentKey },
+            { side: 'second', key: `${service}#method:secretplan()` as ComponentKey },
+          ],
+        }),
+        component('ApexClass', 'SecretWidget', 'changed', [], {
+          files: [{ first: null, second: 'classes/SecretWidget.cls', differences: [] }],
+        }),
+        component('Flow', 'Invoice_Flow', 'changed', [
+          difference('Secret-Type', 'secretElement-x', 'changed', 'a', 'b'),
+        ]),
+      ],
+      notRead: [],
+      notCompared: [
+        { side: 'first', type: 'ApexClass', fullName: 'Odd' },
+        { side: 'second', type: 'ApexClass', fullName: 'SecretOdd' },
+      ],
+    };
+    const named = new Set<string>([service, flow, 'CustomField:invoice__c.amount__c']);
+    const { lines, unexplained, inPart } = comparisonLines(log, other, named);
+    expect(lines).toEqual([
+      'The test org held against the fixture project, component by component, by the comparison of the engine (decision records 0114 and 0115):',
+      'The comparison is complete.',
+      'Only the files are compared: two versions of the engine analysed them.',
+      'Components of the fixture project: 3. The same: 0. The same but for defaults the table of the engine explains: 0. Changed only by the user of the outbound message: 0. Changed only by entries the snapshot reads in part: 0. Changed otherwise: 3. Not in the org: 0. Not read by the org: 0.',
+      '- ApexClass InvoiceService: a reference only the org holds: (a name of the org that is not shown) reads CustomField:invoice__c.amount__c; a part only the repository holds: ApexClass:invoiceservice#method:total(); a part only the org holds: (a name of the org that is not shown)',
+      '- ApexClass (a name that is not shown): a file only the org holds',
+      '- Flow Invoice_Flow: (a type that is not shown) (an element that is not shown) (another value)',
+      'Components only the org holds: 0.',
+      'Components whose name no key can hold, not compared: of the fixture project 1, of the org 1.',
+    ]);
+    expect([unexplained, inPart]).toEqual([4, 0]);
+    expect(lines.join('\n')).not.toMatch(/secret/i);
   });
 });
 
@@ -2875,7 +3098,10 @@ describe('measuring which dates of change the test org moves', () => {
   });
 });
 
-describe('reading the test org', () => {
+// A test here reads the mock org up to four times, and each reading also takes a snapshot of the fixture project and
+// holds the org against it. A test with three readings took 20.6 seconds on a macOS runner of CI and 30 seconds on a
+// Windows one, so these tests get 60 seconds on every platform.
+describe('reading the test org', { timeout: 60_000 }, () => {
   /** The query for every row, with which a reading of the Dependency API starts (decision record 0069). */
   const everyRow = (soql: string): boolean => soql.endsWith(' FROM MetadataComponentDependency');
   /**
@@ -2949,6 +3175,11 @@ describe('reading the test org', () => {
     // What they mean is the same.
     expect(output).toContain(
       `The same: ${String(files)}. The same but for defaults the table of the engine explains: 0. Different only by the user of the outbound message, which the tool of the tests changes on the way: 0. Different only by entries the snapshot reads in part: 0. Different otherwise: 0.`,
+    );
+    // Held against a snapshot of the project by the comparison of the engine, each component of the project is the
+    // same. The org holds the files of two standard objects of which the project holds fields, and the definitions.
+    expect(output).toMatch(
+      /^The comparison is complete\.\nWhat the analyses found is compared too\.\nComponents of the fixture project: (\d+)\. The same: \1\. The same but for defaults the table of the engine explains: 0\. Changed only by the user of the outbound message: 0\. Changed only by entries the snapshot reads in part: 0\. Changed otherwise: 0\. Not in the org: 0\. Not read by the org: 0\.\nComponents only the org holds: 9, by type: CustomObject 2, FlowDefinition 7\.$/m,
     );
     // The org keeps a definition of each of the seven flows, which is a component of its own in the chunk.
     expect(output).toMatch(/^0 +82 +24 +\d+\.\d +1 +done$/m);

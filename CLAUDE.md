@@ -361,7 +361,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   or `removed`. It ends with `5` where a snapshot is partial, files or components of it cannot be placed, or a
   compared analysis had errors other than `REFERENCE_MISSED`, and with `0` otherwise, whether or not the two differ.
   The step "read" of "Live org" compares the files of the fixture project that the org hands back by what they mean,
-  and names elements, never values.
+  and holds the org against a snapshot of the project with the comparison of `orglens compare`. It names elements and
+  components of the project, never values, and counts per type what only the org holds.
 - A snapshot of an org is cross-checked (decision records 0034 and 0045). `snapshot` asks the Dependency API of
   Salesforce after the last chunk and stores its rows beside the snapshot, as Salesforce wrote them
   (`store/dependencies.ts`). They are no references: the graph never reads them, and `impact` never shows one. Every

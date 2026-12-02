@@ -1482,8 +1482,9 @@ What is not done, and what a user should know:
   removed in a comparison of the repository with the org, and named 20 per type in the text.
 - The JSON of two snapshots whose classes differ much is large: it holds both texts of each class.
 - Not verified: no snapshot of a real org was compared by the command. The comparison is checked on the fixture
-  project and on snapshots of an org written for the tests. The test org is held against the fixture project file by
-  file in the step "read" of "Live org", by what the files mean.
+  project and on snapshots of an org written for the tests. The step "read" of "Live org" holds the test org against
+  a snapshot of the fixture project with this comparison, and names the components of the project that differ. No run
+  of it has done so yet.
 
 ### Logins
 
