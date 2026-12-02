@@ -111,6 +111,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(answer.component.package).toBeNull();
       // What the answer does not cover is reckoned with what it left out.
       expect({ ...answer, results: [], packagesLeftOut: 0 }).toEqual({ ...all, results: [] });
+      // A limit counts the results that are left once the components of packages are out (decision record 0111).
+      let limit = all.results.findIndex((result) => result.package !== null) + 2;
+      // A limit that does not fall between a flow and the element it is listed with, which the answer would list too.
+      while (answer.results[limit]?.key === answer.results[limit - 1]?.reference.from) limit += 1;
+      const limited = await workspace.impact('prod', 'Account.Credit_Limit__c', { limit });
+      expect(limited).toMatchObject({ packagesLeftOut: 2, beyondLimit: answer.results.length - limit });
+      expect(limited.results).toEqual(answer.results.slice(0, limit));
     });
 
     it('counts a warning of a component of a package that it leaves out', async () => {

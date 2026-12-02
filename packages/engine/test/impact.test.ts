@@ -8,7 +8,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ImpactReport } from '../src/api/impact.ts';
+import type { ImpactQuery, ImpactReport } from '../src/api/impact.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
 import { buildKey, parentKey, type ComponentKey } from '../src/core/keys.ts';
 import { CONFIDENCE_TIERS, type ConfidenceTier } from '../src/core/references.ts';
@@ -112,6 +112,14 @@ const GOLDEN: readonly (readonly [string, string, string])[] = [
 const GOLDEN_OUTGOING: readonly (readonly [string, string, string])[] = [
   ['a method', 'InvoiceService.markPaid', 'mark-paid-outgoing'],
 ];
+/**
+ * The questions with a limit, and about what a component refers to through a call, whose answers are golden files, as
+ * work package 1 of the Phase 4 plan asks (decision record 0111).
+ */
+const GOLDEN_WITH: readonly (readonly [string, string, ImpactQuery, string])[] = [
+  ['the first ten of what refers to a field', 'Invoice__c.Amount__c', { limit: 10 }, 'amount-limit'],
+  ['what a method that calls another refers to', 'InvoiceController.pay', { outgoing: true }, 'pay-outgoing'],
+];
 
 describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
   'an impact question with %s',
@@ -153,6 +161,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     it.each(GOLDEN_OUTGOING)('answers what %s refers to as its golden file says', async (_what, component, file) => {
       const { workspace } = await setUp();
       const report = await workspace.impact('fixture', component, { outgoing: true });
+      await expect(`${JSON.stringify(timeless(report), null, 2)}\n`).toMatchFileSnapshot(
+        `./golden/impact/${file}.json`,
+      );
+    });
+
+    it.each(GOLDEN_WITH)('answers %s as its golden file says', async (_what, component, query, file) => {
+      const { workspace } = await setUp();
+      const report = await workspace.impact('fixture', component, query);
       await expect(`${JSON.stringify(timeless(report), null, 2)}\n`).toMatchFileSnapshot(
         `./golden/impact/${file}.json`,
       );
@@ -317,6 +333,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       };
 
       let results = 0;
+      let viaCalls = 0;
       for (const component of [...asked].sort()) {
         const report = await workspace.impact('fixture', component);
         expect([component, outline(report)]).toEqual([component, implied(component)]);
@@ -327,6 +344,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         for (const result of report.results) {
           const chain = chainOf(report.results, result);
           expect(chain).toHaveLength(result.depth);
+          // A result is reached through a call where a step of its chain calls something that is not of the start,
+          // which only the last step reaches (decision record 0111).
+          expect([result.key, result.viaCalls]).toEqual([
+            result.key,
+            chain.slice(0, -1).some((step) => step.kind === 'calls'),
+          ]);
+          if (result.viaCalls) viaCalls += 1;
           expect(chain.map(placeOf).filter((step) => !places.has(step))).toEqual([]);
           const { from } = result.reference;
           const ofApex = /^Apex(?:Class|Trigger):/.test(from) ? holders(from) : [];
@@ -353,6 +377,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // and the variable of the two Apex actions of flows (decision record 0102) 0 and 20.
       expect(asked.size).toBe(347);
       expect(results).toBe(1800);
+      // Of them, 283 are reached through a call: callers of callers, the classes found beside them, and the flows
+      // and components that start a method that refers to the component.
+      expect(viaCalls).toBe(283);
 
       // The fields the key lists as referred to by nothing have an empty answer.
       for (const component of answers.unreferenced) {
@@ -1156,6 +1183,173 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(
         await failure(() => workspace.impact('fixture', AMOUNT, { minConfidence: 'certain' as ConfidenceTier })),
       ).toMatchObject({ code: 'INTERNAL' });
+    });
+
+    it('takes a limit, keeps the first results with their chains, and says how many it left out', async () => {
+      const { workspace } = await setUp();
+      const all = await workspace.impact('fixture', AMOUNT);
+      expect(all).toMatchObject({ limit: null, beyondLimit: 0 });
+      // The first results by depth and then by key, as the answer sorts them. The nearer end of each is of the depth
+      // before, so each chain is whole. What the answer does not cover is of every result the walk found, and a limit
+      // is no miss (decision record 0111).
+      const first = await workspace.impact('fixture', AMOUNT, { limit: 10 });
+      // The tenth is a class found beside its method, which it is listed with, and which is the eleventh: the answer
+      // lists the method too, so that every reference of the answer starts at a result of it.
+      expect(all.results.slice(9, 11).map((result) => [result.key, result.reference.from])).toEqual([
+        ['ApexClass:invoicecontroller', 'ApexClass:invoicecontroller#method:saveamount(id,decimal)'],
+        [
+          'ApexClass:invoicecontroller#method:saveamount(id,decimal)',
+          'ApexClass:invoicecontroller#method:saveamount(id,decimal)',
+        ],
+      ]);
+      expect(first).toMatchObject({ limit: 10, beyondLimit: all.results.length - 11, complete: false, mayMiss: false });
+      expect(first.results).toEqual(all.results.slice(0, 11));
+      expect((await workspace.impact('fixture', AMOUNT, { limit: 11 })).results).toEqual(all.results.slice(0, 11));
+      // The first result alone is a class too: the answer to a limit of one lists it with its method.
+      const one = await workspace.impact('fixture', AMOUNT, { limit: 1 });
+      expect(one.results.map((result) => result.key)).toEqual([
+        'ApexClass:accountinvoices',
+        'ApexClass:accountinvoices#method:goldtotal(account)',
+      ]);
+      expect(one.beyondLimit).toBe(all.results.length - 2);
+      for (const result of first.results) expect(chainOf(first.results, result)).toHaveLength(result.depth);
+      expect(first.notCovered).toEqual(all.notCovered);
+      // For what a component refers to, the same: the first results, and what names nothing of the whole walk.
+      const pay = await workspace.impact('fixture', 'InvoiceController.pay', { outgoing: true });
+      const payFirst = await workspace.impact('fixture', 'InvoiceController.pay', { outgoing: true, limit: 2 });
+      expect(payFirst).toMatchObject({ limit: 2, beyondLimit: pay.results.length - 2, complete: false });
+      expect(payFirst.results).toEqual(pay.results.slice(0, 2));
+      expect([payFirst.unresolved, payFirst.notCovered]).toEqual([pay.unresolved, pay.notCovered]);
+      // A limit beyond the last result changes nothing but itself.
+      const wide = await workspace.impact('fixture', AMOUNT, { limit: all.results.length });
+      expect({ ...wide, limit: null }).toEqual(all);
+      // The test classes are those the answer lists.
+      const listed = await workspace.impact('fixture', AMOUNT, { limit: 2 });
+      expect([listed.results.length, listed.testClasses, all.testClasses > 0]).toEqual([2, 0, true]);
+      // What is reached through a call is marked in the answer, and the limit does not change the mark.
+      const marked = all.results.filter((result) => result.viaCalls).map((result) => result.key);
+      expect(marked.length).toBeGreaterThan(0);
+      const deep = await workspace.impact('fixture', AMOUNT, { limit: all.results.length - 1 });
+      expect(deep.results.filter((result) => result.viaCalls).map((result) => result.key)).toEqual(
+        marked.filter((key) => deep.results.some((result) => result.key === key)),
+      );
+
+      for (const limit of [0, -1, 1.5, Number.NaN]) {
+        expect(await failure(() => workspace.impact('fixture', AMOUNT, { limit }))).toMatchObject({
+          code: 'INTERNAL',
+          message: 'The limit of an impact question is a whole number from 1.',
+        });
+      }
+    });
+
+    it('lists a class, a constructor or an inner class with the part whose reference it holds, also past a limit', async () => {
+      // An initialiser brings the constructors of its class, and a member brings every class around it, each with the
+      // reference of that part, which sorts after it (decision record 0111).
+      const root = temp.next();
+      const app = join(root, 'project', 'force-app', 'main', 'default');
+      const xml = (type: string, body: string): string =>
+        `<?xml version="1.0" encoding="UTF-8"?>\n<${type} xmlns="http://soap.sforce.com/2006/04/metadata">\n${body}</${type}>\n`;
+      mkdirSync(join(app, 'objects', 'Thing__c', 'fields'), { recursive: true });
+      mkdirSync(join(app, 'classes'));
+      writeFileSync(
+        join(root, 'project', 'sfdx-project.json'),
+        '{ "packageDirectories": [{ "path": "force-app" }] }\n',
+      );
+      writeFileSync(
+        join(app, 'objects', 'Thing__c', 'Thing__c.object-meta.xml'),
+        xml('CustomObject', '    <label>Thing</label>\n'),
+      );
+      writeFileSync(
+        join(app, 'objects', 'Thing__c', 'fields', 'A__c.field-meta.xml'),
+        xml('CustomField', '    <fullName>A__c</fullName>\n    <type>Number</type>\n'),
+      );
+      const apexClass = (name: string, lines: string[]): void => {
+        writeFileSync(join(app, 'classes', `${name}.cls`), `${lines.join('\n')}\n`);
+        writeFileSync(
+          join(app, 'classes', `${name}.cls-meta.xml`),
+          xml('ApexClass', '    <apiVersion>62.0</apiVersion>\n    <status>Active</status>\n'),
+        );
+      };
+      apexClass('Holder', [
+        'public class Holder {',
+        '    private Decimal seen;',
+        '    { seen = new Thing__c().A__c; }',
+        '    public Holder() { }',
+        '    public Holder(Integer n) { }',
+        '}',
+      ]);
+      apexClass('Outer', [
+        'public class Outer {',
+        '    public class Inner {',
+        '        public Decimal m(Thing__c t) { return t.A__c; }',
+        '    }',
+        '}',
+      ]);
+      writeFileSync(
+        join(root, 'orglens.toml'),
+        'schema_version = 1\n[sources.small]\nkind = "git"\nrepo = "project"\n',
+      );
+      const workspace = await openWorkspace({ root, env });
+      await workspace.snapshot('small');
+      const listed = async (limit?: number): Promise<[string[], number]> => {
+        const report = await workspace.impact('small', 'Thing__c.A__c', limit === undefined ? {} : { limit });
+        return [report.results.map((result) => `${result.key} ${result.reference.from}`), report.beyondLimit];
+      };
+      const init = 'ApexClass:holder#init:instance';
+      const m = 'ApexClass:outer#inner:inner/method:m(thing__c)';
+      expect(await listed()).toEqual([
+        [
+          `ApexClass:holder ${init}`,
+          `ApexClass:holder#ctor:() ${init}`,
+          `ApexClass:holder#ctor:(integer) ${init}`,
+          `${init} ${init}`,
+          `ApexClass:outer ${m}`,
+          `ApexClass:outer#inner:inner ${m}`,
+          `${m} ${m}`,
+        ],
+        0,
+      ]);
+      // A constructor brings the initialiser past the other constructor, which is left out.
+      expect(await listed(2)).toEqual([
+        [`ApexClass:holder ${init}`, `ApexClass:holder#ctor:() ${init}`, `${init} ${init}`],
+        4,
+      ]);
+      // The outer class brings the method of its inner class, and the inner class, which sorts before it, is left out.
+      expect(await listed(5)).toEqual([
+        [
+          `ApexClass:holder ${init}`,
+          `ApexClass:holder#ctor:() ${init}`,
+          `ApexClass:holder#ctor:(integer) ${init}`,
+          `${init} ${init}`,
+          `ApexClass:outer ${m}`,
+          `${m} ${m}`,
+        ],
+        1,
+      ]);
+    });
+
+    it('is not complete where a limit leaves a result out, and is where it leaves none out', async () => {
+      const workspace = await invoicePage({ overridden: false, page: false });
+      const report = await workspace.impact('work', 'Invoice__c');
+      expect([outline(report), report.complete]).toEqual([
+        [
+          ['CustomField:payment__c.invoice__c', 1, 'confirmed'],
+          ['ValidationRule:payment__c.needs_invoice', 2, 'confirmed'],
+        ],
+        true,
+      ]);
+      expect(await workspace.impact('work', 'Invoice__c', { limit: 1 })).toMatchObject({
+        results: [{ key: 'CustomField:payment__c.invoice__c' }],
+        limit: 1,
+        beyondLimit: 1,
+        complete: false,
+        mayMiss: false,
+      });
+      expect(await workspace.impact('work', 'Invoice__c', { limit: 2 })).toMatchObject({
+        limit: 2,
+        beyondLimit: 0,
+        complete: true,
+      });
     });
 
     it('has no component of a package in a snapshot of a repository, which has no listing', async () => {

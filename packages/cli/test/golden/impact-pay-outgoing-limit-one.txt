@@ -1,0 +1,10 @@
+What ApexClass:invoicecontroller#method:pay(id) (InvoiceController.pay(Id)) refers to, in snapshot #1 of "fixture".
+The answer is not complete: --limit 1 leaves out 5 of the 6 components it found.
+
+It refers to 6 components. The answer lists the first one, by depth and then by key, which it refers to directly, and leaves out 5.
+The one it lists is not reached through a call, so --no-calls leaves it in.
+
+DEPTH  COMPONENT                                     CONFIDENCE  KIND   REFERRED TO BY                              WHERE
+1      ApexClass:invoiceservice#method:markpaid(id)  confirmed   calls  ApexClass:invoicecontroller#method:pay(id)  force-app/main/default/classes/InvoiceController.cls:20
+
+The answer leaves out 5 components beyond --limit 1. Ask again with a larger --limit, or without it.

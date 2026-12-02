@@ -23,6 +23,7 @@
   "depth": null,
   "beyondDepth": false,
   "minConfidence": "possible",
+  "limit": null,
   "results": [
     {
       "key": "ApexClass:invoicecontroller",
@@ -32,6 +33,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicecontroller#method:pay(id)",
         "to": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -53,6 +55,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicecontroller#method:pay(id)",
         "to": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -74,6 +77,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicepagecontroller#method:total()",
         "to": "ApexClass:invoiceservice#method:totaldue(list<invoice__c>)",
@@ -95,6 +99,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicepagecontroller#method:total()",
         "to": "ApexClass:invoiceservice#method:totaldue(list<invoice__c>)",
@@ -116,6 +121,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
         "to": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -137,6 +143,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
         "to": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -158,6 +165,7 @@
       "test": true,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
         "to": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -179,6 +187,7 @@
       "test": true,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
         "to": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -200,6 +209,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicepageextension#method:getsummary()",
         "to": "ApexClass:invoicepagecontroller#method:total()",
@@ -221,6 +231,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicepageextension#method:getsummary()",
         "to": "ApexClass:invoicepagecontroller#method:total()",
@@ -242,6 +253,7 @@
       "test": false,
       "depth": 2,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "AuraDefinitionBundle:invoicepanel",
         "to": "ApexClass:invoicecontroller#method:pay(id)",
@@ -263,6 +275,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "Flow:invoice_review_screen#element:mark_paid",
         "to": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
@@ -284,6 +297,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "Flow:invoice_review_screen#element:mark_paid",
         "to": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
@@ -305,6 +319,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "LightningComponentBundle:invoicesummary",
         "to": "ApexClass:invoicecontroller#method:pay(id)",
@@ -321,6 +336,7 @@
   ],
   "testClasses": 1,
   "packagesLeftOut": 0,
+  "beyondLimit": 0,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,

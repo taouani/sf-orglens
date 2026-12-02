@@ -23,6 +23,7 @@
   "depth": null,
   "beyondDepth": false,
   "minConfidence": "possible",
+  "limit": null,
   "results": [
     {
       "key": "ApexClass:dynamicaccess",
@@ -32,6 +33,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:dynamicaccess#method:riskscore(account)",
         "to": "CustomField:account.risk_score__c",
@@ -53,6 +55,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:dynamicaccess#method:riskscore(account)",
         "to": "CustomField:account.risk_score__c",
@@ -74,6 +77,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:dynamicaccess#method:setriskscore(account,decimal)",
         "to": "CustomField:account.risk_score__c",
@@ -95,6 +99,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservice#method:createdraft(account,decimal)",
         "to": "CustomField:account.risk_score__c",
@@ -116,6 +121,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservice#method:createdraft(account,decimal)",
         "to": "CustomField:account.risk_score__c",
@@ -137,6 +143,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicetriggerhandler#method:refreshrisk(set<id>)",
         "to": "CustomField:account.risk_score__c",
@@ -158,6 +165,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicetriggerhandler#method:refreshrisk(set<id>)",
         "to": "CustomField:account.risk_score__c",
@@ -179,6 +187,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_after_save#element:update_account",
         "to": "CustomField:account.risk_score__c",
@@ -200,6 +209,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_after_save#element:update_account",
         "to": "CustomField:account.risk_score__c",
@@ -221,6 +231,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicetriggerhandler#method:afterupdate(list<sobject>,map<id,sobject>)",
         "to": "ApexClass:invoicetriggerhandler#method:refreshrisk(set<id>)",
@@ -242,6 +253,7 @@
       "test": false,
       "depth": 3,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:triggerhandler#method:run()",
         "to": "ApexClass:invoicetriggerhandler#method:afterupdate(list<sobject>,map<id,sobject>)",
@@ -263,6 +275,7 @@
       "test": false,
       "depth": 3,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:triggerhandler#method:run()",
         "to": "ApexClass:invoicetriggerhandler#method:afterupdate(list<sobject>,map<id,sobject>)",
@@ -284,6 +297,7 @@
       "test": false,
       "depth": 4,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "ApexTrigger:invoicetrigger",
         "to": "ApexClass:triggerhandler#method:run()",
@@ -300,6 +314,7 @@
   ],
   "testClasses": 0,
   "packagesLeftOut": 0,
+  "beyondLimit": 0,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,

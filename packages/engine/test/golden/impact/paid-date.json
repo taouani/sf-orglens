@@ -23,6 +23,7 @@
   "depth": null,
   "beyondDepth": false,
   "minConfidence": "possible",
+  "limit": null,
   "results": [
     {
       "key": "ApexClass:invoicequeries",
@@ -32,6 +33,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicequeries#method:paidinvoices()",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -53,6 +55,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicequeries#method:paidinvoices()",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -74,6 +77,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceselector#method:bystatus(string)",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -95,6 +99,7 @@
       "test": false,
       "depth": 1,
       "confidence": "probable",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceselector#method:bystatus(string)",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -116,6 +121,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservice#method:markpaid(id)",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -137,6 +143,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservice#method:markpaid(id)",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -158,6 +165,7 @@
       "test": true,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -179,6 +187,7 @@
       "test": true,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -200,6 +209,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -221,6 +231,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -242,6 +253,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_purge_void#element:was_never_paid",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -263,6 +275,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_purge_void#element:was_never_paid",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -284,6 +297,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "ValidationRule:invoice__c.paid_requires_paid_date",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -305,6 +319,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "WorkflowRule:invoice__c.stamp_code_when_paid",
         "to": "CustomField:invoice__c.paid_date__c",
@@ -326,6 +341,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicecontroller#method:pay(id)",
         "to": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -347,6 +363,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicecontroller#method:pay(id)",
         "to": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -368,6 +385,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
         "to": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -389,6 +407,7 @@
       "test": false,
       "depth": 2,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
         "to": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -410,6 +429,7 @@
       "test": false,
       "depth": 2,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:triggerhandler#method:run()",
         "to": "ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)",
@@ -431,6 +451,7 @@
       "test": false,
       "depth": 2,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "ApexClass:triggerhandler#method:run()",
         "to": "ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)",
@@ -452,6 +473,7 @@
       "test": false,
       "depth": 3,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "ApexTrigger:invoicetrigger",
         "to": "ApexClass:triggerhandler#method:run()",
@@ -473,6 +495,7 @@
       "test": false,
       "depth": 3,
       "confidence": "probable",
+      "viaCalls": true,
       "reference": {
         "from": "AuraDefinitionBundle:invoicepanel",
         "to": "ApexClass:invoicecontroller#method:pay(id)",
@@ -494,6 +517,7 @@
       "test": false,
       "depth": 3,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "Flow:invoice_review_screen#element:mark_paid",
         "to": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
@@ -515,6 +539,7 @@
       "test": false,
       "depth": 3,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "Flow:invoice_review_screen#element:mark_paid",
         "to": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
@@ -536,6 +561,7 @@
       "test": false,
       "depth": 3,
       "confidence": "confirmed",
+      "viaCalls": true,
       "reference": {
         "from": "LightningComponentBundle:invoicesummary",
         "to": "ApexClass:invoicecontroller#method:pay(id)",
@@ -552,6 +578,7 @@
   ],
   "testClasses": 1,
   "packagesLeftOut": 0,
+  "beyondLimit": 0,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,

@@ -85,6 +85,56 @@ describe('orglens impact', () => {
     }
   });
 
+  // A limit, and the text without what is reached through a call (decision record 0111).
+  it.each([
+    ['the first ten of what refers to a field', ['Invoice__c.Amount__c', '--limit', '10'], 'amount-limit'],
+    [
+      'what refers to a field, without what is reached through a call',
+      ['Invoice__c.Paid_Date__c', '--no-calls'],
+      'paid-date-no-calls',
+    ],
+    [
+      'what a method refers to, without what it reaches through a call',
+      ['InvoiceController.pay', '--outgoing', '--no-calls'],
+      'pay-outgoing-no-calls',
+    ],
+    // The counts of a limited answer are of what it lists, and a test the table leaves out is said to be left out.
+    [
+      'the first twenty of what refers to a field, without what a call leads to',
+      ['Invoice__c.Paid_Date__c', '--limit', '20', '--no-calls'],
+      'paid-date-limit-no-calls',
+    ],
+    // A class among the first is listed with the member whose reference it holds, past the limit.
+    ['the first of what refers to a field', ['Invoice__c.Amount__c', '--limit', '1'], 'amount-limit-one'],
+    // A limit that leaves nothing out still says that the answer lists more than it.
+    ['what refers to a method, with a limit it passes', ['InvoicePricing.round', '--limit', '4'], 'round-limit-passed'],
+    // One result is named as one.
+    [
+      'the first of what a method refers to, without what a call leads to',
+      ['InvoiceController.pay', '--outgoing', '--limit', '1', '--no-calls'],
+      'pay-outgoing-limit-one',
+    ],
+  ])('prints %s as its golden file says', async (_what, args, file) => {
+    const dir = await fixtureWorkspace();
+    const shown = await orglens(dir, ['impact', ...args]);
+    expect(shown).toMatchObject({ code: 0, stderr: '' });
+    await expect(shown.stdout).toMatchFileSnapshot(`./golden/impact-${file}.txt`);
+    // --no-calls changes the text only: the JSON holds every result, and marks those the text leaves out.
+    const json = await orglensJson(dir, ['impact', ...args]);
+    expect(json).toMatchObject({ code: 0, command: 'impact', ok: true, error: null });
+    const without = args.filter((arg) => arg !== '--no-calls');
+    expect((await orglensJson(dir, ['impact', ...without])).data).toEqual(json.data);
+    const data = json.data as { results: { key: string; depth: number; viaCalls: boolean }[] };
+    const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const hidden = data.results.filter((result) => args.includes('--no-calls') && result.viaCalls);
+    // Each case of --no-calls that lists more than one result leaves one out of the text.
+    if (args.includes('--no-calls') && data.results.length > 1) expect(hidden.length).toBeGreaterThan(0);
+    for (const result of data.results) {
+      const line = new RegExp(`^${String(result.depth)} +${literal(result.key)} `, 'm');
+      expect([result.key, line.test(shown.stdout)]).toEqual([result.key, !hidden.includes(result)]);
+    }
+  });
+
   it('names the other components that have the name of the object, in the text and in the JSON', async () => {
     // A custom tab of an object has the name of the object too, as the file of its workflow rules has.
     const dir = await fixtureWorkspace((at) => {
@@ -158,6 +208,16 @@ describe('orglens impact', () => {
       component: { key: 'ApexClass:invoicepricing#method:round(integer)' },
       overloads: [],
     });
+    // --no-calls leaves out the tests that are reached through a call, and the text says so (decision record 0111).
+    const quiet = (await orglens(dir, ['impact', 'InvoicePricing.round', '--no-calls'])).stdout;
+    expect(quiet).toMatch(
+      /^\d+ of them (is a test|are tests), in \d+ test class(es)?\. (--no-calls leaves (it|them) out of the table|TEST marks the (one|\d+) the table shows, and --no-calls leaves out the other( \d+)?)\.$/m,
+    );
+    const header = quiet.split('\n').find((line) => line.startsWith('DEPTH'));
+    const marks = (await orglensJson(dir, ['impact', 'InvoicePricing.round'])).data as {
+      results: { test: boolean; viaCalls: boolean }[];
+    };
+    expect(header?.includes(' TEST ')).toBe(marks.results.some((result) => result.test && !result.viaCalls));
     // `private Result result`: an inner class and a variable that Apex tells apart, and a name does not.
     const both = ['ApexClass:invoicebatch#inner:result', 'ApexClass:invoicebatch#var:result'];
     expect(await orglens(dir, ['impact', 'InvoiceBatch.Result'])).toEqual({
@@ -672,6 +732,8 @@ describe('orglens impact', () => {
       [['--depth', '0'], '--depth takes a whole number from 1, and "0" is not one.'],
       [['--depth', 'all'], '--depth takes a whole number from 1, and "all" is not one.'],
       [['--depth', '1.5'], '--depth takes a whole number from 1, and "1.5" is not one.'],
+      [['--limit', '0'], '--limit takes a whole number from 1, and "0" is not one.'],
+      [['--limit', 'ten'], '--limit takes a whole number from 1, and "ten" is not one.'],
       [['--snapshot', 'latest'], '--snapshot takes the number of a snapshot, and "latest" is not one.'],
     ] as const) {
       const usage = await orglensJson(dir, ['impact', AMOUNT, ...args]);

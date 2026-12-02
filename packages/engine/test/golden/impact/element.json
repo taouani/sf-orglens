@@ -23,6 +23,7 @@
   "depth": null,
   "beyondDepth": false,
   "minConfidence": "possible",
+  "limit": null,
   "results": [
     {
       "key": "Flow:invoice_after_save",
@@ -32,6 +33,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_after_save#element:recalculate",
         "to": "Flow:invoice_recalculate",
@@ -53,6 +55,7 @@
       "test": false,
       "depth": 1,
       "confidence": "confirmed",
+      "viaCalls": false,
       "reference": {
         "from": "Flow:invoice_after_save#element:recalculate",
         "to": "Flow:invoice_recalculate",
@@ -69,6 +72,7 @@
   ],
   "testClasses": 0,
   "packagesLeftOut": 0,
+  "beyondLimit": 0,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,
