@@ -72,6 +72,7 @@ import { openWorkspace } from '../../src/api/workspace.ts';
 import { buildKey, parseKey, type ComponentKey } from '../../src/core/keys.ts';
 import { isReferenceKind, RESOLUTIONS } from '../../src/core/references.ts';
 import { holdsNoMetadata, listedMatcher, type CrossCheckPair } from '../../src/engines/cross-check.ts';
+import { setFor } from '../../src/engines/defaults.ts';
 import { compareFiles, fileMeaning, recordTypeContext, type Difference } from '../../src/engines/meaning.ts';
 import {
   dependencyLimits,
@@ -158,8 +159,9 @@ const CHANGES: Readonly<Record<Difference['change'], string>> = {
 };
 
 /**
- * The types whose components a snapshot reads in part (`ACCESS_INCOMPLETE`): an entry the org left out of them is
- * one the chunk of the snapshot did not let through, until work package 6 of Phase 4 reads them whole.
+ * The types whose components a snapshot reads in part (`ACCESS_INCOMPLETE`): an entry the org left out of one of
+ * their lists of permissions is one the chunk of the snapshot did not let through, until work package 6 of Phase 4
+ * reads them whole.
  */
 const READ_IN_PART = new Set(['MutingPermissionSet', 'PermissionSet', 'Profile']);
 
@@ -174,7 +176,8 @@ function kindOf(difference: Difference): 'explained' | 'user' | 'in part' | 'oth
   ) {
     return 'user';
   }
-  return READ_IN_PART.has(difference.type) && difference.change === 'removed' ? 'in part' : 'other';
+  const entry = difference.change === 'removed' && setFor(difference.type, [difference.element]) !== undefined;
+  return READ_IN_PART.has(difference.type) && entry ? 'in part' : 'other';
 }
 
 /**
@@ -193,20 +196,23 @@ export function meaningLines(
     const names = difference.element.split('/').map((name) => log.name(name));
     return names.every((name) => name !== null) ? names.join('/') : '(an element that is not shown)';
   };
-  const typeName = (difference: Difference): string =>
-    difference.type === '' ? 'text' : (log.name(difference.type) ?? '(a type that is not shown)');
+  // A file that neither side reads as XML is said by how both sides read it: as text, as bytes, or one and the other.
+  const typeName = (difference: Difference, forms: string): string =>
+    difference.type === '' ? `(${forms})` : (log.name(difference.type) ?? '(a type that is not shown)');
   const rows = new Map<string, { files: Set<string>; entries: number; explained: number; mayBe: number }>();
   const files = { same: 0, defaults: 0, user: 0, inPart: 0, other: [] as string[] };
   const mine = (path: string): Uint8Array | null => ours.get(path) ?? null;
   for (const [path, content] of ours) {
     const other = theirs(path);
     if (other === null) continue;
-    const differences = compareFiles(fileMeaning(path, content), fileMeaning(path, other), {
+    const [here, there] = [fileMeaning(path, content), fileMeaning(path, other)];
+    const forms = here.form === there.form ? here.form : `${here.form} here, ${there.form} from the org`;
+    const differences = compareFiles(here, there, {
       first: recordTypeContext(path, mine),
       second: recordTypeContext(path, theirs),
     });
     for (const difference of differences) {
-      const key = [typeName(difference), elementName(difference), CHANGES[difference.change]].join('\t');
+      const key = [typeName(difference, forms), elementName(difference), CHANGES[difference.change]].join('\t');
       const row = rows.get(key) ?? { files: new Set(), entries: 0, explained: 0, mayBe: 0 };
       row.files.add(path);
       row.entries += 1;
@@ -223,7 +229,7 @@ export function meaningLines(
         .filter((difference) => kindOf(difference) === 'other')
         .map((difference) => {
           const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}`;
-          return `${typeName(difference)} ${elementName(difference)} (${how})`;
+          return `${typeName(difference, forms)} ${elementName(difference)} (${how})`;
         });
       files.other.push(`- ${path}: ${[...new Set(said)].join('; ')}`);
     } else if (kinds.has('in part')) files.inPart += 1;

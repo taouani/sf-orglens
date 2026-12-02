@@ -84,6 +84,16 @@ The cross-check `[run 38]` `[run 39]`:
 
 The new components of Phase 4 add no row: no row has an end of one of the four access types (section 3).
 
+What the org rewrites in the files of the project `[run 39]`: 60 of the 188 files come back the same byte for byte,
+and 128 differ. The log names 80 of them, as in the runs before, and what the other 48 differ in it does not say. Of
+those it names, the 30 classes, 9 files of components and the body of the email template differ only by white space
+at the end of a line or of the file, and the objects, fields, flows and records of custom metadata by the elements the
+notes of Phase 2 and Phase 3 list. One file is new against them: the custom application comes back with the elements
+`isNavAutoTempTabsDisabled`, `isNavPersonalizationDisabled`, `isNavTabPersistenceDisabled` and
+`isOmniPinnedViewEnabled`, which its file does not have. The log names elements and never their values. Decision
+record 0113 builds the table of defaults on these notes, and the step "read" now says how the files differ in what
+they mean.
+
 ## 3. How the org hands out access (Q4, record 0105)
 
 The step "access" lists the four access types, makes two retrieves, and compares what comes back with the files of the

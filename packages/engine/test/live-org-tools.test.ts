@@ -353,11 +353,13 @@ describe('how the files that came back differ in what they mean', () => {
   const ours = new Map(
     Object.entries({
       'classes/A.cls': 'class A {\n}\n',
+      'classes/B.cls': 'class B {\n  // secret plans\n}\n',
       'objects/X__c/fields/A__c.field-meta.xml': field('    <label>A</label>\n'),
       'objects/X__c/fields/B__c.field-meta.xml': field('    <description>secret words</description>\n'),
       'objects/X__c/fields/C__c.field-meta.xml': field('    <label>C</label>\n'),
       'profiles/P.profile-meta.xml':
         '<Profile><classAccesses><apexClass>A</apexClass><enabled>true</enabled></classAccesses><custom>true</custom></Profile>',
+      'profiles/Q.profile-meta.xml': '<Profile><custom>true</custom><description>secret words</description></Profile>',
       'workflows/X__c.workflow-meta.xml': workflow(MADE_UP_USER),
       'pages/Missing.page': '<apex:page/>',
     }).map(([path, text]) => [path, Buffer.from(text)]),
@@ -365,6 +367,7 @@ describe('how the files that came back differ in what they mean', () => {
   const theirs = new Map(
     Object.entries({
       'classes/A.cls': 'class A {\r\n}',
+      'classes/B.cls': 'class B {\n  // other secret plans\n}\n',
       'objects/X__c/fields/A__c.field-meta.xml': field(
         '    <label>A</label>\n    <trackTrending>false</trackTrending>\n',
       ),
@@ -373,6 +376,7 @@ describe('how the files that came back differ in what they mean', () => {
         '    <label>C</label>\n    <somethingNew>maybe</somethingNew>\n',
       ),
       'profiles/P.profile-meta.xml': '<Profile><custom>true</custom></Profile>',
+      'profiles/Q.profile-meta.xml': '<Profile><custom>true</custom></Profile>',
       'workflows/X__c.workflow-meta.xml': workflow('someone@example.com'),
     }).map(([path, text]) => [path, Buffer.from(text)]),
   );
@@ -382,17 +386,21 @@ describe('how the files that came back differ in what they mean', () => {
     const { lines, unexplained } = meaningLines(log, ours, (path) => theirs.get(path) ?? null);
     expect(lines).toEqual([
       'What the files of the fixture project mean, held against the repository (decision records 0103 and 0113):',
-      'The same: 1. The same but for defaults the table of the engine explains: 1. Different only by the user of the outbound message, which the tool of the tests changes on the way: 1. Different only by entries the snapshot reads in part: 1. Different otherwise: 2.',
+      'The same: 1. The same but for defaults the table of the engine explains: 1. Different only by the user of the outbound message, which the tool of the tests changes on the way: 1. Different only by entries the snapshot reads in part: 1. Different otherwise: 4.',
       'TYPE                     ELEMENT                           CHANGE            FILES  ENTRIES  EXPLAINED  MAY BE A DEFAULT',
+      '(text)                   (the whole file)                  another value     1      1        0          0',
       'CustomField              description                       another value     1      1        0          0',
       'CustomField              somethingNew                      the org added     1      1        0          1',
       'CustomField              trackTrending                     the org added     1      1        1          0',
-      'Profile                  classAccesses                     the org left out  1      1        0          0',
+      'Profile                  classAccesses                     the org left out  1      1        0          1',
+      'Profile                  description                       the org left out  1      1        0          1',
       'WorkflowOutboundMessage  outboundMessages/integrationUser  another value     1      1        0          0',
+      '- classes/B.cls: (text) (the whole file) (another value)',
       '- objects/X__c/fields/B__c.field-meta.xml: CustomField description (another value)',
       '- objects/X__c/fields/C__c.field-meta.xml: CustomField somethingNew (the org added, may be a default)',
+      '- profiles/Q.profile-meta.xml: Profile description (the org left out, may be a default)',
     ]);
-    expect(unexplained).toBe(2);
+    expect(unexplained).toBe(4);
     expect(lines.join('\n')).not.toMatch(/secret|maybe|someone|billing-fixture/);
   });
 });

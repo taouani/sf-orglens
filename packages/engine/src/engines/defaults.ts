@@ -8,9 +8,11 @@
  * writes. Where a file holds that value, or holds no such element, the two mean the same.
  *
  * The page of its type in the Metadata API Developer Guide documents each element. Which value Salesforce writes where
- * a file gives none, the guide mostly does not say, so the value of a line is the one the test org writes: the step
- * "read" of the workflow "Live org" compares the files of the fixture project that the org hands back with the
- * repository, and says of each element that differs whether a line of this table explains it, without its value.
+ * a file gives none, the guide mostly does not say. So each line says where the test org showed that it writes the
+ * element (`source`): a note of the runs of the workflow "Live org", which names the element and never its value. The
+ * value is the reading of the author until a run shows it (`confirmedBy`): the step "read" of the workflow compares the
+ * files of the fixture project that the org hands back with the repository, and says of each element that differs
+ * whether a line of this table explains it, without its value.
  *
  * A type and an element are named as the Metadata API names them. The element is a path of names below the element
  * of the component: `trackTrending` is a child of the element `CustomField`, and `actionOverrides` one of
@@ -51,6 +53,16 @@ export interface DefaultLine {
   /** The element, by the names of the elements below the element of the component, joined by `/`. */
   readonly element: string;
   readonly value: DefaultValue;
+  /**
+   * The note of the runs of "Live org" that names the element as one the test org writes into a file of the fixture
+   * project that does not have it, with the number of its section: `docs/research/phase-0/real-org.md#3`.
+   */
+  readonly source: string;
+  /**
+   * The run of "Live org" whose step "read" showed the value: every difference it counted in the element, this line
+   * explained. `null` while no run has: the value is then the reading of the author.
+   */
+  readonly confirmedBy: number | null;
 }
 
 /** A list whose order Salesforce does not keep, so that it is compared as a set. */
@@ -64,6 +76,13 @@ export interface SetLine {
 const FALSE = { text: 'false' } as const;
 const TRUE = { text: 'true' } as const;
 
+/** The notes that name the elements, by the section that does. */
+const PHASE_0 = 'docs/research/phase-0/real-org.md#3';
+const PHASE_1 = 'docs/research/phase-1/real-org.md#3';
+const PHASE_2 = 'docs/research/phase-2/real-org.md#2';
+const PHASE_3 = 'docs/research/phase-3/real-org.md#2';
+const PHASE_4 = 'docs/research/phase-4/real-org.md#2';
+
 const FIELD = 'CustomField';
 const OBJECT = 'CustomObject';
 const APPLICATION = 'CustomApplication';
@@ -74,50 +93,74 @@ export const DEFAULTS: readonly DefaultLine[] = [
     type: OBJECT,
     element: 'actionOverrides',
     value: { with: { type: 'Default' }, only: ['actionName', 'formFactor', 'type'] },
+    source: PHASE_0,
+    confirmedBy: null,
   },
-  { type: OBJECT, element: 'allowInChatterGroups', value: FALSE },
-  { type: OBJECT, element: 'compactLayoutAssignment', value: { text: 'SYSTEM' } },
-  { type: OBJECT, element: 'enableActivities', value: FALSE },
-  { type: OBJECT, element: 'enableBulkApi', value: TRUE },
-  { type: OBJECT, element: 'enableFeeds', value: FALSE },
-  { type: OBJECT, element: 'enableHistory', value: FALSE },
-  { type: OBJECT, element: 'enableLicensing', value: FALSE },
-  { type: OBJECT, element: 'enableReports', value: FALSE },
-  { type: OBJECT, element: 'enableSearch', value: FALSE },
-  { type: OBJECT, element: 'enableSharing', value: TRUE },
-  { type: OBJECT, element: 'enableStreamingApi', value: TRUE },
+  { type: OBJECT, element: 'allowInChatterGroups', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: OBJECT, element: 'compactLayoutAssignment', value: { text: 'SYSTEM' }, source: PHASE_0, confirmedBy: null },
+  { type: OBJECT, element: 'enableActivities', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: OBJECT, element: 'enableBulkApi', value: TRUE, source: PHASE_0, confirmedBy: null },
+  { type: OBJECT, element: 'enableFeeds', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: OBJECT, element: 'enableHistory', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: OBJECT, element: 'enableLicensing', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: OBJECT, element: 'enableReports', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: OBJECT, element: 'enableSearch', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: OBJECT, element: 'enableSharing', value: TRUE, source: PHASE_0, confirmedBy: null },
+  { type: OBJECT, element: 'enableStreamingApi', value: TRUE, source: PHASE_0, confirmedBy: null },
   {
     type: OBJECT,
     element: 'externalSharingModel',
     value: { after: 'sharingModel', texts: { ControlledByParent: 'ControlledByParent' }, otherwise: 'Private' },
+    source: PHASE_0,
+    confirmedBy: null,
   },
-  { type: OBJECT, element: 'searchLayouts', value: { empty: true } },
-  { type: OBJECT, element: 'visibility', value: { text: 'Public' } },
-  { type: FIELD, element: 'externalId', value: FALSE },
-  { type: FIELD, element: 'isFilteringDisabled', value: FALSE },
-  { type: FIELD, element: 'isNameField', value: FALSE },
-  { type: FIELD, element: 'isSortingDisabled', value: FALSE },
-  { type: FIELD, element: 'required', value: FALSE },
-  { type: FIELD, element: 'restrictedAdminField', value: FALSE },
-  { type: FIELD, element: 'trackFeedHistory', value: FALSE },
-  { type: FIELD, element: 'trackHistory', value: FALSE },
-  { type: FIELD, element: 'trackTrending', value: FALSE },
-  { type: FIELD, element: 'unique', value: FALSE },
-  { type: APPLICATION, element: 'isNavAutoTempTabsDisabled', value: FALSE },
-  { type: APPLICATION, element: 'isNavPersonalizationDisabled', value: FALSE },
-  { type: APPLICATION, element: 'isNavTabPersistenceDisabled', value: FALSE },
-  { type: APPLICATION, element: 'isOmniPinnedViewEnabled', value: FALSE },
+  { type: OBJECT, element: 'searchLayouts', value: { empty: true }, source: PHASE_0, confirmedBy: null },
+  { type: OBJECT, element: 'visibility', value: { text: 'Public' }, source: PHASE_0, confirmedBy: null },
+  { type: FIELD, element: 'externalId', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: FIELD, element: 'isFilteringDisabled', value: FALSE, source: PHASE_3, confirmedBy: null },
+  { type: FIELD, element: 'isNameField', value: FALSE, source: PHASE_3, confirmedBy: null },
+  { type: FIELD, element: 'isSortingDisabled', value: FALSE, source: PHASE_3, confirmedBy: null },
+  { type: FIELD, element: 'required', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: FIELD, element: 'restrictedAdminField', value: FALSE, source: PHASE_1, confirmedBy: null },
+  { type: FIELD, element: 'trackFeedHistory', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: FIELD, element: 'trackHistory', value: FALSE, source: PHASE_1, confirmedBy: null },
+  { type: FIELD, element: 'trackTrending', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: FIELD, element: 'unique', value: FALSE, source: PHASE_0, confirmedBy: null },
+  { type: APPLICATION, element: 'isNavAutoTempTabsDisabled', value: FALSE, source: PHASE_4, confirmedBy: null },
+  { type: APPLICATION, element: 'isNavPersonalizationDisabled', value: FALSE, source: PHASE_4, confirmedBy: null },
+  { type: APPLICATION, element: 'isNavTabPersistenceDisabled', value: FALSE, source: PHASE_4, confirmedBy: null },
+  { type: APPLICATION, element: 'isOmniPinnedViewEnabled', value: FALSE, source: PHASE_4, confirmedBy: null },
   {
     type: 'CustomMetadata',
     element: 'values',
     value: { with: { value: null }, only: ['field', 'value'] },
+    source: PHASE_2,
+    confirmedBy: null,
   },
-  { type: 'Flow', element: 'areMetricsLoggedToDataCloud', value: FALSE },
-  { type: 'Flow', element: 'actionCalls/nameSegment', value: { sameAs: 'actionName' } },
-  { type: 'Flow', element: '**/filterLogic', value: { text: 'and' } },
-  { type: 'Flow', element: '**/styleProperties/verticalAlignment/stringValue', value: { text: 'top' } },
-  { type: 'Flow', element: '**/styleProperties/width/stringValue', value: { text: '12' } },
-  { type: 'RecordType', element: 'picklistValues', value: { everyValue: true } },
+  { type: 'Flow', element: 'areMetricsLoggedToDataCloud', value: FALSE, source: PHASE_2, confirmedBy: null },
+  {
+    type: 'Flow',
+    element: 'actionCalls/nameSegment',
+    value: { sameAs: 'actionName' },
+    source: PHASE_2,
+    confirmedBy: null,
+  },
+  { type: 'Flow', element: '**/filterLogic', value: { text: 'and' }, source: PHASE_2, confirmedBy: null },
+  {
+    type: 'Flow',
+    element: '**/styleProperties/verticalAlignment/stringValue',
+    value: { text: 'top' },
+    source: PHASE_2,
+    confirmedBy: null,
+  },
+  {
+    type: 'Flow',
+    element: '**/styleProperties/width/stringValue',
+    value: { text: '12' },
+    source: PHASE_2,
+    confirmedBy: null,
+  },
+  { type: 'RecordType', element: 'picklistValues', value: { everyValue: true }, source: PHASE_2, confirmedBy: null },
 ];
 
 /**
