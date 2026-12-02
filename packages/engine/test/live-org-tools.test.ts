@@ -1795,9 +1795,9 @@ describe('validating the changes of the history', () => {
     ]);
     expect(lines.slice(-3)).toEqual([
       // The mock org takes every other validation, also where the key has components that refuse it.
-      'Validations as the key says: 13 of 33, in N minutes.',
+      'Validations as the key says: 18 of 33, in N minutes.',
       'In part as the key says: 3. Salesforce would refuse it as the key says, and the problems name none of the components that refuse it in the key.',
-      '::warning::19 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key takes what Salesforce says where it is right (decision record 0107).',
+      '::warning::14 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 22, 23, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key takes what Salesforce says where it is right (decision record 0107).',
     ]);
     expectNoSecret(text());
     expect(text()).not.toMatch(/Secret|SecretPlan|Secret_Plan|Secret_App/);

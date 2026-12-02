@@ -2624,9 +2624,9 @@ changes:
       - { of: Flow:invoice_recalculate, from: "Flow:invoice_after_save#element:recalculate", verdict: refused, why: "A flow runs it as a subflow, and Salesforce does not delete what a version of a flow names." }
       - { of: RecordType:invoice__c.credit_note, from: "Flow:invoice_review_screen#element:is_paid_now", verdict: breaks, why: "The flow compares a text with the name of the record type, which nothing checks." }
       - { of: RecordType:invoice__c.credit_note, from: PermissionSet:invoice_manager, verdict: reached, why: The visibility of the record type goes with it. }
-      - { of: WorkflowFieldUpdate:invoice__c.stamp_legacy_code, from: WorkflowRule:invoice__c.stamp_code_when_paid, verdict: refused, why: "A workflow rule runs it as an action, and Salesforce does not delete an action a rule names." }
-      - { of: WorkflowOutboundMessage:invoice__c.notify_ledger, from: WorkflowRule:invoice__c.remind_when_sent, verdict: refused, why: "A workflow rule runs it as an action, and Salesforce does not delete an action a rule names." }
-      - { of: WorkflowTask:invoice__c.follow_up_on_void, from: WorkflowRule:invoice__c.follow_up_when_void, verdict: refused, why: "A workflow rule runs it as an action, and Salesforce does not delete an action a rule names." }
+      - { of: WorkflowFieldUpdate:invoice__c.stamp_legacy_code, from: WorkflowRule:invoice__c.stamp_code_when_paid, verdict: reached, why: "A workflow rule runs it as an action. Salesforce deletes an action a rule runs (run 39 of Live org), and the rule runs on without it." }
+      - { of: WorkflowOutboundMessage:invoice__c.notify_ledger, from: WorkflowRule:invoice__c.remind_when_sent, verdict: reached, why: "A workflow rule runs it as an action. Salesforce deletes an action a rule runs (run 39 of Live org), and the rule runs on without it." }
+      - { of: WorkflowTask:invoice__c.follow_up_on_void, from: WorkflowRule:invoice__c.follow_up_when_void, verdict: reached, why: "A workflow rule runs it as an action. Salesforce deletes an action a rule runs (run 39 of Live org), and the rule runs on without it." }
   - commit: delete-access
     removed:
       - PermissionSet:invoice_viewer
@@ -2639,8 +2639,8 @@ changes:
       - { of: CustomPermission:approve_large_invoices, from: LightningComponentBundle:invoicesummary, verdict: refused, why: "A module imports it, and Salesforce does not delete what a module imports." }
       - { of: CustomPermission:approve_large_invoices, from: PermissionSet:invoice_manager, verdict: reached, why: The permission goes with it. }
       - { of: CustomPermission:approve_large_invoices, from: ValidationRule:invoice__c.large_amount_needs_permission, verdict: refused, why: "The formula of a validation rule names it, and Salesforce does not delete what a formula names." }
-      - { of: MutingPermissionSet:invoice_no_create, from: PermissionSetGroup:billing_team, verdict: refused, why: "The group holds it, and Salesforce does not delete a permission set of a group." }
-      - { of: PermissionSet:invoice_viewer, from: PermissionSetGroup:billing_team, verdict: refused, why: "The group holds it, and Salesforce does not delete a permission set of a group." }
+      - { of: MutingPermissionSet:invoice_no_create, from: PermissionSetGroup:billing_team, verdict: reached, why: "The group holds it. Salesforce deletes a muting permission set of a group (run 39 of Live org), and the group goes on without it." }
+      - { of: PermissionSet:invoice_viewer, from: PermissionSetGroup:billing_team, verdict: reached, why: "The group holds it. Salesforce deletes a permission set of a group (run 39 of Live org), and the group goes on without it." }
   - commit: delete-rest
     removed:
       - AuraDefinitionBundle:invoicepanel
@@ -2660,4 +2660,4 @@ changes:
       - { of: CustomTab:invoice__c, from: Profile:billing_clerk, verdict: reached, why: The setting of the tab goes with it. }
       - { of: ExternalCredential:billing_gateway_auth, from: NamedCredential:billing_gateway, verdict: refused, why: "The named credential signs in with it, and Salesforce does not delete an external credential a named credential uses." }
       - { of: WorkflowAlert:invoice__c.invoice_overdue_alert, from: "Flow:invoice_after_save#element:send_overdue_alert", verdict: refused, why: "A flow sends the alert, and Salesforce does not delete what a version of a flow names." }
-      - { of: WorkflowAlert:invoice__c.invoice_overdue_alert, from: WorkflowRule:invoice__c.remind_when_sent, verdict: refused, why: "A workflow rule runs it as an action, and Salesforce does not delete an action a rule names." }
+      - { of: WorkflowAlert:invoice__c.invoice_overdue_alert, from: WorkflowRule:invoice__c.remind_when_sent, verdict: reached, why: "A workflow rule runs it as an action. Salesforce deletes the other kinds of action a rule runs (run 39 of Live org), and the rule runs on without it." }

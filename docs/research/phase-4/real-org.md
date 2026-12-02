@@ -1,0 +1,255 @@
+# real-org, with the fixture project of Phase 4
+
+What the runs against the test org showed after the fixture project grew from 148 to 157 components with the
+profile, the permission sets, the group and the muting permission set of Phase 4, recorded on 2 December 2026. Two runs
+of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, both started by the maintainer on `main`:
+
+- run 38, with the steps "deploy and read", at the commit of pull request 143;
+- run 39, with the steps "deploy, read, access, dates and validate", at the commit of pull request 146. The job took
+  10 minutes.
+
+Their logs are public. Every number of the org here is taken from those logs, and the numbers of the project from its
+files. Nothing was read from the org in another way, and no file of the org was kept. The note of Phase 3,
+[`../phase-3/real-org.md`](../phase-3/real-org.md), describes the org and the steps "deploy" and "read". This note
+says what is new: the three steps of work package 2 that answer Q4, Q5 and Q6 of the plan (decision records 0105,
+0106 and 0107). Claims are marked `[run 38]` or `[run 39]`, `[my reading]` where they rest on my reading of the code
+or the files, or `[unverified]`.
+
+In short:
+
+- **Salesforce accepted the deploy of all 157 components at the first attempt**, with no error `[run 38]`. The
+  profile was created, and the analysis of the snapshot misses no pair of the Dependency API: 342 pairs compared, 0
+  missed `[run 38]` `[run 39]`.
+- **The retrieve of record 0105 gives every access component of the fixture project whole**: every profile,
+  permission set, group and muting permission set of the org, with every component they can give access to, 567
+  members of 12 types in one retrieve of 45.5 seconds, 595 files and 11.3 MB unzipped `[run 39]`.
+- **A profile retrieved alone holds none of its permissions on components**, only its user permissions, as the
+  documentation says. A permission set, a group and a muting permission set retrieved alone are whole `[run 39]`.
+- **No row of the Dependency API has an end of the four access types** (0 of 669 rows) `[run 39]`. Nothing in the org
+  can cross-check what the analysis reads of access.
+- **The date of change moves with each deploy that changes an Apex class, a field of a custom object, a field of a
+  standard object, a validation rule and one file of a Lightning web component** `[run 39]`. Salesforce said that
+  each deploy changed each of the five. The date of the object `Invoice__c` did not move when its field and its rule
+  changed. The org gives `Account` no date.
+- **Of the 33 validations of the history, 23 ended as the key says** `[run 39]`. Four more were refused as the key
+  says, with problems whose names the log does not show. Six did not end as the key says. Five of those show that two
+  rules of the key were wrong. Salesforce deletes an action that a workflow rule runs, and a permission set or a
+  muting permission set that a group holds. The key is corrected: six verdicts are `reached` now, where they were
+  `refused` (section 5).
+- **The Metadata API refuses to delete a record type and a flow with an active version, for reasons of its own**
+  `[run 39]`. Those two validations say nothing of what refers to them.
+
+## Conditions
+
+- The same org as in the notes before: one Developer Edition org, API version 68.0. No other edition, no sandbox, no
+  org with person accounts and no org with a namespace of its own was measured.
+- Run 38 deployed the fixture project of key v4 for the first time and read the org once. Run 39 deployed the same
+  project again and ran the five steps in the order of the workflow, each after the one before it had succeeded.
+- The step "dates" changed five components of the fixture project in the org for about 20 seconds and sent them back
+  (section 4). The step "validate" made nothing: each of its 33 deploys was check-only.
+
+## 1. The deploy
+
+Run 38 deployed the project of key v4 in 53 seconds. Salesforce counted 157 components and found no error: 9 are new
+in the org, 30 were changed and 118 were as they were `[run 38]`. The 9 new ones are the components Phase 4 added: the
+profile, the two permission sets, the group, the muting permission set, the tab, the application and two classes
+`[my reading]`.
+
+Run 39 deployed the same files again, 57 seconds. Salesforce counted 157 components with no error. It said that 0 are
+new, **31 were changed and 126 were as they were** `[run 39]`. No file of the project changed between the two runs
+`[my reading of the history of the repository]`. Salesforce still counts 31 components as changed when it is sent
+the same files again. The log does not say which ones. Whether their dates of change move with such a deploy was not
+measured. Section 6 says what that means for a refresh.
+
+## 2. The read step
+
+Both runs read the org as before. The snapshot is `partial` for the same reason as in the runs before them: 6
+components that are not of the fixture project did not come back (2 fields, 2 objects and 2 record types of the tier).
+The fixture project is whole in it: 157 components listed, 157 retrieved, 188 files `[run 38]` `[run 39]`.
+
+The cross-check is the same in both runs `[run 38]` `[run 39]`:
+
+- 669 rows of the Dependency API, read whole;
+- 343 rows compared, which are 342 pairs;
+- the analysis has 331 of them, 6 as a reference to a part of the object Salesforce names, does not read 3 that an
+  expression of a page or an Aura component names, and gives nothing on purpose for 2 to `AggregateResult` (decision
+  record 0110);
+- **0 missed.**
+
+The new components of Phase 4 add no row: no row has an end of one of the four access types (section 3).
+
+## 3. How the org hands out access (Q4, record 0105)
+
+The step "access" lists the four access types, makes two retrieves, and compares what comes back with the files of the
+repository.
+
+What the org lists `[run 39]`: 45 profiles, 8 permission sets, 23 permission set groups and 1 muting permission set.
+Of what they can give access to, it lists 399 objects, 34 Apex classes, 2 pages, 6 tabs, 34 applications, 1 custom
+permission, 8 flows and 4 record types, and 84 fields.
+
+**Retrieve 1, the five access components of the fixture project alone**, took 4.7 seconds and gave 5 files
+`[run 39]`:
+
+- **The profile `Billing_Clerk` came back with none of its 9 entries on components.** It holds only its 5 user
+  permissions and its elements with one value. A profile retrieved alone holds no permission on a component that is
+  not in the same retrieve, as the documentation of the Metadata API says.
+- **The two permission sets, the group and the muting permission set came back whole.** Every entry of the
+  repository came back with the values the repository writes. Three entries of the repository that give nothing,
+  where every flag is false, are not in the files of the org: `classAccesses ParserTorture` and
+  `fieldPermissions Invoice__c.Legacy_Code__c` of `Invoice_Manager`, and `customPermissions Approve_Large_Invoices` of
+  `Invoice_Viewer`. The org does not write such an entry into a permission set. Record 0105 reads no reference from it.
+
+**Retrieve 2, every access component the org lists with every component they can give access to**, is the retrieve of
+record 0105 `[run 39]`:
+
+- 567 members of 12 types: the four access types and the eight types they give access to. Of the objects, 2 that only
+  a listed field or record type names were asked for as well.
+- It ended as succeeded after 45.5 seconds, with 595 files, 869,944 bytes zipped and 11,266,840 bytes unzipped. That
+  is 6 %, 2 % and 2 % of the limits of one retrieve (10,000 files, 39 MB zipped, 600 MB unzipped).
+- Salesforce said of 4 members that it cannot find them (2 objects and 2 record types). They are the components the
+  read step does not get back either. It made 2 other remarks.
+- **All five access components of the fixture project came back whole**, with every entry of the repository as the
+  repository writes it, `viewAllFields` and `flowAccesses` among them.
+
+**What a profile holds when it is retrieved with all.** The org writes an entry into a profile for every component of
+the retrieve it can give access to, also where the entry gives nothing `[run 39]`. `Billing_Clerk` has 34 entries
+`classAccesses`, of which 33 give nothing, 943 entries `fieldPermissions`, of which 832 give nothing, and 193
+`tabVisibilities`, of which 6 are hidden. The repository writes 10 entries for it. A permission set holds only the
+entries that give something.
+
+**The other access components of the org** came back too `[run 39]`: 44 profiles, 6 permission sets and 22 groups,
+and no other muting permission set. The 44 profiles hold 41,492 entries `fieldPermissions`, of which 19,603 give
+nothing, 8,074 `tabVisibilities` and 1,496 `classAccesses`. **30 entries `classAccesses`, 8 `objectPermissions` and 2
+`pageAccesses` of those profiles give access to components of the fixture project.** These are grants of profiles of
+the org that the repository does not hold, such as those of the administrator's profile `[my reading]`. An answer
+about who can reach a class of the project has to read them, as record 0105 does.
+
+**The Dependency API reports nothing of access**: none of the 669 rows has an end of one of the four types `[run 39]`.
+What the analysis reads of access cannot be cross-checked against the org. The key is the only check.
+
+The step took 64 seconds, with 57 requests.
+
+## 4. Which dates of change move (Q5, record 0106)
+
+The step "dates" listed the org as a snapshot does, deployed five components of the fixture project changed, listed
+it again, deployed the five as the repository holds them, and listed it a third time `[run 39]`. Of an object, the
+deploys sent only the changed field or rule, without the object's own elements. Salesforce took that form.
+
+Each listing took 7.6 to 7.8 seconds and gave 1,796 components of 333 types. **895 of them have a date of change**:
+the org gives the rest no date, or the first instant of 1970, which the step counts as none. The org refused to list
+`ContentWorkspace` each time, as it refuses in the read step (`INVALID_FIELD`). The step made 1,023 requests and took
+38 seconds.
+
+Both deploys took 7 seconds each. Salesforce accepted all five each time and said of each that the deploy changed it.
+
+| Component | Why it is one of the five | Date with the change | Date with the files sent back |
+| --- | --- | --- | --- |
+| ApexClass `InvoiceService` | code, a component of its own | moved | moved |
+| CustomField `Invoice__c.Amount__c` | a field of a custom object | moved | moved |
+| CustomField `Account.Credit_Limit__c` | a field of a standard object | moved | moved |
+| ValidationRule `Invoice__c.Paid_Requires_Paid_Date` | a part of an object that is not a field | moved | moved |
+| LightningComponentBundle `invoiceBadge` | one file of a bundle of several files | moved | moved |
+| CustomObject `Invoice__c` | the object of a changed field and rule | did not move | did not move |
+| CustomObject `Account` | the object of a changed field | no date | no date |
+
+**Between two listings, nothing else in the org moved**: exactly these 5 dates moved each time, no component got a
+new id, and none came or went `[run 39]`. `ContentWorkspace`, which the org refused to list, is not compared.
+
+So, in the test org:
+
+- **The date of a class, a field, a validation rule and a Lightning web component moves with a change**, also when the
+  change is in one file of the bundle or in the label of a field of a standard object.
+- **The date of a custom object does not follow its fields and rules.** A field and a rule are listed with dates of
+  their own, and those move.
+- **A standard object has no date.** Record 0106 expected that its date does not follow its fields. The org gives it
+  none at all.
+
+No other type was measured. Every other type, ApexTrigger among them, gets no measure from this run.
+
+## 5. What the validations say (Q6, record 0107)
+
+The step "validate" sent 33 check-only deploys, one for each component that a commit of `fixtures/history` deletes
+and one for the change of type, in 2.6 minutes `[run 39]`. Salesforce made nothing of them. For each, the step says
+whether Salesforce would take the change, and holds that against the verdicts of key v4.
+
+**23 of the 33 ended as the key says.** Salesforce refused 10 of them and named in its problems some or all of the
+components that refuse them in the key: the delete of the object `Tax_Code__c`, the global value set, the class
+`InvoiceController`, the Lightning web component `invoiceBadge`, the email template, the record of custom metadata,
+the email folder, the custom label, the custom permission and the email alert. It took the 13 others, where the key has
+nothing that refuses them: the trigger, the page `InvoiceList`, the named credential, the field set, the quick
+action, the report type, the validation rule, the workflow rule with its field update, the profile, the Aura
+component, the group, the tab and the application.
+
+**4 were refused as the key says, and the log does not name the components that refuse them**, since the problem is
+of a form the step does not know and shows only its everyday words:
+
+- 1, the change of `Invoice__c.Due_Date__c` from a date to a text. Its everyday words are "Cannot … type … to
+  existing …". Whether Salesforce refused it for the Apex and the formulas that name the field, as the key says, is
+  not shown. The full message is on the page "Deployment Status" of the test org `[unverified]`.
+- 2, the delete of `Invoice__c.Amount__c`: "This custom field is referenced … in …", twice.
+- 10, the delete of the flow `Invoice_Recalculate`: "insufficient access … on … id". This is not about what refers to
+  the flow. **The Metadata API does not delete a flow with an active version** `[run 39]`, so the validation says
+  nothing of the subflow element of `Invoice_After_Save` that the key has refuse it.
+- 31, the delete of the external credential: "This … is referenced … in … the … and … Named … Parameter …", which is
+  the named credential, as the key says.
+
+**6 did not end as the key says** `[run 39]`:
+
+- 15, the delete of the record type `Invoice__c.Credit_Note`: Salesforce refused it, with "Cannot … record type …
+  API". **The Metadata API does not delete a record type.** The key has two components that refer to it, one that
+  breaks and one that is reached. The validation says nothing of them, and the key stays as it is.
+- 19, 20 and 21, the delete of the field update `Invoice__c.Stamp_Legacy_Code`, the outbound message
+  `Invoice__c.Notify_Ledger` and the task `Invoice__c.Follow_Up_On_Void`: **Salesforce takes each delete, though an
+  active workflow rule runs the action.** The key said `refused` for the rule.
+- 24 and 25, the delete of the permission set `Invoice_Viewer` and the muting permission set `Invoice_No_Create`:
+  **Salesforce takes each delete, though the group `Billing_Team` holds it.** The key said `refused` for the group.
+
+**The key is corrected** in the pull request of this note, as `fixtures/README.md` asks:
+
+- `refused` becomes `reached` for the three workflow rules of validations 19 to 21.
+- `refused` becomes `reached` for the group of validations 24 and 25.
+- `refused` becomes `reached` for the workflow rule `Remind_When_Sent`, which runs the email alert of validation 29.
+  Salesforce refused that delete because a flow sends the alert, and named the flow. By the same rule as for the
+  other actions, the rule does not refuse it.
+- The two rules of `VERDICT_RULES` in `fixture-key.test.ts` and of `fixtures/README.md` change with them. The key
+  holds 79 verdicts `refused`, 12 `breaks` and 27 `reached` now, of 118.
+
+A check-only deploy cannot tell `breaks` from `reached`. I chose `reached` for both rules `[my reading]`. Salesforce
+keeps an action of a rule and a member of a group as a link to the component, and I expect it to remove the link with
+the component, as a permission goes with a deleted field. The rule then runs without the action, and the group gives
+what its other sets give. Whether a deploy that is made does that, rather than leave the rule or the group broken, is
+`[unverified]`. The maintainer can choose `breaks` instead.
+
+With the corrected key, the same run would give 28 of 33 as the key says, 4 in part, and 1 not as the key says, the
+record type `[my reading]`.
+
+## 6. What follows for the work packages
+
+- **Work package 5 (the rules of a change)** takes the two corrected rules. An answer about the delete of a record
+  type or of a flow with an active version could say that the Metadata API refuses that delete whatever refers to the
+  component. That is a proposal, not a decision.
+- **Work package 6 (access)** reads the profiles and permission sets from the retrieve of record 0105, which gives
+  them whole. A profile retrieved with all holds an entry for each component it can give access to, mostly entries
+  that give nothing, so the analysis has to leave out an entry whose every flag is false or whose tab is hidden. It
+  cannot hold what it reads against the Dependency API.
+- **The cost of the permissions (record 0106, point 7)**: in the test org, retrieve 2 asked for 567 members and took
+  45.5 seconds, with 11.3 MB unzipped. The profiles hold 41,492 field permissions: about 44 profiles times 943 fields.
+  That product grows with an org. The size of the target of record 0037 was not measured.
+- **Work package 8 (refresh)** can trust the dates of `ApexClass`, `CustomField`, `ValidationRule` and
+  `LightningComponentBundle`. Every other type is retrieved every time. So is a component the org gives no date, and
+  that is about half of what the test org lists (901 of 1,796). The date of a custom object does not show that its
+  fields or rules changed. Since a part comes with its object in a retrieve, a changed field or rule has to make the
+  refresh retrieve its object again `[my reading]`. A deploy of unchanged files makes Salesforce change some
+  components all the same (31 in run 39). If their dates move, a refresh retrieves them again. That costs time and
+  misses nothing.
+
+## 7. What was not measured
+
+- Whether a delete that is made does what its check-only validation says, and whether the rule and the group of
+  section 5 run on without the deleted component.
+- The full text of the problems of a form the step does not know, among them the refused change of type. Only the page
+  "Deployment Status" of the test org shows them.
+- Which 31 components Salesforce counted as changed in the deploy of run 39, and whether their dates moved.
+- The dates of every type other than the five of section 4, and which types the 901 components without a date are of.
+- The time and the size of retrieve 2 in an org of the size of record 0037.
+- Any org other than the one Developer Edition org.

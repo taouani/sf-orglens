@@ -614,17 +614,20 @@ On a delete:
 
 - `refused`: Apex code that names it, as a field, in a query, as a token or as a type (Salesforce compiles Apex and
   keeps what it names); a flow; a formula of a field, a validation rule, a workflow rule or a quick action; a field
-  set; the fields of an outbound message; an alert that sends a template; a rule that runs an action; a record of
-  custom metadata that points at a field; a picklist that takes its values from a global value set; a named
-  credential that signs in with an external credential; a Lightning web component that imports it or holds it in its
-  template; an Aura component that has it as controller, holds it, or names it in an expression of its markup; a
-  permission set group that holds a permission set.
+  set; the fields of an outbound message; an alert that sends a template; a record of custom metadata that points at
+  a field; a picklist that takes its values from a global value set; a named credential that signs in with an
+  external credential; a Lightning web component that imports it or holds it in its template; an Aura component that
+  has it as controller, holds it, or names it in an expression of its markup.
 - `breaks`: Apex that names it only in a text, as in a query built as text, a name in a string or a named credential
   in the address of a callout; a flow that compares a text with the name of a record type; an Aura component that
   names it in the text of an attribute, such as the fields of `force:recordData`, or in its JavaScript; an email
   template that names it in a merge field, which then stays empty.
 - `reached`: a report type that shows it as a column, which Salesforce takes out; a profile or a permission set that
-  grants it, where the permission goes with it.
+  grants it, where the permission goes with it; a workflow rule that runs it as an action, and a permission set
+  group that holds it, a permission set or a muting permission set. Run 39 of "Live org" showed that Salesforce
+  deletes an action a rule runs and a permission set of a group. I read that the rule runs on without the action and
+  the group goes on without the set, as a permission goes with a field; a check-only deploy cannot show it
+  `[unverified]`.
 
 On the change of a date to a text:
 
@@ -638,6 +641,9 @@ What the documentation says: Salesforce does not change the type of a field that
 a component that Apex or a version of a flow names (help articles 000385947 and 000387461, and the Metadata API
 Developer Guide on destructive changes). Apex that builds a query as text is not checked when it is saved. The other
 rules are what follows from how Salesforce saves each kind of component, and the run on the test org measures them.
+Run 39 of "Live org" (2 December 2026) validated each of the 33 deletes and the change of type. It contradicted two
+rules, which said `refused` for a workflow rule that runs an action and for a group that holds a permission set:
+both are `reached` now. `docs/research/phase-4/real-org.md` says what each validation showed.
 
 What the history does not key:
 
@@ -647,9 +653,11 @@ What the history does not key:
   Salesforce probably refuses to delete a field a page names. The validation rule `Credit_Note_Is_Negative` compares
   the name of the record type with a text, which the key of Phase 1 holds as no reference, and the rule stops
   working once the record type `Credit_Note` is deleted.
-- Whether the Metadata API deletes a record type, or a flow with an active version, at all. If it does not, the
-  validation of the run is refused for that reason alone, and says nothing of what refers to them: the subflow that
-  `Invoice_After_Save` starts, and the flow that compares a text with the name of `Credit_Note`.
+- What refers to a record type or a flow with an active version, on a delete through the Metadata API. Run 39 of
+  "Live org" showed that the API refuses both deletes for a reason of its own: the record type with a message about
+  the API, and the flow with one about access rights. Their validations say nothing of what refers to them: the
+  subflow that `Invoice_After_Save` starts, and the flow that compares a text with the name of `Credit_Note`. The
+  verdicts of the key for these stay as the rules give them.
 - A change of the API version of a component, a component that moves to another file, and what a change does to a
   component of a managed package.
 
