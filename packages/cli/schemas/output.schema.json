@@ -1580,7 +1580,18 @@
     "comparisonComponent": {
       "description": "A component that differs, one whose files differ only where the table of defaults explains it, or one with references that the analysis found on one side only.",
       "type": "object",
-      "required": ["key", "type", "fullName", "change", "files", "references", "analysed", "parts", "mayBeDefault"],
+      "required": [
+        "key",
+        "type",
+        "fullName",
+        "change",
+        "files",
+        "references",
+        "analysed",
+        "parts",
+        "itself",
+        "mayBeDefault"
+      ],
       "additionalProperties": false,
       "properties": {
         "key": { "type": "string" },
@@ -1665,7 +1676,7 @@
           }
         },
         "parts": {
-          "description": "The parts inside its files that are added, removed or changed, such as a label of the file of the labels or a rule of a file of workflow rules, sorted by key. Each makes the component changed, and is in `components` too. An added part counts where the second side holds it inside a file of the component, a removed one where the first does, and a changed one where both do and its entry differs. A part that the other side may lack only because it did not read it is not here, and neither is one that differs only by what an analysis holds of it. Empty for an added or removed component.",
+          "description": "The parts that are added, removed or changed, sorted by key. A part inside its files, such as a label of the file of the labels or a rule of a file of workflow rules, makes the component changed and is in `components` too. Such a part counts as added where the second side holds it inside a file of the component, as removed where the first does, and as changed where both do and its entry differs. It is not here where the other side may lack it only because it did not read it, nor where it differs only by what an analysis holds of it. A member or an inner class of a class or a trigger is here where its own lines differ, and an element of a flow where a difference of the file that no line of the table explains is in its entry, only where the analyses are compared (decision record 0119). Empty for an added or removed component.",
           "type": "array",
           "items": {
             "type": "object",
@@ -1676,6 +1687,10 @@
               "change": { "enum": ["added", "removed", "changed"] }
             }
           }
+        },
+        "itself": {
+          "description": "True where the component differs outside the parts it lists: a class or a trigger in its lines outside every member or in its other files, a flow outside every element, a file of labels or of workflow rules outside the entries of its parts. True for an added or removed component and for a changed one none of whose parts differs, false for one that is the same (decision record 0119).",
+          "type": "boolean"
         },
         "mayBeDefault": {
           "description": "True for a changed component that differs only where a file may hold a default the table does not know.",

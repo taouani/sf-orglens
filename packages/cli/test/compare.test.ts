@@ -361,6 +361,7 @@ describe('orglens compare', () => {
       references: [],
       analysed: [],
       parts: [],
+      itself: change !== 'same',
       mayBeDefault: false,
     });
     reports.change = (report) => ({
@@ -400,6 +401,23 @@ describe('orglens compare', () => {
         })),
         ...Array.from({ length: 25 }, (_, at) => component(`New${String(at + 10)}__c`, 'added')),
         {
+          key: 'ApexClass:invoiceservice' as Engine.ComparisonComponent['key'],
+          type: 'ApexClass',
+          fullName: 'InvoiceService',
+          change: 'changed',
+          files: [],
+          references: [],
+          analysed: [
+            { side: 'first', key: 'ApexClass:invoiceservice#method:old()' as Engine.ComparisonComponent['key'] },
+          ],
+          parts: [
+            { key: 'ApexClass:invoiceservice#method:old()' as Engine.ComparisonComponent['key'], change: 'removed' },
+            { key: 'ApexClass:invoiceservice#method:run()' as Engine.ComparisonComponent['key'], change: 'changed' },
+          ],
+          itself: false,
+          mayBeDefault: false,
+        },
+        {
           key: 'CustomLabels:customlabels' as Engine.ComparisonComponent['key'],
           type: 'CustomLabels',
           fullName: 'CustomLabels',
@@ -411,6 +429,7 @@ describe('orglens compare', () => {
             { key: 'CustomLabel:overdue' as Engine.ComparisonComponent['key'], change: 'changed' },
             { key: 'CustomLabel:thanks' as Engine.ComparisonComponent['key'], change: 'removed' },
           ],
+          itself: false,
           mayBeDefault: false,
         },
       ],
@@ -435,11 +454,19 @@ describe('orglens compare', () => {
       'and 2 more: --json lists them all',
     ]);
     // A file that holds parts is changed with them, and names them (decision record 0118).
-    const labels = lines.indexOf('CustomLabels:customlabels (CustomLabels)');
+    const labels = lines.indexOf('CustomLabels:customlabels (CustomLabels): only its parts differ');
     expect(lines.slice(labels, labels + 3)).toEqual([
-      'CustomLabels:customlabels (CustomLabels)',
-      '  part inside its file that differs: CustomLabel:overdue',
-      '  part inside its file only in #1: CustomLabel:thanks',
+      'CustomLabels:customlabels (CustomLabels): only its parts differ',
+      '  part that differs: CustomLabel:overdue',
+      '  part only in #1: CustomLabel:thanks',
+    ]);
+    // So does a class with its members, each named once (decision record 0119).
+    const service = lines.indexOf('ApexClass:invoiceservice (InvoiceService): only its parts differ');
+    expect(lines.slice(service, service + 4)).toEqual([
+      'ApexClass:invoiceservice (InvoiceService): only its parts differ',
+      '  part only in #1: ApexClass:invoiceservice#method:old()',
+      '  part that differs: ApexClass:invoiceservice#method:run()',
+      'CustomLabels:customlabels (CustomLabels): only its parts differ',
     ]);
     expect(lines).toContain('    element19: "one" -> "two"');
     expect(lines).not.toContain('    element20: "one" -> "two"');

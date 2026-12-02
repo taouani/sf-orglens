@@ -9,9 +9,10 @@ TYPE       SAME  CHANGED  ADDED  REMOVED  NOT READ
 ApexClass  0     1        1      1        1
 
 Changed:
-ApexClass:greeter (Greeter)
+ApexClass:greeter (Greeter): only its parts differ
   file classes/Greeter.cls and force-app/main/default/classes/Greeter.cls
     the whole file: the text differs from line 2
+  part that differs: ApexClass:greeter#method:greet()
 
 Added, only in snapshot #2 of "repo":
   ApexClass (1): RepoOnly

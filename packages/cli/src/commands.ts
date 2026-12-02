@@ -1509,8 +1509,11 @@ const EXPLAINED_AS: Readonly<Record<NonNullable<ComparisonDifference['explained'
 
 /** The lines of a changed component. */
 function changedLines(component: ComparisonComponent, label: Readonly<Record<'first' | 'second', string>>): string[] {
+  // A member or an element on one side only is a part, which is listed once.
+  const listed = new Set<string>(component.parts.map((part) => part.key));
+  const only = component.parts.length > 0 && !component.itself ? ': only its parts differ' : '';
   const lines = [
-    `${component.key} (${component.fullName})${component.mayBeDefault ? ': every difference may be a default the table does not know' : ''}`,
+    `${component.key} (${component.fullName})${only}${component.mayBeDefault ? ': every difference may be a default the table does not know' : ''}`,
   ];
   for (const file of component.files) {
     if (file.first === null || file.second === null) {
@@ -1549,15 +1552,17 @@ function changedLines(component: ComparisonComponent, label: Readonly<Record<'fi
     ...someOf(
       component.parts.map((part) =>
         part.change === 'changed'
-          ? `  part inside its file that differs: ${part.key}`
-          : `  part inside its file only in ${label[part.change === 'added' ? 'second' : 'first']}: ${part.key}`,
+          ? `  part that differs: ${part.key}`
+          : `  part only in ${label[part.change === 'added' ? 'second' : 'first']}: ${part.key}`,
       ),
       MOST_DIFFERENCES_SHOWN,
       '  ',
     ),
     ...referenceLines(component, label),
     ...someOf(
-      component.analysed.map((part) => `  only the analysis of ${label[part.side]} holds ${part.key}`),
+      component.analysed
+        .filter((part) => !listed.has(part.key))
+        .map((part) => `  only the analysis of ${label[part.side]} holds ${part.key}`),
       MOST_DIFFERENCES_SHOWN,
       '  ',
     ),

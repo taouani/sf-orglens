@@ -359,7 +359,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   parts is `added` or `removed`. Its files are paired by their names below the folder of their `-meta.xml` file and
   read only where their blobs differ. A part inside the file of another is compared by its own entry on each side, and
   that file without the entries of parts, and the component of that file is changed with each part inside it that is
-  added, removed or changed, which it lists (`parts`, decision record 0118). The references are held by their two
+  added, removed or changed, which it lists (`parts`, decision record 0118). It lists a member of a class or a trigger
+  too where the lines it holds of its own differ, which the store keeps a hash of (`component_version.content_hash`),
+  and an element of a flow where a difference the table does not explain is in its entry, and says whether it differs
+  outside its parts (`itself`, decision record 0119). The references are held by their two
   ends, their kind and `op`, read only for versions that differ, and compared only where both sides were analysed by
   one version of the engine. A reference on one side only is listed, and does not make a component changed.
   `orglens compare <first> [second]` (`api/compare.ts`, decision record 0115) holds the second snapshot against the

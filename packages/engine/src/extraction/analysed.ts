@@ -15,9 +15,14 @@ export interface AnalysedComponent {
   /**
    * What defines the component in the source: the path of its file, and the SHA-256 of its content. For a
    * component that is a part of a file, the content is that part. `null`: the source names the component and
-   * does not define it.
+   * does not define it. `ownHash` is the SHA-256 of what a class, a trigger or an inner class holds of its own: its
+   * content without its members and inner classes (decision record 0119). Not given where that is the content.
    */
-  readonly definition: { readonly path: string; readonly contentHash: Uint8Array } | null;
+  readonly definition: {
+    readonly path: string;
+    readonly contentHash: Uint8Array;
+    readonly ownHash?: Uint8Array | undefined;
+  } | null;
   /** What the analysis read of the component. `null`: nothing of it was analysed. */
   readonly attrs: Readonly<Record<string, JsonValue>> | null;
   /** The references that start from this component. Each has passed `validateReference`. */

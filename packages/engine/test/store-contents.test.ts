@@ -89,7 +89,15 @@ describe.each(DRIVERS)('what a comparison reads of a snapshot, with $name', (dri
     const after = readSnapshotContents(store, id);
     expect(after.analysedBy).toBe('0.2.0');
     expect([...after.components]).toEqual([
-      [SERVICE, { version: expect.any(Number) as number, name: 'InvoiceService' }],
+      [
+        SERVICE,
+        {
+          version: expect.any(Number) as number,
+          name: 'InvoiceService',
+          // What the version holds of its own, in hex (decision record 0119).
+          content: Buffer.from(sha('InvoiceService 0')).toString('hex').toUpperCase(),
+        },
+      ],
     ]);
     store.close();
   });

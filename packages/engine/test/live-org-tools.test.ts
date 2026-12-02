@@ -470,6 +470,7 @@ describe('the test org held against the fixture project by the comparison of the
     references: more.references ?? [],
     analysed: more.analysed ?? [],
     parts: more.parts ?? [],
+    itself: change === 'added' || change === 'removed' || (change === 'changed' && (more.parts ?? []).length === 0),
     mayBeDefault: false,
   });
   const snapshot = (id: number, kind: 'git' | 'org'): ComparisonReport['first'] => ({

@@ -166,11 +166,20 @@ export interface ComparisonComponent {
   /** The component or a part of it that the analysis of one side holds and that of the other not. */
   readonly analysed: readonly { readonly side: 'first' | 'second'; readonly key: ComponentKey }[];
   /**
-   * The parts inside its files that are added, removed or changed, such as a label of the file of the labels, each of
-   * which makes it changed (decision record 0118). Each is in `components` too. A part that the other side may lack
-   * only because it did not read it (`notRead`) is not here.
+   * The parts that are added, removed or changed, sorted by key. A part inside its files, such as a label of the file
+   * of the labels, makes it changed and is in `components` too (decision record 0118). A part that the other side may
+   * lack only because it did not read it (`notRead`) is not here. A member of a class or a trigger is here where its
+   * own lines differ, and an element of a flow where a difference of the file that is not explained is in its entry
+   * (decision record 0119). Members and elements are here only where the analyses are compared.
    */
   readonly parts: readonly { readonly key: ComponentKey; readonly change: 'added' | 'removed' | 'changed' }[];
+  /**
+   * True where the component differs outside the parts it lists: a class or a trigger in its lines outside every
+   * member or in its other files, a flow outside every element, a file of labels or of workflow rules outside the
+   * entries of its parts (decision record 0119). True for a component that is added or removed, and for a changed one
+   * none of whose parts differs. False for one that is the same.
+   */
+  readonly itself: boolean;
   /** True for a changed component that differs only where a file may hold a default the table does not know. */
   readonly mayBeDefault: boolean;
 }
@@ -406,6 +415,7 @@ const componentOf = (component: ComparedComponent): ComparisonComponent => ({
   references: component.references.map(({ side, reference }) => ({ side, ...reference })),
   analysed: component.analysed,
   parts: component.parts,
+  itself: component.itself,
   mayBeDefault: component.mayBeDefault,
 });
 

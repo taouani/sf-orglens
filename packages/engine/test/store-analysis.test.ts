@@ -32,6 +32,7 @@ import {
   type GraphLink,
   type GraphReference,
 } from '../src/store/graph.ts';
+import { readSnapshotContents } from '../src/store/contents.ts';
 import { MIGRATIONS } from '../src/store/migrate.ts';
 import type { SqlValue } from '../src/store/driver.ts';
 import { openStore, type Store } from '../src/store/open.ts';
@@ -1562,6 +1563,36 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
     for (const codes of Object.values(REFERENCE_CODES)) {
       expect(Object.values(codes)).toEqual(Object.values(codes).map((_, index) => index + 1));
     }
+    store.close();
+  });
+
+  it('migrates a database of schema version 16: each version keeps what it holds of its own, once an analysis holds it', () => {
+    const path = join(temp.next(), 'orglens.sqlite');
+    openStore({ path, driver, migrations: MIGRATIONS.slice(0, 16) }).close();
+    const store = openStore({ path, driver });
+    expect(store.migrated).toEqual({ from: 16, to: MIGRATIONS.length });
+    // A class holds its lines without those of its members of its own (decision record 0119).
+    const SERVICE = key('ApexClass', 'InvoiceService');
+    const own = sha('the lines of the class without its members');
+    const file = 'classes/InvoiceService.cls';
+    const service: AnalysedComponent = {
+      ...component(SERVICE, 'InvoiceService', file),
+      definition: { path: file, contentHash: sha('the whole file'), ownHash: own },
+    };
+    const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex').toUpperCase();
+    const contents = (id: number): Map<string, string | null> =>
+      new Map([...readSnapshotContents(store, id).components].map(([one, held]) => [one, held.content]));
+    const first = snapshot(store);
+    writeAnalysis(store, first, analysisOf([...project(), service]));
+    const written = contents(first);
+    expect(written.get(SERVICE)).toBe(hex(own));
+    expect(written.get(AMOUNT)).toBe(hex(sha('objects/Invoice__c/fields/Amount__c.field-meta.xml v1')));
+    expect(written.get(ACCOUNT)).toBeNull();
+    // A version stored before the column was there has none, and gets it from the next analysis that holds it.
+    store.write(() => store.run('UPDATE component_version SET content_hash = NULL'));
+    expect([...contents(first).values()].every((content) => content === null)).toBe(true);
+    writeAnalysis(store, snapshot(store), analysisOf([...project(), service]));
+    expect(contents(first)).toEqual(written);
     store.close();
   });
 
