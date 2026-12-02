@@ -1416,13 +1416,15 @@ that both define is changed where:
 Else it is the same. An element that holds what Salesforce writes into a file where the file gives nothing, such as
 `trackTrending` of a field, is explained by a line of the table of defaults of OrgLens, and is no difference: a
 component that differs only by such elements is the same, and the line below the totals counts it. So is an element
-that Salesforce works out itself, whatever a file gives, where both sides hold it so: the place of an element of a flow
-that is laid out automatically, and the precision of a field with a formula. An entry of a list of permissions of a
-profile, a permission set or a muting permission set that gives nothing, where every flag is `false`, means the same as
-no entry. An entry that one side has and the other not, and that names a component the other side does not define, is
-explained too: a profile retrieved from an org holds an entry for each component of the retrieve, and one side cannot
-say anything of a component it does not hold. A difference that no line explains, where only one side has the element,
-is marked `(may be a default)`: the table may not know that element yet.
+that Salesforce works out itself, whatever its value, where the component is so on each side that holds the element:
+the place of an element of a flow that is laid out automatically, and the precision of a field with a formula. An
+entry of a list of permissions of a profile, a permission set or a muting permission set that gives nothing, where
+every flag is `false`, means the same as no entry. An entry that only a snapshot of an org or a sandbox has, and that
+names a component the other side does not define, is explained too: a profile retrieved from an org holds an entry for
+each component of the retrieve, and the other side cannot say anything of a component it does not hold. Such an entry
+may give access, and the JSON says which line explained it. An entry that only a repository has is a difference: a
+repository holds it because it means it, as the grant of a component it adds. A difference that no line explains,
+where only one side has the element, is marked `(may be a default)`: the table may not know that element yet.
 
 The analysis found a reference on one side only where its two ends, its kind or its `op` differ, not its place or its
 confidence. A reference whose target was not found is held by the key its name would have. Such a reference does not
@@ -1453,9 +1455,9 @@ the component or for the component it is part of:
 **What the text holds.** The table counts the components of each type: the same, changed, added, removed, and with a
 column `NOT READ` where one is. Each changed component follows with its files: at most 10 differences of each file
 that the table does not explain, each with its element and both values, cut after 60 characters, a file of text by
-the first line that differs, and a count of the differences the table explains. Then the references and the parts on
-one side only, at most 10 of each. The components that are the same and hold references on one side only follow, each
-with at most 10 of them. The added, removed and not read components are named by type, at most 20 of each type.
+the first line that differs, and a count of the differences the table explains, by kind. Then the references and the
+parts on one side only, at most 10 of each. The components that are the same and hold references on one side only
+follow, at most 20, each with at most 10 of them. The added, removed and not read components are named by type, at most 20 of each type.
 `--json` holds everything.
 
 **The JSON output** (`data`):
@@ -1485,9 +1487,13 @@ A component of `components`:
   (`added` where only the second file has the element, `removed` where only the first has it, `changed`, or `order`
   for the same entries of a list in another order), `first` and `second` (the values: the text of an element, the
   element as XML, or the whole text of a file of text, and `null` where a side has none, the file is neither XML
-  nor text, or the change is `order`), `explained` (the line of the table that explains it: `element`, `source`, the note of the test org that
-  names the element, and `confirmedBy`, the run of the test org that showed the value, or `null`; `null` where no line
-  does) and `mayBeDefault`.
+  nor text, or the change is `order`), `explained` (the line of the table that explains it: `kind`, `element`,
+  `source`, the note of the test org that names the element, and `confirmedBy`, the run of the test org that showed
+  the value, or `null`; `null` where no line does) and `mayBeDefault`. `kind` is `default` for what Salesforce writes
+  where a file gives nothing, `anyValue` for any value of what Salesforce works out itself, `nothing` for an entry of
+  permissions that gives nothing, and `outside` for an entry of permissions of an org for a component the other side
+  does not define, which may give access. An entry of a list that names its entries, such as an entry of permissions,
+  has its name in `at` also where a line explains it (`classAccesses[InvoiceService]`).
 - `references` lists the references found on one side only: `side`, `from`, `to`, `kind` and `op`. They do not make
   the component changed.
 - `analysed` lists the parts, or the component itself, that the analysis of one side holds and that of the other not:
@@ -1508,10 +1514,10 @@ What is not done, and what a user should know:
 - An org holds many more components than its repository, such as its standard objects and its profiles: they are
   removed in a comparison of the repository with the org, and named 20 per type in the text.
 - The JSON of two snapshots whose classes differ much is large: it holds both texts of each class.
-- Not verified: no snapshot of a real org was compared by the command. The comparison is checked on the fixture
-  project and on snapshots of an org written for the tests. The step "read" of "Live org" holds the test org against
-  a snapshot of the fixture project with this comparison, and names the components of the project that differ. No run
-  of it has done so yet.
+- Not verified: no snapshot of a real org but the test org was compared by the command. The comparison is checked on
+  the fixture project and on snapshots of an org written for the tests. The step "read" of "Live org" holds the test
+  org against a snapshot of the fixture project with this comparison, and names the components of the project that
+  differ. Run 40 did so first, and the changes of record 0117 come from it; no run has shown them yet.
 
 ### Logins
 

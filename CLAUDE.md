@@ -347,9 +347,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   any other file is its bytes. An element that holds what Salesforce writes where a file gives nothing, by the table
   of `engines/defaults.ts`, means the same as none, and each line of the table names the note of the test org that
   shows the element. A line can also explain any text where the component is so, such as the places of a flow laid
-  out automatically, and an entry of permissions that gives nothing. A list is in order unless the table makes it a
-  set, and its entries are matched by their names. A formula is compared by its tokens, and an entry of permissions
-  that one side holds for a component the other does not define is explained (decision record 0117).
+  out automatically, and an entry of permissions that gives nothing means the same as none. A list is in order unless
+  the table makes it a set, and its entries are matched by their names. A formula is compared by its tokens, and an entry of permissions
+  that only a snapshot of an org holds for a component the other side does not define is explained (decision record
+  0117). The JSON says which kind of line explained a difference.
   `engines/compare.ts` joins the components of two snapshots by key (decision record 0114): a component is what the
   source resolves its files into, with what the analysis holds below it, and one that a side holds only through its
   parts is `added` or `removed`. Its files are paired by their names below the folder of their `-meta.xml` file and

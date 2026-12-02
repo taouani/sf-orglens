@@ -542,6 +542,10 @@ describe('a formula', () => {
     expect(
       compare('flows/F.flow-meta.xml', expression('{!$Record.Amount__c} * 2'), expression('{!$record.amount__c}*2')),
     ).toEqual([]);
+    // A name in a merge field is not the same name written bare.
+    expect(briefly(compare('flows/F.flow-meta.xml', expression('{!Amount} * 2'), expression('Amount * 2')))).toEqual([
+      'Flow formulas[F]/expression changed',
+    ]);
     expect(FORMULAS.map((line) => `${line.type} ${line.element}`)).toEqual([
       'CustomField formula',
       'CustomField defaultValue',
@@ -563,12 +567,12 @@ describe('an entry of a list of permissions', () => {
 
   it('means nothing where it gives nothing, as a permission set from the org leaves it out', () => {
     expect(briefly(compare(path, profile(access('A', 'false')), profile()))).toEqual([
-      'Profile classAccesses removed explained by classAccesses',
+      'Profile classAccesses[A] removed explained by classAccesses',
     ]);
     const field = (readable: string): string =>
       `<fieldPermissions><editable>false</editable><field>X__c.A__c</field><readable>${readable}</readable></fieldPermissions>`;
     expect(briefly(compare(path, profile(), profile(field('false'))))).toEqual([
-      'Profile fieldPermissions added explained by fieldPermissions',
+      'Profile fieldPermissions[X__c.A__c] added explained by fieldPermissions',
     ]);
     expect(briefly(compare(path, profile(), profile(field('true'))))).toEqual([
       'Profile fieldPermissions[X__c.A__c] added',
@@ -579,13 +583,14 @@ describe('an entry of a list of permissions', () => {
     expect(briefly(compare(path, profile(), profile(twice)))).toEqual(['Profile classAccesses[A] added']);
   });
 
-  it('is explained where only one side has it and it names a component the other side does not define', () => {
+  it('is explained where only a side read from an org has it and it names a component the other side does not define', () => {
     const defines: SideContext = { defines: (type, name) => type === 'ApexClass' && name === 'Mine' };
+    const org: SideContext = { fromOrg: true };
     const differences = compare(
       path,
       profile(access('Mine', 'true')),
       profile(access('Mine', 'true'), access('Theirs', 'true'), access('Mine2', 'true')),
-      { first: defines },
+      { first: defines, second: org },
     );
     expect(briefly(differences)).toEqual([
       'Profile classAccesses[Theirs] added explained by classAccesses',
@@ -594,9 +599,13 @@ describe('an entry of a list of permissions', () => {
     expect(differences[0]?.explained).toEqual(
       OUTSIDE.find((line) => line.type === 'Profile' && line.element === 'classAccesses'),
     );
-    expect(briefly(compare(path, profile(), profile(access('Mine', 'true')), { first: defines }))).toEqual([
-      'Profile classAccesses[Mine] added',
-    ]);
+    expect(briefly(compare(path, profile(), profile(access('Mine', 'true')), { first: defines, second: org }))).toEqual(
+      ['Profile classAccesses[Mine] added'],
+    );
+    // A repository writes an entry because it means it, as the grant of a class it adds.
+    expect(
+      briefly(compare(path, profile(), profile(access('Theirs', 'true')), { first: defines, second: defines })),
+    ).toEqual(['Profile classAccesses[Theirs] added']);
     // Where the other side gives the same entry, the two are held against each other.
     expect(
       briefly(
@@ -604,12 +613,15 @@ describe('an entry of a list of permissions', () => {
           path,
           profile(access('Theirs', 'false'), access('Mine', 'true')),
           profile(access('Theirs', 'true'), access('Mine', 'true')),
-          { first: defines, second: defines },
+          { first: { ...defines, fromOrg: true }, second: { ...defines, fromOrg: true } },
         ),
       ),
-    ).toEqual(['Profile classAccesses removed explained by classAccesses', 'Profile classAccesses[Theirs] added']);
+    ).toEqual([
+      'Profile classAccesses[Theirs] removed explained by classAccesses',
+      'Profile classAccesses[Theirs] added',
+    ]);
     // A side that cannot say what it defines explains nothing.
-    expect(briefly(compare(path, profile(), profile(access('Theirs', 'true'))))).toEqual([
+    expect(briefly(compare(path, profile(), profile(access('Theirs', 'true')), { second: org }))).toEqual([
       'Profile classAccesses[Theirs] added',
     ]);
     // An entry without a name, such as the assignment of a layout, is explained by the component it names too.
@@ -618,6 +630,7 @@ describe('an entry of a list of permissions', () => {
       briefly(
         compare(path, profile(layout('X__c-Mine')), profile(layout('X__c-Mine'), layout('X__c-Theirs')), {
           first: layouts,
+          second: org,
         }),
       ),
     ).toEqual(['Profile layoutAssignments[2] added explained by layoutAssignments']);

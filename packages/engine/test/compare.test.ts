@@ -239,7 +239,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
             change: 'removed',
             first: 'false',
             second: null,
-            explained: { element: 'externalId', source: 'docs/research/phase-0/real-org.md#3', confirmedBy: 40 },
+            explained: {
+              kind: 'default',
+              element: 'externalId',
+              source: 'docs/research/phase-0/real-org.md#3',
+              confirmedBy: 40,
+            },
             mayBeDefault: false,
           },
           {

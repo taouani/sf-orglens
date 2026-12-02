@@ -12,6 +12,7 @@
 import { parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
 import type { ReferenceKind } from '../core/references.ts';
 import { compareSnapshots, type ComparedComponent, type ComparedSide } from '../engines/compare.ts';
+import { kindOfLine } from '../engines/defaults.ts';
 import type { Difference } from '../engines/meaning.ts';
 import { resolveComponents } from '../sources/resolve.ts';
 import { readReferences, readSnapshotContents } from '../store/contents.ts';
@@ -103,10 +104,17 @@ export interface ComparisonDifference {
   readonly first: string | null;
   readonly second: string | null;
   /**
-   * The line of the table of defaults that says the side that has the element holds only what Salesforce writes for
-   * it (decision record 0113). `null` where no line does.
+   * The line of the table of defaults that explains the difference (decision records 0113 and 0117). `null` where no
+   * line does.
    */
   readonly explained: {
+    /**
+     * What the line explains: what Salesforce writes where a file gives nothing (`default`), any value of what
+     * Salesforce works out itself, such as the place of an element of a flow laid out automatically (`anyValue`), an
+     * entry of permissions that gives nothing (`nothing`), or an entry of permissions of an org for a component the
+     * other side does not define, which may give access (`outside`).
+     */
+    readonly kind: 'default' | 'anyValue' | 'nothing' | 'outside';
     readonly element: string;
     /** The note of the runs of the test org that names the element. */
     readonly source: string;
@@ -181,7 +189,7 @@ export interface ComparisonNotRead {
 /** How many components of a type are the same, differ, or are not compared. */
 interface ComparisonType {
   readonly type: string;
-  /** The same on both sides, those of `sameButForDefaults` with them. */
+  /** The same on both sides, those of `sameButForDefaults` and of `sameButForReferences` with them. */
   readonly same: number;
   /** The same, with a file that differs where the table of defaults explains each difference. */
   readonly sameButForDefaults: number;
@@ -329,6 +337,7 @@ async function readSide(
       ).size,
     },
     side: {
+      fromOrg: record.kind !== 'git',
       components: resolution.components,
       contents,
       read: (path) => tree.read(path),
@@ -369,6 +378,7 @@ const differenceOf = (difference: Difference): ComparisonDifference => ({
     difference.explained === null
       ? null
       : {
+          kind: kindOfLine(difference.explained),
           element: difference.explained.element,
           source: difference.explained.source,
           confirmedBy: difference.explained.confirmedBy,

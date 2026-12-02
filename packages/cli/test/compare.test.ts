@@ -343,7 +343,9 @@ describe('orglens compare', () => {
       change: 'changed',
       first: 'one',
       second: 'two',
-      explained: explained ? { element: at, source: 'docs/research/phase-0/real-org.md#3', confirmedBy: null } : null,
+      explained: explained
+        ? { kind: 'default', element: at, source: 'docs/research/phase-0/real-org.md#3', confirmedBy: null }
+        : null,
       mayBeDefault: false,
     });
     const component = (
@@ -364,49 +366,65 @@ describe('orglens compare', () => {
       ...report,
       types: report.types.map((type) =>
         type.type === 'CustomField'
-          ? { ...type, changed: 1, added: 25, sameButForDefaults: 1, sameButForReferences: 1 }
+          ? { ...type, changed: 1, added: 25, sameButForDefaults: 1, sameButForReferences: 22 }
           : type,
       ),
       components: [
         component('Changed__c', 'changed', [
           ...Array.from({ length: 12 }, (_, at) => difference(`element${String(at + 10)}`, false)),
           difference('trackTrending', true),
+          {
+            ...difference('fieldPermissions', true),
+            explained: {
+              kind: 'outside',
+              element: 'fieldPermissions',
+              source: 'docs/research/phase-4/real-org.md#3',
+              confirmedBy: null,
+            },
+          },
         ]),
         component('Defaults__c', 'same', [difference('trackTrending', true)]),
-        {
-          ...component('Referring__c', 'same'),
+        // At most 20 of the components that are the same and hold references are listed.
+        ...Array.from({ length: 22 }, (_, at) => ({
+          ...component(`Referring${String(at + 10)}__c`, 'same'),
           references: [
             {
-              side: 'second',
-              from: 'CustomField:invoice__c.referring__c' as Engine.ComparisonComponent['key'],
+              side: 'second' as const,
+              from: `CustomField:invoice__c.referring${String(at + 10)}__c` as Engine.ComparisonComponent['key'],
               to: 'CustomField:invoice__c.amount__c',
-              kind: 'reads',
+              kind: 'reads' as const,
               op: null,
             },
           ],
-        },
+        })),
         ...Array.from({ length: 25 }, (_, at) => component(`New${String(at + 10)}__c`, 'added')),
       ],
       notCompared: [{ side: 'second', type: 'ApexClass', fullName: 'Odd' }],
     });
     const lines = (await orglens(dir, ['compare', 'fixture', 'fixture'])).stdout.split('\n');
     expect(lines).toContain(
-      '1 component of those that are the same has files that differ only where the table of defaults explains it: what Salesforce writes where a file gives nothing.',
+      '1 component of those that are the same has files that differ only where the table of defaults explains it: what Salesforce writes where a file gives nothing or works out itself, and entries of permissions that give nothing or that an org holds for what the other side does not define.',
     );
     expect(lines).toContain(
-      '1 component of those that are the same holds references that the analysis of one side found and that of the other not, listed below. A reference can differ where what it names differs, and does not make a component changed.',
+      '22 components of those that are the same hold references that the analysis of one side found and that of the other not, listed below. A reference can differ where what it names differs, and does not make a component changed.',
     );
     const referring = lines.indexOf('The same, with references on one side only:');
     expect(lines.slice(referring, referring + 3)).toEqual([
       'The same, with references on one side only:',
-      'CustomField:invoice__c.referring__c (Invoice__c.Referring__c)',
-      '  reference only in #1: CustomField:invoice__c.referring__c reads CustomField:invoice__c.amount__c',
+      'CustomField:invoice__c.referring10__c (Invoice__c.Referring10__c)',
+      '  reference only in #1: CustomField:invoice__c.referring10__c reads CustomField:invoice__c.amount__c',
+    ]);
+    expect(lines.slice(referring + 39, referring + 42)).toEqual([
+      'CustomField:invoice__c.referring29__c (Invoice__c.Referring29__c)',
+      '  reference only in #1: CustomField:invoice__c.referring29__c reads CustomField:invoice__c.amount__c',
+      'and 2 more: --json lists them all',
     ]);
     expect(lines).toContain('    element19: "one" -> "two"');
     expect(lines).not.toContain('    element20: "one" -> "two"');
     expect(lines).toContain('    and 2 more: --json lists them all');
+    // What the table explains is said by kind.
     expect(lines).toContain(
-      '    and 1 difference that the table of defaults explains: what Salesforce writes where a file gives nothing',
+      '    and 2 differences that the table of defaults explains: what Salesforce writes where a file gives nothing (1), entries of permissions of an org for what the other side does not define (1)',
     );
     expect(lines.slice(-3)).toEqual([
       '1 component has a name that no key can hold, and is not compared:',

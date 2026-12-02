@@ -1445,7 +1445,7 @@
             "properties": {
               "type": { "type": "string" },
               "same": {
-                "description": "The same on both sides, with those of `sameButForDefaults`.",
+                "description": "The same on both sides, with those of `sameButForDefaults` and of `sameButForReferences`.",
                 "type": "integer",
                 "minimum": 0
               },
@@ -1695,14 +1695,18 @@
         },
         "second": { "type": ["string", "null"] },
         "explained": {
-          "description": "The line of the table of defaults that says the side that has the element holds only what Salesforce writes for it. Null where no line does.",
+          "description": "The line of the table of defaults that explains the difference. Null where no line does.",
           "oneOf": [
             { "type": "null" },
             {
               "type": "object",
-              "required": ["element", "source", "confirmedBy"],
+              "required": ["kind", "element", "source", "confirmedBy"],
               "additionalProperties": false,
               "properties": {
+                "kind": {
+                  "description": "`default`: what Salesforce writes where a file gives nothing. `anyValue`: any value of what Salesforce works out itself, such as the place of an element of a flow laid out automatically. `nothing`: an entry of permissions that gives nothing. `outside`: an entry of permissions of an org for a component the other side does not define, which may give access.",
+                  "enum": ["default", "anyValue", "nothing", "outside"]
+                },
                 "element": { "type": "string" },
                 "source": {
                   "description": "The note of the runs of the test org that names the element.",

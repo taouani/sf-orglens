@@ -39,6 +39,11 @@ import {
 
 /** One side of a comparison: a snapshot as the comparison reads it. */
 export interface ComparedSide {
+  /**
+   * True for a snapshot of an org or a sandbox, which writes an entry of a list of permissions for each component it
+   * was read with (`fromOrg` of `SideContext`, decision record 0117).
+   */
+  readonly fromOrg: boolean;
   /** The components the source resolves the files of the snapshot into, with their files. */
   readonly components: readonly ResolvedComponent[];
   /** The content of each file, and what the analysis holds of each component. */
@@ -281,7 +286,7 @@ function readerOf(
     const unit = units.get(key);
     return unit !== undefined && definesUnit(unit);
   };
-  const plain: SideContext = { defines };
+  const plain: SideContext = { defines, fromOrg: side.fromOrg };
   return {
     meaning(path: string): FileMeaning {
       const kept = meanings.get(path);
@@ -297,7 +302,7 @@ function readerOf(
       if (context === undefined) {
         const values = recordTypeContext(path, held);
         if (values === undefined) return plain;
-        context = { ...values, defines };
+        context = { ...values, defines, fromOrg: side.fromOrg };
         contexts.set(folder, context);
       }
       return context;

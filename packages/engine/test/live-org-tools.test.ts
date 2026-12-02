@@ -390,7 +390,7 @@ describe('how the files that came back differ in what they mean', () => {
     const defines = (type: string, fullName: string): boolean => type === 'ApexClass' && fullName === 'A';
     const { lines, unexplained } = meaningLines(log, ours, (path) => theirs.get(path) ?? null, defines);
     expect(lines).toEqual([
-      'What the files of the fixture project mean, held against the repository (decision records 0103 and 0113):',
+      'What the files of the fixture project mean, held against the repository (decision records 0103, 0113 and 0117):',
       'The same: 1. The same but for defaults the table of the engine explains: 1. Different only by the user of the outbound message, which the tool of the tests changes on the way: 1. Different only by entries the snapshot reads in part: 1. Different otherwise: 4.',
       'TYPE                     ELEMENT                           CHANGE            FILES  ENTRIES  EXPLAINED  MAY BE A DEFAULT',
       '(text)                   (the whole file)                  another value     1      1        0          0',
@@ -428,7 +428,9 @@ describe('the test org held against the fixture project by the comparison of the
     change,
     first,
     second,
-    explained: explained ? { element, source: 'docs/research/phase-0/real-org.md#3', confirmedBy: null } : null,
+    explained: explained
+      ? { kind: 'default', element, source: 'docs/research/phase-0/real-org.md#3', confirmedBy: null }
+      : null,
     mayBeDefault: !explained && change === 'added',
   });
   const component = (

@@ -20,7 +20,7 @@
  *   element of metadata or the folder,
  * - the components and the files of the fixture project: whether they are
  *   in the snapshot, and where a file that came back differs from the file
- *   of the repository in what it means (decision records 0103 and 0113):
+ *   of the repository in what it means (decision records 0103, 0113 and 0117):
  *   the type and the element, whether the org added it, left it out or
  *   wrote another value or another order, and whether the table of
  *   defaults of the engine explains it, and never a value,
@@ -230,7 +230,7 @@ export function meaningLines(
     const forms = here.form === there.form ? here.form : `${here.form} here, ${there.form} from the org`;
     const differences = compareFiles(here, there, {
       first: { ...recordTypeContext(path, mine), defines },
-      second: recordTypeContext(path, theirs),
+      second: { ...recordTypeContext(path, theirs), fromOrg: true },
     });
     for (const difference of differences) {
       const key = [typeName(difference, forms), elementName(difference), CHANGES[difference.change]].join('\t');
@@ -257,7 +257,7 @@ export function meaningLines(
     else files.user += 1;
   }
   const lines = [
-    'What the files of the fixture project mean, held against the repository (decision records 0103 and 0113):',
+    'What the files of the fixture project mean, held against the repository (decision records 0103, 0113 and 0117):',
     `The same: ${String(files.same)}. The same but for defaults the table of the engine explains: ${String(files.defaults)}. ` +
       `Different only by the user of the outbound message, which the tool of the tests changes on the way: ${String(files.user)}. ` +
       `Different only by entries the snapshot reads in part: ${String(files.inPart)}. Different otherwise: ${String(files.other.length)}.`,
@@ -1217,7 +1217,8 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
   for (const path of missing.slice(0, MISSING_SHOWN)) log.say(`- ${path}: not in the snapshot`);
   if (missing.length > MISSING_SHOWN)
     log.say(`- and ${String(missing.length - MISSING_SHOWN)} more files that are not in the snapshot.`);
-  const keys = fixtureKeys();
+  // What the fixture project defines, as the comparison of the engine says it: not what only its analysis holds.
+  const keys = definedKeys();
   const meant = meaningLines(log, ours, theirs, (type, fullName) => {
     try {
       return keys.has(buildKey({ type, fullName }));
@@ -1237,9 +1238,9 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
   return incomplete.length === 0 && missing.length === 0;
 }
 
-/** The keys of the fixture project: its components, and the targets of Salesforce its answer key names. */
-function fixtureKeys(): Set<string> {
-  const keys = new Set<string>(answerKey().standard ?? []);
+/** The keys of the components of the fixture project, which it defines with files or an entry in the file of another. */
+function definedKeys(): Set<string> {
+  const keys = new Set<string>();
   for (const component of fixtureComponents()) {
     try {
       keys.add(buildKey(component));
@@ -1248,6 +1249,11 @@ function fixtureKeys(): Set<string> {
     }
   }
   return keys;
+}
+
+/** The keys of the fixture project: its components, and the targets of Salesforce its answer key names. */
+function fixtureKeys(): Set<string> {
+  return new Set<string>([...(answerKey().standard ?? []), ...definedKeys()]);
 }
 
 /**

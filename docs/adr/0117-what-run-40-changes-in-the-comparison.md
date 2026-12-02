@@ -31,9 +31,10 @@ The statements below are choices of the author of this record. The maintainer ca
 2. **An element that Salesforce works out itself** is a line whose value is any text, where the component is so
    (`anyWhere`): `locationX` and `locationY` anywhere in a flow laid out automatically, which the value `CanvasMode` of
    the flow says (`AUTO_LAYOUT_CANVAS`), and `precision` of a field with a formula. Where both sides hold the element
-   and the component is so on both, a difference of it is explained. A flow laid out by hand keeps its places, which
-   mean something to whoever drew it. This changes point 4 of record 0113: a line no longer explains only an element
-   one side lacks.
+   and the component is so on both, a difference of it is explained, and so is the element where only one side holds
+   it and the component is so there, as with any line. An element that holds nothing but such elements goes with them.
+   A flow laid out by hand keeps its places, which mean something to whoever drew it. This changes point 4 of record
+   0113: a line no longer explains only an element one side lacks.
 3. **A formula is compared by its tokens** (`FORMULAS` of `engines/defaults.ts`): the formula and the default value of
    a field, the condition of a validation rule, the formula of a workflow rule and of a field update, and the
    expression of a formula of a flow, with its merge fields. Comments and white space are no tokens, and a name is
@@ -47,11 +48,13 @@ The statements below are choices of the author of this record. The maintainer ca
    each once. Section 3 of the note shows that a profile retrieved with every component holds such entries and that a
    permission set leaves them out. The visibilities and settings of tabs and the assignments of layouts hold more than
    flags, and have no such line.
-7. **An entry of a list of permissions that one side holds and the other not, and that names a component the other
-   side does not define, is explained** (`OUTSIDE` of `engines/defaults.ts`), where the other side has no entry of that
-   name. A side writes an entry for each component it was read with: a profile retrieved from the test org holds 33
-   entries for classes, 192 for tabs and 85 assignments of layouts, most of them of the org alone. The other side
-   cannot say anything of a component it does not hold. Each list names the type of what its entries name; the user
+7. **An entry of a list of permissions that only a snapshot of an org or a sandbox holds, and that names a component
+   the other side does not define, is explained** (`OUTSIDE` of `engines/defaults.ts`), where the other side has no
+   entry of that name. An org writes an entry for each component it was read with: a profile retrieved from the test
+   org holds 33 entries for classes, 192 for tabs and 85 assignments of layouts, most of them of the org alone. The
+   other side cannot say anything of a component it does not hold. A repository writes an entry because it means it,
+   such as the grant of a component it adds, so an entry only a repository holds is never explained so: neither between
+   two commits, nor where a repository is held against its org. Each list names the type of what its entries name; the user
    permissions name no component. A side defines a component where it holds files of it or an entry of it in the file
    of another, not where only its analysis holds it. A name no key can hold counts as defined. Where a side cannot say
    what it defines, nothing is explained so. The step "read" of "Live org" says what the fixture project defines.
@@ -63,8 +66,13 @@ The statements below are choices of the author of this record. The maintainer ca
    the references.
 9. **The report counts the same components with such references** (`sameButForReferences` per type, beside
    `sameButForDefaults`), and lists them among `components`. The text of `orglens compare` counts them below the totals
-   and lists them, each with at most 10 references. This changes point 5 of record
+   and lists at most 20 of them, each with at most 10 references. This changes points 5 and 6 of record
    [0115](0115-the-command-that-compares-two-snapshots.md) and the JSON of the command, which a pre-release may change.
+10. **The report says what explained a difference** (`kind` of `explained`): what Salesforce writes where a file gives
+    nothing (`default`), any value of what it works out itself (`anyValue`), an entry that gives nothing (`nothing`),
+    or an entry of an org for a component the other side does not define (`outside`), which may give access. An entry
+    of a list that names its entries has its name in `at` also where a line explains it. The text counts the
+    differences the table explains by kind.
 
 ## Consequences
 
@@ -77,6 +85,7 @@ The statements below are choices of the author of this record. The maintainer ca
   it names changed. The history of the fixture project holds that against `changes` of key v4 in work package 4.
 - An entry of a profile that gives nothing is no longer a difference, also between two commits of a repository: a
   commit that writes `enabled` `false` for a class where the entry was not there before changes nothing.
-- An entry that only one side holds for a component the other side does not define is explained, also where the
-  entry gives access. A grant of the org on a standard object that the repository does not hold is no difference.
+- An entry that only an org holds for a component the other side does not define is explained, also where the entry
+  gives access. A grant of the org on a standard object that the repository does not hold is no difference, and the
+  JSON marks it `outside`.
 - `sameButForReferences` is a new field of the JSON of `orglens compare`, which `docs/cli.md` and the schema hold.

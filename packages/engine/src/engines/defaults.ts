@@ -89,6 +89,19 @@ export interface DefaultLine {
   readonly confirmedBy: number | null;
 }
 
+/**
+ * What a line explains (decision record 0117): what Salesforce writes where a file gives nothing (`default`), any value
+ * of what Salesforce works out itself (`anyValue`), an entry of permissions that gives nothing (`nothing`), or an entry
+ * of permissions of an org for a component the other side does not define (`outside`).
+ */
+export function kindOfLine(line: DefaultLine): 'default' | 'anyValue' | 'nothing' | 'outside' {
+  const { value } = line;
+  if ('anyWhere' in value) return 'anyValue';
+  if ('nothing' in value) return 'nothing';
+  if ('names' in value) return 'outside';
+  return 'default';
+}
+
 /** A line of `OUTSIDE`: a list of permissions, the type of the components its entries name and the element that does. */
 export type OutsideLine = DefaultLine & { readonly value: { readonly names: string; readonly key: string } };
 
