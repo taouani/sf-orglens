@@ -2,17 +2,61 @@
  * `orglens compare`: the text a person reads, the JSON a script reads, the sides it finds, and the exit codes.
  *
  * The comparison itself is tested in the engine. Here two snapshots of the fixture project, with a change made in
- * between, are compared through the command line, and what is printed is held against a golden file.
+ * between, are compared through the command line, and what is printed is held against a golden file. A repository
+ * is held against a snapshot of a mock org on this machine. What the command line cannot make happen, such as a
+ * snapshot that is not analysed, is shown by a report of the engine that is changed on its way to the text.
  */
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { generateKeyPairSync } from 'node:crypto';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type * as Engine from '@sf-orglens/engine';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
 import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
 
+/** How a test changes the report of the engine before the command line reads it. `null`: it does not. */
+const reports = vi.hoisted(() => ({
+  change: null as ((report: Engine.ComparisonReport) => Engine.ComparisonReport) | null,
+}));
+
+vi.mock('@sf-orglens/engine', async (original) => {
+  const engine = await original<typeof Engine>();
+  return {
+    ...engine,
+    openWorkspace: async (locator?: Engine.WorkspaceLocator): Promise<Engine.Workspace> => {
+      const workspace = await engine.openWorkspace(locator);
+      const change = reports.change;
+      if (change === null) return workspace;
+      return { ...workspace, compare: async (first, second) => change(await workspace.compare(first, second)) };
+    },
+  };
+});
+
+/** A key pair made for the test. No key is ever kept in the repository. */
+const pair = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+});
+
 const dirs = tempDirs();
-afterEach(dirs.cleanUp);
+let mock: MockOrg;
+beforeAll(async () => {
+  mock = await startMockOrg(pair.publicKey);
+});
+afterAll(async () => {
+  await mock.close();
+});
+afterEach(() => {
+  reports.change = null;
+  mock.withheld = [];
+  mock.packaged = [];
+  // The home folder of the test process is an empty folder of its own (tools/vitest-setup.js).
+  rmSync(join(homedir(), '.sfdx'), { recursive: true, force: true });
+  dirs.cleanUp();
+});
 
 const FIXTURE = fileURLToPath(new URL('../../../fixtures/billing-sfdx', import.meta.url));
 const DEFAULT = 'project/force-app/main/default';
@@ -152,6 +196,151 @@ describe('orglens compare', () => {
     expect(shown.stderr.split('\n')[0]).toBe(`error: ${message}`);
     const json = await orglensJson(dir, ['compare', ...args]);
     expect(json).toMatchObject({ code: 2, ok: false, error: { code: 'USAGE', message } });
+  });
+
+  it('holds a repository named alone against a snapshot of its org, and sets apart what the org did not hand out', async () => {
+    const dir = dirs.next();
+    const classMeta =
+      '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n    <apiVersion>66.0</apiVersion>\n    <status>Active</status>\n</ApexClass>\n';
+    const files: Record<string, string> = {
+      'sfdx-project.json': JSON.stringify({ packageDirectories: [{ path: 'force-app', default: true }] }),
+      'force-app/main/default/classes/Greeter.cls':
+        "public class Greeter {\n    public String greet() { return 'Hi'; }\n}\n",
+      // The org lists the class of its package and does not hand it out. The repository holds it without the prefix.
+      'force-app/main/default/classes/Widget.cls': 'public class Widget {}\n',
+      'force-app/main/default/classes/RepoOnly.cls': 'public class RepoOnly {}\n',
+    };
+    for (const name of ['Greeter', 'Widget', 'RepoOnly'])
+      files[`force-app/main/default/classes/${name}.cls-meta.xml`] = classMeta;
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, 'project', path)), { recursive: true });
+      writeFileSync(join(dir, 'project', path), text);
+    }
+    writeFileSync(
+      join(dir, 'orglens.toml'),
+      `schema_version = 1\n[sources.prod]\nkind = "org"\norg_id = "${mock.orgId}"\n[sources.repo]\nkind = "git"\nrepo = "project"\ntracks = "prod"\n`,
+    );
+    mock.classes = {
+      Greeter: "public class Greeter {\n    public String greet() { return 'Hello'; }\n}\n",
+      GreeterTest: '@IsTest\nprivate class GreeterTest {}\n',
+      pkg__Widget: 'public class Widget {}\n',
+    };
+    mock.packaged = ['pkg__Widget'];
+    mock.withheld = ['pkg__Widget'];
+    mock.dependencies = [];
+    const env = {
+      ORGLENS_JWT_PROD_LOGIN_URL: mock.url,
+      ORGLENS_JWT_PROD_USERNAME: 'ci@example.com',
+      ORGLENS_JWT_PROD_CLIENT_ID: 'client-id',
+      ORGLENS_JWT_PROD_KEY: pair.privateKey,
+    };
+    expect(await orglens(dir, ['snapshot', 'prod'], env)).toMatchObject({ code: 0 });
+    await snapshot(dir, 'repo');
+
+    const shown = await orglens(dir, ['compare', 'repo']);
+    expect(shown).toMatchObject({ code: 0, stderr: '' });
+    await expect(shown.stdout).toMatchFileSnapshot('./golden/compare-org-repo.txt');
+    const json = await orglensJson(dir, ['compare', 'repo']);
+    expect(json).toMatchObject({
+      code: 0,
+      data: { first: { source: 'prod', kind: 'org', status: 'complete' }, second: { source: 'repo', kind: 'git' } },
+    });
+    const data = json.data as Engine.ComparisonReport;
+    expect(data.notRead).toEqual([
+      { key: 'ApexClass:widget', type: 'ApexClass', fullName: 'Widget', heldBy: 'second', reason: 'notRetrieved' },
+    ]);
+    expect(data.components.map((one) => [one.key, one.change])).toEqual([
+      ['ApexClass:greeter', 'changed'],
+      ['ApexClass:greetertest', 'removed'],
+      ['ApexClass:repoonly', 'added'],
+    ]);
+  });
+
+  it('names a snapshot that is not analysed once, and the two versions that analysed two', async () => {
+    const dir = fixtureWorkspace();
+    await snapshot(dir);
+    reports.change = (report) => ({
+      ...report,
+      analysis: 'notAnalysed',
+      first: { ...report.first, analysedBy: null },
+      second: { ...report.second, analysedBy: null },
+    });
+    const alone = await orglens(dir, ['compare', 'fixture', 'fixture']);
+    expect(alone.stdout.split('\n')[2]).toBe(
+      'Only the files are compared: snapshot #1 of "fixture" is not analysed. To analyse it, run orglens analyse fixture --snapshot 1.',
+    );
+    reports.change = (report) => ({
+      ...report,
+      analysis: 'otherEngines',
+      first: { ...report.first, analysedBy: '0.1.0-next.2' },
+      second: { ...report.second, analysedBy: '0.1.0-next.3' },
+    });
+    const two = await orglens(dir, ['compare', 'fixture', 'fixture']);
+    expect(two.stdout.split('\n')[2]).toBe(
+      'Only the files are compared: the two snapshots were analysed by two versions of OrgLens, 0.1.0-next.2 and 0.1.0-next.3, which may find other references in the same files. orglens analyse analyses a snapshot again with this version.',
+    );
+  });
+
+  it('shows at most 20 names of a type and 10 differences of a file, counts the rest, and names what has no key', async () => {
+    const dir = fixtureWorkspace();
+    await snapshot(dir);
+    const difference = (at: string, explained: boolean): Engine.ComparisonDifference => ({
+      type: 'CustomField',
+      at,
+      element: at,
+      change: 'changed',
+      first: 'one',
+      second: 'two',
+      explained: explained ? { element: at, source: 'docs/research/phase-0/real-org.md#3', confirmedBy: null } : null,
+      mayBeDefault: false,
+    });
+    const component = (
+      name: string,
+      change: Engine.ComparisonComponent['change'],
+      differences: readonly Engine.ComparisonDifference[] = [],
+    ): Engine.ComparisonComponent => ({
+      key: `CustomField:invoice__c.${name.toLowerCase()}` as Engine.ComparisonComponent['key'],
+      type: 'CustomField',
+      fullName: `Invoice__c.${name}`,
+      change,
+      files: differences.length === 0 ? [] : [{ first: 'a.field-meta.xml', second: 'a.field-meta.xml', differences }],
+      references: [],
+      analysed: [],
+      mayBeDefault: false,
+    });
+    reports.change = (report) => ({
+      ...report,
+      types: report.types.map((type) =>
+        type.type === 'CustomField' ? { ...type, changed: 1, added: 25, sameButForDefaults: 1 } : type,
+      ),
+      components: [
+        component('Changed__c', 'changed', [
+          ...Array.from({ length: 12 }, (_, at) => difference(`element${String(at + 10)}`, false)),
+          difference('trackTrending', true),
+        ]),
+        component('Defaults__c', 'same', [difference('trackTrending', true)]),
+        ...Array.from({ length: 25 }, (_, at) => component(`New${String(at + 10)}__c`, 'added')),
+      ],
+      notCompared: [{ side: 'second', type: 'ApexClass', fullName: 'Odd' }],
+    });
+    const lines = (await orglens(dir, ['compare', 'fixture', 'fixture'])).stdout.split('\n');
+    expect(lines).toContain(
+      '1 component of those that are the same has files that differ only where the table of defaults explains it: what Salesforce writes where a file gives nothing.',
+    );
+    expect(lines).toContain('    element19: "one" -> "two"');
+    expect(lines).not.toContain('    element20: "one" -> "two"');
+    expect(lines).toContain('    and 2 more: --json lists them all');
+    expect(lines).toContain(
+      '    and 1 difference that the table of defaults explains: what Salesforce writes where a file gives nothing',
+    );
+    expect(lines.slice(-3)).toEqual([
+      '1 component has a name that no key can hold, and is not compared:',
+      '  ApexClass Odd (in #1)',
+      '',
+    ]);
+    expect(lines.find((line) => line.startsWith('  CustomField (25): '))).toMatch(
+      /^ {2}CustomField \(25\): Invoice__c\.New10__c, .*, Invoice__c\.New29__c, and 5 more$/,
+    );
   });
 
   it('refuses a source that is not declared, also where it is named alone', async () => {

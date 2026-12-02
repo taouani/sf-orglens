@@ -47,10 +47,8 @@ export type {
   ComparedSnapshot,
   ComparisonComponent,
   ComparisonDifference,
-  ComparisonFile,
   ComparisonNotRead,
   ComparisonReport,
-  ComparisonType,
 } from './compare.ts';
 export { CONFIDENCE_TIERS } from '../core/references.ts';
 export type { ConfidenceTier } from '../core/references.ts';

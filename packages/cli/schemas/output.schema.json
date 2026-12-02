@@ -1423,7 +1423,7 @@
           "enum": ["compared", "notAnalysed", "otherEngines"]
         },
         "complete": {
-          "description": "False where something may be missing that the comparison does not show: a snapshot is partial, files of it belong to no component, or, where the analyses are compared, an analysis had errors. The exit code is then 5.",
+          "description": "False where something may be missing that the comparison does not show: a snapshot is partial, files or components of it cannot be placed (`filesNotPlaced`, `componentsNotPlaced`), or, where the analyses are compared, an analysis had errors (`analysisErrors`). The exit code is then 5.",
           "type": "boolean"
         },
         "types": {
@@ -1474,7 +1474,7 @@
               "fullName": { "type": "string" },
               "heldBy": { "description": "The side that holds it.", "enum": ["first", "second"] },
               "reason": {
-                "description": "`notRetrieved`: the org of the other side listed it, or the component it is part of, and did not hand it out. `typeNotRead`: the other side did not list or read its type, or the type of the component it is part of. `readErrors`: the other side has errors of its reading that name no type.",
+                "description": "`notRetrieved`: the org of the other side listed it, or the component it is part of, and did not hand it out. `typeNotRead`: the other side did not list or read its type, or the type of the component it is part of. `readErrors`: the other side has errors of its reading that name its type or the type of the component it is part of (`readErrorTypes`), or that name no type (`readErrors`). The first of these that holds is given.",
                 "enum": ["notRetrieved", "typeNotRead", "readErrors"]
               }
             }
@@ -1508,8 +1508,10 @@
         "commit",
         "analysedBy",
         "readErrors",
+        "readErrorTypes",
         "analysisErrors",
-        "filesNotPlaced"
+        "filesNotPlaced",
+        "componentsNotPlaced"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1530,13 +1532,27 @@
           "type": ["string", "null"]
         },
         "readErrors": {
-          "description": "The errors of its reading that name no type, so that what is missing for them is not known.",
+          "description": "The errors of its reading that name no type, and whose cost what the org listed does not tell, such as a folder of a repository that could not be read. What is missing for them is not known.",
           "type": "integer",
           "minimum": 0
         },
-        "analysisErrors": { "description": "The errors of its analysis.", "type": "integer", "minimum": 0 },
+        "readErrorTypes": {
+          "description": "The types that the other errors of its reading name, sorted: a file of the type could not be read as metadata, or an Apex file has no file of metadata. A warning that says the same outside the logic tier counts too. What is missing of them is not known. A type the org did not list, components it listed and did not hand out, and a retrieve that failed are not here: what the org listed tells what they cost.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "analysisErrors": {
+          "description": "The errors of its analysis, but for `REFERENCE_MISSED`: a pair the Dependency API reports that the analysis lacks is lacked in the same files on the other side too.",
+          "type": "integer",
+          "minimum": 0
+        },
         "filesNotPlaced": {
-          "description": "The files of the snapshot that belong to no component as OrgLens places them now. They are not compared.",
+          "description": "The files of the snapshot that belong to no component as OrgLens places them now, with those in a file or a folder the Salesforce library cannot read. They are not compared.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "componentsNotPlaced": {
+          "description": "The components whose parts or files the Salesforce library cannot read as OrgLens places them now.",
           "type": "integer",
           "minimum": 0
         }
@@ -1655,7 +1671,7 @@
           "enum": ["added", "removed", "changed", "order"]
         },
         "first": {
-          "description": "The value in the first file: the text of an element, the element as XML, or the whole text of a file that is read as text. Null where it has none, and for a file that is neither XML nor text.",
+          "description": "The value in the first file: the text of an element, the element as XML, or the whole text of a file that is read as text. Null where it has none, for a file that is neither XML nor text, and for `order`, where both have the same entries.",
           "type": ["string", "null"]
         },
         "second": { "type": ["string", "null"] },

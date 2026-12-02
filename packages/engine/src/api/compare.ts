@@ -3,21 +3,28 @@
  *
  * The engine holds the components of two snapshots against each other (`engines/compare.ts`). This module finds the
  * two snapshots, reads what the comparison needs of each, and keeps apart what one side holds and the other did not
- * read: a component an org listed and did not hand out, one of a type the snapshot did not list or read, and, where a
- * snapshot has errors of its reading that name no type, everything the other side holds alone. Such a component is no
- * difference, and the report lists it apart. The report says too whether the comparison is complete: where a side is
- * partial, its analysis had errors, or files of it belong to no component, something may be missing that it does not
- * show.
+ * read: a component an org listed and did not hand out, one of a type the snapshot did not list or read, one of a type
+ * that errors of its reading name, and, where a snapshot has errors of its reading that name no type, everything the
+ * other side holds alone. Such a component is no difference, and the report lists it apart. The report says too
+ * whether the comparison is complete: where a side is partial, its analysis had errors, or files or components of it
+ * cannot be placed, something may be missing that it does not show.
  */
-import { buildKey, parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
+import { parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
 import type { ReferenceKind } from '../core/references.ts';
 import { compareSnapshots, type ComparedComponent, type ComparedSide } from '../engines/compare.ts';
 import type { Difference } from '../engines/meaning.ts';
 import { resolveComponents } from '../sources/resolve.ts';
 import { readReferences, readSnapshotContents } from '../store/contents.ts';
-import { missingComponents } from '../store/journal.ts';
+import { notHandedOut } from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
-import { countIssues, readCoverage, snapshotTree } from '../store/snapshots.ts';
+import {
+  countAnalysisErrors,
+  readCoverage,
+  readReadingIssues,
+  snapshotTree,
+  type SnapshotRecord,
+  type StoredIssue,
+} from '../store/snapshots.ts';
 import { finishedSnapshot } from './impact.ts';
 
 /** One side of a comparison: a source, and one of its snapshots. */
@@ -41,12 +48,30 @@ export interface ComparedSnapshot {
   readonly commit: string | null;
   /** The version of the engine that analysed the snapshot. `null`: it is not analysed. */
   readonly analysedBy: string | null;
-  /** The errors of its reading that name no type, so that what is missing for them is not known. */
+  /**
+   * The errors of its reading that name no type, and whose cost what the org listed does not tell, such as a folder of
+   * a repository that could not be read. What is missing for them is not known.
+   */
   readonly readErrors: number;
-  /** The errors of its analysis. */
+  /**
+   * The types that the other errors of its reading name, sorted: a file of the type could not be read as metadata, or
+   * an Apex file has no file of metadata. A warning that says the same outside the logic tier counts too. What is
+   * missing of them is not known. An error whose cost what the org listed tells names no type here: a type the org did
+   * not list, components it listed and did not hand out, and a retrieve that failed, whose components are such.
+   */
+  readonly readErrorTypes: readonly string[];
+  /**
+   * The errors of its analysis, but for `REFERENCE_MISSED`: a pair the Dependency API reports that the analysis lacks
+   * is lacked in the same files on the other side too.
+   */
   readonly analysisErrors: number;
-  /** The files of the snapshot that belong to no component as the engine places them now. They are not compared. */
+  /**
+   * The files of the snapshot that belong to no component as the engine places them now, with those in a file or a
+   * folder the Salesforce library cannot read. They are not compared.
+   */
   readonly filesNotPlaced: number;
+  /** The components whose parts or files the Salesforce library cannot read as the engine places them now. */
+  readonly componentsNotPlaced: number;
 }
 
 /** Where two files of a component differ in what they mean. */
@@ -66,7 +91,10 @@ export interface ComparisonDifference {
    * (`order`).
    */
   readonly change: 'added' | 'removed' | 'changed' | 'order';
-  /** The value in the first file: the text of an element, or the element as XML. `null` where it has none. */
+  /**
+   * The value in the first file: the text of an element, or the element as XML. `null` where it has none, and for
+   * `order`, where both files have the same entries.
+   */
   readonly first: string | null;
   readonly second: string | null;
   /**
@@ -85,7 +113,7 @@ export interface ComparisonDifference {
 }
 
 /** A file of a component that differs, or that only one side holds. */
-export interface ComparisonFile {
+interface ComparisonFile {
   /** The path in the first snapshot. `null` where only the second holds the file. */
   readonly first: string | null;
   /** The path in the second snapshot. `null` where only the first holds the file. */
@@ -131,13 +159,14 @@ export interface ComparisonNotRead {
    * - `notRetrieved`: the org listed it, or the component it is part of, and did not hand it out.
    * - `typeNotRead`: the snapshot did not list or read its type, or the type of the component it is part of: the
    *   org refused to list it, the configuration leaves it out, or Salesforce never lists it.
-   * - `readErrors`: the snapshot has errors of its reading that name no type.
+   * - `readErrors`: the snapshot has errors of its reading that name its type or the type of the component it is part
+   *   of (`readErrorTypes`), or that name no type (`readErrors`).
    */
   readonly reason: 'notRetrieved' | 'typeNotRead' | 'readErrors';
 }
 
 /** How many components of a type are the same, differ, or are not compared. */
-export interface ComparisonType {
+interface ComparisonType {
   readonly type: string;
   /** The same on both sides, those of `sameButForDefaults` with them. */
   readonly same: number;
@@ -161,8 +190,8 @@ export interface ComparisonReport {
    */
   readonly analysis: 'compared' | 'notAnalysed' | 'otherEngines';
   /**
-   * False where something may be missing that the comparison does not show: a snapshot is partial, files of it
-   * belong to no component, or, where the analyses are compared, an analysis had errors.
+   * False where something may be missing that the comparison does not show: a snapshot is partial, files or
+   * components of it cannot be placed, or, where the analyses are compared, an analysis had errors.
    */
   readonly complete: boolean;
   /** Sorted by type. A type is here where a component of it is held by either side. */
@@ -184,11 +213,14 @@ export interface ComparisonReport {
 
 /** What a snapshot did not read: why it may lack a component that the other side holds. */
 interface NotHeld {
-  /** The components it listed and that did not come back. */
-  readonly notRetrieved: ReadonlySet<ComponentKey>;
+  /** Whether it lacks a component because the org listed it and did not hand it out. */
+  readonly notHandedOut: (key: ComponentKey) => boolean;
   /** The types it did not list or read. */
   readonly typesNotRead: ReadonlySet<string>;
-  readonly readErrors: number;
+  /** The types errors of its reading name. */
+  readonly errorTypes: ReadonlySet<string>;
+  /** How many errors of its reading name no type. */
+  readonly untypedErrors: number;
 }
 
 /** A snapshot as a comparison reads it, with what it did not read. */
@@ -198,34 +230,70 @@ interface ReadSide {
   readonly notHeld: NotHeld;
 }
 
-/** The key of a component the source lists, or `undefined` where its name cannot have one. */
-function keyOf(type: string, fullName: string): ComponentKey | undefined {
-  try {
-    return buildKey({ type, fullName });
-  } catch {
-    return undefined;
+/**
+ * The errors of a reading whose cost what the org listed tells: a type it could not list, and components it listed
+ * that did not come back, also those of a retrieve that failed. Each such component is listed and not retrieved.
+ */
+const TOLD_BY_THE_LISTING: ReadonlySet<string> = new Set(['LISTING_FAILED', 'NOT_RETRIEVED', 'RETRIEVE_FAILED']);
+/** The errors of a reading that name no type in their details and cost only components of these types. */
+const TYPES_OF_ERROR: ReadonlyMap<string, readonly string[]> = new Map([
+  // An Apex file without its file of metadata.
+  ['APEX_FILE_UNRESOLVED', ['ApexClass', 'ApexTrigger']],
+]);
+/** The errors of an analysis that leave the comparison complete: the same files on the other side lack the same. */
+const ANALYSIS_ERRORS_THAT_BEAR_ON_NO_SIDE = ['REFERENCE_MISSED'];
+
+/**
+ * What the issues of a reading say a snapshot may lack: the types errors name, how many errors name no type, and the
+ * types of which the org listed a file of parts and no part, which is not missing (the warning `NOT_RETRIEVED` with
+ * `holdsNothing`).
+ */
+function gapsOf(issues: readonly StoredIssue[]): {
+  readonly errorTypes: ReadonlySet<string>;
+  readonly untypedErrors: number;
+  readonly holdNothing: ReadonlySet<string>;
+} {
+  const errorTypes = new Set<string>();
+  const holdNothing = new Set<string>();
+  let untypedErrors = 0;
+  for (const issue of issues) {
+    const details = issue.details ?? {};
+    const type = typeof details['type'] === 'string' ? details['type'] : null;
+    if (issue.code === 'NOT_RETRIEVED' && details['holdsNothing'] === true && type !== null) holdNothing.add(type);
+    // Outside the logic tier, a snapshot of an org writes as a warning what is an error in it (decision record 0046).
+    if (issue.severity !== 'error' && details['tier'] !== 'other') continue;
+    if (TOLD_BY_THE_LISTING.has(issue.code) && (type !== null || issue.code === 'RETRIEVE_FAILED')) continue;
+    const listed = details['types'];
+    const types = [
+      ...(type === null ? [] : [type]),
+      ...(Array.isArray(listed) ? listed.filter((one): one is string => typeof one === 'string') : []),
+      ...(TYPES_OF_ERROR.get(issue.code) ?? []),
+    ];
+    if (types.length === 0) untypedErrors += 1;
+    for (const one of types) errorTypes.add(one);
   }
+  return { errorTypes, untypedErrors, holdNothing };
 }
 
-/** Finds a snapshot, and reads what the comparison needs of it. */
-async function readSide(store: Store, asked: CompareSide): Promise<ReadSide> {
-  const record = finishedSnapshot(store, asked.source, asked.snapshot, 'asked');
+/** Reads what the comparison needs of a snapshot. */
+async function readSide(
+  store: Store,
+  record: SnapshotRecord & { readonly status: 'complete' | 'partial' },
+): Promise<ReadSide> {
   const tree = snapshotTree(store, record.id);
   // The files are placed with the layout the snapshot keeps, as its analysis placed them.
   const resolution = await resolveComponents(tree, [''], record.layout);
   const contents = readSnapshotContents(store, record.id);
-  const issues = countIssues(store, record.id, []);
-
-  const notRetrieved = new Set<ComponentKey>();
-  const typesNotRead = new Set<string>();
-  for (const coverage of readCoverage(store, record.id)) {
-    if (coverage.listing !== 'ok') typesNotRead.add(coverage.type);
-    if (coverage.retrieved >= coverage.listed) continue;
-    for (const fullName of missingComponents(store, record.id, coverage.type)) {
-      const key = keyOf(coverage.type, fullName);
-      if (key !== undefined) notRetrieved.add(key);
-    }
-  }
+  const gaps = gapsOf(readReadingIssues(store, record.id));
+  const typesNotRead = new Set(
+    readCoverage(store, record.id)
+      .filter((coverage) => coverage.listing !== 'ok')
+      .map((coverage) => coverage.type),
+  );
+  // A problem without a type is a file or a folder the library cannot read, and one with a type a component.
+  const failed = resolution.problems.filter((problem) => problem.type === undefined).map((problem) => problem.at);
+  const inFailed = (file: string): boolean =>
+    failed.some((at) => at === '' || file === at || file.startsWith(`${at}/`));
 
   return {
     snapshot: {
@@ -236,9 +304,13 @@ async function readSide(store: Store, asked: CompareSide): Promise<ReadSide> {
       finishedAt: record.finishedAt,
       commit: record.gitCommit,
       analysedBy: contents.analysedBy,
-      readErrors: issues.read,
-      analysisErrors: issues.analysis,
-      filesNotPlaced: resolution.unresolved.length + resolution.problems.length,
+      readErrors: gaps.untypedErrors,
+      readErrorTypes: [...gaps.errorTypes].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+      analysisErrors: countAnalysisErrors(store, record.id, ANALYSIS_ERRORS_THAT_BEAR_ON_NO_SIDE),
+      filesNotPlaced: resolution.unresolved.length + tree.files.filter(inFailed).length,
+      componentsNotPlaced: new Set(
+        resolution.problems.filter((problem) => problem.type !== undefined).map((problem) => problem.at),
+      ).size,
     },
     side: {
       components: resolution.components,
@@ -246,18 +318,28 @@ async function readSide(store: Store, asked: CompareSide): Promise<ReadSide> {
       read: (path) => tree.read(path),
       references: (versions) => readReferences(store, versions),
     },
-    notHeld: { notRetrieved, typesNotRead, readErrors: issues.read },
+    notHeld: {
+      notHandedOut: notHandedOut(store, record.id, gaps.holdNothing),
+      typesNotRead,
+      errorTypes: gaps.errorTypes,
+      untypedErrors: gaps.untypedErrors,
+    },
   };
 }
 
-/** Why a snapshot may lack a component only because it did not read it, or `undefined` where it read it. */
+/**
+ * Why a snapshot may lack a component only because it did not read it, or `undefined` where it read it: the first of
+ * the reasons that holds for the component or for a component it is part of. A part goes with the component it is
+ * part of: a field of an object that was not handed out was not either.
+ */
 function notReadBy(notHeld: NotHeld, key: ComponentKey): ComparisonNotRead['reason'] | undefined {
-  // A part goes with the component it is part of: a field of an object that was not handed out was not either.
-  for (let at: ComponentKey | undefined = key; at !== undefined; at = parentKey(at)) {
-    if (notHeld.notRetrieved.has(at)) return 'notRetrieved';
-    if (notHeld.typesNotRead.has(parseKey(at).type)) return 'typeNotRead';
-  }
-  return notHeld.readErrors > 0 ? 'readErrors' : undefined;
+  const levels: ComponentKey[] = [];
+  for (let at: ComponentKey | undefined = key; at !== undefined; at = parentKey(at)) levels.push(at);
+  if (levels.some((at) => notHeld.notHandedOut(at))) return 'notRetrieved';
+  const types = levels.map((at) => parseKey(at).type);
+  if (types.some((type) => notHeld.typesNotRead.has(type))) return 'typeNotRead';
+  if (notHeld.untypedErrors > 0 || types.some((type) => notHeld.errorTypes.has(type))) return 'readErrors';
+  return undefined;
 }
 
 const differenceOf = (difference: Difference): ComparisonDifference => ({
@@ -295,8 +377,11 @@ const componentOf = (component: ComparedComponent): ComparisonComponent => ({
 
 /** Holds the second snapshot against the first. Reads only. */
 export async function compareOf(store: Store, first: CompareSide, second: CompareSide): Promise<ComparisonReport> {
-  const one = await readSide(store, first);
-  const other = await readSide(store, second);
+  const firstRecord = finishedSnapshot(store, first.source, first.snapshot, 'asked');
+  const secondRecord = finishedSnapshot(store, second.source, second.snapshot, 'asked');
+  const one = await readSide(store, firstRecord);
+  // A snapshot held against itself is read once.
+  const other = secondRecord.id === firstRecord.id ? one : await readSide(store, secondRecord);
   const comparison = compareSnapshots(one.side, other.side);
 
   const types = new Map<string, { -readonly [count in keyof Omit<ComparisonType, 'type'>]: number }>();
@@ -333,7 +418,10 @@ export async function compareOf(store: Store, first: CompareSide, second: Compar
   const analysed = comparison.analysis === 'compared';
   const complete = [one.snapshot, other.snapshot].every(
     (snapshot) =>
-      snapshot.status === 'complete' && snapshot.filesNotPlaced === 0 && (!analysed || snapshot.analysisErrors === 0),
+      snapshot.status === 'complete' &&
+      snapshot.filesNotPlaced === 0 &&
+      snapshot.componentsNotPlaced === 0 &&
+      (!analysed || snapshot.analysisErrors === 0),
   );
   return {
     first: one.snapshot,

@@ -356,11 +356,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `orglens compare <first> [second]` (`api/compare.ts`, decision record 0115) holds the second snapshot against the
   first. A side named alone is held against the source it `tracks` or is a sandbox of, which the command line finds. A
   component that one side defines and the other may lack only because it did not read it (listed and not handed out,
-  of a type not listed or read, or anything where that side has errors of its reading that name no type) is `notRead`,
-  not `added` or `removed`. It ends with `5` where a snapshot is partial, files of it belong to no component, or a
-  compared analysis had errors, and with `0` otherwise, whether or not the two differ. The step "read" of "Live org"
-  compares the files of the fixture project that the org hands back by what they mean, and names elements, never
-  values.
+  under the listed name or a name it comes back with, of a type not listed or read, of a type errors of that side's
+  reading name, or anything where that side has errors of its reading that name no type) is `notRead`, not `added`
+  or `removed`. It ends with `5` where a snapshot is partial, files or components of it cannot be placed, or a
+  compared analysis had errors other than `REFERENCE_MISSED`, and with `0` otherwise, whether or not the two differ.
+  The step "read" of "Live org" compares the files of the fixture project that the org hands back by what they mean,
+  and names elements, never values.
 - A snapshot of an org is cross-checked (decision records 0034 and 0045). `snapshot` asks the Dependency API of
   Salesforce after the last chunk and stores its rows beside the snapshot, as Salesforce wrote them
   (`store/dependencies.ts`). They are no references: the graph never reads them, and `impact` never shows one. Every

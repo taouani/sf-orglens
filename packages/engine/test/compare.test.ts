@@ -3,8 +3,8 @@
  *
  * `engines-compare.test.ts` holds the rules of the comparison on sides written for them. Here the workspace finds the
  * two snapshots, and keeps apart what one side holds and the other did not read: a component an org listed and did
- * not hand out, one of a type it did not list, and everything the other side holds where a snapshot has errors of its
- * reading that name no type.
+ * not hand out, also under a name it comes back with, one of a type it did not list, one of a type an error of its
+ * reading names, and everything the other side holds where a snapshot has errors of its reading that name no type.
  */
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -13,7 +13,14 @@ import type { ComparisonReport } from '../src/api/compare.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
 import { openStore, type Store } from '../src/store/open.ts';
 import { addInventory } from '../src/store/journal.ts';
-import { addCoverage, addIssue, addSnapshotFile, ensureSource, insertSnapshot } from '../src/store/snapshots.ts';
+import {
+  addCoverage,
+  addIssue,
+  addSnapshotFile,
+  ensureSource,
+  insertSnapshot,
+  type SnapshotIssue,
+} from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { DRIVERS, tempDirs } from './helpers/store.ts';
 
@@ -92,13 +99,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
    * A workspace with a repository `repo` that tracks the org `prod`, and one snapshot of the repository. The org is
    * read by nothing here: its snapshots are written into the database as a snapshot of an org stores its files.
    */
-  async function setUp(): Promise<{ database: string; workspace: Workspace }> {
+  async function setUp(
+    more: Readonly<Record<string, string>> = {},
+  ): Promise<{ database: string; workspace: Workspace }> {
     const root = temp.next();
     const project = join(root, 'project');
     write(project, {
       'sfdx-project.json': JSON.stringify({ packageDirectories: [{ path: 'force-app', default: true }] }),
     });
-    const files = { ...BOTH, ...REPO_ONLY, [AMOUNT_PATH]: field('Amount__c', 'Total') };
+    const files = { ...BOTH, ...REPO_ONLY, [AMOUNT_PATH]: field('Amount__c', 'Total'), ...more };
     write(join(project, 'force-app/main/default'), files);
     writeFileSync(
       join(root, 'orglens.toml'),
@@ -192,8 +201,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
       commit: null,
       analysedBy: expect.any(String) as string,
       readErrors: 0,
+      readErrorTypes: [],
       analysisErrors: 0,
       filesNotPlaced: 0,
+      componentsNotPlaced: 0,
     });
     expect(report.second).toMatchObject({ id: 1, source: 'repo', kind: 'git', status: 'complete' });
     expect(outline(report)).toEqual({
@@ -310,12 +321,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
     const org = orgSnapshot(database, {
       status: 'partial',
       more: (store, id) => {
+        // As a snapshot of an org writes it where nothing tells the type of the file.
         addIssue(store, id, {
           severity: 'error',
           code: 'RESOLVE_FAILED',
           message: 'A file could not be read as metadata.',
           componentKey: null,
-          details: { at: 'classes' },
+          details: { at: 'classes/Broken.cls', types: [], tier: 'logic' },
         });
         // A class without its file of metadata belongs to no component.
         addSnapshotFile(store, id, 'classes/Alone.cls', Buffer.from('public class Alone {}\n'));
@@ -323,7 +335,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
     });
     await workspace.analyse('prod', { snapshot: org });
     const report = await workspace.compare({ source: 'prod' }, { source: 'repo' });
-    expect(report.first).toMatchObject({ status: 'partial', readErrors: 1, filesNotPlaced: 1 });
+    expect(report.first).toMatchObject({ status: 'partial', readErrors: 1, readErrorTypes: [], filesNotPlaced: 1 });
     // The analysis of the org found the file that belongs to no component.
     expect(report.first.analysisErrors).toBeGreaterThan(0);
     expect(outline(report)).toEqual({
@@ -341,6 +353,237 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
         ['CustomTab:invoice__c', 'second', 'typeNotRead'],
       ],
     });
+  });
+
+  /** An issue of the reading of a snapshot. */
+  const issueOf = (
+    severity: 'error' | 'warning',
+    code: string,
+    details: Readonly<Record<string, string | boolean | readonly string[]>>,
+  ): SnapshotIssue => ({ severity, code, message: `${code} of the test.`, componentKey: null, details });
+
+  /** What a snapshot of the org with these issues sets apart of the repository, and why. */
+  async function setApart(
+    database: string,
+    workspace: Workspace,
+    issues: readonly SnapshotIssue[],
+  ): Promise<{ readonly report: ComparisonReport; readonly notRead: unknown }> {
+    const org = orgSnapshot(database, {
+      more: (store, id) => {
+        for (const issue of issues) addIssue(store, id, issue);
+      },
+    });
+    const report = await workspace.compare({ source: 'prod', snapshot: org }, { source: 'repo' });
+    return { report, notRead: report.notRead.map((one) => [one.key, one.reason]) };
+  }
+
+  /** The repository holds a workflow with a rule, and a remote site, which the org does not hold. */
+  const WORKFLOW_AND_SITE: Readonly<Record<string, string>> = {
+    'workflows/Invoice__c.workflow-meta.xml': `${XML}<Workflow ${META}><rules><fullName>Mark_Overdue</fullName><active>true</active><criteriaItems><field>Invoice__c.Amount__c</field><operation>greaterThan</operation><value>0</value></criteriaItems><triggerType>onCreateOnly</triggerType></rules></Workflow>\n`,
+    'remoteSiteSettings/Api.remoteSite-meta.xml': `${XML}<RemoteSiteSetting ${META}><isActive>true</isActive><url>https://api.example.com</url></RemoteSiteSetting>\n`,
+  };
+  /** What the org did not read of the files of `REPO_ONLY`, in the order of their keys. */
+  const NOT_READ_BY_THE_ORG = [
+    ['ApexPage:invoices', 'notRetrieved'],
+    ['CustomField:gone__c.kept__c', 'notRetrieved'],
+    ['CustomObject:gone__c', 'notRetrieved'],
+    ['CustomTab:invoice__c', 'typeNotRead'],
+  ];
+
+  it('sets apart what an error of the reading costs: the types it names, or everything where it names none', async () => {
+    const { database, workspace } = await setUp(WORKFLOW_AND_SITE);
+    // What the org listed tells what these cost: they set apart nothing more.
+    const told = await setApart(database, workspace, [
+      issueOf('error', 'RETRIEVE_FAILED', { types: ['ApexClass', 'Workflow'], tier: 'logic' }),
+      issueOf('error', 'NOT_RETRIEVED', { type: 'ApexPage', tier: 'logic' }),
+      issueOf('error', 'LISTING_FAILED', { type: 'CustomTab', tier: 'logic' }),
+      // A warning of the logic tier is no error.
+      issueOf('warning', 'FLOW_VERSION_UNKNOWN', { types: ['RemoteSiteSetting'] }),
+    ]);
+    expect(told.report.first).toMatchObject({ readErrors: 0, readErrorTypes: [] });
+    expect(told.notRead).toEqual(NOT_READ_BY_THE_ORG);
+    expect(told.report.components.map((one) => [one.key, one.change])).toEqual([
+      ['ApexClass:orgonly', 'removed'],
+      ['ApexClass:repoonly', 'added'],
+      ['CustomField:invoice__c.amount__c', 'changed'],
+      ['RemoteSiteSetting:api', 'added'],
+      ['Workflow:invoice__c', 'added'],
+      ['WorkflowRule:invoice__c.mark_overdue', 'added'],
+    ]);
+
+    // An error that names a type sets apart the components of that type, and the parts of them. A warning outside the
+    // logic tier is such an error there, and an Apex file without its file of metadata costs a class or a trigger.
+    const typed = await setApart(database, workspace, [
+      issueOf('error', 'RESOLVE_FAILED', { at: 'workflows/Invoice__c.workflow', types: ['Workflow'], tier: 'logic' }),
+      issueOf('warning', 'RESOLVE_FAILED', { at: 'remoteSiteSettings/x', types: ['RemoteSiteSetting'], tier: 'other' }),
+      issueOf('error', 'APEX_FILE_UNRESOLVED', { count: '1', paths: ['classes/Lost.cls'] }),
+    ]);
+    expect(typed.report.first).toMatchObject({
+      readErrors: 0,
+      readErrorTypes: ['ApexClass', 'ApexTrigger', 'RemoteSiteSetting', 'Workflow'],
+    });
+    expect(typed.notRead).toEqual([
+      ['ApexClass:repoonly', 'readErrors'],
+      ...NOT_READ_BY_THE_ORG,
+      ['RemoteSiteSetting:api', 'readErrors'],
+      ['Workflow:invoice__c', 'readErrors'],
+      ['WorkflowRule:invoice__c.mark_overdue', 'readErrors'],
+    ]);
+    // The repository has no error: what the org holds alone is removed.
+    expect(typed.report.components.map((one) => [one.key, one.change])).toEqual([
+      ['ApexClass:orgonly', 'removed'],
+      ['CustomField:invoice__c.amount__c', 'changed'],
+    ]);
+
+    // An error that names no type sets apart everything the repository holds alone.
+    const untyped = await setApart(database, workspace, [
+      issueOf('error', 'FILE_UNREADABLE', { path: 'classes/Some.cls', reason: 'EACCES' }),
+    ]);
+    expect(untyped.report.first).toMatchObject({ readErrors: 1, readErrorTypes: [] });
+    expect(untyped.notRead).toEqual([
+      ['ApexClass:repoonly', 'readErrors'],
+      ...NOT_READ_BY_THE_ORG,
+      ['RemoteSiteSetting:api', 'readErrors'],
+      ['Workflow:invoice__c', 'readErrors'],
+      ['WorkflowRule:invoice__c.mark_overdue', 'readErrors'],
+    ]);
+  });
+
+  it('gives the first reason that holds for a component or what it is part of', async () => {
+    const { database, workspace } = await setUp(WORKFLOW_AND_SITE);
+    const org = orgSnapshot(database, {
+      more: (store, id) => {
+        const coverage = (type: string, listing: 'failed' | 'excluded' | 'unlistable'): void => {
+          addCoverage(store, id, { type, listed: 0, retrieved: 0, analysed: 0, listing, note: null });
+        };
+        // The org did not hand out the object, and refused to list its fields: the field was not handed out.
+        coverage('CustomField', 'failed');
+        // The configuration leaves out the workflows, so their rules are not read either.
+        coverage('Workflow', 'excluded');
+        coverage('RemoteSiteSetting', 'unlistable');
+        addIssue(store, id, issueOf('error', 'FILE_UNREADABLE', { path: 'classes/Some.cls' }));
+      },
+    });
+    const report = await workspace.compare({ source: 'prod', snapshot: org }, { source: 'repo' });
+    expect(report.notRead.map((one) => [one.key, one.reason])).toEqual([
+      ['ApexClass:repoonly', 'readErrors'],
+      ...NOT_READ_BY_THE_ORG,
+      ['RemoteSiteSetting:api', 'typeNotRead'],
+      ['Workflow:invoice__c', 'typeNotRead'],
+      ['WorkflowRule:invoice__c.mark_overdue', 'typeNotRead'],
+    ]);
+  });
+
+  it('finds what the org did not hand out under the names it comes back with', async () => {
+    const documentMeta = `${XML}<Document ${META}><internalUseOnly>false</internalUseOnly><name>Logo</name><public>false</public></Document>\n`;
+    const report = (name: string): string =>
+      `${XML}<Report ${META}><name>${name}</name><format>Tabular</format><reportType>Opportunity</reportType></Report>\n`;
+    const folder = (name: string): string =>
+      `${XML}<ReportFolder ${META}><accessType>Public</accessType><name>${name}</name><publicFolderAccess>ReadOnly</publicFolderAccess></ReportFolder>\n`;
+    const { database, workspace } = await setUp({
+      'classes/Widget.cls': 'public class Widget {}\n',
+      'classes/Widget.cls-meta.xml': classMeta,
+      'documents/Shared/Logo.png': 'not an image\n',
+      'documents/Shared/Logo.document-meta.xml': documentMeta,
+      'reports/Top.reportFolder-meta.xml': folder('Top'),
+      'reports/Top/Sub.reportFolder-meta.xml': folder('Sub'),
+      'reports/Top/Sub/Monthly.report-meta.xml': report('Monthly'),
+      'objects/PersonAccount/fields/Hobby__pc.field-meta.xml': field('Hobby__pc', 'Hobby'),
+      'labels/CustomLabels.labels-meta.xml': `${XML}<CustomLabels ${META}><labels><fullName>Greeting</fullName><language>en_US</language><protected>false</protected><shortDescription>Greeting</shortDescription><value>Hello</value></labels></CustomLabels>\n`,
+    });
+    const org = orgSnapshot(database, {
+      more: (store, id) => {
+        const listed = (type: string, fullName: string, namespacePrefix: string | null = null) => ({
+          type,
+          fullName,
+          salesforceId: null,
+          lastModifiedAt: null,
+          namespacePrefix,
+          manageableState: namespacePrefix === null ? null : 'installed',
+        });
+        addInventory(store, id, [
+          listed('ApexClass', 'pkg__Widget', 'pkg'),
+          listed('Document', 'Shared/Logo.png'),
+          listed('Report', 'Sub/Monthly'),
+          listed('ReportFolder', 'Sub'),
+          listed('CustomField', 'Account.Hobby__pc'),
+          listed('CustomLabels', 'CustomLabels'),
+        ]);
+        // The org lists the file of custom labels and no label: the file holds nothing, and is not missing.
+        addIssue(
+          store,
+          id,
+          issueOf('warning', 'NOT_RETRIEVED', { type: 'CustomLabels', tier: 'logic', holdsNothing: true }),
+        );
+      },
+    });
+    const compared = await workspace.compare({ source: 'prod', snapshot: org }, { source: 'repo' });
+    expect(compared.notRead.map((one) => [one.key, one.reason])).toEqual([
+      ['ApexClass:widget', 'notRetrieved'],
+      ['ApexPage:invoices', 'notRetrieved'],
+      ['CustomField:gone__c.kept__c', 'notRetrieved'],
+      ['CustomField:personaccount.hobby__pc', 'notRetrieved'],
+      ['CustomObject:gone__c', 'notRetrieved'],
+      ['CustomTab:invoice__c', 'typeNotRead'],
+      ['Document:shared/logo', 'notRetrieved'],
+      ['Report:top/sub/monthly', 'notRetrieved'],
+      ['ReportFolder:top/sub', 'notRetrieved'],
+    ]);
+    expect(compared.components.filter((one) => one.change === 'added').map((one) => one.key)).toEqual([
+      'ApexClass:repoonly',
+      'CustomLabel:greeting',
+      'CustomLabels:customlabels',
+      'ReportFolder:top',
+    ]);
+  });
+
+  it('is not complete for each thing that may be missing alone, and for analysis errors only where it compares them', async () => {
+    const { database, workspace } = await setUp();
+    // A file that belongs to no component, in a snapshot that is complete and has no error.
+    const alone = orgSnapshot(database, {
+      more: (store, id) => {
+        addSnapshotFile(store, id, 'classes/Alone.cls', Buffer.from('public class Alone {}\n'));
+      },
+    });
+    const placed = await workspace.compare({ source: 'prod', snapshot: alone }, { source: 'repo' });
+    expect(placed.first).toMatchObject({ status: 'complete', readErrors: 0, filesNotPlaced: 1 });
+    expect(placed).toMatchObject({ complete: false, analysis: 'notAnalysed' });
+
+    const org = orgSnapshot(database);
+    await workspace.analyse('prod', { snapshot: org });
+    const addAnalysisError = (code: string): void => {
+      inStore(database, (store) => {
+        addIssue(store, org, issueOf('error', code, {}));
+        store.run("UPDATE snapshot_issue SET stage = 'analysis' WHERE snapshot_id = ? AND code = ?", org, code);
+      });
+    };
+    // A pair of the Dependency API that the analysis lacks is lacked in the same files of the repository too.
+    addAnalysisError('REFERENCE_MISSED');
+    const missed = await workspace.compare({ source: 'prod', snapshot: org }, { source: 'repo' });
+    expect(missed.first).toMatchObject({ analysisErrors: 0 });
+    expect(missed).toMatchObject({ complete: true, analysis: 'compared' });
+    addAnalysisError('ANALYSIS_FAILED');
+    const failed = await workspace.compare({ source: 'prod', snapshot: org }, { source: 'repo' });
+    expect(failed.first).toMatchObject({ analysisErrors: 1 });
+    expect(failed).toMatchObject({ complete: false, analysis: 'compared' });
+    // Where the analyses are not compared, their errors bear on nothing.
+    inStore(database, (store) =>
+      store.run("UPDATE snapshot_analysis SET engine_version = '0.0.0-older' WHERE snapshot_id = ?", org),
+    );
+    const older = await workspace.compare({ source: 'prod', snapshot: org }, { source: 'repo' });
+    expect(older).toMatchObject({ complete: true, analysis: 'otherEngines', first: { analysisErrors: 1 } });
+  });
+
+  it('lists apart a component whose name no key can hold', async () => {
+    const { database, workspace } = await setUp();
+    const org = orgSnapshot(database, {
+      more: (store, id) => {
+        addSnapshotFile(store, id, 'classes/Bell\u0007.cls', Buffer.from('public class Bell {}\n'));
+        addSnapshotFile(store, id, 'classes/Bell\u0007.cls-meta.xml', Buffer.from(classMeta));
+      },
+    });
+    const report = await workspace.compare({ source: 'prod', snapshot: org }, { source: 'repo' });
+    expect(report.notCompared).toEqual([{ side: 'first', type: 'ApexClass', fullName: 'Bell\u0007' }]);
   });
 
   it('compares the fixture project with itself as the same, and finds the snapshots it is asked for', async () => {

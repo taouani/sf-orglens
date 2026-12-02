@@ -335,7 +335,8 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'sandbox is a sandbox of. What one side holds and the other did not read, such as a component the org ' +
         'listed and did not hand out, is listed apart and not compared. Reads only. ' +
         'The exit code is 0 whether or not the two differ. It is 5 if the comparison is not complete: a snapshot ' +
-        'is partial, its analysis had errors, or files of it belong to no component.',
+        'is partial, files of it belong to no component, or, where both were analysed by one version, an ' +
+        'analysis had errors.',
     )
     .argument(
       '<first>',

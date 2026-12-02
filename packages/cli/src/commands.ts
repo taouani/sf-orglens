@@ -1531,7 +1531,11 @@ function changedLines(component: ComparisonComponent, label: Readonly<Record<'fi
 /** The names of components by type, at most `MOST_NAMES_SHOWN` of each type. */
 function namesByType(components: readonly { readonly type: string; readonly fullName: string }[]): string[] {
   const byType = new Map<string, string[]>();
-  for (const { type, fullName } of components) byType.set(type, [...(byType.get(type) ?? []), fullName]);
+  for (const { type, fullName } of components) {
+    const names = byType.get(type);
+    if (names === undefined) byType.set(type, [fullName]);
+    else names.push(fullName);
+  }
   return [...byType].map(([type, names]) => {
     const shown = names.slice(0, MOST_NAMES_SHOWN).join(', ');
     const more = names.length > MOST_NAMES_SHOWN ? `, and ${String(names.length - MOST_NAMES_SHOWN)} more` : '';
@@ -1542,7 +1546,7 @@ function namesByType(components: readonly { readonly type: string; readonly full
 const NOT_READ_BECAUSE: Readonly<Record<ComparisonNotRead['reason'], string>> = {
   notRetrieved: 'which listed them, or what they are part of, and did not hand them out',
   typeNotRead: 'which did not list or read their type',
-  readErrors: 'which has errors of its reading that name no type, so it may lack them for those',
+  readErrors: 'which has errors of its reading that name their type or no type, so it may lack them for those',
 };
 
 /** The text of a comparison. */
@@ -1570,6 +1574,11 @@ function compareLines(report: ComparisonReport): string[] {
         `${count(snapshot.filesNotPlaced, 'file', 'files')} of ${names[side]} ${snapshot.filesNotPlaced === 1 ? 'belongs' : 'belong'} to no component and ${snapshot.filesNotPlaced === 1 ? 'is' : 'are'} not compared`,
       );
     }
+    if (snapshot.componentsNotPlaced > 0) {
+      gaps.push(
+        `the files or parts of ${count(snapshot.componentsNotPlaced, 'component', 'components')} of ${names[side]} cannot be read as metadata`,
+      );
+    }
   }
   lines.push(
     report.complete
@@ -1580,11 +1589,14 @@ function compareLines(report: ComparisonReport): string[] {
   if (analysed) {
     lines.push('What the analyses found is compared too: both snapshots were analysed by one version of OrgLens.');
   } else if (report.analysis === 'notAnalysed') {
-    const sides = (['first', 'second'] as const).filter((side) => report[side].analysedBy === null);
+    // A snapshot held against itself is named once.
+    const sides = (['first', 'second'] as const).filter(
+      (side) => report[side].analysedBy === null && (side === 'first' || first.id !== second.id),
+    );
     lines.push(
-      `Only the files are compared: ${sides.map((side) => names[side]).join(' and ')} ${sides.length === 1 ? 'is' : 'are'} not analysed. ${sides
+      `Only the files are compared: ${sides.map((side) => names[side]).join(' and ')} ${sides.length === 1 ? 'is' : 'are'} not analysed. To analyse ${sides.length === 1 ? 'it' : 'them'}, run ${sides
         .map((side) => `orglens analyse ${report[side].source} --snapshot ${String(report[side].id)}`)
-        .join(' and ')} analyses ${sides.length === 1 ? 'it' : 'them'}.`,
+        .join(' and ')}.`,
     );
   } else {
     lines.push(
@@ -1603,7 +1615,7 @@ function compareLines(report: ComparisonReport): string[] {
   }
   if (total('sameButForDefaults') > 0) {
     lines.push(
-      `${count(total('sameButForDefaults'), 'component', 'components')} of the same ${total('sameButForDefaults') === 1 ? 'differs' : 'differ'} only where the table of defaults explains it: what Salesforce writes where a file gives nothing.`,
+      `${count(total('sameButForDefaults'), 'component', 'components')} of those that are the same ${total('sameButForDefaults') === 1 ? 'has files that differ' : 'have files that differ'} only where the table of defaults explains it: what Salesforce writes where a file gives nothing.`,
     );
   }
   if (report.types.length > 0) {

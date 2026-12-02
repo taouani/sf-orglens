@@ -32,25 +32,38 @@ The statements below are choices of the author of this record. The maintainer ca
    A source that is not declared is refused by the engine with `SOURCE_NOT_FOUND`, also where it is named alone.
 3. **Only what both hold is compared.** A component that one side defines and the other does not is no difference
    where the other side may lack it only because it did not read it. It is listed apart (`notRead`), with the side that
-   holds it and the reason, the first that applies of three:
-   - `notRetrieved`: the other side is a snapshot of an org that listed it, or the component it is part of, and did
-     not hand it out. That holds for a component of a managed package and for one outside the logic tier too, which
-     do not make a snapshot partial.
-   - `typeNotRead`: the other side did not list or read its type, or the type of the component it is part of: the org
-     refused to list it, the configuration leaves it out, or Salesforce never lists it.
-   - `readErrors`: the other side has errors of its reading that name no type, such as a folder of a repository that
-     could not be read. What they cost is not known, so everything this side holds alone is listed apart.
+   holds it and the reason, the first of three that holds for the component or for the component it is part of:
+   - `notRetrieved`: the other side is a snapshot of an org that listed it and did not hand it out. That holds for a
+     component of a managed package and for one outside the logic tier too, which do not make a snapshot partial. A
+     component is found under the name the org listed and under each name of the rules by which a component comes back
+     under another name (records 0047, 0071, 0072 and 0076): a document without the ending of its file, something of
+     person accounts under `PersonAccount.`, a component of a package without the prefix the org states for it, and a
+     report, a dashboard or a folder of them under any path that ends with the listed name. The file of custom labels
+     of an org that lists no label holds nothing, and is not counted.
+   - `typeNotRead`: the other side did not list or read its type: the org refused to list it, the configuration leaves
+     it out, or Salesforce never lists it.
+   - `readErrors`: the other side has errors of its reading that name its type (`readErrorTypes`), such as a file of
+     the type that could not be read as metadata, or an Apex file without its file of metadata, which costs a class or a
+     trigger; or errors that name no type (`readErrors`), such as a folder of a repository that could not be read. What
+     an error that names no type costs is not known, so everything this side holds alone is listed apart. An error
+     whose cost what the org listed tells is left out here, as the first two reasons cover it: a type the org could not
+     list, components it listed that did not come back, and a retrieve that failed, whose components are such. Outside
+     the logic tier, a snapshot of an org writes such an error as a warning, which counts the same.
 4. **Complete, and the exit code.** The comparison is not complete (`complete: false`) where a snapshot is partial,
-   where files of a snapshot belong to no component as the engine places them now, or, where the analyses are
-   compared, where an analysis had errors, which can leave a reference on one side only. The command then ends with
-   `5`, and says why in its second line. Else it ends with `0`, whether or not the two differ. Where a side is not
-   analysed, or two versions of the engine analysed them, only the files are compared, the command says so, and it
-   does not end with `5` for it: every file is compared, and a reference comes from a file.
+   where files or components of a snapshot cannot be placed as the engine places them now (`filesNotPlaced`,
+   `componentsNotPlaced`), or, where the analyses are compared, where an analysis had errors, which can leave a
+   reference on one side only. `REFERENCE_MISSED`, a pair of the Dependency API that the analysis lacks, is no such
+   error: the analysis of the same files on the other side lacks it too, and a file that differs shows already. Every
+   org whose analysis misses a pair would else end with `5`. The command then ends with `5`, and says why in its
+   second line. Else it ends with `0`, whether or not the two differ. Where a side is not analysed, or two versions of
+   the engine analysed them, only the files are compared, the command says so, and it does not end with `5` for it:
+   every file is compared, and a reference comes from a file.
 5. **The JSON** holds the two snapshots, each with what the comparison depends on (the version that analysed it, its
-   errors of the reading that name no type, its errors of the analysis, and its files that belong to no component),
-   whether the analyses are compared, whether the comparison is complete, the counts per type (`same`,
-   `sameButForDefaults`, `changed`, `added`, `removed`, `notRead`), every component that is not the same and every
-   one that is the same but for what the table of defaults explains, the components not read, and those without a key.
+   errors of the reading that name no type and the types the others name, its errors of the analysis, and its files
+   and components that cannot be placed), whether the analyses are compared, whether the comparison is complete, the
+   counts per type (`same`, `sameButForDefaults`, `changed`, `added`, `removed`, `notRead`), every component that is
+   not the same and every one that is the same but for what the table of defaults explains, the components not read,
+   and those without a key.
    A difference holds both values in full, also the whole text of a file read as text. A line of the table of defaults
    is given by its element, its source and the run that confirmed it, and not by its value, whose shape the table may
    change. A reference on one side only is written flat, with its side.
@@ -67,11 +80,12 @@ The statements below are choices of the author of this record. The maintainer ca
 - `orglens compare repo` on a repository that tracks an org shows what a deploy of the repository changes. The org
   holds many more components than the repository, such as its standard objects and profiles. They are `removed`,
   counted per type in the table and named 20 per type. The JSON names them all.
-- A repository with one error of its reading, such as a class without its file of metadata, makes every component
-  that only the org holds `notRead`, and the command ends with `5`. That is a lot to set aside for one file, but what
-  the error cost is not known, and the error is the one to fix.
-- A component of a managed package that the org listed and did not hand out is never `removed` in a comparison with
-  the repository.
+- A repository with one error of its reading that names no type, such as a folder that could not be read, makes every
+  component that only the org holds `notRead`, and the command ends with `5`. That is a lot to set aside for one
+  error, but what it cost is not known, and the error is the one to fix. A class without its file of metadata sets
+  apart only the classes and triggers, and their members.
+- A component of a managed package that the org listed and did not hand out is listed as not read, not as added or
+  removed, in a comparison with a repository that holds it under the listed name or without the prefix.
 - The JSON of two snapshots whose classes differ much is large, since it holds both texts of each class. The text
   output stays short.
 - The step "read" of "Live org" compares the files of the fixture project by what they mean, file by file. Holding the

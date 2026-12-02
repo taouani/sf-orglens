@@ -6,6 +6,7 @@
  * After each of them the database says exactly how far the snapshot is, so
  * that a process that was stopped anywhere is picked up by the next one.
  */
+import { buildKey, type ComponentKey } from '../core/keys.ts';
 import type { Store } from './open.ts';
 
 /** A component to retrieve. */
@@ -333,6 +334,57 @@ export function missingComponents(store: Store, snapshotId: number, type: string
       type,
     )
     .map((row) => String(row['full_name']));
+}
+
+/**
+ * Whether a component is one the org listed and did not hand out, by its key as a snapshot that holds it names it
+ * (decision record 0115). Such a component can be held under the name the org lists it with, or under one of the
+ * names of `OtherNameRule`: a document without the ending of its file, something of person accounts under
+ * `PersonAccount.`, a component of a package without the prefix the org states for it, and a report, a dashboard or a
+ * folder of them under any path that ends with the listed name behind a slash. The types `leaveOut` names are left
+ * out. A part is not found through the component it is part of: the caller asks for each.
+ */
+export function notHandedOut(
+  store: Store,
+  snapshotId: number,
+  leaveOut: ReadonlySet<string>,
+): (key: ComponentKey) => boolean {
+  const keys = new Set<string>();
+  const rows = store.all(
+    `SELECT type, full_name, namespace_prefix FROM inventory_item
+      WHERE snapshot_id = ? AND listed = 1 AND retrieved = 0 ORDER BY type, full_name`,
+    snapshotId,
+  );
+  for (const row of rows) {
+    const type = String(row['type']);
+    if (leaveOut.has(type)) continue;
+    const fullName = String(row['full_name']);
+    const prefix = row['namespace_prefix'];
+    const names = [fullName];
+    if (type === DOCUMENT) names.push(withoutFileEnding(fullName));
+    if (fullName.startsWith(OF_ACCOUNT)) names.push(`${OF_PERSON_ACCOUNT}${fullName.slice(OF_ACCOUNT.length)}`);
+    if (typeof prefix === 'string' && prefix !== '' && fullName.startsWith(`${prefix}${AFTER_PREFIX}`)) {
+      names.push(fullName.slice(prefix.length + AFTER_PREFIX.length));
+    }
+    for (const name of names) {
+      try {
+        keys.add(buildKey({ type, fullName: name }));
+      } catch {
+        // A name no key can hold is no name a snapshot holds a component under.
+      }
+    }
+  }
+  return (key) => {
+    if (keys.has(key)) return true;
+    const colon = key.indexOf(':');
+    const type = key.slice(0, colon);
+    if (!IN_FOLDERS_OF_FOLDERS.has(type) || key.includes('#')) return false;
+    // Every end of the path behind a slash: the org lists the innermost folder, and what lies in it with it.
+    for (let slash = key.indexOf('/', colon); slash !== -1; slash = key.indexOf('/', slash + 1)) {
+      if (keys.has(`${type}:${key.slice(slash + 1)}`)) return true;
+    }
+    return false;
+  };
 }
 
 /** The components of a type that came back although the org had not listed them, sorted by name. */

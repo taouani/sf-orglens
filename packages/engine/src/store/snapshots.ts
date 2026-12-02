@@ -327,6 +327,25 @@ export function readIssues(store: Store, snapshotId: number): StoredIssue[] {
   return store.all(`${ISSUE} ORDER BY id`, snapshotId).map(issueOf);
 }
 
+/** The errors and the warnings of the reading of a snapshot, in the order they were recorded. */
+export function readReadingIssues(store: Store, snapshotId: number): StoredIssue[] {
+  return store
+    .all(`${ISSUE} AND stage <> 'analysis' AND severity IN ('error', 'warning') ORDER BY id`, snapshotId)
+    .map(issueOf);
+}
+
+/** How many errors the analysis of a snapshot has, but for those of the codes `except`. */
+export function countAnalysisErrors(store: Store, snapshotId: number, except: readonly string[]): number {
+  const row = store.get(
+    `SELECT COUNT(*) AS n FROM snapshot_issue
+      WHERE snapshot_id = ? AND stage = 'analysis' AND severity = 'error'
+        AND code NOT IN (SELECT value FROM json_each(?))`,
+    snapshotId,
+    JSON.stringify(except),
+  );
+  return Number(row?.['n'] ?? 0);
+}
+
 /** The issues of a snapshot with one code, in the order they were recorded. */
 export function readIssuesOf(store: Store, snapshotId: number, code: string): StoredIssue[] {
   return store.all(`${ISSUE} AND code = ? ORDER BY id`, snapshotId, code).map(issueOf);
