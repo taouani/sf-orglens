@@ -332,7 +332,8 @@ const NOT_READ_BECAUSE: Readonly<Record<ComparisonReport['notRead'][number]['rea
  * warning of its own. A component that is the same and holds references that only one analysis found is named with
  * the kinds of those references, and is no difference (decision record 0117). A component whose file holds parts, such
  * as a file of workflow rules, differs as its parts do (decision record 0118): the file that holds the outbound message
- * differs only by the user where the message does. Run 42 showed it.
+ * differs only by the user where the message does. Run 42 counted two components changed only by the user, one more
+ * than run 41, which fits this. Its log does not name them.
  */
 export function comparisonLines(
   log: PublicLog,

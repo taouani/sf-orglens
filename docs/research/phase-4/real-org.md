@@ -46,6 +46,10 @@ In short:
 - **The Metadata API refused to delete a record type and a flow with an active version**, with words that name
   nothing that refers to them `[run 39]`. I read that it refuses those deletes for reasons of its own `[my reading]`,
   so those two validations say nothing of what refers to them.
+- **The test org held against the fixture project, component by component, meets pass mark 2** `[run 42]`: every
+  component of the project is the same, or the same but for defaults, except the user of the outbound message. Run 40
+  found 19 components that differed, which record 0117 answered, and run 41 one, a profile, whose five user permissions
+  the fixture holds now (sections 8 to 10).
 
 ## Conditions
 
@@ -405,9 +409,9 @@ components of the org as before, none of the fixture project. The fixture projec
 188 files. The cross-check compared 343 rows, which are 342 pairs, and missed 0 `[run 42]`.
 
 **The files** `[run 42]`. Held by what they mean, 110 of the 188 files are the same, 77 the same but for defaults the
-table explains, 1 differs only by the user of the outbound message, and none only by entries the snapshot reads in part
-or otherwise. The file of the profile is among the 77: the five user permissions are the same on both sides, and the
-lines of section 9 explain every other entry of the org.
+table explains, and 1 differs only by the user of the outbound message. None differs only by entries the snapshot
+reads in part, and none differs otherwise. The file of the profile is among the 77: the five user permissions are the
+same on both sides, and the lines of record 0117 explain every other entry of the org, as in run 41 (section 9).
 
 **The components** `[run 42]`. Of the 157 components of the project, 76 are the same, 79 the same but for defaults, 2
 changed only by the user of the outbound message, and none changed only by entries read in part, changed otherwise,
@@ -419,5 +423,11 @@ same but for defaults, with the reference only the org holds. The 4,940 componen
 all components only the org holds.
 
 **Pass mark 2 is met** `[run 42]`: every component of the fixture project is the same, but for the user of the outbound
-message, which the tool of the tests changes on the way, and every difference outside it is a component the project
-does not hold.
+message, which the tool of the tests changes on the way, and every difference outside it is a component the project does
+not hold. The tool prints a warning where a component of the project differs otherwise or only by entries read in part,
+and run 42 printed neither: its two warnings say that the snapshot of the org is partial and that fields of the project
+are not in the descriptions of their objects. Two things the mark rests on are not shown by the run alone. That "the
+same" holds the 79 components that are the same but for defaults is my reading of the mark, as in section 9
+`[my reading]`. And the comparison says of itself that it is not complete, because the snapshot of the org is partial;
+the 6 components the org did not hand out are none of the project, and the log counts 0 components of the project that
+the org did not read `[run 42]`.
