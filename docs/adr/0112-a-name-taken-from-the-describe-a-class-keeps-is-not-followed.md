@@ -74,8 +74,8 @@ any of them.
   complete where a member hands its name to the helper, and says why. The analysis writes 506 such warnings in NPSP, 279
   in EDA and 139 in Volunteers for Salesforce, all of them of the variable `gd` of a class `UTIL_Describe`, and none in
   the five other public codebases. At 2 places of NPSP and 2 of EDA such a warning stands where a warning about a query
-  of no known object stood, and the resolver joins the two into one, with the message of the first. Each bears on every
-  answer that holds an object, not only on one about the object it names, so such answers count more warnings than
-  before.
+  of no known object stood, and the resolver joins the two into one, with the message of the new warning, which it
+  gives first. Each bears on every answer that holds an object, not only on one about the object it names, so such
+  answers count more warnings than before.
 - An answer about a field that a helper describes stays as it was: it neither holds the member nor says that it may
   miss it.
