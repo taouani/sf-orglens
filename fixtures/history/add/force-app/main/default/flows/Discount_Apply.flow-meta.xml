@@ -10,7 +10,7 @@
             <assignToReference>$Record.Percent__c</assignToReference>
             <operator>Assign</operator>
             <value>
-                <numberValue>0.5</numberValue>
+                <numberValue>50</numberValue>
             </value>
         </assignmentItems>
     </assignments>
@@ -42,7 +42,7 @@
             <field>Percent__c</field>
             <operator>GreaterThan</operator>
             <value>
-                <numberValue>0.5</numberValue>
+                <numberValue>50</numberValue>
             </value>
         </filters>
         <object>Discount__c</object>

@@ -576,11 +576,11 @@ files of each commit or writes the history into a Git repository with a branch f
 - `added` and `removed` are the components that the Salesforce source library finds in the files of the commit and
   not in those of its parent, or the other way round.
 - `changed` and `same` are the components whose files the commit changes. A component is `changed` when its files
-  change what they mean to Salesforce, and the `same` when they do not. What a file of XML means is its elements,
-  their attributes and their texts, without the comments and without the white space between elements, which
-  Salesforce does not keep. Salesforce keeps no order of the entries of a profile, a permission set, a muting
-  permission set or a group either. What any other file means is its text without the white space at its end. A
-  rule or an action of a file of workflow rules, and a label, is changed by its own block; the file of workflow
+  change what they mean to Salesforce, and the `same` when they do not, as a comparison compares them (record 0103).
+  What a file of XML means is its elements, their attributes and their texts, without the comments, the white space
+  between elements and the white space at the ends of a text, which Salesforce does not keep. Salesforce keeps no
+  order of the entries of a profile, a permission set, a muting permission set or a group either. What any other
+  file means is its text without the line end at its end. A rule or an action of a file of workflow rules, and a label, is changed by its own block; the file of workflow
   rules and the file of labels change when one of their blocks does. `what` says in words what changes.
 - `parts` lists the members of a class or a trigger, and the elements of a flow, whose own lines or blocks change,
   come or go. A line of a class outside every member, such as its declaration or the events of a trigger, belongs
@@ -602,10 +602,12 @@ A verdict is one of three (decision record 0107):
   permission to a field that is deleted goes with the field.
 
 The key has no `unknown`. Each verdict is what the documentation of Salesforce says, or what follows from how
-Salesforce checks a component when it is saved, and the check-only deploys of work package 2 on the test org say
-for each delete and each change of type whether Salesforce refuses it. Where they disagree, the key is corrected in
-the pull request that records the run. They cannot tell `breaks` from `reached`. These are the rules, by the change,
-the component that refers and the way it names its target.
+Salesforce checks a component when it is saved. The run of work package 2 on the test org is to validate, with a
+check-only deploy, each component that a commit deletes or changes the type of, on its own, and the answer of
+Salesforce names what holds it. Where the run and the key disagree, the key is corrected in the pull request that
+records the run. A check-only deploy cannot tell `breaks` from `reached`. These are the rules, by the change, the
+component that refers and the way it names its target. Each way a component names a target needs a rule: one that
+no rule covers would be `unknown`, and the check refuses it.
 
 On a delete:
 
@@ -620,8 +622,8 @@ On a delete:
   in the address of a callout; a flow that compares a text with the name of a record type; an Aura component that
   names it in the text of an attribute, such as the fields of `force:recordData`, or in its JavaScript; an email
   template that names it in a merge field, which then stays empty.
-- `reached`: a report type that shows it as a column, which Salesforce takes out; a profile, a permission set or a
-  muting permission set that grants it, where the permission goes with it.
+- `reached`: a report type that shows it as a column, which Salesforce takes out; a profile or a permission set that
+  grants it, where the permission goes with it.
 
 On the change of a date to a text:
 
@@ -636,9 +638,19 @@ a component that Apex or a version of a flow names (help articles 000385947 and 
 Developer Guide on destructive changes). Apex that builds a query as text is not checked when it is saved. The other
 rules are what follows from how Salesforce saves each kind of component, and the run on the test org measures them.
 
-What the history does not key: whether the Metadata API deletes a record type at all, which the run on the test org
-shows; a change of the API version of a component; a component that moves to another file; and what a change does to
-a component of a managed package.
+What the history does not key:
+
+- A verdict needs a reference of the key. Where the key has none, a component gets no verdict, though Salesforce may
+  refuse the delete for it or the component may break. Two places of the project are such. The page `InvoiceList`
+  names `Amount__c` through the variable of a table, a place the key holds as a negative with `until: 3`, and
+  Salesforce probably refuses to delete a field a page names. The validation rule `Credit_Note_Is_Negative` compares
+  the name of the record type with a text, which the key of Phase 1 holds as no reference, and the rule stops
+  working once the record type `Credit_Note` is deleted.
+- Whether the Metadata API deletes a record type, or a flow with an active version, at all. If it does not, the
+  validation of the run is refused for that reason alone, and says nothing of what refers to them: the subflow that
+  `Invoice_After_Save` starts, and the flow that compares a text with the name of `Credit_Note`.
+- A change of the API version of a component, a component that moves to another file, and what a change does to a
+  component of a managed package.
 
 ### What is marked as stretch
 
@@ -814,18 +826,22 @@ It was made stricter, and refuses each of the eight. What the check cannot tell 
 - whether an entry of a mode is missing for a statement that a mark of another form makes run as the user. It knows
   the words of the forms above.
 
-For the history I planted fifteen defects, one at a time: an added component left out, a component left the same
+For the history I planted eighteen defects, one at a time: an added component left out, a component left the same
 left out, a changed one left out, a part left out, a wrong part, a part keyed in the declaration of a trigger, a
 wrong type, a verdict made `breaks` that the rules make `refused` and one made `refused` that they make `reached`, a
 verdict left out, a verdict of a field of an object that the commit deletes, a change of a second method that the
-parts do not list, a change of the file of a class only, a change of meaning in a file keyed as the same, and a
-commit with verdicts that starts from `add`. The check refuses each of the fifteen. What it cannot tell:
+parts do not list, a change of the file of a class only, a change of meaning in a file keyed as the same, a commit
+with verdicts that starts from `add`, a rule changed, a rule that no verdict uses, and a rule left out. The check
+refuses each of the eighteen. What it cannot tell:
 
 - whether `what` says right what changes;
 - whether a verdict is what Salesforce does. It checks that the verdicts follow the rules above. Only the
   validations on the test org say whether Salesforce refuses a delete;
 - whether a commit that deletes misses a component that refers to what it deletes without a reference of the key,
-  such as an application that lists a tab. The history deletes such a pair in one commit.
+  such as an application that lists a tab, which the history deletes with the tab, or the two places named under
+  "What the history does not key";
+- whether the rule of an Aura component that names a target in its JavaScript is right. The component of the
+  project that does so names the same target in its markup too, which decides.
 
 ### What the project does not cover
 

@@ -54,7 +54,7 @@
         <criteriaItems>
             <field>Discount__c.Percent__c</field>
             <operation>greaterThan</operation>
-            <value>0.2</value>
+            <value>20</value>
         </criteriaItems>
         <description>A discount above 20 percent is reviewed.</description>
         <triggerType>onCreateOrTriggeringUpdate</triggerType>

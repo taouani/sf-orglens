@@ -8,7 +8,7 @@
  * The file is written by hand, so it is read strictly: an unknown field, an edit whose text does not stand exactly
  * once in its file, or a delete of a path the parent does not hold is an error.
  */
-import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { parse } from 'yaml';
 import { FIXTURES_DIR } from './answer-key.ts';
@@ -35,7 +35,7 @@ export interface HistoryCommit {
 
 /** The folder of the project the history starts from, and the folder of the history. */
 const HISTORY_PROJECT_DIR = join(FIXTURES_DIR, 'billing-sfdx');
-const HISTORY_DIR = join(FIXTURES_DIR, 'history');
+export const HISTORY_DIR = join(FIXTURES_DIR, 'history');
 
 type Dict = Readonly<Record<string, unknown>>;
 const isDict = (value: unknown): value is Dict => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -80,6 +80,9 @@ export function parseHistory(source: string): readonly HistoryCommit[] {
     const name = text(`${where}.name`, entry['name']);
     const parent = text(`${where}.parent`, entry['parent']);
     if (names.has(name)) problems.push(`${where}: the name ${name} is taken.`);
+    // The name of a commit is the name of its branch, and of the folder of its files.
+    if (name !== '' && (!/^[a-z][a-z0-9-]*$/.test(name) || name === 'main'))
+      problems.push(`${where}: the name ${name} is no name of a branch: small letters, digits and hyphens, not main.`);
     if (!names.has(parent)) problems.push(`${where}: the parent ${parent} is no earlier commit.`);
     names.add(name);
     const files = entry['files'] === true;
@@ -88,11 +91,13 @@ export function parseHistory(source: string): readonly HistoryCommit[] {
       const place = `${where}.edit[${String(at)}]`;
       const fields = isDict(one) ? one : {};
       only(place, fields, ['file', 'old', 'new']);
-      return {
+      const found = {
         file: text(`${place}.file`, fields['file']),
         old: text(`${place}.old`, fields['old']),
         new: text(`${place}.new`, fields['new'], true),
       };
+      if (found.old === found.new) problems.push(`${place}: the edit changes nothing.`);
+      return found;
     });
     const deleted = list(`${where}.delete`, entry['delete']).map((one, at) =>
       text(`${where}.delete[${String(at)}]`, one),
@@ -126,10 +131,14 @@ export function treesOf(commits: readonly HistoryCommit[]): ReadonlyMap<string, 
       if (gone.length === 0) problems.push(`${commit.name}: ${path} is not in ${commit.parent}.`);
       for (const file of gone) tree.delete(file);
     }
-    if (commit.files) for (const [path, bytes] of readTree(join(HISTORY_DIR, commit.name))) tree.set(path, bytes);
+    if (commit.files && !existsSync(join(HISTORY_DIR, commit.name)))
+      problems.push(`${commit.name}: the folder of its files is not there.`);
+    else if (commit.files) for (const [path, bytes] of readTree(join(HISTORY_DIR, commit.name))) tree.set(path, bytes);
     for (const { file, old, new: replacement } of commit.edit) {
       const before = tree.get(file)?.toString('utf8');
-      const times = before === undefined ? 0 : before.split(old).length - 1;
+      // Every place the text starts counts, also where two overlap.
+      let times = 0;
+      for (let at = before?.indexOf(old) ?? -1; at !== -1; at = before?.indexOf(old, at + 1) ?? -1) times += 1;
       if (before === undefined || times !== 1) {
         problems.push(`${commit.name}: the edit of ${file} finds its text ${String(times)} times.`);
         continue;

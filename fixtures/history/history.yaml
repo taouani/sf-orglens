@@ -155,6 +155,9 @@ commits:
                   <fields>Id</fields>
                   <fields>Paid_Date__c</fields>
       - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
+        old: <description>Sends four fields of the invoice to the ledger.</description>
+        new: <description>Sends five fields of the invoice to the ledger.</description>
+      - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml
         old: <description>This rule is not active. It still names the status.</description>
         new: <description>This rule is not active. It still names the status, and the task it would create.</description>
       - file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml

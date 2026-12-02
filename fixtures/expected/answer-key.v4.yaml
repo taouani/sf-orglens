@@ -2506,7 +2506,7 @@ changes:
       - { of: CustomField:invoice__c.due_date__c, from: Profile:billing_clerk, verdict: reached, why: The permission stays. }
       - { of: CustomField:invoice__c.due_date__c, from: WorkflowOutboundMessage:invoice__c.notify_ledger, verdict: reached, why: The outbound message sends it as a text. }
       - { of: CustomField:invoice__c.due_date__c, from: WorkflowRule:invoice__c.remind_when_sent, verdict: refused, why: "A time trigger counts from it, which only a date or a date and time can be." }
-      - { of: CustomField:invoice__c.due_date__c, from: WorkflowTask:invoice__c.follow_up_on_void, verdict: refused, why: "The due date of the task counts from it, which only a date can be." }
+      - { of: CustomField:invoice__c.due_date__c, from: WorkflowTask:invoice__c.follow_up_on_void, verdict: refused, why: "The due date of the task counts from it, which only a date or a date and time can be." }
   - commit: delete-schema
     removed:
       - CustomField:invoice__c.amount__c

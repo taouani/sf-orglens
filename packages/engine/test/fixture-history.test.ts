@@ -4,8 +4,9 @@
  * commit changes is held against answer key v4 in `fixture-key.test.ts`.
  */
 import { createHash } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { parseHistory, readHistory, treesOf, writeHistory } from './helpers/fixture-history.ts';
+import { HISTORY_DIR, parseHistory, readHistory, treesOf, writeHistory } from './helpers/fixture-history.ts';
 import { tempDirs } from './helpers/store.ts';
 
 const temp = tempDirs();
@@ -32,11 +33,13 @@ describe('the history of the fixture project', () => {
       '  - { name: four, parent: base, message: Four, files: false }',
       '  - { name: five, parent: base, message: Five, edit: [{ file: a, old: b, new: c, at: 1 }] }',
       '  - { name: six, parent: base, message: "" , delete: [a] }',
+      '  - { name: main, parent: base, message: Main, delete: [a] }',
+      '  - { name: Big_Name, parent: base, message: Big, edit: [{ file: a, old: b, new: b }] }',
       'more: true',
     ].join('\n');
     expect(() => parseHistory(history)).toThrow(
       [
-        'The history has 8 problem(s):',
+        'The history has 11 problem(s):',
         'history: unknown field "more".',
         'commits[0]: unknown field "color".',
         'commits[1]: the name one is taken.',
@@ -45,6 +48,9 @@ describe('the history of the fixture project', () => {
         'commits[3]: the commit changes nothing.',
         'commits[4].edit[0]: unknown field "at".',
         'commits[5].message: a text is expected.',
+        'commits[6]: the name main is no name of a branch: small letters, digits and hyphens, not main.',
+        'commits[7]: the name Big_Name is no name of a branch: small letters, digits and hyphens, not main.',
+        'commits[7].edit[0]: the edit changes nothing.',
       ].join('\n'),
     );
   });
@@ -64,18 +70,39 @@ describe('the history of the fixture project', () => {
         `    edit: [{ file: ${AMOUNT}, old: Amount, new: Sum }]`,
         '  - name: twice-gone',
         '    parent: gone',
-        '    message: A delete of a file the parent no longer holds',
+        '    message: A delete of a file the parent no longer holds, and files that are not there',
         `    delete: [${AMOUNT}, force-app/main/default/objects/Nothing__c]`,
+        '    files: true',
+        '  - name: overlap',
+        '    parent: base',
+        '    message: An edit of a text whose two places overlap',
+        // Two spaces stand three times in each indent of four: at its first, second and third space.
+        `    edit: [{ file: ${AMOUNT}, old: "  ", new: " " }]`,
       ].join('\n'),
     );
     expect(() => treesOf(commits)).toThrow(
       [
-        'The history has 4 problem(s):',
+        'The history has 6 problem(s):',
         `twice: the edit of ${AMOUNT} finds its text 2 times.`,
         `gone: the edit of ${AMOUNT} finds its text 0 times.`,
         `twice-gone: ${AMOUNT} is not in gone.`,
         'twice-gone: force-app/main/default/objects/Nothing__c is not in gone.',
+        'twice-gone: the folder of its files is not there.',
+        `overlap: the edit of ${AMOUNT} finds its text 18 times.`,
       ].join('\n'),
+    );
+  });
+
+  it('has a folder of files for exactly the commits that write files', () => {
+    const folders = readdirSync(HISTORY_DIR, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    expect(folders).toEqual(
+      readHistory()
+        .filter((commit) => commit.files)
+        .map((commit) => commit.name)
+        .sort(),
     );
   });
 

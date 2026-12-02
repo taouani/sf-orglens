@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { MetadataResolver, type SourceComponent } from '@salesforce/source-deploy-retrieve';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import {
   buildKey,
@@ -19,10 +19,10 @@ import {
   type ComponentKey,
   type SubComponent,
 } from '../src/core/keys.ts';
-import { childOf, readXml, type XmlElement } from '../src/extraction/xml.ts';
+import { childOf, readXml, type XmlDocument, type XmlElement } from '../src/extraction/xml.ts';
 import { columnOf, FIXTURES_DIR, loadAnswerKey } from './helpers/answer-key.ts';
 import { outlineApex, type ApexOutline } from './helpers/apex-outline.ts';
-import { historyTrees, readHistory } from './helpers/fixture-history.ts';
+import { historyTrees, readHistory, type HistoryCommit, type HistoryTree } from './helpers/fixture-history.ts';
 import { tempDirs } from './helpers/store.ts';
 
 const key = loadAnswerKey();
@@ -2007,42 +2007,47 @@ const BLOCK_OF_TYPE: Readonly<Record<string, string>> = {
   CustomLabel: 'labels',
 };
 
-/** An element as a text that holds what it means: its name, its attributes, and its text or its children. */
+/**
+ * An element as a text that holds what it means (record 0103): its name, its attributes, and its text without the
+ * white space at its ends, or its children.
+ */
 function meaningOfElement(element: XmlElement, unordered = false): string {
   const children = element.children.map((child) => meaningOfElement(child));
   if (unordered) children.sort();
   const attributes = element.attributes.map((attribute) => `${attribute.name}=${attribute.value.value}`);
-  return JSON.stringify([element.local, attributes, element.text?.value ?? children]);
+  const text = element.text?.value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  return JSON.stringify([element.local, attributes, text ?? children]);
 }
 
-/** The root element of the XML of a file. Throws if it is no XML. */
-function rootOf(file: string, bytes: Buffer): XmlElement {
+/** The XML of a file. Throws if it is no XML. */
+function documentOf(file: string, bytes: Buffer): XmlDocument {
   const { document, issue } = readXml(bytes);
   if (document === null) throw new Error(`${file}: ${issue.message}`);
-  return document.root;
+  return document;
 }
 
 /**
- * What a file means to Salesforce, as a text: of XML, the elements, their attributes and their texts, without the
- * comments and the white space between elements, which Salesforce does not keep. Salesforce keeps no order of the
- * entries of a profile, a permission set, a muting permission set or a group either. Of any other file the text,
- * without the white space at its end.
+ * What a file means to Salesforce, as a text, as record 0103 compares it. Of XML: the elements, their attributes and
+ * their texts, without the comments, the white space between elements and the white space at the ends of a text. The
+ * entries of a profile, a permission set, a muting permission set and a group in any order, which Salesforce does not
+ * keep. Of any other file: the text without the line end at its end.
  */
 const meaningOfFile = (file: string, bytes: Buffer): string =>
   file.endsWith('.xml')
-    ? meaningOfElement(rootOf(file, bytes), isPermissions(file))
-    : bytes.toString('utf8').replace(/\s+$/, '');
+    ? meaningOfElement(documentOf(file, bytes).root, isPermissions(file))
+    : bytes.toString('utf8').replace(/\r?\n$/, '');
 
-/** The block of a file that holds a component of it, such as a rule of a file of workflow rules. */
-function blockOf(file: string, bytes: Buffer, component: ComponentKey): XmlElement {
+/** The block of a file that holds a component of it, such as a rule of a file of workflow rules, and its text. */
+function blockOf(file: string, bytes: Buffer, component: ComponentKey): { block: XmlElement; text: string } {
   const { type, name } = parseKey(component);
-  const block = rootOf(file, bytes).children.find(
+  const document = documentOf(file, bytes);
+  const block = document.root.children.find(
     (child) =>
       child.local === BLOCK_OF_TYPE[type] &&
       childOf(child, 'fullName')?.text?.value.toLowerCase() === name.split('.').at(-1),
   );
   if (block === undefined) throw new Error(`${file}: no block holds ${component}.`);
-  return block;
+  return { block, text: document.text.slice(block.start, block.end) };
 }
 
 /** The text of each part of a class, a trigger or a flow: of each member or element, the lines or blocks of its own. */
@@ -2060,7 +2065,7 @@ function partsOf(file: string, bytes: Buffer, component: ComponentKey): Map<Comp
     });
   } else {
     // The elements of a flow, as `metadataMemberAt` tells them apart.
-    for (const child of rootOf(file, bytes).children) {
+    for (const child of documentOf(file, bytes).root.children) {
       const element = child.local === 'start' ? 'flow-start' : childOf(child, 'name')?.text?.value;
       const own = element === undefined || child.local === 'processMetadataValues';
       add(
@@ -2075,40 +2080,72 @@ function partsOf(file: string, bytes: Buffer, component: ComponentKey): Map<Comp
 
 /**
  * What Salesforce does with a component that refers to what a commit deletes (`delete`) or changes the type of
- * (`type`), by the change, the type of the component, the way it names its target and the type of the target. The
- * most specific entry holds, and a component that refers more than once gets the strongest verdict of its references.
- * Classes and triggers are `Apex`. "What is keyed in the history" in `fixtures/README.md` gives the reason of each.
+ * (`type`), by the change, the type of the component, the way it names its target and, where it matters, the type of
+ * the target. Classes and triggers are `Apex`. The most specific line holds; a line without the way holds for every
+ * way of a flow, which the documentation covers as a whole. A component that refers more than once gets the strongest
+ * verdict of its references. A reference that no line covers has no rule, which record 0107 calls `unknown`, and the
+ * key has none. "What is keyed in the history" in `fixtures/README.md` gives the reason of each line.
  */
 const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdicts'][number]['verdict']>> = {
-  delete: 'refused',
+  'delete Apex field': 'refused',
+  'delete Apex soql': 'refused',
+  'delete Apex token': 'refused',
+  'delete Apex type': 'refused',
   'delete Apex text': 'breaks',
   'delete Apex credential': 'breaks',
-  'delete AuraDefinitionBundle attribute': 'breaks',
   'delete AuraDefinitionBundle attribute ApexClass': 'refused',
+  'delete AuraDefinitionBundle attribute': 'breaks',
+  'delete AuraDefinitionBundle merge-field': 'refused',
+  'delete AuraDefinitionBundle tag': 'refused',
   'delete AuraDefinitionBundle text': 'breaks',
+  'delete CustomField formula': 'refused',
+  'delete CustomField value-set': 'refused',
+  'delete CustomMetadata value': 'refused',
   'delete EmailTemplate merge-field': 'breaks',
+  'delete FieldSet listed-field': 'refused',
+  'delete Flow': 'refused',
   'delete Flow text': 'breaks',
-  'delete MutingPermissionSet permission': 'reached',
+  'delete LightningComponentBundle import': 'refused',
+  'delete LightningComponentBundle tag': 'refused',
+  'delete NamedCredential credential': 'refused',
   'delete PermissionSet permission': 'reached',
+  'delete PermissionSetGroup group': 'refused',
   'delete Profile permission': 'reached',
-  'delete ReportType': 'reached',
-  type: 'refused',
+  'delete QuickAction formula': 'refused',
+  'delete ReportType listed-field': 'reached',
+  'delete ValidationRule display-field': 'refused',
+  'delete ValidationRule formula': 'refused',
+  'delete WorkflowAlert template': 'refused',
+  'delete WorkflowOutboundMessage listed-field': 'refused',
+  'delete WorkflowRule action': 'refused',
+  'delete WorkflowRule filter': 'refused',
+  'delete WorkflowRule formula': 'refused',
+  'type Apex field': 'refused',
+  'type Apex soql': 'refused',
   'type Apex text': 'breaks',
-  'type EmailTemplate': 'reached',
-  'type FieldSet': 'reached',
-  'type LightningComponentBundle': 'reached',
-  'type PermissionSet': 'reached',
-  'type Profile': 'reached',
-  'type WorkflowOutboundMessage': 'reached',
+  'type CustomField formula': 'refused',
+  'type EmailTemplate merge-field': 'reached',
+  'type FieldSet listed-field': 'reached',
+  'type Flow': 'refused',
+  'type LightningComponentBundle attribute': 'reached',
+  'type Profile permission': 'reached',
+  'type WorkflowOutboundMessage listed-field': 'reached',
+  'type WorkflowRule time': 'refused',
+  'type WorkflowTask time': 'refused',
 };
 const STRENGTH = ['reached', 'breaks', 'refused'] as const;
 
 describe('the history of the project', () => {
   // Answer key v4 says under `changes` what each commit of `fixtures/history/history.yaml` changes. The files of each
   // commit and of its parent are written to a folder of their own, and read as the fixture project is read.
-  const commits = readHistory();
-  const trees = historyTrees();
+  // Read when the tests run, so that a history that cannot be read fails them, and no other test of this file.
+  let commits: readonly HistoryCommit[] = [];
+  let trees: ReadonlyMap<string, HistoryTree> = new Map();
   const temp = tempDirs();
+  beforeAll(() => {
+    commits = readHistory();
+    trees = historyTrees();
+  });
   afterAll(() => {
     temp.cleanUp();
   });
@@ -2146,8 +2183,8 @@ describe('the history of the project', () => {
           entry.raw += `${file}\n${bytes.toString('utf8')}\n`;
           entry.meaning += `${file}\n${meaningOfFile(file, bytes)}\n`;
         } else {
-          const block = blockOf(file, bytes, component);
-          entry.raw += `${file}\n${bytes.toString('utf8').slice(block.start, block.end)}\n`;
+          const { block, text } = blockOf(file, bytes, component);
+          entry.raw += `${file}\n${text}\n`;
           entry.meaning += `${file}\n${meaningOfElement(block)}\n`;
         }
         entry.files.push(file);
@@ -2158,7 +2195,7 @@ describe('the history of the project', () => {
   }
 
   /** What a commit does to each component, by the files: added, removed, changed, the same, or nothing. */
-  function diffOf(commit: (typeof commits)[number]): {
+  function diffOf(commit: HistoryCommit): {
     added: ComponentKey[];
     removed: ComponentKey[];
     changed: ComponentKey[];
@@ -2226,10 +2263,12 @@ describe('the history of the project', () => {
   });
 
   it('says of every field whose type a commit changes the type before and after, and of no other field', () => {
-    const typeIn = (commit: string, file: string | undefined): string | undefined =>
-      file === undefined
+    const typeIn = (commit: string, file: string | undefined): string | undefined => {
+      const bytes = file === undefined ? undefined : trees.get(commit)?.get(file);
+      return bytes === undefined || file === undefined
         ? undefined
-        : /<type>(\w+)<\/type>/.exec(trees.get(commit)?.get(file)?.toString('utf8') ?? '')?.[1];
+        : childOf(documentOf(file, bytes).root, 'type')?.text?.value;
+    };
     for (const commit of commits) {
       const was = contentsOf(commit.parent);
       const is = contentsOf(commit.name);
@@ -2283,8 +2322,9 @@ describe('the history of the project', () => {
     }
   });
 
-  it('gives each verdict by the rules of the fixture README', () => {
+  it('gives each verdict by the rules of the fixture README, and has no rule that no verdict uses', () => {
     const wrong: string[] = [];
+    const used = new Set<string>();
     for (const change of key.changes) {
       for (const verdict of change.verdicts) {
         const kind = change.removed.includes(verdict.of) ? 'delete' : 'type';
@@ -2303,16 +2343,18 @@ describe('the history of the project', () => {
               `${kind} ${group} ${reference.via} ${target}`,
               `${kind} ${group} ${reference.via}`,
               `${kind} ${group}`,
-              kind,
             ].find((one) => VERDICT_RULES[one] !== undefined);
-            return VERDICT_RULES[rule ?? kind] ?? 'reached';
+            if (rule === undefined) wrong.push(`${change.commit}: no rule for ${kind} ${group} ${reference.via}`);
+            else used.add(rule);
+            return rule === undefined ? 'unknown' : VERDICT_RULES[rule];
           });
-        const strongest = STRENGTH[Math.max(...ruled.map((one) => STRENGTH.indexOf(one)))];
+        const strongest = STRENGTH[Math.max(...ruled.map((one) => STRENGTH.indexOf(one as (typeof STRENGTH)[number])))];
         if (strongest !== verdict.verdict)
           wrong.push(`${change.commit}: ${verdict.from} on ${verdict.of} is ${String(strongest)}`);
       }
     }
     expect(wrong).toEqual([]);
+    expect(Object.keys(VERDICT_RULES).filter((rule) => !used.has(rule))).toEqual([]);
   });
 
   it('adds, removes and changes a component of every type of the project', () => {
