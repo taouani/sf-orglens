@@ -141,6 +141,17 @@ export interface MockMetadata {
    */
   readonly handedOut: Map<string, { readonly path: string; readonly text: string }>;
   /**
+   * What the org hands out for a member where that depends on the other members of the retrieve, as a profile holds
+   * only the permissions on components of the same retrieve: the path below `unpackaged` and the content of the one
+   * file it answers with, or `undefined` to answer as for any other member.
+   */
+  handOutIn:
+    | ((
+        member: { readonly type: string; readonly fullName: string },
+        members: readonly { readonly type: string; readonly fullName: string }[],
+      ) => { readonly path: string; readonly text: string } | undefined)
+    | null;
+  /**
    * The versions of a flow beside the one of the folder, by the name of the flow: the file of the folder is the
    * version `latest`, and `older` holds the text of earlier versions by their numbers. A flow that is not named
    * here has one version, the one of the folder, and is known by its name alone. For a flow that is named here
@@ -385,7 +396,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
     const found: Listed[] = [];
     const beside: { readonly path: string; readonly text: string }[] = [];
     for (let asked of job.members) {
-      const other = metadata.handedOut.get(key(asked.type, asked.fullName));
+      const other = metadata.handOutIn?.(asked, job.members) ?? metadata.handedOut.get(key(asked.type, asked.fullName));
       if (other !== undefined) {
         beside.push(other);
         continue;
@@ -477,6 +488,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
     forgotten: new Set(),
     extraFiles: new Map(),
     handedOut: new Map(),
+    handOutIn: null,
     flowVersions: new Map(),
     deployProblems: [],
     problemsOf: null,
