@@ -1,21 +1,24 @@
 # real-org, with the fixture project of Phase 4
 
 What the runs against the test org showed after the fixture project grew from 148 to 157 components with the
-profile, the permission sets, the group and the muting permission set of Phase 4, recorded on 2 December 2026. Two runs
-of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, both started by the maintainer on `main`:
+profile, the permission sets, the group and the muting permission set of Phase 4, recorded on 2 December 2026. Four
+runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all started by the maintainer on `main`:
 
 - run 38, with the steps "deploy and read", at the commit of pull request 143;
 - run 39, with the steps "deploy, read, access, dates and validate", at the commit of pull request 146. The job took
   10 minutes.
 - run 40, with the step "read", at the commit of pull request 154, the first run with the comparison of work package
-  3 (section 8).
+  3 (section 8);
+- run 41, with the step "read", at the commit of pull request 155, which changed the comparison after run 40 (section
+  9).
 
 Their logs are public. Every number of the org here is taken from those logs, and the numbers of the project from its
 files. Nothing was read from the org in another way, and no file of the org was kept. The note of Phase 3,
 [`../phase-3/real-org.md`](../phase-3/real-org.md), describes the org and the steps "deploy" and "read". This note
 says what is new: the three steps of work package 2 that answer Q4, Q5 and Q6 of the plan (decision records 0105,
-0106 and 0107). Claims are marked `[run 38]` or `[run 39]`, `[my reading]` where they rest on my reading of the code
-or the files, or `[unverified]`.
+0106 and 0107), and sections 8 and 9 the comparison of work package 3. Each claim is marked with the run that shows
+it, such as `[run 38]`, or with `[my reading]` where it rests on my reading of the code or the files, or with
+`[unverified]`.
 
 In short:
 
@@ -344,3 +347,48 @@ The next run should show the profile as the only component of the 19 that still 
 message. Whether the 3 entries `objectPermissions` and the 111 entries `fieldPermissions` that give something name only
 components the repository does not define, as standard objects and fields, the next run shows too.
 
+## 9. The comparison of run 41
+
+Run 41 ran the step "read" on 2 December 2026 at 19:19 UTC, at the commit of pull request 155, which made the changes
+of record 0117. It deployed nothing. The snapshot took 183 seconds and was `partial` for the same 6 components of the
+org as before: 2 custom fields, 2 custom objects and 2 record types that the org lists and does not hand out, none of
+the fixture project. The fixture project was whole in it: 157 components, 188 files. The cross-check compared 343 rows,
+which are 342 pairs, and missed 0 `[run 41]`.
+
+**The files** `[run 41]`. Held by what they mean, 110 of the 188 files are the same, 76 the same but for defaults the
+table explains, 1 differs only by the user of the outbound message, none only by entries the snapshot reads in part,
+and 1 differs otherwise. Each line of the table written for one element, as against the lines made for every list of
+permissions, explained every difference of its element where that element differed. So did the four such lines that
+record 0117 added: the places of the elements of the six flows laid out automatically, the precision of the three
+fields with a formula, and `reevaluateOnChange` of the three field updates. They are confirmed by this run
+(`confirmedBy: 41`). The three formulas, compared by their tokens, and the recipients of the email alert, held as a
+set, no longer differ. The two permission sets of section 8 that differed only by entries read in part are the same
+but for defaults: their three entries that give nothing are explained.
+
+The lines made for every list of permissions are of two kinds: an entry that gives nothing, and an entry of an org
+that names a component the other side does not define (`OUTSIDE`). The log says of an element that a line explains
+it, not which line. Five of those lines are confirmed all the same, because no other line could explain their
+element `[my reading]`. The three entries the org left out of the two permission sets are entries of the repository,
+and `OUTSIDE` holds an entry of an org alone, so the lines of entries that give nothing explained them:
+`classAccesses`, `customPermissions` and `fieldPermissions` of a permission set. The 192 entries `tabVisibilities` and
+the 85 entries `layoutAssignments` of the profile have no line of entries that give nothing, so `OUTSIDE` explained
+them. In the other lists of the profile both kinds can explain an entry, and those lines stay without `confirmedBy`.
+
+The run answers the question that section 8 left open: every entry of the nine lists of the profile that name
+components is explained `[run 41]`, the 3 of `objectPermissions` and the 941 of `fieldPermissions` among them. A line
+of entries that give nothing cannot explain an entry that gives something, so the entries that give something, which
+section 3 counts, name only components the repository does not define `[my reading]`.
+
+**The components** `[run 41]`. Of the 157 components of the project, 77 are the same, 78 the same but for defaults, 1
+changed only by the user of the outbound message, none changed only by entries read in part, and 1 changed otherwise:
+the profile `Billing_Clerk`. Its only differences are five user permissions the org added: `ActivitiesAccess`,
+`AllowViewKnowledge`, `ChatterInternalUser`, `LightningConsoleAllowedForUser` and `ViewHelpLink`. That is what section
+8 said this run would show. The two record types of kind 7 of section 8 are among the 78 that are the same but for
+defaults, with the reference only the org holds, which makes no difference (record 0117, point 8).
+
+**What follows.** The five user permissions name no component and give something, so no line can explain them. As the
+maintainer chose (record 0117, point 11), the profile of the fixture project now holds them, enabled. The org holds them
+already, so the step "read" alone shows whether the profile then compares as the same, and with it whether pass mark 2
+of the plan is met `[my reading]`: every component of the project the same but for the user of the outbound message,
+and every difference outside it a component the project does not hold. The second half held in run 41: the 4,940
+components that differ outside the project are all components only the org holds.

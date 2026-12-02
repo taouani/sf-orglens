@@ -232,7 +232,8 @@ cases:
   invoice away (`Invoice_No_Create`). The description of the group names the muting permission set in text;
 - a custom profile (`Billing_Clerk`) with the user licence `Salesforce`: an object, two fields, a class, a page, a
   custom metadata type, the application, the tab on by default, one record type that is visible and the default and
-  one that is not visible;
+  one that is not visible, and the five user permissions that the test org held for the profile beyond what its file
+  gave, which run 41 of "Live org" named (decision record 0117). They name no component;
 - the tab of `Invoice__c` and the Lightning application `Billing`, which the permissions name. Both are outside the
   logic tier, and only targets;
 - a class `with sharing` that reads and writes invoices in each way Apex has to run with the access of the user
@@ -414,8 +415,9 @@ what a reference is: `'... FROM Invoice__c ORDER BY ' + fieldName` holds a `prob
   place has no negative either, so a report of it is counted neither for nor against an analyser. Whether it
   should be keyed is a question for the maintainer.
 - In a profile or a permission set: the user permissions, such as "View All Data", which name no component
-  (decision record 0105). The fixture has none. The object of a tab and the tabs of an application, which are of
-  the presentation tier, as the tab and the application are.
+  (decision record 0105). The fixture has only the five of the profile `Billing_Clerk` that the test org gives it. The
+  object of a tab and the tabs of an application, which are of the presentation tier, as the tab and the application
+  are.
 
 Version 0 of the key did not key global variables. Version 1 does, also in the rule of Phase 0 that names
 `$Profile.Name`. Version 2 adds what Phase 2 reads. Version 3 adds what Phase 3 reads: in the Apex that was there,
@@ -862,10 +864,11 @@ refuses each of the eighteen. What it cannot tell:
 - A workflow rule whose name has spaces, and one with a filter logic. Both are common in real orgs.
 - The unknown in `Invoice_After_Save`, at the output of the subflow, can be known from the other flow. It is an
   unknown because no phase follows a subflow yet. The entry changes when one does.
-- Of permissions: user permissions, the access to a custom setting, to an external data source or to a field of a
-  standard object that cannot be edited, a permission set with a licence or that is activated in a session, a
-  profile with layouts, login hours or ranges of IP addresses, and a group that holds a permission set of a managed
-  package. The tests of the readers of work package 6 hold what of these they read.
+- Of permissions: user permissions in a permission set, and any that the test org does not give a profile, the access
+  to a custom setting, to an external data source or to a field of a standard object that cannot be edited, a
+  permission set with a licence or that is activated in a session, a profile with layouts, login hours or ranges of IP
+  addresses, and a group that holds a permission set of a managed package. The tests of the readers of work package 6
+  hold what of these they read.
 - Of sharing and checks: `with sharing` on a class that a class without a keyword extends, a check through
   `Schema.describeSObjects`, `UserRecordAccess` or a field's `isUpdateable()`, and `stripInaccessible` on records a
   statement gets from another method.

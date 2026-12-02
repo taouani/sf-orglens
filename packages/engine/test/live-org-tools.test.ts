@@ -2669,7 +2669,7 @@ describe('measuring how the test org hands out access', () => {
       'Retrieve 2, every access component the org lists with every component they can give access to: 57 members of 12 types. After N s, the retrieve ended as Failed (LIMIT_EXCEEDED).',
     );
     expect(lines).toContain(
-      'Profile Billing_Clerk (profiles/Billing_Clerk.profile): 10 entries in the repository. No file of it that can be read came back in retrieve 2.',
+      'Profile Billing_Clerk (profiles/Billing_Clerk.profile): 15 entries in the repository. No file of it that can be read came back in retrieve 2.',
     );
     expect(lines.at(-1)).toBe(
       '::error::Retrieve 2 did not end as succeeded. So a measure is missing. The lines above say how.',
