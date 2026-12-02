@@ -67,4 +67,4 @@ The answer is not complete: 7 types are not analysed yet, and 3 types are read o
 
 </details>
 
-<sub>OrgLens lists what refers to each change, not what breaks. What an answer does not cover is listed in full where its change is asked about alone with `orglens impact`, in a snapshot of the same commit.</sub>
+<sub>OrgLens lists what refers to each change, not what breaks. What an answer does not cover is listed in full where its change is asked about alone with `orglens impact`, in a snapshot of the same commit or source.</sub>

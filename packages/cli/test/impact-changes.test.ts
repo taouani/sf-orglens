@@ -9,8 +9,8 @@
  * Markdown of `--markdown` (decision record 0121). What the command line cannot make happen, such as an answer too large
  * for a comment, is shown by a report of the engine that is changed on its way to the Markdown.
  */
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type * as Engine from '@sf-orglens/engine';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -75,6 +75,9 @@ beforeAll(() => {
   );
 });
 
+/** The command line that asks about the changes between the two commits. */
+const asking = (): string[] => ['impact', '--source', 'project', '--base', base, '--head', head];
+
 /** A text with the ids of the two commits written as names, whole or as the text shows their first characters. */
 function named(text: string): string {
   return text
@@ -83,6 +86,17 @@ function named(text: string): string {
     .replaceAll(base.slice(0, 10), '<base>')
     .replaceAll(head.slice(0, 10), '<head>');
 }
+
+/** The lines of the Markdown that say what it leaves out, as the command writes them. */
+const cutAnswers = (left: number): string =>
+  `${String(left)} answers are left out, so that the comment stays within the size GitHub takes. The command line shows them.`;
+const cutRows = (left: number): string =>
+  `${String(left)} more changes are not in the table, and no answer is shown, so that the comment stays within the size GitHub takes. The command line shows them all.`;
+/**
+ * The room the Markdown keeps free for those two lines, each after an empty line, with the numbers they would have if
+ * all were left out: of `changes` changes, `answers` of which have an answer to show.
+ */
+const kept = (changes: number, answers: number): number => cutRows(changes).length + cutAnswers(answers).length + 4;
 
 /** The JSON of a report, with what changes from run to run written as names. */
 function stable(data: unknown): string {
@@ -343,17 +357,24 @@ describe('orglens impact --base --head', () => {
       markdown,
     );
     expect(left).not.toBeNull();
-    const kept = markdown.split('\n<details>').length - 1;
-    // The table names every change, and the answers that are left out are the last ones.
+    const shownAnswers = markdown.split('\n<details>').length - 1;
+    const answersLeft = Number(left?.[1]);
+    // The table names every change, and the answers that are left out are the last ones: of the 124 changes, all but
+    // the class have an answer to show.
+    const rows = markdown.split('\n').filter((line) => /^\| (added|removed|changed) \|/.test(line));
+    expect(rows).toHaveLength(124);
     expect(markdown).toContain('`CustomField:invoice__c.copy_119__c`');
-    expect(kept + Number(left?.[1])).toBe(123);
-    // It keeps as many as fit: one answer more, as long as the others, would not.
-    expect(kept).toBeGreaterThan(0);
+    expect(shownAnswers + answersLeft).toBe(123);
+    expect(shownAnswers).toBeGreaterThan(3);
+    expect(markdown).toContain(`\n\n${cutAnswers(answersLeft)}\n`);
+    expect(markdown).not.toContain('<summary><code>CustomField:invoice__c.copy_119__c</code>');
+    // It keeps as many as fit beside the room kept for the lines that say what is left out: one answer more, as long
+    // as the last shown, would not.
     const last = markdown.lastIndexOf('\n<details>');
     const section = markdown.indexOf('</details>', last) + '</details>'.length - last;
-    // The line that would say how many rows are left out is counted in what stays free, about 200 characters.
-    expect(markdown.length + section + 250).toBeGreaterThan(60_000);
-    expect(markdown).not.toContain('<summary><code>CustomField:invoice__c.copy_119__c</code>');
+    const answers = markdown.length - (cutAnswers(answersLeft).length + 2);
+    expect(answers).toBeLessThanOrEqual(60_000 - kept(124, 123));
+    expect(answers + section + 1).toBeGreaterThan(60_000 - kept(124, 123));
   });
 
   it('leaves rows of the table out from the last back, and every answer, where the table alone is too large', async () => {
@@ -384,10 +405,15 @@ describe('orglens impact --base --head', () => {
     const left = /\n(\d+) more changes are not in the table, and no answer is shown, /.exec(markdown);
     expect(left).not.toBeNull();
     const rows = markdown.split('\n').filter((line) => /^\| (added|removed|changed) \|/.test(line));
-    expect(rows.length + Number(left?.[1])).toBe(1004);
-    // It keeps as many rows as fit: one row more would not.
+    const rowsLeft = Number(left?.[1]);
+    expect(rows.length + rowsLeft).toBe(1004);
     expect(rows.length).toBeGreaterThan(4);
-    expect(markdown.length).toBeGreaterThan(60_000 - 150);
+    expect(markdown).toContain(`\n\n${cutRows(rowsLeft)}\n`);
+    // It keeps as many rows as fit beside the room kept for the lines that say what is left out: one row more, as long
+    // as the last shown, would not. All but the class have an answer.
+    const table = markdown.length - (cutRows(rowsLeft).length + 2);
+    expect(table).toBeLessThanOrEqual(60_000 - kept(1004, 1003));
+    expect(table + (rows.at(-1)?.length ?? 0) + 1).toBeGreaterThan(60_000 - kept(1004, 1003));
     expect(rows.at(-1)).not.toContain('copy_0999');
     expect(markdown).not.toContain('<details>');
     expect(markdown).not.toContain('answers are left out');
@@ -396,35 +422,53 @@ describe('orglens impact --base --head', () => {
 
   it('refuses a file for --markdown that cannot be written', async () => {
     const before = await orglensJson(dir, ['status']);
-    const shown = await orglensJson(dir, [
-      'impact',
-      '--source',
-      'project',
-      '--base',
-      base,
-      '--head',
-      head,
-      '--markdown',
-      join('no-such-folder', 'impact.md'),
-    ]);
+    const shown = await orglensJson(dir, [...asking(), '--markdown', join('no-such-folder', 'impact.md')]);
     expect([shown.code, shown.error?.code]).toEqual([2, 'USAGE']);
     expect(shown.error?.message).toContain('for --markdown cannot be written');
     // It is refused before any snapshot is taken, and so is a folder.
-    const folder = await orglens(dir, [
-      'impact',
-      '--source',
-      'project',
-      '--base',
-      base,
-      '--head',
-      head,
-      '--markdown',
-      '.',
-    ]);
+    const folder = await orglens(dir, [...asking(), '--markdown', '.']);
     expect([folder.code, folder.stdout]).toEqual([2, '']);
     expect(folder.stderr).toContain('The file . for --markdown cannot be written (EISDIR).');
+    // A name that ends with a separator names a folder, even one that does not exist.
+    const slash = await orglensJson(dir, [...asking(), '--markdown', `out${sep}`]);
+    expect([slash.code, slash.error?.message]).toEqual([
+      2,
+      `The file out${sep} for --markdown cannot be written (EISDIR).`,
+    ]);
+    expect(existsSync(join(dir, 'out'))).toBe(false);
+    // The files of OrgLens are not written over, whatever their case.
+    for (const file of ['orglens.toml', join('sub', 'OrgLens.TOML'), join('.orglens', 'impact.md')]) {
+      const own = await orglensJson(dir, [...asking(), '--markdown', file]);
+      expect([own.code, own.error?.message]).toEqual([
+        2,
+        `The file ${file} for --markdown is a file of OrgLens: orglens.toml or a file in a folder .orglens.`,
+      ]);
+    }
+    expect(readFileSync(join(dir, 'orglens.toml'), 'utf8')).toContain('[sources.project]');
     const after = await orglensJson(dir, ['status']);
     expect(after.data).toEqual(before.data);
+  });
+
+  it.skipIf(process.platform === 'win32')('refuses a link for --markdown that leads nowhere', async () => {
+    symlinkSync(join(dir, 'no-such-folder', 'impact.md'), join(dir, 'dangling.md'));
+    const shown = await orglensJson(dir, [...asking(), '--markdown', 'dangling.md']);
+    expect([shown.code, shown.error?.message]).toEqual([
+      2,
+      'The file dangling.md for --markdown cannot be written (EEXIST).',
+    ]);
+  });
+
+  it('ends with WORKSPACE_IO where the file cannot be written once the snapshots are taken', async () => {
+    // The file is made a folder after it was found writable, as a full disk would fail the write.
+    reports.change = (report) => {
+      mkdirSync(join(dir, 'late.md'));
+      return report;
+    };
+    const shown = await orglensJson(dir, [...asking(), '--markdown', 'late.md']);
+    expect([shown.code, shown.error?.code]).toEqual([1, 'WORKSPACE_IO']);
+    expect(shown.error?.message).toBe(
+      'The file late.md for --markdown could not be written (EISDIR). The two snapshots are taken.',
+    );
   });
 
   it('leaves the results reached through a call out of the Markdown with --no-calls, as out of the text', async () => {
@@ -443,32 +487,26 @@ describe('orglens impact --base --head', () => {
         return { ...change, answer: { ...answer, results: [...answer.results, ...copies] } };
       }),
     });
-    const shown = await orglens(dir, [
-      'impact',
-      '--source',
-      'project',
-      '--base',
-      base,
-      '--head',
-      head,
-      '--no-calls',
-      '--markdown',
-      'no-calls.md',
-    ]);
+    // The options that change an answer are asked too, so that the command that lists the rest is seen to ask them.
+    const args = ['impact', '--source', 'project', '--base', base, '--head', head, '--depth', '5'];
+    const options = ['--min-confidence', 'probable', '--packages', '--no-calls'];
+    const shown = await orglens(dir, [...args, ...options, '--markdown', 'no-calls.md']);
     expect(shown.code).toBe(0);
     const hidden = shown.stdout.split('\n').filter((line) => line.includes('reached through a call, and --no-calls'));
     expect(hidden.length).toBeGreaterThan(0);
     const markdown = readFileSync(join(dir, 'no-calls.md'), 'utf8');
     for (const line of hidden) expect(markdown.split('\n')).toContain(line);
     // No result that the text leaves out is in the section of its answer.
-    const data = (
-      await orglensJson(dir, ['impact', '--source', 'project', '--base', base, '--head', head, '--no-calls'])
-    ).data as { changes: { key: string; answer: { results: { key: string; viaCalls: boolean }[] } | null }[] };
+    const data = (await orglensJson(dir, [...args, ...options])).data as {
+      changes: { key: string; answer: { results: { key: string; viaCalls: boolean }[] } | null }[];
+    };
     const sections = markdown.split('\n<details>');
     let left = 0;
     for (const change of data.changes) {
-      const section = sections.find((part) => part.includes(`<summary><code>${change.key}</code>`)) ?? '';
-      for (const result of change.answer?.results ?? []) {
+      if (change.answer === null || change.answer.results.length === 0) continue;
+      const section = sections.find((part) => part.includes(`<summary><code>${change.key}</code>`));
+      expect(section).toBeDefined();
+      for (const result of change.answer.results) {
         if (!result.viaCalls) continue;
         left += 1;
         expect(section).not.toContain(`| \`${result.key}\``);
@@ -478,7 +516,9 @@ describe('orglens impact --base --head', () => {
     // The command that lists the rest asks the same question.
     const more = markdown.split('\n').filter((line) => line.includes(' not listed here. '));
     expect(more.length).toBeGreaterThan(0);
-    for (const line of more) expect(line).toContain(' --no-calls` lists');
+    for (const line of more) {
+      expect(line).toContain(' --source project --depth 5 --min-confidence probable --packages --no-calls` lists');
+    }
   });
 
   it('writes the Markdown where --json is given too, and the JSON as without it', async () => {

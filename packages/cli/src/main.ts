@@ -291,7 +291,7 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'holds, and says how many it left out. ' +
         'A result whose chain goes through a call or a start of other code before its last reference, which names ' +
         'the component, or with --outgoing the result, is marked in the JSON output (viaCalls), and --no-calls ' +
-        'leaves it out of the text. ' +
+        'leaves it out of the text and the Markdown. ' +
         'The component is named by its name (Account.Industry, Invoice_After_Save.Update_Account for an ' +
         'element of a flow, or InvoicePricing.round for every method of that name, and ' +
         'InvoicePricing.round(Integer) for one), by its type and name (CustomField:Account.Industry) or by its key. ' +
@@ -331,7 +331,10 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
       '--limit <number>',
       'how many results the answer lists, the first by depth and then by key, and each part whose reference one of them holds (default: no limit)',
     )
-    .option('--no-calls', 'leave out of the text the results reached through a call (the JSON output keeps them)')
+    .option(
+      '--no-calls',
+      'leave out of the text and the Markdown the results reached through a call (the JSON output keeps them)',
+    )
     .option('--base <commit>', 'without a component: the commit the changes start from, a branch, a tag or an id')
     .option('--head <commit>', 'without a component: the commit the changes lead to')
     .option('--in <source>', 'with --base: ask about each change the latest snapshot of this source holds there')

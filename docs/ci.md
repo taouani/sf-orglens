@@ -21,9 +21,9 @@ on:
   pull_request:
 
 # A newer push to the pull request stops the run of the push before it, so that an older answer is not posted after a
-# newer one.
+# newer one. The group holds the name of the workflow, so that two copies of it do not stop each other.
 concurrency:
-  group: orglens-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions: {}
@@ -66,6 +66,8 @@ jobs:
           path: impact.md
           if-no-files-found: error
           retention-days: 1
+          # A job that is run again keeps the answer of its last attempt.
+          overwrite: true
       - name: Write the answer into the summary of the job
         if: github.event.pull_request.head.repo.full_name != github.repository
         run: cat impact.md >> "$GITHUB_STEP_SUMMARY"
@@ -110,6 +112,12 @@ The step fails where OrgLens ends with another code than `0` or `5`, such as `1`
 nothing is posted. `5` says that the answer may miss something, which the comment says too. A push to the pull request
 while a run works stops that run, and the run of the push posts its answer.
 
+Where an answer lists only its first results, the comment names the command that lists them all, in a snapshot of the
+commit it was asked in. The first commit is a commit of the base branch. The second is the commit GitHub made to merge
+the pull request, which is on no branch: a clone gets it with `git fetch origin refs/pull/<number>/merge` while it is
+the latest. GitHub makes a new one when the pull request or its base branch moves, and the commit of an older comment
+may then no longer be fetched.
+
 ## What you may change
 
 - **The folders of the project.** Without more, the source reads the package directories of `sfdx-project.json`. A
@@ -131,8 +139,9 @@ while a run works stops that run, and the run of the push posts its answer.
   wrote with them.
 - The job that installs OrgLens with npm and runs it has a token that can only read the repository. The token that can
   write on pull requests belongs to a second job, which runs no code of the pull request and nothing from npm: it takes
-  the file and runs `gh`. So a package of npm that was changed to do harm finds no token in its job that can write. For
-  a pull request from a fork, GitHub gives a token that can only read, which is why the answer goes into the summary
+  the file with GitHub's action and runs `gh`. So a package of npm that was changed to do harm finds no token in its job
+  that can write to the repository or its pull requests. It can still change the file, and so what the comment says.
+  For a pull request from a fork, GitHub gives a token that can only read, which is why the answer goes into the summary
   of the job there, and the second job does not run.
 - It uses no secret, and the checkout keeps no credentials in the folder (`persist-credentials: false`).
 - OrgLens only reads files and starts Git. It runs no code of the project.
@@ -152,11 +161,12 @@ while a run works stops that run, and the run of the push posts its answer.
 ## How this repository tests it
 
 The workflow is not one of this repository's workflows. `packages/cli/test/ci-workflow.test.ts` reads the block of
-this page and checks its trigger, the permissions of each job, the commits of its actions, the version it installs,
-and that no script holds an expression. `scripts/pack-smoke.mjs` runs its jobs and steps, the same commands, with the
-packed build, a folder of its own for each job and a stand-in for `gh` that keeps what it is asked to post. The
-repository is made with Git as GitHub would check it out: a commit that merges a branch, cloned with a depth of 2. It
-runs three times: as a pull request of the repository, which posts the answer; as one from a fork whose change holds a
+this page and checks its trigger, the permissions of each job, the commits and inputs of its actions, the version it
+installs, and that no script holds an expression. `scripts/pack-smoke.mjs` runs its jobs and steps, the same commands,
+with the packed build, a folder of its own for each job and a stand-in for `gh` that keeps what it is asked to post.
+It knows each key, input and expression of the workflow, and fails on one it does not know, so that the workflow
+cannot grow something the run does not hold. The repository is made with Git as GitHub would check it out: a commit
+that merges a branch, cloned with the depth of `fetch-depth`. It runs three times: as a pull request of the repository, which posts the answer; as one from a fork whose change holds a
 class that does not parse, so that OrgLens ends with `5` and the answer goes into the summary; and with a depth of 1,
 where the first parent is missing, OrgLens ends with `1`, and nothing is posted. It does so on Linux and macOS. On
 Windows it is not run, since the workflow runs on Linux. The first run on GitHub itself is a step of the test

@@ -1052,16 +1052,16 @@ Of a Visualforce page, the merge fields and every element after the first are no
 The example is shortened: the command prints every line and every path in full, with the columns as wide as
 their longest value.
 
-| Option                    | Meaning                                                                                            |
-| ------------------------- | -------------------------------------------------------------------------------------------------- |
-| `--source <name>`         | The source to ask. It can be left out in a workspace that declares exactly one source.             |
-| `--snapshot <number>`     | The snapshot to ask. Default: the latest snapshot of the source that ended as complete or partial. |
-| `--depth <number>`        | How many references away from the component the answer goes at most. Default: no limit.            |
-| `--min-confidence <tier>` | Follows only references that are at least this certain: `confirmed`, `probable` or `possible`.     |
-| `--outgoing`              | Shows what the component refers to, in place of what refers to it.                                 |
-| `--packages`              | Keeps the components of managed packages among what refers to the component.                       |
-| `--limit <number>`        | Lists this many results, the first by depth and key, and says how many it left out.                |
-| `--no-calls`              | Leaves out of the text the results reached through a call. The JSON output keeps them.             |
+| Option                    | Meaning                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `--source <name>`         | The source to ask. It can be left out in a workspace that declares exactly one source.                  |
+| `--snapshot <number>`     | The snapshot to ask. Default: the latest snapshot of the source that ended as complete or partial.      |
+| `--depth <number>`        | How many references away from the component the answer goes at most. Default: no limit.                 |
+| `--min-confidence <tier>` | Follows only references that are at least this certain: `confirmed`, `probable` or `possible`.          |
+| `--outgoing`              | Shows what the component refers to, in place of what refers to it.                                      |
+| `--packages`              | Keeps the components of managed packages among what refers to the component.                            |
+| `--limit <number>`        | Lists this many results, the first by depth and key, and says how many it left out.                     |
+| `--no-calls`              | Leaves out of the text and the Markdown the results reached through a call. The JSON output keeps them. |
 
 **How the component is named.** By its name (`Account.Industry`), by its type and name (`CustomField:Account.Industry`)
 or by its key (`CustomField:account.industry`). Upper and lower case do not matter, also in the type for a type that
@@ -1433,8 +1433,9 @@ The example is shortened, as the one above is.
   which a comment of GitHub takes: where it would be longer, the answers are left out from the last back, and where the
   table alone would be longer, every answer and the rows of the table from the last back. A line says how many are left
   out. A path is relative to the folder the command runs in. The file is written once the answer is there, and a file
-  that exists is written over. A file in a folder that does not exist or cannot be written, or a folder, ends the
-  command with `USAGE` before any snapshot is taken. Where the file cannot be written all the same once the answer is
+  that exists is written over. A file in a folder that does not exist or cannot be written, a folder, a name that ends
+  with a separator, a link that leads nowhere, and `orglens.toml` or a file in a folder `.orglens`, which are files of
+  OrgLens, end the command with `USAGE` before any snapshot is taken. Where the file cannot be written all the same once the answer is
   there, as on a full disk, the command ends with `WORKSPACE_IO`, and the two snapshots stay. Any tool can post the
   file: [`ci.md`](ci.md) has a workflow of GitHub Actions that does.
 

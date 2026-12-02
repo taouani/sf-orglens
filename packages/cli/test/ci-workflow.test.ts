@@ -37,9 +37,9 @@ describe('the workflow of docs/ci.md', () => {
     }
   });
 
-  it('stops the run of an older push to the same pull request', () => {
+  it('stops the run of an older push to the same pull request, and not a copy of the workflow', () => {
     expect(workflow.concurrency).toEqual({
-      group: 'orglens-${{ github.event.pull_request.number }}',
+      group: '${{ github.workflow }}-${{ github.event.pull_request.number }}',
       'cancel-in-progress': true,
     });
   });
@@ -58,8 +58,9 @@ describe('the workflow of docs/ci.md', () => {
       const named = `${action.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} # v\\d+\\.\\d+\\.\\d+\\n`;
       expect(text).toMatch(new RegExp(named));
     }
+    // The checkout takes the commit that would merge the pull request, with its two parents.
     const checkout = steps.find((step) => step.uses?.startsWith('actions/checkout@') === true);
-    expect(checkout?.with).toMatchObject({ 'persist-credentials': false, 'fetch-depth': 2 });
+    expect(checkout?.with).toEqual({ path: 'project', 'fetch-depth': 2, 'persist-credentials': false });
   });
 
   it('installs a version of OrgLens that it names', () => {
@@ -83,7 +84,13 @@ describe('the workflow of docs/ci.md', () => {
       [same, 'actions/upload-artifact'],
       ['github.event.pull_request.head.repo.full_name != github.repository', 'cat impact.md >> "$GITHUB_STEP_SUMMARY"'],
     ]);
-    expect(after[0]?.with).toMatchObject({ name: 'orglens-impact', path: 'impact.md', 'if-no-files-found': 'error' });
+    expect(after[0]?.with).toEqual({
+      name: 'orglens-impact',
+      path: 'impact.md',
+      'if-no-files-found': 'error',
+      'retention-days': 1,
+      overwrite: true,
+    });
     // The second job runs on the same condition, takes the file and posts it.
     expect(comment?.if).toBe(same);
     expect(comment?.steps.map((step) => step.uses?.slice(0, step.uses.indexOf('@')) ?? step.run?.trim())).toEqual([

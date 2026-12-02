@@ -3,8 +3,8 @@
  * together with the lines for a person. None of them writes to the terminal
  * or knows about exit codes of failures: that is `output.ts`.
  */
-import { accessSync, constants, statSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { closeSync, openSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, resolve, sep } from 'node:path';
 import {
   doctor,
   EngineError,
@@ -1609,6 +1609,9 @@ function changesLines(report: ChangesReport, calls: boolean, asked: string): str
 
 /** How many results of each answer the Markdown lists. */
 const MARKDOWN_RESULTS = 20;
+/** The configuration of a workspace and the folder of its data, which `--markdown` does not write over. */
+const SHARED_CONFIG_NAME = 'orglens.toml';
+const DATA_FOLDER_NAME = '.orglens';
 /**
  * The most characters the Markdown holds. GitHub takes a comment of 65,536 characters at most, and the summary of a
  * job of 1 MiB. What does not fit is left out, the answers from the last back and then the rows of the table, and the
@@ -1623,8 +1626,15 @@ const MARKDOWN_CHARACTERS = 60_000;
  */
 function codeSpan(text: string): string {
   const shown = printable(text);
+  if (shown === '') return '` `';
   const fence = '`'.repeat(Math.max(0, ...[...shown.matchAll(/`+/g)].map((run) => run[0].length)) + 1);
-  const space = shown.startsWith('`') || shown.endsWith('`') ? ' ' : '';
+  // A space inside each end of the fence is taken away where both ends have one, so it is added where the text starts
+  // or ends with a backtick, and where the text itself starts and ends with a space.
+  const pad =
+    shown.startsWith('`') ||
+    shown.endsWith('`') ||
+    (shown.startsWith(' ') && shown.endsWith(' ') && shown.trim() !== '');
+  const space = pad ? ' ' : '';
   return `${fence}${space}${shown}${space}${fence}`;
 }
 /** A text as code in a cell of a table of Markdown, where a pipe would end the cell. */
@@ -1651,8 +1661,10 @@ function changesMarkdown(report: ChangesReport, version: string, calls: boolean,
   // The snapshots of the job are gone once it ends, so a reader takes one of their own.
   const listedBy = (change: ChangeImpact, more: number): string => {
     const source = change.askedIn === 'in' ? (report.in?.source ?? '') : head.source;
-    const command = `orglens impact "${change.key}" --source ${source}${asked === '' ? '' : ` ${asked}`}${calls ? '' : ' --no-calls'}`;
     const snapshot = change.askedIn === 'base' ? base : head;
+    // A side without a commit is asked by its snapshot, as the text does.
+    const which = change.askedIn !== 'in' && snapshot.commit === null ? ` --snapshot ${String(snapshot.id)}` : '';
+    const command = `orglens impact "${change.key}" --source ${source}${which}${asked === '' ? '' : ` ${asked}`}${calls ? '' : ' --no-calls'}`;
     const of =
       change.askedIn === 'in'
         ? `a snapshot of ${codeSpan(source)}`
@@ -1732,7 +1744,7 @@ function changesMarkdown(report: ChangesReport, version: string, calls: boolean,
   });
   const foot = [
     '',
-    '<sub>OrgLens lists what refers to each change, not what breaks. What an answer does not cover is listed in full where its change is asked about alone with `orglens impact`, in a snapshot of the same commit.</sub>',
+    '<sub>OrgLens lists what refers to each change, not what breaks. What an answer does not cover is listed in full where its change is asked about alone with `orglens impact`, in a snapshot of the same commit or source.</sub>',
   ];
   // What does not fit is left out from the last answer back, and where the table alone does not fit, every answer and
   // the rows of the table from the last back. The two lines that say so are counted with their longest numbers.
@@ -1782,10 +1794,29 @@ function cutAnswers(left: number): string {
  */
 function markdownTarget(context: Context, file: string): string {
   const target = resolve(context.io.cwd, file);
+  // The configuration and the folder of the workspace are files of OrgLens, which the Markdown would write over. Case
+  // is not looked at, as on Windows and macOS.
+  const own =
+    basename(target).toLowerCase() === SHARED_CONFIG_NAME ||
+    target.split(sep).some((part) => part.toLowerCase() === DATA_FOLDER_NAME);
+  if (own) {
+    throw new UsageError(
+      `The file ${file} for --markdown is a file of OrgLens: ${SHARED_CONFIG_NAME} or a file in a folder ${DATA_FOLDER_NAME}.`,
+      'Name a file of your own, such as impact.md.',
+    );
+  }
   try {
+    // A name that ends with a separator names a folder, which a file is not written to.
+    if (/[\\/]$/.test(file)) throw Object.assign(new Error('A folder.'), { code: 'EISDIR' });
     const found = statSync(target, { throwIfNoEntry: false });
     if (found?.isDirectory() === true) throw Object.assign(new Error('A folder.'), { code: 'EISDIR' });
-    accessSync(found === undefined ? dirname(target) : target, constants.W_OK);
+    if (found === undefined) {
+      // The file is made and taken away again, which follows a link and holds on every system, Windows too.
+      closeSync(openSync(target, 'wx'));
+      rmSync(target);
+    } else {
+      closeSync(openSync(target, 'r+'));
+    }
   } catch (error) {
     const { code } = (error ?? {}) as { code?: unknown };
     throw new UsageError(

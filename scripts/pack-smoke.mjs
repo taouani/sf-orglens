@@ -24,14 +24,35 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const windows = process.platform === 'win32';
 
 /**
- * The runs of the workflow of docs/ci.md: for a pull request `from` the repository or a fork, with the depth of the
- * checkout, whether the change holds a class that does not parse, and what the run is to end in.
+ * The runs of the workflow of docs/ci.md: for a pull request `from` the repository or a fork, whether the change holds a
+ * class that does not parse, and what the run is to end in. `depth` takes the place of the `fetch-depth` of the
+ * workflow.
  */
 const CI_SCENARIOS = [
-  { name: 'repository', from: 'repository', depth: 2, broken: false, ends: 'posted' },
-  { name: 'fork', from: 'fork', depth: 2, broken: true, ends: 'summary' },
+  { name: 'repository', from: 'repository', broken: false, ends: 'posted' },
+  { name: 'fork', from: 'fork', broken: true, ends: 'summary' },
   { name: 'shallow', from: 'repository', depth: 1, broken: false, ends: 'failed' },
 ];
+
+/**
+ * The keys of the workflow of docs/ci.md that the smoke test knows: of the workflow, of a job, of a step that runs an
+ * action or a script, and the inputs of each action. Any other key could change what runs on GitHub, so it fails the
+ * run.
+ */
+const CI_KEYS = {
+  workflow: ['name', 'on', 'concurrency', 'permissions', 'jobs'],
+  job: ['name', 'needs', 'if', 'runs-on', 'timeout-minutes', 'permissions', 'steps'],
+  action: ['name', 'if', 'uses', 'with'],
+  script: ['name', 'if', 'env', 'run'],
+  inputs: {
+    'actions/checkout': ['path', 'fetch-depth', 'persist-credentials'],
+    'actions/setup-node': ['node-version'],
+    'actions/upload-artifact': ['name', 'path', 'if-no-files-found', 'retention-days', 'overwrite'],
+    'actions/download-artifact': ['name'],
+  },
+};
+/** Where the workflow may hold an expression `${{ }}`: the group of `concurrency`, and a variable of a step. */
+const CI_EXPRESSIONS = /^(concurrency\.group|jobs\.[\w-]+\.steps\.\d+\.env\.\w+)$/;
 
 /** Quotes one argument for cmd.exe. Paths with spaces would otherwise be split. */
 const quote = (text) => (/[\s"&|<>^()]/.test(text) ? `"${text.replaceAll('"', '\\"')}"` : text);
@@ -217,7 +238,7 @@ try {
  * method (and adds a class that does not parse, where `broken`), the commit that merges the branch, and a clone of it
  * `depth` commits deep into `project`.
  */
-function checkOut(runner, project, { depth, broken }) {
+function checkOut(runner, project, depth, broken) {
   const origin = join(runner, 'origin');
   cpSync(join(root, 'fixtures/billing-sfdx'), origin, { recursive: true });
   commitAll(origin, runner);
@@ -244,8 +265,8 @@ function checkOut(runner, project, { depth, broken }) {
  * Runs the jobs of the workflow of docs/ci.md as GitHub would for a pull request, with the installed binary of `bin`
  * in place of the version the workflow installs. Each job has a folder of its own, and an artifact is a folder the
  * jobs share. `gh` is a stand-in that keeps the words it is called with. What the workflow evaluates (`${{ }}`, `if:`)
- * is read from a short table, and an expression or an action it does not know fails the run, so that the workflow
- * cannot grow a step this run does not hold.
+ * is read from a short table, and a key, an input, an expression or an action it does not know fails the run, so that
+ * the workflow cannot grow something this run does not hold.
  */
 function runCiWorkflow(work, bin, scenario) {
   const { workflow } = ciWorkflow();
@@ -265,11 +286,39 @@ function runCiWorkflow(work, bin, scenario) {
     'github.event.pull_request.head.repo.full_name': scenario.from === 'fork' ? 'stranger/project' : 'owner/project',
     'github.event.pull_request.number': '7',
     'github.token': 'not-a-token',
+    'github.workflow': workflow.name,
   };
   const value = (name) => {
     if (!(name in contexts)) throw new Error(`The smoke test does not know the value ${name} of the workflow.`);
     return contexts[name];
   };
+  /** Fails on a key the run does not know, and on an expression where the run does not evaluate one. */
+  const known = (node, keys, where) => {
+    const unknown = Object.keys(node ?? {}).filter((key) => !keys.includes(key));
+    if (unknown.length > 0) throw new Error(`The smoke test does not know ${unknown.join(', ')} of ${where}.`);
+  };
+  const expressions = (node, path) => {
+    if (typeof node === 'string') {
+      if (!node.includes('${{')) return;
+      if (!CI_EXPRESSIONS.test(path)) throw new Error(`The smoke test does not evaluate the expression at ${path}.`);
+      for (const [, name] of node.matchAll(/\$\{\{([^}]*)\}\}/g)) value(name.trim());
+    } else if (node !== null && typeof node === 'object') {
+      for (const [key, item] of Object.entries(node)) expressions(item, path === '' ? key : `${path}.${key}`);
+    }
+  };
+  known(workflow, CI_KEYS.workflow, 'the workflow');
+  expressions(workflow, '');
+  for (const [name, job] of Object.entries(workflow.jobs)) {
+    known(job, CI_KEYS.job, `the job ${name}`);
+    for (const step of job.steps) {
+      const named = `the step "${step.name ?? step.uses ?? step.run}"`;
+      known(step, step.uses === undefined ? CI_KEYS.script : CI_KEYS.action, named);
+      if (step.uses === undefined) continue;
+      const inputs = CI_KEYS.inputs[step.uses.slice(0, step.uses.indexOf('@'))];
+      if (inputs === undefined) throw new Error(`The smoke test does not know the action ${step.uses}.`);
+      known(step.with, inputs, named);
+    }
+  }
   const expression = (text) => {
     const compared = /^\s*([\w.]+)\s*(==|!=)\s*([\w.]+)\s*$/.exec(text);
     if (compared === null) throw new Error(`The smoke test cannot evaluate "${text}" of the workflow.`);
@@ -286,7 +335,9 @@ function runCiWorkflow(work, bin, scenario) {
       if (step.if !== undefined && !expression(step.if)) continue;
       const action = step.uses?.slice(0, step.uses.indexOf('@'));
       if (action === 'actions/checkout') {
-        checkOut(runner, join(workspace, step.with?.path ?? '.'), scenario);
+        // GitHub fetches one commit where the workflow names no depth.
+        const depth = scenario.depth ?? step.with?.['fetch-depth'] ?? 1;
+        checkOut(runner, join(workspace, step.with?.path ?? '.'), depth, scenario.broken);
         continue;
       }
       // Node.js runs this script, and the installed binary stands for the version the workflow installs.
@@ -319,8 +370,8 @@ function runCiWorkflow(work, bin, scenario) {
       });
       const script = join(runner, 'step.sh');
       writeFileSync(script, step.run);
-      // As GitHub runs a step of `bash`. A step that fails ends its job.
-      const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
+      // As GitHub runs a step without `shell:` on Linux and macOS. A step that fails ends its job.
+      const result = spawnSync('bash', ['-e', script], {
         cwd: workspace,
         env,
         encoding: 'utf8',
