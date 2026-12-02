@@ -1,0 +1,821 @@
+{
+  "base": {
+    "id": 3,
+    "source": "project",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "<time>",
+    "orgId": null,
+    "commit": "<base>",
+    "analysedBy": "<version>",
+    "readErrors": 0,
+    "readErrorTypes": [],
+    "analysisErrors": 0,
+    "filesNotPlaced": 0,
+    "componentsNotPlaced": 0
+  },
+  "head": {
+    "id": 4,
+    "source": "project",
+    "kind": "git",
+    "status": "complete",
+    "finishedAt": "<time>",
+    "orgId": null,
+    "commit": "<head>",
+    "analysedBy": "<version>",
+    "readErrors": 0,
+    "readErrorTypes": [],
+    "analysisErrors": 0,
+    "filesNotPlaced": 0,
+    "componentsNotPlaced": 0
+  },
+  "in": null,
+  "comparisonComplete": true,
+  "changes": [
+    {
+      "key": "ApexClass:invoicepricing",
+      "type": "ApexClass",
+      "change": "changed",
+      "partOf": null,
+      "itself": false,
+      "askedIn": null,
+      "answer": null
+    },
+    {
+      "key": "ApexClass:invoicepricing#method:discount(account)",
+      "type": "ApexClass",
+      "change": "changed",
+      "partOf": "ApexClass:invoicepricing",
+      "itself": true,
+      "askedIn": "head",
+      "answer": {
+        "snapshot": {
+          "id": 4,
+          "source": "project",
+          "kind": "git",
+          "status": "complete",
+          "finishedAt": "<time>",
+          "analysedBy": "<version>"
+        },
+        "component": {
+          "key": "ApexClass:invoicepricing#method:discount(account)",
+          "type": "ApexClass",
+          "name": "InvoicePricing.discount(Account)",
+          "file": "force-app/main/default/classes/InvoicePricing.cls",
+          "test": false,
+          "package": null
+        },
+        "sameName": [],
+        "overloads": [],
+        "parts": 0,
+        "elementOf": null,
+        "direction": "incoming",
+        "depth": 1,
+        "beyondDepth": true,
+        "minConfidence": "possible",
+        "limit": null,
+        "results": [
+          {
+            "key": "ApexClass:standardpricing",
+            "type": "ApexClass",
+            "name": "StandardPricing",
+            "file": "force-app/main/default/classes/StandardPricing.cls-meta.xml",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:standardpricing#method:discount(account)",
+              "to": "ApexClass:invoicepricing#method:discount(account)",
+              "kind": "calls",
+              "origin": "parser:apex",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/StandardPricing.cls",
+              "line": 14,
+              "column": 30
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:standardpricing#method:discount(account)",
+            "type": "ApexClass",
+            "name": "StandardPricing.discount(Account)",
+            "file": "force-app/main/default/classes/StandardPricing.cls",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:standardpricing#method:discount(account)",
+              "to": "ApexClass:invoicepricing#method:discount(account)",
+              "kind": "calls",
+              "origin": "parser:apex",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/StandardPricing.cls",
+              "line": 14,
+              "column": 30
+            },
+            "package": null
+          }
+        ],
+        "testClasses": 0,
+        "packagesLeftOut": 0,
+        "beyondLimit": 0,
+        "unresolved": [],
+        "newerVersions": [],
+        "complete": false,
+        "notCovered": {
+          "notAnalysed": [
+            {
+              "type": "ApexPage",
+              "listed": 2,
+              "retrieved": 2,
+              "listing": "ok",
+              "readInPart": true
+            },
+            {
+              "type": "AuraDefinitionBundle",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": true
+            },
+            {
+              "type": "CustomApplication",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "CustomTab",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "ExternalCredential",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "LightningComponentBundle",
+              "listed": 2,
+              "retrieved": 2,
+              "listing": "ok",
+              "readInPart": true
+            },
+            {
+              "type": "MutingPermissionSet",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "PermissionSet",
+              "listed": 2,
+              "retrieved": 2,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "PermissionSetGroup",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "Profile",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            }
+          ],
+          "partial": [],
+          "readErrors": 0,
+          "analysisErrors": 0,
+          "analysisWarnings": 4,
+          "notHeld": 0
+        },
+        "mayMiss": false
+      }
+    },
+    {
+      "key": "CustomField:invoice__c.paid_date__c",
+      "type": "CustomField",
+      "change": "removed",
+      "partOf": null,
+      "itself": true,
+      "askedIn": "base",
+      "answer": {
+        "snapshot": {
+          "id": 3,
+          "source": "project",
+          "kind": "git",
+          "status": "complete",
+          "finishedAt": "<time>",
+          "analysedBy": "<version>"
+        },
+        "component": {
+          "key": "CustomField:invoice__c.paid_date__c",
+          "type": "CustomField",
+          "name": "Invoice__c.Paid_Date__c",
+          "file": "force-app/main/default/objects/Invoice__c/fields/Paid_Date__c.field-meta.xml",
+          "test": false,
+          "package": null
+        },
+        "sameName": [],
+        "overloads": [],
+        "parts": 0,
+        "elementOf": null,
+        "direction": "incoming",
+        "depth": 1,
+        "beyondDepth": true,
+        "minConfidence": "possible",
+        "limit": null,
+        "results": [
+          {
+            "key": "ApexClass:invoiceaccess",
+            "type": "ApexClass",
+            "name": "InvoiceAccess",
+            "file": "force-app/main/default/classes/InvoiceAccess.cls-meta.xml",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoiceaccess#method:checked()",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:apex",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceAccess.cls",
+              "line": 27,
+              "column": 28
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:invoiceaccess#method:checked()",
+            "type": "ApexClass",
+            "name": "InvoiceAccess.checked()",
+            "file": "force-app/main/default/classes/InvoiceAccess.cls",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoiceaccess#method:checked()",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:apex",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceAccess.cls",
+              "line": 27,
+              "column": 28
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:invoicequeries",
+            "type": "ApexClass",
+            "name": "InvoiceQueries",
+            "file": "force-app/main/default/classes/InvoiceQueries.cls-meta.xml",
+            "test": false,
+            "depth": 1,
+            "confidence": "probable",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoicequeries#method:paidinvoices()",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:apex",
+              "confidence": "probable",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceQueries.cls",
+              "line": 29,
+              "column": 31
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:invoicequeries#method:paidinvoices()",
+            "type": "ApexClass",
+            "name": "InvoiceQueries.paidInvoices()",
+            "file": "force-app/main/default/classes/InvoiceQueries.cls",
+            "test": false,
+            "depth": 1,
+            "confidence": "probable",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoicequeries#method:paidinvoices()",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:apex",
+              "confidence": "probable",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceQueries.cls",
+              "line": 29,
+              "column": 31
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:invoiceselector",
+            "type": "ApexClass",
+            "name": "InvoiceSelector",
+            "file": "force-app/main/default/classes/InvoiceSelector.cls-meta.xml",
+            "test": false,
+            "depth": 1,
+            "confidence": "probable",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoiceselector#method:bystatus(string)",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:apex",
+              "confidence": "probable",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceSelector.cls",
+              "line": 6,
+              "column": 46
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:invoiceselector#method:bystatus(string)",
+            "type": "ApexClass",
+            "name": "InvoiceSelector.byStatus(String)",
+            "file": "force-app/main/default/classes/InvoiceSelector.cls",
+            "test": false,
+            "depth": 1,
+            "confidence": "probable",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoiceselector#method:bystatus(string)",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:apex",
+              "confidence": "probable",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceSelector.cls",
+              "line": 6,
+              "column": 46
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:invoiceservice",
+            "type": "ApexClass",
+            "name": "InvoiceService",
+            "file": "force-app/main/default/classes/InvoiceService.cls-meta.xml",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoiceservice#method:markpaid(id)",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:apex",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceService.cls",
+              "line": 21,
+              "column": 53
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:invoiceservice#method:markpaid(id)",
+            "type": "ApexClass",
+            "name": "InvoiceService.markPaid(Id)",
+            "file": "force-app/main/default/classes/InvoiceService.cls",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoiceservice#method:markpaid(id)",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:apex",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceService.cls",
+              "line": 21,
+              "column": 53
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:invoiceservicetest",
+            "type": "ApexClass",
+            "name": "InvoiceServiceTest",
+            "file": "force-app/main/default/classes/InvoiceServiceTest.cls-meta.xml",
+            "test": true,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:apex",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceServiceTest.cls",
+              "line": 17,
+              "column": 38
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
+            "type": "ApexClass",
+            "name": "InvoiceServiceTest.marksAnInvoiceAsPaid()",
+            "file": "force-app/main/default/classes/InvoiceServiceTest.cls",
+            "test": true,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:apex",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceServiceTest.cls",
+              "line": 17,
+              "column": 38
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:invoicetriggerhandler",
+            "type": "ApexClass",
+            "name": "InvoiceTriggerHandler",
+            "file": "force-app/main/default/classes/InvoiceTriggerHandler.cls-meta.xml",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "writes",
+              "origin": "parser:apex",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceTriggerHandler.cls",
+              "line": 22,
+              "column": 25
+            },
+            "package": null
+          },
+          {
+            "key": "ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)",
+            "type": "ApexClass",
+            "name": "InvoiceTriggerHandler.beforeUpdate(List<SObject>, Map<Id,SObject>)",
+            "file": "force-app/main/default/classes/InvoiceTriggerHandler.cls",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "writes",
+              "origin": "parser:apex",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/classes/InvoiceTriggerHandler.cls",
+              "line": 22,
+              "column": 25
+            },
+            "package": null
+          },
+          {
+            "key": "Flow:invoice_purge_void",
+            "type": "Flow",
+            "name": "Invoice_Purge_Void",
+            "file": "force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "Flow:invoice_purge_void#element:was_never_paid",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:flow",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml",
+              "line": 14,
+              "column": 45
+            },
+            "package": null
+          },
+          {
+            "key": "Flow:invoice_purge_void#element:was_never_paid",
+            "type": "Flow",
+            "name": "Invoice_Purge_Void.Was_Never_Paid",
+            "file": "force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "Flow:invoice_purge_void#element:was_never_paid",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:flow",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml",
+              "line": 14,
+              "column": 45
+            },
+            "package": null
+          },
+          {
+            "key": "ValidationRule:invoice__c.paid_requires_paid_date",
+            "type": "ValidationRule",
+            "name": "Invoice__c.Paid_Requires_Paid_Date",
+            "file": "force-app/main/default/objects/Invoice__c/validationRules/Paid_Requires_Paid_Date.validationRule-meta.xml",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "ValidationRule:invoice__c.paid_requires_paid_date",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:formula",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/objects/Invoice__c/validationRules/Paid_Requires_Paid_Date.validationRule-meta.xml",
+              "line": 7,
+              "column": 11
+            },
+            "package": null
+          },
+          {
+            "key": "WorkflowRule:invoice__c.stamp_code_when_paid",
+            "type": "WorkflowRule",
+            "name": "Invoice__c.Stamp_Code_When_Paid",
+            "file": "force-app/main/default/workflows/Invoice__c.workflow-meta.xml",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "WorkflowRule:invoice__c.stamp_code_when_paid",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "reads",
+              "origin": "parser:formula",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/workflows/Invoice__c.workflow-meta.xml",
+              "line": 113,
+              "column": 15
+            },
+            "package": null
+          }
+        ],
+        "testClasses": 1,
+        "packagesLeftOut": 0,
+        "beyondLimit": 0,
+        "unresolved": [],
+        "newerVersions": [],
+        "complete": false,
+        "notCovered": {
+          "notAnalysed": [
+            {
+              "type": "ApexPage",
+              "listed": 2,
+              "retrieved": 2,
+              "listing": "ok",
+              "readInPart": true
+            },
+            {
+              "type": "AuraDefinitionBundle",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": true
+            },
+            {
+              "type": "CustomApplication",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "CustomTab",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "ExternalCredential",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "LightningComponentBundle",
+              "listed": 2,
+              "retrieved": 2,
+              "listing": "ok",
+              "readInPart": true
+            },
+            {
+              "type": "MutingPermissionSet",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "PermissionSet",
+              "listed": 2,
+              "retrieved": 2,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "PermissionSetGroup",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "Profile",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            }
+          ],
+          "partial": [],
+          "readErrors": 0,
+          "analysisErrors": 0,
+          "analysisWarnings": 4,
+          "notHeld": 0
+        },
+        "mayMiss": false
+      }
+    },
+    {
+      "key": "CustomField:invoice__c.unused_field__c",
+      "type": "CustomField",
+      "change": "removed",
+      "partOf": null,
+      "itself": true,
+      "askedIn": "base",
+      "answer": {
+        "snapshot": {
+          "id": 3,
+          "source": "project",
+          "kind": "git",
+          "status": "complete",
+          "finishedAt": "<time>",
+          "analysedBy": "<version>"
+        },
+        "component": {
+          "key": "CustomField:invoice__c.unused_field__c",
+          "type": "CustomField",
+          "name": "Invoice__c.Unused_Field__c",
+          "file": "force-app/main/default/objects/Invoice__c/fields/Unused_Field__c.field-meta.xml",
+          "test": false,
+          "package": null
+        },
+        "sameName": [],
+        "overloads": [],
+        "parts": 0,
+        "elementOf": null,
+        "direction": "incoming",
+        "depth": 1,
+        "beyondDepth": false,
+        "minConfidence": "possible",
+        "limit": null,
+        "results": [],
+        "testClasses": 0,
+        "packagesLeftOut": 0,
+        "beyondLimit": 0,
+        "unresolved": [],
+        "newerVersions": [],
+        "complete": false,
+        "notCovered": {
+          "notAnalysed": [
+            {
+              "type": "ApexPage",
+              "listed": 2,
+              "retrieved": 2,
+              "listing": "ok",
+              "readInPart": true
+            },
+            {
+              "type": "AuraDefinitionBundle",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": true
+            },
+            {
+              "type": "CustomApplication",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "CustomTab",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "ExternalCredential",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "LightningComponentBundle",
+              "listed": 2,
+              "retrieved": 2,
+              "listing": "ok",
+              "readInPart": true
+            },
+            {
+              "type": "MutingPermissionSet",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "PermissionSet",
+              "listed": 2,
+              "retrieved": 2,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "PermissionSetGroup",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "Profile",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            }
+          ],
+          "partial": [],
+          "readErrors": 0,
+          "analysisErrors": 0,
+          "analysisWarnings": 4,
+          "notHeld": 0
+        },
+        "mayMiss": false
+      }
+    }
+  ],
+  "counts": {
+    "added": 0,
+    "removed": 2,
+    "changed": 1,
+    "parts": 1,
+    "asked": 3,
+    "results": 18
+  },
+  "notRead": [],
+  "notCompared": [],
+  "complete": false,
+  "mayMiss": false
+}

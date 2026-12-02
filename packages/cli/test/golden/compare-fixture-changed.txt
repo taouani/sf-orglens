@@ -42,9 +42,10 @@ WorkflowRule              4     0        0      0
 WorkflowTask              1     0        0      0
 
 Changed:
-ApexClass:invoiceservice (InvoiceService)
+ApexClass:invoiceservice (InvoiceService): only its parts differ
   file force-app/main/default/classes/InvoiceService.cls
     the whole file: the text differs from line 9
+  part that differs: ApexClass:invoiceservice#method:openinvoices(id)
   reference only in #1: ApexClass:invoiceservice#method:openinvoices(id) reads CustomField:invoice__c.amount__c
   reference only in #2: ApexClass:invoiceservice#method:openinvoices(id) reads CustomField:invoice__c.late_fee__c
 CustomField:invoice__c.amount__c (Invoice__c.Amount__c)

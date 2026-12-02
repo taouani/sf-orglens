@@ -16,6 +16,8 @@ import {
   type ComparisonReport,
   type ConfidenceTier,
   type CoverageReport,
+  type ChangeImpact,
+  type ChangesReport,
   type ImpactGaps,
   type ImpactReport,
   type SnapshotProgress,
@@ -943,6 +945,12 @@ export interface ImpactCommandOptions {
   readonly limit?: string | undefined;
   /** False with `--no-calls`. */
   readonly calls?: boolean | undefined;
+  /** The commit the changes start from, without a component (decision record 0120). */
+  readonly base?: string | undefined;
+  /** The commit the changes lead to. */
+  readonly head?: string | undefined;
+  /** The source each change is asked about in where its latest snapshot holds it. */
+  readonly in?: string | undefined;
 }
 
 /** The value of `--depth` or `--limit`: a whole number from 1. */
@@ -1024,6 +1032,36 @@ function gapReasons(gaps: ImpactGaps): string[] {
     );
   }
   return reasons;
+}
+
+/** The table of the results of an answer that the text shows, with the reference each is found by. */
+function resultsTable(shown: readonly ImpactReport['results'][number][], incoming: boolean): string[] {
+  // The package of a result is shown where one the table shows is of a package, and whether it is a test where one is.
+  const tests = shown.some((result) => result.test);
+  const ofPackages = shown.some((result) => result.package !== null);
+  return table(
+    [
+      'DEPTH',
+      'COMPONENT',
+      ...(tests ? ['TEST'] : []),
+      ...(ofPackages ? ['PACKAGE'] : []),
+      'CONFIDENCE',
+      'KIND',
+      incoming ? 'REFERS TO' : 'REFERRED TO BY',
+      'WHERE',
+    ],
+    // The reference a result is found by: it stands in the result itself, or names it.
+    shown.map(({ depth, key, test, confidence, reference, package: of }) => [
+      String(depth),
+      key,
+      ...(tests ? [test ? 'yes' : 'no'] : []),
+      ...(ofPackages ? [of ?? 'none'] : []),
+      confidence,
+      reference.kind,
+      incoming ? reference.to : reference.from,
+      place(reference),
+    ]),
+  );
 }
 
 /**
@@ -1247,37 +1285,7 @@ function impactLines(report: ImpactReport, calls = true): string[] {
       'A class refers to what its members refer to: REFERRED TO BY can name a member of a listed class, which is not listed itself.',
     );
   }
-  if (shown.length > 0) {
-    // The package of a result is shown where one the table shows is of a package, and whether it is a test where one
-    // is.
-    const ofPackages = shown.some((result) => result.package !== null);
-    lines.push(
-      '',
-      ...table(
-        [
-          'DEPTH',
-          'COMPONENT',
-          ...(testsShown > 0 ? ['TEST'] : []),
-          ...(ofPackages ? ['PACKAGE'] : []),
-          'CONFIDENCE',
-          'KIND',
-          incoming ? 'REFERS TO' : 'REFERRED TO BY',
-          'WHERE',
-        ],
-        // The reference a result is found by: it stands in the result itself, or names it.
-        shown.map(({ depth, key, test, confidence, reference, package: of }) => [
-          String(depth),
-          key,
-          ...(testsShown > 0 ? [test ? 'yes' : 'no'] : []),
-          ...(ofPackages ? [of ?? 'none'] : []),
-          confidence,
-          reference.kind,
-          incoming ? reference.to : reference.from,
-          place(reference),
-        ]),
-      ),
-    );
-  }
+  if (shown.length > 0) lines.push('', ...resultsTable(shown, incoming));
   if (report.beyondDepth) {
     lines.push(
       '',
@@ -1381,7 +1389,264 @@ function impactLines(report: ImpactReport, calls = true): string[] {
   return lines;
 }
 
-export async function impact(context: Context, component: string, options: ImpactCommandOptions): Promise<Outcome> {
+/** The Git source the changes between two commits are of: the one that was named, or the only one of the workspace. */
+function onlyGitSource(named: string | undefined, declared: readonly SourceDeclaration[]): string {
+  if (named !== undefined) return named;
+  const repositories = declared.filter((source) => source.kind === 'git');
+  const [first, second] = repositories;
+  if (first === undefined) {
+    throw new UsageError(
+      'The workspace declares no source of the kind "git", whose commits --base and --head name.',
+      'Declare one with: orglens source add <name> --kind git --repo <folder>',
+    );
+  }
+  if (second !== undefined) {
+    throw new UsageError(
+      `The workspace declares ${String(repositories.length)} sources of the kind "git". Say which one is meant with --source <name>.`,
+      `The sources of the kind "git": ${repositories.map((source) => source.name).join(', ')}`,
+    );
+  }
+  return first.name;
+}
+
+/** The place an answer about a change was asked in, as the text names it. */
+function askedInName(change: ChangeImpact): string {
+  const { answer } = change;
+  if (answer === null) return '-';
+  const named = `#${String(answer.snapshot.id)}`;
+  return change.askedIn === 'in' ? `${named} of "${answer.snapshot.source}"` : `${named} (${change.askedIn ?? ''})`;
+}
+
+/**
+ * The text of the answer about the changes between two commits (decision record 0120): the changes in a table, and
+ * after it the results of each answer. Without `calls`, a table leaves out the results reached through a call.
+ */
+function changesLines(report: ChangesReport, calls: boolean, asked: string): string[] {
+  const { base, head, counts } = report;
+  const commit = (snapshot: ComparedSnapshot): string =>
+    snapshot.commit === null ? `snapshot #${String(snapshot.id)}` : `commit ${shortCommit(snapshot.commit)}`;
+  const lines = [
+    `What refers to the changes of "${head.source}" from ${commit(base)} to ${commit(head)}, in snapshots #${String(base.id)} and #${String(head.id)}.`,
+  ];
+  if (report.in !== null) {
+    lines.push(
+      `A change that snapshot #${String(report.in.id)} of "${report.in.source}" holds is asked about there, and any other in the snapshot of a commit.`,
+    );
+  }
+  const components = counts.added + counts.removed + counts.changed;
+  if (components === 0) {
+    lines.push('The second commit adds, removes and changes no component.');
+  } else {
+    const kinds = [
+      counts.added > 0 ? `adds ${count(counts.added, 'component', 'components')}` : null,
+      counts.removed > 0
+        ? `removes ${counts.added > 0 ? String(counts.removed) : count(counts.removed, 'component', 'components')}`
+        : null,
+      counts.changed > 0
+        ? `changes ${counts.added + counts.removed > 0 ? String(counts.changed) : count(counts.changed, 'component', 'components')}`
+        : null,
+    ].filter((kind) => kind !== null);
+    const last = kinds.pop() ?? '';
+    const said = kinds.length === 0 ? last : `${kinds.join(', ')} and ${last}`;
+    lines.push(
+      `The second commit ${said}${counts.parts > 0 ? `, and ${count(counts.parts, 'member or element of them differs', 'members or elements of them differ')}` : ''}.`,
+    );
+  }
+
+  // What the answer does not cover comes before it: a short list must not be read as a complete one.
+  const gaps: string[] = [];
+  if (!report.comparisonComplete) {
+    gaps.push(
+      `the comparison may miss a change: a snapshot is partial, files of it belong to no component, or an analysis had errors, as orglens compare ${base.source}@${String(base.id)} ${head.source}@${String(head.id)} says`,
+    );
+  }
+  if (report.notRead.length > 0) {
+    gaps.push(
+      `${count(report.notRead.length, 'component that one snapshot holds and the other did not read is', 'components that one snapshot holds and the other did not read are')} not compared`,
+    );
+  }
+  if (report.notCompared.length > 0) {
+    gaps.push(
+      `${count(report.notCompared.length, 'component has', 'components have')} no key and ${report.notCompared.length === 1 ? 'is' : 'are'} not compared`,
+    );
+  }
+  const answered = report.changes.filter((change) => change.answer !== null);
+  const notComplete = answered.filter((change) => change.answer?.complete === false).length;
+  if (notComplete > 0) {
+    gaps.push(
+      answered.length === 1
+        ? 'what refers to the one change asked about is not all known, as its answer says below'
+        : `${notComplete === answered.length ? `the ${String(answered.length)} answers` : `${String(notComplete)} of the ${String(answered.length)} answers`} ${notComplete === 1 ? 'is' : 'are'} not complete, as ${notComplete === 1 ? 'it says' : 'each says'} below`,
+    );
+  }
+  if (gaps.length > 0) lines.push(`The answer is not complete: ${gaps.join(', and ')}.`);
+  else if (answered.length > 0)
+    lines.push('The answer is complete: the comparison is, and so is the answer about each change.');
+  if (report.changes.length === 0) return lines;
+
+  lines.push(
+    '',
+    `${count(counts.asked, 'change is', 'changes are')} asked about, and ${count(counts.results, 'component refers', 'components refer')} to ${counts.asked === 1 ? 'it' : 'them'}${report.changes.some((change) => (change.answer?.beyondLimit ?? 0) > 0) ? ', not counting those --limit leaves out' : ''}.`,
+  );
+  if (report.changes.some((change) => !change.itself)) {
+    lines.push(
+      'A component with - in ASKED IN differs only through its parts: its members or elements, which are listed after it, or the entries of its file, which are changes of their own. They are asked about, and it is not.',
+    );
+  }
+  lines.push(
+    '',
+    ...table(
+      ['CHANGE', 'COMPONENT', 'ASKED IN', 'FOUND', 'COMPLETE'],
+      report.changes.map((change) => {
+        const { answer } = change;
+        return [
+          change.change,
+          change.partOf === null ? change.key : `  ${change.key}`,
+          askedInName(change),
+          answer === null ? '-' : String(answer.results.length + answer.beyondLimit),
+          answer === null ? '-' : answer.complete ? 'yes' : 'no',
+        ];
+      }),
+    ),
+  );
+
+  for (const change of answered) {
+    const { answer } = change;
+    if (answer === null) continue;
+    const reasons = gapReasons(answer.notCovered);
+    if (answer.beyondLimit > 0) {
+      reasons.unshift(
+        `--limit ${String(answer.limit)} leaves out ${String(answer.beyondLimit)} of the ${String(answer.results.length + answer.beyondLimit)} components it found`,
+      );
+    }
+    const shown = calls ? answer.results : answer.results.filter((result) => !result.viaCalls);
+    // An answer that found nothing and misses nothing says all in the table. One whose results --no-calls hides says so.
+    const more = answer.beyondDepth || answer.unresolved.length > 0 || answer.newerVersions.length > 0;
+    if (answer.results.length === 0 && reasons.length === 0 && answer.packagesLeftOut === 0 && !more) continue;
+    lines.push('', `What refers to ${change.key}, in snapshot ${askedInName(change)}:`);
+    if (answer.results.length === 0) lines.push('Nothing that was analysed refers to it.');
+    if (shown.length < answer.results.length) {
+      const hidden = answer.results.length - shown.length;
+      lines.push(
+        `${count(hidden, 'result is', 'results are')} reached through a call, and --no-calls leaves ${hidden === 1 ? 'it' : 'them'} out of the table.`,
+      );
+    }
+    if (answer.packagesLeftOut > 0) {
+      lines.push(
+        `${count(answer.packagesLeftOut, 'component of a managed package refers', 'components of managed packages refer')} to it as well, and ${answer.packagesLeftOut === 1 ? 'is' : 'are'} left out. --packages keeps ${answer.packagesLeftOut === 1 ? 'it' : 'them'}.`,
+      );
+    }
+    if (reasons.length > 0) lines.push(`The answer is not complete: ${reasons.join(', and ')}.`);
+    if (answer.beyondDepth) {
+      lines.push(`The answer stops at depth ${String(answer.depth)}, and references lead further.`);
+    }
+    if (answer.unresolved.length > 0) {
+      lines.push(
+        `${count(answer.unresolved.length, 'reference names', 'references name')} something that has no component in the snapshot.`,
+      );
+    }
+    for (const { flow, active } of answer.newerVersions) {
+      lines.push(
+        `${flow} has a version newer than its active version ${String(active)}, which is not analysed: the answer is about the active version.`,
+      );
+    }
+    if (shown.length > 0) lines.push(...resultsTable(shown, true));
+  }
+
+  // The command that shows an answer in full asks the same question: the options of the answers are in `asked`.
+  const ask = (change: ChangeImpact, snapshot: ImpactReport['snapshot']): string =>
+    `orglens impact "${change.key}" --source ${snapshot.source} --snapshot ${String(snapshot.id)}${asked === '' ? '' : ` ${asked}`}`;
+  const first = answered.find((change) => change.answer?.complete === false);
+  const named = answered.find((change) => (change.answer?.unresolved.length ?? 0) > 0);
+  if (first !== undefined && first.answer !== null) {
+    lines.push(
+      '',
+      `What an answer does not cover${named === undefined ? '' : ', and what its references name that has no component,'} is shown in full where the change is asked about alone, as: ${ask(first, first.answer.snapshot)}`,
+    );
+  } else if (named !== undefined && named.answer !== null) {
+    lines.push(
+      '',
+      `What the references of an answer name that has no component is shown in full where the change is asked about alone, as: ${ask(named, named.answer.snapshot)}`,
+    );
+  }
+  return lines;
+}
+
+/** What refers to the changes between two commits of a repository (decision record 0120). */
+async function impactOfChanges(context: Context, options: ImpactCommandOptions): Promise<Outcome> {
+  const { base, head } = options;
+  if (base === undefined || head === undefined) {
+    throw new UsageError(
+      '--base and --head are given together: the changes lead from the first commit to the second.',
+      'Such as: orglens impact --base main --head HEAD',
+    );
+  }
+  if (options.snapshot !== undefined) {
+    throw new UsageError(
+      '--snapshot does not go with --base and --head: each change is asked about in the snapshot of a commit.',
+      'Name the source each change is asked about in with --in, such as the org the repository is deployed to.',
+    );
+  }
+  if (options.outgoing === true) {
+    throw new UsageError(
+      '--outgoing does not go with --base and --head: the changes are asked what refers to them.',
+      'Ask what one component refers to with: orglens impact <component> --outgoing',
+    );
+  }
+  const depth = wholeNumber('--depth', options.depth);
+  const limit = wholeNumber('--limit', options.limit);
+  const workspace = await openWorkspace(locator(context));
+  const source = onlyGitSource(options.source, await workspace.sources.list());
+  const report = await workspace.impactOfChanges(source, {
+    base,
+    head,
+    in: options.in,
+    depth,
+    minConfidence: options.minConfidence,
+    packages: options.packages,
+    limit,
+  });
+  // The options that change an answer, so that the command the text suggests for one change asks the same question.
+  const asked = [
+    depth === undefined ? null : `--depth ${String(depth)}`,
+    options.minConfidence === undefined || options.minConfidence === 'possible'
+      ? null
+      : `--min-confidence ${options.minConfidence}`,
+    options.packages === true ? '--packages' : null,
+    limit === undefined ? null : `--limit ${String(limit)}`,
+  ]
+    .filter((option) => option !== null)
+    .join(' ');
+  return {
+    data: report,
+    lines: changesLines(report, options.calls !== false, asked),
+    exitCode: report.mayMiss ? EXIT.partial : EXIT.ok,
+  };
+}
+
+/**
+ * What refers to a component, or what it refers to. Without a component, what refers to the changes between the
+ * commits of `--base` and `--head`.
+ */
+export async function impact(
+  context: Context,
+  component: string | undefined,
+  options: ImpactCommandOptions,
+): Promise<Outcome> {
+  const changes = options.base !== undefined || options.head !== undefined || options.in !== undefined;
+  if (component !== undefined && changes) {
+    throw new UsageError(
+      'A component is asked about alone: --base, --head and --in ask about the changes between two commits, without one.',
+      'Leave out the component, or --base, --head and --in.',
+    );
+  }
+  if (component === undefined) {
+    if (changes) return impactOfChanges(context, options);
+    throw new UsageError(
+      'Name the component to ask about, or the two commits whose changes to ask about with --base and --head.',
+      'Such as: orglens impact Invoice__c.Amount__c, or: orglens impact --base main --head HEAD',
+    );
+  }
   const snapshotId = snapshotNumber(options.snapshot);
   const depth = wholeNumber('--depth', options.depth);
   const limit = wholeNumber('--limit', options.limit);
@@ -1509,8 +1774,13 @@ const EXPLAINED_AS: Readonly<Record<NonNullable<ComparisonDifference['explained'
 
 /** The lines of a changed component. */
 function changedLines(component: ComparisonComponent, label: Readonly<Record<'first' | 'second', string>>): string[] {
+  // A member or an element on one side only is a part, which is listed once. The members of an inner class that is
+  // added or removed come and go with it, and are not listed apart (decision record 0119).
+  const listed = new Set<string>(component.parts.map((part) => part.key));
+  const comeAndGo = component.parts.filter((part) => part.change !== 'changed').map((part) => `${part.key}/`);
+  const only = component.parts.length > 0 && !component.itself ? ': only its parts differ' : '';
   const lines = [
-    `${component.key} (${component.fullName})${component.mayBeDefault ? ': every difference may be a default the table does not know' : ''}`,
+    `${component.key} (${component.fullName})${only}${component.mayBeDefault ? ': every difference may be a default the table does not know' : ''}`,
   ];
   for (const file of component.files) {
     if (file.first === null || file.second === null) {
@@ -1549,15 +1819,17 @@ function changedLines(component: ComparisonComponent, label: Readonly<Record<'fi
     ...someOf(
       component.parts.map((part) =>
         part.change === 'changed'
-          ? `  part inside its file that differs: ${part.key}`
-          : `  part inside its file only in ${label[part.change === 'added' ? 'second' : 'first']}: ${part.key}`,
+          ? `  part that differs: ${part.key}`
+          : `  part only in ${label[part.change === 'added' ? 'second' : 'first']}: ${part.key}`,
       ),
       MOST_DIFFERENCES_SHOWN,
       '  ',
     ),
     ...referenceLines(component, label),
     ...someOf(
-      component.analysed.map((part) => `  only the analysis of ${label[part.side]} holds ${part.key}`),
+      component.analysed
+        .filter((part) => !listed.has(part.key) && !comeAndGo.some((above) => part.key.startsWith(above)))
+        .map((part) => `  only the analysis of ${label[part.side]} holds ${part.key}`),
       MOST_DIFFERENCES_SHOWN,
       '  ',
     ),

@@ -355,11 +355,15 @@ packages/cli   the `orglens` binary                            imports only `@sf
   that only a snapshot of an org holds for a component the other side does not define is explained (decision record
   0117). The JSON says which kind of line explained a difference.
   `engines/compare.ts` joins the components of two snapshots by key (decision record 0114): a component is what the
-  source resolves its files into, with what the analysis holds below it, and one that a side holds only through its
-  parts is `added` or `removed`. Its files are paired by their names below the folder of their `-meta.xml` file and
+  source resolves its files into, with what the analysis holds below it, and one that a side defines and the other
+  holds only through its parts, or not at all, is `added` or `removed`. One that only one side holds, through its parts,
+  is no component of the comparison. Its files are paired by their names below the folder of their `-meta.xml` file and
   read only where their blobs differ. A part inside the file of another is compared by its own entry on each side, and
   that file without the entries of parts, and the component of that file is changed with each part inside it that is
-  added, removed or changed, which it lists (`parts`, decision record 0118). The references are held by their two
+  added, removed or changed, which it lists (`parts`, decision record 0118). It lists a member of a class or a trigger
+  too where the lines it holds of its own differ, which the store keeps a hash of (`component_version.content_hash`),
+  and an element of a flow where a difference the table does not explain is in its entry, and says whether it differs
+  outside its parts (`itself`, decision record 0119). The references are held by their two
   ends, their kind and `op`, read only for versions that differ, and compared only where both sides were analysed by
   one version of the engine. A reference on one side only is listed, and does not make a component changed.
   `orglens compare <first> [second]` (`api/compare.ts`, decision record 0115) holds the second snapshot against the
@@ -369,6 +373,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   reading name, or anything where that side has errors of its reading that name no type) is `notRead`, not `added`
   or `removed`. It ends with `5` where a snapshot is partial, files or components of it cannot be placed, or a
   compared analysis had errors other than `REFERENCE_MISSED`, and with `0` otherwise, whether or not the two differ.
+  `orglens impact --base <commit> --head <commit>` (`api/changes.ts`, decision record 0120) takes a snapshot of a Git
+  source at each commit, the base commit first, compares them, and asks what refers to each change as `impact` asks it
+  for one component: each component added, removed or changed that differs itself, whole, and each member or element
+  in its `parts`, but not a component that differs only through its parts. A removed one is asked in the first
+  snapshot, any other in the second, or with `--in` in the latest snapshot of another source where that holds it. The
+  test of the history holds the changes of each commit against `changes` of key v4.
   The step "read" of "Live org" compares the files of the fixture project that the org hands back by what they mean,
   and holds the org against a snapshot of the project with the comparison of `orglens compare`. It names elements and
   components of the project, never values, and counts per type what only the org holds.

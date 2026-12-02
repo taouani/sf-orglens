@@ -34,6 +34,13 @@ interface HeldComponent {
   readonly version: number;
   /** The name as the source spells it. */
   readonly name: string;
+  /**
+   * The SHA-256 of what the version holds of its own, in hex (decision record 0119): for a member of a class, its
+   * lines, and for a class, a trigger or an inner class, its lines without those of its members, each line end
+   * written as one line feed. `null` where no file defines the component, or the version was stored before the engine
+   * kept it.
+   */
+  readonly content: string | null;
 }
 
 /** What a comparison reads of a snapshot. */
@@ -48,7 +55,7 @@ export interface SnapshotContents {
 
 const FILES = 'SELECT path, blob_id FROM snapshot_file WHERE snapshot_id = ?';
 const ANALYSIS = 'SELECT engine_version FROM snapshot_analysis WHERE snapshot_id = ?';
-const COMPONENTS = `SELECT c.key AS key, m.version_id AS version_id, v.name AS name
+const COMPONENTS = `SELECT c.key AS key, m.version_id AS version_id, v.name AS name, hex(v.content_hash) AS content
   FROM snapshot_component m
   JOIN component c ON c.id = m.component_id
   JOIN component_version v ON v.id = m.version_id
@@ -79,6 +86,8 @@ export function readSnapshotContents(store: Store, snapshotId: number): Snapshot
     components.set(String(row['key']) as ComponentKey, {
       version: Number(row['version_id']),
       name: String(row['name']),
+      // `hex` of NULL is an empty text.
+      content: row['content'] === null || row['content'] === '' ? null : String(row['content']),
     });
   }
   return { files, analysedBy: analysis === undefined ? null : String(analysis['engine_version']), components };

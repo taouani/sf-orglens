@@ -18,7 +18,8 @@ Commands:
   analyse [options] <source>    analyse a stored snapshot again
   coverage [options] <source>   show what a snapshot holds and what it is
                                 missing
-  impact [options] <component>  show what refers to a component
+  impact [options] [component]  show what refers to a component, or to the
+                                changes between two commits
   compare <first> [second]      show what differs between two snapshots
   doctor                        check that OrgLens can run here
 

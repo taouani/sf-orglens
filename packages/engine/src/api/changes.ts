@@ -1,0 +1,201 @@
+/**
+ * What refers to the changes between two commits of a repository (decision record 0120).
+ *
+ * The workspace takes a snapshot of the source at each commit. This module holds the two against each other, as
+ * `orglens compare` does, and asks for each change what refers to it, as `orglens impact` asks it for one component: a
+ * removed component in the snapshot of the first commit, any other in that of the second, or in the latest snapshot of
+ * another source, such as the org the repository tracks, where that snapshot holds it.
+ */
+import { parseKey, type ComponentKey } from '../core/keys.ts';
+import { sqlGraph } from '../store/graph.ts';
+import type { Store } from '../store/open.ts';
+import { compareOf, type ComparedSnapshot, type ComparisonNotRead, type ComparisonReport } from './compare.ts';
+import { analysedSnapshot, impactOf, type ImpactQuery, type ImpactReport } from './impact.ts';
+
+/** The question about the changes between two commits. */
+export interface ChangesQuery extends Pick<ImpactQuery, 'depth' | 'minConfidence' | 'packages' | 'limit'> {
+  /** The commit the changes start from: a branch, a tag or the id of a commit. */
+  readonly base: string;
+  /** The commit the changes lead to. */
+  readonly head: string;
+  /**
+   * Another source, such as the org the repository tracks: each change its latest snapshot holds is asked about there,
+   * so that the answer holds what refers to it in that source. A change it does not hold is asked about as without it.
+   */
+  readonly in?: string | undefined;
+}
+
+/** A change between the two commits, and what refers to it. */
+export interface ChangeImpact {
+  readonly key: ComponentKey;
+  /** The metadata type, as Salesforce names it. For a member of a class, the type of the class. */
+  readonly type: string;
+  /** `added`: the second commit defines it, the first not. `removed`: the other way round. */
+  readonly change: 'added' | 'removed' | 'changed';
+  /**
+   * For a member of a class or a trigger or an element of a flow whose own lines or block differ (decision record 0119):
+   * the component of the comparison it is part of, which is listed before it. `null` for a component of the comparison.
+   */
+  readonly partOf: ComponentKey | null;
+  /**
+   * False for a component that differs only through its parts: its members or elements, listed after it, or the
+   * entries of a file of labels or workflow rules, which are changes of their own (decision record 0118). It is not
+   * asked about, and they are. True for any other component, and for a member or an element.
+   */
+  readonly itself: boolean;
+  /**
+   * The snapshot the change is asked about in: that of the first commit (`base`) for one that is removed, that of the
+   * second (`head`) for any other, or that of the source of `in` where it holds the change. `null` where it is not
+   * asked about.
+   */
+  readonly askedIn: 'base' | 'head' | 'in' | null;
+  /**
+   * What refers to it there, as `orglens impact <key>` answers it: for a component with all it contains. `null` where
+   * it is not asked about.
+   */
+  readonly answer: ImpactReport | null;
+}
+
+/** What refers to the changes between two commits of a repository. */
+export interface ChangesReport {
+  /** The snapshot of the first commit. */
+  readonly base: ComparedSnapshot;
+  /** The snapshot of the second commit. */
+  readonly head: ComparedSnapshot;
+  /** The snapshot of the source of `in`. `null` without one. */
+  readonly in: ImpactReport['snapshot'] | null;
+  /**
+   * False where the comparison may miss a change: a snapshot is partial, files or components of it cannot be placed,
+   * or an analysis had errors (`orglens compare`).
+   */
+  readonly comparisonComplete: boolean;
+  /**
+   * Every component that the second commit adds, removes or changes, sorted by key, each followed by its members and
+   * elements that differ. A component that is the same is none, also where it holds references on one side only.
+   */
+  readonly changes: readonly ChangeImpact[];
+  readonly counts: {
+    /** The components the second commit adds, removes and changes, without their members and elements. */
+    readonly added: number;
+    readonly removed: number;
+    readonly changed: number;
+    /** The members and elements that differ. */
+    readonly parts: number;
+    /** The changes that are asked about. */
+    readonly asked: number;
+    /** The components among the results the answers list, each once. Those `limit` leaves out are not counted. */
+    readonly results: number;
+  };
+  /** The components one snapshot holds and the other did not read, which are not compared (`orglens compare`). */
+  readonly notRead: readonly ComparisonNotRead[];
+  /** The components the source resolves that cannot be given a key, and so are not compared. */
+  readonly notCompared: ComparisonReport['notCompared'];
+  /** True where the comparison is complete, nothing is left out of it, and every answer is complete. */
+  readonly complete: boolean;
+  /**
+   * True where something of the source may be missing that the answer claims to cover: the comparison is not complete,
+   * or an answer may miss something (`ImpactReport.mayMiss`).
+   */
+  readonly mayMiss: boolean;
+}
+
+/** The snapshots the changes are asked about in. */
+export interface ChangeSnapshots {
+  /** The source of the two commits, and the numbers of their snapshots. */
+  readonly source: string;
+  readonly base: number;
+  readonly head: number;
+  /** The source of `in` and the number of its latest snapshot, or `null`. */
+  readonly in: { readonly source: string; readonly snapshot: number } | null;
+}
+
+/** Holds the snapshots of two commits against each other, and asks for each change what refers to it. Reads only. */
+export async function changesOf(store: Store, snapshots: ChangeSnapshots, query: ChangesQuery): Promise<ChangesReport> {
+  const { source } = snapshots;
+  const comparison = await compareOf(store, { source, snapshot: snapshots.base }, { source, snapshot: snapshots.head });
+  const other = snapshots.in === null ? null : analysedSnapshot(store, snapshots.in.source, snapshots.in.snapshot);
+  const otherGraph = other === null ? null : sqlGraph(store, other.snapshot.id);
+  // The other source is asked where its snapshot holds the change, and not where it only knows it, as a component that
+  // one of its components refers to.
+  const where = (key: ComponentKey, change: ChangeImpact['change']): 'base' | 'head' | 'in' => {
+    if ((otherGraph?.find(key)?.version ?? null) !== null) return 'in';
+    return change === 'removed' ? 'base' : 'head';
+  };
+  const ask = (key: ComponentKey, at: 'base' | 'head' | 'in'): ImpactReport =>
+    impactOf(store, at === 'in' && snapshots.in !== null ? snapshots.in.source : source, key, {
+      snapshot: at === 'base' ? snapshots.base : at === 'head' ? snapshots.head : snapshots.in?.snapshot,
+      depth: query.depth,
+      minConfidence: query.minConfidence,
+      packages: query.packages,
+      limit: query.limit,
+    });
+  const asked = (key: ComponentKey, change: ChangeImpact['change']): Pick<ChangeImpact, 'askedIn' | 'answer'> => {
+    const at = where(key, change);
+    return { askedIn: at, answer: ask(key, at) };
+  };
+
+  const changes: ChangeImpact[] = [];
+  for (const component of comparison.components) {
+    const { key, type, change } = component;
+    if (change === 'same') continue;
+    changes.push({
+      key,
+      type,
+      change,
+      partOf: null,
+      itself: component.itself,
+      ...(component.itself ? asked(key, change) : { askedIn: null, answer: null }),
+    });
+    // A part inside the file of labels or of workflow rules is a component of the comparison of its own (decision
+    // record 0118). A member or an element is not, and is asked about here.
+    for (const part of component.parts) {
+      if (!part.key.includes('#')) continue;
+      changes.push({
+        key: part.key,
+        type: parseKey(part.key).type,
+        change: part.change,
+        partOf: key,
+        itself: true,
+        ...asked(part.key, part.change),
+      });
+    }
+  }
+
+  const of = (change: ChangeImpact['change']): number =>
+    changes.filter((one) => one.partOf === null && one.change === change).length;
+  const answers = changes.flatMap((one) => (one.answer === null ? [] : [one.answer]));
+  const results = new Set(answers.flatMap((answer) => answer.results.map((result) => result.key)));
+  return {
+    base: comparison.first,
+    head: comparison.second,
+    in:
+      other === null
+        ? null
+        : {
+            id: other.snapshot.id,
+            source: other.snapshot.source,
+            kind: other.snapshot.kind,
+            status: other.snapshot.status,
+            finishedAt: other.snapshot.finishedAt,
+            analysedBy: other.analysis.engineVersion,
+          },
+    comparisonComplete: comparison.complete,
+    changes,
+    counts: {
+      added: of('added'),
+      removed: of('removed'),
+      changed: of('changed'),
+      parts: changes.filter((one) => one.partOf !== null).length,
+      asked: answers.length,
+      results: results.size,
+    },
+    notRead: comparison.notRead,
+    notCompared: comparison.notCompared,
+    complete:
+      comparison.complete &&
+      comparison.notRead.length === 0 &&
+      comparison.notCompared.length === 0 &&
+      answers.every((answer) => answer.complete),
+    mayMiss: !comparison.complete || answers.some((answer) => answer.mayMiss),
+  };
+}

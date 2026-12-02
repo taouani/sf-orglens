@@ -1,0 +1,58 @@
+What refers to the changes of "project" from commit <base> to commit <head>, in snapshots #1 and #2.
+The second commit removes 2 components and changes 1, and 1 member or element of them differs.
+The answer is not complete: the 3 answers are not complete, as each says below.
+
+3 changes are asked about, and 32 components refer to them.
+A component with - in ASKED IN differs only through its parts: its members or elements, which are listed after it, or the entries of its file, which are changes of their own. They are asked about, and it is not.
+
+CHANGE   COMPONENT                                            ASKED IN   FOUND  COMPLETE
+changed  ApexClass:invoicepricing                             -          -      -
+changed    ApexClass:invoicepricing#method:discount(account)  #2 (head)  5      no
+removed  CustomField:invoice__c.paid_date__c                  #1 (base)  27     no
+removed  CustomField:invoice__c.unused_field__c               #1 (base)  0      no
+
+What refers to ApexClass:invoicepricing#method:discount(account), in snapshot #2 (head):
+The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
+DEPTH  COMPONENT                                                            TEST  CONFIDENCE  KIND   REFERS TO                                           WHERE
+1      ApexClass:standardpricing                                            no    confirmed   calls  ApexClass:invoicepricing#method:discount(account)   force-app/main/default/classes/StandardPricing.cls:14
+1      ApexClass:standardpricing#method:discount(account)                   no    confirmed   calls  ApexClass:invoicepricing#method:discount(account)   force-app/main/default/classes/StandardPricing.cls:14
+2      ApexClass:standardpricing#method:price(invoice__c)                   no    confirmed   calls  ApexClass:standardpricing#method:discount(account)  force-app/main/default/classes/StandardPricing.cls:10
+3      ApexClass:invoicepricingtest                                         yes   probable    calls  ApexClass:standardpricing#method:price(invoice__c)  force-app/main/default/classes/InvoicePricingTest.cls:20
+3      ApexClass:invoicepricingtest#method:pricesthelineslessthediscount()  yes   probable    calls  ApexClass:standardpricing#method:price(invoice__c)  force-app/main/default/classes/InvoicePricingTest.cls:20
+
+What refers to CustomField:invoice__c.paid_date__c, in snapshot #1 (base):
+The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
+DEPTH  COMPONENT                                                                           TEST  CONFIDENCE  KIND    REFERS TO                                                                           WHERE
+1      ApexClass:invoiceaccess                                                             no    confirmed   reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceAccess.cls:27
+1      ApexClass:invoiceaccess#method:checked()                                            no    confirmed   reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceAccess.cls:27
+1      ApexClass:invoicequeries                                                            no    probable    reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceQueries.cls:29
+1      ApexClass:invoicequeries#method:paidinvoices()                                      no    probable    reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceQueries.cls:29
+1      ApexClass:invoiceselector                                                           no    probable    reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceSelector.cls:6
+1      ApexClass:invoiceselector#method:bystatus(string)                                   no    probable    reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceSelector.cls:6
+1      ApexClass:invoiceservice                                                            no    confirmed   reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceService.cls:21
+1      ApexClass:invoiceservice#method:markpaid(id)                                        no    confirmed   reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceService.cls:21
+1      ApexClass:invoiceservicetest                                                        yes   confirmed   reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceServiceTest.cls:17
+1      ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()                          yes   confirmed   reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceServiceTest.cls:17
+1      ApexClass:invoicetriggerhandler                                                     no    confirmed   writes  CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceTriggerHandler.cls:22
+1      ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)  no    confirmed   writes  CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceTriggerHandler.cls:22
+1      Flow:invoice_purge_void                                                             no    confirmed   reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml:14
+1      Flow:invoice_purge_void#element:was_never_paid                                      no    confirmed   reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml:14
+1      ValidationRule:invoice__c.paid_requires_paid_date                                   no    confirmed   reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/objects/Invoice__c/validationRules/Paid_Requires_Paid_Date.validationRule-meta.xml:7
+1      WorkflowRule:invoice__c.stamp_code_when_paid                                        no    confirmed   reads   CustomField:invoice__c.paid_date__c                                                 force-app/main/default/workflows/Invoice__c.workflow-meta.xml:113
+2      ApexClass:invoicecontroller                                                         no    confirmed   calls   ApexClass:invoiceservice#method:markpaid(id)                                        force-app/main/default/classes/InvoiceController.cls:20
+2      ApexClass:invoicecontroller#method:pay(id)                                          no    confirmed   calls   ApexClass:invoiceservice#method:markpaid(id)                                        force-app/main/default/classes/InvoiceController.cls:20
+2      ApexClass:invoicepaidaction                                                         no    confirmed   calls   ApexClass:invoiceservice#method:markpaid(id)                                        force-app/main/default/classes/InvoicePaidAction.cls:8
+2      ApexClass:invoicepaidaction#method:markpaid(list<id>)                               no    confirmed   calls   ApexClass:invoiceservice#method:markpaid(id)                                        force-app/main/default/classes/InvoicePaidAction.cls:8
+2      ApexClass:triggerhandler                                                            no    probable    calls   ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)  force-app/main/default/classes/TriggerHandler.cls:9
+2      ApexClass:triggerhandler#method:run()                                               no    probable    calls   ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)  force-app/main/default/classes/TriggerHandler.cls:9
+3      ApexTrigger:invoicetrigger                                                          no    probable    calls   ApexClass:triggerhandler#method:run()                                               force-app/main/default/triggers/InvoiceTrigger.trigger:2
+3      AuraDefinitionBundle:invoicepanel                                                   no    probable    calls   ApexClass:invoicecontroller#method:pay(id)                                          force-app/main/default/aura/invoicePanel/invoicePanelController.js:7
+3      Flow:invoice_review_screen                                                          no    confirmed   calls   ApexClass:invoicepaidaction#method:markpaid(list<id>)                               force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml:8
+3      Flow:invoice_review_screen#element:mark_paid                                        no    confirmed   calls   ApexClass:invoicepaidaction#method:markpaid(list<id>)                               force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml:8
+3      LightningComponentBundle:invoicesummary                                             no    confirmed   calls   ApexClass:invoicecontroller#method:pay(id)                                          force-app/main/default/lwc/invoiceSummary/invoiceSummary.js:4
+
+What refers to CustomField:invoice__c.unused_field__c, in snapshot #1 (base):
+Nothing that was analysed refers to it.
+The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
+
+What an answer does not cover is shown in full where the change is asked about alone, as: orglens impact "ApexClass:invoicepricing#method:discount(account)" --source project --snapshot 2

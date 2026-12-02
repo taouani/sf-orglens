@@ -24,6 +24,7 @@
  * tiers. What the analyses found is compared only where both sides were analysed by one version of the engine.
  */
 import { buildKey, parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
+import { FLOW_START, NO_ELEMENTS } from '../extraction/flows.ts';
 import type { ResolvedComponent } from '../sources/resolve.ts';
 import type { ReferenceEnds, SnapshotContents } from '../store/contents.ts';
 import {
@@ -93,13 +94,23 @@ export interface ComparedComponent {
   /** The component or a part of it, such as a method, that the analysis of one side holds and that of the other not. */
   readonly analysed: readonly { readonly side: Side; readonly key: ComponentKey }[];
   /**
-   * The parts inside its files that are added, removed or changed, such as a label of the file of the labels or a rule
-   * of a file of workflow rules, sorted by key (decision record 0118). Each makes it changed: its file differs by the
-   * entry of the part. An added part counts where the second side holds it inside a file of the component, a removed
-   * one where the first does, and a changed one where both do and its entry differs. A part one side may lack only
-   * because it did not read it (`mayLack`) does not count. Empty for a component that one side does not define.
+   * The parts that are added, removed or changed, sorted by key. A part inside its files, such as a label of the file
+   * of the labels or a rule of a file of workflow rules, makes it changed: its file differs by the entry of the part
+   * (decision record 0118). Such a part counts as added where the second side holds it inside a file of the component,
+   * as removed where the first does, and as changed where both do and its entry differs. One that a side may lack only
+   * because it did not read it (`mayLack`) does not count. A member of a class or a trigger counts where its own lines
+   * differ, and an element of a flow where a difference of the file that the table does not explain is in its entry
+   * (decision record 0119). The members of an inner class that is added or removed come and go with it and are not
+   * listed. Empty for a component that one side does not define, and members and elements only where the analyses
+   * are compared.
    */
   readonly parts: readonly { readonly key: ComponentKey; readonly change: 'added' | 'removed' | 'changed' }[];
+  /**
+   * True where the component differs outside the parts it lists: for a class or a trigger in its lines outside every
+   * member, or in its other files, and for a flow outside every element (decision record 0119). True for a component
+   * that is added or removed, and for a changed one none of whose parts differs. False for one that is the same.
+   */
+  readonly itself: boolean;
   /** True for a changed component that differs only where a file may hold a default the table does not know. */
   readonly mayBeDefault: boolean;
 }
@@ -412,7 +423,15 @@ export function compareSnapshots(first: ComparedSide, second: ComparedSide, opti
     return found.sort((a, b) => byText(a.first ?? a.second ?? '', b.first ?? b.second ?? ''));
   };
 
-  const keys = [...new Set([...units.first.keys(), ...units.second.keys()])].sort(byText);
+  // A component that one side holds only through its parts, such as a standard object of which it holds a field, and
+  // the other side does not hold at all, is defined by neither: it is no component of the comparison, and its parts
+  // are added or removed.
+  const keys = [...new Set([...units.first.keys(), ...units.second.keys()])]
+    .filter((key) => {
+      const held = [units.first.get(key), units.second.get(key)].filter((unit) => unit !== undefined);
+      return held.length === 2 || held.some(definesUnit);
+    })
+    .sort(byText);
   /** Whether both sides define a component, or neither does, so that it is compared. */
   const compared = (key: ComponentKey): boolean => {
     const mine = units.first.get(key);
@@ -451,7 +470,7 @@ export function compareSnapshots(first: ComparedSide, second: ComparedSide, opti
       if (held === undefined) throw new Error('A key of the comparison has a component on neither side.');
       const change = added ? 'added' : 'removed';
       const base = { key, type: held.type, fullName: held.fullName };
-      return { ...base, change, files: [], references: [], analysed: [], parts: [], mayBeDefault: false };
+      return { ...base, change, files: [], references: [], analysed: [], parts: [], itself: true, mayBeDefault: false };
     }
     const found = filesOf(mine, theirs);
     const analysed: { side: Side; key: ComponentKey }[] = [];
@@ -477,6 +496,10 @@ export function compareSnapshots(first: ComparedSide, second: ComparedSide, opti
     const unexplained = found.flatMap((file) => file.differences.filter((difference) => difference.explained === null));
     const oneSided = found.some((file) => file.first === null || file.second === null);
     const changed = oneSided || unexplained.length > 0 || analysed.length > 0;
+    const below =
+      changed && analysis === 'compared'
+        ? partsBelow(key, mine, theirs, unexplained, analysed, first.contents, second.contents)
+        : { parts: [], itself: changed };
     return {
       key,
       type: mine.type,
@@ -485,12 +508,90 @@ export function compareSnapshots(first: ComparedSide, second: ComparedSide, opti
       files: found,
       references,
       analysed,
-      parts: [],
+      parts: below.parts,
+      itself: below.itself || (changed && below.parts.length === 0),
       mayBeDefault:
         changed && !oneSided && analysed.length === 0 && unexplained.every((difference) => difference.mayBeDefault),
     };
   });
   return { components: withParts(components, units, options.mayLack ?? (() => false)), notCompared, analysis };
+}
+
+/** The types whose parts the analysis finds below them, and whose parts a comparison tells (decision record 0119). */
+const BY_LINES: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
+
+/**
+ * The name of the element of a flow that a difference of its file is in, from where it is. `undefined`: none. A group
+ * of values of the builder, such as `processMetadataValues`, holds no element, as the reader of flows reads it.
+ */
+function elementAt(at: string): string | undefined {
+  const match = /^([^[/]+)(?:\[([^\]]*)\])?(?:\/|$)/.exec(at);
+  if (match === null || NO_ELEMENTS.has(match[1] ?? '')) return undefined;
+  if (match[2] !== undefined) return match[2];
+  return match[1] === 'start' ? FLOW_START : undefined;
+}
+
+/**
+ * The members of a class or a trigger, or the elements of a flow, that differ, and whether the component differs
+ * outside them (decision record 0119). A part that one analysis holds and the other not is added or removed. A member
+ * both hold differs where the lines it holds of its own differ, and the class or the trigger itself where its lines
+ * outside every member do, or a file other than its code. An element both hold differs where a difference of the
+ * file that the table does not explain is in its entry, and the flow itself where one is outside every element. Any
+ * other component has no such parts, and differs itself.
+ */
+function partsBelow(
+  key: ComponentKey,
+  mine: Unit,
+  theirs: Unit,
+  unexplained: readonly Difference[],
+  analysed: readonly { readonly side: Side; readonly key: ComponentKey }[],
+  first: SnapshotContents,
+  second: SnapshotContents,
+): { readonly parts: ComparedComponent['parts']; readonly itself: boolean } {
+  const lines = BY_LINES.has(mine.type);
+  if (!lines && mine.type !== 'Flow') return { parts: [], itself: true };
+  const parts = new Map<ComponentKey, ComparedComponent['parts'][number]>();
+  let itself = false;
+  for (const one of analysed) {
+    if (one.key === key) itself = true;
+    else parts.set(one.key, { key: one.key, change: one.side === 'first' ? 'removed' : 'added' });
+  }
+  /** Whether the two versions of a key hold other content of their own. Where a side does not know, its version. */
+  const differs = (part: ComponentKey): boolean => {
+    const held = first.components.get(part);
+    const match = second.components.get(part);
+    if (held === undefined || match === undefined) return false;
+    if (held.content === null || match.content === null) return held.version !== match.version;
+    return held.content !== match.content;
+  };
+  if (lines) {
+    for (const part of mine.analysed) {
+      if (part !== key && theirs.analysed.has(part) && differs(part)) parts.set(part, { key: part, change: 'changed' });
+    }
+    // A text file is the code, which the lines of the members and of the class tell. Any other file is of the class.
+    itself ||= differs(key) || unexplained.some((difference) => difference.type !== '');
+  } else {
+    for (const difference of unexplained) {
+      const name = elementAt(difference.at);
+      const part =
+        name === undefined
+          ? undefined
+          : buildKey({ type: 'Flow', fullName: mine.fullName, subs: [{ kind: 'element', name }] });
+      if (part !== undefined && mine.analysed.has(part) && theirs.analysed.has(part)) {
+        parts.set(part, { key: part, change: 'changed' });
+      } else if (part === undefined || (!mine.analysed.has(part) && !theirs.analysed.has(part))) itself = true;
+    }
+  }
+  // A part inside one that is added or removed comes and goes with it, and is not listed again.
+  const comesWith = (part: ComponentKey): boolean => {
+    for (let up = parentKey(part); up !== undefined && up !== key; up = parentKey(up)) {
+      const change = parts.get(up)?.change;
+      if (change === 'added' || change === 'removed') return true;
+    }
+    return false;
+  };
+  const listed = [...parts.values()].filter((part) => !comesWith(part.key));
+  return { parts: listed.sort((one, other) => byText(one.key, other.key)), itself };
 }
 
 /**
@@ -541,10 +642,12 @@ function withParts(
     const parts = partsOf.get(component.key);
     if (parts === undefined || component.change === 'added' || component.change === 'removed') return component;
     const sorted = [...parts.values()].sort((one, other) => byText(one.key, other.key));
+    const all = [...component.parts, ...sorted.map(({ key, change }) => ({ key, change }))];
     return {
       ...component,
       change: 'changed',
-      parts: sorted.map(({ key, change }) => ({ key, change })),
+      parts: all.sort((one, other) => byText(one.key, other.key)),
+      itself: component.change === 'changed' && component.itself,
       mayBeDefault:
         (component.change === 'same' || component.mayBeDefault) &&
         sorted.every((part) => part.change === 'changed' && part.mayBeDefault),

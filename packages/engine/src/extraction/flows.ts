@@ -27,7 +27,8 @@ import { placesIn, textOf, valueOf, type NameAt, type PlaceOf, type Value } from
 import { childOf, childrenOf, type XmlDocument, type XmlElement } from './xml.ts';
 
 /** The name of the element that stands for the start of a flow. No element of a flow can have a name like it. */
-const START = 'flow-start';
+export const FLOW_START = 'flow-start';
+const START = FLOW_START;
 
 /** One element or resource of a flow. */
 interface FlowElement {

@@ -185,7 +185,9 @@ function byPlace(a: Prepared, b: Prepared): number {
 
 /**
  * The number of the form of the text a digest is taken over. A change to what that text holds, or to how it
- * is written, gives every component a new version in the next snapshot. The number says that this happened.
+ * is written, gives every component a new version in the next snapshot. The number says that this happened. The
+ * hash of what a version holds of its own (`content_hash`) is not in the text, so a change of how it is taken changes
+ * this number too, or empties the column by a migration (decision record 0119).
  */
 const DIGEST_FORMAT = 1;
 
@@ -320,16 +322,28 @@ export function writeAnalysis(store: Store, snapshotId: number, analysis: Analys
       for (const { text } of prepared) lines.push(text);
       const digest = hash('sha256', lines.join('\n'), 'buffer');
 
-      const held = store.get('SELECT id FROM component_version WHERE component_id = ? AND digest = ?', id, digest);
+      // What the version holds of its own (decision record 0119). The digest covers the content, so a version of the
+      // same digest holds the same, and one stored before the column was there gets it now.
+      const content =
+        component.definition === null ? null : (component.definition.ownHash ?? component.definition.contentHash);
+      const held = store.get(
+        'SELECT id, content_hash IS NULL AS lacks FROM component_version WHERE component_id = ? AND digest = ?',
+        id,
+        digest,
+      );
       let versionId = held === undefined ? undefined : Number(held['id']);
+      if (versionId !== undefined && content !== null && Number(held?.['lacks']) === 1) {
+        store.run('UPDATE component_version SET content_hash = ? WHERE id = ?', content, versionId);
+      }
       if (versionId === undefined) {
         versionId = store.run(
-          'INSERT INTO component_version (component_id, digest, name, path_id, attrs) VALUES (?, ?, ?, ?, ?)',
+          'INSERT INTO component_version (component_id, digest, name, path_id, attrs, content_hash) VALUES (?, ?, ?, ?, ?, ?)',
           id,
           digest,
           component.name,
           component.definition === null ? null : pathId(component.definition.path),
           attrs,
+          content,
         ).lastInsertRowid;
         versionsAdded += 1;
         for (const [seq, { reference, attrs: referenceAttrs }] of prepared.entries()) {

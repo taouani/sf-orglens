@@ -106,7 +106,7 @@ CREATE TABLE component_version (
   -- repository does with a standard object of which it holds only fields.
   path_id      INTEGER REFERENCES file_path (id),
   -- A JSON object, with its keys in order.
-  attrs        TEXT CHECK (attrs IS NULL OR (json_valid(attrs) AND json_type(attrs) = 'object')),
+  attrs        TEXT CHECK (attrs IS NULL OR (json_valid(attrs) AND json_type(attrs) = 'object')), content_hash BLOB CHECK (content_hash IS NULL OR length(content_hash) = 32),
   UNIQUE (component_id, digest)
 ) STRICT;
 

@@ -156,7 +156,7 @@
       "properties": {
         "ok": { "const": true },
         "command": { "const": "impact" },
-        "data": { "$ref": "#/$defs/impact" },
+        "data": { "oneOf": [{ "$ref": "#/$defs/impact" }, { "$ref": "#/$defs/impactOfChanges" }] },
         "error": { "type": "null" }
       }
     },
@@ -844,6 +844,113 @@
         "mayMiss": {
           "description": "True if something of the source was not read that the answer claims to cover: `notCovered.partial` is not empty, or `readErrors` or `analysisErrors` is not 0. The exit code is then 5. A type that is not analysed yet does not make it true, and neither does a warning of the analysis.",
           "type": "boolean"
+        }
+      }
+    },
+    "impactOfChanges": {
+      "description": "What refers to the changes between two commits of a repository: `orglens impact --base <commit> --head <commit>`.",
+      "type": "object",
+      "required": [
+        "base",
+        "head",
+        "in",
+        "comparisonComplete",
+        "changes",
+        "counts",
+        "notRead",
+        "notCompared",
+        "complete",
+        "mayMiss"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "description": "The snapshot of the first commit, as `orglens compare` names a side.",
+          "$ref": "#/$defs/comparedSnapshot"
+        },
+        "head": { "description": "The snapshot of the second commit.", "$ref": "#/$defs/comparedSnapshot" },
+        "in": {
+          "description": "The latest snapshot of the source of `--in`, as an answer names its snapshot. Null without `--in`.",
+          "oneOf": [{ "$ref": "#/$defs/impact/properties/snapshot" }, { "type": "null" }]
+        },
+        "comparisonComplete": {
+          "description": "False where the comparison may miss a change: a snapshot is partial, files or components of it cannot be placed, or an analysis had errors.",
+          "type": "boolean"
+        },
+        "changes": {
+          "description": "Every component the second commit adds, removes or changes, sorted by key, each followed by its members and elements that differ.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/change" }
+        },
+        "counts": {
+          "type": "object",
+          "required": ["added", "removed", "changed", "parts", "asked", "results"],
+          "additionalProperties": false,
+          "properties": {
+            "added": {
+              "description": "The components the second commit adds, without members and elements.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "removed": { "description": "The components it removes.", "type": "integer", "minimum": 0 },
+            "changed": { "description": "The components it changes.", "type": "integer", "minimum": 0 },
+            "parts": { "description": "The members and elements that differ.", "type": "integer", "minimum": 0 },
+            "asked": { "description": "The changes that are asked about.", "type": "integer", "minimum": 0 },
+            "results": {
+              "description": "The components among the results the answers list, each once. Those `limit` leaves out are not counted (`beyondLimit`).",
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "notRead": {
+          "description": "As in `orglens compare`: the components one snapshot holds and the other may lack only because it did not read them. They are not compared.",
+          "$ref": "#/$defs/compare/properties/notRead"
+        },
+        "notCompared": {
+          "description": "As in `orglens compare`: the components that cannot be given a key, and so are not compared.",
+          "$ref": "#/$defs/compare/properties/notCompared"
+        },
+        "complete": {
+          "description": "True where the comparison is complete, nothing is left out of it, and every answer is complete.",
+          "type": "boolean"
+        },
+        "mayMiss": {
+          "description": "True where the comparison is not complete or an answer may miss something (`mayMiss` of the answer). The exit code is then 5.",
+          "type": "boolean"
+        }
+      }
+    },
+    "change": {
+      "description": "A change between the two commits, and what refers to it.",
+      "type": "object",
+      "required": ["key", "type", "change", "partOf", "itself", "askedIn", "answer"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string" },
+        "type": {
+          "description": "The metadata type. For a member of a class, the type of the class.",
+          "type": "string"
+        },
+        "change": {
+          "description": "`added`: the second commit defines it, the first not. `removed`: the other way round.",
+          "enum": ["added", "removed", "changed"]
+        },
+        "partOf": {
+          "description": "For a member of a class or a trigger or an element of a flow whose own lines or block differ: the component it is part of, which is listed before it. Null for a component.",
+          "type": ["string", "null"]
+        },
+        "itself": {
+          "description": "False for a component that differs only through its parts: its members or elements, listed after it, or the entries of its file of labels or workflow rules, which are changes of their own. It is not asked about, and they are. True for any other component, and for a member or an element.",
+          "type": "boolean"
+        },
+        "askedIn": {
+          "description": "The snapshot the change is asked about in: that of the first commit (`base`) for one that is removed, that of the second (`head`) for any other, or that of the source of `--in` where it holds the change (`in`). Null where it is not asked about.",
+          "enum": ["base", "head", "in", null]
+        },
+        "answer": {
+          "description": "What refers to the change there, as `orglens impact <key>` answers it. Null where it is not asked about.",
+          "oneOf": [{ "$ref": "#/$defs/impact" }, { "type": "null" }]
         }
       }
     },
@@ -1580,7 +1687,18 @@
     "comparisonComponent": {
       "description": "A component that differs, one whose files differ only where the table of defaults explains it, or one with references that the analysis found on one side only.",
       "type": "object",
-      "required": ["key", "type", "fullName", "change", "files", "references", "analysed", "parts", "mayBeDefault"],
+      "required": [
+        "key",
+        "type",
+        "fullName",
+        "change",
+        "files",
+        "references",
+        "analysed",
+        "parts",
+        "itself",
+        "mayBeDefault"
+      ],
       "additionalProperties": false,
       "properties": {
         "key": { "type": "string" },
@@ -1665,7 +1783,7 @@
           }
         },
         "parts": {
-          "description": "The parts inside its files that are added, removed or changed, such as a label of the file of the labels or a rule of a file of workflow rules, sorted by key. Each makes the component changed, and is in `components` too. An added part counts where the second side holds it inside a file of the component, a removed one where the first does, and a changed one where both do and its entry differs. A part that the other side may lack only because it did not read it is not here, and neither is one that differs only by what an analysis holds of it. Empty for an added or removed component.",
+          "description": "The parts that are added, removed or changed, sorted by key. A part inside its files, such as a label of the file of the labels or a rule of a file of workflow rules, makes the component changed and is in `components` too. Such a part counts as added where the second side holds it inside a file of the component, as removed where the first does, and as changed where both do and its entry differs. It is not here where the other side may lack it only because it did not read it, nor where it differs only by what an analysis holds of it. A member or an inner class of a class or a trigger is here where its own lines differ, and an element of a flow where a difference of the file that no line of the table explains is in its entry. A member, an inner class or an element that only one analysis holds is here as added or removed, unless the inner class around it is added or removed with it. Members and elements are here only where the analyses are compared (decision record 0119). Empty for an added or removed component.",
           "type": "array",
           "items": {
             "type": "object",
@@ -1676,6 +1794,10 @@
               "change": { "enum": ["added", "removed", "changed"] }
             }
           }
+        },
+        "itself": {
+          "description": "True where the component differs outside the parts it lists: a class or a trigger in its lines outside every member or in its other files, a flow outside every element, a file of labels or of workflow rules outside the entries of its parts. True for an added or removed component and for a changed one none of whose parts differs, false for one that is the same (decision record 0119).",
+          "type": "boolean"
         },
         "mayBeDefault": {
           "description": "True for a changed component that differs only where a file may hold a default the table does not know.",

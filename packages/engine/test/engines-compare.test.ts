@@ -30,6 +30,8 @@ const blobs = new Map<string, number>();
 interface Analysed {
   readonly version: number;
   readonly name?: string;
+  /** What the version holds of its own. Default: not known. */
+  readonly content?: string | null;
   readonly references?: readonly ReferenceEnds[];
 }
 
@@ -64,7 +66,12 @@ function side(
     contents: {
       files: ids,
       analysedBy: options.engine === undefined ? '1.0.0' : options.engine,
-      components: new Map(analysed.map(([one, held]) => [key(one), { version: held.version, name: held.name ?? one }])),
+      components: new Map(
+        analysed.map(([one, held]) => [
+          key(one),
+          { version: held.version, name: held.name ?? one, content: held.content ?? null },
+        ]),
+      ),
     },
     read: (path) => {
       options.reads?.push(path);
@@ -291,6 +298,14 @@ describe('a comparison of two snapshots', () => {
       { side: 'first', key: 'ApexClass:invoiceservice#method:old()' },
       { side: 'second', key: 'ApexClass:invoiceservice#method:new()' },
     ]);
+    // Neither side knows what a version holds of its own, as a version stored before the column was there: a member
+    // whose versions differ is changed, and the class, whose version is the same, does not differ itself.
+    expect(service?.parts).toEqual([
+      { key: 'ApexClass:invoiceservice#method:new()', change: 'added' },
+      { key: 'ApexClass:invoiceservice#method:old()', change: 'removed' },
+      { key: 'ApexClass:invoiceservice#method:run()', change: 'changed' },
+    ]);
+    expect(service?.itself).toBe(false);
     // Two versions with the same references, at other places, are the same.
     const moved = compareSnapshots(
       side(CLASS_FILES, [CLASS], {
@@ -629,6 +644,7 @@ describe('a comparison of two snapshots', () => {
           references: [],
           analysed: [],
           parts: [],
+          itself: false,
           mayBeDefault: false,
         },
       ]);
@@ -656,9 +672,31 @@ describe('a comparison of two snapshots', () => {
           references: [],
           analysed: [],
           parts: [],
+          itself: true,
           mayBeDefault: false,
         },
       ]);
+    });
+
+    it('is no component where only one side holds it and neither defines it, and its field is added or removed', () => {
+      // A second commit adds the first field of a standard object, whose object no file of either side defines.
+      const path = 'objects/Contact/fields/Nickname__c.field-meta.xml';
+      const withField = side(
+        { [path]: field() },
+        [{ type: 'CustomField', fullName: 'Contact.Nickname__c', files: [path] }],
+        {
+          analysed: {
+            'CustomObject:contact': { version: 1, name: 'Contact' },
+            'CustomField:contact.nickname__c': { version: 2, name: 'Contact.Nickname__c' },
+          },
+        },
+      );
+      expect(changes(compareSnapshots(side({}, []), withField).components)).toEqual({
+        'CustomField:contact.nickname__c': 'added',
+      });
+      expect(changes(compareSnapshots(withField, side({}, [])).components)).toEqual({
+        'CustomField:contact.nickname__c': 'removed',
+      });
     });
   });
 
@@ -806,11 +844,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       expect(byKey.get(key('CustomField:invoice__c.paid_date__c'))?.change).toBe('same');
       expect(byKey.get(key('CustomField:invoice__c.owner_label__c'))?.change).toBe('removed');
-      // The class differs as a text, and every reference of it is still there, at another place.
+      // The class differs as a text, and every reference of it is still there, at another place. The line is outside
+      // every member, which hold the same lines (decision record 0119).
       expect(byKey.get(key('ApexClass:invoiceservice'))).toMatchObject({
         change: 'changed',
         references: [],
         analysed: [],
+        parts: [],
+        itself: true,
       });
       expect(asked.length).toBeGreaterThan(0);
       expect(components.filter((one) => one.change !== 'same').map((one) => one.key)).toEqual([
@@ -819,5 +860,155 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'CustomField:invoice__c.owner_label__c',
       ]);
     });
+
+    it('says which members of a class and which elements of a flow change, and what changes outside them', async () => {
+      const edit = (path: string, from: string, to: string): void => {
+        const text = readFileSync(path, 'utf8');
+        if (!text.includes(from)) throw new Error(`${path} does not hold ${from}`);
+        writeFileSync(path, text.replace(from, to));
+      };
+      const { components } = await twice((folder) => {
+        // A member of an inner class, which leaves the lines of the inner class of its own as they are, and a new
+        // method.
+        const batch = join(folder, 'classes', 'InvoiceBatch.cls');
+        edit(batch, 'processed++;', 'processed += 1;');
+        edit(
+          batch,
+          '    private Result result',
+          '    public Integer count() {\n        return 1;\n    }\n\n    private Result result',
+        );
+        // The events of a trigger are outside every member.
+        edit(join(folder, 'triggers', 'InvoiceLineTrigger.trigger'), 'before update)', 'before update, after insert)');
+        // An element of a flow, and the description of another flow.
+        const flows = join(folder, 'flows');
+        edit(join(flows, 'Invoice_Purge_Void.flow-meta.xml'), '<label>Never Paid</label>', '<label>Not Paid</label>');
+        edit(
+          join(flows, 'Invoice_Recalculate.flow-meta.xml'),
+          '</Flow>',
+          '    <description>Sums the lines.</description>\n</Flow>',
+        );
+      });
+      const changed = components
+        .filter((one) => one.change !== 'same')
+        .map(({ key: changedKey, parts, itself }) => ({ key: changedKey, parts, itself }));
+      expect(changed).toEqual([
+        {
+          key: 'ApexClass:invoicebatch',
+          parts: [
+            { key: 'ApexClass:invoicebatch#inner:result/method:add(invoice__c)', change: 'changed' },
+            { key: 'ApexClass:invoicebatch#method:count()', change: 'added' },
+          ],
+          itself: false,
+        },
+        { key: 'ApexTrigger:invoicelinetrigger', parts: [], itself: true },
+        {
+          key: 'Flow:invoice_purge_void',
+          parts: [{ key: 'Flow:invoice_purge_void#element:was_never_paid', change: 'changed' }],
+          itself: false,
+        },
+        { key: 'Flow:invoice_recalculate', parts: [], itself: true },
+      ]);
+    });
+
+    it('takes a value of the builder of a flow for no element, also where it has the name of one', async () => {
+      const { components } = await twice((folder) => {
+        const path = join(folder, 'flows', 'Invoice_Recalculate.flow-meta.xml');
+        const text = readFileSync(path, 'utf8');
+        expect(text).toContain('<name>Set_Amount</name>');
+        const value = '<processMetadataValues><name>Set_Amount</name><value><stringValue>X</stringValue></value>';
+        writeFileSync(path, text.replace('</Flow>', `    ${value}</processMetadataValues>\n</Flow>`));
+      });
+      expect(
+        components
+          .filter((one) => one.change !== 'same')
+          .map(({ key: changedKey, parts, itself }) => ({ key: changedKey, parts, itself })),
+      ).toEqual([{ key: 'Flow:invoice_recalculate', parts: [], itself: true }]);
+    });
+
+    it('lists the one member that changes in a file written with other line ends', async () => {
+      const { components } = await twice((folder) => {
+        const batch = join(folder, 'classes', 'InvoiceBatch.cls');
+        const text = readFileSync(batch, 'utf8');
+        expect(text).toContain('processed++;');
+        writeFileSync(batch, text.replace('processed++;', 'processed += 1;').replaceAll('\n', '\r\n'));
+        // Only the line ends of this class change.
+        const service = join(folder, 'classes', 'InvoiceService.cls');
+        writeFileSync(service, readFileSync(service, 'utf8').replaceAll('\n', '\r\n'));
+      });
+      expect(
+        components
+          .filter((one) => one.change !== 'same')
+          .map(({ key: changedKey, parts, itself }) => ({ key: changedKey, parts, itself })),
+      ).toEqual([
+        {
+          key: 'ApexClass:invoicebatch',
+          parts: [{ key: 'ApexClass:invoicebatch#inner:result/method:add(invoice__c)', change: 'changed' }],
+          itself: false,
+        },
+      ]);
+    });
+
+    it('says that a class whose members only move differs itself, and lists an added inner class alone', async () => {
+      const { components } = await twice((folder) => {
+        const pricing = join(folder, 'classes', 'InvoicePricing.cls');
+        const text = readFileSync(pricing, 'utf8');
+        const decimal = '    public Decimal round(Decimal amount) {\n        return amount.setScale(2);\n    }\n';
+        const integer = '    public Decimal round(Integer amount) {\n        return Decimal.valueOf(amount);\n    }\n';
+        expect(text).toContain(`${decimal}\n${integer}`);
+        writeFileSync(pricing, text.replace(`${decimal}\n${integer}`, `${integer}\n${decimal}`));
+        const batch = join(folder, 'classes', 'InvoiceBatch.cls');
+        const inner = '\n    class Extra {\n        void go() { }\n    }\n}\n';
+        writeFileSync(batch, readFileSync(batch, 'utf8').replace(/\n\}\n$/, `\n${inner}`));
+      });
+      expect(
+        components
+          .filter((one) => one.change !== 'same')
+          .map(({ key: changedKey, parts, itself }) => ({ key: changedKey, parts, itself })),
+      ).toEqual([
+        // The method of the inner class comes with it, and an answer about the inner class covers it.
+        {
+          key: 'ApexClass:invoicebatch',
+          parts: [{ key: 'ApexClass:invoicebatch#inner:extra', change: 'added' }],
+          itself: false,
+        },
+        // No member and no line of its own differs, and the class is changed: it differs itself, so that the change
+        // is not lost.
+        { key: 'ApexClass:invoicepricing', parts: [], itself: true },
+      ]);
+    });
+
+    it('keeps what each version holds of its own, and gives it to a version stored before', async () => {
+      const root = temp.next();
+      cpSync(join(FIXTURES_DIR, 'billing-sfdx'), join(root, 'project'), { recursive: true });
+      writeFileSync(
+        join(root, 'orglens.toml'),
+        'schema_version = 1\n[sources.fixture]\nkind = "git"\nrepo = "project"\n',
+      );
+      const workspace = await openWorkspace({ root, env });
+      await workspace.snapshot('fixture');
+      const path = join(root, '.orglens', 'orglens.db');
+      const contents = (): Map<string, string | null> => {
+        const store = openStore({ path, driver });
+        try {
+          const held = readSnapshotContents(store, 1).components;
+          return new Map([...held].map(([one, component]) => [one, component.content]));
+        } finally {
+          store.close();
+        }
+      };
+      const written = contents();
+      expect([...written.values()].filter((content) => content === null).length).toBeLessThan(written.size / 10);
+      expect(written.get('ApexClass:invoicebatch')).toMatch(/^[0-9A-F]{64}$/);
+      // A version stored before the column was there gets it from the next analysis that holds it.
+      const store = openStore({ path, driver });
+      try {
+        store.run('UPDATE component_version SET content_hash = NULL');
+      } finally {
+        store.close();
+      }
+      expect([...contents().values()].every((content) => content === null)).toBe(true);
+      await workspace.analyse('fixture');
+      expect(contents()).toEqual(written);
+    }, 120_000);
   },
 );

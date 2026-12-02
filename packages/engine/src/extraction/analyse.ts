@@ -134,10 +134,65 @@ const HIDDEN = '(hidden)';
 /** It drops a byte order mark, which is no Apex, so that the places of the text are those the reader gives. */
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
+/**
+ * A text of Apex with each line end written as one line feed, so that a file written with other line ends holds the same
+ * text of its own, as it means the same (decision record 0119).
+ */
+const withLineFeeds = (text: string): string => text.replace(/\r\n?/g, '\n');
+
 /** The text a span of a declaration covers. */
 function spannedText(source: string, starts: readonly number[], span: Span): string {
-  const offset = (line: number, column: number): number => (starts[line - 1] ?? source.length) + column - 1;
-  return source.slice(offset(span.start.line, span.start.column), offset(span.end.line, span.end.column));
+  const [from, to] = spannedRange(starts, source.length, span);
+  return source.slice(from, to);
+}
+
+/** Where a span of a declaration starts and ends in the text, as offsets. */
+function spannedRange(starts: readonly number[], length: number, span: Span): readonly [number, number] {
+  const offset = (line: number, column: number): number => (starts[line - 1] ?? length) + column - 1;
+  return [offset(span.start.line, span.start.column), offset(span.end.line, span.end.column)];
+}
+
+/**
+ * The text a class, a trigger or an inner class holds of its own (decision record 0119): its text, the whole file for
+ * the class or the trigger, without the text of its members and inner classes, which are components of their own. What
+ * stands between two of them is kept without the white space at its ends, and where that leaves nothing it is left out,
+ * so that a member that comes, goes or moves with its blank lines leaves the text as it is. `null` for a part that
+ * holds no other part.
+ */
+function ownText(source: string, starts: readonly number[], parts: readonly ApexPart[], part: ApexPart): string | null {
+  const below = parts.filter(
+    (other) =>
+      other.subs.length > part.subs.length &&
+      part.subs.every((sub, at) => {
+        const held = other.subs[at];
+        return held?.kind === sub.kind && held.name === sub.name;
+      }),
+  );
+  if (below.length === 0) return null;
+  const cuts = below
+    .flatMap((other) => other.spans.map((span) => spannedRange(starts, source.length, span)))
+    .sort(([one], [other]) => one - other);
+  const ranges =
+    part.subs.length === 0
+      ? [[0, source.length] as const]
+      : part.spans.map((span) => spannedRange(starts, source.length, span));
+  return ranges
+    .map(([from, to]) => {
+      const pieces: string[] = [];
+      let at = from;
+      for (const [start, end] of cuts) {
+        // A cut inside one that was made already, such as a member of an inner class, is in it.
+        if (end <= at || start >= to) continue;
+        pieces.push(source.slice(at, Math.max(at, start)));
+        at = Math.max(at, end);
+      }
+      pieces.push(source.slice(at, to));
+      return pieces
+        .map((piece) => piece.trim())
+        .filter((piece) => piece !== '')
+        .join('\u0000');
+    })
+    .join('\n');
 }
 
 /** The types whose files are XML and are read as such. A component of another type gets a row and nothing else. */
@@ -546,10 +601,16 @@ export function analyseSource(
     for (let at = source.indexOf('\n'); at !== -1; at = source.indexOf('\n', at + 1)) starts.push(at + 1);
     const what = type === 'ApexTrigger' ? 'member of a trigger' : 'member of a class';
     const dropped: string[] = [];
+    /** The definition with the hash of what the part holds of its own: all its text where it holds no other part. */
+    const withOwn = (part: ApexPart, held: NonNullable<Entry['definition']>, whole: string): Entry['definition'] => {
+      const own = ownText(source, starts, reading.parts, part) ?? whole;
+      return { ...held, ownHash: sha256(withLineFeeds(own)) };
+    };
     for (const part of reading.parts) {
       const apexOf = { file, unit: key, attrs: part.attrs, uses: part.uses };
       if (part.subs.length === 0) {
-        entries.push({ key, type, name, definition, readings: [], apex: apexOf });
+        const own = definition === null ? null : withOwn(part, definition, source);
+        entries.push({ key, type, name, definition: own, readings: [], apex: apexOf });
         unitParts.push({ key, part });
         continue;
       }
@@ -566,7 +627,7 @@ export function analyseSource(
         key: member,
         type,
         name: part.name,
-        definition: { path: file, contentHash: sha256(text) },
+        definition: withOwn(part, { path: file, contentHash: sha256(text) }, text),
         readings: [],
         apex: apexOf,
       });

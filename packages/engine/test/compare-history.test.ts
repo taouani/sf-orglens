@@ -101,8 +101,10 @@ describe('the history of the fixture project', () => {
         changed: sorted((change?.changed ?? []).map((one) => one.component)),
       });
       // A file that holds parts lists those that the commit adds, removes or changes inside it, and nothing else does.
+      // The members and elements below a component, whose keys hold `#`, are held against the key further down.
       for (const component of report.components.filter((one) => one.change === 'changed')) {
-        expect({ key: component.key, parts: component.parts }).toEqual({
+        const inFile = component.parts.filter((part) => !part.key.includes('#'));
+        expect({ key: component.key, parts: inFile }).toEqual({
           key: component.key,
           parts: partsInFile(component.key, change),
         });
@@ -111,6 +113,29 @@ describe('the history of the fixture project', () => {
       // of defaults explains a difference of its files, which none of them has.
       const touched = new Set((change?.same ?? []).map((one) => one.component));
       expect(found.same.filter((one) => touched.has(one as never))).toEqual([]);
+      // The members and the elements whose own lines or blocks change, come or go (decision record 0119). The parts
+      // inside the file of labels or of workflow rules are components of the key of their own.
+      const below = (component: ComparisonReport['components'][number]): string[] =>
+        component.parts.map((part) => part.key).filter((part) => part.includes('#'));
+      expect(
+        Object.fromEntries(
+          report.components.filter((one) => below(one).length > 0).map((one) => [one.key, below(one)]),
+        ),
+      ).toEqual(
+        Object.fromEntries(
+          (change?.changed ?? [])
+            .filter((one) => one.parts.length > 0)
+            .map((one) => [one.component, sorted(one.parts)]),
+        ),
+      );
+      // A component of the history that changes through parts changes only through them, and one without parts itself.
+      for (const one of change?.changed ?? []) {
+        const component = report.components.find((held) => held.key === one.component);
+        expect({ key: one.component, itself: component?.itself }).toEqual({
+          key: one.component,
+          itself: (component?.parts.length ?? 0) === 0,
+        });
+      }
     },
   );
 });
