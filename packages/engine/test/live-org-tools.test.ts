@@ -3098,7 +3098,10 @@ describe('measuring which dates of change the test org moves', () => {
   });
 });
 
-describe('reading the test org', () => {
+// A test here reads the mock org up to four times, and each reading also takes a snapshot of the fixture project and
+// holds the org against it. A test with three readings took 20.6 seconds on a macOS runner of CI and 30 seconds on a
+// Windows one, so these tests get 60 seconds on every platform.
+describe('reading the test org', { timeout: 60_000 }, () => {
   /** The query for every row, with which a reading of the Dependency API starts (decision record 0069). */
   const everyRow = (soql: string): boolean => soql.endsWith(' FROM MetadataComponentDependency');
   /**
