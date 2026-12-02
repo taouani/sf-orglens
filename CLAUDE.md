@@ -348,10 +348,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   of `engines/defaults.ts`, means the same as none, and each line of the table names the note of the test org that
   shows the element. A list is in order unless the table makes it a set, and its entries are matched by their names.
   `engines/compare.ts` joins the components of two snapshots by key (decision record 0114): a component is what the
-  source resolves its files into, with what the analysis holds below it, its files are paired by their names and read
-  only where their blobs differ, a part inside the file of another takes the differences of its own entry, and the
-  references are held by their two ends, their kind and `op`. The step "read" of "Live org" compares the files of the
-  fixture project that the org hands back by what they mean, and names elements, never values.
+  source resolves its files into, with what the analysis holds below it, and one that a side holds only through its
+  parts is `added` or `removed`. Its files are paired by their names below the folder of their `-meta.xml` file and
+  read only where their blobs differ. A part inside the file of another is compared by its own entry on each side, and
+  that file without the entries of parts. The references are held by their two ends, their kind and `op`, read only
+  for versions that differ, and compared only where both sides were analysed by one version of the engine. The step
+  "read" of "Live org" compares the files of the fixture project that the org hands back by what they mean, and names
+  elements, never values.
 - A snapshot of an org is cross-checked (decision records 0034 and 0045). `snapshot` asks the Dependency API of
   Salesforce after the last chunk and stores its rows beside the snapshot, as Salesforce wrote them
   (`store/dependencies.ts`). They are no references: the graph never reads them, and `impact` never shows one. Every

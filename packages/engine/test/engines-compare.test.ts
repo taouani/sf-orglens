@@ -7,11 +7,11 @@ import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openWorkspace } from '../src/api/workspace.ts';
-import { isComponentKey, type ComponentKey } from '../src/core/keys.ts';
+import { type ComponentKey } from '../src/core/keys.ts';
 import { compareSnapshots, type ComparedComponent, type ComparedSide } from '../src/engines/compare.ts';
-import type { ResolvedComponent } from '../src/sources/resolve.ts';
-import { resolveComponents } from '../src/sources/resolve.ts';
-import { readSnapshotContents, type HeldComponent, type ReferenceEnds } from '../src/store/contents.ts';
+import { resolveComponents, type ResolvedComponent } from '../src/sources/resolve.ts';
+import { byCodeUnit, type SourceTree } from '../src/sources/tree.ts';
+import { readReferences, readSnapshotContents, type ReferenceEnds } from '../src/store/contents.ts';
 import { openStore, type Store } from '../src/store/open.ts';
 import { readSnapshot, snapshotTree } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
@@ -26,26 +26,69 @@ const key = (text: string): ComponentKey => text as ComponentKey;
 /** The blobs of the sides of a test, which share them as the snapshots of one store do. */
 const blobs = new Map<string, number>();
 
+/** What the analysis of a side holds of a component: its version, its name and the references of the version. */
+interface Analysed {
+  readonly version: number;
+  readonly name?: string;
+  readonly references?: readonly ReferenceEnds[];
+}
+
+interface SideOptions {
+  /** What the analysis holds, by key. */
+  readonly analysed?: Readonly<Record<string, Analysed>>;
+  /** The version of the engine that analysed the side, `null` for a side that was not analysed. */
+  readonly engine?: string | null;
+  /** Gets the path of every file the comparison reads. */
+  readonly reads?: string[];
+  /** Gets every version whose references the comparison asks for. */
+  readonly asked?: number[];
+}
+
 /** A side made of files, the components they are, and what the analysis holds. Equal texts share a blob. */
 function side(
   files: Readonly<Record<string, string>>,
   components: readonly ResolvedComponent[],
-  analysed: Readonly<Record<string, HeldComponent>> = {},
-  reads: string[] = [],
+  options: SideOptions = {},
 ): ComparedSide {
   const ids = new Map<string, number>();
   for (const [path, text] of Object.entries(files)) {
     if (!blobs.has(text)) blobs.set(text, blobs.size + 1);
     ids.set(path, blobs.get(text) ?? 0);
   }
+  const analysed = Object.entries(options.analysed ?? {});
   return {
     components,
-    contents: { files: ids, components: new Map(Object.entries(analysed).map(([one, held]) => [key(one), held])) },
+    contents: {
+      files: ids,
+      analysedBy: options.engine === undefined ? '1.0.0' : options.engine,
+      components: new Map(analysed.map(([one, held]) => [key(one), { version: held.version, name: held.name ?? one }])),
+    },
     read: (path) => {
-      reads.push(path);
+      options.reads?.push(path);
       return Buffer.from(files[path] ?? '');
     },
+    references: (versions) => {
+      options.asked?.push(...versions);
+      return new Map(
+        versions.map((version) => [
+          version,
+          analysed.find(([, held]) => held.version === version)?.[1].references ?? [],
+        ]),
+      );
+    },
   };
+}
+
+/** The components of files as the resolver of the engine finds them below the given folders. */
+async function resolved(
+  files: Readonly<Record<string, string>>,
+  dirs: readonly string[],
+): Promise<ResolvedComponent[]> {
+  const tree: SourceTree = {
+    files: Object.keys(files).sort(byCodeUnit),
+    read: (path) => Buffer.from(files[path] ?? ''),
+  };
+  return [...(await resolveComponents(tree, dirs)).components];
 }
 
 const field = (inner = ''): string =>
@@ -63,16 +106,30 @@ const CLASS: ResolvedComponent = {
   files: ['classes/InvoiceService.cls', 'classes/InvoiceService.cls-meta.xml'],
 };
 const CLASS_META = `<ApexClass ${META}><apiVersion>62.0</apiVersion><status>Active</status></ApexClass>`;
+const CLASS_FILES = { 'classes/InvoiceService.cls': 'class A {}', 'classes/InvoiceService.cls-meta.xml': CLASS_META };
+
+/** A reference of the method `run` of the class. */
+const reference = (to: string, kind: ReferenceEnds['kind'] = 'reads', op: string | null = null): ReferenceEnds => ({
+  from: key('ApexClass:invoiceservice#method:run()'),
+  to,
+  kind,
+  op,
+});
+const READS_AMOUNT = reference('CustomField:invoice__c.amount__c');
 
 /** The change of each component, by key. */
 const changes = (components: readonly ComparedComponent[]): Record<string, string> =>
   Object.fromEntries(components.map((one) => [one.key, one.change]));
 
+/** Each file of a component that differs, with the places where it differs. */
+const placesOf = (component: ComparedComponent | undefined): (string | null | string[])[][] =>
+  (component?.files ?? []).map((file) => [file.first, file.second, file.differences.map((one) => one.at)]);
+
 describe('a comparison of two snapshots', () => {
   it('joins the components by key, and says which only one side holds', () => {
     const removed: ResolvedComponent = { ...AMOUNT, fullName: 'Invoice__c.Old__c', files: ['f/Old__c.field-meta.xml'] };
     const added: ResolvedComponent = { ...AMOUNT, fullName: 'Invoice__c.New__c', files: ['f/New__c.field-meta.xml'] };
-    const { components, notCompared } = compareSnapshots(
+    const { components, notCompared, analysis } = compareSnapshots(
       side({ [AMOUNT.files[0] ?? '']: field(), 'f/Old__c.field-meta.xml': field() }, [AMOUNT, removed]),
       side({ [AMOUNT_IN_ORG.files[0] ?? '']: field(), 'f/New__c.field-meta.xml': field() }, [AMOUNT_IN_ORG, added]),
     );
@@ -87,12 +144,13 @@ describe('a comparison of two snapshots', () => {
       'Invoice__c.Old__c',
     ]);
     expect(notCompared).toEqual([]);
+    expect(analysis).toBe('compared');
   });
 
   it('reads no file where both have the same content, and pairs the files of a component by their names', () => {
     const reads: string[] = [];
-    const first = side({ [AMOUNT.files[0] ?? '']: field() }, [AMOUNT], {}, reads);
-    const second = side({ [AMOUNT_IN_ORG.files[0] ?? '']: field() }, [AMOUNT_IN_ORG], {}, reads);
+    const first = side({ [AMOUNT.files[0] ?? '']: field() }, [AMOUNT], { reads });
+    const second = side({ [AMOUNT_IN_ORG.files[0] ?? '']: field() }, [AMOUNT_IN_ORG], { reads });
     expect(compareSnapshots(first, second).components[0]?.files).toEqual([]);
     expect(reads).toEqual([]);
   });
@@ -104,9 +162,7 @@ describe('a comparison of two snapshots', () => {
     );
     const [amount] = components;
     expect(amount?.change).toBe('same');
-    expect(amount?.files.map((file) => [file.first, file.second, file.differences.map((one) => one.at)])).toEqual([
-      [AMOUNT.files[0], AMOUNT_IN_ORG.files[0], ['trackTrending']],
-    ]);
+    expect(placesOf(amount)).toEqual([[AMOUNT.files[0], AMOUNT_IN_ORG.files[0], ['trackTrending']]]);
   });
 
   it('is changed where a file differs otherwise, and says where a difference may be a default', () => {
@@ -123,44 +179,103 @@ describe('a comparison of two snapshots', () => {
     });
   });
 
-  it('says which file only one side holds', () => {
-    const lone: ResolvedComponent = { ...CLASS, files: ['classes/InvoiceService.cls'] };
-    const { components } = compareSnapshots(
-      side({ 'classes/InvoiceService.cls': 'class A {}', 'classes/InvoiceService.cls-meta.xml': CLASS_META }, [CLASS]),
-      side({ 'other/InvoiceService.cls': 'class A {}' }, [{ ...lone, files: ['other/InvoiceService.cls'] }]),
-    );
-    expect(components[0]).toMatchObject({
+  it('says which file only one side holds, the first or the second', () => {
+    const lone: ResolvedComponent = { ...CLASS, files: ['other/InvoiceService.cls'] };
+    const [removed] = compareSnapshots(
+      side(CLASS_FILES, [CLASS]),
+      side({ 'other/InvoiceService.cls': 'class A {}' }, [lone]),
+    ).components;
+    expect(removed).toMatchObject({
       change: 'changed',
       mayBeDefault: false,
       files: [{ first: 'classes/InvoiceService.cls-meta.xml', second: null, differences: [] }],
     });
+    const [added] = compareSnapshots(
+      side({ 'other/InvoiceService.cls': 'class A {}' }, [lone]),
+      side(CLASS_FILES, [CLASS]),
+    ).components;
+    expect(added?.files).toEqual([{ first: null, second: 'classes/InvoiceService.cls-meta.xml', differences: [] }]);
+  });
+
+  it('pairs the files of a component that a project has in two folders with those of an org', async () => {
+    const object = (label: string): string => `<CustomObject ${META}><label>${label}</label></CustomObject>`;
+    const repository = {
+      'a/objects/Account/Account.object-meta.xml': object('Account'),
+      'b/objects/Account/Account.object-meta.xml': object('Customer'),
+      'a/classes/InvoiceService.cls': 'class A {}',
+      'a/classes/InvoiceService.cls-meta.xml': CLASS_META,
+      'b/classes/Other.cls': 'class B {}',
+      'b/classes/Other.cls-meta.xml': CLASS_META,
+    };
+    const org = {
+      'objects/Account/Account.object-meta.xml': object('Account'),
+      'classes/InvoiceService.cls': 'class A {}',
+      'classes/InvoiceService.cls-meta.xml': CLASS_META,
+      'classes/Other.cls': 'class B {}',
+      'classes/Other.cls-meta.xml': CLASS_META,
+    };
+    const { components } = compareSnapshots(
+      side(repository, await resolved(repository, ['a', 'b'])),
+      side(org, await resolved(org, [''])),
+    );
+    expect(changes(components)).toEqual({
+      'ApexClass:invoiceservice': 'same',
+      'ApexClass:other': 'same',
+      'CustomObject:account': 'changed',
+    });
+    // Each file of the object is held against the one of the org: one of them has another label.
+    expect(placesOf(components[2])).toEqual([
+      ['b/objects/Account/Account.object-meta.xml', 'objects/Account/Account.object-meta.xml', ['label']],
+    ]);
+  });
+
+  it('pairs a file of metadata with the file of the format of the Metadata API', () => {
+    const labels = `<CustomLabels ${META}></CustomLabels>`;
+    const component = (file: string): ResolvedComponent => ({
+      type: 'CustomLabels',
+      fullName: 'CustomLabels',
+      files: [file],
+    });
+    const { components } = compareSnapshots(
+      side({ 'src/labels/CustomLabels.labels': labels }, [component('src/labels/CustomLabels.labels')]),
+      side({ 'labels/CustomLabels.labels-meta.xml': `${labels}\n` }, [
+        component('labels/CustomLabels.labels-meta.xml'),
+      ]),
+    );
+    expect(components[0]).toMatchObject({ change: 'same', files: [] });
+  });
+
+  it('compares two components of one key as one, with all their files', () => {
+    const lower: ResolvedComponent = { ...CLASS, fullName: 'invoiceservice', files: ['classes/invoiceservice.cls'] };
+    const files = { ...CLASS_FILES, 'classes/invoiceservice.cls': 'class B {}' };
+    const { components } = compareSnapshots(side(files, [CLASS, lower]), side(CLASS_FILES, [CLASS]));
+    expect(components).toHaveLength(1);
+    expect(components[0]).toMatchObject({
+      fullName: 'InvoiceService',
+      change: 'changed',
+      files: [{ first: 'classes/invoiceservice.cls', second: null, differences: [] }],
+    });
   });
 
   it('compares what the analysis found by the two ends, the kind and the op of each reference', () => {
-    const reference = (to: string, kind: ReferenceEnds['kind'] = 'reads', op: string | null = null): ReferenceEnds => ({
-      from: key('ApexClass:invoiceservice#method:run()'),
-      to,
-      kind,
-      op,
-    });
-    const files = { 'classes/InvoiceService.cls': 'class A {}', 'classes/InvoiceService.cls-meta.xml': CLASS_META };
-    const held = (version: number, ...references: ReferenceEnds[]): HeldComponent => ({ version, references });
-    const amount = reference('CustomField:invoice__c.amount__c');
     const write = reference('CustomObject:invoice__c', 'writes', 'update');
     const { components } = compareSnapshots(
-      side(files, [CLASS], {
-        'ApexClass:invoiceservice': held(1),
-        'ApexClass:invoiceservice#method:run()': held(2, amount, write),
-        'ApexClass:invoiceservice#method:old()': held(3),
+      side(CLASS_FILES, [CLASS], {
+        analysed: {
+          'ApexClass:invoiceservice': { version: 1 },
+          'ApexClass:invoiceservice#method:run()': { version: 2, references: [READS_AMOUNT, write] },
+          'ApexClass:invoiceservice#method:old()': { version: 3 },
+        },
       }),
-      side(files, [CLASS], {
-        'ApexClass:invoiceservice': held(1),
-        'ApexClass:invoiceservice#method:run()': held(
-          4,
-          amount,
-          reference('CustomObject:invoice__c', 'writes', 'insert'),
-        ),
-        'ApexClass:invoiceservice#method:new()': held(5),
+      side(CLASS_FILES, [CLASS], {
+        analysed: {
+          'ApexClass:invoiceservice': { version: 1 },
+          'ApexClass:invoiceservice#method:run()': {
+            version: 4,
+            references: [READS_AMOUNT, reference('CustomObject:invoice__c', 'writes', 'insert')],
+          },
+          'ApexClass:invoiceservice#method:new()': { version: 5 },
+        },
       }),
     );
     const [service] = components;
@@ -175,13 +290,54 @@ describe('a comparison of two snapshots', () => {
     ]);
     // Two versions with the same references, at other places, are the same.
     const moved = compareSnapshots(
-      side(files, [CLASS], { 'ApexClass:invoiceservice#method:run()': held(2, amount) }),
-      side(files, [CLASS], { 'ApexClass:invoiceservice#method:run()': held(6, amount) }),
+      side(CLASS_FILES, [CLASS], {
+        analysed: { 'ApexClass:invoiceservice#method:run()': { version: 2, references: [READS_AMOUNT] } },
+      }),
+      side(CLASS_FILES, [CLASS], {
+        analysed: { 'ApexClass:invoiceservice#method:run()': { version: 6, references: [READS_AMOUNT] } },
+      }),
     );
     expect(moved.components[0]?.change).toBe('same');
   });
 
-  it('gives a part inside the file of another the differences of its own element', () => {
+  it('reads no references of a version both sides hold', () => {
+    const asked: number[] = [];
+    // The sides say other references for the one version, which a store never does: they are not asked for.
+    const { components } = compareSnapshots(
+      side(CLASS_FILES, [CLASS], {
+        analysed: { 'ApexClass:invoiceservice': { version: 7, references: [READS_AMOUNT] } },
+        asked,
+      }),
+      side(CLASS_FILES, [CLASS], { analysed: { 'ApexClass:invoiceservice': { version: 7 } }, asked }),
+    );
+    expect(components[0]?.change).toBe('same');
+    expect(asked).toEqual([]);
+  });
+
+  it('says a change may be a default only where no reference and no part is on one side only', () => {
+    const meta = CLASS_META.replace('</ApexClass>', '<somethingNew>1</somethingNew></ApexClass>');
+    const files = { ...CLASS_FILES, 'classes/InvoiceService.cls-meta.xml': meta };
+    const compare = (second: Readonly<Record<string, Analysed>>): ComparedComponent | undefined =>
+      compareSnapshots(
+        side(CLASS_FILES, [CLASS], { analysed: { 'ApexClass:invoiceservice': { version: 1 } } }),
+        side(files, [CLASS], { analysed: second }),
+      ).components[0];
+    expect(compare({ 'ApexClass:invoiceservice': { version: 1 } })).toMatchObject({
+      change: 'changed',
+      mayBeDefault: true,
+    });
+    expect(compare({ 'ApexClass:invoiceservice': { version: 2, references: [READS_AMOUNT] } })).toMatchObject({
+      change: 'changed',
+      mayBeDefault: false,
+    });
+    const withPart = {
+      'ApexClass:invoiceservice': { version: 1 },
+      'ApexClass:invoiceservice#method:run()': { version: 3 },
+    };
+    expect(compare(withPart)).toMatchObject({ change: 'changed', mayBeDefault: false });
+  });
+
+  describe('a part inside the file of another', () => {
     const labels = (...entries: string[]): string =>
       `<CustomLabels ${META}>${entries.map((entry) => `<labels><fullName>${entry}</fullName><value>${entry === 'A' ? 'Hello' : 'Bye'}</value></labels>`).join('')}</CustomLabels>`;
     const file = 'labels/CustomLabels.labels-meta.xml';
@@ -190,39 +346,162 @@ describe('a comparison of two snapshots', () => {
       { type: 'CustomLabels', fullName: 'CustomLabels', files: [file] },
       ...names.map((name): ResolvedComponent => ({ type: 'CustomLabel', fullName: name, files: [], within })),
     ];
-    const { components } = compareSnapshots(
-      side({ [file]: labels('A', 'B') }, parts('A', 'B')),
-      side({ [file]: labels('A', 'C').replace('Hello', 'Hi') }, parts('A', 'C')),
-    );
-    expect(changes(components)).toEqual({
-      'CustomLabel:a': 'changed',
-      'CustomLabel:b': 'removed',
-      'CustomLabel:c': 'added',
-      'CustomLabels:customlabels': 'same',
+
+    it('has the differences of its own entry, and the file of its component the others', () => {
+      const { components } = compareSnapshots(
+        side({ [file]: labels('A', 'B') }, parts('A', 'B')),
+        side({ [file]: labels('A', 'C').replace('Hello', 'Hi') }, parts('A', 'C')),
+      );
+      expect(changes(components)).toEqual({
+        'CustomLabel:a': 'changed',
+        'CustomLabel:b': 'removed',
+        'CustomLabel:c': 'added',
+        'CustomLabels:customlabels': 'same',
+      });
+      expect(placesOf(components[0])).toEqual([[file, file, ['labels[A]/value']]]);
     });
-    expect(components[0]?.files.flatMap((one) => one.differences.map((difference) => difference.at))).toEqual([
-      'labels[A]/value',
-    ]);
+
+    it('is compared by its own entry wherever each side has it, and its order in the file means nothing', async () => {
+      const repository = {
+        'a/labels/CustomLabels.labels-meta.xml': labels('A'),
+        'b/labels/CustomLabels.labels-meta.xml': labels('B').replace('Bye', 'Changed'),
+      };
+      const org = { [file]: labels('B', 'A') };
+      const { components } = compareSnapshots(
+        side(repository, await resolved(repository, ['a', 'b'])),
+        side(org, await resolved(org, [''])),
+      );
+      expect(changes(components)).toEqual({
+        'CustomLabel:a': 'same',
+        'CustomLabel:b': 'changed',
+        'CustomLabels:customlabels': 'same',
+      });
+      expect(placesOf(components[1])).toEqual([['b/labels/CustomLabels.labels-meta.xml', file, ['labels[B]/value']]]);
+    });
+
+    it('is found by its name without that of its component, as a rule of workflow is', () => {
+      const workflow = (active: string): string =>
+        `<Workflow ${META}><rules><fullName>Follow_Up</fullName><active>${active}</active></rules></Workflow>`;
+      const path = 'workflows/Invoice__c.workflow-meta.xml';
+      const components: ResolvedComponent[] = [
+        { type: 'Workflow', fullName: 'Invoice__c', files: [path] },
+        {
+          type: 'WorkflowRule',
+          fullName: 'Invoice__c.Follow_Up',
+          files: [],
+          within: { file: path, element: 'rules', nameElement: 'fullName' },
+        },
+      ];
+      const compared = compareSnapshots(
+        side({ [path]: workflow('true') }, components),
+        side({ [path]: workflow('false') }, components),
+      ).components;
+      expect(changes(compared)).toEqual({
+        'Workflow:invoice__c': 'same',
+        'WorkflowRule:invoice__c.follow_up': 'changed',
+      });
+      expect(placesOf(compared[1])).toEqual([[path, path, ['rules[Follow_Up]/active']]]);
+    });
+
+    it('is compared with a file of its own on the other side', () => {
+      const own = 'labels/A.label-meta.xml';
+      const { components } = compareSnapshots(
+        side({ [file]: labels('A') }, parts('A')),
+        side({ [own]: `<CustomLabel ${META}><fullName>A</fullName><value>Hi</value></CustomLabel>` }, [
+          { type: 'CustomLabel', fullName: 'A', files: [own] },
+        ]),
+      );
+      expect(placesOf(components[0])).toEqual([[file, own, ['labels[A]/value']]]);
+    });
   });
 
-  it('takes what the analysis holds and no file defines as a component of its own', () => {
-    const held: HeldComponent = { version: 1, references: [] };
-    const { components } = compareSnapshots(
-      side({}, [], { 'CustomObject:account': held }),
-      side({}, [], { 'CustomObject:account': { version: 2, references: [] } }),
+  describe('what the analysis holds and no file defines', () => {
+    it('is a component of its own, with the name the source spells', () => {
+      const { components } = compareSnapshots(
+        side({}, [], { analysed: { 'CustomObject:account': { version: 1, name: 'Account' } } }),
+        side({}, [], { analysed: { 'CustomObject:account': { version: 1, name: 'Account' } } }),
+      );
+      expect(components).toEqual([
+        {
+          key: 'CustomObject:account',
+          type: 'CustomObject',
+          fullName: 'Account',
+          change: 'same',
+          files: [],
+          references: [],
+          analysed: [],
+          mayBeDefault: false,
+        },
+      ]);
+    });
+
+    it('is added where the other side defines it in a file', () => {
+      const object = 'objects/Account/Account.object-meta.xml';
+      const { components } = compareSnapshots(
+        side({}, [], { analysed: { 'CustomObject:account': { version: 1, name: 'Account' } } }),
+        side(
+          { [object]: `<CustomObject ${META}/>` },
+          [{ type: 'CustomObject', fullName: 'Account', files: [object] }],
+          {
+            analysed: { 'CustomObject:account': { version: 2, name: 'Account', references: [READS_AMOUNT] } },
+          },
+        ),
+      );
+      expect(components).toEqual([
+        {
+          key: 'CustomObject:account',
+          type: 'CustomObject',
+          fullName: 'Account',
+          change: 'added',
+          files: [],
+          references: [],
+          analysed: [],
+          mayBeDefault: false,
+        },
+      ]);
+    });
+  });
+
+  it('compares only the files where a side was not analysed, or two versions of the engine analysed them', () => {
+    const analysed = { 'CustomObject:account': { version: 1 }, 'ApexClass:invoiceservice': { version: 2 } };
+    const other = { 'ApexClass:invoiceservice': { version: 3, references: [READS_AMOUNT] } };
+    for (const [engine, said] of [
+      [null, 'notAnalysed'],
+      ['2.0.0', 'otherEngines'],
+    ] as const) {
+      const comparison = compareSnapshots(
+        side(CLASS_FILES, [CLASS], { analysed }),
+        side(CLASS_FILES, [CLASS], { engine, analysed: engine === null ? {} : other }),
+      );
+      expect(comparison.analysis).toBe(said);
+      expect(changes(comparison.components)).toEqual({ 'ApexClass:invoiceservice': 'same' });
+    }
+  });
+
+  it('gives a record type what the picklists of its object are on its side', () => {
+    const object = 'objects/Invoice__c';
+    const status = `${object}/fields/Status__c.field-meta.xml`;
+    const recordType = `${object}/recordTypes/Standard.recordType-meta.xml`;
+    const picklist =
+      `<CustomField ${META}><fullName>Status__c</fullName><valueSet><valueSetDefinition>` +
+      '<value><fullName>Open</fullName></value></valueSetDefinition></valueSet></CustomField>';
+    const record = (inner: string): string =>
+      `<RecordType ${META}><fullName>Standard</fullName><label>Standard</label>${inner}</RecordType>`;
+    const every =
+      '<picklistValues><picklist>Status__c</picklist><values><fullName>Open</fullName></values></picklistValues>';
+    const components: ResolvedComponent[] = [
+      { type: 'CustomField', fullName: 'Invoice__c.Status__c', files: [status] },
+      { type: 'RecordType', fullName: 'Invoice__c.Standard', files: [recordType] },
+    ];
+    const { components: compared } = compareSnapshots(
+      side({ [status]: picklist, [recordType]: record('') }, components),
+      side({ [status]: picklist, [recordType]: record(every) }, components),
     );
-    expect(components).toEqual([
-      {
-        key: 'CustomObject:account',
-        type: 'CustomObject',
-        fullName: 'account',
-        change: 'same',
-        files: [],
-        references: [],
-        analysed: [],
-        mayBeDefault: false,
-      },
-    ]);
+    expect(changes(compared)).toEqual({
+      'CustomField:invoice__c.status__c': 'same',
+      'RecordType:invoice__c.standard': 'same',
+    });
+    expect(compared[1]?.files[0]?.differences[0]?.explained?.element).toBe('picklistValues');
   });
 
   it('says which components cannot be given a key', () => {
@@ -238,10 +517,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
   (driverName, driver) => {
     const env = { ORGLENS_SQLITE_DRIVER: driverName };
 
+    interface Twice {
+      readonly components: readonly ComparedComponent[];
+      readonly first: ComparedSide;
+      /** The files the comparison read, and the versions whose references it read. */
+      readonly reads: string[];
+      readonly asked: number[];
+    }
+
     /** A workspace that holds two snapshots of the fixture project, with `change` made to its files in between. */
-    async function twice(
-      change: (project: string) => void = () => undefined,
-    ): Promise<{ components: readonly ComparedComponent[]; first: ComparedSide }> {
+    async function twice(change: (project: string) => void = () => undefined): Promise<Twice> {
       const root = temp.next();
       const project = join(root, 'project');
       cpSync(join(FIXTURES_DIR, 'billing-sfdx'), project, { recursive: true });
@@ -254,35 +539,50 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       change(join(project, 'force-app', 'main', 'default'));
       await workspace.snapshot('fixture');
       const store = openStore({ path: join(root, '.orglens', 'orglens.db'), driver });
+      const reads: string[] = [];
+      const asked: number[] = [];
       try {
-        const first = await sideOf(store, 1);
-        return { components: compareSnapshots(first, await sideOf(store, 2)).components, first };
+        const first = await sideOf(store, 1, reads, asked);
+        const components = compareSnapshots(first, await sideOf(store, 2, reads, asked)).components;
+        return { components, first, reads, asked };
       } finally {
         store.close();
       }
     }
 
-    async function sideOf(store: Store, id: number): Promise<ComparedSide> {
+    async function sideOf(store: Store, id: number, reads: string[], asked: number[]): Promise<ComparedSide> {
       const record = readSnapshot(store, 'fixture', id);
       if (record === undefined) throw new Error(`no snapshot ${String(id)}`);
       const tree = snapshotTree(store, id);
       const { components } = await resolveComponents(tree, [''], record.layout);
-      return { components, contents: readSnapshotContents(store, id), read: (path) => tree.read(path) };
+      return {
+        components,
+        contents: readSnapshotContents(store, id),
+        read: (path) => {
+          reads.push(path);
+          return tree.read(path);
+        },
+        references: (versions) => {
+          asked.push(...versions);
+          return readReferences(store, versions);
+        },
+      };
     }
 
-    it('compares a source with itself as the same, component by component', async () => {
-      const { components, first } = await twice();
+    it('compares a source with itself as the same, component by component, without a file read', async () => {
+      const { components, first, reads, asked } = await twice();
       expect(components.length).toBeGreaterThan(150);
       expect(components.filter((one) => one.change !== 'same' || one.files.length > 0)).toEqual([]);
-      // What the store gives of a reference: a write keeps its op, and a target is a key, or a type and a name.
-      const references = [...first.contents.components.values()].flatMap((one) => one.references);
-      expect(references.some((one) => one.kind === 'writes' && one.op !== null)).toBe(true);
-      expect(references.every((one) => isComponentKey(one.to) || /^[A-Z]\w* \S/.test(one.to))).toBe(true);
+      expect(reads).toEqual([]);
+      expect(asked).toEqual([]);
+      // The analysis holds the standard objects of which the project holds only fields, with their names.
+      expect(components.find((one) => one.key === key('CustomObject:account'))?.fullName).toBe('Account');
       expect(first.contents.files.size).toBeGreaterThan(150);
+      expect(first.contents.analysedBy).not.toBeNull();
     });
 
     it('says what changed between the two', async () => {
-      const { components } = await twice((folder) => {
+      const { components, asked } = await twice((folder) => {
         const fields = join(folder, 'objects', 'Invoice__c', 'fields');
         const amount = join(fields, 'Amount__c.field-meta.xml');
         writeFileSync(amount, readFileSync(amount, 'utf8').replace('<label>Amount</label>', '<label>Total</label>'));
@@ -311,10 +611,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         references: [],
         analysed: [],
       });
-      const differing = components.filter((one) => one.change !== 'same').map((one) => one.key);
-      expect(differing.filter((one) => !one.startsWith('ApexClass:invoiceservice'))).toEqual(
-        expect.arrayContaining(['CustomField:invoice__c.amount__c', 'CustomField:invoice__c.owner_label__c']),
-      );
+      expect(asked.length).toBeGreaterThan(0);
+      expect(components.filter((one) => one.change !== 'same').map((one) => one.key)).toEqual([
+        'ApexClass:invoiceservice',
+        'CustomField:invoice__c.amount__c',
+        'CustomField:invoice__c.owner_label__c',
+      ]);
     });
   },
 );
