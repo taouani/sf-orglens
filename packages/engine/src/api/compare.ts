@@ -12,6 +12,7 @@
 import { parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
 import type { ReferenceKind } from '../core/references.ts';
 import { compareSnapshots, type ComparedComponent, type ComparedSide } from '../engines/compare.ts';
+import { kindOfLine } from '../engines/defaults.ts';
 import type { Difference } from '../engines/meaning.ts';
 import { resolveComponents } from '../sources/resolve.ts';
 import { readReferences, readSnapshotContents } from '../store/contents.ts';
@@ -103,10 +104,17 @@ export interface ComparisonDifference {
   readonly first: string | null;
   readonly second: string | null;
   /**
-   * The line of the table of defaults that says the side that has the element holds only what Salesforce writes for
-   * it (decision record 0113). `null` where no line does.
+   * The line of the table of defaults that explains the difference (decision records 0113 and 0117). `null` where no
+   * line does.
    */
   readonly explained: {
+    /**
+     * What the line explains: what Salesforce writes where a file gives nothing (`default`), any value of what
+     * Salesforce works out itself, such as the place of an element of a flow laid out automatically (`anyValue`), an
+     * entry of permissions that gives nothing (`nothing`), or an entry of permissions of an org for a component the
+     * other side does not define, which may give access (`outside`).
+     */
+    readonly kind: 'default' | 'anyValue' | 'nothing' | 'outside';
     readonly element: string;
     /** The note of the runs of the test org that names the element. */
     readonly source: string;
@@ -127,18 +135,26 @@ interface ComparisonFile {
   readonly differences: readonly ComparisonDifference[];
 }
 
-/** A component that differs, or whose files differ only where the table of defaults explains it. */
+/**
+ * A component that differs, one whose files differ only where the table of defaults explains it, or one with references
+ * that the analysis found on one side only.
+ */
 export interface ComparisonComponent {
   readonly key: ComponentKey;
   readonly type: string;
   readonly fullName: string;
   /**
    * `added`: the second snapshot defines it, the first does not. `removed`: the other way round. `changed`: both
-   * define it, and they differ. `same`: they differ only where the table of defaults explains it.
+   * define it, and they differ in what a file means, in a file only one holds, or in a part only one holds. `same`:
+   * their files differ only where the table of defaults explains it, and the analyses may have found other references
+   * (decision record 0117).
    */
   readonly change: 'added' | 'removed' | 'changed' | 'same';
   readonly files: readonly ComparisonFile[];
-  /** The references of the component and of its parts that the analysis found on one side only. */
+  /**
+   * The references of the component and of its parts that the analysis found on one side only. They do not make it
+   * changed: a reference can differ where what it names differs, as where a field it names is deleted.
+   */
   readonly references: readonly {
     readonly side: 'first' | 'second';
     readonly from: ComponentKey;
@@ -173,10 +189,12 @@ export interface ComparisonNotRead {
 /** How many components of a type are the same, differ, or are not compared. */
 interface ComparisonType {
   readonly type: string;
-  /** The same on both sides, those of `sameButForDefaults` with them. */
+  /** The same on both sides, those of `sameButForDefaults` and of `sameButForReferences` with them. */
   readonly same: number;
   /** The same, with a file that differs where the table of defaults explains each difference. */
   readonly sameButForDefaults: number;
+  /** The same, with references that the analysis found on one side only. Such a component may count in both. */
+  readonly sameButForReferences: number;
   readonly changed: number;
   readonly added: number;
   readonly removed: number;
@@ -203,7 +221,7 @@ export interface ComparisonReport {
   readonly types: readonly ComparisonType[];
   /**
    * Sorted by key: every component that is not the same, and every one that is the same with a file that differs
-   * where the table of defaults explains it.
+   * where the table of defaults explains it, or with references that the analysis found on one side only.
    */
   readonly components: readonly ComparisonComponent[];
   /** Sorted by key. */
@@ -319,6 +337,7 @@ async function readSide(
       ).size,
     },
     side: {
+      fromOrg: record.kind !== 'git',
       components: resolution.components,
       contents,
       read: (path) => tree.read(path),
@@ -359,6 +378,7 @@ const differenceOf = (difference: Difference): ComparisonDifference => ({
     difference.explained === null
       ? null
       : {
+          kind: kindOfLine(difference.explained),
           element: difference.explained.element,
           source: difference.explained.source,
           confirmedBy: difference.explained.confirmedBy,
@@ -394,7 +414,15 @@ export async function compareOf(store: Store, first: CompareSide, second: Compar
   const countOf = (type: string): { -readonly [count in keyof Omit<ComparisonType, 'type'>]: number } => {
     let counts = types.get(type);
     if (counts === undefined) {
-      counts = { same: 0, sameButForDefaults: 0, changed: 0, added: 0, removed: 0, notRead: 0 };
+      counts = {
+        same: 0,
+        sameButForDefaults: 0,
+        sameButForReferences: 0,
+        changed: 0,
+        added: 0,
+        removed: 0,
+        notRead: 0,
+      };
       types.set(type, counts);
     }
     return counts;
@@ -415,8 +443,9 @@ export async function compareOf(store: Store, first: CompareSide, second: Compar
     }
     counts[change] += 1;
     if (change === 'same') {
-      if (component.files.length === 0) continue;
-      counts.sameButForDefaults += 1;
+      if (component.files.length === 0 && component.references.length === 0) continue;
+      if (component.files.length > 0) counts.sameButForDefaults += 1;
+      if (component.references.length > 0) counts.sameButForReferences += 1;
     }
     components.push(componentOf(component));
   }

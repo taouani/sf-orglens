@@ -1480,6 +1480,26 @@ function someOf(lines: readonly string[], most: number, indent: string): string[
   return [...lines.slice(0, most), `${indent}and ${String(lines.length - most)} more: --json lists them all`];
 }
 
+/** The references a component holds on one side only, at most `MOST_DIFFERENCES_SHOWN`. */
+function referenceLines(component: ComparisonComponent, label: Readonly<Record<'first' | 'second', string>>): string[] {
+  return someOf(
+    component.references.map(
+      (reference) =>
+        `  reference only in ${label[reference.side]}: ${reference.from} ${reference.kind} ${reference.to}${reference.op === null ? '' : ` (${reference.op})`}`,
+    ),
+    MOST_DIFFERENCES_SHOWN,
+    '  ',
+  );
+}
+
+/** What each kind of line of the table of defaults explains, in the text of a comparison. */
+const EXPLAINED_AS: Readonly<Record<NonNullable<ComparisonDifference['explained']>['kind'], string>> = {
+  default: 'what Salesforce writes where a file gives nothing',
+  anyValue: 'what Salesforce works out itself',
+  nothing: 'entries of permissions that give nothing',
+  outside: 'entries of permissions of an org for what the other side does not define',
+};
+
 /** The lines of a changed component. */
 function changedLines(component: ComparisonComponent, label: Readonly<Record<'first' | 'second', string>>): string[] {
   const lines = [
@@ -1505,20 +1525,21 @@ function changedLines(component: ComparisonComponent, label: Readonly<Record<'fi
     );
     const explained = file.differences.length - unexplained.length;
     if (explained > 0) {
+      // What the table explains, by kind, each with its number where there are several kinds.
+      const kinds = new Map<keyof typeof EXPLAINED_AS, number>();
+      for (const { explained: line } of file.differences) {
+        if (line !== null) kinds.set(line.kind, (kinds.get(line.kind) ?? 0) + 1);
+      }
+      const what = [...kinds]
+        .map(([kind, many]) => `${EXPLAINED_AS[kind]}${kinds.size > 1 ? ` (${String(many)})` : ''}`)
+        .join(', ');
       lines.push(
-        `    and ${count(explained, 'difference', 'differences')} that the table of defaults explains: what Salesforce writes where a file gives nothing`,
+        `    and ${count(explained, 'difference', 'differences')} that the table of defaults explains: ${what}`,
       );
     }
   }
   lines.push(
-    ...someOf(
-      component.references.map(
-        (reference) =>
-          `  reference only in ${label[reference.side]}: ${reference.from} ${reference.kind} ${reference.to}${reference.op === null ? '' : ` (${reference.op})`}`,
-      ),
-      MOST_DIFFERENCES_SHOWN,
-      '  ',
-    ),
+    ...referenceLines(component, label),
     ...someOf(
       component.analysed.map((part) => `  only the analysis of ${label[part.side]} holds ${part.key}`),
       MOST_DIFFERENCES_SHOWN,
@@ -1613,7 +1634,7 @@ function compareLines(report: ComparisonReport): string[] {
     );
   }
 
-  const total = (field: 'same' | 'sameButForDefaults' | 'changed' | 'added' | 'removed' | 'notRead'): number =>
+  const total = (field: Exclude<keyof ComparisonReport['types'][number], 'type'>): number =>
     report.types.reduce((sum, type) => sum + type[field], 0);
   lines.push(
     '',
@@ -1624,7 +1645,12 @@ function compareLines(report: ComparisonReport): string[] {
   }
   if (total('sameButForDefaults') > 0) {
     lines.push(
-      `${count(total('sameButForDefaults'), 'component', 'components')} of those that are the same ${total('sameButForDefaults') === 1 ? 'has files that differ' : 'have files that differ'} only where the table of defaults explains it: what Salesforce writes where a file gives nothing.`,
+      `${count(total('sameButForDefaults'), 'component', 'components')} of those that are the same ${total('sameButForDefaults') === 1 ? 'has files that differ' : 'have files that differ'} only where the table of defaults explains it: what Salesforce writes where a file gives nothing or works out itself, and entries of permissions that give nothing or that an org holds for what the other side does not define.`,
+    );
+  }
+  if (total('sameButForReferences') > 0) {
+    lines.push(
+      `${count(total('sameButForReferences'), 'component', 'components')} of those that are the same ${total('sameButForReferences') === 1 ? 'holds references' : 'hold references'} that the analysis of one side found and that of the other not, listed below. A reference can differ where what it names differs, and does not make a component changed.`,
     );
   }
   if (report.types.length > 0) {
@@ -1648,6 +1674,21 @@ function compareLines(report: ComparisonReport): string[] {
   const changed = report.components.filter((component) => component.change === 'changed');
   if (changed.length > 0) {
     lines.push('', 'Changed:', ...changed.flatMap((component) => changedLines(component, label)));
+  }
+  const referring = report.components.filter(
+    (component) => component.change === 'same' && component.references.length > 0,
+  );
+  if (referring.length > 0) {
+    lines.push(
+      '',
+      'The same, with references on one side only:',
+      ...referring
+        .slice(0, MOST_NAMES_SHOWN)
+        .flatMap((component) => [`${component.key} (${component.fullName})`, ...referenceLines(component, label)]),
+    );
+    if (referring.length > MOST_NAMES_SHOWN) {
+      lines.push(`and ${String(referring.length - MOST_NAMES_SHOWN)} more: --json lists them all`);
+    }
   }
   for (const [change, side] of [
     ['added', 'second'],

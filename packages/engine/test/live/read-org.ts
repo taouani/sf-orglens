@@ -20,7 +20,7 @@
  *   element of metadata or the folder,
  * - the components and the files of the fixture project: whether they are
  *   in the snapshot, and where a file that came back differs from the file
- *   of the repository in what it means (decision records 0103 and 0113):
+ *   of the repository in what it means (decision records 0103, 0113 and 0117):
  *   the type and the element, whether the org added it, left it out or
  *   wrote another value or another order, and whether the table of
  *   defaults of the engine explains it, and never a value,
@@ -182,6 +182,32 @@ const CHANGES: Readonly<Record<Difference['change'], string>> = {
  */
 const READ_IN_PART = new Set(['MutingPermissionSet', 'PermissionSet', 'Profile']);
 
+/**
+ * The types whose files hold user permissions, each in an entry named by the permission: an entry of a profile or a
+ * permission set grants it, and one of a muting permission set mutes it. They are the types of `READ_IN_PART` today,
+ * and are kept apart because the two sets say different things.
+ */
+const WITH_USER_PERMISSIONS = new Set(['MutingPermissionSet', 'PermissionSet', 'Profile']);
+
+/**
+ * Where a difference is, by the names of its elements, and no value. Of an entry of the user permissions of a profile,
+ * a permission set or a muting permission set, it names the permission too, where it has the form of a name: a user
+ * permission is a name of Salesforce, the same in every org, and not of the org (the maintainer's answer of 2 December
+ * 2026, decision record 0117). No other name of an entry is shown: it can be the name of a component of the org.
+ */
+function shownElement(log: PublicLog, difference: Pick<Difference, 'type' | 'at' | 'element'>): string {
+  if (difference.element === '') return '(the whole file)';
+  const names = difference.element.split('/').map((name) => log.name(name));
+  if (!names.every((name) => name !== null)) return '(an element that is not shown)';
+  // An entry of the user permissions at the root of the file, and below it only names: a place by number is no name,
+  // and a name with a bracket in it has not the form of one.
+  const permission = WITH_USER_PERMISSIONS.has(difference.type)
+    ? /^userPermissions\[([^\]]*)\](?:\/[^[\]]*)?$/.exec(difference.at)?.[1]
+    : undefined;
+  const shown = permission === undefined ? null : log.name(permission);
+  return shown === null ? names.join('/') : [`userPermissions[${shown}]`, ...names.slice(1)].join('/');
+}
+
 /** How a difference is counted: the table explains it, it is one the tools of the tests make, or neither. */
 function kindOf(
   difference: Pick<Difference, 'type' | 'element' | 'change' | 'first'> & { readonly explained: unknown },
@@ -195,26 +221,28 @@ function kindOf(
   ) {
     return 'user';
   }
-  const entry = difference.change === 'removed' && setFor(difference.type, [difference.element]) !== undefined;
+  // A snapshot reads every user permission of a file: it names no component, which a chunk of the snapshot could leave
+  // out (docs/research/phase-4/real-org.md, section 1). An entry of one that the org left out is a difference.
+  const entry =
+    difference.change === 'removed' &&
+    difference.element !== 'userPermissions' &&
+    setFor(difference.type, [difference.element]) !== undefined;
   return READ_IN_PART.has(difference.type) && entry ? 'in part' : 'other';
 }
 
 /**
  * How the files of the fixture project that came back from the org differ from the repository in what they mean
- * (decision records 0103 and 0113), in lines that name types and elements, and no value. `theirs` gives the bytes
- * of a file of the snapshot, or `null` where it holds none. `unexplained` counts the files that differ where neither
- * the table of defaults nor the tools of the tests explain it.
+ * (decision records 0103, 0113 and 0117), in lines that name types and elements, and no value. `theirs` gives the bytes
+ * of a file of the snapshot, or `null` where it holds none. `defines` says whether the fixture project defines a
+ * component, so that an entry of a profile the org writes for a component of the org alone is explained. `unexplained`
+ * counts the files that differ where neither the table of defaults nor the tools of the tests explain it.
  */
 export function meaningLines(
   log: PublicLog,
   ours: ReadonlyMap<string, Uint8Array>,
   theirs: (path: string) => Uint8Array | null,
+  defines: (type: string, fullName: string) => boolean = () => true,
 ): { readonly lines: string[]; readonly unexplained: number } {
-  const elementName = (difference: Difference): string => {
-    if (difference.element === '') return '(the whole file)';
-    const names = difference.element.split('/').map((name) => log.name(name));
-    return names.every((name) => name !== null) ? names.join('/') : '(an element that is not shown)';
-  };
   // A file that neither side reads as XML is said by how both sides read it: as text, as bytes, or one and the other.
   const typeName = (difference: Difference, forms: string): string =>
     difference.type === '' ? `(${forms})` : (log.name(difference.type) ?? '(a type that is not shown)');
@@ -227,11 +255,11 @@ export function meaningLines(
     const [here, there] = [fileMeaning(path, content), fileMeaning(path, other)];
     const forms = here.form === there.form ? here.form : `${here.form} here, ${there.form} from the org`;
     const differences = compareFiles(here, there, {
-      first: recordTypeContext(path, mine),
-      second: recordTypeContext(path, theirs),
+      first: { ...recordTypeContext(path, mine), defines },
+      second: { ...recordTypeContext(path, theirs), fromOrg: true },
     });
     for (const difference of differences) {
-      const key = [typeName(difference, forms), elementName(difference), CHANGES[difference.change]].join('\t');
+      const key = [typeName(difference, forms), shownElement(log, difference), CHANGES[difference.change]].join('\t');
       const row = rows.get(key) ?? { files: new Set(), entries: 0, explained: 0, mayBe: 0 };
       row.files.add(path);
       row.entries += 1;
@@ -248,14 +276,14 @@ export function meaningLines(
         .filter((difference) => kindOf(difference) === 'other')
         .map((difference) => {
           const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}`;
-          return `${typeName(difference, forms)} ${elementName(difference)} (${how})`;
+          return `${typeName(difference, forms)} ${shownElement(log, difference)} (${how})`;
         });
       files.other.push(`- ${path}: ${[...new Set(said)].join('; ')}`);
     } else if (kinds.has('in part')) files.inPart += 1;
     else files.user += 1;
   }
   const lines = [
-    'What the files of the fixture project mean, held against the repository (decision records 0103 and 0113):',
+    'What the files of the fixture project mean, held against the repository (decision records 0103, 0113 and 0117):',
     `The same: ${String(files.same)}. The same but for defaults the table of the engine explains: ${String(files.defaults)}. ` +
       `Different only by the user of the outbound message, which the tool of the tests changes on the way: ${String(files.user)}. ` +
       `Different only by entries the snapshot reads in part: ${String(files.inPart)}. Different otherwise: ${String(files.other.length)}.`,
@@ -301,7 +329,8 @@ const NOT_READ_BECAUSE: Readonly<Record<ComparisonReport['notRead'][number]['rea
  * user of the outbound message, which the tool of the tests changes on the way, and but for those that differ only by
  * entries the snapshot reads in part. Those are counted apart (`inPart`), as work package 6 reads the permissions
  * whole. The pass mark of work package 3 of Phase 4 excepts only the user, so it is met when both are 0. Each has a
- * warning of its own.
+ * warning of its own. A component that is the same and holds references that only one analysis found is named with
+ * the kinds of those references, and is no difference (decision record 0117).
  */
 export function comparisonLines(
   log: PublicLog,
@@ -310,16 +339,17 @@ export function comparisonLines(
 ): { readonly lines: string[]; readonly unexplained: number; readonly inPart: number } {
   const keyShown = (key: string, side: 'first' | 'second'): string =>
     side === 'first' || named.has(key) ? key : '(a name of the org that is not shown)';
-  const elementName = (element: string): string => {
-    if (element === '') return '(the whole file)';
-    const names = element.split('/').map((name) => log.name(name));
-    return names.every((name) => name !== null) ? names.join('/') : '(an element that is not shown)';
-  };
   const typeName = (type: string): string => log.name(type) ?? '(a type that is not shown)';
   const counts = { user: 0, inPart: 0 };
   const other: string[] = [];
+  const referring: string[] = [];
+  const referenceSaid = (reference: ComparisonReport['components'][number]['references'][number]): string =>
+    `a reference only ${reference.side === 'first' ? 'the repository' : 'the org'} holds: ${keyShown(reference.from, reference.side)} ${reference.kind} ${keyShown(reference.to, reference.side)}`;
   for (const component of report.components) {
     const name = `${typeName(component.type)} ${named.has(component.key) ? component.fullName : '(a name that is not shown)'}`;
+    if (component.change === 'same' && component.references.length > 0) {
+      referring.push(`- ${name}: ${[...new Set(component.references.map(referenceSaid))].join('; ')}`);
+    }
     // The same but for defaults are counted by type, and what only the org holds below.
     if (component.change === 'added' || component.change === 'same') continue;
     if (component.change === 'removed') {
@@ -339,16 +369,12 @@ export function comparisonLines(
         if (kind !== 'other') continue;
         const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}`;
         said.push(
-          `${difference.type === '' ? '(not XML)' : typeName(difference.type)} ${elementName(difference.element)} (${how})`,
+          `${difference.type === '' ? '(not XML)' : typeName(difference.type)} ${shownElement(log, difference)} (${how})`,
         );
       }
     }
-    for (const reference of component.references) {
-      kinds.add('other');
-      said.push(
-        `a reference only ${reference.side === 'first' ? 'the repository' : 'the org'} holds: ${keyShown(reference.from, reference.side)} ${reference.kind} ${keyShown(reference.to, reference.side)}`,
-      );
-    }
+    // A reference does not make a component changed, and is said where something else does.
+    for (const reference of component.references) said.push(referenceSaid(reference));
     for (const part of component.analysed) {
       kinds.add('other');
       said.push(
@@ -366,7 +392,7 @@ export function comparisonLines(
     const name = `${typeName(one.type)} ${named.has(one.key) ? one.fullName : '(a name that is not shown)'}`;
     other.push(`- ${name}: not compared, ${NOT_READ_BECAUSE[one.reason]}`);
   }
-  const total = (field: 'same' | 'sameButForDefaults'): number =>
+  const total = (field: 'same' | 'sameButForDefaults' | 'sameButForReferences'): number =>
     report.types.reduce((sum, type) => sum + type[field], 0);
   // A component of the fixture project is one the first side holds: the same, changed, removed or not read by the org.
   const fixture =
@@ -409,6 +435,15 @@ export function comparisonLines(
   lines.push(...other.slice(0, DIFFERENCES_SHOWN));
   if (other.length > DIFFERENCES_SHOWN) {
     lines.push(`- and ${String(other.length - DIFFERENCES_SHOWN)} more components that differ.`);
+  }
+  if (total('sameButForReferences') > 0) {
+    lines.push(
+      `Of the same, with references that only one analysis found, which make no difference (decision record 0117): ${String(total('sameButForReferences'))}.`,
+      ...referring.slice(0, DIFFERENCES_SHOWN),
+    );
+    if (referring.length > DIFFERENCES_SHOWN) {
+      lines.push(`- and ${String(referring.length - DIFFERENCES_SHOWN)} more components.`);
+    }
   }
   const onlyOrg = new Map<string, number>();
   for (const component of report.components) {
@@ -1203,7 +1238,15 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
   for (const path of missing.slice(0, MISSING_SHOWN)) log.say(`- ${path}: not in the snapshot`);
   if (missing.length > MISSING_SHOWN)
     log.say(`- and ${String(missing.length - MISSING_SHOWN)} more files that are not in the snapshot.`);
-  const meant = meaningLines(log, ours, theirs);
+  // What the fixture project defines, as the comparison of the engine says it: not what only its analysis holds.
+  const keys = definedKeys();
+  const meant = meaningLines(log, ours, theirs, (type, fullName) => {
+    try {
+      return keys.has(buildKey({ type, fullName }));
+    } catch {
+      return true;
+    }
+  });
   for (const line of meant.lines) log.say(line);
   if (meant.unexplained > 0) {
     log.say(
@@ -1216,9 +1259,9 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
   return incomplete.length === 0 && missing.length === 0;
 }
 
-/** The keys of the fixture project: its components, and the targets of Salesforce its answer key names. */
-function fixtureKeys(): Set<string> {
-  const keys = new Set<string>(answerKey().standard ?? []);
+/** The keys of the components of the fixture project, which it defines with files or an entry in the file of another. */
+function definedKeys(): Set<string> {
+  const keys = new Set<string>();
   for (const component of fixtureComponents()) {
     try {
       keys.add(buildKey(component));
@@ -1227,6 +1270,11 @@ function fixtureKeys(): Set<string> {
     }
   }
   return keys;
+}
+
+/** The keys of the fixture project: its components, and the targets of Salesforce its answer key names. */
+function fixtureKeys(): Set<string> {
+  return new Set<string>([...(answerKey().standard ?? []), ...definedKeys()]);
 }
 
 /**

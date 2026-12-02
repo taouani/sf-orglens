@@ -79,7 +79,13 @@
  * project, and one the org holds only where it is a key of the fixture
  * project, of its analysis or a target of its answer key, and of what
  * only the org holds a count per type (`comparisonLines` in
- * `read-org.ts`). On top of the forms, nothing is printed that
+ * `read-org.ts`). In both, of an entry of the user permissions of a
+ * profile, a permission set or a muting permission set, a tool may show
+ * the permission where it has the form of a name: a user permission is a
+ * name of Salesforce, the same in every org, as the maintainer answered
+ * on 2 December 2026 (`shownElement` in `read-org.ts`, decision record
+ * 0117). No other name of an entry of a list is shown, as it can name a
+ * component of the org. On top of the forms, nothing is printed that
  * contains a word of the settings of the login or of the address or the id
  * of the org.
  */

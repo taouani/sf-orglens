@@ -7,6 +7,8 @@ of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, both sta
 - run 38, with the steps "deploy and read", at the commit of pull request 143;
 - run 39, with the steps "deploy, read, access, dates and validate", at the commit of pull request 146. The job took
   10 minutes.
+- run 40, with the step "read", at the commit of pull request 154, the first run with the comparison of work package
+  3 (section 8).
 
 Their logs are public. Every number of the org here is taken from those logs, and the numbers of the project from its
 files. Nothing was read from the org in another way, and no file of the org was kept. The note of Phase 3,
@@ -288,3 +290,57 @@ record type `[my reading]`.
 - The dates of every type other than the five of section 4, and which types the 901 components without a date are of.
 - The time and the size of retrieve 2 in an org of the size of record 0037.
 - Any org other than the one Developer Edition org.
+
+## 8. The comparison of run 40 (record 0117)
+
+Run 40 ran the step "read" on 2 December 2026 at 14:30 UTC, at the commit of pull request 154, with the comparison of
+records 0113 to 0116 whole. It deployed nothing: the org held the project as the deploy of run 39 left it `[my
+reading]`. The snapshot took 263 seconds and was `partial` for the same 6 components of the org as before. The
+fixture project was whole in it: 157 components, 188 files. The cross-check compared 342 pairs and missed 0 `[run 40]`.
+
+**The files** `[run 40]`. Of the 188 files of the project, 60 came back the same byte for byte. Held by what they mean,
+110 are the same, 62 the same but for defaults the table explains, 2 differ only by entries the snapshot reads in part,
+and 14 differ otherwise. **Every line of the table explained every difference of its element**: 36 lines, each of
+whose elements differed in at least one file. Their values are confirmed by this run (`confirmedBy: 40`).
+
+**The components** `[run 40]`. The comparison of the engine held the 157 components of the project: 75 the same, 60
+the same but for defaults, 1 changed only by the user of the outbound message, 2 changed only by entries read in
+part, and **19 changed otherwise**. The pass mark of work package 3 is not met. The 19 are of seven kinds. The log
+names elements and never values, so what the org writes in place of the repository is my reading where it says so.
+
+1. **Six flows differ in `locationX` and `locationY`** of their elements, 3 to 15 places each. The six are laid out
+   automatically: the value `CanvasMode` of each is `AUTO_LAYOUT_CANVAS`. The seventh flow, which is not, kept its
+   places. In such a flow the builder works the places out each time it shows it `[my reading]`, so the places in a
+   file mean nothing.
+2. **Three fields differ in `precision`**: `Invoice__c.Grand_Total__c`, `Invoice__c.Total__c` and
+   `Invoice_Line__c.Line_Amount__c`, the three fields of the project with a formula and a precision. Salesforce writes
+   a precision of its own for a formula `[my reading]`.
+3. **Three formulas differ**: those of the fields `Invoice__c.Parent_Account_Name__c` and `Invoice__c.Summary__c`, and
+   that of the workflow rule `Stamp_Code_When_Paid`. The first writes a relationship in upper case, the second a field
+   in mixed case after a comment, and the third stands on six lines with indents. That the org writes names as they
+   are defined and white space of its own is my reading `[unverified]`: the log shows no value.
+4. **The recipients of the email alert `Invoice_Overdue_Alert` stand in another order.**
+5. **Three field updates have `reevaluateOnChange`**, which their files do not have. The value is not shown. `false`
+   is what Salesforce writes for a field update that does not ask for it `[my reading]`.
+6. **The profile `Billing_Clerk` has 1,302 entries of ten lists that the repository does not write**:
+   `applicationVisibilities` 33, `classAccesses` 33, `fieldPermissions` 941, `flowAccesses` 8, `layoutAssignments` 85,
+   `objectPermissions` 3, `pageAccesses` 1, `recordTypeVisibilities` 1, `tabVisibilities` 192 and `userPermissions` 5.
+   Section 3 says why: a profile retrieved with every component holds an entry for each component of the retrieve,
+   most of them entries that give nothing. The two permission sets that differ only by entries read in part lack the
+   three entries of the repository that give nothing (section 3).
+7. **The record types `Invoice__c.Credit_Note` and `Invoice__c.Standard_Invoice` have a reference only the org holds**,
+   to the field `Invoice__c.Sub_Status__c`. Their files differ only where the table explains it: the org writes an
+   entry `picklistValues` for each picklist of the object, and the analysis reads a reference from that entry.
+
+Record 0117 answers each kind: the places of a flow laid out automatically and the precision of a field with a formula
+are lines that explain any value where both sides are so; a formula is compared by its tokens; the recipients of an
+alert are a set; `reevaluateOnChange` is a line with `false`; an entry of a list of permissions that gives nothing is a
+line, and so is one that names a component the other side does not define; and a reference no longer makes a
+component changed. The new lines have no `confirmedBy` until a run shows their values.
+
+**What is left** `[my reading]`. Of the 1,302 entries of the profile, those of the five user permissions name no
+component and give something, so no rule explains them: they are what Salesforce gives a new profile of its license.
+The next run should show the profile as the only component of the 19 that still differs, with the user of the outbound
+message. Whether the 3 entries `objectPermissions` and the 111 entries `fieldPermissions` that give something name only
+components the repository does not define, as standard objects and fields, the next run shows too.
+

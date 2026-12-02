@@ -42,6 +42,8 @@ interface SideOptions {
   readonly reads?: string[];
   /** Gets every version whose references the comparison asks for. */
   readonly asked?: number[];
+  /** True for a side read from an org. */
+  readonly fromOrg?: boolean;
 }
 
 /** A side made of files, the components they are, and what the analysis holds. Equal texts share a blob. */
@@ -57,6 +59,7 @@ function side(
   }
   const analysed = Object.entries(options.analysed ?? {});
   return {
+    fromOrg: options.fromOrg ?? false,
     components,
     contents: {
       files: ids,
@@ -298,6 +301,20 @@ describe('a comparison of two snapshots', () => {
       }),
     );
     expect(moved.components[0]?.change).toBe('same');
+    // A reference on one side only does not make a component changed whose files mean the same: what it names can
+    // differ, as where a commit deletes a field the class reads (decision record 0117). It is listed all the same.
+    const referring = compareSnapshots(
+      side(CLASS_FILES, [CLASS], {
+        analysed: { 'ApexClass:invoiceservice#method:run()': { version: 2, references: [READS_AMOUNT, write] } },
+      }),
+      side(CLASS_FILES, [CLASS], {
+        analysed: { 'ApexClass:invoiceservice#method:run()': { version: 4, references: [READS_AMOUNT] } },
+      }),
+    );
+    expect(referring.components[0]).toMatchObject({ change: 'same', files: [], mayBeDefault: false });
+    expect(referring.components[0]?.references.map(({ side: which, reference: one }) => [which, one.op])).toEqual([
+      ['first', 'update'],
+    ]);
   });
 
   it('reads no references of a version both sides hold', () => {
@@ -314,7 +331,7 @@ describe('a comparison of two snapshots', () => {
     expect(asked).toEqual([]);
   });
 
-  it('says a change may be a default only where no reference and no part is on one side only', () => {
+  it('says a change may be a default only where no part is on one side only', () => {
     const meta = CLASS_META.replace('</ApexClass>', '<somethingNew>1</somethingNew></ApexClass>');
     const files = { ...CLASS_FILES, 'classes/InvoiceService.cls-meta.xml': meta };
     const compare = (second: Readonly<Record<string, Analysed>>): ComparedComponent | undefined =>
@@ -326,9 +343,10 @@ describe('a comparison of two snapshots', () => {
       change: 'changed',
       mayBeDefault: true,
     });
+    // A reference on one side only makes no difference.
     expect(compare({ 'ApexClass:invoiceservice': { version: 2, references: [READS_AMOUNT] } })).toMatchObject({
       change: 'changed',
-      mayBeDefault: false,
+      mayBeDefault: true,
     });
     const withPart = {
       'ApexClass:invoiceservice': { version: 1 },
@@ -412,6 +430,77 @@ describe('a comparison of two snapshots', () => {
         ]),
       );
       expect(placesOf(components[0])).toEqual([[file, own, ['labels[A]/value']]]);
+    });
+  });
+
+  describe('an entry of a list of permissions that only one side holds', () => {
+    const path = 'profiles/P.profile-meta.xml';
+    const PROFILE: ResolvedComponent = { type: 'Profile', fullName: 'P', files: [path] };
+    const profile = (...entries: string[]): string =>
+      `<Profile ${META}><custom>true</custom>${entries.join('')}</Profile>`;
+    const grant = (name: string): string =>
+      `<classAccesses><apexClass>${name}</apexClass><enabled>true</enabled></classAccesses>`;
+    /** The entries of the profile that differ, each with whether the table explains it. */
+    const entriesOf = (components: readonly ComparedComponent[]): string[] =>
+      (components.find((one) => one.key === key('Profile:p'))?.files ?? []).flatMap((file) =>
+        file.differences.map((one) => `${one.at} ${one.change}${one.explained === null ? '' : ' explained'}`),
+      );
+
+    it('is a difference where a repository grants a component it adds', () => {
+      const before = side({ [path]: profile() }, [PROFILE]);
+      const after = side({ [path]: profile(grant('InvoiceService')), ...CLASS_FILES }, [PROFILE, CLASS]);
+      const { components } = compareSnapshots(before, after);
+      expect(changes(components)).toEqual({ 'ApexClass:invoiceservice': 'added', 'Profile:p': 'changed' });
+      expect(entriesOf(components)).toEqual(['classAccesses[InvoiceService] added']);
+    });
+
+    it('of an org is explained where it names what the other side does not define', () => {
+      const object = 'objects/X__c.object';
+      const repository = side(
+        {
+          [path]: profile(),
+          [object]: `<CustomObject ${META}><fields><fullName>A__c</fullName></fields></CustomObject>`,
+        },
+        [
+          PROFILE,
+          { type: 'CustomObject', fullName: 'X__c', files: [object] },
+          // A field in the file of its object, in the format of the Metadata API, is defined there.
+          {
+            type: 'CustomField',
+            fullName: 'X__c.A__c',
+            files: [],
+            within: { file: object, element: 'fields', nameElement: 'fullName' },
+          },
+        ],
+        // The analysis holds the object Account, which no file of the repository defines.
+        { analysed: { 'CustomObject:account': { version: 1, name: 'Account' } } },
+      );
+      const org = side(
+        {
+          [path]: profile(
+            grant('InvoiceService'),
+            grant('A&#9;B'),
+            '<fieldPermissions><editable>true</editable><field>X__c.A__c</field><readable>true</readable></fieldPermissions>',
+            '<objectPermissions><allowRead>true</allowRead><object>Account</object></objectPermissions>',
+          ),
+        },
+        [PROFILE],
+        { fromOrg: true, analysed: { 'CustomObject:account': { version: 1, name: 'Account' } } },
+      );
+      expect(entriesOf(compareSnapshots(repository, org).components)).toEqual([
+        'classAccesses[InvoiceService] added explained',
+        // A name that no key can hold counts as defined.
+        'classAccesses[A\tB] added',
+        'fieldPermissions[X__c.A__c] added',
+        'objectPermissions[Account] added explained',
+      ]);
+      // The same entries from a repository are differences.
+      expect(entriesOf(compareSnapshots(repository, { ...org, fromOrg: false }).components)).toEqual([
+        'classAccesses[InvoiceService] added',
+        'classAccesses[A\tB] added',
+        'fieldPermissions[X__c.A__c] added',
+        'objectPermissions[Account] added',
+      ]);
     });
   });
 
@@ -556,6 +645,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const tree = snapshotTree(store, id);
       const { components } = await resolveComponents(tree, [''], record.layout);
       return {
+        fromOrg: false,
         components,
         contents: readSnapshotContents(store, id),
         read: (path) => {

@@ -17,7 +17,14 @@
  *   (`SETS` of `defaults.ts`). An entry of a list is matched by its name, the text of its `fullName` or `name`, or of
  *   the element the line of a set names, where every entry has one; else by what it holds.
  * - An element that holds what Salesforce writes where a file gives nothing (`DEFAULTS` of `defaults.ts`) means the
- *   same as no element, and so does an element that holds only such elements.
+ *   same as no element, and so does an element that holds only such elements. Where one line says that the elements of
+ *   both sides hold what Salesforce works out itself, such as the place of an element of a flow that is laid out
+ *   automatically, they differ only where the table explains it.
+ * - An entry of a list of permissions that one side has and the other not, and that names a component the other side
+ *   does not define, is a difference the table explains (`OUTSIDE`, decision record 0117): a side writes an entry for
+ *   each component it was read with.
+ * - A formula (`FORMULAS`) means its tokens, without comments and white space and with names in any case. One that
+ *   the reader of formulas cannot read is its text.
  * - Any other file, such as the content of a static resource or a document, is its bytes, and so is a file of text
  *   that is not UTF-8 and a file of metadata that the reader refuses.
  *
@@ -25,8 +32,9 @@
  * table explains it. An element that one side does not have, and that no line of the table knows, may be a default
  * the table does not know yet, and the difference says so.
  */
+import { parseFormula } from '../extraction/formula.ts';
 import { readText, readXml, XMLNS_NAMESPACE, XSI_NAMESPACE, type XmlElement } from '../extraction/xml.ts';
-import { linesFor, PARTS, setFor, type DefaultLine, type DefaultValue } from './defaults.ts';
+import { formulaFor, linesFor, outsideFor, PARTS, setFor, type DefaultLine, type DefaultValue } from './defaults.ts';
 
 /** An element of a file of XML, as a comparison reads it. */
 interface MeaningElement {
@@ -49,10 +57,38 @@ export type FileMeaning =
 export interface SideContext {
   /**
    * The values of a picklist, by the name a record type gives it, as this side defines the field: those a record
-   * type can make available. `null` where this side does not define it.
+   * type can make available. `null` where this side does not define it. Not given: the side cannot say.
    */
-  picklistValues(picklist: string): readonly string[] | null;
+  picklistValues?(picklist: string): readonly string[] | null;
+  /**
+   * True if this side defines the component of a type and a full name: with files of its own, or with an entry in the
+   * file of another. Not given: every component counts as defined.
+   */
+  readonly defines?: ((type: string, fullName: string) => boolean) | undefined;
+  /**
+   * True where this side was read from an org or a sandbox, which writes an entry of a list of permissions for each
+   * component it was read with (decision record 0117). Only such an entry is explained where the other side does not
+   * define what it names: a repository writes an entry because it means it, as a grant of a component it adds.
+   */
+  readonly fromOrg?: boolean | undefined;
 }
+
+/** What a side knows while an element of it is compared: what it knows beside the file, and the component. */
+interface SideState {
+  readonly context: SideContext | undefined;
+  /** The element of the component the compared element is of: the root of the file, or the entry of a part. */
+  readonly component: MeaningElement | undefined;
+}
+
+/** The two sides of a comparison, while an element is compared. */
+interface States {
+  readonly first: SideState;
+  readonly second: SideState;
+}
+
+/** The state of a side at an element: an element at the top of its component is the component. */
+const stateAt = (side: SideState, element: MeaningElement, place: Place): SideState =>
+  place.path.length === 0 ? { ...side, component: element } : side;
 
 /** Where two files differ in what they mean. */
 export interface Difference {
@@ -172,12 +208,28 @@ const nil = (element: MeaningElement): boolean =>
     (attribute) => attribute.name === 'xsi:nil' && /^[ \t\r\n]*(?:true|1)[ \t\r\n]*$/.test(attribute.value),
   );
 
+/** What the component is, by the conditions of the lines `anyWhere`. */
+const IS: Readonly<Record<'autoLayout' | 'formula', (component: MeaningElement) => boolean>> = {
+  // The flow builder writes how it lays a flow out as a value of the flow.
+  autoLayout: (component) =>
+    component.children.some(
+      (child) =>
+        child.name === 'processMetadataValues' &&
+        childNamed(child, 'name')?.text === 'CanvasMode' &&
+        childNamed(childNamed(child, 'value') ?? child, 'stringValue')?.text === 'AUTO_LAYOUT_CANVAS',
+    ),
+  formula: (component) => {
+    const formula = childNamed(component, 'formula')?.text;
+    return formula !== undefined && formula !== null && formula !== '';
+  },
+};
+
 /** Whether an element holds a default value: `true`, `false`, or `null` where the side cannot say. */
 function holds(
   value: DefaultValue,
   element: MeaningElement,
   siblings: readonly MeaningElement[],
-  side: SideContext | undefined,
+  side: SideState,
 ): boolean | null {
   if ('text' in value) return plain(element) && element.text === value.text;
   if ('empty' in value) return plain(element) && element.text === '';
@@ -203,6 +255,18 @@ function holds(
         : plain(child) && child.text === text;
     });
   }
+  if ('nothing' in value) {
+    if (!plain(element) || isLeaf(element)) return false;
+    const names = element.children.map((child) => child.name);
+    const key = childNamed(element, value.key);
+    if (new Set(names).size !== names.length || key === undefined || !plain(key) || !key.text) return false;
+    return element.children.every((child) => child === key || (plain(child) && child.text === 'false'));
+  }
+  if ('anyWhere' in value) {
+    return plain(element) && isLeaf(element) && side.component !== undefined && IS[value.anyWhere](side.component);
+  }
+  // A line of `OUTSIDE` says nothing of an entry alone: the comparison of the list checks it.
+  if ('names' in value) return false;
   // `everyValue`: the entry of a record type for a picklist it does not name.
   const picklist = childNamed(element, 'picklist')?.text;
   if (!plain(element) || isLeaf(element) || picklist === undefined || picklist === null) return false;
@@ -217,7 +281,7 @@ function holds(
     // A record type writes some characters of a value with `%`, as an address does.
     values.push(decoded(name));
   }
-  const defined = side?.picklistValues(picklist) ?? null;
+  const defined = side.context?.picklistValues?.(picklist) ?? null;
   if (defined === null) return null;
   return values.length === defined.length && [...values].sort().join('\n') === [...defined].sort().join('\n');
 }
@@ -240,7 +304,7 @@ function defaultOf(
   element: MeaningElement,
   place: Place,
   siblings: readonly MeaningElement[],
-  side: SideContext | undefined,
+  side: SideState,
 ): DefaultLine | null | undefined {
   let unknown = false;
   for (const line of linesFor(place.type, place.path)) {
@@ -252,7 +316,8 @@ function defaultOf(
   if (isLeaf(element) || element.children.length === 0 || !plain(element) || place.path.length === 0) return null;
   let first: DefaultLine | null = null;
   for (const child of element.children) {
-    const line = defaultOf(child, below(place, child.name), element.children, side);
+    const at = below(place, child.name);
+    const line = defaultOf(child, at, element.children, stateAt(side, child, at));
     if (line === null || line === undefined) return null;
     first ??= line;
   }
@@ -264,12 +329,13 @@ function withoutDefaults(
   element: MeaningElement,
   place: Place,
   siblings: readonly MeaningElement[],
-  side: SideContext | undefined,
+  side: SideState,
 ): MeaningElement | null {
   if (place.path.length > 0 && defaultOf(element, place, siblings, side)) return null;
   if (isLeaf(element)) return element;
+  const state = stateAt(side, element, place);
   const children = element.children.flatMap((child) => {
-    const kept = withoutDefaults(child, below(place, child.name), element.children, side);
+    const kept = withoutDefaults(child, below(place, child.name), element.children, state);
     return kept === null ? [] : [kept];
   });
   return { ...element, children };
@@ -297,10 +363,15 @@ function formOf(element: MeaningElement, place: Place): string {
 }
 
 /** The two sides of a comparison, each with what it knows beside the file. */
-interface Sides {
+export interface Sides {
   readonly first?: SideContext | undefined;
   readonly second?: SideContext | undefined;
 }
+
+const statesOf = (sides: Sides): States => ({
+  first: { context: sides.first, component: undefined },
+  second: { context: sides.second, component: undefined },
+});
 
 /**
  * A difference in an element that only one side has. `explained` is the line of the table that explains it, `null`
@@ -385,13 +456,35 @@ function compareLists(
   second: readonly MeaningElement[],
   place: Place,
   parents: { readonly first: MeaningElement; readonly second: MeaningElement },
-  sides: Sides,
+  sides: States,
   out: Difference[],
 ): void {
   const lines = new Map<MeaningElement, DefaultLine | null | undefined>();
   const lineOf = (entry: MeaningElement, side: 'first' | 'second'): DefaultLine | null | undefined => {
-    if (!lines.has(entry)) lines.set(entry, defaultOf(entry, place, parents[side].children, sides[side]));
+    if (!lines.has(entry)) {
+      lines.set(entry, defaultOf(entry, place, parents[side].children, stateAt(sides[side], entry, place)));
+    }
     return lines.get(entry);
+  };
+  // An entry of a list of permissions that only a side read from an org holds says nothing the comparison can hold
+  // against the other, where it names a component the other side does not define and the other side has no entry for.
+  const outside = outsideFor(place.type, place.path);
+  const namesIn = (list: readonly MeaningElement[], key: string): Set<string | null | undefined> =>
+    new Set(list.map((entry) => childNamed(entry, key)?.text));
+  const entryNames =
+    outside === undefined
+      ? null
+      : { first: namesIn(first, outside.value.key), second: namesIn(second, outside.value.key) };
+  const explain = (entry: MeaningElement, side: 'first' | 'second'): DefaultLine | null | undefined => {
+    const line = lineOf(entry, side);
+    if (line || outside === undefined || entryNames === null || sides[side].context?.fromOrg !== true) return line;
+    const name = childNamed(entry, outside.value.key)?.text;
+    const other = side === 'first' ? 'second' : 'first';
+    const defines = sides[other].context?.defines;
+    if (!name || entryNames[other].has(name) || defines === undefined || defines(outside.value.names, name)) {
+      return line;
+    }
+    return outside;
   };
   const set = setFor(place.type, place.path);
   const [one, other] = [first[0], second[0]];
@@ -403,11 +496,18 @@ function compareLists(
     namesOf(first, second, set?.key) === null
   ) {
     // One element without a name on each side is compared with the other, unless both hold only defaults.
-    const both = lineOf(one, 'first') && lineOf(other, 'second');
+    const line = lineOf(one, 'first');
+    const both = line && lineOf(other, 'second');
     if (!both) compareElements(one, other, place, place.at, parents, sides, out);
     else if (formOf(one, place) !== formOf(other, place)) {
-      out.push(oneSided(place, place.at, 'removed', one, lineOf(one, 'first')));
-      out.push(oneSided(place, place.at, 'added', other, lineOf(other, 'second')));
+      if (isLeaf(one) && isLeaf(other) && line === both) {
+        // One line says that both texts are what Salesforce writes, such as the place of an element of a flow that is
+        // laid out automatically.
+        out.push({ ...changedAt(place, place.at, one.text, other.text), explained: line });
+      } else {
+        out.push(oneSided(place, place.at, 'removed', one, line));
+        out.push(oneSided(place, place.at, 'added', other, both));
+      }
     }
     return;
   }
@@ -425,16 +525,21 @@ function compareLists(
       dropped[side].set(form, [...(dropped[side].get(form) ?? []), entry]);
     });
   }
+  // Such an entry is placed by its name where the list names its entries, as an entry of permissions is.
+  const atOf = (entry: MeaningElement): string => {
+    const name = set?.key === undefined ? null : nameOf(entry, set.key);
+    return name === null ? place.at : `${place.at}[${name}]`;
+  };
   for (const [form, entries] of dropped.first) {
     const matched = dropped.second.get(form)?.length ?? 0;
     for (const entry of entries.slice(matched)) {
-      out.push(oneSided(place, place.at, 'removed', entry, lines.get(entry)));
+      out.push(oneSided(place, atOf(entry), 'removed', entry, lines.get(entry)));
     }
   }
   for (const [form, entries] of dropped.second) {
     const matched = dropped.first.get(form)?.length ?? 0;
     for (const entry of entries.slice(matched)) {
-      out.push(oneSided(place, place.at, 'added', entry, lines.get(entry)));
+      out.push(oneSided(place, atOf(entry), 'added', entry, lines.get(entry)));
     }
   }
 
@@ -447,13 +552,13 @@ function compareLists(
     for (const { name, entry } of named.first) {
       const match = inSecond.get(name);
       const at = `${place.at}[${name}]`;
-      if (match === undefined) out.push(oneSided(place, at, 'removed', entry, lineOf(entry, 'first'), ownName));
+      if (match === undefined) out.push(oneSided(place, at, 'removed', entry, explain(entry, 'first'), ownName));
       else compareElements(entry, match, place, at, parents, sides, out);
     }
     const inFirst = new Set(named.first.map((entry) => entry.name));
     for (const { name, entry } of named.second) {
       if (!inFirst.has(name)) {
-        out.push(oneSided(place, `${place.at}[${name}]`, 'added', entry, lineOf(entry, 'second'), ownName));
+        out.push(oneSided(place, `${place.at}[${name}]`, 'added', entry, explain(entry, 'second'), ownName));
       }
     }
     const names = (list: readonly { readonly name: string }[]): string[] => list.map((entry) => entry.name);
@@ -464,7 +569,7 @@ function compareLists(
   // Entries without names are matched by what they mean. Those left over are held against each other in their order.
   const entriesOf = (side: 'first' | 'second'): Entry[] =>
     kept[side].map(({ entry, index }) => {
-      const without = withoutDefaults(entry, place, parents[side].children, sides[side]);
+      const without = withoutDefaults(entry, place, parents[side].children, stateAt(sides[side], entry, place));
       return { entry, index, form: without === null ? '' : formOf(without, place) };
     });
   const free = new Map<string, Entry[]>();
@@ -491,10 +596,10 @@ function compareLists(
     }
   }
   for (const entry of leftFirst.slice(leftSecond.length)) {
-    out.push(oneSided(place, at(entry), 'removed', entry.entry, lineOf(entry.entry, 'first')));
+    out.push(oneSided(place, at(entry), 'removed', entry.entry, explain(entry.entry, 'first')));
   }
   for (const entry of leftSecond.slice(leftFirst.length)) {
-    out.push(oneSided(place, at(entry), 'added', entry.entry, lineOf(entry.entry, 'second')));
+    out.push(oneSided(place, at(entry), 'added', entry.entry, explain(entry.entry, 'second')));
   }
   const order = pairs.map(([, match]) => match.index);
   if (set === undefined && order.some((index, n) => n > 0 && index < (order[n - 1] ?? index))) {
@@ -524,29 +629,63 @@ const orderOf = (place: Place): Difference => ({
   mayBeDefault: false,
 });
 
+/** A difference of an element both sides have with other values, which no line explains. */
+const changedAt = (place: Place, at: string, first: string | null, second: string | null): Difference => ({
+  type: place.type,
+  at,
+  element: place.element,
+  change: 'changed',
+  first,
+  second,
+  explained: null,
+  mayBeDefault: false,
+});
+
+/**
+ * A formula as its tokens, without comments and white space, with every name in lower case, as Salesforce reads a name
+ * in any case. `null` where the formula cannot be read: then its text is compared.
+ */
+function formulaForm(text: string, writing: 'field' | 'flow'): string | null {
+  const parsed = parseFormula(text, { mergeFields: writing === 'flow' });
+  if (parsed.problem !== null) return null;
+  return parsed.tokens
+    .map((token) => {
+      // A name in a merge field of a flow is another token than the same name written bare.
+      if (token.kind === 'name') return `${token.mergeField === true ? 'f' : 'n'}${token.text.toLowerCase()}`;
+      if (token.kind === 'text') return `t${token.value}`;
+      if (token.kind === 'mark') return `m${token.text}`;
+      return `d${text.slice(token.start, token.end)}`;
+    })
+    .join('\u0000');
+}
+
+/** True if two texts of an element that holds a formula are the same formula (decision record 0117). */
+function sameFormula(place: Place, first: string, second: string): boolean {
+  const writing = formulaFor(place.type, place.path);
+  if (writing === undefined) return false;
+  const form = formulaForm(first, writing);
+  return form !== null && form === formulaForm(second, writing);
+}
+
 function compareElements(
   first: MeaningElement,
   second: MeaningElement,
   place: Place,
   at: string,
   parents: { readonly first: MeaningElement; readonly second: MeaningElement },
-  sides: Sides,
+  states: States,
   out: Difference[],
 ): void {
+  // At the top of a component, each side knows its component.
+  const sides =
+    place.path.length === 0
+      ? { first: stateAt(states.first, first, place), second: stateAt(states.second, second, place) }
+      : states;
   const attributes = (element: MeaningElement): string =>
     element.attributes.map(({ name, value }) => `${name}=${value}`).join('\n');
   if (isLeaf(first) && isLeaf(second) && attributes(first) === attributes(second)) {
-    if (first.text !== second.text) {
-      out.push({
-        type: place.type,
-        at,
-        element: place.element,
-        change: 'changed',
-        first: first.text,
-        second: second.text,
-        explained: null,
-        mayBeDefault: false,
-      });
+    if (first.text !== second.text && !sameFormula(place, first.text ?? '', second.text ?? '')) {
+      out.push(changedAt(place, at, first.text, second.text));
     }
     return;
   }
@@ -554,18 +693,7 @@ function compareElements(
     const one = withoutDefaults(first, place, parents.first.children, sides.first);
     const other = withoutDefaults(second, place, parents.second.children, sides.second);
     const form = (element: MeaningElement | null): string => (element === null ? '' : formOf(element, place));
-    if (form(one) !== form(other)) {
-      out.push({
-        type: place.type,
-        at,
-        element: place.element,
-        change: 'changed',
-        first: formOf(first, place),
-        second: formOf(second, place),
-        explained: null,
-        mayBeDefault: false,
-      });
-    }
+    if (form(one) !== form(other)) out.push(changedAt(place, at, formOf(first, place), formOf(second, place)));
     return;
   }
   const names = [...new Set([...first.children, ...second.children].map((child) => child.name))].sort();
@@ -584,7 +712,7 @@ function compareElements(
 
 /**
  * Where two files differ in what they mean, the second held against the first, in the order of the elements.
- * `sides` says what each side knows beside the file, which a record type needs.
+ * `sides` says what each side knows beside the file, which a record type and a list of permissions need.
  */
 export function compareFiles(first: FileMeaning, second: FileMeaning, sides: Sides = {}): Difference[] {
   const valueOf = (meaning: FileMeaning): string | null =>
@@ -606,7 +734,7 @@ export function compareFiles(first: FileMeaning, second: FileMeaning, sides: Sid
   if (first.form === 'xml' && second.form === 'xml' && first.root.name === second.root.name) {
     const out: Difference[] = [];
     const parents = { first: first.root, second: second.root };
-    compareElements(first.root, second.root, rootPlace(first.root), '', parents, { ...sides }, out);
+    compareElements(first.root, second.root, rootPlace(first.root), '', parents, statesOf(sides), out);
     return out;
   }
   if (first.form === 'text' && second.form === 'text' && first.text === second.text) return [];
@@ -705,7 +833,7 @@ export function comparePart(first: PartFile, second: PartFile, sides: Sides = {}
   // An entry and a file of its own are compared at the place of the entry, which gives the type of the part.
   const { place, at } = first.part === undefined && second.part !== undefined ? other : one;
   const out: Difference[] = [];
-  compareElements(one.entry, other.entry, place, at, { first: one.root, second: other.root }, sides, out);
+  compareElements(one.entry, other.entry, place, at, { first: one.root, second: other.root }, statesOf(sides), out);
   return out;
 }
 
@@ -730,7 +858,10 @@ function activeValues(set: MeaningElement, entries: string): string[] {
  * has the values of its own value set that are not inactive, or those of the global value set it takes its values
  * from. `undefined` where the path is not that of a record type in the source format.
  */
-export function recordTypeContext(path: string, read: (path: string) => Uint8Array | null): SideContext | undefined {
+export function recordTypeContext(
+  path: string,
+  read: (path: string) => Uint8Array | null,
+): Required<Pick<SideContext, 'picklistValues'>> | undefined {
   const match = /^(|.*\/)objects\/([^/]+)\/recordTypes\/[^/]+\.recordType-meta\.xml$/.exec(path);
   if (match === null) return undefined;
   const [, root = '', object = ''] = match;

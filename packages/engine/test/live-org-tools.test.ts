@@ -377,7 +377,9 @@ describe('how the files that came back differ in what they mean', () => {
       'objects/X__c/fields/C__c.field-meta.xml': field(
         '    <label>C</label>\n    <somethingNew>maybe</somethingNew>\n',
       ),
-      'profiles/P.profile-meta.xml': '<Profile><custom>true</custom></Profile>',
+      // The org writes an entry for a class of its own, which the project does not define.
+      'profiles/P.profile-meta.xml':
+        '<Profile><classAccesses><apexClass>SecretClass</apexClass><enabled>true</enabled></classAccesses><custom>true</custom></Profile>',
       'profiles/Q.profile-meta.xml': '<Profile><custom>true</custom></Profile>',
       'workflows/X__c.workflow-meta.xml': workflow('someone@example.com'),
     }).map(([path, text]) => [path, Buffer.from(text)]),
@@ -385,16 +387,18 @@ describe('how the files that came back differ in what they mean', () => {
 
   it('names the elements that differ, says which the table of defaults explains, and shows no value', () => {
     const { log } = collected();
-    const { lines, unexplained } = meaningLines(log, ours, (path) => theirs.get(path) ?? null);
+    const defines = (type: string, fullName: string): boolean => type === 'ApexClass' && fullName === 'A';
+    const { lines, unexplained } = meaningLines(log, ours, (path) => theirs.get(path) ?? null, defines);
     expect(lines).toEqual([
-      'What the files of the fixture project mean, held against the repository (decision records 0103 and 0113):',
+      'What the files of the fixture project mean, held against the repository (decision records 0103, 0113 and 0117):',
       'The same: 1. The same but for defaults the table of the engine explains: 1. Different only by the user of the outbound message, which the tool of the tests changes on the way: 1. Different only by entries the snapshot reads in part: 1. Different otherwise: 4.',
       'TYPE                     ELEMENT                           CHANGE            FILES  ENTRIES  EXPLAINED  MAY BE A DEFAULT',
       '(text)                   (the whole file)                  another value     1      1        0          0',
       'CustomField              description                       another value     1      1        0          0',
       'CustomField              somethingNew                      the org added     1      1        0          1',
       'CustomField              trackTrending                     the org added     1      1        1          0',
-      'Profile                  classAccesses                     the org left out  1      1        0          1',
+      'Profile                  classAccesses                     the org added     1      1        1          0',
+      'Profile                  classAccesses                     the org left out  1      1        0          0',
       'Profile                  description                       the org left out  1      1        0          1',
       'WorkflowOutboundMessage  outboundMessages/integrationUser  another value     1      1        0          0',
       '- classes/B.cls: (text) (the whole file) (another value)',
@@ -404,6 +408,28 @@ describe('how the files that came back differ in what they mean', () => {
     ]);
     expect(unexplained).toBe(4);
     expect(lines.join('\n')).not.toMatch(/secret|maybe|someone|billing-fixture/);
+  });
+
+  it('names a user permission an entry of a profile grants, which is a name of Salesforce, and no other name of an entry', () => {
+    const { log } = collected();
+    const profile = (entries: string): Buffer => Buffer.from(`<Profile><custom>true</custom>${entries}</Profile>`);
+    const permission = (name: string): string =>
+      `<userPermissions><enabled>true</enabled><name>${name}</name></userPermissions>`;
+    const access = `<classAccesses><apexClass>SecretClass</apexClass><enabled>true</enabled></classAccesses>`;
+    const path = 'profiles/R.profile-meta.xml';
+    const org = profile(`${access}${permission('ApiEnabled')}${permission('Secret-Plans')}${permission('ViewSetup')}`);
+    const { lines } = meaningLines(log, new Map([[path, profile(permission('ViewSetup'))]]), (one) =>
+      one === path ? org : null,
+    );
+    // A name that has not the form of a name is not shown, nor the class of an entry of the access to classes.
+    expect(lines.slice(2)).toEqual([
+      'TYPE     ELEMENT                      CHANGE         FILES  ENTRIES  EXPLAINED  MAY BE A DEFAULT',
+      'Profile  classAccesses                the org added  1      1        0          0',
+      'Profile  userPermissions              the org added  1      1        0          0',
+      'Profile  userPermissions[ApiEnabled]  the org added  1      1        0          0',
+      '- profiles/R.profile-meta.xml: Profile classAccesses (the org added); Profile userPermissions[ApiEnabled] (the org added); Profile userPermissions (the org added)',
+    ]);
+    expect(lines.join('\n')).not.toMatch(/secret/i);
   });
 });
 
@@ -424,7 +450,9 @@ describe('the test org held against the fixture project by the comparison of the
     change,
     first,
     second,
-    explained: explained ? { element, source: 'docs/research/phase-0/real-org.md#3', confirmedBy: null } : null,
+    explained: explained
+      ? { kind: 'default', element, source: 'docs/research/phase-0/real-org.md#3', confirmedBy: null }
+      : null,
     mayBeDefault: !explained && change === 'added',
   });
   const component = (
@@ -465,6 +493,7 @@ describe('the test org held against the fixture project by the comparison of the
     type,
     same: 0,
     sameButForDefaults: 0,
+    sameButForReferences: 0,
     changed: 0,
     added: 0,
     removed: 0,
@@ -482,6 +511,7 @@ describe('the test org held against the fixture project by the comparison of the
       counts('CustomField', { same: 2, sameButForDefaults: 1, changed: 1 }),
       counts('CustomObject', { same: 1, added: 2 }),
       counts('Profile', { changed: 1 }),
+      counts('RecordType', { same: 1, sameButForReferences: 1 }),
       counts('StaticResource', { added: 1 }),
       counts('WorkflowOutboundMessage', { changed: 1 }),
     ],
@@ -520,6 +550,17 @@ describe('the test org held against the fixture project by the comparison of the
       component('CustomObject', 'SecretPlans__c', 'added'),
       component('CustomObject', 'OtherSecret__c', 'added'),
       component('Profile', 'Admin', 'changed', [difference('Profile', 'classAccesses', 'removed', '<x/>', null)]),
+      component('RecordType', 'Invoice__c.Credit_Note', 'same', [], {
+        references: [
+          {
+            side: 'second',
+            from: buildKey({ type: 'RecordType', fullName: 'Invoice__c.Credit_Note' }),
+            to: 'CustomField:secret__c.plan__c',
+            kind: 'references',
+            op: null,
+          },
+        ],
+      }),
       component('StaticResource', 'Hidden', 'added'),
       component('WorkflowOutboundMessage', 'Invoice__c.Notify', 'changed', [
         difference(
@@ -561,15 +602,100 @@ describe('the test org held against the fixture project by the comparison of the
       'The test org held against the fixture project, component by component, by the comparison of the engine (decision records 0114 and 0115):',
       'The comparison is not complete: the snapshot of the test org is partial.',
       'What the analyses found is compared too.',
-      'Components of the fixture project: 12. The same: 5. The same but for defaults the table of the engine explains: 1. Changed only by the user of the outbound message: 1. Changed only by entries the snapshot reads in part: 1. Changed otherwise: 2. Not in the org: 1. Not read by the org: 1.',
+      'Components of the fixture project: 13. The same: 6. The same but for defaults the table of the engine explains: 1. Changed only by the user of the outbound message: 1. Changed only by entries the snapshot reads in part: 1. Changed otherwise: 2. Not in the org: 1. Not read by the org: 1.',
       '- ApexClass InvoiceService: (not XML) (the whole file) (another value); a reference only the org holds: ApexClass:invoiceservice reads (a name of the org that is not shown); a reference only the repository holds: ApexClass:invoiceservice reads CustomField:invoice__c.amount__c',
       '- ApexClass Gone: not in the org',
       '- CustomField Invoice__c.Note__c: CustomField somethingNew (the org added, may be a default)',
       '- ApexPage Invoices: not compared, the org listed it and did not hand it out',
+      'Of the same, with references that only one analysis found, which make no difference (decision record 0117): 1.',
+      '- RecordType Invoice__c.Credit_Note: a reference only the org holds: RecordType:invoice__c.credit_note references (a name of the org that is not shown)',
       'Components only the org holds: 4, by type: CustomObject 2, CustomTab 1, StaticResource 1.',
     ]);
     expect([unexplained, inPart]).toEqual([4, 1]);
     expect(lines.join('\n')).not.toMatch(/secret|maybe|someone|hidden|plan__c/i);
+  });
+
+  it('names a user permission an entry of a profile of the project grants, and no other name of an entry', () => {
+    const { log } = collected();
+    const clerk = component('Profile', 'Billing_Clerk', 'changed', [
+      { ...difference('Profile', 'userPermissions', 'added', null, '<x/>'), at: 'userPermissions[ApiEnabled]' },
+      { ...difference('Profile', 'classAccesses', 'added', null, '<x/>'), at: 'classAccesses[SecretClass]' },
+      {
+        ...difference('Profile', 'userPermissions/enabled', 'changed', 'true', 'false'),
+        at: 'userPermissions[ViewSetup]/enabled',
+      },
+    ]);
+    const { lines } = comparisonLines(
+      log,
+      { ...report, types: [counts('Profile', { changed: 1 })], components: [clerk], notRead: [] },
+      new Set([clerk.key]),
+    );
+    expect(lines.filter((line) => line.startsWith('- '))).toEqual([
+      '- Profile Billing_Clerk: Profile userPermissions[ApiEnabled] (the org added, may be a default); Profile classAccesses (the org added, may be a default); Profile userPermissions[ViewSetup]/enabled (another value)',
+    ]);
+    expect(lines.join('\n')).not.toMatch(/secret/i);
+  });
+
+  it('names a user permission only in the three types that hold them, at the root of the file, and only as a name', () => {
+    const { log } = collected();
+    log.forbid('https://acmeorg.my.salesforce.example');
+    const at = (type: string, place: string, element = 'userPermissions'): Difference => ({
+      ...difference(type, element, 'removed', '<x/>', null),
+      at: place,
+    });
+    const of = (type: string, fullName: string, differences: readonly Difference[]): Component =>
+      component(type, fullName, 'changed', differences);
+    const components = [
+      // A muting permission set mutes a user permission, and a permission set grants one: both are named.
+      of('MutingPermissionSet', 'Invoice_No_Create', [at('MutingPermissionSet', 'userPermissions[ApiEnabled]')]),
+      of('PermissionSet', 'Invoice_Viewer', [at('PermissionSet', 'userPermissions[ViewSetup]')]),
+      // A group of permission sets holds none, nor does an object: a list of that name there is not shown.
+      of('PermissionSetGroup', 'Billing_Team', [at('PermissionSetGroup', 'userPermissions[ApiEnabled]')]),
+      of('CustomObject', 'Invoice__c', [at('CustomObject', 'userPermissions[ApiEnabled]')]),
+      of('Profile', 'Billing_Clerk', [
+        // A place by number, a list below the root, a forbidden word and a bracket in the name are not shown.
+        at('Profile', 'userPermissions[2]'),
+        at('Profile', 'loginFlows/userPermissions[AcmeSecret]', 'loginFlows/userPermissions'),
+        at('Profile', 'userPermissions[Acmeorg]'),
+        at('Profile', 'userPermissions[AcmeSecret]/x]/enabled', 'userPermissions/enabled'),
+      ]),
+    ];
+    const { lines } = comparisonLines(
+      log,
+      {
+        ...report,
+        types: components.map((one) => counts(one.type, { changed: 1 })),
+        components,
+        notRead: [],
+      },
+      new Set(components.map((one) => one.key)),
+    );
+    expect(lines.filter((line) => line.startsWith('- '))).toEqual([
+      '- MutingPermissionSet Invoice_No_Create: MutingPermissionSet userPermissions[ApiEnabled] (the org left out)',
+      '- PermissionSet Invoice_Viewer: PermissionSet userPermissions[ViewSetup] (the org left out)',
+      '- PermissionSetGroup Billing_Team: PermissionSetGroup userPermissions (the org left out)',
+      '- CustomObject Invoice__c: CustomObject userPermissions (the org left out)',
+      '- Profile Billing_Clerk: Profile userPermissions (the org left out); Profile loginFlows/userPermissions (the org left out); Profile userPermissions/enabled (the org left out)',
+    ]);
+    expect(lines.join('\n')).not.toMatch(/secret|acmeorg/i);
+  });
+
+  it('counts a user permission the org left out as a difference, not as an entry the snapshot reads in part', () => {
+    const { log } = collected();
+    const profile = (entries: string): Buffer => Buffer.from(`<Profile><custom>true</custom>${entries}</Profile>`);
+    const permission = (name: string, enabled: boolean): string =>
+      `<userPermissions><enabled>${String(enabled)}</enabled><name>${name}</name></userPermissions>`;
+    const access = `<classAccesses><apexClass>InvoiceService</apexClass><enabled>true</enabled></classAccesses>`;
+    const path = 'profiles/R.profile-meta.xml';
+    // The org writes the permission as giving nothing, which means the same as no entry, and leaves out the access to
+    // a class, which a chunk of the snapshot can leave out.
+    const ours = new Map([[path, profile(`${access}${permission('ViewSetup', true)}`)]]);
+    const org = profile(permission('ViewSetup', false));
+    const { lines, unexplained } = meaningLines(log, ours, (one) => (one === path ? org : null));
+    expect(lines.filter((line) => line.startsWith('- '))).toEqual([
+      '- profiles/R.profile-meta.xml: Profile userPermissions[ViewSetup] (the org left out)',
+    ]);
+    expect(unexplained).toBe(1);
   });
 
   it('names a part or an end the org holds only where it is of the project, and counts what has no key by side', () => {

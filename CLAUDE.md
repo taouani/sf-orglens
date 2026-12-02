@@ -34,8 +34,9 @@ These rules come from the maintainer and apply to every phase.
 - No credentials anywhere: not in code, tests, fixtures, logs, workflow files or pull request text. Credentials for the
   test org exist only as GitHub Actions secrets and are used only by the live-org workflow, which a maintainer starts
   and which logs in once a week by itself. Its log is public: a step of it prints sentences of its own. They hold
-  numbers, codes, the kinds and resolutions of references, names of metadata types and of their elements, and
-  names of the fixture project, among them the standard fields and objects the mock org of the tests writes into its
+  numbers, codes, the kinds and resolutions of references, names of metadata types and of their elements, the names
+  of the user permissions of Salesforce that an entry of a profile, a permission set or a muting permission set names,
+  and names of the fixture project, among them the standard fields and objects the mock org of the tests writes into its
   descriptions of the objects of the project. They hold no name of another component of the org, only how such a name is
   built. They hold no message that OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form
   the step lists. Of a message in another form, only the words of a short list of everyday words are shown
@@ -346,13 +347,18 @@ packages/cli   the `orglens` binary                            imports only `@sf
   entities, comments, namespaces, white space around texts and order of elements of different names mean nothing, and
   any other file is its bytes. An element that holds what Salesforce writes where a file gives nothing, by the table
   of `engines/defaults.ts`, means the same as none, and each line of the table names the note of the test org that
-  shows the element. A list is in order unless the table makes it a set, and its entries are matched by their names.
+  shows the element. A line can also explain any text where the component is so, such as the places of a flow laid
+  out automatically, and an entry of permissions that gives nothing means the same as none. A list is in order unless
+  the table makes it a set, and its entries are matched by their names. A formula is compared by its tokens, and an entry of permissions
+  that only a snapshot of an org holds for a component the other side does not define is explained (decision record
+  0117). The JSON says which kind of line explained a difference.
   `engines/compare.ts` joins the components of two snapshots by key (decision record 0114): a component is what the
   source resolves its files into, with what the analysis holds below it, and one that a side holds only through its
   parts is `added` or `removed`. Its files are paired by their names below the folder of their `-meta.xml` file and
   read only where their blobs differ. A part inside the file of another is compared by its own entry on each side, and
   that file without the entries of parts. The references are held by their two ends, their kind and `op`, read only
-  for versions that differ, and compared only where both sides were analysed by one version of the engine.
+  for versions that differ, and compared only where both sides were analysed by one version of the engine. A
+  reference on one side only is listed, and does not make a component changed.
   `orglens compare <first> [second]` (`api/compare.ts`, decision record 0115) holds the second snapshot against the
   first. A side named alone is held against the source it `tracks` or is a sandbox of, which the command line finds. A
   component that one side defines and the other may lack only because it did not read it (listed and not handed out,
