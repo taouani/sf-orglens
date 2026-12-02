@@ -30,8 +30,10 @@ The statements below are choices of the author of this record. The maintainer ca
 2. **Joined by key.** A side defines a component where it has files of its own or an entry in the file of another. A
    component that one side defines and the other does not is `added` or `removed`: the other side does not hold it,
    or holds it only because the analysis found parts of it, as a repository holds a standard object of which it has
-   only fields. Nothing else of it is compared. A component the source resolves and that cannot be given a key is not
-   compared, and the comparison names it (`notCompared`).
+   only fields. Nothing else of it is compared. A component that only one side holds, and only through parts of it,
+   is defined by neither and is no component of the comparison: its parts are added or removed (record
+   [0120](0120-what-refers-to-the-changes-between-two-commits.md)). A component the source resolves and that cannot be
+   given a key is not compared, and the comparison names it (`notCompared`).
 3. **Files.** The files of a component at the same path on both sides are a pair. The others are paired by their
    names within the component: the path below the folder of the file of metadata (`-meta.xml`) of the component the
    file lies in, or else below the folder that holds all files of the component. So a repository with the folders of a

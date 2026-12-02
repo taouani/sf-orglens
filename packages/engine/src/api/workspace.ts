@@ -706,20 +706,30 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
               store.close();
             }
           }
-          const base = await takeOne(name, { ref: commits.base });
-          const head = await takeOne(name, { ref: commits.head }).catch((error: unknown) => {
-            // The snapshot of the first commit is stored by now, and is the latest of the source: the error says so.
-            if (!isEngineError(error)) throw error;
-            throw new EngineError(
-              error.code,
-              `The snapshot of the second commit, ${commits.head.slice(0, 10)}, failed, and snapshot #${String(base.snapshot.id)} of the first commit is the latest of "${name}" now. ${error.message}`,
-              {
+          /**
+           * The error of the snapshot of a commit, which names the commit. Where only the analysis failed, the snapshot
+           * of the commit is stored and is the latest of the source, and the error says so itself.
+           */
+          const ofCommit =
+            (commit: string, said: string) =>
+            (error: unknown): never => {
+              if (isAnalysisFailure(error) || !isEngineError(error)) throw error;
+              throw new EngineError(error.code, `${said} ${error.message}`, {
                 ...(error.hint === undefined ? {} : { hint: error.hint }),
-                details: { ...error.details, commit: commits.head },
+                details: { ...error.details, commit },
                 cause: error,
-              },
-            );
-          });
+              });
+            };
+          const base = await takeOne(name, { ref: commits.base }).catch(
+            ofCommit(commits.base, `The snapshot of the first commit, ${commits.base.slice(0, 10)}, failed.`),
+          );
+          // The snapshot of the first commit is stored by now, and is the latest of the source: the error says so.
+          const head = await takeOne(name, { ref: commits.head }).catch(
+            ofCommit(
+              commits.head,
+              `The snapshot of the second commit, ${commits.head.slice(0, 10)}, failed, and snapshot #${String(base.snapshot.id)} of the first commit is the latest of "${name}" now.`,
+            ),
+          );
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
           try {
             return await changesOf(

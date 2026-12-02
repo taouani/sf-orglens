@@ -179,7 +179,7 @@ describe('orglens impact --base --head', () => {
     );
   });
 
-  it('says which commit failed where the snapshot of the second one fails', async () => {
+  it('says which commit failed where the snapshot of one of them fails', async () => {
     const failing = dirs.next();
     cpSync(FIXTURE, join(failing, 'project'), { recursive: true });
     const first = commitAll(join(failing, 'project'), dirs.next());
@@ -196,6 +196,15 @@ describe('orglens impact --base --head', () => {
     });
     expect(shown.error?.message).toContain(
       `The snapshot of the second commit, ${second.slice(0, 10)}, failed, and snapshot #1 of the first commit is the latest of "project" now.`,
+    );
+    // The other way round, the snapshot of the first commit fails, and no snapshot of the second is taken.
+    const reversed = await orglensJson(failing, ['impact', '--base', second, '--head', first]);
+    expect(reversed.error).toMatchObject({
+      code: 'SOURCE_READ_FAILED',
+      details: { reason: 'PROJECT_FILE_MISSING', commit: second },
+    });
+    expect(reversed.error?.message).toMatch(
+      new RegExp(`^The snapshot of the first commit, ${second.slice(0, 10)}, failed\\. `),
     );
   });
 
@@ -245,5 +254,30 @@ describe('orglens impact --base --head', () => {
     const none = await orglensJson(other, ['impact', '--base', 'main', '--head', 'main']);
     expect([none.code, none.error?.code]).toEqual([2, 'USAGE']);
     expect(none.error?.message).toContain('The workspace declares no source of the kind "git"');
+  });
+
+  it('says where an answer stops at its depth, and suggests a command that asks the same question', async () => {
+    const shown = await orglens(dir, [
+      'impact',
+      '--source',
+      'project',
+      '--base',
+      base,
+      '--head',
+      head,
+      '--depth',
+      '1',
+      '--min-confidence',
+      'probable',
+      '--limit',
+      '2',
+    ]);
+    expect(shown.code).toBe(0);
+    const lines = shown.stdout.trimEnd().split('\n');
+    expect(lines).toContain('The answer stops at depth 1, and references lead further.');
+    // The snapshot of the commit is a new one, whose number depends on the tests before.
+    expect(lines.at(-1)).toMatch(
+      /^What an answer does not cover is shown in full where the change is asked about alone, as: orglens impact "ApexClass:invoicepricing#method:discount\(account\)" --source project --snapshot \d+ --depth 1 --min-confidence probable --limit 2$/,
+    );
   });
 });

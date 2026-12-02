@@ -1421,7 +1421,7 @@ function askedInName(change: ChangeImpact): string {
  * The text of the answer about the changes between two commits (decision record 0120): the changes in a table, and
  * after it the results of each answer. Without `calls`, a table leaves out the results reached through a call.
  */
-function changesLines(report: ChangesReport, calls: boolean): string[] {
+function changesLines(report: ChangesReport, calls: boolean, asked: string): string[] {
   const { base, head, counts } = report;
   const commit = (snapshot: ComparedSnapshot): string =>
     snapshot.commit === null ? `snapshot #${String(snapshot.id)}` : `commit ${shortCommit(snapshot.commit)}`;
@@ -1521,7 +1521,8 @@ function changesLines(report: ChangesReport, calls: boolean): string[] {
     }
     const shown = calls ? answer.results : answer.results.filter((result) => !result.viaCalls);
     // An answer that found nothing and misses nothing says all in the table. One whose results --no-calls hides says so.
-    if (answer.results.length === 0 && reasons.length === 0 && answer.packagesLeftOut === 0) continue;
+    const more = answer.beyondDepth || answer.unresolved.length > 0 || answer.newerVersions.length > 0;
+    if (answer.results.length === 0 && reasons.length === 0 && answer.packagesLeftOut === 0 && !more) continue;
     lines.push('', `What refers to ${change.key}, in snapshot ${askedInName(change)}:`);
     if (answer.results.length === 0) lines.push('Nothing that was analysed refers to it.');
     if (shown.length < answer.results.length) {
@@ -1536,15 +1537,36 @@ function changesLines(report: ChangesReport, calls: boolean): string[] {
       );
     }
     if (reasons.length > 0) lines.push(`The answer is not complete: ${reasons.join(', and ')}.`);
+    if (answer.beyondDepth) {
+      lines.push(`The answer stops at depth ${String(answer.depth)}, and references lead further.`);
+    }
+    if (answer.unresolved.length > 0) {
+      lines.push(
+        `${count(answer.unresolved.length, 'reference names', 'references name')} something that has no component in the snapshot.`,
+      );
+    }
+    for (const { flow, active } of answer.newerVersions) {
+      lines.push(
+        `${flow} has a version newer than its active version ${String(active)}, which is not analysed: the answer is about the active version.`,
+      );
+    }
     if (shown.length > 0) lines.push(...resultsTable(shown, true));
   }
 
+  // The command that shows an answer in full asks the same question: the options of the answers are in `asked`.
+  const ask = (change: ChangeImpact, snapshot: ImpactReport['snapshot']): string =>
+    `orglens impact "${change.key}" --source ${snapshot.source} --snapshot ${String(snapshot.id)}${asked === '' ? '' : ` ${asked}`}`;
   const first = answered.find((change) => change.answer?.complete === false);
+  const named = answered.find((change) => (change.answer?.unresolved.length ?? 0) > 0);
   if (first !== undefined && first.answer !== null) {
-    const { snapshot } = first.answer;
     lines.push(
       '',
-      `What an answer does not cover is shown in full where the change is asked about alone, as: orglens impact "${first.key}" --source ${snapshot.source} --snapshot ${String(snapshot.id)}`,
+      `What an answer does not cover${named === undefined ? '' : ', and what its references name that has no component,'} is shown in full where the change is asked about alone, as: ${ask(first, first.answer.snapshot)}`,
+    );
+  } else if (named !== undefined && named.answer !== null) {
+    lines.push(
+      '',
+      `What the references of an answer name that has no component is shown in full where the change is asked about alone, as: ${ask(named, named.answer.snapshot)}`,
     );
   }
   return lines;
@@ -1584,9 +1606,20 @@ async function impactOfChanges(context: Context, options: ImpactCommandOptions):
     packages: options.packages,
     limit,
   });
+  // The options that change an answer, so that the command the text suggests for one change asks the same question.
+  const asked = [
+    depth === undefined ? null : `--depth ${String(depth)}`,
+    options.minConfidence === undefined || options.minConfidence === 'possible'
+      ? null
+      : `--min-confidence ${options.minConfidence}`,
+    options.packages === true ? '--packages' : null,
+    limit === undefined ? null : `--limit ${String(limit)}`,
+  ]
+    .filter((option) => option !== null)
+    .join(' ');
   return {
     data: report,
-    lines: changesLines(report, options.calls !== false),
+    lines: changesLines(report, options.calls !== false, asked),
     exitCode: report.mayMiss ? EXIT.partial : EXIT.ok,
   };
 }

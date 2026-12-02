@@ -50,13 +50,17 @@ The statements below are choices of the author of this record. The maintainer ca
    inner class that one analysis holds and the other not (`added` or `removed`), but not the members of an inner
    class that is added or removed, which come and go with it: an answer about the inner class covers them. It also
    lists each one both hold whose own text differs (`changed`). Where a side does not know the hash, which only a
-   version stored before the column was there can lack, the member counts as changed where its versions differ.
+   version stored before the column was there can lack, the member counts as changed where its versions differ. A
+   class that does not parse on one side has no members there, so each member counts as added or removed. The error
+   `APEX_MALFORMED` of that analysis makes the comparison incomplete, so the answer says that it may miss a change, and
+   a rule of what breaks (work package 5) cannot take such a member as deleted.
 3. **An element of a flow differs where its entry means something else.** The XML of an element in the file is not its
    meaning: an org lays a flow out again and moves every element, which the table of defaults explains (record
    [0117](0117-what-run-40-changes-in-the-comparison.md)). So an element counts as changed where a difference of the
    file that no line of the table explains is inside its entry. That entry is the first step of the place of the
-   difference (`decisions[Was_Never_Paid]/...`), or `start` for the start of the flow. An element only one analysis
-   holds is `added` or `removed`, as a member is.
+   difference (`decisions[Was_Never_Paid]/...`), or `start` for the start of the flow. A group of values of the builder,
+   `processMetadataValues` or `customProperties`, holds no element, as the reader of flows reads it, also where an entry
+   of it has the name of one. An element only one analysis holds is `added` or `removed`, as a member is.
 4. **A component says whether it differs outside its parts** (`itself`). A class or a trigger does where its own text
    differs, or a file other than its code, such as the file of its metadata. A flow does where a difference that is not
    explained is outside every element, such as its label. A file of labels or of workflow rules does where it differs

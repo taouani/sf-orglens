@@ -677,6 +677,27 @@ describe('a comparison of two snapshots', () => {
         },
       ]);
     });
+
+    it('is no component where only one side holds it and neither defines it, and its field is added or removed', () => {
+      // A second commit adds the first field of a standard object, whose object no file of either side defines.
+      const path = 'objects/Contact/fields/Nickname__c.field-meta.xml';
+      const withField = side(
+        { [path]: field() },
+        [{ type: 'CustomField', fullName: 'Contact.Nickname__c', files: [path] }],
+        {
+          analysed: {
+            'CustomObject:contact': { version: 1, name: 'Contact' },
+            'CustomField:contact.nickname__c': { version: 2, name: 'Contact.Nickname__c' },
+          },
+        },
+      );
+      expect(changes(compareSnapshots(side({}, []), withField).components)).toEqual({
+        'CustomField:contact.nickname__c': 'added',
+      });
+      expect(changes(compareSnapshots(withField, side({}, [])).components)).toEqual({
+        'CustomField:contact.nickname__c': 'removed',
+      });
+    });
   });
 
   it('compares only the files where a side was not analysed, or two versions of the engine analysed them', () => {
@@ -858,7 +879,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         );
         // The events of a trigger are outside every member.
         edit(join(folder, 'triggers', 'InvoiceLineTrigger.trigger'), 'before update)', 'before update, after insert)');
-        // An element of a flow, and the label of another flow.
+        // An element of a flow, and the description of another flow.
         const flows = join(folder, 'flows');
         edit(join(flows, 'Invoice_Purge_Void.flow-meta.xml'), '<label>Never Paid</label>', '<label>Not Paid</label>');
         edit(
@@ -887,6 +908,21 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         },
         { key: 'Flow:invoice_recalculate', parts: [], itself: true },
       ]);
+    });
+
+    it('takes a value of the builder of a flow for no element, also where it has the name of one', async () => {
+      const { components } = await twice((folder) => {
+        const path = join(folder, 'flows', 'Invoice_Recalculate.flow-meta.xml');
+        const text = readFileSync(path, 'utf8');
+        expect(text).toContain('<name>Set_Amount</name>');
+        const value = '<processMetadataValues><name>Set_Amount</name><value><stringValue>X</stringValue></value>';
+        writeFileSync(path, text.replace('</Flow>', `    ${value}</processMetadataValues>\n</Flow>`));
+      });
+      expect(
+        components
+          .filter((one) => one.change !== 'same')
+          .map(({ key: changedKey, parts, itself }) => ({ key: changedKey, parts, itself })),
+      ).toEqual([{ key: 'Flow:invoice_recalculate', parts: [], itself: true }]);
     });
 
     it('lists the one member that changes in a file written with other line ends', async () => {

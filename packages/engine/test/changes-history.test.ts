@@ -8,6 +8,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ChangesReport } from '../src/api/changes.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
@@ -241,6 +242,37 @@ describe('what refers to the changes of the history of the fixture project', () 
     expect(await failure(changes)).toMatchObject({ code: 'SNAPSHOT_NOT_ANALYSED', details: { source: 'deployed' } });
     // Nothing of the project was taken.
     expect(await failure(() => other.coverage('project'))).toMatchObject({ code: 'SNAPSHOT_NOT_FOUND' });
+  }, 60_000);
+
+  it('says the error of the analysis alone where only the analysis of the second snapshot fails', async () => {
+    const root = temp.next();
+    writeHistory(join(root, 'project'));
+    writeFileSync(
+      join(root, 'orglens.toml'),
+      'schema_version = 1\n[sources.project]\nkind = "git"\nrepo = "project"\n',
+    );
+    mkdirSync(join(root, '.orglens'));
+    const path = join(root, '.orglens', 'orglens.db');
+    const [driver] = DRIVERS;
+    if (driver === undefined) throw new Error('no driver');
+    openStore({ path, driver }).close();
+    // From the second snapshot on, the database refuses to store an analysis.
+    const direct = new DatabaseSync(path);
+    direct.exec(
+      `CREATE TRIGGER refuse_analysis BEFORE INSERT ON snapshot_analysis WHEN NEW.snapshot_id > 1
+       BEGIN SELECT RAISE(ABORT, 'refused for the test'); END`,
+    );
+    direct.close();
+    const other = await openWorkspace({ root, env: {} });
+    // The snapshot of the second commit is stored and is the latest, as the error of the analysis says: the error
+    // does not say that the first is.
+    expect(await failure(() => other.impactOfChanges('project', { base: 'main', head: 'add' }))).toMatchObject({
+      code: 'STORE_FAILED',
+      message: expect.stringMatching(
+        /^Snapshot #2 of the source "project" is stored, and its analysis failed\. /,
+      ) as string,
+      details: { source: 'project', snapshot: 2 },
+    });
   }, 60_000);
 
   it('refuses a source of another kind, the source itself with in, and a source of in without a snapshot', async () => {

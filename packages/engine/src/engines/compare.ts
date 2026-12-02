@@ -24,7 +24,7 @@
  * tiers. What the analyses found is compared only where both sides were analysed by one version of the engine.
  */
 import { buildKey, parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
-import { FLOW_START } from '../extraction/flows.ts';
+import { FLOW_START, NO_ELEMENTS } from '../extraction/flows.ts';
 import type { ResolvedComponent } from '../sources/resolve.ts';
 import type { ReferenceEnds, SnapshotContents } from '../store/contents.ts';
 import {
@@ -423,7 +423,15 @@ export function compareSnapshots(first: ComparedSide, second: ComparedSide, opti
     return found.sort((a, b) => byText(a.first ?? a.second ?? '', b.first ?? b.second ?? ''));
   };
 
-  const keys = [...new Set([...units.first.keys(), ...units.second.keys()])].sort(byText);
+  // A component that one side holds only through its parts, such as a standard object of which it holds a field, and
+  // the other side does not hold at all, is defined by neither: it is no component of the comparison, and its parts
+  // are added or removed.
+  const keys = [...new Set([...units.first.keys(), ...units.second.keys()])]
+    .filter((key) => {
+      const held = [units.first.get(key), units.second.get(key)].filter((unit) => unit !== undefined);
+      return held.length === 2 || held.some(definesUnit);
+    })
+    .sort(byText);
   /** Whether both sides define a component, or neither does, so that it is compared. */
   const compared = (key: ComponentKey): boolean => {
     const mine = units.first.get(key);
@@ -512,10 +520,13 @@ export function compareSnapshots(first: ComparedSide, second: ComparedSide, opti
 /** The types whose parts the analysis finds below them, and whose parts a comparison tells (decision record 0119). */
 const BY_LINES: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
 
-/** The name of the element of a flow that a difference of its file is in, from where it is. `undefined`: none. */
+/**
+ * The name of the element of a flow that a difference of its file is in, from where it is. `undefined`: none. A group
+ * of values of the builder, such as `processMetadataValues`, holds no element, as the reader of flows reads it.
+ */
 function elementAt(at: string): string | undefined {
   const match = /^([^[/]+)(?:\[([^\]]*)\])?(?:\/|$)/.exec(at);
-  if (match === null) return undefined;
+  if (match === null || NO_ELEMENTS.has(match[1] ?? '')) return undefined;
   if (match[2] !== undefined) return match[2];
   return match[1] === 'start' ? FLOW_START : undefined;
 }

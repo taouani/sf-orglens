@@ -355,8 +355,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   that only a snapshot of an org holds for a component the other side does not define is explained (decision record
   0117). The JSON says which kind of line explained a difference.
   `engines/compare.ts` joins the components of two snapshots by key (decision record 0114): a component is what the
-  source resolves its files into, with what the analysis holds below it, and one that a side holds only through its
-  parts is `added` or `removed`. Its files are paired by their names below the folder of their `-meta.xml` file and
+  source resolves its files into, with what the analysis holds below it, and one that a side defines and the other
+  holds only through its parts, or not at all, is `added` or `removed`. One that only one side holds, through its parts,
+  is no component of the comparison. Its files are paired by their names below the folder of their `-meta.xml` file and
   read only where their blobs differ. A part inside the file of another is compared by its own entry on each side, and
   that file without the entries of parts, and the component of that file is changed with each part inside it that is
   added, removed or changed, which it lists (`parts`, decision record 0118). It lists a member of a class or a trigger

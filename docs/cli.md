@@ -1396,7 +1396,9 @@ The example is shortened, as the one above is.
 - **The commits.** Git is asked for both before a snapshot is taken: a name it does not know ends the command with
   `SOURCE_READ_FAILED` (`REF_NOT_FOUND`), and no snapshot is taken. Where the snapshot of the second commit fails for
   another reason, such as a project file the commit deletes, that of the first is stored by then and is the latest
-  snapshot of the source: the error says so and names the commit in `details.commit`.
+  snapshot of the source: the error says so and names the commit in `details.commit`, as the error of the first
+  snapshot names its commit. Where only the analysis of the second snapshot fails, that snapshot is stored and is the
+  latest, and the error of the analysis says so itself.
 - **The changes.** Every component that the second commit adds, removes or changes, as `orglens compare` finds it, and
   after each changed class, trigger and flow the members and elements whose own lines or block differ (decision record
   [0119](adr/0119-the-members-and-elements-a-change-touches.md)). A component that is the same is no change, also where
@@ -1414,8 +1416,12 @@ The example is shortened, as the one above is.
 - **The options** `--depth`, `--min-confidence`, `--packages`, `--limit` and `--no-calls` hold for each answer as they
   hold for one. `--snapshot` and `--outgoing` are refused with `--base`.
 - **The text** lists the changes in a table, with the snapshot each is asked about in, how many components it found and
-  whether its answer is complete, and after it the results of each answer, with why it is not complete. The tables of
-  what an answer does not cover are left out: the last line names the command that shows them for one change.
+  whether its answer is complete, and after it the results of each answer, with why it is not complete, whether it
+  stops at `--depth` while references lead further, how many of its references name something that has no component,
+  and which flows of it have a version newer than the active one. The tables of what an answer does not cover and of
+  the names without a component are left out: the last line names the command that shows them for one change, with
+  the options `--depth`, `--min-confidence`, `--packages` and `--limit` that were given, so that it asks the same
+  question.
 
 The JSON output (`data`) holds:
 
@@ -1504,8 +1510,9 @@ snapshots are, and a line below the first says that they are of two orgs.
 **What is compared.** Components are joined by their key, which holds neither the org nor the source. A component is
 what the source resolves its files into, such as a class with its two files, a field, or a label inside the file of
 the labels, with what the analysis found below it, such as the members of a class. A component that one side defines
-and the other does not is added or removed: also a standard object of which one side holds only fields. A component
-that both define is changed where:
+and the other does not is added or removed: also a standard object of which one side holds only fields. A standard
+object that neither defines, of which only one side holds fields, is no component of the comparison: its fields are
+added or removed. A component that both define is changed where:
 
 - a file differs in what it means, and no line of the table of defaults explains the difference. A file of metadata is
   compared as XML: entities, comments, white space around a text and the order of elements of different names mean
@@ -1531,7 +1538,9 @@ or of workflow rules outside the entries of its parts. The lines a class holds o
 and inner class, without the white space at the ends of what stands between two of them, so a member that comes, goes or
 moves with its blank lines leaves them as they are, but for the first member a class gets and the last it loses: the
 lines of a class without members are all of it, so such a class differs itself. A comment between two methods is a line
-of the class.
+of the class. A class that does not parse on one side has no members there, so each of its members counts as added or
+removed. The analysis of that side then has the error `APEX_MALFORMED`, and the comparison says that it is not
+complete.
 
 Else it is the same. An element that holds what Salesforce writes into a file where the file gives nothing, such as
 `trackTrending` of a field, is explained by a line of the table of defaults of OrgLens, and is no difference: a

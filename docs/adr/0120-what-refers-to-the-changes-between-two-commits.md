@@ -31,8 +31,10 @@ The statements below are choices of the author of this record. The maintainer ca
    snapshot of the source is still the one it was, and a branch that moves while the command runs does not move it.
    Where the snapshot of the second commit fails for another reason, such as a project file the commit deletes, the
    snapshot of the first is stored by then and is the latest: the error says so and names the commit
-   (`details.commit`). A snapshot of the same commit taken before is not used again: the layout of the files and the
-   version of the engine can have changed since, and finding out whether they did is left for later.
+   (`details.commit`), as the error of the first snapshot names its commit. Where only the analysis of the second
+   snapshot fails, that snapshot is stored and is the latest, and the error of the analysis says so itself. A snapshot
+   of the same commit taken before is not used again: the layout of the files and the version of the engine can have
+   changed since, and finding out whether they did is left for later.
 3. **The changes.** Every component that the comparison of the two snapshots finds added, removed or changed is a
    change, as `orglens compare` finds it. After a changed class, trigger or flow come the members and elements that
    comparison lists in `parts` (record 0119), each a change of its own with the component in `partOf`. A part inside
@@ -78,6 +80,10 @@ The statements below are choices of the author of this record. The maintainer ca
   or a group of permission sets, whose permissions are not analysed until work package 6: each answer says that these
   types are not analysed. One is the stretch reference of `InvoiceSelector.summaries()`, whose field names are a list
   constant of another class joined into a query.
+- A commit that adds the first field of a standard object whose object no file defines, or removes its last, changes
+  the field and not the object. `orglens compare` called such an object added or removed, and this command asked about
+  it whole. Now neither side defines it, so it is no component of the comparison (record
+  [0114](0114-the-comparison-of-two-snapshots.md), point 2).
 - The answer says what refers to a change, not what breaks. That and `--fail-on` are work package 5.
 - An object that changes itself, such as by its description, is asked about whole, with what refers to each of its
   fields. Which element of its file changed does not narrow the answer.
