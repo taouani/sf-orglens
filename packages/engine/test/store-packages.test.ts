@@ -17,8 +17,9 @@ import {
   missingOfPackages,
   readPackages,
 } from '../src/store/packages.ts';
-import { ensureSource, insertSnapshot } from '../src/store/snapshots.ts';
+import { ensureSource } from '../src/store/snapshots.ts';
 import { codeOf, DRIVERS, tempDirs } from './helpers/store.ts';
+import { insertSnapshotOfItsSchema } from './helpers/old-store.ts';
 
 const T0 = '2026-01-31T09:30:00.000Z';
 
@@ -44,7 +45,7 @@ describe.each(DRIVERS)('the packages of the components of a snapshot with $name'
   const open = (path = join(temp.next(), 'orglens.sqlite'), migrations = MIGRATIONS): Store =>
     openStore({ path, driver, migrations });
   const begin = (store: Store, name = 'prod'): number =>
-    insertSnapshot(store, {
+    insertSnapshotOfItsSchema(store, {
       sourceId: ensureSource(store, { name, kind: 'org', createdAt: T0 }),
       status: 'running',
       startedAt: T0,

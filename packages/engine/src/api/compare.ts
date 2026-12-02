@@ -44,6 +44,11 @@ export interface ComparedSnapshot {
   /** `partial`: something of the source is missing in the snapshot. */
   readonly status: 'complete' | 'partial';
   readonly finishedAt: string | null;
+  /**
+   * The id of the org the snapshot was read from. `null` for a Git source. Two snapshots of one sandbox can be of two
+   * orgs: one before a refresh of the sandbox and one after it (decision record 0109).
+   */
+  readonly orgId: string | null;
   /** The commit whose content a snapshot of a Git source holds, if it holds exactly that. */
   readonly commit: string | null;
   /** The version of the engine that analysed the snapshot. `null`: it is not analysed. */
@@ -302,6 +307,7 @@ async function readSide(
       kind: record.kind,
       status: record.status,
       finishedAt: record.finishedAt,
+      orgId: record.orgId,
       commit: record.gitCommit,
       analysedBy: contents.analysedBy,
       readErrors: gaps.untypedErrors,

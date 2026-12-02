@@ -105,6 +105,11 @@ All five are optional.
 - `org_id` is what keeps a login from pointing at the wrong org. With it, OrgLens finds the Salesforce CLI login
   of that org by itself, and refuses a login of another org (`ORG_MISMATCH`). Without it, a login has to be
   linked with `orglens source link`, and any org is accepted. `orglens source check` prints the id to add.
+  - The first snapshot of a source ties its name to the org that answered, also without `org_id`. A sandbox gets a
+    new org id when it is refreshed: change `org_id` of the sandbox to the new id, and the source takes the new org
+    and keeps the snapshots of the old one. Until then a snapshot of the sandbox is refused with `ORG_MISMATCH`. The
+    `org_id` of a source of the kind `org` is not changed this way: a snapshot of another org under its name is
+    always refused. See [cli.md](cli.md#a-source-of-the-kind-org-or-sandbox).
 - `login_url` is read for a login with a key from the environment, when the variable for the login URL is not set
   (see [Environment variables](#environment-variables)). A Salesforce CLI login carries its own address.
 - `exclude_types` is for an org that holds very many components of a type that nobody asks about, such as tens

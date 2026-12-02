@@ -140,7 +140,36 @@ describe('orglens compare', () => {
     ]);
     expect(shown.stdout).not.toContain('Changed:');
     const json = await orglensJson(dir, ['compare', 'fixture', 'fixture@1']);
-    expect(json.data).toMatchObject({ complete: true, components: [], notRead: [] });
+    expect(json.data).toMatchObject({
+      first: { id: 2, orgId: null },
+      second: { id: 1, orgId: null },
+      complete: true,
+      components: [],
+      notRead: [],
+    });
+  });
+
+  it('says where two snapshots of one source are of two orgs, as those of a sandbox before and after its refresh', async () => {
+    const dir = fixtureWorkspace();
+    await snapshot(dir);
+    await snapshot(dir);
+    // The engine takes such snapshots of a sandbox (decision record 0109); a repository stands in for it here.
+    const orgs = ['00Dxx0000000001EAA', '00Dxx0000000002EAA'] as const;
+    reports.change = (report) => ({
+      ...report,
+      first: { ...report.first, orgId: orgs[0] },
+      second: { ...report.second, orgId: orgs[1] },
+    });
+    const shown = await orglens(dir, ['compare', 'fixture@1', 'fixture@2']);
+    expect(shown).toMatchObject({ code: 0, stderr: '' });
+    expect(shown.stdout.split('\n').slice(0, 3)).toEqual([
+      'Snapshot #2 of "fixture" held against snapshot #1 of "fixture".',
+      `The two snapshots are of two orgs, ${orgs[0]} and ${orgs[1]}: the source took a new org between them, as a sandbox does after its refresh.`,
+      'Both snapshots are complete.',
+    ]);
+    // Where one side has no org, no two orgs are named.
+    reports.change = (report) => ({ ...report, first: { ...report.first, orgId: orgs[0] } });
+    expect((await orglens(dir, ['compare', 'fixture@1', 'fixture@2'])).stdout).not.toContain('two orgs');
   });
 
   it('ends with 5 where a snapshot is partial, and says why', async () => {

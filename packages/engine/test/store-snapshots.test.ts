@@ -75,6 +75,7 @@ describe.each(DRIVERS)('snapshots with $name', (driver) => {
       finishedAt: null,
       engineVersion: '1.2.3',
       apiVersion: null,
+      orgId: null,
       gitCommit: 'a'.repeat(40),
       layout: null,
       files: 3,
@@ -172,6 +173,65 @@ describe.each(DRIVERS)('snapshots with $name', (driver) => {
     expect(ensureSource(store, { name: 'uat', kind: 'sandbox', createdAt: T1, orgId: other })).toBe(late);
     expect(store.get("SELECT org_id FROM source WHERE name = 'uat'")).toEqual({ org_id: other });
     expect(codeOf(() => checkSource(store, { name: 'uat', kind: 'org', orgId: other }))).toBe('SOURCE_INVALID');
+    store.close();
+  });
+
+  it('lets a sandbox take a new org only where the configuration names it, and keeps the org of each snapshot', () => {
+    // A sandbox gets a new org id when it is refreshed (decision record 0109).
+    const store = open();
+    const refreshed = '00Dxx0000000003EAA';
+    const take = (orgId: string, orgDeclared: boolean, kind: 'org' | 'sandbox' = 'sandbox'): number => {
+      const sourceId = ensureSource(store, {
+        name: kind === 'org' ? 'prod' : 'uat',
+        kind,
+        createdAt: T0,
+        orgId,
+        orgDeclared,
+      });
+      return insertSnapshot(store, {
+        sourceId,
+        status: 'complete',
+        startedAt: T0,
+        finishedAt: T1,
+        engineVersion: '1.2.3',
+        apiVersion: '66.0',
+        orgId,
+        gitCommit: null,
+      });
+    };
+    const before = take(ORG, false);
+    // Without `org_id` the sandbox stands for the org of its last snapshot, and the hint gives the line to write.
+    let refused: unknown;
+    try {
+      checkSource(store, { name: 'uat', kind: 'sandbox', orgId: refreshed });
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused).toMatchObject({
+      code: 'ORG_MISMATCH',
+      hint: `A sandbox gets a new org id when it is refreshed. If this is the sandbox after its refresh, set org_id = "${refreshed}" for the source in orglens.toml: it then takes the new org and keeps the snapshots of the old one. Otherwise give the other org a source of its own.`,
+      details: { source: 'uat', declared: ORG, found: refreshed },
+    });
+    // Checking takes nothing.
+    const declared = { name: 'uat', kind: 'sandbox', orgId: refreshed, orgDeclared: true } as const;
+    expect(checkSource(store, declared)).toEqual({ id: expect.any(Number) as number, orgId: ORG });
+    expect(store.get("SELECT org_id FROM source WHERE name = 'uat'")).toEqual({ org_id: ORG });
+
+    // Once `org_id` names the new org, the next snapshot takes it, and the one before keeps its own.
+    const after = take(refreshed, true);
+    expect(store.get("SELECT org_id FROM source WHERE name = 'uat'")).toEqual({ org_id: refreshed });
+    expect(readSnapshot(store, 'uat', before)?.orgId).toBe(ORG);
+    expect(readSnapshot(store, 'uat', after)?.orgId).toBe(refreshed);
+    expect(readSnapshot(store, 'uat')?.id).toBe(after);
+    // The old org is now the other one.
+    expect(codeOf(() => checkSource(store, { name: 'uat', kind: 'sandbox', orgId: ORG }))).toBe('ORG_MISMATCH');
+
+    // An org keeps its org, also where the configuration names another.
+    take(ORG, true, 'org');
+    expect(codeOf(() => take(refreshed, true, 'org'))).toBe('ORG_MISMATCH');
+    expect(store.get("SELECT org_id FROM source WHERE name = 'prod'")).toEqual({ org_id: ORG });
+    // A Git source has no org.
+    expect(readSnapshot(store, 'repo', begin(store))?.orgId).toBeNull();
     store.close();
   });
 

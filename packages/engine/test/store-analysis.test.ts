@@ -41,12 +41,11 @@ import {
   addSnapshotFile,
   countIssues,
   ensureSource,
-  insertSnapshot,
   readAnalysisWarnings,
   readIssues,
   readSnapshot,
 } from '../src/store/snapshots.ts';
-import { insertSnapshotBeforeLayout } from './helpers/old-store.ts';
+import { insertSnapshotBeforeLayout, insertSnapshotOfItsSchema } from './helpers/old-store.ts';
 import { codeOf, DRIVERS, tempDirs } from './helpers/store.ts';
 
 const T0 = '2026-01-31T09:30:00.000Z';
@@ -175,7 +174,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
   const open = (): Store => openStore({ path: join(temp.next(), 'orglens.sqlite'), driver });
   const snapshot = (store: Store, name = 'repo'): number =>
     store.write(() =>
-      insertSnapshot(store, {
+      insertSnapshotOfItsSchema(store, {
         sourceId: ensureSource(store, { name, kind: 'git', createdAt: T0 }),
         status: 'complete',
         startedAt: T0,

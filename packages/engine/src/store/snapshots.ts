@@ -22,6 +22,11 @@ interface DeclaredSource {
   readonly kind: SourceKind;
   /** The id of the org, as the org states it. Not set for a Git source. */
   readonly orgId?: string | undefined;
+  /**
+   * True when `orglens.toml` names the org of the source (`org_id`), and the login belongs to it. A source of the
+   * kind `sandbox` then takes that org where the database knows the source with another (decision record 0109).
+   */
+  readonly orgDeclared?: boolean | undefined;
 }
 
 /**
@@ -31,7 +36,11 @@ interface DeclaredSource {
  * The name is what ties snapshots together. A name that was used for a
  * source of another kind is refused: its snapshots would be compared with
  * the new ones as if they were readings of the same thing. For the same
- * reason, a name whose snapshots are of one org is refused for another org.
+ * reason, a name that stands for one org is refused for another org, but
+ * for a sandbox whose `org_id` names the other org: a sandbox gets a new
+ * org id when it is refreshed, and its source takes the new org once the
+ * configuration names it (decision record 0109). `orgId` is the org the
+ * name stands for until then.
  */
 export function checkSource(store: Store, source: DeclaredSource): { id: number; orgId: string | null } | undefined {
   const row = store.get('SELECT id, kind, org_id FROM source WHERE name = ?', source.name);
@@ -47,12 +56,16 @@ export function checkSource(store: Store, source: DeclaredSource): { id: number;
     );
   }
   const orgId = typeof row['org_id'] === 'string' ? row['org_id'] : null;
-  if (source.orgId !== undefined && orgId !== null && orgId !== source.orgId) {
+  const takesNewOrg = source.kind === 'sandbox' && source.orgDeclared === true;
+  if (source.orgId !== undefined && orgId !== null && orgId !== source.orgId && !takesNewOrg) {
     throw new EngineError(
       'ORG_MISMATCH',
       `The database holds snapshots of the source "${source.name}" from the org ${orgId}, and the login belongs to the org ${source.orgId}.`,
       {
-        hint: 'Snapshots of two orgs under one name would be compared as if they were one org. Give the other org a source of its own in orglens.toml.',
+        hint:
+          source.kind === 'sandbox'
+            ? `A sandbox gets a new org id when it is refreshed. If this is the sandbox after its refresh, set org_id = "${source.orgId}" for the source in orglens.toml: it then takes the new org and keeps the snapshots of the old one. Otherwise give the other org a source of its own.`
+            : 'Snapshots of two orgs under one name would be compared as if they were one org. Give the other org a source of its own in orglens.toml.',
         details: { source: source.name, declared: orgId, found: source.orgId },
       },
     );
@@ -62,7 +75,8 @@ export function checkSource(store: Store, source: DeclaredSource): { id: number;
 
 /**
  * The row of a declared source, created if this is its first snapshot. The
- * first snapshot of an org sets which org the name stands for.
+ * first snapshot of an org sets which org the name stands for, and the
+ * first snapshot of a sandbox after its refresh sets it again.
  */
 export function ensureSource(store: Store, source: DeclaredSource & { readonly createdAt: string }): number {
   const row = checkSource(store, source);
@@ -75,7 +89,8 @@ export function ensureSource(store: Store, source: DeclaredSource & { readonly c
       source.createdAt,
     ).lastInsertRowid;
   }
-  if (source.orgId !== undefined && row.orgId === null) {
+  // A source that names no org yet, or a sandbox that takes its new org: `checkSource` refused any other.
+  if (source.orgId !== undefined && row.orgId !== source.orgId) {
     store.run('UPDATE source SET org_id = ? WHERE id = ?', source.orgId, row.id);
   }
   return row.id;
@@ -89,6 +104,8 @@ export interface NewSnapshot {
   readonly engineVersion: string;
   /** The Salesforce API version an org is read with. */
   readonly apiVersion?: string | undefined;
+  /** The id of the org that is read. Not set, or `null`: a Git source. */
+  readonly orgId?: string | null | undefined;
   readonly gitCommit: string | null;
   /** How the project of a repository lays out its files. Not set, or `null`: as Salesforce hands them out. */
   readonly layout?: ProjectLayout | null | undefined;
@@ -96,14 +113,15 @@ export interface NewSnapshot {
 
 export function insertSnapshot(store: Store, snapshot: NewSnapshot): number {
   return store.run(
-    `INSERT INTO snapshot (source_id, status, started_at, finished_at, engine_version, api_version, git_commit, layout)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO snapshot (source_id, status, started_at, finished_at, engine_version, api_version, org_id, git_commit, layout)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     snapshot.sourceId,
     snapshot.status,
     snapshot.startedAt,
     snapshot.finishedAt,
     snapshot.engineVersion,
     snapshot.apiVersion ?? null,
+    snapshot.orgId ?? null,
     snapshot.gitCommit,
     snapshot.layout == null ? null : JSON.stringify(snapshot.layout),
   ).lastInsertRowid;
@@ -231,6 +249,11 @@ export interface SnapshotRecord {
   readonly finishedAt: string | null;
   readonly engineVersion: string;
   readonly apiVersion: string | null;
+  /**
+   * The id of the org the snapshot was read from. `null` for a Git source. A source of the kind `sandbox` can hold
+   * snapshots of more than one org: one for each refresh of the sandbox (decision record 0109).
+   */
+  readonly orgId: string | null;
   readonly gitCommit: string | null;
   /** The layout the files were read with, which an analysis reads them with again. `null`: the standard one. */
   readonly layout: ProjectLayout | null;
@@ -244,7 +267,7 @@ const text = (value: unknown): string | null => (typeof value === 'string' ? val
 
 const SELECT_SNAPSHOT = `SELECT n.id AS id, s.name AS source, s.kind AS kind, n.status AS status,
             n.started_at AS started_at, n.finished_at AS finished_at, n.engine_version AS engine_version,
-            n.api_version AS api_version, n.git_commit AS git_commit, n.layout AS layout,
+            n.api_version AS api_version, n.org_id AS org_id, n.git_commit AS git_commit, n.layout AS layout,
             (SELECT COUNT(*) FROM snapshot_file f WHERE f.snapshot_id = n.id) AS files,
             (SELECT COALESCE(SUM(b.raw_size), 0) FROM snapshot_file f JOIN blob b ON b.id = f.blob_id
               WHERE f.snapshot_id = n.id) AS bytes
@@ -261,6 +284,7 @@ function record(row: Readonly<Record<string, unknown>>): SnapshotRecord {
     finishedAt: text(row['finished_at']),
     engineVersion: String(row['engine_version']),
     apiVersion: text(row['api_version']),
+    orgId: text(row['org_id']),
     gitCommit: text(row['git_commit']),
     layout: typeof row['layout'] === 'string' ? (JSON.parse(row['layout']) as ProjectLayout) : null,
     files: Number(row['files']),

@@ -1560,6 +1560,12 @@ function compareLines(report: ComparisonReport): string[] {
       : { first: `"${first.source}"`, second: `"${second.source}"` };
   const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
   const lines = [`${capital(names.second)} held against ${names.first}.`];
+  // A sandbox takes the new org of its refresh (decision record 0109), and keeps the snapshots of the old one.
+  if (first.orgId !== null && second.orgId !== null && first.orgId !== second.orgId && first.source === second.source) {
+    lines.push(
+      `The two snapshots are of two orgs, ${first.orgId} and ${second.orgId}: the source took a new org between them, as a sandbox does after its refresh.`,
+    );
+  }
 
   const analysed = report.analysis === 'compared';
   const gaps: string[] = [];

@@ -852,6 +852,58 @@ describe.each(DRIVERS)('openStore with $name', (driver) => {
       store.close();
     });
 
+    it('gives each snapshot the org of its source with the sixteenth migration', () => {
+      // Until the sixteenth version a source stood for one org, so each snapshot was read from the org of its source
+      // (decision records 0109 and 0116). A Git source has no org, and a source that names none yet gives none.
+      const path = newFile();
+      const old = openStore({ path, driver, migrations: MIGRATIONS.slice(0, 15) });
+      const at = '2026-01-01T00:00:00.000Z';
+      const insert = 'INSERT INTO source (name, kind, org_id, created_at) VALUES (?, ?, ?, ?)';
+      old.run(insert, 'prod', 'org', '00Dxx0000000001EAA', at);
+      old.run(insert, 'uat', 'sandbox', '00Dxx0000000002EAA', at);
+      old.run(insert, 'repo', 'git', null, at);
+      old.run(insert, 'new', 'sandbox', null, at);
+      const add = (source: number, status: string): void => {
+        old.run(
+          'INSERT INTO snapshot (source_id, status, started_at, engine_version) VALUES (?, ?, ?, ?)',
+          source,
+          status,
+          at,
+          '0.0.0',
+        );
+      };
+      for (const [source, status] of [
+        [1, 'complete'],
+        [2, 'partial'],
+        [1, 'failed'],
+        [3, 'complete'],
+        [4, 'running'],
+        [2, 'running'],
+      ] as const) {
+        add(source, status);
+      }
+      old.close();
+
+      const store = openStore({ path, driver });
+      expect(store.migrated).toEqual({ from: 15, to: MIGRATIONS.length });
+      expect(store.all('SELECT id, org_id FROM snapshot ORDER BY id')).toEqual([
+        { id: 1, org_id: '00Dxx0000000001EAA' },
+        { id: 2, org_id: '00Dxx0000000002EAA' },
+        { id: 3, org_id: '00Dxx0000000001EAA' },
+        { id: 4, org_id: null },
+        { id: 5, org_id: null },
+        { id: 6, org_id: '00Dxx0000000002EAA' },
+      ]);
+      // The sources keep the org they stand for.
+      expect(store.all('SELECT name, org_id FROM source ORDER BY id')).toEqual([
+        { name: 'prod', org_id: '00Dxx0000000001EAA' },
+        { name: 'uat', org_id: '00Dxx0000000002EAA' },
+        { name: 'repo', org_id: null },
+        { name: 'new', org_id: null },
+      ]);
+      store.close();
+    });
+
     it('allows one snapshot of a source to be under way, and no second one', () => {
       const store = openStore({ path: newFile(), driver });
       store.run(source);

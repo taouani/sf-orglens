@@ -2808,6 +2808,75 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         await other.close();
       }
     });
+
+    it('lets a sandbox take the org of its refresh once org_id names it, and keeps the snapshots of the old org', async () => {
+      // A refreshed sandbox has a new org id (decision record 0109). The other mock org is the sandbox after it.
+      const other = await startMockOrg({ orgId: OTHER_ORG_ID });
+      try {
+        other.metadata = await metadataFromSource(FIXTURE);
+        other.sessions.add('other-session');
+        await seedCliLogin({
+          username: 'yan@example.com',
+          alias: 'other',
+          orgId: OTHER_ORG_ID,
+          instanceUrl: other.url,
+          accessToken: 'other-session',
+        });
+        const sandbox = (orgId?: string): string =>
+          `schema_version = 1\n[sources.prod]\nkind = "sandbox"\n${orgId === undefined ? '' : `org_id = "${orgId}"\n`}`;
+        const dir = workspaceDir(sandbox(ORG_ID));
+        expect((await snap(dir)).snapshot).toMatchObject({ id: 1, status: 'complete' });
+        // A snapshot of the sandbox before its refresh is interrupted.
+        metadata.hold = true;
+        await failure(() => snap(dir, { tuning: { jobMs: 20 } }));
+        metadata.hold = false;
+
+        // Without org_id, the source stands for the org of its snapshots, whatever login is linked.
+        writeFileSync(join(dir, 'orglens.toml'), sandbox());
+        await (await openWorkspace({ root: dir, env })).sources.link('prod', 'other');
+        expect(await failure(async () => (await openWorkspace({ root: dir, env })).snapshot('prod'))).toEqual({
+          code: 'ORG_MISMATCH',
+          message: `The database holds snapshots of the source "prod" from the org ${ORG_ID}, and the login belongs to the org ${OTHER_ORG_ID}.`,
+          hint: `A sandbox gets a new org id when it is refreshed. If this is the sandbox after its refresh, set org_id = "${OTHER_ORG_ID}" for the source in orglens.toml: it then takes the new org and keeps the snapshots of the old one. Otherwise give the other org a source of its own.`,
+          details: { source: 'prod', declared: ORG_ID, found: OTHER_ORG_ID },
+        });
+        expect(other.metadata.calls).toEqual([]);
+
+        // Once org_id names the new org, the source takes it, and the interrupted snapshot of the old org is given up.
+        writeFileSync(join(dir, 'orglens.toml'), sandbox(OTHER_ORG_ID));
+        expect((await snap(dir)).snapshot).toMatchObject({ id: 3, status: 'complete' });
+        expect(metadata.retrieves).toHaveLength(2);
+        const workspace = await openWorkspace({ root: dir, env });
+        const givenUp = await workspace.coverage('prod', { snapshot: 2 });
+        expect(givenUp.snapshot.status).toBe('failed');
+        expect(ofReading(givenUp)).toEqual([
+          {
+            severity: 'info',
+            code: 'SNAPSHOT_GIVEN_UP',
+            message: `The snapshot was interrupted and was given up, because it was begun in the org ${ORG_ID}, and the source now stands for the org ${OTHER_ORG_ID}.`,
+            details: { engineVersion: givenUp.snapshot.engineVersion, orgId: ORG_ID, found: OTHER_ORG_ID },
+          },
+        ]);
+        expect(
+          reading(dir, (store) => [
+            ...store.all('SELECT id, org_id FROM snapshot ORDER BY id'),
+            ...store.all('SELECT name, org_id FROM source'),
+          ]),
+        ).toEqual([
+          { id: 1, org_id: ORG_ID },
+          { id: 2, org_id: ORG_ID },
+          { id: 3, org_id: OTHER_ORG_ID },
+          { name: 'prod', org_id: OTHER_ORG_ID },
+        ]);
+
+        // The snapshots of the two orgs are compared as any two snapshots are: both orgs hold the fixture project.
+        const report = await workspace.compare({ source: 'prod', snapshot: 1 }, { source: 'prod', snapshot: 3 });
+        expect([report.first.orgId, report.second.orgId]).toEqual([ORG_ID, OTHER_ORG_ID]);
+        expect(report.components.filter((component) => component.change !== 'same')).toEqual([]);
+      } finally {
+        await other.close();
+      }
+    });
   },
 );
 
