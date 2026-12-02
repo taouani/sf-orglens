@@ -88,13 +88,22 @@ interface MetadataCall {
 }
 
 /** What an org says about one component of a deploy that it does not accept. */
-interface DeployProblem {
+export interface DeployProblem {
   readonly type: string;
   readonly fullName: string;
   readonly fileName: string;
   readonly line?: number;
   readonly column?: number;
   readonly problem: string;
+  /** `Error` where not given. */
+  readonly problemType?: 'Error' | 'Warning';
+}
+
+/** One deploy that was started: the files of its zip file, their content as text, and its options. */
+export interface SentDeploy {
+  readonly files: string[];
+  readonly texts: ReadonlyMap<string, string>;
+  readonly options: Readonly<Record<string, string>>;
 }
 
 export interface MockMetadata {
@@ -143,12 +152,14 @@ export interface MockMetadata {
   readonly flowVersions: Map<string, { readonly latest: number; readonly older: ReadonlyMap<number, string> }>;
   /** What the org finds wrong in a deploy. While it holds something, a deploy fails and changes nothing. */
   readonly deployProblems: DeployProblem[];
-  /** Every deploy that was started, in order: the files of its zip file, their content as text, and its options. */
-  readonly deploys: {
-    readonly files: string[];
-    readonly texts: ReadonlyMap<string, string>;
-    readonly options: Readonly<Record<string, string>>;
-  }[];
+  /**
+   * What the org finds wrong in each deploy, where it depends on the deploy: the problems of `deployProblems` and
+   * these. A deploy with a problem that is not a warning fails, and so does one with a warning that does not ignore
+   * warnings, as Salesforce does.
+   */
+  problemsOf: ((deploy: SentDeploy) => readonly DeployProblem[]) | null;
+  /** Every deploy that was started, in order. */
+  readonly deploys: SentDeploy[];
   /** Every request to the Metadata API, in order. */
   readonly calls: MetadataCall[];
   /** The members of every retrieve that was started, in order, each as `Type:FullName`. */
@@ -343,7 +354,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
 
   let issued = 0;
   const jobs = new Map<string, RetrieveJob>();
-  const deployJobs = new Map<string, { readonly files: string[]; polls: number }>();
+  const deployJobs = new Map<string, { readonly sent: SentDeploy; polls: number }>();
 
   const idOf = (index: number): string => `0Axxx${String(index).padStart(10, '0')}AAA`;
   /** The name the org lists a component with: its listed name, or that with the prefix of its package. */
@@ -468,6 +479,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
     handedOut: new Map(),
     flowVersions: new Map(),
     deployProblems: [],
+    problemsOf: null,
     deploys: [],
     calls: [],
     retrieves: [],
@@ -625,8 +637,9 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
         }
         issued += 1;
         const id = `0Afxx${String(issued).padStart(10, '0')}AAA`;
-        deployJobs.set(id, { files, polls: 0 });
-        metadata.deploys.push({ files, texts, options });
+        const sent = { files, texts, options };
+        deployJobs.set(id, { sent, polls: 0 });
+        metadata.deploys.push(sent);
         metadata.calls.push({ operation, about: String(files.length), job: id });
         return ok(
           `<deployResponse><result><done>false</done><id>${id}</id><state>Queued</state></result></deployResponse>`,
@@ -641,22 +654,27 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
         job.polls += 1;
         const result = (inner: string): { status: number; body: string; type: string } =>
           ok(`<checkDeployStatusResponse><result>${inner}</result></checkDeployStatusResponse>`);
+        const checkOnly = String(job.sent.options['checkOnly'] === 'true');
         if (metadata.hold || job.polls <= metadata.pollsBeforeDone) {
           return result(
-            `<checkOnly>false</checkOnly><done>false</done><id>${id}</id><status>InProgress</status><success>false</success>`,
+            `<checkOnly>${checkOnly}</checkOnly><done>false</done><id>${id}</id><status>InProgress</status><success>false</success>`,
           );
         }
         // One component per file that is not the file beside another one, as Salesforce counts them roughly.
-        const components = job.files.filter((path) => path !== 'package.xml' && !path.endsWith('-meta.xml'));
-        const failed = metadata.deployProblems.length > 0;
-        const failures = metadata.deployProblems
+        const components = job.sent.files.filter((path) => path !== 'package.xml' && !path.endsWith('-meta.xml'));
+        const problems = [...metadata.deployProblems, ...(metadata.problemsOf?.(job.sent) ?? [])];
+        const failed =
+          job.sent.options['ignoreWarnings'] === 'true'
+            ? problems.some((problem) => problem.problemType !== 'Warning')
+            : problems.length > 0;
+        const failures = problems
           .map(
             (problem) =>
               `<componentFailures><changed>false</changed>${problem.column === undefined ? '' : `<columnNumber>${String(problem.column)}</columnNumber>`}` +
               `<componentType>${problem.type}</componentType><created>false</created><createdDate>2026-03-01T09:00:00.000Z</createdDate>` +
               `<deleted>false</deleted><fileName>${escapeXml(problem.fileName)}</fileName><fullName>${escapeXml(problem.fullName)}</fullName>` +
               `${problem.line === undefined ? '' : `<lineNumber>${String(problem.line)}</lineNumber>`}<problem>${escapeXml(problem.problem)}</problem>` +
-              `<problemType>Error</problemType><success>false</success></componentFailures>`,
+              `<problemType>${problem.problemType ?? 'Error'}</problemType><success>false</success></componentFailures>`,
           )
           .join('');
         const success = (path: string, index: number): string =>
@@ -665,8 +683,8 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
           `<fileName>${escapeXml(path)}</fileName><fullName>${escapeXml(path)}</fullName><success>true</success></componentSuccesses>`;
         const successes = failed ? '' : ['package.xml', ...components].map(success).join('');
         return result(
-          `<checkOnly>false</checkOnly><details>${failures}${successes}</details><done>true</done><id>${id}</id>` +
-            `<numberComponentErrors>${String(metadata.deployProblems.length)}</numberComponentErrors>` +
+          `<checkOnly>${checkOnly}</checkOnly><details>${failures}${successes}</details><done>true</done><id>${id}</id>` +
+            `<numberComponentErrors>${String(problems.length)}</numberComponentErrors>` +
             `<numberComponentsDeployed>${String(failed ? 0 : components.length)}</numberComponentsDeployed>` +
             `<numberComponentsTotal>${String(components.length)}</numberComponentsTotal>` +
             `<numberTestErrors>0</numberTestErrors><numberTestsCompleted>0</numberTestsCompleted><numberTestsTotal>0</numberTestsTotal>` +

@@ -249,7 +249,7 @@ export function shownProblem(log: PublicLog, problem: unknown, words: ReadonlySe
 }
 
 /** One message of a deploy about a component. */
-interface DeployMessage {
+export interface DeployMessage {
   readonly fileName?: unknown;
   readonly fullName?: unknown;
   readonly componentType?: unknown;
@@ -344,38 +344,57 @@ async function fixtureZip(): Promise<{
   };
 }
 
-type Metadata = Awaited<ReturnType<typeof connectToOrg>>['connection']['metadata'];
+export type Metadata = Awaited<ReturnType<typeof connectToOrg>>['connection']['metadata'];
 
-/** What is known when a deploy has ended: what is said about it, and whether Salesforce took all of it. */
-interface Outcome {
+/** What is known of the org and of the zip file when the messages of a deploy are printed. */
+export interface Known {
+  /** The components of the fixture project, as `Type:FullName`. */
+  readonly fixture: ReadonlySet<string>;
+  /** The names of the files of the zip file. */
+  readonly entries: ReadonlySet<string>;
+  /** The words of the fixture project (`fixtureWords`). */
+  readonly words: ReadonlySet<string>;
+  /** What stands before the counts of Salesforce. */
+  readonly counted: string;
+}
+
+/**
+ * What is known when a deploy has ended: what is said about it, whether Salesforce took all of it, its state as the
+ * Metadata API names it, and its messages about the components it did not take.
+ */
+export interface Outcome {
   readonly lines: string[];
   readonly succeeded: boolean;
+  readonly state: string;
+  readonly failures: readonly DeployMessage[];
+  /** Whether Salesforce says that it only checked the deploy and made nothing of it. */
+  readonly checkedOnly: boolean;
 }
 
 /**
  * Sends one zip file and waits for the org to be done with it. `what` names it in every sentence. Returns
  * nothing when the deploy did not start or its end was not seen: that is said, as a failure of the step.
+ *
+ * With `checkOnly` the deploy is a validation: Salesforce checks it as it would a deploy, and makes nothing of it.
+ * The lines of the outcome say nothing of the components Salesforce did not take: `failureLinesOf` says that.
  */
-async function deploy(
+export async function deploy(
   log: PublicLog,
   metadata: Metadata,
   zip: Buffer,
   what: string,
-  known: {
-    fixture: ReadonlySet<string>;
-    entries: ReadonlySet<string>;
-    words: ReadonlySet<string>;
-    /** What stands before the counts of Salesforce. */
-    counted: string;
-  },
-  options: { pollMs?: number; deployMs?: number },
+  known: Known,
+  options: { pollMs?: number; deployMs?: number; checkOnly?: boolean },
 ): Promise<Outcome | undefined> {
   const started = Date.now();
   const limit = options.deployMs ?? DEPLOY_MS;
+  const checkOnly = options.checkOnly === true;
+  const kind = checkOnly ? 'validation' : 'deploy';
   let id: string;
   try {
     // All of it or nothing, and no test: Salesforce compiles the Apex and checks the fields.
     const job: { id?: unknown } = await metadata.deploy(zip, {
+      ...(checkOnly ? { checkOnly: true } : {}),
       rollbackOnError: true,
       singlePackage: true,
       testLevel: 'NoTestRun',
@@ -385,7 +404,7 @@ async function deploy(
   } catch (error) {
     const code = codeOf(log, error);
     log.fail([
-      `The deploy of ${what} could not be started${code === null ? '' : ` (${code})`}. What the org or the library said is not shown here.`,
+      `The ${kind} of ${what} could not be started${code === null ? '' : ` (${code})`}. What the org or the library said is not shown here.`,
     ]);
     return undefined;
   }
@@ -396,7 +415,7 @@ async function deploy(
     await pause(options.pollMs ?? POLL_MS);
     if (Date.now() - started > limit) {
       log.fail([
-        `The deploy of ${what} did not end within ${span(limit)}.`,
+        `The ${kind} of ${what} did not end within ${span(limit)}.`,
         'It may still be running in the test org.',
       ]);
       return undefined;
@@ -408,7 +427,7 @@ async function deploy(
       if (misses < STATE_TRIES) continue;
       const code = codeOf(log, error);
       log.fail([
-        `The deploy of ${what} was started, and the org did not say ${String(STATE_TRIES)} times in a row how far it is${code === null ? '' : ` (${code})`}.`,
+        `The ${kind} of ${what} was started, and the org did not say ${String(STATE_TRIES)} times in a row how far it is${code === null ? '' : ` (${code})`}.`,
         'It may still be running in the test org. What the org or the library said is not shown here.',
       ]);
       return undefined;
@@ -424,10 +443,18 @@ async function deploy(
   const seconds = Math.round((Date.now() - started) / 1000);
 
   const lines = [
-    `The deploy of ${what} ended as ${state} after ${String(seconds)} seconds.`,
+    `The ${kind} of ${what} ended as ${state} after ${String(seconds)} seconds.`,
     `${known.counted}Salesforce counted ${log.count(number(result['numberComponentsTotal']))}, deployed ${log.count(number(result['numberComponentsDeployed']))} and found errors in ${log.count(number(result['numberComponentErrors']))}.`,
   ];
-  if (successes.length > 0) {
+  if (successes.length > 0 && checkOnly) {
+    // Nothing of a validation is made: what Salesforce says of a component is what it would do with it.
+    const deleted = successes.filter((one) => flag(one.deleted)).length;
+    const created = successes.filter((one) => flag(one.created) && !flag(one.deleted)).length;
+    const changed = successes.filter((one) => flag(one.changed) && !flag(one.created) && !flag(one.deleted)).length;
+    lines.push(
+      `Of the components Salesforce would accept, ${String(deleted)} would be deleted, ${String(created)} would be new in the org, ${String(changed)} would be changed, and ${String(successes.length - deleted - created - changed)} would stay as they are.`,
+    );
+  } else if (successes.length > 0) {
     const created = successes.filter((one) => flag(one.created)).length;
     const changed = successes.filter((one) => flag(one.changed) && !flag(one.created)).length;
     lines.push(
@@ -435,23 +462,48 @@ async function deploy(
     );
   }
   const status = log.code(result['errorStatusCode']);
-  if (status !== null) lines.push(`Code of Salesforce for the deploy as a whole: ${status}`);
+  if (status !== null) lines.push(`Code of Salesforce for the ${kind} as a whole: ${status}`);
+  return {
+    lines,
+    succeeded: flag(result['success']) && state === 'Succeeded',
+    state,
+    failures,
+    checkedOnly: flag(result['checkOnly']),
+  };
+}
 
-  failures.forEach((failure, index) => {
+/** The component of a message of a deploy, if it is one of the fixture project: `Type:FullName`. */
+export function fixtureComponentOf(log: PublicLog, failure: DeployMessage, known: Known): string | null {
+  const type = log.name(failure.componentType);
+  const name = typeof failure.fullName === 'string' ? failure.fullName : '';
+  return type !== null && known.fixture.has(`${type}:${name}`) && log.clean(name) ? `${type}:${name}` : null;
+}
+
+/**
+ * The messages of a deploy about the components it did not take, numbered: the type and, if it is of the fixture
+ * project, the name of the component, the file and the place, and the problem as `shownProblem` lets it be shown.
+ * `more` adds lines after the problem of a message.
+ */
+export function failureLinesOf(
+  log: PublicLog,
+  failures: readonly DeployMessage[],
+  known: Known,
+  more: (failure: DeployMessage) => readonly string[] = () => [],
+): string[] {
+  return failures.flatMap((failure, index) => {
     const type = log.name(failure.componentType);
-    const name = typeof failure.fullName === 'string' ? failure.fullName : '';
-    const ours = type !== null && known.fixture.has(`${type}:${name}`) && log.clean(name);
+    const ours = fixtureComponentOf(log, failure, known) !== null;
     const file = typeof failure.fileName === 'string' && known.entries.has(failure.fileName) ? failure.fileName : null;
     const line = number(failure.lineNumber);
     const column = number(failure.columnNumber);
-    lines.push(
-      `${String(index + 1)}. ${type ?? 'a type that is not shown'} ${ours ? name : '(a name that is not of the fixture project)'}` +
+    return [
+      `${String(index + 1)}. ${type ?? 'a type that is not shown'} ${ours ? String(failure.fullName) : '(a name that is not of the fixture project)'}` +
         `${file === null ? '' : `, file ${file}`}${line === null ? '' : `, line ${String(line)}`}${column === null ? '' : `, column ${String(column)}`}` +
         (failure.problemType === 'Warning' ? ', a warning' : ''),
       `   Problem: ${shownProblem(log, failure.problem, known.words, ours)}`,
-    );
+      ...more(failure),
+    ];
   });
-  return { lines, succeeded: flag(result['success']) && state === 'Succeeded' };
 }
 
 /**
@@ -490,7 +542,7 @@ export async function deployFixture(
     const second = await deploy(log, metadata, draft, `a draft of the flow ${FLOW_WITH_DRAFT}`, known, options);
     if (second === undefined) return;
     if (!second.succeeded) {
-      log.fail(second.lines);
+      log.fail([...second.lines, ...failureLinesOf(log, second.failures, known)]);
       return;
     }
     for (const line of second.lines) log.say(line);
@@ -511,7 +563,7 @@ export async function deployFixture(
   );
   if (project === undefined) return;
   if (!project.succeeded) {
-    log.fail(project.lines);
+    log.fail([...project.lines, ...failureLinesOf(log, project.failures, known)]);
     return;
   }
   for (const line of project.lines) log.say(line);
