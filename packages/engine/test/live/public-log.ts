@@ -52,7 +52,10 @@
  * components below it, how the name of an object referred to ends
  * (`objectKind`), and the kinds and resolutions of the references of the
  * analysis from them, which are words of OrgLens, with the types they lead
- * to (`missedOutsideLines` in `read-org.ts`). On top of the forms,
+ * to (`missedOutsideLines` in `read-org.ts`). Of a problem of a validation
+ * that is not made, a tool may show which components of the fixture project
+ * it names, by their type and name as the answer key writes them
+ * (`namedIn` in `validate-changes.ts`). On top of the forms,
  * nothing is printed that contains a word of the settings of the login or
  * of the address or the id of the org.
  */

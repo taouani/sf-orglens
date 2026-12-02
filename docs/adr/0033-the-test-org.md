@@ -163,3 +163,28 @@ Phase 2 added to what a step may do, on 23 November 2026.
   resolutions of the references of the analysis from them, with the types they lead to. The kinds and the
   resolutions are words of OrgLens (`core/references.ts`) and the same in every org: the rule above is widened by
   this to them, and to nothing else.
+
+Phase 4 added, with decision record [0107](0107-the-rules-of-what-breaks-come-from-the-documentation.md), on 2
+December 2026, requests of a new kind and one more thing a step may print.
+
+- A step of its own asks the test org to validate deploys that it does not make (`checkOnly`,
+  `test/live/validate-changes.ts`): for each component that a commit of the history of the fixture project
+  (`fixtures/history`) takes away, a deploy that deletes it, and for the field whose type a commit changes, a deploy
+  of that field as the commit writes it. Each is made of files of the repository. Salesforce checks such a deploy as it
+  would one that is made, and makes nothing of it, so they change no metadata. The step reads of each answer of the
+  org whether it says that the validation is only checked. On the first answer that does not, it asks the org to
+  cancel the validation and stops at once. The rule above, that the fixture project is the only thing that is ever
+  deployed, is not changed by this: a validation is not made.
+- A problem of a validation is shown as a problem of a deploy is: whole if it has a known form, else its everyday
+  words. Beside that, the step says which components of the fixture project the problem names: those whose name, the
+  last part of their name after a dot or a slash, or that part in words, stands in the problem as a whole word. What
+  it prints of them is their type and their name as answer key v4 writes them, not the text of the problem. Which
+  of the names of the repository a message of Salesforce holds is the one thing of such a message that this adds to
+  the log. Nothing of a name of the org is printed by it: what is printed is a name of the key, and a name of the key
+  counts only where it stands as a whole word, so `Invoice_Recalculate_Copy` does not name `Invoice_Recalculate`.
+  A name written as only a name is, with an underscore, a digit or a capital inside a word, counts in any case. A
+  name that is a plain word, such as `Billing`, counts only as it is written and not before a word with a capital,
+  as in `Billing Street`, and a last part only where it is written as a name and no dot or slash stands before it.
+  Where names overlap, the longest counts. A name of the org that holds a name of the key in that way, such as a
+  label `Billing` of a component of the org, makes the step name the component of the key: what that prints is
+  still a name of the repository, and it can make a comparison with the key wrong, never the log less safe.

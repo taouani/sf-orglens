@@ -604,10 +604,11 @@ A verdict is one of three (decision record 0107):
 The key has no `unknown`. Each verdict is what the documentation of Salesforce says, or what follows from how
 Salesforce checks a component when it is saved. The run of work package 2 on the test org is to validate, with a
 check-only deploy, each component that a commit deletes or changes the type of, on its own, and the answer of
-Salesforce names what holds it. Where the run and the key disagree, the key is corrected in the pull request that
-records the run. A check-only deploy cannot tell `breaks` from `reached`. These are the rules, by the change, the
-component that refers and the way it names its target. Each way a component names a target needs a rule: one that
-no rule covers would be `unknown`, and the check refuses it.
+Salesforce names what holds it. The step "validate" of the workflow "Live org" does that
+(`packages/engine/test/live/validate-changes.ts`, `docs/live-org-setup.md`). Where the run and the key disagree, the
+key is corrected in the pull request that records the run. A check-only deploy cannot tell `breaks` from `reached`.
+These are the rules, by the change, the component that refers and the way it names its target. Each way a component
+names a target needs a rule: one that no rule covers would be `unknown`, and the check refuses it.
 
 On a delete:
 
