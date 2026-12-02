@@ -262,10 +262,10 @@ export const DEFAULTS: readonly DefaultLine[] = [
     confirmedBy: 40,
   },
   { type: 'RecordType', element: 'picklistValues', value: { everyValue: true }, source: PHASE_2, confirmedBy: 40 },
-  { type: 'Flow', element: '**/locationX', value: { anyWhere: 'autoLayout' }, source: RUN_40, confirmedBy: null },
-  { type: 'Flow', element: '**/locationY', value: { anyWhere: 'autoLayout' }, source: RUN_40, confirmedBy: null },
-  { type: FIELD, element: 'precision', value: { anyWhere: 'formula' }, source: RUN_40, confirmedBy: null },
-  { type: 'WorkflowFieldUpdate', element: 'reevaluateOnChange', value: FALSE, source: RUN_40, confirmedBy: null },
+  { type: 'Flow', element: '**/locationX', value: { anyWhere: 'autoLayout' }, source: RUN_40, confirmedBy: 41 },
+  { type: 'Flow', element: '**/locationY', value: { anyWhere: 'autoLayout' }, source: RUN_40, confirmedBy: 41 },
+  { type: FIELD, element: 'precision', value: { anyWhere: 'formula' }, source: RUN_40, confirmedBy: 41 },
+  { type: 'WorkflowFieldUpdate', element: 'reevaluateOnChange', value: FALSE, source: RUN_40, confirmedBy: 41 },
   ...nothingLines(),
 ];
 

@@ -232,7 +232,8 @@ cases:
   invoice away (`Invoice_No_Create`). The description of the group names the muting permission set in text;
 - a custom profile (`Billing_Clerk`) with the user licence `Salesforce`: an object, two fields, a class, a page, a
   custom metadata type, the application, the tab on by default, one record type that is visible and the default and
-  one that is not visible;
+  one that is not visible, and the five user permissions that the test org held for the profile beyond what its file
+  gave, which run 41 of "Live org" named (decision record 0117). They name no component;
 - the tab of `Invoice__c` and the Lightning application `Billing`, which the permissions name. Both are outside the
   logic tier, and only targets;
 - a class `with sharing` that reads and writes invoices in each way Apex has to run with the access of the user
