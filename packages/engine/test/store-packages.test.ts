@@ -52,6 +52,7 @@ describe.each(DRIVERS)('the packages of the components of a snapshot with $name'
       finishedAt: null,
       engineVersion: '1.2.3',
       apiVersion: '66.0',
+      orgId: null,
       gitCommit: null,
     });
 

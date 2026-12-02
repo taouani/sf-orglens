@@ -52,7 +52,10 @@ export function orgMismatch(source: OrgLikeSource, found: string, login: string)
     'ORG_MISMATCH',
     `The ${login} belongs to the org ${found}, and the source "${source.name}" declares the org ${source.orgId ?? ''}.`,
     {
-      hint: `Use a login of the declared org, or correct "org_id" of the source in orglens.toml.`,
+      hint:
+        source.kind === 'sandbox'
+          ? `Use a login of the declared org, or correct "org_id" of the source in orglens.toml. A sandbox has a new org id after its refresh.`
+          : `Use a login of the declared org, or correct "org_id" of the source in orglens.toml.`,
       details: { source: source.name, declared: source.orgId, found },
     },
   );

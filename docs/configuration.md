@@ -107,7 +107,8 @@ All five are optional.
   linked with `orglens source link`, and any org is accepted. `orglens source check` prints the id to add.
   - The first snapshot of a source ties its name to the org that answered, also without `org_id`. A sandbox gets a
     new org id when it is refreshed: change `org_id` of the sandbox to the new id, and the source takes the new org
-    and keeps the snapshots of the old one. Until then a snapshot of the sandbox is refused with `ORG_MISMATCH`. The
+    and keeps the snapshots of the old one. Until then a snapshot of the sandbox is refused, with `ORG_MISMATCH`, or
+    with `LOGIN_FAILED` where `org_id` names the old org and the Salesforce CLI holds no login of it any more. The
     `org_id` of a source of the kind `org` is not changed this way: a snapshot of another org under its name is
     always refused. See [cli.md](cli.md#a-source-of-the-kind-org-or-sandbox).
 - `login_url` is read for a login with a key from the environment, when the variable for the login URL is not set

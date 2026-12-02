@@ -180,6 +180,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
         startedAt: T0,
         finishedAt: T0,
         engineVersion: '0.2.0',
+        orgId: null,
         gitCommit: 'a'.repeat(40),
       }),
     );

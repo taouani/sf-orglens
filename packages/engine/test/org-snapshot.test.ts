@@ -2845,7 +2845,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         // Once org_id names the new org, the source takes it, and the interrupted snapshot of the old org is given up.
         writeFileSync(join(dir, 'orglens.toml'), sandbox(OTHER_ORG_ID));
         expect((await snap(dir)).snapshot).toMatchObject({ id: 3, status: 'complete' });
-        expect(metadata.retrieves).toHaveLength(2);
+        // The new org was listed and retrieved from the start: a snapshot that is continued lists nothing.
+        expect(other.metadata.calls.filter((call) => call.operation === 'listMetadata')).not.toEqual([]);
+        expect(other.metadata.retrieves).toHaveLength(1);
         const workspace = await openWorkspace({ root: dir, env });
         const givenUp = await workspace.coverage('prod', { snapshot: 2 });
         expect(givenUp.snapshot.status).toBe('failed');
@@ -2872,7 +2874,41 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         // The snapshots of the two orgs are compared as any two snapshots are: both orgs hold the fixture project.
         const report = await workspace.compare({ source: 'prod', snapshot: 1 }, { source: 'prod', snapshot: 3 });
         expect([report.first.orgId, report.second.orgId]).toEqual([ORG_ID, OTHER_ORG_ID]);
-        expect(report.components.filter((component) => component.change !== 'same')).toEqual([]);
+        expect(report.components).toEqual([]);
+
+        // Set back to the old org, the source takes it again: nothing tells that from a refresh (record 0116).
+        writeFileSync(join(dir, 'orglens.toml'), sandbox(ORG_ID));
+        expect((await snap(dir)).snapshot).toMatchObject({ id: 4, status: 'complete' });
+        expect(reading(dir, (store) => store.all('SELECT org_id FROM source'))).toEqual([{ org_id: ORG_ID }]);
+      } finally {
+        await other.close();
+      }
+    });
+
+    it('keeps the org of an org source, also where org_id names another', async () => {
+      const other = await startMockOrg({ orgId: OTHER_ORG_ID });
+      try {
+        other.metadata = await metadataFromSource(FIXTURE);
+        other.sessions.add('other-session');
+        await seedCliLogin({
+          username: 'yan@example.com',
+          alias: 'other',
+          orgId: OTHER_ORG_ID,
+          instanceUrl: other.url,
+          accessToken: 'other-session',
+        });
+        const dir = workspaceDir();
+        expect((await snap(dir)).snapshot).toMatchObject({ id: 1, status: 'complete' });
+        // A production org keeps its id: only a sandbox takes the org its org_id names (decision record 0109).
+        writeFileSync(join(dir, 'orglens.toml'), CONFIG.replace(ORG_ID, OTHER_ORG_ID));
+        expect(await failure(() => snap(dir))).toEqual({
+          code: 'ORG_MISMATCH',
+          message: `The database holds snapshots of the source "prod" from the org ${ORG_ID}, and the login belongs to the org ${OTHER_ORG_ID}.`,
+          hint: 'Snapshots of two orgs under one name would be compared as if they were one org. Give the other org a source of its own in orglens.toml.',
+          details: { source: 'prod', declared: ORG_ID, found: OTHER_ORG_ID },
+        });
+        expect(other.metadata.calls).toEqual([]);
+        expect(reading(dir, (store) => store.all('SELECT org_id FROM source'))).toEqual([{ org_id: ORG_ID }]);
       } finally {
         await other.close();
       }

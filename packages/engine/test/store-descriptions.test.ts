@@ -61,6 +61,7 @@ describe.each(DRIVERS)('the descriptions of the objects of a snapshot with $name
         startedAt: T0,
         finishedAt: T0,
         engineVersion: '0.2.0',
+        orgId: null,
         gitCommit: null,
       }),
     );

@@ -26,18 +26,27 @@ The statements below are choices of the author of this record. The maintainer ca
 2. **The source keeps an org id too**: the org it stands for now, which the next snapshot is checked against. It is
    the org of its last snapshot, and the first snapshot of a sandbox after its refresh sets it again. Keeping it saves
    a look at the latest snapshot of each source, and `checkSource` stays as it was for an org.
-3. **When a sandbox takes another org.** `checkSource` lets a snapshot of a source of the kind `sandbox` read an org
-   other than the one the source stands for only where `orglens.toml` names the org of the source (`org_id`). The
-   login has then been found to belong to it: a login of another org is refused before, with `ORG_MISMATCH`, by the
-   check of the login. So the org a sandbox takes is always the one `org_id` names. A source of the kind `org` is
-   refused as before, whatever `org_id` says. A sandbox without `org_id` is refused too, and the hint says which line
-   to write: `org_id` is what tells a refresh from a login that points at the wrong sandbox.
-4. **An interrupted snapshot of the old org is given up**, not continued with the new org, with an issue
-   `SNAPSHOT_GIVEN_UP` that names both orgs. It ends as `failed`, as one given up with `--restart` does.
-5. **`orglens compare` shows the org of each side**: `orgId` in the JSON of each snapshot, `null` for a Git source,
+3. **When a sandbox takes another org.** `checkSource` is handed the org the login belongs to and the org that
+   `orglens.toml` names (`org_id`). It lets a source of the kind `sandbox` read another org than the one it stands for
+   only where `org_id` names the org it reads. Org ids are compared by their first 15 characters, as everywhere in the
+   engine (`sameOrg`). The check of the login refuses a login of another org than `org_id` before, so the org a
+   sandbox takes is always the one `org_id` names. A source of the kind `org` is refused as before, whatever `org_id`
+   says. A sandbox without `org_id` is refused too, and the hint says which line to write: `org_id` is what tells a
+   refresh from a login that points at the wrong sandbox.
+4. **What a sandbox whose `org_id` still names the old org is told.** Its snapshot is refused by the check of the
+   login: with `ORG_MISMATCH` for a linked login or a login with a key, and with `LOGIN_FAILED` where the Salesforce
+   CLI holds no login of the old org any more, as after a new login to the refreshed sandbox. The hints of both say,
+   for a sandbox, that a refreshed sandbox has a new org id and `org_id` is to be set to it.
+5. **An interrupted snapshot of the old org is given up**, not continued with the new org, with an issue
+   `SNAPSHOT_GIVEN_UP` that names both orgs. It ends as `failed`, as one given up with `--restart` does. That is a third
+   reason to give a snapshot up, beside `--restart` and another version of OrgLens (record
+   [0032](0032-reading-an-org.md)). Where several hold, the issue gives this one.
+6. **Every new snapshot states its org**: `insertSnapshot` takes the org id as a value that must be given, `null` for
+   a Git source, so a later caller cannot leave it out by mistake.
+7. **`orglens compare` shows the org of each side**: `orgId` in the JSON of each snapshot, `null` for a Git source,
    and a line below the first where two snapshots of one source are of two orgs. Nothing else of the comparison
    changes: keys hold no org, so the two snapshots are compared as any two are.
-6. **Going back.** A sandbox whose `org_id` is set back to an org it read before takes that org again. Nothing tells
+8. **Going back.** A sandbox whose `org_id` is set back to an org it read before takes that org again. Nothing tells
    that from a refresh, and the configuration is what names the org.
 
 ## Consequences
@@ -45,9 +54,12 @@ The statements below are choices of the author of this record. The maintainer ca
 - The org of a snapshot is read from the snapshot. The refresh of work package 8 (record
   [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md)) reads it to take over files only from a snapshot of
   the same org, as record 0109 says. It is not built yet, so nothing reads the column for that now.
-- The schema version is 16. A database of version 15 is migrated when it is opened, and an older OrgLens refuses it
-  as newer, as for every migration.
+- The schema version is 16. A database of version 15 is migrated when a command writes to it, such as
+  `orglens snapshot` or `orglens analyse`. Until then a command that only reads it, such as `compare` or `impact`,
+  ends with `STORE_OUTDATED`. An older OrgLens refuses a migrated database as newer, as for every migration.
 - Two sandboxes of one source that are not a refresh of each other can be read under one name, if `org_id` is changed
   to the second. That is the cost of choice 3: the configuration is trusted to name the sandbox.
+- The refusal `ORG_MISMATCH` of the database still names the org the source stands for, the org of its last snapshot,
+  also where a sandbox holds snapshots of more than one org.
 - Not built: a command that lists the orgs of the snapshots of a source. `orglens compare --json` shows them for the
   two it compares.

@@ -8,6 +8,7 @@
 import { EngineError, type JsonValue } from '../core/errors.ts';
 import type { EndsAt } from '../extraction/raw-references.ts';
 import type { ProjectLayout } from '../sources/project.ts';
+import { sameOrg } from '../sources/logins.ts';
 import { byCodeUnit, type SourceTree } from '../sources/tree.ts';
 import { getBlob, putBlob } from './blobs.ts';
 import type { SqlRow } from './driver.ts';
@@ -23,10 +24,11 @@ interface DeclaredSource {
   /** The id of the org, as the org states it. Not set for a Git source. */
   readonly orgId?: string | undefined;
   /**
-   * True when `orglens.toml` names the org of the source (`org_id`), and the login belongs to it. A source of the
-   * kind `sandbox` then takes that org where the database knows the source with another (decision record 0109).
+   * The org `orglens.toml` names for the source (`org_id`), if it names one. A source of the kind `sandbox` takes the
+   * org it reads where that is the org named here and the database knows the source with another (decision record
+   * 0109).
    */
-  readonly orgDeclared?: boolean | undefined;
+  readonly declaredOrgId?: string | null | undefined;
 }
 
 /**
@@ -56,17 +58,22 @@ export function checkSource(store: Store, source: DeclaredSource): { id: number;
     );
   }
   const orgId = typeof row['org_id'] === 'string' ? row['org_id'] : null;
-  const takesNewOrg = source.kind === 'sandbox' && source.orgDeclared === true;
-  if (source.orgId !== undefined && orgId !== null && orgId !== source.orgId && !takesNewOrg) {
+  const found = source.orgId;
+  const takesNewOrg =
+    source.kind === 'sandbox' &&
+    found !== undefined &&
+    source.declaredOrgId != null &&
+    sameOrg(source.declaredOrgId, found);
+  if (found !== undefined && orgId !== null && !sameOrg(orgId, found) && !takesNewOrg) {
     throw new EngineError(
       'ORG_MISMATCH',
-      `The database holds snapshots of the source "${source.name}" from the org ${orgId}, and the login belongs to the org ${source.orgId}.`,
+      `The database holds snapshots of the source "${source.name}" from the org ${orgId}, and the login belongs to the org ${found}.`,
       {
         hint:
           source.kind === 'sandbox'
-            ? `A sandbox gets a new org id when it is refreshed. If this is the sandbox after its refresh, set org_id = "${source.orgId}" for the source in orglens.toml: it then takes the new org and keeps the snapshots of the old one. Otherwise give the other org a source of its own.`
+            ? `A sandbox gets a new org id when it is refreshed. If this is the sandbox after its refresh, set org_id = "${found}" for the source in orglens.toml: it then takes the new org and keeps the snapshots of the old one. Otherwise give the other org a source of its own.`
             : 'Snapshots of two orgs under one name would be compared as if they were one org. Give the other org a source of its own in orglens.toml.',
-        details: { source: source.name, declared: orgId, found: source.orgId },
+        details: { source: source.name, declared: orgId, found },
       },
     );
   }
@@ -90,7 +97,7 @@ export function ensureSource(store: Store, source: DeclaredSource & { readonly c
     ).lastInsertRowid;
   }
   // A source that names no org yet, or a sandbox that takes its new org: `checkSource` refused any other.
-  if (source.orgId !== undefined && row.orgId !== source.orgId) {
+  if (source.orgId !== undefined && (row.orgId === null || !sameOrg(row.orgId, source.orgId))) {
     store.run('UPDATE source SET org_id = ? WHERE id = ?', source.orgId, row.id);
   }
   return row.id;
@@ -104,8 +111,8 @@ export interface NewSnapshot {
   readonly engineVersion: string;
   /** The Salesforce API version an org is read with. */
   readonly apiVersion?: string | undefined;
-  /** The id of the org that is read. Not set, or `null`: a Git source. */
-  readonly orgId?: string | null | undefined;
+  /** The id of the org that is read. `null` for a Git source. */
+  readonly orgId: string | null;
   readonly gitCommit: string | null;
   /** How the project of a repository lays out its files. Not set, or `null`: as Salesforce hands them out. */
   readonly layout?: ProjectLayout | null | undefined;
@@ -121,7 +128,7 @@ export function insertSnapshot(store: Store, snapshot: NewSnapshot): number {
     snapshot.finishedAt,
     snapshot.engineVersion,
     snapshot.apiVersion ?? null,
-    snapshot.orgId ?? null,
+    snapshot.orgId,
     snapshot.gitCommit,
     snapshot.layout == null ? null : JSON.stringify(snapshot.layout),
   ).lastInsertRowid;

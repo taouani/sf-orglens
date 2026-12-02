@@ -298,13 +298,19 @@ they have below a package directory, such as `classes/Foo.cls`.
   and changes nothing. The lock is the file `.orglens/snapshot-<source>.lock`, which holds the id of the process.
   A lock whose process no longer exists is taken over.
 - The name of a source stands for one org. The first snapshot ties the name to the org that answered, also when
-  the source declares no `org_id`. A later login that reaches another org is refused with `ORG_MISMATCH`.
+  the source declares no `org_id`. A later login that reaches another org is refused with `ORG_MISMATCH`, but for
+  a sandbox after its refresh, as the next point says.
 - A sandbox gets a new org id when it is refreshed. A source of the kind `sandbox` takes the new org once `org_id` in
   `orglens.toml` names it: the next snapshot is of the new org, and the snapshots of the old org stay, each with the
-  id of its org (`orgId` in the JSON of `orglens compare`). Until `org_id` names the new org, a snapshot of the
-  sandbox is refused with `ORG_MISMATCH`, whether `org_id` names the old org or is not there. Where it is not there,
-  the hint gives the line to write. A snapshot of the old org that was interrupted is given up, not continued. A source of the kind `org` always
-  keeps its org.
+  id of its org (`orgId` in the JSON of `orglens compare`). A snapshot of the old org that was interrupted is given
+  up, not continued. Until `org_id` names the new org, a snapshot of the sandbox is refused:
+  - where the source declares no `org_id`, with `ORG_MISMATCH`, and the hint gives the line to write;
+  - where `org_id` names the old org, with `ORG_MISMATCH` for a linked login or a login with a key of the new org,
+    and with `LOGIN_FAILED` where the Salesforce CLI holds no login of the old org any more, as after a new login to
+    the sandbox. Both hints say that a sandbox has a new org id after its refresh.
+
+  A source of the kind `org` always keeps its org.
+
 - A snapshot is read with one API version from start to end: the newest the org offers when the snapshot is
   begun. `snapshot.apiVersion` says which.
 - Every request to the Metadata API gives up when its answer is not complete within 60 seconds, or 10 minutes for
@@ -1389,8 +1395,8 @@ A side named alone is the second side, and is held against the latest snapshot o
 `tracks`, or of the org the sandbox is a sandbox of: `orglens compare repo` shows what a deploy of the repository
 would change in its org. An org named alone, a repository that tracks nothing and a sandbox without `sandbox_of` are
 refused with `USAGE`. Two snapshots of one sandbox can be of two orgs, one before a refresh of the sandbox and one
-after it (see [the snapshot of a sandbox](#a-source-of-the-kind-org-or-sandbox)): they are compared as any two snapshots are, and a line
-below the first says that they are of two orgs.
+after it (see [the snapshot of a sandbox](#a-source-of-the-kind-org-or-sandbox)): they are compared as any two
+snapshots are, and a line below the first says that they are of two orgs.
 
 **What is compared.** Components are joined by their key, which holds neither the org nor the source. A component is
 what the source resolves its files into, such as a class with its two files, a field, or a label inside the file of

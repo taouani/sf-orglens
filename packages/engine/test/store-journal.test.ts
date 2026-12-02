@@ -58,6 +58,7 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       finishedAt: null,
       engineVersion: '1.2.3',
       apiVersion: '66.0',
+      orgId: null,
       gitCommit: null,
     });
 

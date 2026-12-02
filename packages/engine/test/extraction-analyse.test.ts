@@ -320,6 +320,7 @@ describe('the analysis of the fixture project', () => {
           startedAt: at,
           finishedAt: at,
           engineVersion: '0.2.0',
+          orgId: null,
           gitCommit: null,
         }),
       );

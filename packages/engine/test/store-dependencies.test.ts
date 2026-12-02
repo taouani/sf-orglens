@@ -64,6 +64,7 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
         startedAt: T0,
         finishedAt: T0,
         engineVersion: '0.2.0',
+        orgId: null,
         gitCommit: null,
       }),
     );

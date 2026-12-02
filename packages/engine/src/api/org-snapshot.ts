@@ -41,6 +41,7 @@ import {
   type MetadataApiLimits,
   type RetrieveState,
 } from '../sources/metadata-api.ts';
+import { sameOrg } from '../sources/logins.ts';
 import { loginFailed, saidBy, unreachable } from '../sources/org-errors.ts';
 import { describeObjects, type DescribeLimits } from '../sources/describe.ts';
 import { connectToOrg, type OrgSession } from '../sources/org.ts';
@@ -502,8 +503,8 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
     // Whatever an earlier run left behind is of a chunk that was not stored.
     rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 
-    // A sandbox whose `org_id` names its org takes it, also after a refresh (decision record 0109).
-    const declared = { name: source.name, kind: source.kind, orgId: session.orgId, orgDeclared: source.orgId !== null };
+    // A sandbox whose `org_id` names the org it reads takes it, also after a refresh (decision record 0109).
+    const declared = { name: source.name, kind: source.kind, orgId: session.orgId, declaredOrgId: source.orgId };
     // The snapshot that was interrupted, if it is to be continued. One that is not is ended as failed.
     const interrupted = store.write(() => {
       checkSource(store, declared);
@@ -511,7 +512,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
       if (running === undefined) return undefined;
       const sameEngine = running.engineVersion === engineVersion();
       // A snapshot of the sandbox before its refresh is never continued with the new org.
-      const ofTheOrg = running.orgId === null || running.orgId === session.orgId;
+      const ofTheOrg = running.orgId === null || sameOrg(running.orgId, session.orgId);
       if (job.restart !== true && sameEngine && ofTheOrg) return running;
       issue(
         store,
