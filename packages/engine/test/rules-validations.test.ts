@@ -10,8 +10,10 @@
  * answer:
  *
  * - Salesforce would take the change: no reference is `refused`, and each line that judged one is held.
- * - Salesforce would refuse it, and its problems name components: each is `refused`, and each line that judged one of
- *   its references so is held. Of the other components that are `refused`, the line is held in part.
+ * - Salesforce would refuse it, and its problems name components: each is `refused`. The line that judged its
+ *   references so is held, or each such line in part where they are of more than one line. Another component that is
+ *   `refused` holds nothing and contradicts nothing, since a problem of Salesforce need not name every component that
+ *   refuses a change (record 0124).
  * - Salesforce would refuse it, and its problems name none: a reference is `refused`, and each line that judged one so
  *   is held in part, since the problems do not say which component refuses it.
  * - Salesforce would refuse it whatever refers to it: the answer says nothing of the lines.
@@ -28,7 +30,7 @@ import {
   type VerdictRule,
 } from '../src/engines/rules.ts';
 import { loadAnswerKey } from './helpers/answer-key.ts';
-import { historyValidations, validationTitle, type Validation } from './live/validate-changes.ts';
+import { componentOf, historyValidations, validationTitle, type Validation } from './live/validate-changes.ts';
 
 const component = (type: string, fullName: string): ComponentKey => buildKey({ type, fullName });
 
@@ -40,7 +42,10 @@ interface Said {
    * it, by what the problem says of the type.
    */
   readonly answer: 'took' | 'refused' | 'itself';
-  /** The components of the fixture project that refer to it and that the problems named. */
+  /**
+   * The components of the fixture project that refer to it and that the problems named, each by a name that fits it
+   * alone.
+   */
   readonly named?: readonly ComponentKey[];
 }
 
@@ -49,9 +54,10 @@ const INVOICE_PANEL = component('AuraDefinitionBundle', 'invoicePanel');
 const OVERDUE_ALERT = component('WorkflowAlert', 'Invoice__c.Invoice_Overdue_Alert');
 
 /**
- * What run 39 said, in the order of the validations. Its log names some more components, which are not listed here:
- * what the validation takes away, the type of the record of custom metadata, and two components that share the name
- * of the email folder.
+ * What run 39 said, in the order of the validations, as section 5 of the note lists it. Its log names some more
+ * components, which are not listed here: what the validation takes away, the type of the record of custom metadata,
+ * the value set of validation 4 with its two fields by one label, and two components that share the name of the email
+ * folder.
  */
 const RUN_39: readonly Said[] = [
   // "Cannot … type … to existing …": the words do not say why.
@@ -63,12 +69,9 @@ const RUN_39: readonly Said[] = [
     answer: 'refused',
     named: [component('ValidationRule', 'Invoice__c.Tax_Rate_Matches_Code')],
   },
-  // The two fields are named in words, by "Billing Region", which is the name of the value set as well.
-  {
-    title: 'the delete of GlobalValueSet Billing_Region',
-    answer: 'refused',
-    named: [component('CustomField', 'Account.Billing_Region__c'), component('CustomField', 'User.Billing_Region__c')],
-  },
+  // The problems name "Billing Region", the label of the value set and of both fields that use it, so the step finds
+  // each of the three as a name of more than one: they name nothing that tells them apart.
+  { title: 'the delete of GlobalValueSet Billing_Region', answer: 'refused' },
   { title: 'the delete of ApexClass InvoiceController', answer: 'refused', named: [INVOICE_SUMMARY, INVOICE_PANEL] },
   { title: 'the delete of ApexTrigger InvoiceLineTrigger', answer: 'took' },
   { title: 'the delete of ApexPage InvoiceList', answer: 'took' },
@@ -137,13 +140,7 @@ function isIn(of: ComponentKey, outer: ComponentKey): boolean {
   return false;
 }
 
-/** The component a key belongs to: itself, the class of a method or the flow of an element. */
-function componentOf(of: ComponentKey): ComponentKey {
-  const { type, name } = parseKey(of);
-  return buildKey({ type, fullName: name });
-}
-
-/** A reference of the key judged by the rules, with the line that judged it, where one did. */
+/** A reference of the key judged by the rules, with the line that judged it, where one did and gave a verdict. */
 interface Judged {
   readonly judgement: Judgement;
   readonly line: string | null;
@@ -163,11 +160,10 @@ function judgedReferences(validation: Validation): Map<ComponentKey, Judged[]> {
     if (validation.covers.some((covered) => isIn(reference.from, covered))) continue;
     const shape = { from: reference.from, toType: parseKey(reference.to).type, attrs: { via: reference.via } };
     const rule = ruleFor(change, shape);
+    const judgement = judgeReference(change, shape);
+    const line = rule === undefined || judgement.verdict === 'unknown' ? null : lineOf(rule);
     const of = componentOf(reference.from);
-    byComponent.set(of, [
-      ...(byComponent.get(of) ?? []),
-      { judgement: judgeReference(change, shape), line: rule === undefined ? null : lineOf(rule) },
-    ]);
+    byComponent.set(of, [...(byComponent.get(of) ?? []), { judgement, line }]);
   }
   return byComponent;
 }
@@ -191,7 +187,8 @@ function holdRules(): { holding: Map<string, Holding>; wrong: string[] } {
   for (const [index, validation] of validations.entries()) {
     const number = index + 1;
     const said = RUN_39[index];
-    if (said === undefined) throw new Error(`Run 39 says nothing of validation ${String(number)}.`);
+    if (said?.title !== validationTitle(validation))
+      throw new Error(`Run 39 says nothing of validation ${String(number)}, ${validationTitle(validation)}.`);
     const byComponent = judgedReferences(validation);
     const refusedBy = (list: readonly Judged[]): Judged[] => list.filter((one) => one.judgement.verdict === 'refused');
     const refusing = [...byComponent].filter(([, list]) => refusedBy(list).length > 0);
@@ -212,8 +209,13 @@ function holdRules(): { holding: Map<string, Holding>; wrong: string[] } {
           wrong.push(`${String(number)}: ${of} is named, and is not refused`);
       }
       if (refusing.length === 0) wrong.push(`${String(number)}: Salesforce refuses it, and no line does`);
-      for (const [of, list] of refusing) {
-        for (const one of refusedBy(list)) hold(one.line, number, named.includes(of) ? 'held' : 'inPart');
+      if (named.length === 0) {
+        for (const [, list] of refusing) for (const one of refusedBy(list)) hold(one.line, number, 'inPart');
+      }
+      // A refused component that the problems leave out holds nothing and contradicts nothing (record 0124).
+      for (const of of named) {
+        const lines = new Set(refusedBy(byComponent.get(of) ?? []).map((one) => one.line));
+        for (const line of lines) hold(line, number, lines.size === 1 ? 'held' : 'inPart');
       }
     }
   }
@@ -245,18 +247,16 @@ describe('the rules against the validations of the test org', () => {
     expect(said).toEqual([
       'delete Apex credential (any type) held by 9',
       'delete Apex field (any type) in part by 2',
-      'delete Apex soql (any type) in part by 2, 3',
+      'delete Apex soql (any type) in part by 2',
       'delete Apex text (any type) held by 13',
-      'delete Apex token (any type) in part by 2, 3',
-      'delete Apex type (any type) in part by 3',
+      'delete Apex token (any type) in part by 2',
       'delete AuraDefinitionBundle attribute ApexClass held by 5',
-      'delete AuraDefinitionBundle merge-field (any type) in part by 23',
       'delete AuraDefinitionBundle tag (any type) held by 8',
-      'delete CustomField formula (any type) in part by 2, 23',
-      'delete CustomField value-set (any type) held by 4',
+      'delete CustomField formula (any type) in part by 2',
+      'delete CustomField value-set (any type) in part by 4',
       'delete CustomMetadata value (any type) in part by 2',
       'delete FieldSet listed-field (any type) in part by 2',
-      'delete Flow (any way) (any type) held by 29, in part by 2, 3, 10, 23, 27',
+      'delete Flow (any way) (any type) held by 29, in part by 2, 10',
       'delete LightningComponentBundle import (any type) held by 5, 23, 27, in part by 2',
       'delete LightningComponentBundle tag (any type) held by 8',
       'delete NamedCredential credential (any type) in part by 31',
@@ -265,7 +265,7 @@ describe('the rules against the validations of the test org', () => {
       'delete Profile permission (any type) held by 32, 33',
       'delete QuickAction formula (any type) in part by 2',
       'delete ValidationRule display-field (any type) in part by 2',
-      'delete ValidationRule formula (any type) held by 3, 12, in part by 2, 27',
+      'delete ValidationRule formula (any type) held by 3, 12, in part by 2',
       'delete WorkflowAlert template (any type) held by 11, 22',
       'delete WorkflowOutboundMessage listed-field (any type) in part by 2',
       'delete WorkflowRule action (any type) held by 19, 20, 21',
@@ -281,11 +281,13 @@ describe('the rules against the validations of the test org', () => {
     // The lines that no validation holds, as record 0124 lists them.
     expect(RULES.map(lineOf).filter((line) => !holding.has(line))).toEqual([
       'delete Apex sosl (any type)',
+      'delete Apex type (any type)',
       'delete Apex new (any type)',
       'delete Apex call (any type)',
       'delete Apex dml (any type)',
       'delete Apex declaration (any type)',
       'delete AuraDefinitionBundle attribute CustomField',
+      'delete AuraDefinitionBundle merge-field (any type)',
       'delete AuraDefinitionBundle text (any type)',
       'delete EmailTemplate merge-field (any type)',
       'delete Flow text (any type)',

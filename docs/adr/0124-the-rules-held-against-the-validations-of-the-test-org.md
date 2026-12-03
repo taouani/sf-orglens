@@ -2,8 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-03
-- Decisions: none (builds part C of work package 5 of the Phase 4 plan and point 3 of record 0107, with the choices
-  the author made in it, which the maintainer can strike)
+- Decisions: none (builds part C of work package 5 of the Phase 4 plan, and point 3 of record 0107 for the lines the
+  history covers, with the choices the author made in it, which the maintainer can strike)
 
 ## Context
 
@@ -24,28 +24,40 @@ names.
 
 A check-only deploy says whether Salesforce would take a change. It cannot tell `breaks` from `reached`, and a refusal
 holds a line only where it says which component refuses it. Salesforce names some of them, and in many problems none.
+Section 5 of the note lists, for each refused validation, the components of the project the log names and how the
+step found them.
 
 ## Decision
 
 1. **What run 39 said is held in a test** (`packages/engine/test/rules-validations.test.ts`, `RUN_39`): for each of
    the 33 validations, whether Salesforce would take the change, and which components of the fixture project that
-   refer to what it takes away its problems named, as the public log of the run lists them. The test fails where the
-   validations of the history are no longer those 33.
+   refer to what it takes away its problems named by a name that fits them alone, as the public log of the run lists
+   them. The test fails where the validations of the history are no longer those 33, in their order.
 2. **A validation is held against the rules** by the references of key v4 to what it takes away, or to a part of it,
    from the components the org holds while it is made, each judged by the line of `RULES` for its change:
    - Salesforce would take the change: no reference is `refused`, and each line that judged one is **held**.
-   - Salesforce would refuse it, and its problems name components: each of them is `refused`, and each line that
-     judged one of their references so is **held**. A line that judged another component `refused` is **held in
-     part**.
+   - Salesforce would refuse it, and its problems name components: each of them is `refused`. The line that judged
+     the references of one of them so is **held**. Where they are of more than one line, each of those is **held in
+     part**, since the problem does not say which reference refuses it. Another component that the rules judge
+     `refused` holds nothing.
    - Salesforce would refuse it, and its problems name none: a reference is `refused`, and each line that judged one
      so is **held in part**, since the problems do not say which component refuses it.
    - Salesforce would refuse it whatever refers to it: the validation holds no line.
 
    A line is **contradicted** where a validation Salesforce would take has a reference it judges `refused`, where a
-   component the problems name is not `refused`, or where Salesforce refuses a change and no line does.
+   component the problems name is not `refused`, or where Salesforce refuses a change and no line does. A reference
+   that a line judges `unknown`, as the line of a time does where a date becomes a date and time, holds nothing.
 
-3. **No line is contradicted**, so pass mark 7 is met by run 39. Of the 54 lines of `RULES`, 14 are held, 20 are held
-   in part only, and 20 are held by no validation. The test pins all three lists, and fails where a change of a line
+   **A component the rules judge `refused` and the problems do not name contradicts nothing.** The problems of
+   Salesforce do not name every component that refuses a change by a name the step reads. The one problem of
+   validation 2 repeats its words only twice and names none of the 31 components the rules judge `refused`. The
+   problem of validation 3 repeats its words three times, once for each of the three components the rules judge
+   `refused` `[my reading]`, and the step finds the name of one. The step looks for names in the whole text of a
+   problem, whatever its form, but a problem can name a component in a way the step does not read, such as a version
+   of a flow `[my reading]`. That leaves the question below open.
+
+3. **No line is contradicted**, so pass mark 7 is met by run 39. Of the 54 lines of `RULES`, 13 are held, 19 are held
+   in part only, and 22 are held by no validation. The test pins all three lists, and fails where a change of a line
    contradicts what run 39 said.
 
 The validations, as run 39 answered them:
@@ -55,7 +67,7 @@ The validations, as run 39 answered them:
 | 1, the type of `Invoice__c.Due_Date__c`       | refused, without a name                                                                                                       |
 | 2, the field `Invoice__c.Amount__c`           | refused, without a name                                                                                                       |
 | 3, the object `Tax_Code__c`                   | refused, names a validation rule                                                                                              |
-| 4, the global value set                       | refused, names the two fields, in words                                                                                       |
+| 4, the global value set                       | refused, names the value set and its two fields by one label, which tells none of them apart                                  |
 | 5, the class `InvoiceController`              | refused, names the two components of Lightning                                                                                |
 | 6, the trigger                                | taken                                                                                                                         |
 | 7, the page `InvoiceList`                     | taken                                                                                                                         |
@@ -68,9 +80,9 @@ The validations, as run 39 answered them:
 | 15, the record type                           | refused whatever refers to it                                                                                                 |
 | 16 to 21                                      | taken: the report type, the validation rule, the workflow rule with its field update, and the three actions of workflow rules |
 | 22, the email folder with the template        | refused, names the email alert, in words                                                                                      |
-| 23, the custom label                          | refused, names the Lightning web component                                                                                    |
+| 23, the custom label                          | refused, names the Lightning web component (see the open question)                                                            |
 | 24 to 26                                      | taken: the permission set, the muting permission set and the profile                                                          |
-| 27, the custom permission                     | refused, names the Lightning web component                                                                                    |
+| 27, the custom permission                     | refused, names the Lightning web component (see the open question)                                                            |
 | 28, the Aura component                        | taken                                                                                                                         |
 | 29, the email alert                           | refused, names the flow `Invoice_After_Save`                                                                                  |
 | 30, the permission set group                  | taken                                                                                                                         |
@@ -79,50 +91,50 @@ The validations, as run 39 answered them:
 
 The lines, as record 0122 lists them, with the validations that hold them:
 
-| Change | Refers              | Way                        | Target      | Verdict   | Run 39                                                                            |
-| ------ | ------------------- | -------------------------- | ----------- | --------- | --------------------------------------------------------------------------------- |
-| delete | Apex                | `field`                    | any         | `refused` | in part by 2                                                                      |
-| delete | Apex                | `soql`                     | any         | `refused` | in part by 2 and 3                                                                |
-| delete | Apex                | `sosl`                     | any         | `refused` | none                                                                              |
-| delete | Apex                | `token`                    | any         | `refused` | in part by 2 and 3                                                                |
-| delete | Apex                | `type`                     | any         | `refused` | in part by 3                                                                      |
-| delete | Apex                | `new`, `call`              | any         | `refused` | none                                                                              |
-| delete | Apex                | `dml`, `declaration`       | any         | `refused` | none                                                                              |
-| delete | Apex                | `text`                     | any         | `breaks`  | held by 13                                                                        |
-| delete | Apex                | `credential`               | any         | `breaks`  | held by 9                                                                         |
-| delete | Aura component      | `attribute`                | ApexClass   | `refused` | held by 5                                                                         |
-| delete | Aura component      | `attribute`                | CustomField | `breaks`  | none                                                                              |
-| delete | Aura component      | `merge-field`, `tag`       | any         | `refused` | `tag` held by 8, `merge-field` in part by 23                                      |
-| delete | Aura component      | `text`                     | any         | `breaks`  | none                                                                              |
-| delete | Lightning web comp. | `import`, `tag`            | any         | `refused` | `import` held by 5, 23 and 27, and in part by 2, `tag` held by 8                  |
-| delete | CustomField         | `formula`, `value-set`     | any         | `refused` | `value-set` held by 4, `formula` in part by 2 and 23                              |
-| delete | CustomMetadata      | `value`                    | any         | `refused` | in part by 2                                                                      |
-| delete | FieldSet            | `listed-field`             | any         | `refused` | in part by 2                                                                      |
-| delete | EmailTemplate       | `merge-field`              | any         | `breaks`  | none                                                                              |
-| delete | Flow                | every way                  | any         | `refused` | held by 29, and in part by 2, 3, 10, 23 and 27                                    |
-| delete | Flow                | `text`                     | any         | `breaks`  | none                                                                              |
-| delete | NamedCredential     | `credential`               | any         | `refused` | in part by 31                                                                     |
-| delete | QuickAction         | `formula`                  | any         | `refused` | in part by 2                                                                      |
-| delete | ReportType          | `listed-field`             | any         | `reached` | none                                                                              |
-| delete | ValidationRule      | `formula`, `display-field` | any         | `refused` | `formula` held by 3 and 12, and in part by 2 and 27, `display-field` in part by 2 |
-| delete | WorkflowAlert       | `template`                 | any         | `refused` | held by 11 and 22                                                                 |
-| delete | WorkflowOutbound…   | `listed-field`             | any         | `refused` | in part by 2                                                                      |
-| delete | WorkflowRule        | `filter`, `formula`        | any         | `refused` | in part by 2                                                                      |
-| delete | WorkflowRule        | `action`                   | any         | `reached` | held by 19, 20 and 21                                                             |
-| delete | Profile, perm. set  | `permission`               | any         | `reached` | held by 32 and 33, and for a permission set by 7                                  |
-| delete | MutingPermissionSet | `permission`               | any         | `reached` | none                                                                              |
-| delete | PermissionSetGroup  | `group`                    | any         | `reached` | held by 24 and 25                                                                 |
-| type   | Apex                | `field`, `soql`            | any         | `refused` | in part by 1                                                                      |
-| type   | Apex                | `sosl`, `token`            | any         | `refused` | none                                                                              |
-| type   | Apex                | `text`                     | any         | `breaks`  | none                                                                              |
-| type   | CustomField         | `formula`                  | any         | `refused` | in part by 1                                                                      |
-| type   | Flow                | every way                  | any         | `refused` | in part by 1                                                                      |
-| type   | WorkflowRule, task  | `time`                     | any         | `refused` | in part by 1                                                                      |
-| type   | EmailTemplate       | `merge-field`              | any         | `reached` | none                                                                              |
-| type   | FieldSet            | `listed-field`             | any         | `reached` | none                                                                              |
-| type   | Lightning web comp. | `attribute`                | any         | `reached` | none                                                                              |
-| type   | WorkflowOutbound…   | `listed-field`             | any         | `reached` | none                                                                              |
-| type   | Profile, perm. set  | `permission`               | any         | `reached` | none                                                                              |
+| Change | Refers              | Way                        | Target      | Verdict   | Run 39                                                                     |
+| ------ | ------------------- | -------------------------- | ----------- | --------- | -------------------------------------------------------------------------- |
+| delete | Apex                | `field`                    | any         | `refused` | in part by 2                                                               |
+| delete | Apex                | `soql`                     | any         | `refused` | in part by 2                                                               |
+| delete | Apex                | `sosl`                     | any         | `refused` | none                                                                       |
+| delete | Apex                | `token`                    | any         | `refused` | in part by 2                                                               |
+| delete | Apex                | `type`                     | any         | `refused` | none                                                                       |
+| delete | Apex                | `new`, `call`              | any         | `refused` | none                                                                       |
+| delete | Apex                | `dml`, `declaration`       | any         | `refused` | none                                                                       |
+| delete | Apex                | `text`                     | any         | `breaks`  | held by 13                                                                 |
+| delete | Apex                | `credential`               | any         | `breaks`  | held by 9                                                                  |
+| delete | Aura component      | `attribute`                | ApexClass   | `refused` | held by 5                                                                  |
+| delete | Aura component      | `attribute`                | CustomField | `breaks`  | none                                                                       |
+| delete | Aura component      | `merge-field`, `tag`       | any         | `refused` | `tag` held by 8, `merge-field` none                                        |
+| delete | Aura component      | `text`                     | any         | `breaks`  | none                                                                       |
+| delete | Lightning web comp. | `import`, `tag`            | any         | `refused` | `import` held by 5, 23 and 27, and in part by 2, `tag` held by 8           |
+| delete | CustomField         | `formula`, `value-set`     | any         | `refused` | `value-set` in part by 4, `formula` in part by 2                           |
+| delete | CustomMetadata      | `value`                    | any         | `refused` | in part by 2                                                               |
+| delete | FieldSet            | `listed-field`             | any         | `refused` | in part by 2                                                               |
+| delete | EmailTemplate       | `merge-field`              | any         | `breaks`  | none                                                                       |
+| delete | Flow                | every way                  | any         | `refused` | held by 29, and in part by 2 and 10                                        |
+| delete | Flow                | `text`                     | any         | `breaks`  | none                                                                       |
+| delete | NamedCredential     | `credential`               | any         | `refused` | in part by 31                                                              |
+| delete | QuickAction         | `formula`                  | any         | `refused` | in part by 2                                                               |
+| delete | ReportType          | `listed-field`             | any         | `reached` | none                                                                       |
+| delete | ValidationRule      | `formula`, `display-field` | any         | `refused` | `formula` held by 3 and 12, and in part by 2, `display-field` in part by 2 |
+| delete | WorkflowAlert       | `template`                 | any         | `refused` | held by 11 and 22                                                          |
+| delete | WorkflowOutbound…   | `listed-field`             | any         | `refused` | in part by 2                                                               |
+| delete | WorkflowRule        | `filter`, `formula`        | any         | `refused` | in part by 2                                                               |
+| delete | WorkflowRule        | `action`                   | any         | `reached` | held by 19, 20 and 21                                                      |
+| delete | Profile, perm. set  | `permission`               | any         | `reached` | held by 32 and 33, and for a permission set by 7                           |
+| delete | MutingPermissionSet | `permission`               | any         | `reached` | none                                                                       |
+| delete | PermissionSetGroup  | `group`                    | any         | `reached` | held by 24 and 25                                                          |
+| type   | Apex                | `field`, `soql`            | any         | `refused` | in part by 1                                                               |
+| type   | Apex                | `sosl`, `token`            | any         | `refused` | none                                                                       |
+| type   | Apex                | `text`                     | any         | `breaks`  | none                                                                       |
+| type   | CustomField         | `formula`                  | any         | `refused` | in part by 1                                                               |
+| type   | Flow                | every way                  | any         | `refused` | in part by 1                                                               |
+| type   | WorkflowRule, task  | `time`                     | any         | `refused` | in part by 1                                                               |
+| type   | EmailTemplate       | `merge-field`              | any         | `reached` | none                                                                       |
+| type   | FieldSet            | `listed-field`             | any         | `reached` | none                                                                       |
+| type   | Lightning web comp. | `attribute`                | any         | `reached` | none                                                                       |
+| type   | WorkflowOutbound…   | `listed-field`             | any         | `reached` | none                                                                       |
+| type   | Profile, perm. set  | `permission`               | any         | `reached` | none                                                                       |
 
 ## What goes further than the plan
 
@@ -132,29 +144,59 @@ These are choices of the author, which the maintainer can strike:
   type … API", and named nothing. I read that the Metadata API does not delete a record type, whatever refers to it
   `[my reading]`. If it refused the delete because of what refers to it, the line for a text of a flow, which says
   `breaks`, and the line for a permission set, which says `reached`, would be contradicted for a record type.
-- **A name in words counts as a name.** Validations 4, 11 and 22 name their components only by their labels, such as
-  "Billing Region" for the two fields of the global value set, as the step counts them.
+- **A name in words counts as a name where it fits one component alone.** Validations 11 and 22 name the email alert
+  only by its label, as the step counts it. Validation 4 names "Billing Region", which is the label of the global
+  value set and of both fields that use it, so the step finds each of the three as a name of more than one. The test
+  takes that as naming nothing, and the line of a value set is held there in part only.
+- **A component the problems name holds one line.** Where its references that the rules judge `refused` are of more
+  than one line, each of them is held in part only, since a problem does not say which reference refuses the change.
+  No named component of run 39 has two such lines. A named component holds no line that judges it otherwise: in
+  validation 5 the Aura component `invoicePanel` holds the line of an `attribute` that names a class, and not that of a
+  `text`, which says `breaks` for its two other references to the class.
 - **A refusal that names no component holds a line in part, and decides nothing.** It contradicts no line that says
-  `refused`, and it would contradict every line if no reference were `refused`. Of the four, validation 1 (the change
+  `refused`, and it would contradict every line if no reference were `refused`. Of the five, validation 1 (the change
   of type) and 10 (the flow) were refused with words that do not say why, and the refusal of 10 may come from the
   active version of the flow `[my reading]`.
 - **The answers of run 39 are held as the log has them**, and no new run of "Live org" was made. The step "validate"
-  still holds the validations against key v4, whose verdicts a test of the rules holds against the lines.
+  still holds the validations against key v4, whose verdicts a test of the rules holds against the lines. Section 5 of
+  the note lists the names the log gives, so that the test does not rest on a log that GitHub deletes after a time.
 
 ## What is not done
 
-- **20 lines are held by no validation**, and 20 more only in part. A line that says `breaks` or `reached` is held only
-  where Salesforce takes the whole change, and a line that says `refused` only where the problems name a component it
-  judges. Most deletes of the history are refused because of many components at once, such as the field
-  `Invoice__c.Amount__c` with 39. To hold each line, the history would need, for each, a change of something that only
-  one component refers to, in the way of the line. That is not built, and would change the fixture project and key v4.
+- **Point 3 of record 0107 is built only for the lines the history covers.** 22 lines are held by no validation, and
+  19 only in part. A line that says `breaks` or `reached` is held only where Salesforce takes the whole change, and a
+  line that says `refused` only where the problems name a component it judges. Most deletes of the history are
+  refused because of many components at once: 39 components refer to the field `Invoice__c.Amount__c`, and the rules
+  judge 31 of them `refused`. To hold each line, the history would need, for each, a change of something that only one
+  component refers to, in the way of the line. That is not built, would change the fixture project and key v4, and is
+  for the maintainer to decide.
 - **No line of a change of type is held.** The only change of type of the history was refused with words that do not
   say why, and no problem named a component.
 - **Whether a delete that is made does what its validation says** is not measured, as section 7 of the note says.
+
+## Open question
+
+The problems of validations 23 and 27 each repeat their words three times: once with the word "Component" and twice
+with the word "Version". The step finds `invoiceSummary` in each, and nothing else. The rules judge five components
+`refused` for 23 (`invoiceSummary`, the Aura component `invoicePanel`, the formula field `Invoice__c.Status_Notice__c`
+and two flows) and four for 27 (`invoiceSummary`, the validation rule `Invoice__c.Large_Amount_Needs_Permission` and
+two flows). The step found `invoicePanel` in validations 5 and 8 and the validation rule in 12, so it can read their
+names. I read the two sentences with "Version" as the two flows of each `[my reading]`. That reading is weak: the three repeats of validation 3 hold "Version" too, and the step found a validation rule there. Then Salesforce did not name
+`invoicePanel` or the formula field for the label, or the validation rule for the custom permission. Either it names
+only some of the components that refuse a delete, or it does not refuse these deletes for them, and the lines of a
+`merge-field` of an Aura component, of a `formula` of a field and of a `formula` of a validation rule say `refused`
+where Salesforce does not, for a label or a custom permission. The page "Deployment Status" of the test org shows the
+whole problems `[unverified]`. A validation of the delete of a label or a custom permission that only one of these
+components names would answer it, and would change the fixture project and key v4. Until the maintainer decides, the
+lines stay as record 0122 has them.
 
 ## Consequences
 
 - Pass mark 7 is met: no line of the rules contradicts what Salesforce said of a validation of run 39. A change of a
   line that does fails the test.
-- 14 lines are held by Salesforce itself. The others rest on their source in record 0122.
-- It builds point 3 of record 0107 and the last part of work package 5. `RULES` does not change.
+- 13 lines are held. Seven say `refused` and are held by a component Salesforce named. Six say `breaks` or `reached`
+  and are held by a validation Salesforce took, which shows only that they are not `refused`. Two of those six, the
+  line of an action of a workflow rule and that of a group, were made from run 39 itself (section 5 of the note), so
+  run 39 does not hold them apart from what it taught. The other lines rest on their source in record 0122.
+- It builds point 3 of record 0107 for the lines the history covers, and the last part of work package 5. `RULES` does
+  not change.
