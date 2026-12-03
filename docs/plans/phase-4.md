@@ -1,11 +1,32 @@
 # Phase 4 plan: comparison and access
 
-Status: **approved** on 1 December 2026. You took the recommended answer to each of the ten questions of section 4
-and approved the plan. The answers are written in below section 4, and seven of them have decision records (0103 to
-0109). The plan was written for the recommended answers, so its work packages stand as they were drafted, with one
-correction in work package 7 that the record of Q7 explains. Nothing of it is built yet.
+Status: **built** on 3 December 2026. You approved the plan on 1 December 2026, taking the recommended answer to each
+of the ten questions of section 4. The answers are written in below section 4, and seven of them have decision records
+(0103 to 0109). The plan was written for the recommended answers, so its work packages stand as they were drafted, with
+one correction in work package 7 that the record of Q7 explains. All ten work packages are built, in the pull requests
+and the 25 more decision records (0110 to 0134) that the table below names. The [phase report](../reports/phase-4.md)
+says for every pass mark and acceptance criterion whether it is met, and lists where the build departs from this plan.
+The [test plan](../test-plans/phase-4.md) holds the checks you can run. Pass mark 6 is missed: on 3 December 2026 you
+chose to report the gap and make the comparison faster at the correctness gate.
 
-Date: 2026-12-01, with the answers and the approval written in on the same day
+| Work package                    | Built                                                                                                                    | Decision records             | Pull requests           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------- | ----------------------- |
+| WP1 What Phase 3 left (Q8)      | 1 and 2 December 2026, in three parts                                                                                    | 0110 to 0112                 | 139, 140, 141           |
+| WP2 Fixture v4 and its key      | 2 December 2026, in four parts. Run 38 deployed the 157 components at the first attempt, and run 39 measured Q4 to Q6    | 0105 to 0107 (from the plan) | 142 to 146, 149         |
+| WP3 The comparison (Q2)         | 2 December 2026, in four parts and fixes after runs 40 and 41. Run 42 met pass mark 2                                    | 0113 to 0117                 | 150 to 155, 157, 159    |
+| WP4 Change sets (Q3)            | 2 December 2026, in three parts                                                                                          | 0118 to 0121                 | 156, 158, 160           |
+| WP5 What breaks (Q6)            | 3 December 2026, in three parts                                                                                          | 0122 to 0124                 | 161, 162, 163           |
+| WP6 Permissions read whole (Q4) | 3 December 2026, in three parts and two fixes after runs 43 and 44                                                       | 0125 to 0129                 | 164 to 169              |
+| WP7 Access (Q7)                 | 3 December 2026, in four parts                                                                                           | 0130 to 0132                 | 170, 171, 172, 174      |
+| WP8 Refresh (Q5)                | 3 December 2026, in two parts and a fix after run 45. Run 46 held the refresh against a whole snapshot (pass mark 4)     | 0133                         | 177, 178, 179           |
+| WP9 Proof and measurements      | 3 December 2026. Pass mark 6 is missed by 0.5 to 1.9 seconds                                                             |                              | 180, 181                |
+| WP10 Phase close                | 3 and 4 December 2026: the version `0.1.0-next.4` is set and is published on your word, and the plan of the gate drafted |                              | 183, 184, 185, CLOSE_PR |
+
+Pull request 138 records your answers. Pull request 176 keeps the temporary files of CI on the disk of the workspace on
+Windows, and 182 keeps a compile cache so that the start-up check holds on slow runners of CI (record 0134, your choice
+of 3 December 2026).
+
+Date: 2026-12-01, with the answers and the approval written in on the same day, and the status on 2026-12-04
 Parent document: [OrgLens re-architecture plan](re-architecture-plan.md)
 Before it: [Phase 3 plan](phase-3.md), [Phase 3 report](../reports/phase-3.md) and the
 [Phase 3 test plan](../test-plans/phase-3.md)

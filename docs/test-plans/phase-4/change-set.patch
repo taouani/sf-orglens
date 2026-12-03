@@ -1,0 +1,41 @@
+diff --git a/force-app/main/default/classes/InvoicePricing.cls b/force-app/main/default/classes/InvoicePricing.cls
+index 15bcae1..50b518f 100644
+--- a/force-app/main/default/classes/InvoicePricing.cls
++++ b/force-app/main/default/classes/InvoicePricing.cls
+@@ -9,7 +9,7 @@ public abstract with sharing class InvoicePricing {
+     }
+ 
+     public virtual Decimal discount(Account account) {
+-        return account.Tier__c == 'Gold' ? 0.1 : 0;
++        return account.Tier__c == 'Gold' ? 0.15 : 0;
+     }
+ 
+     public Decimal round(Decimal amount) {
+diff --git a/force-app/main/default/objects/Invoice__c/fields/Paid_Date__c.field-meta.xml b/force-app/main/default/objects/Invoice__c/fields/Paid_Date__c.field-meta.xml
+deleted file mode 100644
+index a451e7b..0000000
+--- a/force-app/main/default/objects/Invoice__c/fields/Paid_Date__c.field-meta.xml
++++ /dev/null
+@@ -1,7 +0,0 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+-    <fullName>Paid_Date__c</fullName>
+-    <label>Paid Date</label>
+-    <required>false</required>
+-    <type>Date</type>
+-</CustomField>
+diff --git a/force-app/main/default/objects/Invoice__c/fields/Unused_Field__c.field-meta.xml b/force-app/main/default/objects/Invoice__c/fields/Unused_Field__c.field-meta.xml
+deleted file mode 100644
+index 34077de..0000000
+--- a/force-app/main/default/objects/Invoice__c/fields/Unused_Field__c.field-meta.xml
++++ /dev/null
+@@ -1,9 +0,0 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+-    <fullName>Unused_Field__c</fullName>
+-    <description>Nothing refers to this field. It is the control case of the fixture.</description>
+-    <label>Unused Field</label>
+-    <length>50</length>
+-    <required>false</required>
+-    <type>Text</type>
+-</CustomField>
