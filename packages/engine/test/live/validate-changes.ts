@@ -85,7 +85,7 @@ export interface Validation {
 }
 
 /** The key of the component a key belongs to: itself, or the class of a method, or the flow of an element. */
-function componentOf(of: ComponentKey): ComponentKey {
+export function componentOf(of: ComponentKey): ComponentKey {
   const { type, name } = parseKey(of);
   return buildKey({ type, fullName: name });
 }

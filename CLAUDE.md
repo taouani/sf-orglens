@@ -333,7 +333,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   that the second commit removes as well is `reached`, and so is one it changes so that nothing of it names a removed
   field or object any more (`SecondCommit` of `engines/rules.ts`). Any other is judged as the rules say.
   `--fail-on refused|breaks|unknown` ends the command with `3` where a result has that verdict or a stronger one,
-  before any `5`, and the JSON stays as it is.
+  before any `5`, and the JSON stays as it is. A test holds the rules against what the test org said of the validations
+  of the history in run 39 of "Live org" (`rules-validations.test.ts`, decision record 0124): no line contradicts it.
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is
   found brings its flow, a result of the same depth with the reference of that element, unless the flow was found
   nearer, and the walk goes on from the flow. An element that is asked about brings its flow into the start of what
