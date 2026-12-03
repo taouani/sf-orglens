@@ -79,7 +79,7 @@ export interface VerdictRule {
 }
 
 const NAMED =
-  'How Salesforce deletes a component: it refuses while saved Apex or a version of a flow names it, with the problem that it is referenced elsewhere. Run 39 of "Live org" refused every delete of the history that answer key v4 says is refused.';
+  'How Salesforce deletes a component: it refuses while saved Apex or a version of a flow names it, with the problem that it is referenced elsewhere. Run 39 of "Live org" refused every delete of the history that answer key v4 says is refused, though for the delete of the flow and of the external credential its words do not show the cause.';
 const TYPED =
   'How Salesforce saves Apex and a flow: it compiles them against the type of each field they name. Not shown by the test org: run 39 refused the change of type of the history with words that do not show the cause.';
 const SAVED = 'How Salesforce saves the component: it checks what it names when it is saved.';
@@ -533,57 +533,96 @@ interface Judged {
   readonly reference: { readonly from: ComponentKey; readonly to: ComponentKey; readonly kind: Reference['kind'] };
 }
 
+/** A way by which the walk found a result: a reference of it to a component of the level before or of the start. */
+interface Way {
+  readonly to: ComponentKey;
+  readonly kind: Reference['kind'];
+}
+
 /**
- * The verdict of each result of an answer about what refers to a component, on a change of it. `direct` holds the
- * references of each component to what the answer starts from, by the component they start from. The results are in
- * the order of the walk: by depth.
+ * What the walk starts from besides the component a change takes away and what it contains: the flow of an element,
+ * which runs it, and the constructors of the class of an initialiser, or the class, which run it. Salesforce saves
+ * them without what the change takes away, so what refers to them is judged as behind a component that still works.
+ */
+const RUNS_IT: Judgement = {
+  verdict: 'reached',
+  why: 'It runs what the change takes away, and Salesforce saves it without that.',
+};
+
+/** Unknown, where nothing says how a result refers to what the change takes away. */
+const NOTHING_SAYS: Judgement = {
+  verdict: 'unknown',
+  why: 'Nothing says how it refers to what the change takes away.',
+};
+
+/**
+ * The places where a key can stand below another one: before each `#` and each `/` of it. A member, an element, an
+ * inner class and a part of a bundle stand there below what holds them.
+ */
+function holdersOf(key: ComponentKey): string[] {
+  const holders: string[] = [];
+  for (let at = 0; at < key.length; at += 1) {
+    if (key[at] === '#' || key[at] === '/') holders.push(key.slice(0, at));
+  }
+  return holders;
+}
+
+/**
+ * The verdict of each result of an answer about what refers to a component, on a change of it (decision record 0122).
+ * `direct` holds the references of each component to what the change takes away, by the component they start from.
+ * `brought` names what the walk starts from besides that (`RUNS_IT`). `ways` holds, by the key of a result, every way
+ * by which its level found it, and without it a result is judged by the way it is found by. The results are in the
+ * order of the walk: by depth.
+ *
+ * A result gets the strongest of: the verdicts of its references to what the change takes away, by the rules; for each
+ * way, the verdict behind the component it leads to (`judgeChain`); and the verdicts of the results it holds that are
+ * found at its depth or nearer, such as the members of a class, and of the part it is listed with.
  */
 export function judgeResults(
   change: ImpactChange,
   results: readonly Judged[],
   direct: ReadonlyMap<ComponentKey, readonly Pick<Reference, 'from' | 'toType' | 'attrs'>[]>,
+  around: {
+    readonly brought?: readonly ComponentKey[];
+    readonly ways?: ReadonlyMap<ComponentKey, readonly Way[]>;
+  } = {},
 ): Map<ComponentKey, Judgement> {
   const judged = new Map<ComponentKey, Judgement>();
-  const below = (outer: ComponentKey, inner: ComponentKey): boolean =>
-    inner.startsWith(`${outer}#`) || inner.startsWith(`${outer}/`);
+  const brought = new Set(around.brought ?? []);
+  /** The strongest verdict of the results judged so far, by each key they stand below. */
+  const below = new Map<string, Judgement>();
+  const judge = (key: ComponentKey, judgement: Judgement): void => {
+    judged.set(key, judgement);
+    for (const holder of holdersOf(key)) {
+      const before = below.get(holder);
+      below.set(holder, before === undefined ? judgement : (strongest([before, judgement]) ?? judgement));
+    }
+  };
+  // What a result holds is judged before it: the longer key first, and a result found by a reference of its own before
+  // a class, a flow or a constructor listed with a part.
+  const order = (a: Judged, b: Judged): number => b.key.length - a.key.length;
   let at = 0;
   while (at < results.length) {
     const depth = results[at]?.depth ?? 0;
     let end = at;
     while (end < results.length && results[end]?.depth === depth) end += 1;
     const level = results.slice(at, end);
-    // A result found by a reference of its own: one to what the change takes away, or one to a nearer result.
-    const own = level.filter((result) => result.reference.from === result.key);
-    for (const result of own) {
-      const references = direct.get(result.key) ?? [];
-      const nearer = judged.get(result.reference.to);
-      const found =
-        references.length > 0
-          ? strongest(references.map((reference) => judgeReference(change, reference)))
-          : nearer === undefined
-            ? undefined
-            : judgeChain(nearer, result.reference.kind);
-      judged.set(
-        result.key,
-        found ?? { verdict: 'unknown', why: 'Nothing says how it refers to what the change takes away.' },
-      );
-    }
-    // A class, a flow or a constructor found beside a member, an element or an initialiser: the strongest of those,
-    // and of its own references to what the change takes away.
-    for (const result of level.filter((one) => one.reference.from !== one.key)) {
-      const parts = own.filter((one) => one.key === result.reference.from || below(result.key, one.key));
-      const references = direct.get(result.key) ?? [];
-      const found = strongest([
-        ...references.map((reference) => judgeReference(change, reference)),
-        ...parts.flatMap((one) => {
-          const verdict = judged.get(one.key);
-          return verdict === undefined ? [] : [verdict];
+    const own = level.filter((result) => result.reference.from === result.key).sort(order);
+    const listed = level.filter((result) => result.reference.from !== result.key).sort(order);
+    for (const result of [...own, ...listed]) {
+      const isOwn = result.reference.from === result.key;
+      const ways = around.ways?.get(result.key) ?? (isOwn ? [result.reference] : []);
+      const part = isOwn ? undefined : judged.get(result.reference.from);
+      const verdicts = [
+        ...(direct.get(result.key) ?? []).map((reference) => judgeReference(change, reference)),
+        ...ways.flatMap((way) => {
+          const nearer = judged.get(way.to) ?? (brought.has(way.to) ? RUNS_IT : undefined);
+          return nearer === undefined ? [] : [judgeChain(nearer, way.kind)];
         }),
-      ]);
-      judged.set(
-        result.key,
-        found ?? { verdict: 'unknown', why: 'Nothing says how it refers to what the change takes away.' },
-      );
+        ...(part === undefined ? [] : [part]),
+        ...[below.get(result.key)].filter((one) => one !== undefined),
+      ];
+      judge(result.key, strongest(verdicts) ?? NOTHING_SAYS);
     }
     at = end;
   }

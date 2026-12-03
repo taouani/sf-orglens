@@ -323,9 +323,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   component gets the strongest verdict of its references, each by the line of `RULES` for the change, its type (`Apex`
   for a class, a trigger and their members), `attrs.via` and the type of the target, the most specific line first, and
   a reference no line covers is `unknown`, never `reached`. A result found through another takes its verdict from it
-  (`judgeChain`), and a class, a flow or a constructor listed with a part the strongest of those parts and of its own
-  references. Each line has a test, and a test holds every verdict of key v4 against the references of the key. A
-  change of type is of a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`.
+  (`judgeChain`), the strongest of every way its level found it by (`ways` of the walk), and a class, a flow or a
+  constructor also the strongest of the part it is listed with and of what it holds of its depth or nearer. What the
+  start holds besides the component, the flow of an element or the constructors of an initialiser, still works. Each
+  line has a test, and a test holds every verdict of key v4 against the references of the key. A change of type is of
+  a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`.
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is
   found brings its flow, a result of the same depth with the reference of that element, unless the flow was found
   nearer, and the walk goes on from the flow. An element that is asked about brings its flow into the start of what

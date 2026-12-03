@@ -127,6 +127,41 @@ describe('the rules', () => {
       'type PermissionSet permission (any type)',
     ]);
   });
+
+  it('gives each line of which the key holds no case the verdict written here, not read from the table', () => {
+    const apex = member('Shipper', 'ship()');
+    const cases: readonly (readonly [ImpactChange, Shape])[] = [
+      // Salesforce compiles Apex and keeps what it names, also in a search, a `new`, a call, DML and a declaration.
+      [DELETE, ref(apex, 'CustomObject', 'sosl')],
+      [DELETE, ref(apex, 'ApexClass', 'new')],
+      [DELETE, ref(apex, 'ApexClass', 'call')],
+      [DELETE, ref(apex, 'CustomObject', 'dml')],
+      [DELETE, ref(apex, 'ApexClass', 'declaration')],
+      // What a muting permission set mutes goes with what it names.
+      [DELETE, ref(component('MutingPermissionSet', 'No_Shipping'), 'CustomField', 'permission')],
+      // Salesforce does not change the type of a field Apex names in a search or by a token.
+      [TO_TEXT, ref(apex, 'CustomField', 'sosl')],
+      [TO_TEXT, ref(apex, 'CustomField', 'token')],
+      // A permission on a field stays when its type changes.
+      [TO_TEXT, ref(component('PermissionSet', 'Shipping'), 'CustomField', 'permission')],
+    ];
+    expect(
+      cases.map(([change, reference]) => {
+        const rule = ruleFor(change, reference);
+        return [rule === undefined ? 'no line' : lineOf(rule), judgeReference(change, reference).verdict];
+      }),
+    ).toEqual([
+      ['delete Apex sosl (any type)', 'refused'],
+      ['delete Apex new (any type)', 'refused'],
+      ['delete Apex call (any type)', 'refused'],
+      ['delete Apex dml (any type)', 'refused'],
+      ['delete Apex declaration (any type)', 'refused'],
+      ['delete MutingPermissionSet permission (any type)', 'reached'],
+      ['type Apex sosl (any type)', 'refused'],
+      ['type Apex token (any type)', 'refused'],
+      ['type PermissionSet permission (any type)', 'reached'],
+    ]);
+  });
 });
 
 describe('the verdict of a reference', () => {
@@ -325,6 +360,72 @@ describe('the verdicts of the results of an answer', () => {
     expect(verdicts.get(DECIDE)?.verdict).toBe('breaks');
     expect(verdicts.get(CALLER)?.verdict).toBe('reached');
     expect(verdicts.get(DISPATCH)).toEqual(verdicts.get(CALLER));
+  });
+
+  it('judges a result that its level found in several ways by the strongest of them', () => {
+    const results = [
+      result(SHIP, 1, SHIP, FIELD),
+      result(PRICE, 1, PRICE, FIELD),
+      // The walk keeps the way through the method Salesforce refuses the delete for, which is more certain.
+      result(CALLER, 2, CALLER, SHIP, 'calls'),
+    ];
+    const direct = new Map([
+      [SHIP, [ref(SHIP, 'CustomField', 'field')]],
+      [PRICE, [ref(PRICE, 'CustomField', 'text')]],
+    ]);
+    // By the way it is found alone, the change is not made.
+    expect(judgeResults(DELETE, results, direct).get(CALLER)?.verdict).toBe('reached');
+    // It also runs the method that breaks, so it breaks: a way that still works hides none that breaks.
+    const ways = new Map([
+      [
+        CALLER,
+        [
+          { to: PRICE, kind: 'calls' as const },
+          { to: SHIP, kind: 'calls' as const },
+        ],
+      ],
+    ]);
+    expect(judgeResults(DELETE, results, direct, { ways }).get(CALLER)).toEqual({
+      verdict: 'breaks',
+      why: 'What it runs breaks.',
+    });
+  });
+
+  it('judges what refers to the flow of an element or to the constructor of an initialiser as behind what still works', () => {
+    const CALLING = component('Flow', 'Dispatch_Parcel');
+    const MAKER = member('Maker', 'make()');
+    const CONSTRUCTOR = buildKey({
+      type: 'ApexClass',
+      fullName: 'Shipper',
+      subs: [{ kind: 'ctor', name: '()' }],
+    });
+    const results = [result(CALLING, 1, CALLING, FLOW, 'calls'), result(MAKER, 1, MAKER, CONSTRUCTOR, 'calls')];
+    // The flow and the constructor take nothing away: Salesforce saves them without the element and the initialiser.
+    const verdicts = judgeResults(DELETE, results, new Map(), { brought: [FLOW, CONSTRUCTOR] });
+    expect(verdicts.get(CALLING)).toEqual({ verdict: 'reached', why: 'What it refers to still works.' });
+    expect(verdicts.get(MAKER)).toEqual({ verdict: 'reached', why: 'What it refers to still works.' });
+    // Without them nothing says how they refer.
+    expect(judgeResults(DELETE, results, new Map()).get(CALLING)?.verdict).toBe('unknown');
+  });
+
+  it('judges a class that a later level found by a reference of its own by the members it holds as well', () => {
+    const BASE = component('ApexClass', 'Base');
+    const verdicts = judgeResults(
+      DELETE,
+      [
+        result(BASE, 1, BASE, FIELD),
+        result(SHIP, 1, SHIP, FIELD),
+        // The class was found beside its method first, and its own reference to the class it extends found it later.
+        result(SHIPPER, 2, SHIPPER, BASE, 'extends'),
+      ],
+      new Map([
+        [BASE, [ref(BASE, 'CustomField', 'text')]],
+        [SHIP, [ref(SHIP, 'CustomField', 'field')]],
+      ]),
+    );
+    // Behind the class it extends, it is not reached: its method names the field in code.
+    expect(verdicts.get(SHIPPER)).toEqual(verdicts.get(SHIP));
+    expect(verdicts.get(SHIPPER)?.verdict).toBe('refused');
   });
 
   it('gives unknown to a result that nothing says how it refers', () => {

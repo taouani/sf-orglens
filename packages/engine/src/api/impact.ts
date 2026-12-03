@@ -228,8 +228,9 @@ function newerVersionsOf(store: Store, snapshotId: number, flows: ReadonlySet<Co
 }
 
 /**
- * The references of the snapshot to what a walk starts from, by the component they start from, at least as certain as
- * the walk follows. A reference from one of those components to another is left out.
+ * The references of the snapshot to what a change takes away, by the component they start from, at least as certain as
+ * the walk follows: to the components asked about and what they contain. A reference from one of those components to
+ * another is left out.
  */
 function referencesToStart(
   graph: ReturnType<typeof sqlGraph>,
@@ -385,11 +386,24 @@ export function impactOf(store: Store, source: string, component: string, query:
           type: impactComponent(start).type,
           fieldType: typeof fieldType === 'string' ? fieldType : null,
         });
-  const walk = walkImpact(graph, [start, ...overloads], { direction, depth, minConfidence });
-  // Each result is judged on the change by its references to what the walk starts from, or through the result it is
-  // found by (decision record 0122).
+  const walk = walkImpact(graph, [start, ...overloads], { direction, depth, minConfidence, ways: change !== null });
+  // Each result is judged on the change by its references to what the change takes away, by every way its level found
+  // it, and by what it holds (decision record 0122). What the walk starts from besides, such as the flow of an element,
+  // takes nothing away: what refers to it is judged as behind a component that still works.
+  const brought = new Set(walk.brought);
   const judged =
-    change === null ? null : judgeResults(change, walk.results, referencesToStart(graph, walk.start, minConfidence));
+    change === null
+      ? null
+      : judgeResults(
+          change,
+          walk.results,
+          referencesToStart(
+            graph,
+            walk.start.filter((key) => !brought.has(key)),
+            minConfidence,
+          ),
+          { brought: walk.brought, ways: walk.ways },
+        );
   // What refers to a component of the org leaves out a component of a package as the thing that refers, unless
   // the question keeps it. What the walk found through it stays. What a component refers to is a target, which a
   // component of a package stays (decision records 0056 and 0076).

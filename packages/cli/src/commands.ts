@@ -2012,7 +2012,7 @@ export async function impact(
   }
   if (component === undefined && options.change !== undefined) {
     throw new UsageError(
-      '--change is for a component asked about alone. Between two commits, a removed component is judged on its delete, and a field whose type changes on that change.',
+      '--change is for a component asked about alone, and does not go with --base and --head.',
       'Name the component, such as: orglens impact Invoice__c.Amount__c --change delete',
     );
   }

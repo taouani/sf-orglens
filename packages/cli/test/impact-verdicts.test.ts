@@ -119,7 +119,7 @@ describe('orglens impact --change', () => {
       ],
       [
         ['--change', 'delete', '--base', 'main', '--head', 'HEAD'],
-        '--change is for a component asked about alone. Between two commits, a removed component is judged on its delete, and a field whose type changes on that change.',
+        '--change is for a component asked about alone, and does not go with --base and --head.',
       ],
     ] as const) {
       // A folder without a workspace: the command line is refused before the workspace is looked for.

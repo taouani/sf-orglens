@@ -41,16 +41,28 @@ permission set or a muting permission set that a group holds.
    - behind a result that still works: `reached`;
    - behind a result that breaks: `breaks` where the reference is a call (`calls`), and `unknown` otherwise;
    - behind a result of which no rule says: `unknown`.
-5. **A class, a flow or a constructor that is listed with its member, element or initialiser** (records
-   [0066](0066-an-answer-takes-a-flow-with-its-elements.md) and [0098](0098-an-answer-takes-a-class-with-its-members.md)) gets the
-   strongest verdict of the members, elements and initialisers of the same level that it holds or is listed with, and
-   of its own references to the component.
-6. **A change of type** is of a component of the type `CustomField`, to one of the 26 types the Metadata API writes
+
+   A result holds one reference, the most certain way the walk found it by. Its level can have found it in more ways,
+   through several results of the level before, and it gets the strongest verdict of all of them, as of its references
+   in point 3, so that a way that still works never hides one that breaks. The walk keeps these ways where a change is
+   asked (`ways` of `walkImpact`).
+
+5. **A class, a flow or a constructor** gets the strongest verdict of its own references to the component, of its ways
+   by point 4, of the part it is listed with (records [0066](0066-an-answer-takes-a-flow-with-its-elements.md) and
+   [0098](0098-an-answer-takes-a-class-with-its-members.md)), and of the members, elements and inner classes it holds
+   that are results of its level or a nearer one. That holds also for a class that a reference of its own finds at a
+   later level than one of its members, which keeps that way and that depth.
+6. **What the walk starts from besides the component and what it contains** takes nothing away: the flow of an element
+   that is asked about, which runs it, and the constructors of the class of an initialiser, or the class where it
+   declares none. Salesforce saves them without what the change takes away, so a result that refers to them is judged
+   as behind a result that still works: `reached`. Only the references to the component and to what it contains are
+   judged by the rules.
+7. **A change of type** is of a component of the type `CustomField`, to one of the 26 types the Metadata API writes
    in the file of a field (`FIELD_TYPES`), named in any case and given back as the Metadata API writes it, and not to
    the type the file of the field gives. Anything else is the new error `CHANGE_INVALID`, which ends a command with
-   `2`. The answer names the change with the type the field has (`change.from`), or `null` where the snapshot holds no
-   file of it.
-7. **`orglens impact <component> --change delete`** and **`--change type:<type>`** give each result a `verdict` and a
+   `2`. The answer names the change with the type the field has (`change.from`), or `null` where no file of the snapshot
+   gives one, as for a standard field, and then a change to the type it has is not refused.
+8. **`orglens impact <component> --change delete`** and **`--change type:<type>`** give each result a `verdict` and a
    `why`, and the answer `change` and `verdicts`, the counts of each verdict over every result, also those `--limit`
    leaves out, and not those of packages the answer leaves out. The text names the change in its second line, counts
    the verdicts below the number of results, lists the results by verdict, the strongest first, and then in the order
@@ -109,7 +121,8 @@ it refers in several ways:
 The sources, as `engines/rules.ts` writes them:
 
 - **named**: Salesforce refuses to delete a component while saved Apex or a version of a flow names it, with the
-  problem that it is referenced elsewhere. Run 39 refused every delete of the history that key v4 says is refused.
+  problem that it is referenced elsewhere. Run 39 refused every delete of the history that key v4 says is refused,
+  though for the delete of the flow and of the external credential its words do not show the cause.
 - **typed**: Salesforce compiles Apex and a flow against the type of each field they name. Not shown by the test org:
   run 39 refused the change of type of the history with words that do not show the cause.
 - **saved**: how Salesforce saves the component that refers: it checks what it names when it is saved.
@@ -130,12 +143,19 @@ These are choices of the author, which the maintainer can strike:
   from `reached`, and the reasons of the two lines of run 39 are in section 5 of the note of the test org.
 - **The lines of the way `new`, `call`, `dml`, `declaration` and `sosl` of Apex, of a muting permission set, and of a
   change of type of a field Apex names by a search or a token or that a permission set grants** have no case in key
-  v4. They follow from the lines next to them, a test holds each line against a reference of its own shape, and the
-  test that names the lines without a case of the key fails when one gets a case or a line is added without one.
+  v4. They follow from the lines next to them. A test finds each line for a reference of its own shape, another writes
+  down by hand the verdict each of these lines gives, and the test that names the lines without a case of the key
+  fails when one gets a case or a line is added without one.
 - **The order of the text and the counts.** The text sorts by verdict, so that what refuses a change stands first.
   The counts are of every result, so that a limit or `--no-calls` does not hide a refusal from them.
 - **Chains.** A result behind one that breaks only breaks where it runs it. Where it refers to it otherwise, such as an
-  email alert that sends a template that breaks, no rule says, and the answer says so with `unknown`.
+  email alert that sends a template that breaks, no rule says, and the answer says so with `unknown`. A result its
+  level found in several ways gets the strongest of them, though the answer shows the reference of one: a method that
+  calls one method Salesforce refuses the delete for and another that breaks `breaks`, since it breaks once the first
+  no longer refuses it.
+- **What the start holds besides the component**, the flow of an element and the constructors of an initialiser, is
+  judged to still work, so that what calls the flow is `reached`, and not refused by a rule for a flow that names the
+  component.
 
 ## What is not done
 
@@ -147,7 +167,11 @@ These are choices of the author, which the maintainer can strike:
   rules holds all 118 against the references of the key.
 - A verdict is of what refers to the component. That Salesforce refuses some changes whatever refers to them, such as
   the delete of a record type through the Metadata API, or a change of type it does not convert, is not said. Section
-  6 of the note of the test org proposes it.
+  6 of the note of the test org proposes it. Nor is it said that a component no one can delete, such as a standard
+  field or object, cannot be deleted: its results are judged as for any other.
+- The verdicts read once more the references to the component and to what it contains, and the references of every
+  way each level found a result by. An answer with `--change` reads more of the database than one without, most where
+  the component holds many parts that much refers to. It was not measured.
 
 ## Consequences
 

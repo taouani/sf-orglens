@@ -181,6 +181,18 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       );
     });
 
+    it('judges what calls the flow of an element that is deleted as behind what still works', async () => {
+      const { workspace } = await setUp();
+      const report = await workspace.impact('fixture', 'Invoice_Recalculate.Set_Amount', {
+        change: { kind: 'delete' },
+      });
+      // The flow that starts it as a subflow names the flow, not the element: Salesforce saves the flow without it.
+      expect(report.results.map(({ key, verdict, why }) => [key, verdict, why])).toEqual([
+        ['Flow:invoice_after_save', 'reached', 'What it refers to still works.'],
+        ['Flow:invoice_after_save#element:recalculate', 'reached', 'What it refers to still works.'],
+      ]);
+    });
+
     it('says which version of the engine analysed the snapshot, not which one answers', async () => {
       const { database, workspace } = await setUp();
       const report = await workspace.impact('fixture', 'Invoice__c.Amount__c');
