@@ -785,10 +785,11 @@ type or an application that is not visible, a tab that is hidden, or a class tha
 org writes such entries into a profile for every component of a retrieve. A muting permission set `grants` what it
 takes away from the permission sets of its group, with `attrs.muted` true. A permission set group refers to each
 permission set and muting permission set it holds, with the `via` `group`. A profile refers to the page layout it
-assigns to the records of an object or of a record type, with the `via` `layout`, by the name of the layout alone, to
-the page or component that overrides an action for its users, with the `via` `action-override`, as an object does, and
-to the flow and the Visualforce page of a login flow, with the `via` `login-flow`. A standard tab, such as
-`standard-Account`, gives nothing, and a field or a record type written without its object is the warning
+assigns to the records of an object or of a record type, with the `via` `layout`, by the name of the layout alone where
+it is built as one (decision record 0127), to the page or component that overrides an action for its users, with the
+`via` `action-override`, as an object does, and to the flow and the Visualforce page of a login flow, with the `via`
+`login-flow`. A standard tab, such as `standard-Account`, gives nothing. A field or a record type written without its
+object, and a layout name with a `%` that encodes nothing, such as the token of a build tool, are the warning
 `NAME_NOT_READ`. The user permissions that an entry turns on, such as `ViewAllData`, name no component: they are the
 attribute `userPermissions` of the profile or the set, in the order of the file, and `mutedUserPermissions` of a muting
 permission set. The hours and the addresses a user can log in from, the data categories, external data sources, the

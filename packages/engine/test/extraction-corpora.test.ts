@@ -2,17 +2,17 @@
  * Analyses the public codebases of `fixtures/corpora.toml`: every component gets a row, and the objects, fields
  * and validation rules are read for the references that are written in XML and for those in their formulas, and
  * so are the email templates, report types and quick actions. Every flow of them is read too, and every record of
- * a custom metadata type, also those outside the package folders the file names. Every class and trigger of their
- * package folders is parsed.
+ * a custom metadata type, also those outside the package folders the file names, and every profile, permission set and
+ * permission set group of the whole repository. Every class and trigger of their package folders is parsed.
  *
  * The codebases are not part of this repository. A codebase that was not downloaded (`pnpm run corpora:fetch`)
  * is skipped, so the test needs no network. CI does not download them.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
-import type { TextWork } from '../src/extraction/analysed.ts';
+import type { AnalysedComponent, AnalysisIssue, TextWork } from '../src/extraction/analysed.ts';
 import { analyseSource } from '../src/extraction/analyse.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import { namesOfTree, parseFormula } from '../src/extraction/formula.ts';
@@ -20,6 +20,7 @@ import { readFolders } from '../src/sources/folder.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
 import { FLOW_FOLDERS } from './corpora/listing.ts';
 import { scanNames } from './helpers/formula-scan.ts';
+import { secondOpinion, type PlainElement } from './helpers/xml-opinions.ts';
 
 const root = join(import.meta.dirname, '../../..');
 const corpora = join(root, '.corpora');
@@ -243,6 +244,12 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * has 504 more `PATH_NOT_FOLLOWED`, V4S 139 and EDA 277, each of a text. The other codebases keep no such map. A script
  * compared the warnings one by one in every codebase. The measure of the places of the search of Phase 3 is in
  * `docs/research/phase-4/describe-helpers.md`.
+ *
+ * Since 3 December 2026 the profiles, permission sets and permission set groups are read (decision record 0125), and
+ * `permission` is what an entry of a profile or a permission set grants. In the package folders, Apex Recipes holds 9
+ * permission sets and a group, which holds no set, Nebula Logger 4 permission sets, PMM 3 and Coral Cloud 3: they are
+ * counted in `analysed`. The other codebases keep theirs outside the package folders. `EXPECTED_PERMISSIONS` below
+ * counts every one of the whole repositories.
  */
 interface Expected {
   readonly components: number;
@@ -254,7 +261,7 @@ interface Expected {
 const EXPECTED: Readonly<Record<string, Expected>> = {
   'apex-recipes': {
     components: 1195,
-    analysed: 56,
+    analysed: 66,
     withFormula: 1,
     references: {
       call: 920,
@@ -267,6 +274,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       lookup: 8,
       new: 374,
       object: 1,
+      permission: 148,
       'record-of': 11,
       soql: 414,
       sosl: 16,
@@ -280,7 +288,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   },
   'nebula-logger': {
     components: 3979,
-    analysed: 680,
+    analysed: 684,
     withFormula: 142,
     references: {
       action: 1,
@@ -298,6 +306,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'listed-field': 153,
       lookup: 17,
       new: 1278,
+      permission: 364,
       'record-of': 55,
       soql: 1417,
       summary: 16,
@@ -350,7 +359,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   // Added on 17 November 2026, with the codebase.
   pmm: {
     components: 3119,
-    analysed: 182,
+    analysed: 185,
     withFormula: 44,
     references: {
       action: 4,
@@ -370,6 +379,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'merge-field': 1,
       new: 719,
       object: 14,
+      permission: 338,
       'record-of': 27,
       soql: 752,
       sosl: 4,
@@ -446,7 +456,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   // Added on 25 November 2026, for the check by hand of Phase 2.
   'coral-cloud': {
     components: 444,
-    analysed: 71,
+    analysed: 74,
     withFormula: 23,
     references: {
       action: 1,
@@ -466,6 +476,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       output: 12,
       override: 1,
       path: 4,
+      permission: 173,
       record: 1,
       soql: 109,
       summary: 6,
@@ -954,6 +965,317 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'volunteers-for-salesforce': { written: 11, metadata: 56, built: 85, possible: 45, pathsNotFollowed: 196 },
 };
 
+/**
+ * The names of the files of a profile, a permission set, a permission set group and a muting permission set, in the
+ * source format and in the metadata format. A name that starts with a dot, such as `.profile` of a shell, is none.
+ */
+const PERMISSION_FILE = /^[^.].*\.(?:profile|permissionset|permissionsetgroup|mutingpermissionset)(?:-meta\.xml)?$/;
+
+/** The folders of the metadata format that hold such files, by the name the Metadata API gives them. */
+const PERMISSION_FOLDER = /\/(?:profiles|permissionsets|permissionsetgroups|mutingpermissionsets)$/i;
+
+/** Every file of a codebase whose name is that of a profile, a permission set or a group, outside the folder of Git. */
+function permissionFiles(dir: string): string[] {
+  const found: string[] = [];
+  const walk = (at: string): void => {
+    for (const entry of readdirSync(join(dir, ...at.split('/')), { withFileTypes: true })) {
+      const path = at === '' ? entry.name : `${at}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (entry.name !== '.git') walk(path);
+      } else if (PERMISSION_FILE.test(entry.name)) found.push(path);
+    }
+  };
+  walk('');
+  return found.sort();
+}
+
+/**
+ * The folders that a folder of such files is read with: the package folders of `fixtures/corpora.toml`, and the folder
+ * it belongs to, so that what an entry names is found where the codebase defines it. That is the package folder of
+ * the project file of the codebase that holds it, or else the folder of the metadata format that holds its folder of a
+ * type (`unpackaged/config/qa` for `unpackaged/config/qa/profiles`), or else the folder itself.
+ */
+function foldersOf(name: string, folder: string, paths: readonly string[]): string[] {
+  if (paths.some((path) => folder.startsWith(`${path}/`))) return [...paths];
+  const project = JSON.parse(readFileSync(join(corpora, name, 'sfdx-project.json'), 'utf8')) as {
+    packageDirectories: { path: string }[];
+  };
+  const own = project.packageDirectories
+    .map((one) => one.path.replace(/^\.\//, ''))
+    .find((path) => folder.startsWith(`${path}/`));
+  return [...paths, own ?? (PERMISSION_FOLDER.test(folder) ? folder.slice(0, folder.lastIndexOf('/')) : folder)];
+}
+
+const textIn = (entry: PlainElement, local: string): string =>
+  entry.children.find((child) => child.name === local)?.text?.trim() ?? '';
+const isTrue = (entry: PlainElement, local: string): boolean => textIn(entry, local) === 'true';
+
+/** A name that an entry gives: the element that holds it, its text and the type of what it names. */
+interface EntryName {
+  readonly element: string;
+  readonly text: string;
+  readonly type: string;
+}
+
+/** The name in `element` of an entry, of the type that is given, where the entry gives it and the element holds one. */
+const nameIn = (entry: PlainElement, element: string, type: string, gives = true): EntryName[] => {
+  const text = textIn(entry, element);
+  return gives && text !== '' ? [{ element, text, type }] : [];
+};
+
+/** The entries that give the one access there is when they are enabled: the element that names the component, its type. */
+const ENABLED_ENTRIES: Readonly<Record<string, readonly [string, string]>> = {
+  classAccesses: ['apexClass', 'ApexClass'],
+  pageAccesses: ['apexPage', 'ApexPage'],
+  customPermissions: ['name', 'CustomPermission'],
+  flowAccesses: ['flow', 'Flow'],
+  customMetadataTypeAccesses: ['name', 'CustomObject'],
+  customSettingAccesses: ['name', 'CustomObject'],
+};
+
+/**
+ * The names each entry of a profile, a permission set or a group gives, as decision records 0125 and 0127 say, from
+ * what `fast-xml-parser` reads of its file: the second opinion. An entry that gives no access gives none, and an entry
+ * this table does not hold is not read. What overrides an action is counted by its `via`, since its type depends on how
+ * the override is written.
+ */
+const NAMES_OF_AN_ENTRY: Readonly<Record<string, (entry: PlainElement) => EntryName[]>> = {
+  objectPermissions: (entry) =>
+    nameIn(
+      entry,
+      'object',
+      'CustomObject',
+      [
+        'allowCreate',
+        'allowRead',
+        'allowEdit',
+        'allowDelete',
+        'viewAllRecords',
+        'modifyAllRecords',
+        'viewAllFields',
+      ].some((flag) => isTrue(entry, flag)),
+    ),
+  fieldPermissions: (entry) =>
+    nameIn(entry, 'field', 'CustomField', isTrue(entry, 'readable') || isTrue(entry, 'editable')),
+  recordTypeVisibilities: (entry) => nameIn(entry, 'recordType', 'RecordType', isTrue(entry, 'visible')),
+  applicationVisibilities: (entry) => nameIn(entry, 'application', 'CustomApplication', isTrue(entry, 'visible')),
+  ...Object.fromEntries(
+    ['tabVisibilities', 'tabSettings'].map((local) => [
+      local,
+      (entry: PlainElement) =>
+        nameIn(
+          entry,
+          'tab',
+          'CustomTab',
+          ['DefaultOn', 'DefaultOff', 'Visible', 'Available'].includes(textIn(entry, 'visibility')) &&
+            !textIn(entry, 'tab').startsWith('standard-'),
+        ),
+    ]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(ENABLED_ENTRIES).map(([local, [element, type]]) => [
+      local,
+      (entry: PlainElement) => nameIn(entry, element, type, isTrue(entry, 'enabled')),
+    ]),
+  ),
+  layoutAssignments: (entry) => nameIn(entry, 'layout', 'Layout'),
+  profileActionOverrides: (entry) =>
+    nameIn(entry, 'content', 'action-override', !['Default', 'Standard'].includes(textIn(entry, 'type'))),
+  loginFlows: (entry) => [...nameIn(entry, 'flow', 'Flow'), ...nameIn(entry, 'vfFlowPage', 'ApexPage')],
+  permissionSets: (entry) =>
+    entry.text?.trim() ? [{ element: 'permissionSets', text: entry.text.trim(), type: 'PermissionSet' }] : [],
+  mutingPermissionSets: (entry) =>
+    entry.text?.trim()
+      ? [{ element: 'mutingPermissionSets', text: entry.text.trim(), type: 'MutingPermissionSet' }]
+      : [],
+};
+
+/** The token that the build tool of the codebases writes before a name of their packages. */
+const BUILD_TOKEN = '%%%NAMESPACE%%%';
+
+/**
+ * What the second opinion finds in the file of a profile, a set or a group: the names its entries give, by the type of
+ * what they name, or by the element that holds a name the reader cannot read, which is one that holds the token of the
+ * build tool, and the user permissions it turns on.
+ */
+function namedBySecondOpinion(text: string): {
+  readonly names: Record<string, number>;
+  readonly userPermissions: number;
+} {
+  const names: string[] = [];
+  let userPermissions = 0;
+  for (const entry of secondOpinion(text).children) {
+    for (const name of NAMES_OF_AN_ENTRY[entry.name]?.(entry) ?? []) {
+      names.push(name.text.includes(BUILD_TOKEN) ? `not read ${name.element}` : name.type);
+    }
+    if (entry.name === 'userPermissions' && isTrue(entry, 'enabled')) userPermissions += 1;
+  }
+  return { names: counted(names), userPermissions };
+}
+
+/** The user permissions a component turns on, or a muting permission set takes away. */
+const userPermissionsOf = (component: AnalysedComponent): number => {
+  const kept = component.attrs?.['userPermissions'] ?? component.attrs?.['mutedUserPermissions'];
+  return Array.isArray(kept) ? kept.length : 0;
+};
+
+/**
+ * What the analysis gave on 3 December 2026 for every profile, permission set, permission set group and muting
+ * permission set in the whole repository of each codebase (work package 6 of Phase 4, decision records 0125 and 0127):
+ * 28 files named as profiles, of which 27 hold one, 43 permission sets, one group and no muting permission set. Only
+ * Apex Recipes, Nebula Logger, PMM and Coral Cloud keep some in their package folders. The others stand in the folders
+ * that the build tool of a codebase deploys to the orgs of its developers and its tests (`unpackaged/config` and the
+ * like), in the plugins, the recipes, the configuration of the scratch orgs and the managed package of Nebula Logger,
+ * whose profile there holds no entry, in the folder of the guest profile of Coral Cloud, which its scripts deploy, in
+ * the resources of the tests of Outbound Funds, and in its folder `lib`.
+ *
+ * - `files`: the files, by the type of their component. The file of a profile in `lib` of Outbound Funds holds a
+ *   manifest (`Package`), which the task `update_admin_profile` of its build tool is given (`cumulusci.yml`). The
+ *   analysis refuses it with `METADATA_UNEXPECTED`, the only error (`NO_PERMISSIONS`).
+ * - `references`: the references by their `via`, the type of their target and its resolution. Every one is
+ *   `confirmed` and of the origin `parser:xml`. An `external` target is a standard object, field or application, or an
+ *   object or a field of a package that NPSP builds on (`npe01`, `npe03`, `npe4`, `npe5`, `npo02`), of which it holds no
+ *   file. An `unresolved` one is what no folder that is read defines: a layout, a record type of opportunities or an
+ *   application that another folder of the build tool defines (NPSP 3, 12 and 1); a layout of a standard object that
+ *   no folder defines (EDA 10); the class of the recipes of Nebula Logger that the profiles of its scratch orgs grant,
+ *   and three fields of its extra tests that its recipes grant; a field without a prefix that NPSP grants on an object
+ *   of a package it builds on, which no file defines; and two classes that Volunteers for Salesforce grants and does not
+ *   hold, `ChangePasswordController` and its test.
+ * - `userPermissions`: the user permissions the files turn on, which name no component.
+ * - `issues`: each `NAME_NOT_READ` is a name that holds the token `%%%NAMESPACE%%%`, which the build tool replaces
+ *   before it deploys: 1,987 names, of 1,436 fields, 153 classes, 143 tabs, 89 objects, 84 layouts, 47 pages, 19 record
+ *   types, 12 applications and 4 custom settings. Every name of Outbound Funds holds it. Before decision record 0127,
+ *   the 84 layouts were references that did not resolve, without a warning.
+ *
+ * The second opinion gives, for every file, the names by the type of what they name or by the element of a name that is
+ * not read, and the user permissions. 25 references drawn at random were read beside their files by hand: the access,
+ * the target and its resolution are right in each. `docs/research/phase-4/public-permissions.md` lists them.
+ */
+interface ExpectedPermissions {
+  readonly files: Readonly<Record<string, number>>;
+  readonly references: Readonly<Record<string, number>>;
+  readonly userPermissions: number;
+  readonly issues: Readonly<Record<string, number>>;
+}
+const EXPECTED_PERMISSIONS: Readonly<Record<string, ExpectedPermissions>> = {
+  'apex-recipes': {
+    files: { PermissionSet: 9, PermissionSetGroup: 1 },
+    references: {
+      'permission ApexClass resolved': 4,
+      'permission CustomApplication resolved': 1,
+      'permission CustomField external': 117,
+      'permission CustomField resolved': 8,
+      'permission CustomObject external': 3,
+      'permission CustomObject resolved': 13,
+      'permission CustomTab resolved': 2,
+    },
+    userPermissions: 0,
+    issues: {},
+  },
+  'coral-cloud': {
+    files: { PermissionSet: 3, Profile: 1 },
+    references: {
+      'permission ApexClass resolved': 5,
+      'permission CustomApplication resolved': 2,
+      'permission CustomField external': 55,
+      'permission CustomField resolved': 111,
+      'permission CustomObject external': 1,
+      'permission CustomObject resolved': 12,
+      'permission CustomTab resolved': 5,
+    },
+    userPermissions: 6,
+    issues: {},
+  },
+  eda: {
+    files: { PermissionSet: 2, Profile: 9 },
+    references: {
+      'layout Layout resolved': 4,
+      'layout Layout unresolved': 10,
+      'permission CustomApplication external': 1,
+      'permission CustomApplication resolved': 2,
+      'permission CustomField resolved': 14,
+      'permission RecordType resolved': 4,
+    },
+    userPermissions: 1,
+    issues: { NAME_NOT_READ: 118 },
+  },
+  'nebula-logger': {
+    files: { PermissionSet: 7, Profile: 4 },
+    references: {
+      'permission ApexClass resolved': 61,
+      'permission ApexClass unresolved': 2,
+      'permission ApexPage resolved': 3,
+      'permission CustomApplication resolved': 3,
+      'permission CustomField resolved': 397,
+      'permission CustomField unresolved': 3,
+      'permission CustomObject resolved': 26,
+      'permission CustomPermission resolved': 3,
+      'permission CustomTab resolved': 26,
+    },
+    userPermissions: 0,
+    issues: {},
+  },
+  npsp: {
+    files: { PermissionSet: 12, Profile: 9 },
+    references: {
+      'layout Layout resolved': 20,
+      'layout Layout unresolved': 3,
+      'permission CustomApplication resolved': 3,
+      'permission CustomApplication unresolved': 1,
+      'permission CustomField external': 226,
+      'permission CustomField resolved': 81,
+      'permission CustomField unresolved': 1,
+      'permission CustomObject external': 9,
+      'permission CustomObject resolved': 31,
+      'permission CustomTab resolved': 24,
+      'permission RecordType resolved': 27,
+      'permission RecordType unresolved': 12,
+    },
+    userPermissions: 180,
+    issues: { NAME_NOT_READ: 1245 },
+  },
+  'outbound-funds': {
+    files: { PermissionSet: 2, Profile: 1 },
+    references: {},
+    userPermissions: 0,
+    issues: { METADATA_UNEXPECTED: 1, NAME_NOT_READ: 90 },
+  },
+  pmm: {
+    files: { PermissionSet: 6, Profile: 3 },
+    references: {
+      'permission ApexClass resolved': 19,
+      'permission CustomApplication resolved': 3,
+      'permission CustomField external': 33,
+      'permission CustomField resolved': 269,
+      'permission CustomObject external': 2,
+      'permission CustomObject resolved': 24,
+      'permission CustomTab resolved': 23,
+    },
+    userPermissions: 35,
+    issues: { NAME_NOT_READ: 260 },
+  },
+  'volunteers-for-salesforce': {
+    files: { PermissionSet: 2, Profile: 1 },
+    references: {
+      'permission ApexClass unresolved': 2,
+      'permission CustomApplication external': 1,
+      'permission CustomField external': 206,
+      'permission CustomObject external': 2,
+      'permission CustomObject resolved': 6,
+    },
+    userPermissions: 1,
+    issues: { NAME_NOT_READ: 274 },
+  },
+};
+
+/**
+ * The files of such a name that hold no profile, no permission set and no group: the analysis refuses them with
+ * `METADATA_UNEXPECTED`.
+ */
+const NO_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
+  'outbound-funds': ['lib/admin.profile-meta.xml'],
+};
+
 describe('the analysis of the public codebases', () => {
   for (const { name, paths } of manifest.corpus) {
     // A codebase that is not there shows in the report of the run as skipped, not as passed.
@@ -1137,6 +1459,79 @@ describe('the analysis of the public codebases', () => {
         expect(records.flatMap((one) => one.references).filter((one) => one.confidence !== 'confirmed')).toEqual([]);
         // Every key once.
         expect(new Set(analysis.components.map((one) => one.key)).size).toBe(analysis.components.length);
+      },
+      300_000,
+    );
+
+    it.skipIf(!existsSync(join(corpora, name)))(
+      `reads every profile, permission set and group of ${name}`,
+      async () => {
+        const files = permissionFiles(join(corpora, name));
+        const folders = [...new Set(files.map((path) => path.slice(0, path.lastIndexOf('/'))))];
+        const read: { type: string; file: string; component: AnalysedComponent; issues: AnalysisIssue[] }[] = [];
+        // One folder at a time: several folders hold a profile of the same name, and a component is read from one file.
+        for (const folder of folders) {
+          const dirs = foldersOf(name, folder, paths);
+          const { tree } = readFolders(join(corpora, name), dirs);
+          const listed = (await resolveComponents(tree, dirs)).components;
+          const analysis = analyseSource(tree, listed);
+          for (const component of analysis.components) {
+            const file = component.definition?.path ?? '';
+            if (!/^(?:Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet):/.test(component.key)) continue;
+            if (file.slice(0, file.lastIndexOf('/')) !== folder) continue;
+            const issues = analysis.issues.filter((issue) => issue.componentKey === component.key);
+            read.push({ type: component.key.slice(0, component.key.indexOf(':')), file, component, issues });
+          }
+        }
+
+        // Every file is one component, which was read, and nothing is an error but where a file holds no such thing.
+        expect(read.map((one) => one.file).sort()).toEqual(files);
+        const refused = NO_PERMISSIONS[name] ?? [];
+        expect(read.filter((one) => one.component.attrs === null).map((one) => one.file)).toEqual(refused);
+        expect(
+          read.flatMap((one) =>
+            one.issues.filter((issue) => issue.severity === 'error').map((issue) => `${one.file} ${issue.code}`),
+          ),
+        ).toEqual(refused.map((file) => `${file} METADATA_UNEXPECTED`));
+        // Each name an entry gives is a reference of the type the second opinion says, also for the user permissions, or,
+        // where it holds the token of the build tool and only there, a `NAME_NOT_READ` of the element that holds it.
+        for (const one of read.filter((each) => each.component.attrs !== null)) {
+          expect({
+            file: one.file,
+            names: counted([
+              ...one.component.references.map((reference) =>
+                reference.attrs?.['via'] === 'action-override' ? 'action-override' : reference.toType,
+              ),
+              ...one.issues
+                .filter((issue) => issue.code === 'NAME_NOT_READ')
+                .map((issue) => {
+                  const element = issue.details?.['element'];
+                  return `not read ${typeof element === 'string' ? element : 'none'}`;
+                }),
+            ]),
+            userPermissions: userPermissionsOf(one.component),
+          }).toEqual({ file: one.file, ...namedBySecondOpinion(readFileSync(join(corpora, name, one.file), 'utf8')) });
+        }
+        const said = {
+          files: counted(read.map((one) => one.type)),
+          references: counted(
+            read.flatMap((one) =>
+              one.component.references.map((reference) => {
+                const via = reference.attrs?.['via'];
+                return `${typeof via === 'string' ? via : 'none'} ${reference.toType} ${reference.resolution}`;
+              }),
+            ),
+          ),
+          userPermissions: read.reduce((sum, one) => sum + userPermissionsOf(one.component), 0),
+          issues: counted(read.flatMap((one) => one.issues.map((issue) => issue.code))),
+        };
+        expect(said).toEqual(EXPECTED_PERMISSIONS[name]);
+        // Every reference is confirmed, and read from XML.
+        expect(
+          read
+            .flatMap((one) => one.component.references)
+            .filter((one) => one.confidence !== 'confirmed' || one.origin !== 'parser:xml'),
+        ).toEqual([]);
       },
       300_000,
     );

@@ -13,4 +13,6 @@ login flow. An entry that gives nothing is no reference. The user permissions ar
 is about, and no longer names their types among those that are not analysed. `MutingPermissionSet` joins the logic
 tier, the cross-check counts these pairs with the reason `permission`, and an answer of a snapshot of an org whose
 profiles hold only the access of their chunk (`ACCESS_INCOMPLETE`) is not complete, for `--outgoing` where it holds a
-profile or a permission set. A tab or a page layout of a package is told apart from one of a custom object.
+profile or a permission set. A tab or a page layout of a package is told apart from one of a custom object. A layout
+name that is not built as the name of a layout, such as one that holds the token of a build tool, is the warning
+`NAME_NOT_READ` (decision record 0127).

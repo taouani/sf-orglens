@@ -4,6 +4,8 @@
 - Date: 2026-12-03
 - Decisions: none (builds the readers of work package 6 of the Phase 4 plan and of record 0105, with the choices the
   author made in them, which the maintainer can strike)
+- Changed by: [0127](0127-a-layout-name-that-is-no-name-is-not-read.md), in one point: a layout name that is not built
+  as the name of a layout, such as one that holds the token of a build tool, is not read, with `NAME_NOT_READ`
 
 ## Context
 

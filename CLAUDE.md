@@ -234,8 +234,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   setting an entry gives access to, `confirmed`, with the origin `parser:xml` and the `via` `permission`, and for the
   first five what it gives in `attrs.access`, in the order of `ACCESS`. An entry that gives nothing is no reference. A
   grant of a muting permission set has `attrs.muted`. A permission set group refers to the sets it holds (`group`), a
-  profile to the layouts it assigns, by the name alone (`layout`), to what overrides an action for its users
-  (`action-override`) and to the flow and the page of a login flow (`login-flow`), and a standard tab gives nothing.
+  profile to the layouts it assigns, by the name alone (`layout`) where it is built as one (decision record 0127), to
+  what overrides an action for its users (`action-override`) and to the flow and the page of a login flow
+  (`login-flow`), and a standard tab gives nothing.
   The user permissions an entry turns on are `attrs.userPermissions`, and `attrs.mutedUserPermissions` of a muting
   permission set. The other entries, such as data categories and external data sources, are not read. The four types
   are in `analysis.types`, `MutingPermissionSet` is of the logic tier, the cross-check counts their pairs with the

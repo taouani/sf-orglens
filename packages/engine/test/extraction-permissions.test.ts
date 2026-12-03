@@ -257,6 +257,28 @@ describe('a profile, a permission set, a muting permission set and a group', () 
     expect(analysis.issues).toEqual([]);
   });
 
+  it('does not read a page layout whose name is not built as the name of a layout (decision record 0127)', () => {
+    const source = written([
+      '<layoutAssignments><layout>Case-Case %28Support%29 Layout</layout></layoutAssignments>',
+      '<layoutAssignments><layout>Account-%%%NAMESPACE%%%Organization Layout</layout></layoutAssignments>',
+      '<layoutAssignments><layout>%%%NAMESPACE%%%Program__c-Program Layout</layout></layoutAssignments>',
+      '<layoutAssignments><layout>Invoice Layout</layout></layoutAssignments>',
+      '<layoutAssignments><layout>Invoice__c-100% Layout</layout></layoutAssignments>',
+    ]);
+    const analysis = analyseSource(source.tree, source.listed);
+    // A character the Metadata API writes as `%` and two hexadecimal digits stays in the name.
+    expect(ofAccess(analysis).map((one) => `${one.toType} ${one.toNameRaw} ${viaOf(one)}`)).toEqual([
+      'Layout Case-Case %28Support%29 Layout layout',
+    ]);
+    // A token of a build tool, a name without its object and a `%` that encodes nothing are not read, and say so.
+    expect(analysis.issues.map((one) => `${one.code} ${JSON.stringify(one.details?.['line'])}`)).toEqual([
+      'NAME_NOT_READ 4',
+      'NAME_NOT_READ 5',
+      'NAME_NOT_READ 6',
+      'NAME_NOT_READ 7',
+    ]);
+  });
+
   it('reads what overrides an action for the users of a profile, and the flow and the page of a login flow', () => {
     const source = written([
       '<loginFlows><flow>Verify_Device</flow><flowType>UI</flowType><friendlyName>Verify</friendlyName><uiLoginFlowType>VisualWorkflow</uiLoginFlowType></loginFlows>',
