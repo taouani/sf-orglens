@@ -818,6 +818,39 @@
   },
   "notRead": [],
   "notCompared": [],
+  "access": {
+    "holders": [
+      {
+        "key": "PermissionSet:invoice_manager",
+        "type": "PermissionSet",
+        "name": "Invoice_Manager",
+        "change": "changed",
+        "grants": [
+          {
+            "key": "CustomField:invoice__c.paid_date__c",
+            "type": "CustomField",
+            "change": "removed",
+            "gained": [],
+            "lost": [
+              "read",
+              "edit"
+            ],
+            "component": "removed"
+          }
+        ],
+        "userPermissions": {
+          "gained": [],
+          "lost": []
+        }
+      }
+    ],
+    "groups": [],
+    "outside": 0,
+    "notRead": 0,
+    "compared": true,
+    "warnings": [],
+    "complete": true
+  },
   "complete": false,
   "mayMiss": false
 }

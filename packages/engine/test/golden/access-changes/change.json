@@ -1,0 +1,78 @@
+{
+  "holders": [
+    {
+      "key": "Profile:billing_clerk",
+      "type": "Profile",
+      "name": "Billing_Clerk",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "CustomTab:invoice__c",
+          "type": "CustomTab",
+          "change": "changed",
+          "gained": [
+            "default-off"
+          ],
+          "lost": [
+            "default-on"
+          ],
+          "component": null
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    },
+    {
+      "key": "PermissionSet:invoice_viewer",
+      "type": "PermissionSet",
+      "name": "Invoice_Viewer",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "CustomField:invoice__c.due_date__c",
+          "type": "CustomField",
+          "change": "added",
+          "gained": [
+            "read"
+          ],
+          "lost": [],
+          "component": null
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    },
+    {
+      "key": "MutingPermissionSet:invoice_no_create",
+      "type": "MutingPermissionSet",
+      "name": "Invoice_No_Create",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "CustomObject:invoice__c",
+          "type": "CustomObject",
+          "change": "changed",
+          "gained": [
+            "delete"
+          ],
+          "lost": [],
+          "component": null
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    }
+  ],
+  "groups": [],
+  "outside": 0,
+  "notRead": 0,
+  "compared": true,
+  "warnings": [],
+  "complete": true
+}

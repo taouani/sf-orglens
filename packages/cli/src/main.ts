@@ -16,6 +16,7 @@ import {
   sourceRemove,
   status,
   type AccessCommandOptions,
+  type CompareCommandOptions,
   type Context,
   type ImpactCommandOptions,
   type SourceAddOptions,
@@ -408,6 +409,10 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         '(prod@12). With one side, it is held against the org or sandbox the repository tracks, or the org the ' +
         'sandbox is a sandbox of. What one side holds and the other did not read, such as a component the org ' +
         'listed and did not hand out, is listed apart and not compared. Reads only. ' +
+        '--access lists as well, for each profile, permission set and muting permission set, the grants and the ' +
+        'user permissions one side has and the other lacks, by component, and for each permission set group the ' +
+        'sets one side holds and the other not. No user is named. A grant that only an org holds of a component the ' +
+        'other side does not define is no difference: an org writes one for every component it was read with. ' +
         'The exit code is 0 whether or not the two differ. It is 5 if the comparison is not complete: a snapshot ' +
         'is partial, files of it belong to no component, or, where both were analysed by one version, an ' +
         'analysis had errors.',
@@ -417,8 +422,9 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
       'a source, or source@snapshot: the side the second is held against, or alone the side that is held against its org',
     )
     .argument('[second]', 'a source, or source@snapshot: the side that is held against the first')
-    .action((first: string, second: string | undefined, _options: unknown, command: Command) =>
-      run('compare', (context) => compare(context, first, second))(command),
+    .option('--access', 'also list the access each profile, permission set and group gains and loses')
+    .action((first: string, second: string | undefined, options: CompareCommandOptions, command: Command) =>
+      run('compare', (context) => compare(context, first, second, options))(command),
     );
 
   program

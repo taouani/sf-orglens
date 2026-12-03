@@ -11,7 +11,13 @@ import { parseKey, type ComponentKey } from '../core/keys.ts';
 import { FIELD_TYPES, VERDICTS, type ImpactChange, type SecondCommit, type Verdict } from '../engines/rules.ts';
 import { sqlGraph } from '../store/graph.ts';
 import type { Store } from '../store/open.ts';
-import { compareOf, type ComparedSnapshot, type ComparisonNotRead, type ComparisonReport } from './compare.ts';
+import {
+  compareOf,
+  type ComparedSnapshot,
+  type ComparisonAccess,
+  type ComparisonNotRead,
+  type ComparisonReport,
+} from './compare.ts';
 import { analysedSnapshot, impactOf, type ImpactQuery, type ImpactReport } from './impact.ts';
 
 /**
@@ -106,6 +112,12 @@ export interface ChangesReport {
   readonly notRead: readonly ComparisonNotRead[];
   /** The components the source resolves that cannot be given a key, and so are not compared. */
   readonly notCompared: ComparisonReport['notCompared'];
+  /**
+   * The access the second commit gives and the first does not, and the other way round: for each profile, permission
+   * set and muting permission set, the grants and the user permissions, and for each permission set group, the sets it
+   * holds (decision record 0132). No user is named.
+   */
+  readonly access: ComparisonAccess;
   /** True where the comparison is complete, nothing is left out of it, and every answer is complete. */
   readonly complete: boolean;
   /**
@@ -128,7 +140,12 @@ export interface ChangeSnapshots {
 /** Holds the snapshots of two commits against each other, and asks for each change what refers to it. Reads only. */
 export async function changesOf(store: Store, snapshots: ChangeSnapshots, query: ChangesQuery): Promise<ChangesReport> {
   const { source } = snapshots;
-  const comparison = await compareOf(store, { source, snapshot: snapshots.base }, { source, snapshot: snapshots.head });
+  const comparison = await compareOf(
+    store,
+    { source, snapshot: snapshots.base },
+    { source, snapshot: snapshots.head },
+    { access: true },
+  );
   const other = snapshots.in === null ? null : analysedSnapshot(store, snapshots.in.source, snapshots.in.snapshot);
   const otherGraph = other === null ? null : sqlGraph(store, other.snapshot.id);
   // The other source is asked where its snapshot holds the change, and not where it only knows it, as a component that
@@ -282,6 +299,16 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
     },
     notRead: comparison.notRead,
     notCompared: comparison.notCompared,
+    // Asked for above, so it is there.
+    access: comparison.access ?? {
+      holders: [],
+      groups: [],
+      outside: 0,
+      notRead: 0,
+      compared: false,
+      warnings: [],
+      complete: false,
+    },
     complete:
       comparison.complete &&
       comparison.notRead.length === 0 &&

@@ -1,0 +1,70 @@
+Snapshot #2 of "fixture" held against snapshot #1 of "fixture".
+Both snapshots are complete.
+What the analyses found is compared too: both snapshots were analysed by one version of OrgLens.
+
+4 changed, 0 added, 0 removed, 155 the same.
+
+TYPE                      SAME  CHANGED  ADDED  REMOVED
+ApexClass                 30    0        0      0
+ApexPage                  2     0        0      0
+ApexTrigger               2     0        0      0
+AuraDefinitionBundle      1     0        0      0
+CustomApplication         1     0        0      0
+CustomField               59    0        0      0
+CustomLabel               1     0        0      0
+CustomLabels              1     0        0      0
+CustomMetadata            5     0        0      0
+CustomObject              8     0        0      0
+CustomPermission          1     0        0      0
+CustomTab                 1     0        0      0
+EmailFolder               1     0        0      0
+EmailTemplate             1     0        0      0
+ExternalCredential        1     0        0      0
+FieldSet                  1     0        0      0
+Flow                      7     0        0      0
+GlobalValueSet            1     0        0      0
+LightningComponentBundle  2     0        0      0
+MutingPermissionSet       0     1        0      0
+NamedCredential           1     0        0      0
+PermissionSet             1     1        0      0
+PermissionSetGroup        0     1        0      0
+Profile                   0     1        0      0
+QuickAction               1     0        0      0
+RecordType                2     0        0      0
+ReportType                1     0        0      0
+ValidationRule            11    0        0      0
+Workflow                  2     0        0      0
+WorkflowAlert             1     0        0      0
+WorkflowFieldUpdate       3     0        0      0
+WorkflowOutboundMessage   1     0        0      0
+WorkflowRule              4     0        0      0
+WorkflowTask              1     0        0      0
+
+Changed:
+MutingPermissionSet:invoice_no_create (Invoice_No_Create)
+  file force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml
+    objectPermissions[Invoice__c]/allowDelete: "false" -> "true"
+PermissionSet:invoice_viewer (Invoice_Viewer)
+  file force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml
+    fieldPermissions[Invoice__c.Due_Date__c]: only #2 has it: "<fieldPermissions><editable>false</editable><field>Invoice_…"
+  reference only in #2: PermissionSet:invoice_viewer grants CustomField:invoice__c.due_date__c
+PermissionSetGroup:billing_team (Billing_Team): every difference may be a default the table does not know
+  file force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml
+    permissionSets[2]: only #1 has it: "Invoice_Viewer" (may be a default)
+  reference only in #1: PermissionSetGroup:billing_team references PermissionSet:invoice_viewer
+Profile:billing_clerk (Billing_Clerk)
+  file force-app/main/default/profiles/Billing_Clerk.profile-meta.xml
+    fieldPermissions[Invoice__c.Amount__c]/editable: "true" -> "false"
+    userPermissions[ViewAllData]: only #2 has it: "<userPermissions><enabled>true</enabled><name>ViewAllData</…"
+
+Access of snapshot #2 of "fixture" held against snapshot #1 of "fixture": 3 profiles, permission sets and muting permission sets gain or lose access, and 1 permission set group holds other sets. No user is named: which users hold a profile or a permission set is kept in records of the org, which OrgLens does not read.
+GAINS is what snapshot #2 of "fixture" gives and snapshot #1 of "fixture" does not, and LOSES the other way round. Of a muting permission set, it is what it takes away from the permission sets of its groups.
+TYPE                 NAME               COMPONENT                           GAINS        LOSES
+Profile              Billing_Clerk      CustomField:invoice__c.amount__c    -            edit
+Profile              Billing_Clerk      user permissions                    ViewAllData  -
+PermissionSet        Invoice_Viewer     CustomField:invoice__c.due_date__c  read         -
+MutingPermissionSet  Invoice_No_Create  CustomObject:invoice__c             delete       -
+
+A permission set gives what it grants to the users of each group that holds it, less what the muting permission sets of the group take away:
+GROUP         HOLDS  NO LONGER HOLDS
+Billing_Team  -      Invoice_Viewer

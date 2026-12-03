@@ -12,6 +12,11 @@ changed    ApexClass:invoicepricing#method:discount(account)  #2 (head)  5      
 removed  CustomField:invoice__c.paid_date__c                  #1 (base)  29     no        12 refused, 4 breaks, 13 reached
 removed  CustomField:invoice__c.unused_field__c               #1 (base)  0      no        none
 
+Access of commit <head> held against commit <base>: 1 profile, permission set or muting permission set gains or loses access. No user is named: which users hold a profile or a permission set is kept in records of the org, which OrgLens does not read.
+GAINS is what commit <head> gives and commit <base> does not, and LOSES the other way round. Of a muting permission set, it is what it takes away from the permission sets of its groups.
+TYPE           NAME             COMPONENT                                      GAINS  LOSES
+PermissionSet  Invoice_Manager  CustomField:invoice__c.paid_date__c (removed)  -      read, edit
+
 What refers to ApexClass:invoicepricing#method:discount(account), in snapshot #2 (head):
 The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
 DEPTH  COMPONENT                                                            TEST  CONFIDENCE  KIND   REFERS TO                                           WHERE

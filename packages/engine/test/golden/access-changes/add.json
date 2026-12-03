@@ -1,0 +1,125 @@
+{
+  "holders": [
+    {
+      "key": "Profile:discount_clerk",
+      "type": "Profile",
+      "name": "Discount_Clerk",
+      "change": "added",
+      "grants": [
+        {
+          "key": "CustomField:discount__c.percent__c",
+          "type": "CustomField",
+          "change": "added",
+          "gained": [
+            "read"
+          ],
+          "lost": [],
+          "component": "added"
+        },
+        {
+          "key": "CustomObject:discount__c",
+          "type": "CustomObject",
+          "change": "added",
+          "gained": [
+            "read"
+          ],
+          "lost": [],
+          "component": "added"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    },
+    {
+      "key": "PermissionSet:discount_manager",
+      "type": "PermissionSet",
+      "name": "Discount_Manager",
+      "change": "added",
+      "grants": [
+        {
+          "key": "ApexClass:discountservice",
+          "type": "ApexClass",
+          "change": "added",
+          "gained": null,
+          "lost": [],
+          "component": "added"
+        },
+        {
+          "key": "CustomField:discount__c.percent__c",
+          "type": "CustomField",
+          "change": "added",
+          "gained": [
+            "read",
+            "edit"
+          ],
+          "lost": [],
+          "component": "added"
+        },
+        {
+          "key": "CustomObject:discount__c",
+          "type": "CustomObject",
+          "change": "added",
+          "gained": [
+            "create",
+            "read",
+            "edit",
+            "delete"
+          ],
+          "lost": [],
+          "component": "added"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    },
+    {
+      "key": "MutingPermissionSet:discount_no_delete",
+      "type": "MutingPermissionSet",
+      "name": "Discount_No_Delete",
+      "change": "added",
+      "grants": [
+        {
+          "key": "CustomObject:discount__c",
+          "type": "CustomObject",
+          "change": "added",
+          "gained": [
+            "delete"
+          ],
+          "lost": [],
+          "component": "added"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    }
+  ],
+  "groups": [
+    {
+      "key": "PermissionSetGroup:discount_team",
+      "name": "Discount_Team",
+      "change": "added",
+      "gained": [
+        {
+          "key": "MutingPermissionSet:discount_no_delete",
+          "name": "Discount_No_Delete"
+        },
+        {
+          "key": "PermissionSet:discount_manager",
+          "name": "Discount_Manager"
+        }
+      ],
+      "lost": []
+    }
+  ],
+  "outside": 0,
+  "notRead": 0,
+  "compared": true,
+  "warnings": [],
+  "complete": true
+}

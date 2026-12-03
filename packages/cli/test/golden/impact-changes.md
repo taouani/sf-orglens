@@ -13,6 +13,16 @@ The answer is not complete: the 3 answers are not complete, as each says below.
 | removed | `CustomField:invoice__c.paid_date__c` | first commit | 29 | no | 12 refused, 4 breaks, 13 reached |
 | removed | `CustomField:invoice__c.unused_field__c` | first commit | 0 | no | none |
 
+### Access gained and lost
+
+Access of commit `<head>` held against commit `<base>`: 1 profile, permission set or muting permission set gains or loses access. No user is named: which users hold a profile or a permission set is kept in records of the org, which OrgLens does not read.
+
+Gains is what commit `<head>` gives and commit `<base>` does not, and loses the other way round. Of a muting permission set, it is what it takes away from the permission sets of its groups.
+
+| Type | Name | Component | Gains | Loses |
+| --- | --- | --- | --- | --- |
+| PermissionSet | `Invoice_Manager` | `CustomField:invoice__c.paid_date__c` (removed) | – | read, edit |
+
 <details>
 <summary><code>ApexClass:invoicepricing#method:discount(account)</code>: 5 components refer to it</summary>
 

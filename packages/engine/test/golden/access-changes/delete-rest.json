@@ -1,0 +1,127 @@
+{
+  "holders": [
+    {
+      "key": "Profile:billing_clerk",
+      "type": "Profile",
+      "name": "Billing_Clerk",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "CustomApplication:billing",
+          "type": "CustomApplication",
+          "change": "removed",
+          "gained": [],
+          "lost": [
+            "visible"
+          ],
+          "component": "removed"
+        },
+        {
+          "key": "CustomTab:invoice__c",
+          "type": "CustomTab",
+          "change": "removed",
+          "gained": [],
+          "lost": [
+            "default-on"
+          ],
+          "component": "removed"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    },
+    {
+      "key": "PermissionSet:invoice_manager",
+      "type": "PermissionSet",
+      "name": "Invoice_Manager",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "CustomApplication:billing",
+          "type": "CustomApplication",
+          "change": "removed",
+          "gained": [],
+          "lost": [
+            "visible"
+          ],
+          "component": "removed"
+        },
+        {
+          "key": "CustomTab:invoice__c",
+          "type": "CustomTab",
+          "change": "removed",
+          "gained": [],
+          "lost": [
+            "visible"
+          ],
+          "component": "removed"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    },
+    {
+      "key": "PermissionSet:invoice_viewer",
+      "type": "PermissionSet",
+      "name": "Invoice_Viewer",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "CustomApplication:billing",
+          "type": "CustomApplication",
+          "change": "removed",
+          "gained": [],
+          "lost": [
+            "visible"
+          ],
+          "component": "removed"
+        },
+        {
+          "key": "CustomTab:invoice__c",
+          "type": "CustomTab",
+          "change": "removed",
+          "gained": [],
+          "lost": [
+            "available"
+          ],
+          "component": "removed"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    }
+  ],
+  "groups": [
+    {
+      "key": "PermissionSetGroup:billing_team",
+      "name": "Billing_Team",
+      "change": "removed",
+      "gained": [],
+      "lost": [
+        {
+          "key": "MutingPermissionSet:invoice_no_create",
+          "name": "Invoice_No_Create"
+        },
+        {
+          "key": "PermissionSet:invoice_manager",
+          "name": "Invoice_Manager"
+        },
+        {
+          "key": "PermissionSet:invoice_viewer",
+          "name": "Invoice_Viewer"
+        }
+      ]
+    }
+  ],
+  "outside": 0,
+  "notRead": 0,
+  "compared": true,
+  "warnings": [],
+  "complete": true
+}

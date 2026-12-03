@@ -1,0 +1,89 @@
+{
+  "holders": [
+    {
+      "key": "Profile:billing_clerk",
+      "type": "Profile",
+      "name": "Billing_Clerk",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "CustomField:invoice__c.amount__c",
+          "type": "CustomField",
+          "change": "removed",
+          "gained": [],
+          "lost": [
+            "read",
+            "edit"
+          ],
+          "component": "removed"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    },
+    {
+      "key": "PermissionSet:invoice_manager",
+      "type": "PermissionSet",
+      "name": "Invoice_Manager",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "CustomField:invoice__c.amount__c",
+          "type": "CustomField",
+          "change": "removed",
+          "gained": [],
+          "lost": [
+            "read",
+            "edit"
+          ],
+          "component": "removed"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    },
+    {
+      "key": "PermissionSet:invoice_viewer",
+      "type": "PermissionSet",
+      "name": "Invoice_Viewer",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "CustomField:invoice__c.amount__c",
+          "type": "CustomField",
+          "change": "removed",
+          "gained": [],
+          "lost": [
+            "read"
+          ],
+          "component": "removed"
+        },
+        {
+          "key": "CustomObject:tax_code__c",
+          "type": "CustomObject",
+          "change": "removed",
+          "gained": [],
+          "lost": [
+            "read",
+            "view-all-fields"
+          ],
+          "component": "removed"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    }
+  ],
+  "groups": [],
+  "outside": 0,
+  "notRead": 0,
+  "compared": true,
+  "warnings": [],
+  "complete": true
+}

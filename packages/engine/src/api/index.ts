@@ -43,8 +43,10 @@ export type {
   ImpactUnresolved,
 } from '../engines/impact.ts';
 export type {
+  CompareQuery,
   CompareSide,
   ComparedSnapshot,
+  ComparisonAccess,
   ComparisonComponent,
   ComparisonDifference,
   ComparisonNotRead,
@@ -61,6 +63,7 @@ export type {
   AccessThroughGroup,
   AccessWithoutGrant,
 } from '../engines/access.ts';
+export type { AccessGrantChange, AccessGroupChange, AccessHolderChange } from '../engines/access-changes.ts';
 export { CONFIDENCE_TIERS } from '../core/references.ts';
 export { VERDICTS } from '../engines/rules.ts';
 export type { ImpactChange, Verdict } from '../engines/rules.ts';

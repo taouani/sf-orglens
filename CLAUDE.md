@@ -276,6 +276,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   Apex with the keyword of sharing of the class of the member, `apiVersion` of the class or the trigger, which the
   analysis keeps from its file of metadata, and how the statement runs. No user is named. What it does not cover is told
   as for `impact`, of the four types that give access and, for an object or a field, the classes and the triggers.
+  `orglens compare --access`, and always the changes of `impact --base --head`, hold the access of two snapshots against
+  each other (`engines/access-changes.ts`, decision record 0132): for each profile, permission set and muting permission
+  set the grants one side has and the other lacks or that give more or less, by component, with whether the second side
+  adds or removes the component, and the user permissions, and for each group the sets it holds more or less. A grant of
+  a component a side does not hold is none. A grant only an org has, of a component the other side does not define, is
+  counted in `outside`, and what a side may lack only because it did not read it in `notRead`, as record 0117 explains
+  such an entry. The access is compared only where the analyses are, and `ACCESS_INCOMPLETE` and `FLOW_ACCESS_UNKNOWN`
+  of a side make it not complete.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the

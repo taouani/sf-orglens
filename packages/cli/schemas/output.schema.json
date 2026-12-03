@@ -936,6 +936,7 @@
         "counts",
         "notRead",
         "notCompared",
+        "access",
         "complete",
         "mayMiss"
       ],
@@ -999,6 +1000,10 @@
         "notCompared": {
           "description": "As in `orglens compare`: the components that cannot be given a key, and so are not compared.",
           "$ref": "#/$defs/compare/properties/notCompared"
+        },
+        "access": {
+          "description": "As `orglens compare --access` gives it: the access the second commit gives and the first does not, and the other way round.",
+          "$ref": "#/$defs/accessChanges"
         },
         "complete": {
           "description": "True where the comparison is complete, nothing is left out of it, and every answer is complete.",
@@ -2018,7 +2023,17 @@
     "compare": {
       "description": "A snapshot held against another: which components the second adds, removes and changes, by what their files mean and by what the analyses found. What one side holds and the other did not read is listed apart.",
       "type": "object",
-      "required": ["first", "second", "analysis", "complete", "types", "components", "notRead", "notCompared"],
+      "required": [
+        "first",
+        "second",
+        "analysis",
+        "complete",
+        "types",
+        "components",
+        "notRead",
+        "notCompared",
+        "access"
+      ],
       "additionalProperties": false,
       "properties": {
         "first": { "$ref": "#/$defs/comparedSnapshot" },
@@ -2112,6 +2127,145 @@
               "fullName": { "type": "string" }
             }
           }
+        },
+        "access": {
+          "description": "With `--access`: the access the second snapshot gives and the first does not, and the other way round. Null without it.",
+          "oneOf": [{ "$ref": "#/$defs/accessChanges" }, { "type": "null" }]
+        }
+      }
+    },
+    "accessChanges": {
+      "description": "The access the second snapshot gives and the first does not, and the other way round: for each profile, permission set and muting permission set, the grants and the user permissions, and for each permission set group, the sets it holds. No user is named.",
+      "type": "object",
+      "required": ["holders", "groups", "outside", "notRead", "compared", "warnings", "complete"],
+      "additionalProperties": false,
+      "properties": {
+        "holders": {
+          "description": "Each profile, permission set and muting permission set whose access differs, or that one side holds alone: profiles first, then permission sets and muting permission sets, each sorted by key.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/accessHolderChange" }
+        },
+        "groups": {
+          "description": "Each permission set group whose sets differ, or that one side holds alone, sorted by key.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/accessGroupChange" }
+        },
+        "outside": {
+          "description": "The grants that only a snapshot of an org or a sandbox holds, of a component the other side does not define. An org writes an entry for every component it was read with: they are no difference.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "notRead": {
+          "description": "The grants and the holders one side has and the other may lack only because it did not read them, as for `notRead` of the comparison. They are no difference.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "compared": {
+          "description": "True where what the analyses found is compared (`analysis`). Else nothing is listed: the grants are references of the analysis.",
+          "type": "boolean"
+        },
+        "warnings": {
+          "description": "The warnings of the reading of a side that say its profiles and permission sets may hold less than the org gives: `ACCESS_INCOMPLETE` and `FLOW_ACCESS_UNKNOWN`, each code once a side.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["side", "code"],
+            "additionalProperties": false,
+            "properties": {
+              "side": { "enum": ["first", "second"] },
+              "code": { "type": "string" }
+            }
+          }
+        },
+        "complete": {
+          "description": "True where the access is compared and no side has such a warning.",
+          "type": "boolean"
+        }
+      }
+    },
+    "accessHolderChange": {
+      "description": "A profile, a permission set or a muting permission set whose access differs.",
+      "type": "object",
+      "required": ["key", "type", "name", "change", "grants", "userPermissions"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "description": "The component key.", "type": "string" },
+        "type": { "enum": ["Profile", "PermissionSet", "MutingPermissionSet"] },
+        "name": {
+          "description": "The name as the second side spells it, or the first where only the first holds it.",
+          "type": ["string", "null"]
+        },
+        "change": {
+          "description": "`added`: only the second side holds it. `removed`: only the first does. `changed`: both.",
+          "enum": ["added", "removed", "changed"]
+        },
+        "grants": {
+          "description": "The grants that differ, sorted by the key of the component. Of a muting permission set, what it takes away from the permission sets of its groups.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/accessGrantChange" }
+        },
+        "userPermissions": {
+          "description": "The user permissions the second side turns on and the first not (`gained`), and the other way round (`lost`), in the order of the file. Of a muting permission set, those it takes away.",
+          "type": "object",
+          "required": ["gained", "lost"],
+          "additionalProperties": false,
+          "properties": {
+            "gained": { "type": "array", "items": { "type": "string" } },
+            "lost": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "accessGrantChange": {
+      "description": "A grant that one side has and the other lacks, or that gives on one side what it does not give on the other.",
+      "type": "object",
+      "required": ["key", "type", "change", "gained", "lost", "component"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "description": "The key of the component the grant gives access to.", "type": "string" },
+        "type": { "description": "The metadata type of the component.", "type": "string" },
+        "change": {
+          "description": "`added`: only the second side grants it. `removed`: only the first does. `changed`: both, with other access.",
+          "enum": ["added", "removed", "changed"]
+        },
+        "gained": {
+          "description": "What the grant of the second side gives and that of the first not, in the order of `access` of a grant. Null for the one access there is, of a grant only the second side has, such as that of a class.",
+          "oneOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
+        },
+        "lost": {
+          "description": "What the grant of the first side gives and that of the second not, in the same way.",
+          "oneOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
+        },
+        "component": {
+          "description": "`removed` where the first side defines the component and the second does not, `added` the other way round: the grant goes or comes with it. Null where both sides define it, or neither does.",
+          "oneOf": [{ "enum": ["added", "removed"] }, { "type": "null" }]
+        }
+      }
+    },
+    "accessGroupChange": {
+      "description": "A permission set group whose sets differ.",
+      "type": "object",
+      "required": ["key", "name", "change", "gained", "lost"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "description": "The component key.", "type": "string" },
+        "name": {
+          "description": "The name as the second side spells it, or the first where only the first holds it.",
+          "type": ["string", "null"]
+        },
+        "change": {
+          "description": "`added`: only the second side holds it. `removed`: only the first does. `changed`: both.",
+          "enum": ["added", "removed", "changed"]
+        },
+        "gained": {
+          "description": "The permission sets and the muting permission sets the second side holds in it and the first not, by key.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/accessNamed" }
+        },
+        "lost": {
+          "description": "Those the first side holds in it and the second not.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/accessNamed" }
         }
       }
     },
