@@ -170,8 +170,8 @@ classes. The profile and the permission sets are assigned to nobody. `fixtures/R
 removes nothing. To
 take the fixture project out of the org again, delete those components in Setup, or start over with a new org.
 
-The deploy tool sends two things that are not the files of the repository as they are (the step "dates" sends a
-third, described below):
+The deploy tool sends two things that are not the files of the repository as they are (the steps "dates" and
+"refresh" send a third, described below):
 
 - The outbound message of the project names the user Salesforce sends it as. The file holds a made-up user name,
   which no org has. The step "deploy" writes the user it logs in as in its place, in the copy it sends. That name
@@ -297,19 +297,31 @@ did not move with a deploy that changed it.
 
 The step "refresh" (`packages/engine/test/live/refresh-org.ts`) shows on the test org what decision record
 [0133](adr/0133-what-a-refresh-takes-over.md) builds: a snapshot of an org that refreshes the one before holds what a
-whole snapshot holds (pass mark 4 of Phase 4). The step takes a snapshot of the org in a temporary folder, sends the
-five changed components of the step "dates" in the same way, takes a snapshot that refreshes the first, takes a whole
-snapshot (`--full`), and sends the five back as the repository holds them. The deploy back is sent whatever became of
-the snapshots once the changed files were sent. No snapshot of the step asks the Dependency API, which the read step
-holds the analysis against. The step prints the time and the counts of each snapshot, how many components of each type
-the refresh took over, and of each of the five whether the refresh took it over and whether its file in the refresh
-differs from the first snapshot and is as in the whole snapshot. Then it holds the refresh against the whole snapshot:
-the files by path and content, the coverage of each type, the status, the number of components and references the
-analyses found, and the comparison of the engine. A difference of a component the refresh took over is its fault and
-fails the step, as does one of the five that the refresh does not hold as changed. A difference of a component both
-snapshots retrieved means that the org handed out another file in two retrieves, and ends the step with a warning. It
-names what differs where it is of the fixture project, and counts the rest by type. It sends nothing once 20 of its 75
-minutes have passed, and takes no whole snapshot once 45 have passed, so that the deploy back keeps its 10 minutes.
+whole snapshot holds (pass mark 4 of Phase 4). The step takes a snapshot of the org in a temporary folder and checks
+that it holds the five components of the step "dates" as the repository holds them. One that holds a change already
+shows that a run before stopped between its two deploys: then nothing is sent, and the step asks for a run of
+"deploy". Otherwise it sends the five changed in the same way as the step "dates", takes a snapshot that refreshes the
+first, takes a whole snapshot (`--full`), logs in again, and sends the five back as the repository holds them. The
+deploy back is sent whatever became of the snapshots once the deploy of the changed files was begun. No snapshot of
+the step asks the Dependency API, which the read step holds the analysis against.
+
+The step prints the time and the counts of each snapshot, how many components of each type the refresh took over, of
+each of the five whether the refresh took it over, whether its file in the refresh holds the change and whether it is
+as in the whole snapshot, and how many of the other classes and bundles of the fixture project the refresh took over.
+Then it holds the refresh against the whole snapshot: the files by path and content, the coverage of each type, the
+status, the number of components and references the analyses found, and the comparison of the engine. The first
+snapshot tells the refresh from the org. A difference in a component the refresh took over is the refresh's fault, and
+so is one in a component both retrieved that the first and the whole snapshot hold alike, as a profile that names
+fewer classes in the refresh: either fails the step, as does one of the five that the refresh does not hold as
+changed, a refresh that took nothing over, another status, a missing analysis, and a component one of the two did not
+read. A difference in a component that the org changed between the first and the whole snapshot is the org's: the run
+does not show pass mark 4 for it, and the step ends with a warning and without the line of the pass mark. So does a
+class or bundle of the fixture project that did not change and that the refresh retrieved. The step names what differs
+where it is of the fixture project, counts the other components by type and the other files in all.
+
+The step sends nothing once 20 of its 75 minutes have passed, takes no whole snapshot once 45 have passed, and does
+not wait for a snapshot once 60 have passed, so that the deploy back keeps its 10 minutes. A snapshot it did not wait
+for goes on until the process ends, 5 seconds after the last line of the step was sent.
 
 The probe reads through the Tooling API (`packages/engine/test/live/probe-org.ts`). The objects it asks for describe
 metadata: `MetadataComponentDependency`, which it reads with the reader of the engine
@@ -374,6 +386,11 @@ What the steps print follows the same rule as the login step, with a wider list 
   and how many have a date of change, how many dates moved, how many components have a new id, are new or are gone,
   and of a component of the fixture project or of an object of its fields whether its date moved and what Salesforce
   said of it in its answer to a deploy (`measure-dates.ts`). No date is printed, and no name of another component.
+- of a refresh of a snapshot of the org: the times and counts of its three snapshots, how many components of each type
+  the refresh took over, of each of the five changed components whether it was taken over and whether its file holds
+  the change and is as in the whole snapshot, and of what differs between the refresh and the whole snapshot, or
+  between the first and the whole snapshot, the name and the path where it is of the fixture project, else the type of
+  a component with a count, and of a file only a count (`refresh-org.ts`).
 - of a problem of a deploy and of a remark of Salesforce about a retrieve in a form the step does not know, and of
   what a library says about a file it cannot read: the words of a short list of everyday words
   (`everydayWords` in `public-log.ts`). Every other word, every

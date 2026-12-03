@@ -27,9 +27,10 @@ name: Live org
 #           refreshes the first and a whole one, and sends the five back
 #           as the repository holds them (decision records 0106 and
 #           0133). It prints what the refresh took over and how it
-#           compares with the whole snapshot, and fails where a component
-#           it took over differs. After it the org holds the fixture
-#           project as before.
+#           compares with the whole snapshot, and fails where the
+#           refresh holds something else than the whole snapshot and
+#           the org did not change it in between. After it the org
+#           holds the fixture project as before.
 #   probe   asks the org what Salesforce itself knows about references: the
 #           rows of the Dependency API and the symbol tables of the Apex
 #           compiler, both through the Tooling API, and which versions of
@@ -188,8 +189,9 @@ jobs:
           ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/read-org.ts
-      # Three snapshots of the org and two deploys of five components, each of 10 minutes at most. The tool sends
-      # nothing after 20 minutes, and takes no whole snapshot after 45, so that the deploy back keeps its time.
+      # Three snapshots of the org and two deploys of five components. The tool waits 10 minutes at most for a deploy,
+      # sends nothing after 20 minutes, takes no whole snapshot after 45 and waits for no snapshot after 60, so that
+      # the deploy back keeps its time.
       - name: Refresh a snapshot of the org
         if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'refresh')
         timeout-minutes: 75

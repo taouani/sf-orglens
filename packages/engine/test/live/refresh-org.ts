@@ -3,30 +3,38 @@
  * changed there, and holds the refresh against a whole snapshot taken right after it (work package 8 of Phase 4,
  * decision records 0106 and 0133, pass mark 4).
  *
- * 1. It takes a snapshot of the test org, in a folder that is removed when the step ends.
+ * 1. It takes a snapshot of the test org, in a folder that is removed when the step ends. That snapshot must hold the
+ *    five as the repository holds them: one that holds a change already shows that a run before stopped between its
+ *    two deploys, and nothing is sent.
  * 2. It deploys the five components of the step "dates" changed (`changeZips` of `measure-dates.ts`).
  * 3. It takes a second snapshot, which refreshes the first: it takes over each class and Lightning web component that
  *    the org lists with the id and the date of change it had, and retrieves everything else.
  * 4. It takes a whole snapshot (`full`).
- * 5. It deploys the five as the repository holds them. That is sent whatever became of the steps before it, once the
- *    changed files were sent. If the step stops in between, the next deploy of the fixture project puts them back.
+ * 5. It logs in again and deploys the five as the repository holds them. That is sent whatever became of the steps
+ *    before it, once the deploy of the changed files was begun. If the step stops in between, the next deploy of the
+ *    fixture project puts them back.
  *
  * None of the three snapshots asks the Dependency API: the step "read" holds the analysis against it. Each asks the org
  * to describe its objects, which the analysis reads.
  *
  * The refresh is then held against the whole snapshot: the files by their paths and contents, the coverage of each
  * type, the status, the number of components and references the analysis found, and the comparison of the engine
- * (`orglens compare`). A difference of a component the refresh took over is the refresh's fault, and fails the step. A
- * difference of a component both snapshots retrieved is not: the org handed out another file in two retrieves, and the
- * step ends with a warning. Each of the five must be in the refresh as changed, and the class and the bundle among them
- * must have been retrieved, since their dates moved with the change in run 39.
+ * (`orglens compare`). The first snapshot tells the refresh from the org. A difference in a component the refresh took
+ * over is the refresh's fault, and so is one in a component both retrieved where the first and the whole snapshot hold
+ * it alike: the org handed it out the same before and after the refresh. Either fails the step. A difference where the
+ * first and the whole snapshot differ too is the org's, which changed the component between them, and the run does not
+ * show pass mark 4 for it: the step ends with a warning. Each of the five must be in the refresh as changed, and the
+ * class and the bundle among them must have been retrieved, since their dates moved with the change in run 39. The
+ * refresh must take something over, and each other class and bundle of the fixture project is expected to be taken
+ * over: one that is not is a warning.
  *
  * What is printed follows the rule of `public-log.ts`: times, numbers, codes, names of metadata types, and names and
  * paths of the fixture project. A component of the org outside the project is counted by its type and never named.
  *
- * The deploys run no test, all or nothing, and each may take 10 minutes. Nothing is sent once 20 minutes have passed,
- * and the whole snapshot is not taken once 45 have passed, so that the files are sent back within the 75 minutes of
- * the step in the workflow.
+ * The deploys run no test, all or nothing, and the step waits 10 minutes at most for each. Nothing is sent once 20
+ * minutes have passed, the whole snapshot is not taken once 45 have passed, and a snapshot is not waited for once 60
+ * have passed, so that the files are sent back within the 75 minutes of the step in the workflow. A snapshot that is
+ * not waited for goes on until the process ends, 5 seconds after the last line was sent.
  *
  *   node --no-warnings packages/engine/test/live/refresh-org.ts
  */
@@ -40,6 +48,7 @@ import type { CoverageReport } from '../../src/api/snapshot.ts';
 import { openWorkspace } from '../../src/api/workspace.ts';
 import { resolveTypes } from '../../src/sources/resolve.ts';
 import { connectToOrg, type OrgSession } from '../../src/sources/org.ts';
+import { getBlob } from '../../src/store/blobs.ts';
 import { openStore, type Store } from '../../src/store/open.ts';
 import { snapshotTree } from '../../src/store/snapshots.ts';
 import { deploy, failureLinesOf, fixtureWords, type Known } from './deploy-fixture.ts';
@@ -48,16 +57,25 @@ import { asStep } from './own-output.ts';
 import type { PublicLog } from './public-log.ts';
 import { failureLines, fixtureComponents, fixtureFiles, loginEnvironment, SOURCE, SOURCE_NAME } from './test-org.ts';
 
-/** How long one of the two deploys may take. Five components take seconds. */
+/** How long the step waits for one of the two deploys. Five components take seconds. */
 const DEPLOY_MS = 10 * 60_000;
 /** Nothing is sent once this much time has passed since the start of the step. */
 const SEND_UNTIL_MS = 20 * 60_000;
 /** The whole snapshot is not taken once this much time has passed, so that the files are sent back in time. */
 const WHOLE_UNTIL_MS = 45 * 60_000;
+/** A snapshot is not waited for once this much time has passed, so that the deploy back keeps its 10 minutes. */
+const WAIT_UNTIL_MS = 60 * 60_000;
 /** At most this many names are printed of one list. */
 const SHOWN = 40;
 
 const CONFIG = `schema_version = 1\n\n[sources.${SOURCE_NAME}]\nkind = "org"\n`;
+
+/** Why a snapshot did not refresh the one before, as `SNAPSHOT_NOT_REFRESHED` says it (decision record 0133). */
+const NOT_REFRESHED: Readonly<Record<string, string>> = {
+  org: 'the snapshot before was read from another org',
+  engine: 'the snapshot before was taken by another version of OrgLens',
+  api: 'the snapshot before was read with another version of the Metadata API',
+};
 
 const plural = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
 const seconds = (ms: number): string => (ms / 1000).toFixed(1);
@@ -74,7 +92,8 @@ interface Taken {
 }
 
 /** What the store holds of one snapshot: the content of each file by its path, and the components it took over. */
-interface Held {
+export interface Held {
+  /** The blob of each file, by its path. */
   readonly files: ReadonlyMap<string, string>;
   readonly takenOver: ReadonlySet<string>;
   /** The paths of the files of the components it took over. */
@@ -92,6 +111,7 @@ async function heldOf(store: Store, snapshotId: number): Promise<Held> {
       .all('SELECT type, full_name FROM inventory_item WHERE snapshot_id = ? AND taken_over = 1', snapshotId)
       .map((row) => idOf(String(row['type']), String(row['full_name']))),
   );
+  if (takenOver.size === 0) return { files, takenOver, takenOverPaths: new Set() };
   const resolution = await resolveTypes(snapshotTree(store, snapshotId), DATED_TYPES);
   const takenOverPaths = new Set(
     resolution.components
@@ -99,6 +119,20 @@ async function heldOf(store: Store, snapshotId: number): Promise<Held> {
       .flatMap((component) => component.files),
   );
   return { files, takenOver, takenOverPaths };
+}
+
+/** The text of each file of the five that a snapshot holds, by its path. */
+function changedFilesOf(store: Store, snapshotId: number): Map<string, string> {
+  const texts = new Map<string, string>();
+  for (const one of CHANGES) {
+    const [row] = store.all(
+      'SELECT blob_id FROM snapshot_file WHERE snapshot_id = ? AND path = ?',
+      snapshotId,
+      one.path,
+    );
+    if (row !== undefined) texts.set(one.path, Buffer.from(getBlob(store, Number(row['blob_id']))).toString('utf8'));
+  }
+  return texts;
 }
 
 /** The coverage of each type without its note, which names what a refresh took over, as one line per type. */
@@ -110,67 +144,101 @@ const coverageOf = (report: CoverageReport): Map<string, string> =>
     ]),
   );
 
+/** A snapshot with what the store holds of it. */
+export interface Side {
+  readonly report: CoverageReport;
+  readonly held: Held;
+}
+
+/** What the comparison of the engine says of two snapshots, as far as the step reads it. */
+export interface Compared {
+  readonly analysis: string;
+  /** The components that are not the same, and those that are the same with a difference the comparison lists. */
+  readonly components: readonly { readonly type: string; readonly fullName: string }[];
+  /** The components one of the two holds and the other did not read. */
+  readonly notRead: readonly { readonly type: string; readonly fullName: string }[];
+}
+
 /**
- * Holds the refresh against the whole snapshot. Returns the lines, the differences that are the refresh's fault and
- * those of components both snapshots retrieved, each as a short text that may be printed.
+ * Holds the refresh against the whole snapshot, with the first snapshot to tell the refresh from the org. `refresh`
+ * is the comparison of the whole snapshot with the refresh, `org` that of the first snapshot with the whole one.
+ * Returns the lines, the differences that are the refresh's fault, and those of what the org changed between the first
+ * and the whole snapshot, each as a short text that may be printed.
  */
 export function heldAgainstWhole(
   log: PublicLog,
-  refresh: { readonly report: CoverageReport; readonly held: Held },
-  whole: { readonly report: CoverageReport; readonly held: Held },
-  compared: readonly { readonly type: string; readonly fullName: string; readonly change: string }[],
+  snapshots: { readonly first: Side; readonly refresh: Side; readonly whole: Side },
+  compared: { readonly refresh: Compared; readonly org: Compared },
   fixture: ReadonlySet<string>,
 ): { lines: string[]; faults: string[]; others: string[] } {
+  const { first, refresh, whole } = snapshots;
   const faults: string[] = [];
   const others: string[] = [];
+  const lines: string[] = [];
   const nameOf = (type: string, fullName: string): string | null =>
     fixture.has(idOf(type, fullName)) && log.clean(fullName) ? `${type} ${fullName}` : null;
-  const lines: string[] = [];
+  const fixturePaths = new Set(fixtureFiles().keys());
+  const more = (count: number): string[] => (count > 0 ? [`${String(count)} more of the fixture project`] : []);
 
   // The files, by path and content.
   const paths = [...new Set([...refresh.held.files.keys(), ...whole.held.files.keys()])].sort();
   const differ = paths.filter((path) => refresh.held.files.get(path) !== whole.held.files.get(path));
-  const fixturePaths = new Set(fixtureFiles().keys());
   const ofTakenOver = differ.filter((path) => refresh.held.takenOverPaths.has(path));
-  const ofRetrieved = differ.filter((path) => !refresh.held.takenOverPaths.has(path));
+  const retrieved = differ.filter((path) => !refresh.held.takenOverPaths.has(path));
+  const alike = retrieved.filter((path) => first.held.files.get(path) === whole.held.files.get(path));
+  const byOrg = retrieved.filter((path) => first.held.files.get(path) !== whole.held.files.get(path));
   lines.push(
-    `Files: the refresh holds ${String(refresh.held.files.size)}, the whole snapshot ${String(whole.held.files.size)}. ${plural(differ.length, 'path differs', 'paths differ')} in content or is held by one of them only: ${String(ofTakenOver.length)} of components the refresh took over, ${String(ofRetrieved.length)} of components both retrieved.`,
+    `Files: the refresh holds ${String(refresh.held.files.size)}, the whole snapshot ${String(whole.held.files.size)}. ${plural(differ.length, 'path differs in content or is held by one of them only', 'paths differ in content or are held by one of them only')}: ${String(ofTakenOver.length)} of components the refresh took over, ${String(alike.length)} that the first and the whole snapshot hold alike, ${String(byOrg.length)} that the org handed out otherwise in the first and the whole snapshot.`,
   );
   const shownPaths = (list: readonly string[]): string => {
     const named = list.filter((path) => fixturePaths.has(path) && log.clean(path));
     const rest = list.length - named.length;
     return [
       ...named.slice(0, SHOWN),
+      ...more(named.length - SHOWN),
       ...(rest > 0 ? [`${plural(rest, 'path', 'paths')} outside the fixture project`] : []),
     ].join(', ');
   };
   if (ofTakenOver.length > 0) faults.push(`files of components the refresh took over: ${shownPaths(ofTakenOver)}`);
-  if (ofRetrieved.length > 0) others.push(`files of components both retrieved: ${shownPaths(ofRetrieved)}`);
+  if (alike.length > 0) faults.push(`files that the first and the whole snapshot hold alike: ${shownPaths(alike)}`);
+  if (byOrg.length > 0) {
+    others.push(`files the org handed out otherwise in the first and the whole snapshot: ${shownPaths(byOrg)}`);
+  }
 
   // The coverage of each type and the status.
-  const before = coverageOf(whole.report);
-  const after = coverageOf(refresh.report);
-  const types = [...new Set([...before.keys(), ...after.keys()])]
+  const before = coverageOf(first.report);
+  const after = coverageOf(whole.report);
+  const ofRefresh = coverageOf(refresh.report);
+  const types = [...new Set([...after.keys(), ...ofRefresh.keys()])]
     .sort()
-    .filter((type) => before.get(type) !== after.get(type));
-  const typesNamed = types.map((type) => log.name(type) ?? 'a type whose name is not shown');
+    .filter((type) => after.get(type) !== ofRefresh.get(type));
+  const typeName = (type: string): string => log.name(type) ?? 'a type whose name is not shown';
   lines.push(
     types.length === 0
       ? 'Coverage: each type is listed, retrieved and analysed as in the whole snapshot.'
-      : `Coverage: ${plural(types.length, 'type differs', 'types differ')} from the whole snapshot: ${listed(typesNamed)}.`,
+      : `Coverage: ${plural(types.length, 'type differs', 'types differ')} from the whole snapshot: ${listed(types.map(typeName))}.`,
   );
-  const datedTypes = types.filter((type) => DATED_TYPES.includes(type));
-  if (datedTypes.length > 0) faults.push(`the coverage of ${listed(datedTypes)}, which the refresh took over`);
-  if (types.length > datedTypes.length) {
+  const ofDated = types.filter((type) => DATED_TYPES.includes(type));
+  const coverageAlike = types.filter((type) => !DATED_TYPES.includes(type) && before.get(type) === after.get(type));
+  const coverageByOrg = types.filter((type) => !DATED_TYPES.includes(type) && before.get(type) !== after.get(type));
+  if (ofDated.length > 0) faults.push(`the coverage of ${listed(ofDated)}, which the refresh took over`);
+  if (coverageAlike.length > 0) {
+    faults.push(
+      `the coverage of ${listed(coverageAlike.map(typeName))}, which the first and the whole snapshot have alike`,
+    );
+  }
+  if (coverageByOrg.length > 0) {
     others.push(
-      `the coverage of ${listed(typesNamed.filter((_, index) => !DATED_TYPES.includes(types[index] ?? '')))}`,
+      `the coverage of ${listed(coverageByOrg.map(typeName))}, which the first and the whole snapshot differ in`,
     );
   }
   const statuses = [refresh.report.snapshot.status, whole.report.snapshot.status].map(
     (status) => log.name(status) ?? 'a state that is not shown',
   );
   lines.push(`Status: the refresh is ${statuses[0] ?? ''}, the whole snapshot ${statuses[1] ?? ''}.`);
-  if (refresh.report.snapshot.status !== whole.report.snapshot.status) faults.push('the status');
+  if (refresh.report.snapshot.status !== whole.report.snapshot.status) {
+    faults.push('the status, so that the run does not show what the two hold alike');
+  }
 
   // What the analyses found.
   const found = (report: CoverageReport): string =>
@@ -178,24 +246,30 @@ export function heldAgainstWhole(
       ? 'nothing, since it was not analysed'
       : `${plural(report.analysis.components, 'component', 'components')} and ${plural(report.analysis.references, 'reference', 'references')}`;
   lines.push(`Analysis: of the refresh ${found(refresh.report)}, of the whole snapshot ${found(whole.report)}.`);
-  if (
-    refresh.report.analysis?.components !== whole.report.analysis?.components ||
-    refresh.report.analysis?.references !== whole.report.analysis?.references
+  if (refresh.report.analysis === null || whole.report.analysis === null) {
+    faults.push('the analysis, which one of them does not have');
+  } else if (
+    compared.refresh.components.length === 0 &&
+    (refresh.report.analysis.components !== whole.report.analysis.components ||
+      refresh.report.analysis.references !== whole.report.analysis.references)
   ) {
-    others.push('the number of components or references the analyses found');
+    faults.push('the number of components or references the analyses found, where no component differs');
   }
 
-  // The comparison of the engine: each component that is not the same in the two, by what its files mean.
-  // A component that is the same is here where the analyses found other references, which is a difference too.
-  const differing = compared;
-  const ofTakenOverComponents = differing.filter((one) => refresh.held.takenOver.has(idOf(one.type, one.fullName)));
-  const ofRetrievedComponents = differing.filter((one) => !refresh.held.takenOver.has(idOf(one.type, one.fullName)));
-  const shownComponents = (list: typeof compared): string => {
+  // The comparison of the engine: each component that is not the same in the two, by what its files mean, and each
+  // that is the same where the analyses found other references, which is a difference too.
+  const orgChanged = new Set(compared.org.components.map((one) => idOf(one.type, one.fullName)));
+  const components = compared.refresh.components;
+  const tookOver = components.filter((one) => refresh.held.takenOver.has(idOf(one.type, one.fullName)));
+  const both = components.filter((one) => !refresh.held.takenOver.has(idOf(one.type, one.fullName)));
+  const bothAlike = both.filter((one) => !orgChanged.has(idOf(one.type, one.fullName)));
+  const bothByOrg = both.filter((one) => orgChanged.has(idOf(one.type, one.fullName)));
+  const shownComponents = (list: readonly { readonly type: string; readonly fullName: string }[]): string => {
     const named = list.flatMap((one) => nameOf(one.type, one.fullName) ?? []);
     const byType = new Map<string, number>();
     for (const one of list) {
       if (nameOf(one.type, one.fullName) !== null) continue;
-      const type = log.name(one.type) ?? 'a type whose name is not shown';
+      const type = typeName(one.type);
       byType.set(type, (byType.get(type) ?? 0) + 1);
     }
     const counted = [...byType]
@@ -203,18 +277,34 @@ export function heldAgainstWhole(
       .map(([type, count]) => `${type} ${String(count)}`);
     return [
       ...named.slice(0, SHOWN),
+      ...more(named.length - SHOWN),
       ...(counted.length > 0 ? [`outside the fixture project ${counted.join(', ')}`] : []),
     ].join(', ');
   };
   lines.push(
-    differing.length === 0
-      ? 'Comparison: the engine finds no component that differs between the refresh and the whole snapshot.'
-      : `Comparison: the engine finds ${plural(differing.length, 'component', 'components')} that differ between the refresh and the whole snapshot: ${String(ofTakenOverComponents.length)} the refresh took over, ${String(ofRetrievedComponents.length)} both retrieved.`,
+    `Comparison: the org changed ${plural(orgChanged.size, 'component', 'components')} between the first and the whole snapshot${orgChanged.size === 0 ? '' : `: ${shownComponents(compared.org.components)}`}.`,
   );
-  if (ofTakenOverComponents.length > 0)
-    faults.push(`components the refresh took over: ${shownComponents(ofTakenOverComponents)}`);
-  if (ofRetrievedComponents.length > 0)
-    others.push(`components both retrieved: ${shownComponents(ofRetrievedComponents)}`);
+  lines.push(
+    components.length === 0
+      ? 'Comparison: the engine finds no component that differs between the refresh and the whole snapshot.'
+      : `Comparison: the engine finds ${plural(components.length, 'component that differs', 'components that differ')} between the refresh and the whole snapshot: ${String(tookOver.length)} the refresh took over, ${String(bothAlike.length)} both retrieved that the org did not change, ${String(bothByOrg.length)} both retrieved that the org changed.`,
+  );
+  if (tookOver.length > 0) faults.push(`components the refresh took over: ${shownComponents(tookOver)}`);
+  if (bothAlike.length > 0) {
+    faults.push(`components both retrieved that the org did not change: ${shownComponents(bothAlike)}`);
+  }
+  if (bothByOrg.length > 0)
+    others.push(`components both retrieved that the org changed: ${shownComponents(bothByOrg)}`);
+  if (compared.refresh.analysis !== 'compared') {
+    lines.push('Comparison: the analyses of the two were not held against each other.');
+    faults.push('the analyses, which the comparison did not hold against each other');
+  }
+  if (compared.refresh.notRead.length > 0) {
+    lines.push(
+      `Comparison: ${plural(compared.refresh.notRead.length, 'component is', 'components are')} held by one of them and not read by the other.`,
+    );
+    faults.push(`components one of them did not read: ${shownComponents(compared.refresh.notRead)}`);
+  }
   return { lines, faults, others };
 }
 
@@ -228,19 +318,21 @@ export async function refreshOrg(
     deployMs?: number;
     sendUntilMs?: number;
     wholeUntilMs?: number;
+    waitUntilMs?: number;
   } = {},
-): Promise<void> {
+): Promise<{ readonly abandoned: readonly Promise<unknown>[] }> {
+  const abandoned: Promise<unknown>[] = [];
   const env = loginEnvironment(log, options.env);
-  if (env === undefined) return;
+  if (env === undefined) return { abandoned };
   const started = Date.now();
   let zips: Awaited<ReturnType<typeof changeZips>>;
   try {
     zips = await changeZips();
   } catch {
     log.fail(['The five changed files could not be made from the fixture project. Nothing was read or sent.']);
-    return;
+    return { abandoned };
   }
-  const { changed, back, entries } = zips;
+  const { changed, entries } = zips;
   const fixture = new Set(fixtureComponents().map((one) => idOf(one.type, one.fullName)));
   const known: Known = { fixture, entries, words: fixtureWords(), counted: 'Components sent: 5. ' };
 
@@ -250,31 +342,51 @@ export async function refreshOrg(
     log.forbid(session.instanceUrl, session.orgId, session.orgId.slice(0, 15), session.username);
   } catch (error) {
     log.fail(failureLines(log, 'Nothing was read or sent, because the login to the test org failed', error));
-    return;
+    return { abandoned };
   }
 
   const root = mkdtempSync(join(options.tmp ?? tmpdir(), 'orglens-live-refresh-'));
-  // The folder holds the metadata of the org. It is removed when this function ends, and also when the process is
-  // ended on the way by an error nobody caught.
+  // The folder holds the metadata of the org. It is removed when this function ends, or when a snapshot it did not
+  // wait for ends, and also when the process is ended on the way by an error nobody caught.
   const remove = (): void => {
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   };
   process.once('exit', remove);
   writeFileSync(join(root, 'orglens.toml'), CONFIG);
+  const database = workspacePaths(root).databaseFile;
+  const waitUntilMs = options.waitUntilMs ?? WAIT_UNTIL_MS;
 
-  /** Takes a snapshot of the test org, and says how it went. */
+  /** Takes a snapshot of the test org, and says how it went. It is not waited for once `waitUntilMs` have passed. */
   const take = async (what: string, full: boolean): Promise<Taken | undefined> => {
     const at = Date.now();
     let planned: Taken['planned'];
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const workspace = await openWorkspace({ root, env });
-      const report = await workspace.snapshot(SOURCE_NAME, {
+      const snapshot = workspace.snapshot(SOURCE_NAME, {
         full,
         crossCheck: false,
         onProgress: (event) => {
           if (event.step === 'planned') planned = event;
         },
       });
+      const late = new Promise<'late'>((resolve) => {
+        timer = setTimeout(
+          () => {
+            resolve('late');
+          },
+          Math.max(0, started + waitUntilMs - at),
+        );
+      });
+      const report = await Promise.race([snapshot, late]);
+      if (report === 'late') {
+        // Its end no longer matters, also where it fails.
+        abandoned.push(snapshot.catch(() => undefined));
+        log.fail([
+          `${what} did not end within ${minutes(waitUntilMs)} of the start of the step. It was not waited for, so that the files are sent back in time.`,
+        ]);
+        return undefined;
+      }
       const ms = Date.now() - at;
       const status = log.name(report.snapshot.status) ?? 'in a state that is not shown';
       log.say(
@@ -290,6 +402,23 @@ export async function refreshOrg(
     } catch (error) {
       log.fail(failureLines(log, `${what} did not end`, error));
       return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  /** Reads what the store holds, or says that it could not. */
+  const reading = async <T>(what: string, work: (store: Store) => T | Promise<T>): Promise<T | undefined> => {
+    try {
+      const store = openStore({ path: database, readOnly: true });
+      try {
+        return await work(store);
+      } finally {
+        store.close();
+      }
+    } catch (error) {
+      log.fail(failureLines(log, what, error));
+      return undefined;
     }
   };
 
@@ -300,18 +429,44 @@ export async function refreshOrg(
     for (const one of CHANGES) log.say(`- ${one.type} ${one.fullName} (${one.path}): ${one.what}.`);
 
     const first = await take('The first snapshot', false);
-    if (first === undefined) return;
+    if (first === undefined) return { abandoned };
+    // The org must hold the five as the repository does: otherwise a run before stopped between its two deploys.
+    const before = await reading('The first snapshot could not be read', (store) =>
+      changedFilesOf(store, first.report.snapshot.id),
+    );
+    if (before === undefined) return { abandoned };
+    const absent = CHANGES.filter((one) => !before.has(one.path)).map((one) => `${one.type} ${one.fullName}`);
+    const already = CHANGES.filter((one) => before.get(one.path)?.includes(one.marker) === true).map(
+      (one) => `${one.type} ${one.fullName}`,
+    );
+    if (absent.length > 0 || already.length > 0) {
+      log.fail([
+        ...(absent.length > 0 ? [`The first snapshot does not hold ${listed(absent)}.`] : []),
+        ...(already.length > 0
+          ? [
+              `The test org holds the change of ${listed(already)} already: a run before this one stopped between its two deploys.`,
+            ]
+          : []),
+        'Nothing was sent. Deploy the fixture project again (the step "deploy").',
+      ]);
+      return { abandoned };
+    }
     const sendUntilMs = options.sendUntilMs ?? SEND_UNTIL_MS;
     if (Date.now() - started >= sendUntilMs) {
       log.fail([
         `Nothing was sent: ${minutes(sendUntilMs)} have passed since the start of the step, and the deploys and two more snapshots need the rest of its time limit.`,
       ]);
-      return;
+      return { abandoned };
     }
 
     // The five changed. Whatever becomes of this deploy and of the snapshots after it, the files are sent back.
     const limits = { ...options, deployMs: options.deployMs ?? DEPLOY_MS };
-    const sent = await deploy(log, session.connection.metadata, changed, 'the five changed files', known, limits);
+    let sent: Awaited<ReturnType<typeof deploy>> = undefined;
+    try {
+      sent = await deploy(log, session.connection.metadata, changed, 'the five changed files', known, limits);
+    } catch (error) {
+      log.fail(failureLines(log, 'The deploy of the five changed files did not end', error));
+    }
     if (sent !== undefined) {
       if (sent.succeeded) for (const line of sent.lines) log.say(line);
       else log.fail([...sent.lines, ...failureLinesOf(log, sent.failures, known)]);
@@ -330,14 +485,27 @@ export async function refreshOrg(
       }
     }
 
-    const sentBack = await deploy(
-      log,
-      session.connection.metadata,
-      back,
-      'the five files as the repository holds them',
-      known,
-      limits,
-    );
+    // The login of the first deploy may have expired while the snapshots ran, and it cannot be renewed: a new one.
+    let fresh = session;
+    try {
+      fresh = await connectToOrg(SOURCE, undefined, env);
+      log.forbid(fresh.instanceUrl, fresh.orgId, fresh.orgId.slice(0, 15), fresh.username);
+    } catch {
+      log.say('The login again before the deploy back failed, so that deploy uses the first login.');
+    }
+    let sentBack: Awaited<ReturnType<typeof deploy>> = undefined;
+    try {
+      sentBack = await deploy(
+        log,
+        fresh.connection.metadata,
+        zips.back,
+        'the five files as the repository holds them',
+        known,
+        limits,
+      );
+    } catch (error) {
+      log.fail(failureLines(log, 'The deploy of the five files as the repository holds them did not end', error));
+    }
     if (sentBack?.succeeded !== true) {
       log.fail([
         ...(sentBack === undefined ? [] : [...sentBack.lines, ...failureLinesOf(log, sentBack.failures, known)]),
@@ -348,18 +516,19 @@ export async function refreshOrg(
     } else {
       for (const line of sentBack.lines) log.say(line);
     }
-    if (refresh === undefined || whole === undefined) return;
+    if (refresh === undefined || whole === undefined) return { abandoned };
 
     // What the refresh took over, and the five.
     log.say('');
     const refreshed = refresh.report.issues.find((issue) => issue.code === 'SNAPSHOT_REFRESHED');
     if (refresh.report.snapshot.refreshedFrom !== first.report.snapshot.id || refreshed === undefined) {
       const notRefreshed = refresh.report.issues.find((issue) => issue.code === 'SNAPSHOT_NOT_REFRESHED');
-      const reason = log.code(notRefreshed?.details['reason']);
+      const given = notRefreshed?.details['reason'];
+      const reason = typeof given === 'string' ? NOT_REFRESHED[given] : undefined;
       log.fail([
-        `The second snapshot did not refresh the first${reason === null ? '' : ` (the reason is "${reason}")`}. Nothing is held against the whole snapshot.`,
+        `The second snapshot did not refresh the first${reason === undefined ? '' : `: ${reason}`}. Nothing is held against the whole snapshot.`,
       ]);
-      return;
+      return { abandoned };
     }
     const types = Object.entries((refreshed.details['types'] ?? {}) as Record<string, unknown>).map(
       ([type, count]) => `${log.name(type) ?? 'a type whose name is not shown'} ${log.count(count)}`,
@@ -368,53 +537,88 @@ export async function refreshOrg(
       `The refresh took over ${plural(refresh.report.snapshot.takenOver, 'component', 'components')}${types.length === 0 ? '' : ` (${types.join(', ')})`}. It took ${seconds(refresh.ms)} s, the whole snapshot ${seconds(whole.ms)} s.`,
     );
 
-    const database = workspacePaths(root).databaseFile;
-    const store = openStore({ path: database, readOnly: true });
-    let held: { first: Held; refresh: Held; whole: Held };
-    try {
-      held = {
-        first: await heldOf(store, first.report.snapshot.id),
-        refresh: await heldOf(store, refresh.report.snapshot.id),
-        whole: await heldOf(store, whole.report.snapshot.id),
-      };
-    } finally {
-      store.close();
-    }
+    const ids = {
+      first: first.report.snapshot.id,
+      refresh: refresh.report.snapshot.id,
+      whole: whole.report.snapshot.id,
+    };
+    const held = await reading('The three snapshots could not be read', async (store) => ({
+      first: await heldOf(store, ids.first),
+      refresh: await heldOf(store, ids.refresh),
+      whole: await heldOf(store, ids.whole),
+      texts: changedFilesOf(store, ids.refresh),
+    }));
+    if (held === undefined) return { abandoned };
 
     const missed: string[] = [];
     for (const one of CHANGES) {
       const id = idOf(one.type, one.fullName);
       const takenOver = held.refresh.takenOver.has(id);
-      const changedNow = held.refresh.files.get(one.path) !== held.first.files.get(one.path);
+      const holdsChange = held.texts.get(one.path)?.includes(one.marker) === true;
       const asWhole = held.refresh.files.get(one.path) === held.whole.files.get(one.path);
       log.say(
-        `- ${one.type} ${one.fullName}: ${takenOver ? 'taken over' : 'retrieved'}; its file ${changedNow ? 'differs from' : 'is the same as'} the first snapshot, and ${asWhole ? 'is the same as' : 'differs from'} the whole snapshot.`,
+        `- ${one.type} ${one.fullName}: ${takenOver ? 'taken over' : 'retrieved'}; its file ${holdsChange ? 'holds' : 'does not hold'} the change, and ${asWhole ? 'is the same as' : 'differs from'} the whole snapshot.`,
       );
-      if (takenOver || !changedNow || !asWhole) missed.push(`${one.type} ${one.fullName}`);
+      if (takenOver || !holdsChange || !asWhole) missed.push(`${one.type} ${one.fullName}`);
     }
+    // Every other class and bundle of the fixture project kept its id and its date.
+    const unchanged = fixtureComponents().filter(
+      (one) =>
+        DATED_TYPES.includes(one.type) &&
+        !CHANGES.some((change) => change.type === one.type && change.fullName === one.fullName),
+    );
+    const notTakenOver = unchanged.filter((one) => !held.refresh.takenOver.has(idOf(one.type, one.fullName)));
+    log.say(
+      `Of the other ${plural(unchanged.length, 'class or bundle', 'classes and bundles')} of the fixture project, the refresh took over ${String(unchanged.length - notTakenOver.length)}.`,
+    );
 
-    let compared: { type: string; fullName: string; change: string }[] = [];
+    let compared: { refresh: Compared; org: Compared };
     try {
       const workspace = await openWorkspace({ root, env });
-      const comparison = await workspace.compare(
-        { source: SOURCE_NAME, snapshot: whole.report.snapshot.id },
-        { source: SOURCE_NAME, snapshot: refresh.report.snapshot.id },
-      );
-      compared = comparison.components.map(({ type, fullName, change }) => ({ type, fullName, change }));
+      const subset = (report: Compared): Compared => ({
+        analysis: report.analysis,
+        components: report.components.map(({ type, fullName }) => ({ type, fullName })),
+        notRead: report.notRead.map(({ type, fullName }) => ({ type, fullName })),
+      });
+      compared = {
+        refresh: subset(
+          await workspace.compare(
+            { source: SOURCE_NAME, snapshot: ids.whole },
+            { source: SOURCE_NAME, snapshot: ids.refresh },
+          ),
+        ),
+        org: subset(
+          await workspace.compare(
+            { source: SOURCE_NAME, snapshot: ids.first },
+            { source: SOURCE_NAME, snapshot: ids.whole },
+          ),
+        ),
+      };
     } catch (error) {
       log.fail(failureLines(log, 'The refresh was not compared with the whole snapshot', error));
-      return;
+      return { abandoned };
     }
     const { lines, faults, others } = heldAgainstWhole(
       log,
-      { report: refresh.report, held: held.refresh },
-      { report: whole.report, held: held.whole },
+      {
+        first: { report: first.report, held: held.first },
+        refresh: { report: refresh.report, held: held.refresh },
+        whole: { report: whole.report, held: held.whole },
+      },
       compared,
       fixture,
     );
     log.say('');
     for (const line of lines) log.say(line);
 
+    if (refresh.report.snapshot.takenOver === 0) {
+      log.fail(['The refresh took nothing over, so the run does not show a refresh at work.']);
+    } else if (notTakenOver.length > 0) {
+      const names = notTakenOver.flatMap((one) => (log.clean(one.fullName) ? [`${one.type} ${one.fullName}`] : []));
+      log.say(
+        `::warning::The refresh retrieved ${plural(notTakenOver.length, 'class or bundle', 'classes and bundles')} of the fixture project that did not change${names.length === 0 ? '' : `: ${listed(names.slice(0, SHOWN))}`}. The org listed ${notTakenOver.length === 1 ? 'it' : 'them'} with another id or date than in the first snapshot.`,
+      );
+    }
     if (missed.length > 0) {
       log.fail([
         `The refresh does not hold the change of ${listed(missed)} as the whole snapshot does. The lines above say what it holds.`,
@@ -426,15 +630,23 @@ export async function refreshOrg(
       ]);
     } else if (others.length > 0) {
       log.say(
-        `::warning::The refresh holds what the whole snapshot holds where it took a component over, but the org handed out other files in the two retrieves of what both retrieved: ${others.join('; ')}.`,
+        `::warning::The refresh holds what the whole snapshot holds where the org did not change anything between the first and the whole snapshot. Where it did, the run does not show pass mark 4: ${others.join('; ')}.`,
       );
     }
-    if (!log.failed) {
+    if (!log.failed && others.length === 0) {
       log.say('The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).');
     }
+    return { abandoned };
   } finally {
-    process.off('exit', remove);
-    remove();
+    if (abandoned.length === 0) {
+      process.off('exit', remove);
+      remove();
+    } else {
+      void Promise.allSettled(abandoned).then(() => {
+        process.off('exit', remove);
+        remove();
+      });
+    }
   }
 }
 
@@ -445,6 +657,9 @@ if (import.meta.main) {
       log.fail(['The tool that refreshes a snapshot of the test org takes no argument. Nothing was read or sent.']);
       return;
     }
-    await refreshOrg(log);
+    const { abandoned } = await refreshOrg(log);
+    // A snapshot that was not waited for would hold the process until the time limit of the step. Its lines are on
+    // their way within 5 seconds.
+    if (abandoned.length > 0) setTimeout(() => process.exit(1), 5_000).unref();
   });
 }

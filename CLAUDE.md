@@ -55,9 +55,9 @@ These rules come from the maintainer and apply to every phase.
   one. A second tool sends five components of the project changed, and then the same five as the project holds
   them, so that the org holds the project as before (`packages/engine/test/live/measure-dates.ts`, decision record
   0106). It sends the other files of the class and of the bundle as they are, and of an object only the changed
-  parts. The step "refresh" sends the same two deploys around a refresh of a snapshot of the test org
-  (`packages/engine/test/live/refresh-org.ts`, decision record 0133). A third tool asks the test org to validate the
-  deletes and the changes of type of the history of the project
+  parts. A third tool sends the same two deploys around a refresh of a snapshot of the test org, and only where the
+  org holds the five as the project does (`packages/engine/test/live/refresh-org.ts`, decision record 0133). A fourth
+  tool asks the test org to validate the deletes and the changes of type of the history of the project
   (`fixtures/history`) without making them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision
   record 0107): Salesforce checks such a deploy as it would one that is made, and makes nothing of it.
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
