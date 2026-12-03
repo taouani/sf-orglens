@@ -112,7 +112,16 @@ describe('how a statement of Apex runs', () => {
   /** The references of each member of a class `C` written with these lines, with how their statements run. */
   const modes = (...lines: string[]): string[] => modesWith({}, ...lines);
   /** The same, with more classes, by their names, whose references come with those of `C`. */
-  const modesWith = (classes: Readonly<Record<string, string>>, ...lines: string[]): string[] => {
+  const modesWith = (classes: Readonly<Record<string, string>>, ...lines: string[]): string[] =>
+    analysed(classes, ...lines)
+      .components.flatMap((one) => one.references)
+      .filter((one) => one.kind === 'reads' || one.kind === 'writes')
+      .map(
+        (one) =>
+          `${String(one.location?.line)}:${String(one.location?.column)} ${one.kind} ${String(one.to)} ${String(modeOf(one))}`,
+      );
+  /** The analysis of a class `C` written with these lines, and of more classes, by their names. */
+  const analysed = (classes: Readonly<Record<string, string>>, ...lines: string[]): SourceAnalysis => {
     const source = new ApexSource();
     for (const [name, body] of Object.entries(classes)) source.apexClass(name, body);
     source.object('Invoice__c', '<label>Invoice</label>');
@@ -131,13 +140,7 @@ describe('how a statement of Apex runs', () => {
     );
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expect(analysis.issues.filter((one) => one.severity === 'error')).toEqual([]);
-    return analysis.components
-      .flatMap((one) => one.references)
-      .filter((one) => one.kind === 'reads' || one.kind === 'writes')
-      .map(
-        (one) =>
-          `${String(one.location?.line)}:${String(one.location?.column)} ${one.kind} ${String(one.to)} ${String(modeOf(one))}`,
-      );
+    return analysis;
   };
 
   it('takes a text that Database runs with AccessLevel, and a query the call is given as it is', () => {
@@ -234,6 +237,54 @@ describe('how a statement of Apex runs', () => {
       '5:9 writes CustomObject:invoice__c user as-user 5:19',
       '6:18 writes CustomObject:invoice__c user strip-inaccessible 6:34',
       '7:9 writes CustomObject:invoice__c null',
+    ]);
+  });
+
+  it('warns about records that stripInaccessible gives back of no known object, and only about those', () => {
+    const analysis = analysed(
+      {},
+      '    void a(List<Invoice__c> rows, List<SObject> any) {',
+      '        update as user Security.stripInaccessible(AccessType.UPDATABLE, rows).getRecords();',
+      '        update as user Security.stripInaccessible(AccessType.UPDATABLE, any).getRecords();',
+      '    }',
+    );
+    expect(
+      analysis.issues
+        .filter((one) => one.code === 'PATH_NOT_FOLLOWED' && one.componentKey?.startsWith('ApexClass:c#') === true)
+        .map((one) => one.message),
+    ).toEqual([
+      'classes/C.cls, line 4: nothing says which object the records that "update" writes are of, so the write was not followed.',
+    ]);
+  });
+
+  it('gives the records that stripInaccessible gives back to a method as a list of SObject, as Apex declares them', () => {
+    const analysis = analysed(
+      {},
+      '    void save(List<SObject> records) {}',
+      '    void save(List<Invoice__c> records) {}',
+      '    void one(SObject record) {}',
+      '    void one(Invoice__c record) {}',
+      '    void a(List<Invoice__c> rows) {',
+      '        SObjectAccessDecision decision = Security.stripInaccessible(AccessType.READABLE, rows);',
+      '        save(decision.getRecords());',
+      '        one(decision.getRecords()[0]);',
+      "        Object amount = decision.getRecords()[0].get('Amount__c');",
+      "        for (SObject record : decision.getRecords()) record.put('Amount__c', 1);",
+      '    }',
+    );
+    const of = (key: string): string[] =>
+      (analysis.components.find((one) => one.key === key)?.references ?? [])
+        .filter((one) => one.kind !== 'uses-type')
+        .map(
+          (one) =>
+            `${String(one.location?.line)}:${String(one.location?.column)} ${one.kind} ${String(one.to)} ${one.confidence}`,
+        );
+    // The call goes to the overload of `SObject`, as in Apex, and what the records hold is of their object.
+    expect(of('ApexClass:c#method:a(list<invoice__c>)')).toEqual([
+      '8:9 calls ApexClass:c#method:save(list<sobject>) confirmed',
+      '9:9 calls ApexClass:c#method:one(sobject) confirmed',
+      '10:55 reads CustomField:invoice__c.amount__c probable',
+      '11:66 writes CustomField:invoice__c.amount__c probable',
     ]);
   });
 

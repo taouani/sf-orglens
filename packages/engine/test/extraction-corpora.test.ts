@@ -1401,7 +1401,7 @@ const EXPECTED_SHARING: Readonly<Record<string, ExpectedSharing>> = {
 
 describe('the analysis of the public codebases', () => {
   // Without the codebases: the table of the sharing adds up to what finding 6 counted in them.
-  it('counts in the class files of the package folders the words that finding 6 of the Phase 4 plan counts', () => {
+  it('has a table of the sharing whose words add up to what finding 6 of the Phase 4 plan counts', () => {
     expect(Object.keys(EXPECTED_SHARING).sort()).toEqual(manifest.corpus.map((one) => one.name).sort());
     const sum = (of: (one: ExpectedSharing) => number): number =>
       Object.values(EXPECTED_SHARING).reduce((total, one) => total + of(one), 0);
@@ -1731,7 +1731,8 @@ describe('the analysis of the public codebases', () => {
           if (check && CHECK_WORDS.test(only)) checks.inCode += 1;
           if (file?.marked === true) {
             checks.marked += 1;
-            // A statement is marked only where the words of a check stand: in the code, or in the text of a query.
+            // A file is marked only where its text holds the words of a check. The words stand in the code, or in the
+            // text of a query (see the note); the test holds only that they stand in the text.
             if (!check) differ.push(`${path} marked`);
           }
         }

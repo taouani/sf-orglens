@@ -2767,9 +2767,14 @@ class Resolver implements ApexResolver {
       return this.strip(expr);
     }
     if (method === 'getrecords' && args.length === 0 && target.stripped !== undefined) {
-      // The records of a decision of `stripInaccessible`: copies of those it was handed, of their object.
+      // The records of a decision of `stripInaccessible`: copies of those it was handed, of their object. Apex declares
+      // them a `List<SObject>`, which chooses an overload.
       this.unknownCall(method, 0);
-      return { type: target.stripped.records, stripped: target.stripped };
+      return {
+        type: target.stripped.records,
+        declared: { k: 'list', of: { k: 'record', object: undefined }, coll: 'list' },
+        stripped: target.stripped,
+      };
     }
     if (OF_LISTS.has(method) && args[0] !== undefined && (type.k === 'list' || type.k === 'map')) {
       // `ids.addAll(account.Contacts)`: the argument is a list too.

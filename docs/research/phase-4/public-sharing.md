@@ -44,7 +44,7 @@ test of each codebase holds its own.
 
 `[test]` For each file and each keyword, the words stand in the code exactly where the analysis keeps that keyword for
 the class of the file or for one of its inner classes. So the files differ from finding 6 only where the words stand
-outside the code:
+outside the code. `[run]` The columns after the first:
 
 | Keyword | Files with the words (finding 6) | in the code | declared by the class | declared only by an inner class | words only in comments | words only in strings |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -90,15 +90,16 @@ of EDA. The 84 files that are not marked are of these kinds:
 `[read]` Each of the 24 classes was read by hand. Their checks are of the kinds that point 4 and point 5 of record 0130
 leave out, so their statements read as running in system mode:
 
-- 11 check a field, not an object: `CanTheUser` of Apex Recipes, and `BDI_ManageAdvancedMappingCtrl`,
-  `BGE_BatchGiftEntry_UTIL`, `CONV_Account_Conversion_BATCH`, `CON_ContactMerge_CTRL`, `HH_Container_LCTRL`,
-  `LVL_LevelEdit_CTRL`, `RD2_ElevateInformation_CTRL`, `RD2_EntryFormController`, `RD2_Settings` and
-  `STG_PanelRDCustomFieldMapping_CTRL` of NPSP.
+- 10 check a field, not an object: `BDI_ManageAdvancedMappingCtrl`, `BGE_BatchGiftEntry_UTIL`,
+  `CONV_Account_Conversion_BATCH`, `CON_ContactMerge_CTRL`, `HH_Container_LCTRL`, `LVL_LevelEdit_CTRL`,
+  `RD2_ElevateInformation_CTRL`, `RD2_EntryFormController`, `RD2_Settings` and `STG_PanelRDCustomFieldMapping_CTRL` of
+  NPSP.
 - 6 check an object in a method of their own or through a helper: `LogBatchPurgeController` of Nebula Logger, and
   `ALLO_ManageAllocations_CTRL`, `RD2_StatusAutomationService`, `STG_PanelADDRVerification_CTRL`,
   `STG_PanelHealthCheck_CTRL` and `STG_PanelRD_CTRL` of NPSP.
-- 2 check in another method than the statement, or before an operation that is no DML: `LogBatchPurger` of Nebula
-  Logger and `LD_LeadConvertOverride_CTRL` of NPSP.
+- 3 check in another method than the statement, or before an operation that is no DML: `CanTheUser` of Apex Recipes,
+  a helper whose methods check fields and objects and whose one query, of `FieldPermissions`, is in a method without a
+  check, `LogBatchPurger` of Nebula Logger and `LD_LeadConvertOverride_CTRL` of NPSP.
 - 5 strip records that were read before the strip, or put the records into a variable that is assigned again:
   `ServiceScheduleSelector` of PMM, and `VOL_CTRL_VolunteersBulkEnterHours`, `VOL_CTRL_VolunteersCampaignWizard`,
   `VOL_CTRL_VolunteersJobListing` and `VOL_CTRL_VolunteersJobListingFS` of Volunteers for Salesforce.
@@ -111,11 +112,15 @@ None of them is a statement that the rules count and the analysis misses.
 `AccountServiceLayer` of Apex Recipes, and `ServiceDeliveryDomain` of PMM. Their DML writes the records that
 `getRecords()` of `stripInaccessible` gives back, without a cast, as in `update as user securityDecision.getRecords()`.
 The resolver gave such records no object, so the DML wrote no object and left a `PATH_NOT_FOLLOWED`. It now takes them
-as records of the object of the records the call was handed, and record 0130 is corrected in point 5.
+as records of the object of the records the call was handed, and record 0130 is corrected in point 5. A name that `get`
+or `put` of such a record is given is now read as a field of that object, `probable`, where it was a `PATH_NOT_FOLLOWED`
+too. Handed to a method, the records are a `List<SObject>`, as Apex declares them, which chooses the overload a call
+goes to.
 
 `[test]` That gives Apex Recipes 4 more `dml` and 4 fewer `PATH_NOT_FOLLOWED`, and PMM 3 and 3. The 4th place of Apex
 Recipes is in `AuraEnabledRecipes`, which was marked already through another statement. Each of the 7 places was read
-by hand `[read]`, and `extraction-apex-modes.test.ts` holds the rule on a class of its own. The sample of Phase 3
+by hand `[read]`, and `extraction-apex-modes.test.ts` holds the rule, the warning that stays for records of no known
+object, and the overload, on classes of its own. The sample of Phase 3
 (`extraction-corpora-sample.test.ts`) draws without these 7 references, so that its draw stays the one that was read by
 hand, and holds that each of them is reported.
 
