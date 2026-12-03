@@ -189,10 +189,10 @@ describe('the analysis of Apex', () => {
       );
     });
     expect(membersOf(analysis)).toEqual([
-      'ApexClass:signatures Signatures {"kind":"class"}',
+      'ApexClass:signatures Signatures {"kind":"class","sharing":"none"}',
       'ApexClass:signatures#ctor:(type,signatures.row) Signatures.Signatures(System.Type, Row) {}',
       'ApexClass:signatures#inner:mode Signatures.Mode {"kind":"enum"}',
-      'ApexClass:signatures#inner:row Signatures.Row {"kind":"class"}',
+      'ApexClass:signatures#inner:row Signatures.Row {"kind":"class","sharing":"none"}',
       'ApexClass:signatures#method:take(list<signatures.row>,map<string,signatures.mode>,list<signatures.row>,schema.account) Signatures.take(List<Row>, Map<String,Mode>, Row[], Schema.Account) {}',
       'ApexClass:signatures#method:take(signatures.row) Signatures.take(Signatures.Row) {}',
     ]);
@@ -225,14 +225,14 @@ describe('the analysis of Apex', () => {
       );
     });
     expect(membersOf(analysis)).toEqual([
-      'ApexClass:parts Parts {"kind":"class"}',
+      'ApexClass:parts Parts {"kind":"class","sharing":"none"}',
       'ApexClass:parts#init:instance Parts.{} {}',
       'ApexClass:parts#init:static Parts.static {} {}',
       'ApexClass:parts#prop:label Parts.label {}',
       'ApexClass:parts#var:a Parts.a {}',
       'ApexClass:parts#var:b Parts.b {}',
       'ApexTrigger:oninvoice OnInvoice {"object":"Invoice__c","events":["before insert","after delete"]}',
-      'ApexTrigger:oninvoice#inner:helper OnInvoice.Helper {"kind":"class"}',
+      'ApexTrigger:oninvoice#inner:helper OnInvoice.Helper {"kind":"class","sharing":"none"}',
       'ApexTrigger:oninvoice#inner:helper/method:run(invoice__c) OnInvoice.Helper.run(Invoice__c) {}',
     ]);
     // The two static initialisers are one component: its definition is the text of both, and it uses what both use.
@@ -333,13 +333,13 @@ describe('the analysis of Apex', () => {
       );
     });
     expect(membersOf(analysis)).toEqual([
-      'ApexClass:oldstyle OldStyle {"kind":"class"}',
+      'ApexClass:oldstyle OldStyle {"kind":"class","sharing":"none"}',
       'ApexClass:oldstyle#method:annotated() OldStyle.annotated() {"test":true}',
       'ApexClass:oldstyle#method:old() OldStyle.old() {"test":true}',
       'ApexClass:oldstyle#method:visible() OldStyle.visible() {}',
-      'ApexClass:tested Tested {"kind":"class","test":true}',
+      'ApexClass:tested Tested {"kind":"class","sharing":"none","test":true}',
       'ApexClass:tested#init:static Tested.static {} {"test":true}',
-      'ApexClass:tested#inner:helper Tested.Helper {"kind":"class","test":true}',
+      'ApexClass:tested#inner:helper Tested.Helper {"kind":"class","sharing":"none","test":true}',
       'ApexClass:tested#inner:helper/method:help() Tested.Helper.help() {"test":true}',
       'ApexClass:tested#method:make() Tested.make() {"test":true}',
       'ApexClass:tested#var:count Tested.count {"test":true}',
@@ -462,8 +462,8 @@ describe('the analysis of Apex', () => {
       );
     });
     expect(membersOf(analysis)).toEqual([
-      'ApexClass:twice Twice {"kind":"class"}',
-      'ApexClass:twice#inner:inner Twice.Inner {"kind":"class"}',
+      'ApexClass:twice Twice {"kind":"class","sharing":"none"}',
+      'ApexClass:twice#inner:inner Twice.Inner {"kind":"class","sharing":"none"}',
       'ApexClass:twice#inner:inner/method:one() Twice.Inner.one() {}',
       'ApexClass:twice#method:m(invoice__c) Twice.m(Invoice__c) {}',
     ]);

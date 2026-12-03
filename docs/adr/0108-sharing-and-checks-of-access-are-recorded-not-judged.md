@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-01
 - Decisions: none (an answer of the maintainer to the Phase 4 plan)
+- Changed by: [0130](0130-the-sharing-of-a-class-and-how-a-statement-runs.md), in point 2: a search is marked too,
+  and a statement that asks for system mode is marked as such
 
 ## Context
 

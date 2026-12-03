@@ -169,6 +169,15 @@ packages/cli   the `orglens` binary                            imports only `@sf
   leads to has `details.via` `text`, and the coverage of `parser:apex` counts both (`texts`, decision record 0093).
   `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check misses from them is an error
   (decision record 0101).
+- A class keeps the keyword of sharing it declares, or `none`, as `attrs.sharing`, also an inner class, which does not
+  take that of the class around it (decision records 0108 and 0130). Each `reads` and `writes` of a query, a search or
+  a DML statement (the `via` `soql`, `sosl`, `dml` or `text`) says how its statement runs where the code says so:
+  `attrs.runs` `user`, `checked` or `system`, `attrs.how` by what, and `attrs.mark` where that stands. What the
+  statement says (`WITH`, `as`) counts first, then `AccessLevel` or `stripInaccessible` of the call it is given to, then,
+  for DML, records that `stripInaccessible` gave for the access the operation needs, then a check of `isAccessible()`
+  and the like on the describe of its object that the same member makes before it. A query that a method runs from a
+  text a call hands it takes, at the call, the mode its text, the method's call or a check of the method gives it. A
+  statement that is not marked runs in system mode, or its mode is not known. Nothing is judged.
 - A Lightning web component is read by `extraction/lightning.ts` (decision record 0094), with two readers of the
   engine that are no parsers: `extraction/javascript.ts` reads what a module imports, stepping over comments, strings,
   templates and regular expressions, and `extraction/markup.ts` the elements of a template with their attributes. An

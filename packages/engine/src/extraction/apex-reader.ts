@@ -326,9 +326,19 @@ function givesOf(body: Node): Query['gives'] {
   return entries.some(aggregates) || one(body, 'group_by_clause') !== undefined ? 'aggregates' : 'records';
 }
 
+/** The modes of `WITH` that say how a query runs (decision record 0130), folded. */
+const WITH_MODES: ReadonlySet<string> = new Set(['user_mode', 'system_mode', 'security_enforced']);
+
+/** The mode of the `WITH` of a query, as written, where it says how the query runs. */
+function modeOf(body: Node): Name | undefined {
+  // The word is a token of its own, which is not a named node.
+  const word = one(one(body, 'with_clause'), 'with_type')?.child(0) ?? undefined;
+  return word !== undefined && WITH_MODES.has(word.text.toLowerCase()) ? nameOf(word) : undefined;
+}
+
 function query(body: Node | undefined): Query {
   const parts = emptyParts();
-  if (body === undefined) return { from: [], alias: undefined, ...parts, gives: 'records' };
+  if (body === undefined) return { from: [], alias: undefined, ...parts, gives: 'records', mode: undefined };
   const from = kids(field(body, 'from_clause') ?? one(body, 'from_clause'))[0];
   const aliased = from?.type === 'storage_alias';
   collect(body, parts, false);
@@ -337,6 +347,7 @@ function query(body: Node | undefined): Query {
     alias: aliased ? one(from, 'identifier')?.text.toLowerCase() : undefined,
     ...parts,
     gives: givesOf(body),
+    mode: modeOf(body),
   };
 }
 
@@ -398,12 +409,15 @@ function dml(node: Node): Stmt {
     words(upsertKey);
   }
   const targets = [field(node, 'target'), field(node, 'merge_with')].filter((target) => target !== undefined);
+  // `update as user records`: the word after `as`.
+  const mode = kids(one(node, 'dml_security_mode'))[0];
   return {
     kind: 'dml',
     op,
     at: posOf(keyword ?? node),
     targets: expressions(targets),
     key: key.map((word) => nameOf(word)),
+    as: mode === undefined ? undefined : nameOf(mode),
   };
 }
 

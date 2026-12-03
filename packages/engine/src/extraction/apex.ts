@@ -299,6 +299,23 @@ class Uses {
   }
 }
 
+/** The keywords of sharing a class can declare, by the modifier the reader gives (decision record 0130). */
+const SHARING: ReadonlyMap<string, string> = new Map([
+  ['with sharing', 'with'],
+  ['without sharing', 'without'],
+  ['inherited sharing', 'inherited'],
+]);
+
+/**
+ * The keyword of sharing a class declares, or `none`, also for an inner class, which does not take the one of the
+ * class around it (decision records 0108 and 0130). An interface and an enum declare none and have no `sharing`.
+ */
+function sharingOf(decl: TypeDecl): { sharing?: string } {
+  if (decl.kind !== 'class') return {};
+  const declared = decl.modifiers.map((modifier) => SHARING.get(modifier)).find((one) => one !== undefined);
+  return { sharing: declared ?? 'none' };
+}
+
 /** Whether a declaration is a test: `@isTest`, or the older keyword `testMethod` of a method. */
 const isTest = (declared: Declared): boolean =>
   declared.annotations.includes('istest') || declared.modifiers.includes('testmethod');
@@ -413,7 +430,7 @@ export function readApexUnit(unit: Unit, name: string): ApexUnitReading {
       subs,
       name: shown,
       spans: subs.length === 0 ? [] : [decl.span],
-      attrs: { kind: decl.kind, ...(test ? { test: true } : {}) },
+      attrs: { kind: decl.kind, ...sharingOf(decl), ...(test ? { test: true } : {}) },
       uses,
       syntax: { kind: 'type', decl },
     });
