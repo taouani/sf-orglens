@@ -331,17 +331,17 @@ interface Stripped {
   readonly access: string;
 }
 
+/** A check of the access of the user to an object, by its folded name, and the mode it gives what follows it. */
+interface CheckOf {
+  readonly object: string;
+  readonly mode: StatementMode;
+}
+
 /**
  * How a query, a search or a DML statement runs, where the code says so (decision record 0130): with the access of
  * the user, after a check of it on the object, or in system mode as the code asks. `mark` is where that is said, in
  * `file`.
  */
-/** A check of the access of the user to an object, by its folded name, and the mode it gives what follows it. */
-interface Checked_ {
-  readonly object: string;
-  readonly mode: StatementMode;
-}
-
 interface StatementMode {
   readonly runs: 'user' | 'checked' | 'system';
   readonly how:
@@ -628,14 +628,16 @@ type Sink =
   /** `get` of the map of every object that a variable of a class keeps (decision record 0112). */
   | { readonly k: 'kept'; readonly variable: ComponentKey }
   /**
-   * A query or a search, with the mode the method's call of `Database` or `Search` gives it, and the checks the
-   * method makes before it, by the folded name of their object (decision record 0130).
+   * A query or a search, with the mode the method's call of `Database` or `Search` gives it, the nearest check of each
+   * object the method makes before it, by the folded name of the object, and the modes that words of `WITH` the
+   * method writes itself give it, where they stand in the method (decision record 0130).
    */
   | {
       readonly k: 'text';
       readonly kind: 'soql' | 'sosl';
       readonly mode?: StatementMode;
-      readonly checks?: readonly Checked_[];
+      readonly checks?: readonly CheckOf[];
+      readonly own?: readonly StatementMode[];
     };
 
 type RecordType = Extract<Type, { k: 'record' }>;
@@ -677,6 +679,17 @@ const CALLED_FROM_OUTSIDE: ReadonlySet<string> = new Set([
 const samePlace = (a: Pos, b: Pos): boolean => a.line === b.line && a.column === b.column;
 /** Whether `a` stands before `b` in a file. */
 const before = (a: Pos, b: Pos): boolean => a.line < b.line || (a.line === b.line && a.column < b.column);
+
+/** The modes of a list, each once, in the order they come. */
+function distinctModes(modes: readonly StatementMode[]): StatementMode[] {
+  const seen = new Set<string>();
+  return modes.filter((one) => {
+    const key = JSON.stringify([one.runs, one.how, one.mark.line, one.mark.column, one.file]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 /** A text of a query or a search, put together to be read, and what was read of it. */
 interface ParsedText {
@@ -750,9 +763,17 @@ class Resolver implements ApexResolver {
   private givenMode: StatementMode | undefined;
   /**
    * Where a query of a method is read again at a call of it, in the member that calls: the checks the method makes
-   * before the query, which count in the place of those of the member (decision record 0130).
+   * before the query, which count in the place of those of the member, and the modes the words of `WITH` the method
+   * writes give, which stand at the call (decision record 0130).
    */
-  private replayChecks: readonly Checked_[] | undefined;
+  private replaying: { readonly checks: readonly CheckOf[]; readonly own: readonly StatementMode[] } | undefined;
+  /**
+   * While a query or a search of a text is read, the place of the call of `Database` or `Search` that runs it, which a
+   * check must stand before.
+   */
+  private textAt: Pos | undefined;
+  /** While a method's own query of a text is read: the modes its words of `WITH` give, collected for its callers. */
+  private ownModes: StatementMode[] | undefined;
 
   constructor(units: readonly ApexUnitInput[], schema: ApexSchema, types: ApexTypes, reader?: TextReader) {
     this.schema = schema;
@@ -1477,7 +1498,9 @@ class Resolver implements ApexResolver {
     const { replay } = ctx;
     if (replay !== undefined && !replay.all && samePlace(at.at, replay.at)) return undefined;
     const { target } = checked;
-    const id = `${kind}\n${target.to ?? `${more.object ?? ''}.${at.text}`}\n${String(at.at.line)}:${String(at.at.column)}`;
+    // Two statements that read one text run each as it says, so the mode is part of what the reference is.
+    const mode = this.modeAttrs(kind, via);
+    const id = `${kind}\n${target.to ?? `${more.object ?? ''}.${at.text}`}\n${String(at.at.line)}:${String(at.at.column)}\n${JSON.stringify(mode)}`;
     // A name in a text is `probable` at most (decision record 0012).
     const confidence = Resolver.tierOf(
       checked,
@@ -1505,7 +1528,7 @@ class Resolver implements ApexResolver {
           ...(more.op === undefined ? {} : { op: more.op }),
           ...(target.to === null && more.object !== undefined ? { object: more.object } : {}),
           ...(more.method === undefined ? {} : { method: more.method }),
-          ...this.modeAttrs(kind, via),
+          ...mode,
         },
       }),
     );
@@ -1537,14 +1560,18 @@ class Resolver implements ApexResolver {
 
   /** Reads code that a statement holds, such as what a query binds, which is no part of how the statement runs. */
   private outsideStatement(run: () => void): void {
-    const outer = { statement: this.statement, given: this.givenMode };
+    const outer = { statement: this.statement, given: this.givenMode, textAt: this.textAt, own: this.ownModes };
     this.statement = undefined;
     this.givenMode = undefined;
+    this.textAt = undefined;
+    this.ownModes = undefined;
     try {
       run();
     } finally {
       this.statement = outer.statement;
       this.givenMode = outer.given;
+      this.textAt = outer.textAt;
+      this.ownModes = outer.own;
     }
   }
 
@@ -1564,14 +1591,18 @@ class Resolver implements ApexResolver {
    * makes it run, or its text, without the checks of the member that calls.
    */
   private replayed(sink: Extract<Sink, { k: 'text' }>, run: () => void): void {
-    const outer = { statement: this.statement, checks: this.replayChecks };
+    const outer = { statement: this.statement, replaying: this.replaying, textAt: this.textAt, own: this.ownModes };
     this.statement = undefined;
-    this.replayChecks = sink.checks ?? [];
+    this.replaying = { checks: sink.checks ?? [], own: sink.own ?? [] };
+    this.textAt = undefined;
+    this.ownModes = undefined;
     try {
       this.withGivenMode(sink.mode, run);
     } finally {
       this.statement = outer.statement;
-      this.replayChecks = outer.checks;
+      this.replaying = outer.replaying;
+      this.textAt = outer.textAt;
+      this.ownModes = outer.own;
     }
   }
 
@@ -1595,9 +1626,19 @@ class Resolver implements ApexResolver {
   private checkedMode(object: string | undefined, at: Pos): StatementMode | undefined {
     if (object === undefined) return undefined;
     const folded = foldName(object);
-    if (this.replayChecks !== undefined) return this.replayChecks.find((one) => one.object === folded)?.mode;
-    const check = this.context.checks?.find((one) => one.object === folded && before(one.at, at));
+    if (this.replaying !== undefined) return this.replaying.checks.find((one) => one.object === folded)?.mode;
+    const check = this.nearestChecks(this.textAt ?? at).find((one) => one.object === folded);
     return check === undefined ? undefined : this.checkMode(check.at);
+  }
+
+  /** Of each object the member checks before `at`, the check nearest to it. */
+  private nearestChecks(at: Pos): readonly { readonly object: string; readonly at: Pos }[] {
+    const nearest = new Map<string, { readonly object: string; readonly at: Pos }>();
+    for (const one of this.context.checks ?? []) {
+      const kept = nearest.get(one.object);
+      if (before(one.at, at) && (kept === undefined || before(kept.at, one.at))) nearest.set(one.object, one);
+    }
+    return [...nearest.values()];
   }
 
   /** The mode a check of the member at `at` gives what follows it. */
@@ -1616,8 +1657,8 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * Whether an expression names a class of Apex of this name, folded, also with `System.` in front, and nothing of
-   * the member or the snapshot of that name stands in its place.
+   * Whether an expression is the name of a class of Apex, folded, also with `System.` in front. It does not ask whether
+   * a variable of the member or a class of the snapshot of that name stands in its place: none is known to.
    */
   private static namesClass(expr: Expr, name: string): boolean {
     if (expr.kind === 'name') return foldName(expr.name.text) === name;
@@ -3930,15 +3971,32 @@ class Resolver implements ApexResolver {
     if (!Resolver.isText(value)) return undefined;
     const texts = this.textsOf(value, arg);
     const mode = this.givenMode;
-    const checks = (this.context.checks ?? [])
-      .filter((one) => before(one.at, sink.at))
-      .map((one) => ({ object: one.object, mode: this.checkMode(one.at) }));
+    const checks = this.nearestChecks(sink.at).map((one) => ({ object: one.object, mode: this.checkMode(one.at) }));
+    // A check counts where it stands before the call that runs the query, wherever the text was written.
+    const outer = { textAt: this.textAt, own: this.ownModes };
+    const own: StatementMode[] = [];
+    this.textAt = sink.at;
+    this.ownModes = own;
+    let type: Type | undefined;
+    try {
+      type = this.readQuery(texts, kind, binds, sink);
+    } finally {
+      this.textAt = outer.textAt;
+      this.ownModes = outer.own;
+    }
+    const owned = distinctModes(own);
     this.atSink(
-      { k: 'text', kind, ...(mode === undefined ? {} : { mode }), ...(checks.length === 0 ? {} : { checks }) },
+      {
+        k: 'text',
+        kind,
+        ...(mode === undefined ? {} : { mode }),
+        ...(checks.length === 0 ? {} : { checks }),
+        ...(owned.length === 0 ? {} : { own: owned }),
+      },
       sink,
       [texts],
     );
-    return this.readQuery(texts, kind, binds, sink);
+    return type;
   }
 
   /** The texts of a query or a search, each read as one. Gives the type of what the query gives. */
@@ -4272,10 +4330,25 @@ class Resolver implements ApexResolver {
     const [from, ...more] = query.from;
     const object = from !== undefined && more.length === 0 && !this.holes.has(from.at) ? from.text : undefined;
     const mode =
-      this.modeNamed(query.mode) ??
+      this.withMode(query.mode) ??
       this.givenMode ??
       (from === undefined ? undefined : this.checkedMode(object, from.at));
     return this.running(mode, read);
+  }
+
+  /**
+   * The mode the word after `WITH` of a query gives. Read again at a call, a word the method that is called writes
+   * stands at the call, and is marked where the method writes it. A word of a method's own query of a text is kept
+   * for its callers.
+   */
+  private withMode(word: Name | undefined): StatementMode | undefined {
+    const named = word === undefined || this.holes.has(word.at) ? undefined : this.modeNamed(word);
+    if (word === undefined || named === undefined) return undefined;
+    if (this.replaying !== undefined && this.methodSays(word.at)) {
+      return this.replaying.own.find((one) => one.runs === named.runs && one.how === named.how) ?? named;
+    }
+    this.ownModes?.push(named);
+    return named;
   }
 
   private soqlOf(query: Query): Type {

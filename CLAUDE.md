@@ -174,10 +174,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   a DML statement (the `via` `soql`, `sosl`, `dml` or `text`) says how its statement runs where the code says so:
   `attrs.runs` `user`, `checked` or `system`, `attrs.how` by what, and `attrs.mark` where that stands. What the
   statement says (`WITH`, `as`) counts first, then `AccessLevel` or `stripInaccessible` of the call it is given to, then,
-  for DML, records that `stripInaccessible` gave for the access the operation needs, then a check of `isAccessible()`
-  and the like on the describe of its object that the same member makes before it. A query that a method runs from a
-  text a call hands it takes, at the call, the mode its text, the method's call or a check of the method gives it. A
-  statement that is not marked runs in system mode, or its mode is not known. Nothing is judged.
+  for DML, records that `stripInaccessible` gave for the access the operation needs, then the nearest check of
+  `isAccessible()` and the like on the describe of its object that the same member makes before it, for a text before
+  the call that runs it. A query that a method runs from a text a call hands it takes, at the call, the mode its text,
+  the method's call or a check of the method gives it, and a word of `WITH` the method writes is marked in its file. Two
+  statements that run one text keep a reference each. A statement that is not marked runs in system mode, or its mode
+  is not known. Nothing is judged.
 - A Lightning web component is read by `extraction/lightning.ts` (decision record 0094), with two readers of the
   engine that are no parsers: `extraction/javascript.ts` reads what a module imports, stepping over comments, strings,
   templates and regular expressions, and `extraction/markup.ts` the elements of a template with their attributes. An

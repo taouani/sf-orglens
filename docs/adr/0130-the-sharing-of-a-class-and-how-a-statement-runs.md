@@ -38,14 +38,18 @@ part B with a record of its own. This record is about what the analysis keeps fo
    | `check`              | `checked` | `isAccessible()`, `isCreateable()`, `isUpdateable()` or `isDeletable()` before it |
    | `system-mode`        | `system`  | `WITH SYSTEM_MODE`, `as system` or `AccessLevel.SYSTEM_MODE`                      |
 
-   `mark` is where that stands: `line` and `column`, and `file` where it is in another file than the reference.
+   `mark` is where that stands: `line` and `column`, and `file` where it is in another file than the reference. Where
+   two statements give a reference at the same place, as two queries that run one text, each keeps its own, with the
+   mode of its statement. The counts of the names in texts (record
+   [0093](0093-the-coverage-counts-the-names-in-texts.md)) count references, so such a name counts once for each.
 
 3. **The first that applies counts.** What the statement says itself (`WITH`, `as`), then the mode a call gives it
    (`AccessLevel`, `stripInaccessible`), then, for DML only, records that `stripInaccessible` gave, then a check.
 4. **A check is one of the four methods of the describe of the object the statement is on** (`Schema.sObjectType.X`,
-   `X.sObjectType.getDescribe()` and the like), made by the same member before the statement. Any of the four counts,
-   whatever the statement does. A check of a field does not count, nor a check made in another method or through a
-   helper, nor one on another object.
+   `X.sObjectType.getDescribe()` and the like), made by the same member before the statement. For a query or a search
+   of a text, that is before the call of `Database` or `Search` that runs it, wherever the text was written. Any of the
+   four counts, whatever the statement does, and the mark is the check of that object nearest to the statement. A check
+   of a field does not count, nor a check made in another method or through a helper, nor one on another object.
 5. **`stripInaccessible` counts where what it strips is clear.** For a query, only `AccessType.READABLE` with the
    query written as its argument. For DML, the records that `getRecords()` of its decision gives, where the type of
    access fits the operation: `CREATABLE` for `insert`, `UPDATABLE` for `update` and `UPSERTABLE` for `upsert`, also
@@ -54,7 +58,9 @@ part B with a record of its own. This record is about what the analysis keeps fo
 7. **A query that the text of a call gives to a method** (record [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md)) runs, where it
    is read again at the call, as the text says, or as the call of `Database` or `Search` in the method makes it run,
    or after a check the method makes before that call. A check of the member that calls does not count: it is of
-   another member.
+   another member. A word of `WITH` that the method writes in its own part of the text is marked where the method
+   writes it, with its file, and one that the call gives where the call writes it. A method that hands the text on to
+   another changes nothing of this: the method that runs the query decides.
 8. **A query in the filter of another takes the mode of the outer one. What a query binds takes none.**
 9. **A statement that is not marked runs in system mode, or its mode is not known.** Nothing is flagged (point 4 of
    record 0108).
@@ -72,6 +78,10 @@ The statements below are conclusions of the author of this record. The maintaine
 - **The parser does not read a mode in a search.** Its grammar has no `WITH USER_MODE` after `RETURNING`: a class
   that holds one does not parse, and is the error `APEX_MALFORMED`. Whether Salesforce takes such a search was not
   checked. A search is marked only by what a call gives it and by a check.
+- **Records that `stripInaccessible` gave count for the DML that writes them, also where the code adds to them
+  between the two**, as with `add` of the list. The resolver follows the variable, not what is done to the list it
+  holds: a record added after the strip was not stripped, and the statement is still marked. A variable that is
+  assigned again is not followed, and the statement is not marked. The mark says where the strip stands.
 - **`AccessLevel` counts only where it is written in the call.** A level held in a variable or given by a method is
   not followed, and the statement is not marked.
 - **The API version of a class is not read here.** Record 0108 has the answer name it. It is read with that answer,

@@ -110,8 +110,11 @@ describe('the sharing and the modes of the Apex of the fixture project', () => {
 describe('how a statement of Apex runs', () => {
   const code = (...lines: string[]): string => [...lines, ''].join('\n');
   /** The references of each member of a class `C` written with these lines, with how their statements run. */
-  const modes = (...lines: string[]): string[] => {
+  const modes = (...lines: string[]): string[] => modesWith({}, ...lines);
+  /** The same, with more classes, by their names, whose references come with those of `C`. */
+  const modesWith = (classes: Readonly<Record<string, string>>, ...lines: string[]): string[] => {
     const source = new ApexSource();
+    for (const [name, body] of Object.entries(classes)) source.apexClass(name, body);
     source.object('Invoice__c', '<label>Invoice</label>');
     source.field('Invoice__c', 'Amount__c', '<type>Currency</type>');
     source.object('Tax_Code__c', '<label>Tax code</label>');
@@ -202,6 +205,18 @@ describe('how a statement of Apex runs', () => {
     ]);
   });
 
+  it('takes records that stripInaccessible gave also where the code added to them since, which it does not follow', () => {
+    expect(
+      modes(
+        '    void a(List<Invoice__c> rows, Invoice__c extra) {',
+        '        List<Invoice__c> kept = (List<Invoice__c>) Security.stripInaccessible(AccessType.UPDATABLE, rows).getRecords();',
+        '        kept.add(extra);',
+        '        update kept;',
+        '    }',
+      ),
+    ).toEqual(['5:9 writes CustomObject:invoice__c user strip-inaccessible 3:61']);
+  });
+
   it('takes a check of the object before the statement in its member, and not one of a field, after it or elsewhere', () => {
     expect(
       modes(
@@ -280,6 +295,93 @@ describe('how a statement of Apex runs', () => {
         '    }',
       ),
     ).toEqual(['6:31 reads CustomObject:invoice__c user user-mode 6:47']);
+  });
+
+  it('keeps a reference of a text that two statements run for each, as each runs', () => {
+    expect(
+      modes(
+        '    void a() {',
+        "        String q = 'SELECT Amount__c FROM Invoice__c';",
+        '        List<Invoice__c> one = Database.query(q, AccessLevel.USER_MODE);',
+        '        List<Invoice__c> two = Database.query(q);',
+        '    }',
+      ),
+    ).toEqual([
+      '3:28 reads CustomField:invoice__c.amount__c user access-level 4:62',
+      '3:28 reads CustomField:invoice__c.amount__c null',
+      '3:43 reads CustomObject:invoice__c user access-level 4:62',
+      '3:43 reads CustomObject:invoice__c null',
+    ]);
+  });
+
+  it('takes a check that stands before the call that runs a text, wherever the text was written, and the nearest one', () => {
+    expect(
+      modes(
+        '    List<Invoice__c> a() {',
+        "        String q = 'SELECT Id FROM Invoice__c';",
+        '        if (!Schema.sObjectType.Invoice__c.isAccessible()) return null;',
+        '        return Database.query(q);',
+        '    }',
+        '    List<Invoice__c> b() {',
+        "        String q = 'SELECT Id FROM Invoice__c';",
+        '        List<Invoice__c> rows = Database.query(q);',
+        '        Boolean late = Schema.sObjectType.Invoice__c.isAccessible();',
+        '        return rows;',
+        '    }',
+        '    void c(Invoice__c row) {',
+        '        Boolean one = Schema.sObjectType.Invoice__c.isAccessible();',
+        '        Boolean two = Schema.sObjectType.Invoice__c.isUpdateable();',
+        '        update row;',
+        '    }',
+        '    List<Invoice__c> checked(String text) {',
+        '        Boolean one = Schema.sObjectType.Invoice__c.isAccessible();',
+        '        Boolean two = Schema.sObjectType.Invoice__c.isAccessible();',
+        '        return Database.query(text);',
+        '    }',
+        '    void d() {',
+        "        checked('SELECT Id FROM Invoice__c');",
+        '    }',
+      ),
+    ).toEqual([
+      '3:36 reads CustomObject:invoice__c checked check 4:44',
+      '8:36 reads CustomObject:invoice__c null',
+      '16:9 writes CustomObject:invoice__c checked check 15:53',
+      '24:33 reads CustomObject:invoice__c checked check 20:53',
+    ]);
+  });
+
+  it('marks a word of WITH that a method writes in its own text where the method writes it, also through another method', () => {
+    const own = code(
+      'public class Own {',
+      '    public static List<SObject> go(String f) {',
+      "        return Database.query('SELECT ' + f + ' FROM Invoice__c WITH USER_MODE');",
+      '    }',
+      '}',
+    );
+    expect(
+      modesWith(
+        { Own: own },
+        '    List<Invoice__c> inner(String text) {',
+        '        return Database.query(text, AccessLevel.USER_MODE);',
+        '    }',
+        '    List<Invoice__c> outer(String text) {',
+        '        return inner(text);',
+        '    }',
+        '    List<SObject> through(String f) {',
+        '        return Own.go(f);',
+        '    }',
+        '    void a() {',
+        "        Own.go('Amount__c');",
+        "        outer('SELECT Id FROM Invoice__c');",
+        "        through('Amount__c');",
+        '    }',
+      ),
+    ).toEqual([
+      '12:17 reads CustomField:invoice__c.amount__c user user-mode classes/Own.cls:3:70',
+      '13:31 reads CustomObject:invoice__c user access-level 3:49',
+      '14:18 reads CustomField:invoice__c.amount__c user user-mode classes/Own.cls:3:70',
+      '3:54 reads CustomObject:invoice__c user user-mode 3:70',
+    ]);
   });
 
   it('takes a search that Search runs with AccessLevel, and a check of each object it returns', () => {
