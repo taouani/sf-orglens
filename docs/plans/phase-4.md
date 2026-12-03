@@ -9,18 +9,18 @@ says for every pass mark and acceptance criterion whether it is met, and lists w
 The [test plan](../test-plans/phase-4.md) holds the checks you can run. Pass mark 6 is missed: on 3 December 2026 you
 chose to report the gap and make the comparison faster at the correctness gate.
 
-| Work package                    | Built                                                                                                                    | Decision records             | Pull requests           |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------- | ----------------------- |
-| WP1 What Phase 3 left (Q8)      | 1 and 2 December 2026, in three parts                                                                                    | 0110 to 0112                 | 139, 140, 141           |
-| WP2 Fixture v4 and its key      | 2 December 2026, in four parts. Run 38 deployed the 157 components at the first attempt, and run 39 measured Q4 to Q6    | 0105 to 0107 (from the plan) | 142 to 146, 149         |
-| WP3 The comparison (Q2)         | 2 December 2026, in four parts and fixes after runs 40 and 41. Run 42 met pass mark 2                                    | 0113 to 0117                 | 150 to 155, 157, 159    |
-| WP4 Change sets (Q3)            | 2 December 2026, in three parts                                                                                          | 0118 to 0121                 | 156, 158, 160           |
-| WP5 What breaks (Q6)            | 3 December 2026, in three parts                                                                                          | 0122 to 0124                 | 161, 162, 163           |
-| WP6 Permissions read whole (Q4) | 3 December 2026, in three parts and two fixes after runs 43 and 44                                                       | 0125 to 0129                 | 164 to 169              |
-| WP7 Access (Q7)                 | 3 December 2026, in four parts                                                                                           | 0130 to 0132                 | 170, 171, 172, 174      |
-| WP8 Refresh (Q5)                | 3 December 2026, in two parts and a fix after run 45. Run 46 held the refresh against a whole snapshot (pass mark 4)     | 0133                         | 177, 178, 179           |
-| WP9 Proof and measurements      | 3 December 2026. Pass mark 6 is missed by 0.5 to 1.9 seconds                                                             |                              | 180, 181                |
-| WP10 Phase close                | 3 and 4 December 2026: the version `0.1.0-next.4` is set and is published on your word, and the plan of the gate drafted |                              | 183, 184, 185, CLOSE_PR |
+| Work package                    | Built                                                                                                                    | Decision records             | Pull requests        |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------- | -------------------- |
+| WP1 What Phase 3 left (Q8)      | 1 and 2 December 2026, in three parts                                                                                    | 0110 to 0112                 | 139, 140, 141        |
+| WP2 Fixture v4 and its key      | 2 December 2026, in four parts. Run 38 deployed the 157 components at the first attempt, and run 39 measured Q4 to Q6    | 0105 to 0107 (from the plan) | 142 to 146, 149      |
+| WP3 The comparison (Q2)         | 2 December 2026, in four parts and fixes after runs 40 and 41. Run 42 met pass mark 2                                    | 0113 to 0117                 | 150 to 155, 157, 159 |
+| WP4 Change sets (Q3)            | 2 December 2026, in three parts                                                                                          | 0118 to 0121                 | 156, 158, 160        |
+| WP5 What breaks (Q6)            | 3 December 2026, in three parts                                                                                          | 0122 to 0124                 | 161, 162, 163        |
+| WP6 Permissions read whole (Q4) | 3 December 2026, in three parts and two fixes after runs 43 and 44                                                       | 0125 to 0129                 | 164 to 169           |
+| WP7 Access (Q7)                 | 3 December 2026, in four parts                                                                                           | 0130 to 0132                 | 170, 171, 172, 174   |
+| WP8 Refresh (Q5)                | 3 December 2026, in two parts and a fix after run 45. Run 46 held the refresh against a whole snapshot (pass mark 4)     | 0133                         | 177, 178, 179        |
+| WP9 Proof and measurements      | 3 December 2026. Pass mark 6 is missed by 0.5 to 1.9 seconds                                                             |                              | 180, 181             |
+| WP10 Phase close                | 3 and 4 December 2026: the version `0.1.0-next.4` is set and is published on your word, and the plan of the gate drafted |                              | 183, 184, 185, 186   |
 
 Pull request 138 records your answers. Pull request 176 keeps the temporary files of CI on the disk of the workspace on
 Windows, and 182 keeps a compile cache so that the start-up check holds on slow runners of CI (record 0134, your choice

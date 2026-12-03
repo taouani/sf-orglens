@@ -87,7 +87,7 @@ yourself are in the [test plan](../test-plans/phase-4.md).
 | 8 Refresh                | A refresh of the mock org after scripted changes holds what a whole snapshot holds                                                  | Met.                                                                                                                                                                                                                                                                            |
 |                          | The refresh of the test org after the deploy holds what a whole snapshot holds                                                      | Met in run 46 (pass mark 4).                                                                                                                                                                                                                                                    |
 | 9 Proof and measurements | A note holds each number with how it was taken                                                                                      | Met: the notes of `docs/research/phase-4/`. The memory of the refresh of the test org is not measured: the step prints no memory.                                                                                                                                               |
-| 10 Phase close           | Updated overall plan, test plan, phase report, `0.1.0-next.4` with its release notes, the draft of the plan of the correctness gate | Met, but for the publish, which waits for your word. The version is set in pull request 185, this report, the test plan and the overall plan are merged in pull request CLOSE_PR, and the draft of the gate plan in pull request 183.                                           |
+| 10 Phase close           | Updated overall plan, test plan, phase report, `0.1.0-next.4` with its release notes, the draft of the plan of the correctness gate | Met, but for the publish, which waits for your word. The version is set in pull request 185, this report, the test plan and the overall plan are merged in pull request 186, and the draft of the gate plan in pull request 183.                                                |
 
 ## What was built
 
@@ -113,7 +113,7 @@ database is at schema version 18, from 15, and every earlier version is migrated
 0134, and none is superseded. 41 pull requests of mine were merged, 138 to 182 but for four numbers, each with a code
 review by a separate agent before the merge. Then pull request 183 with the draft of the gate plan, 184 with the
 updates of the development tools that Dependabot proposed in pull request 147, which it replaces, 185 with the version,
-and CLOSE_PR, which brings this report. Pull request 148 of Dependabot, two updates of libraries the packages bring, is
+and 186, which brings this report. Pull request 148 of Dependabot, two updates of libraries the packages bring, is
 left open for the gate, since a library of Salesforce changes with it. The workflow
 "Live org" ran 9 times, runs 38 to 46, all started by you.
 
