@@ -395,7 +395,8 @@ export function readIssuesOf(store: Store, snapshotId: number, code: string): St
  * `readWarnings`: the warnings of the reading that count with those of the analysis, which `readAnalysisWarnings`
  * gives. Such a warning says that a component was read in a form that may not be the one that runs, and counts
  * when its `details.types` names a type `covered`: a flow analysed as a version of which it is not known whether
- * it is the active one (`FLOW_VERSION_UNKNOWN`, decision record 0062).
+ * it is the active one (`FLOW_VERSION_UNKNOWN`, decision record 0062), and profiles and permission sets that hold
+ * only the access of their chunk (`ACCESS_INCOMPLETE`, decision record 0125).
  */
 export function countIssues(
   store: Store,
@@ -414,7 +415,7 @@ export function countIssues(
     `SELECT COUNT(*) AS n
        FROM snapshot_issue AS i
       WHERE i.snapshot_id = ? AND i.severity = 'warning' AND i.stage <> 'analysis'
-        AND i.code = 'FLOW_VERSION_UNKNOWN'
+        AND i.code IN ('FLOW_VERSION_UNKNOWN', 'ACCESS_INCOMPLETE')
         AND json_type(i.details, '$.types') IS 'array'
         AND EXISTS (SELECT 1 FROM json_each(i.details, '$.types') AS t
                      WHERE t.value IN (SELECT c.value FROM json_each(?) AS c))`,

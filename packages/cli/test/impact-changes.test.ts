@@ -188,10 +188,10 @@ describe('orglens impact --base --head', () => {
     const markdown = readFileSync(join(dir, 'in.md'), 'utf8').split('\n');
     expect(markdown).toContain('A change that the latest snapshot of `deployed` holds is asked about there.');
     expect(markdown).toContain(
-      '| removed | `CustomField:invoice__c.paid_date__c` | `deployed` | 27 | no | 12 refused, 4 breaks, 11 reached |',
+      '| removed | `CustomField:invoice__c.paid_date__c` | `deployed` | 29 | no | 12 refused, 4 breaks, 13 reached |',
     );
     expect(markdown).toContain(
-      '7 more are not listed here. `orglens impact "CustomField:invoice__c.paid_date__c" --source deployed --change delete` lists them in a snapshot of `deployed`.',
+      '9 more are not listed here. `orglens impact "CustomField:invoice__c.paid_date__c" --source deployed --change delete` lists them in a snapshot of `deployed`.',
     );
   });
 
@@ -202,7 +202,7 @@ describe('orglens impact --base --head', () => {
     );
     // The verdicts count every result, as --fail-on does, and say so.
     expect(shown.stdout).toContain(
-      'Salesforce refuses a change because of 12 of their results. 4 break and 11 still work. These verdicts count the results --limit leaves out too.',
+      'Salesforce refuses a change because of 12 of their results. 4 break and 13 still work. These verdicts count the results --limit leaves out too.',
     );
     const data = (
       await orglensJson(dir, ['impact', '--source', 'project', '--base', base, '--head', head, '--limit', '1'])
@@ -212,7 +212,7 @@ describe('orglens impact --base --head', () => {
     };
     // Each answer lists the first result and the class beside the member it is found by.
     expect(data.counts.results).toBe(4);
-    expect(data.changes.map((change) => change.answer?.beyondLimit ?? null)).toEqual([null, 3, 25, 0]);
+    expect(data.changes.map((change) => change.answer?.beyondLimit ?? null)).toEqual([null, 3, 27, 0]);
   });
 
   it('judges the removed fields on their delete, and ends with 3 where a result has the verdict of --fail-on', async () => {
@@ -225,7 +225,7 @@ describe('orglens impact --base --head', () => {
       ['CustomField:invoice__c.paid_date__c', { kind: 'delete' }],
       ['CustomField:invoice__c.unused_field__c', { kind: 'delete' }],
     ]);
-    expect(data.counts.verdicts).toEqual({ refused: 12, breaks: 4, unknown: 0, reached: 11 });
+    expect(data.counts.verdicts).toEqual({ refused: 12, breaks: 4, unknown: 0, reached: 13 });
     // Each run takes two snapshots of its own, so the texts are held against each other without their numbers.
     const unnumbered = (text: string): string[] => text.replace(/#\d+|--snapshot \d+/g, '#').split('\n');
     for (const [failOn, named, breached] of [
@@ -238,7 +238,7 @@ describe('orglens impact --base --head', () => {
       const gate = `--fail-on ${failOn}: ${String(breached)} results have the verdict ${named}, so the command ends with 3.`;
       // The text is the same, with the line of the gate below the counts of the verdicts.
       expect(unnumbered(shown.stdout).filter((line) => line !== gate)).toEqual(unnumbered(plain.stdout));
-      expect(shown.stdout).toContain(` 4 break and 11 still work.\n${gate}\n`);
+      expect(shown.stdout).toContain(` 4 break and 13 still work.\n${gate}\n`);
       expect(readFileSync(join(dir, 'gate.md'), 'utf8').split('\n')).toContain(`**${gate}**`);
       // The JSON is the same: only the exit code says that the gate is breached.
       const json = await orglensJson(dir, [...asking(), '--fail-on', failOn]);

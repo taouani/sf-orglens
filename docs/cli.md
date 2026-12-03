@@ -174,8 +174,8 @@ they have below a package directory, such as `classes/Foo.cls`.
 
   `ApexClass`, `ApexPage`, `ApexTrigger`, `AuraDefinitionBundle`, `CustomField`, `CustomLabel`, `CustomLabels`,
   `CustomMetadata`, `CustomObject`, `CustomPermission`, `EmailTemplate`, `FieldSet`, `Flow`, `GlobalValueSet`,
-  `LightningComponentBundle`, `NamedCredential`, `PermissionSet`, `PermissionSetGroup`, `Profile`,
-  `QuickAction`, `RecordType`, `ReportType`, `ValidationRule`, `Workflow`, `WorkflowAlert`,
+  `LightningComponentBundle`, `MutingPermissionSet`, `NamedCredential`, `PermissionSet`, `PermissionSetGroup`,
+  `Profile`, `QuickAction`, `RecordType`, `ReportType`, `ValidationRule`, `Workflow`, `WorkflowAlert`,
   `WorkflowFieldUpdate`, `WorkflowOutboundMessage`, `WorkflowRule`, `WorkflowTask`.
 
   Every type an analyser reads is in the list, among them the email alerts, field updates, outbound messages and
@@ -183,7 +183,9 @@ they have below a package directory, such as `classes/Foo.cls`.
   workflow rule, such as `WorkflowFlowAutomation`, are not analysed and are outside the tier. A folder of email
   templates, `EmailFolder`, is outside the tier too, although its templates are in it (decision record 0077).
   A Visualforce page, `ApexPage`, is in the tier since the version that reads pages, and a Visualforce component,
-  `ApexComponent`, is not read and is outside it (decision records 0079 and 0096).
+  `ApexComponent`, is not read and is outside it (decision records 0079 and 0096). A muting permission set,
+  `MutingPermissionSet`, is in the tier since the version that reads profiles, permission sets and their groups
+  (decision record 0125).
 
   A type is of the tier by its own name. A part of an object that is not in the list, such as a list view, is
   outside it although the object is in it. Four cases need a rule. A retrieve that fails counts against the
@@ -228,7 +230,8 @@ they have below a package directory, such as `classes/Foo.cls`.
 - **Profiles and permission sets are incomplete.** Salesforce hands out a profile or a permission set with the
   access to the components of the same retrieve only. Because the org is retrieved in chunks, such a file holds a
   part of the access settings. The snapshot says so with the warning `ACCESS_INCOMPLETE` and a note on both
-  types. Reading access completely is not built yet.
+  types, and an impact answer of the snapshot is not complete (decision record
+  [0125](adr/0125-what-profiles-and-permission-sets-grant.md)). Reading access completely is not built yet.
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
   came back although the org had not listed them, such as an object that came for the sake of its fields
   (`UNLISTED_COMPONENTS`), a snapshot that was continued (`SNAPSHOT_RESUMED`) or given up (`SNAPSHOT_GIVEN_UP`).
@@ -756,6 +759,25 @@ address and its sign-in itself, names an authentication provider, a certificate,
 an outbound network connection. `NamedCredential` is among the types an answer counts as read. Nothing of an external
 credential is read, and an answer names `ExternalCredential` among the types that are not analysed.
 
+Of a profile, a permission set and a muting permission set, this version reads every entry that gives access to a
+component (decision record [0125](adr/0125-what-profiles-and-permission-sets-grant.md)). The profile or the set
+`grants` the object, the field, the record type, the application, the tab, the class, the page, the custom permission,
+the flow, the custom metadata type or the custom setting that the entry names, `confirmed`, with the origin
+`parser:xml` and the `via` `permission`. `attrs.access` lists what an entry of an object, a field, a record type, an
+application or a tab gives, in this order: `create`, `read`, `edit`, `delete`, `view-all`, `modify-all`,
+`view-all-fields`, `visible`, `available`, `default`, `default-on` and `default-off`. Any other entry gives the one
+access there is, and has no list. An entry that gives nothing, such as a field that is neither read nor edited, a record
+type or an application that is not visible, a tab that is hidden, or a class that is not enabled, is no reference: an
+org writes such entries into a profile for every component of a retrieve. A muting permission set `grants` what it
+takes away from the permission sets of its group, with `attrs.muted` true. A permission set group refers to each
+permission set and muting permission set it holds, with the `via` `group`. A profile refers to the page layout it
+assigns to the records of an object or of a record type, with the `via` `layout`, by the name of the layout alone. A
+standard tab, such as `standard-Account`, gives nothing, and a field or a record type written without its object is
+the warning `NAME_NOT_READ`. The user permissions that an entry turns on, such as `ViewAllData`, name no component:
+they are the attribute `userPermissions` of the profile or the set, in the order of the file. The hours and the
+addresses a user can log in from, external data sources and the principals of external credentials are not read. The
+four types are among the types an answer counts as read, and `MutingPermissionSet` is of the logic tier.
+
 Where the code of the snapshot names something in a text, a line under the table counts those names by the step of
 decision record [0012](adr/0012-dynamic-references-and-confidence.md) that found them, and the places where a part of
 a text is not known (decision record [0093](adr/0093-the-coverage-counts-the-names-in-texts.md)):
@@ -876,8 +898,9 @@ to its external credential), `override` (a call of an Apex class to a class belo
 it refers to, whose override of a method the call can reach), `inherited` (a reference of an Apex class to a class above
 another one it refers to, such as the class that declares a method that the code calls on a class below it, which
 Salesforce reports in its place), `field-attribute` (a reference of a Lightning web component or an Aura component to a
-field that only an attribute names) and `other`. A pair to a standard field or a standard object has one of the first
-two, from any component. A later version can add one.
+field that only an attribute names), `permission` (a reference of a profile, a permission set, a muting permission set
+or a permission set group) and `other`. A pair to a standard field or a standard object has one of the first two, from
+any component but those of `permission`. A later version can add one.
 
 Last comes how the org described the objects of a snapshot of an org:
 
@@ -1231,7 +1254,10 @@ the answer says whether it is complete, and if not, why. Below the results it na
 - how many warnings of the analysis can bear on the answer, as said below. A warning says that a name was not
   read, a path of names was not followed to its end, or a part of a file was not found. A reference may be missing
   for each. For an answer that covers flows, the warnings `FLOW_VERSION_UNKNOWN` of the reading count with them:
-  such a flow was analysed as a version that may not be the one that runs;
+  such a flow was analysed as a version that may not be the one that runs. For an answer that covers profiles and
+  permission sets, which every answer does, the warning `ACCESS_INCOMPLETE` counts with them too: such a profile or
+  permission set may grant more than its file says (decision record
+  [0125](adr/0125-what-profiles-and-permission-sets-grant.md));
 - for `--outgoing`, how many components of the answer the snapshot does not hold, such as a standard field or a
   component of a package. What such a component refers to is not known.
 
@@ -1441,10 +1467,9 @@ reached  11       Salesforce refuses the change because of what this refers to.
 What is not done, and what a user should know:
 
 - The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component, and
-  two corrections the test org showed (run 39 of "Live org"). Which of them the validations of the test org cover, and
-  whether they agree, is not checked by a test yet.
-- Profiles, permission sets, their groups and muting permission sets are not analysed yet, so the answer gives them no
-  verdict: they are among the types it does not cover.
+  two corrections the test org showed (run 39 of "Live org"). A test holds them against what the test org said of the
+  validations of the history of the fixture project in that run, and no line contradicts it, but 22 of the 54 lines
+  are held by no validation (decision record [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md)).
 - The verdict is of what refers to the component, not of the component itself. Salesforce refuses some changes
   whatever refers to them, such as the delete of a record type through the Metadata API, or a change of type between
   two types it does not convert. The answer does not say so.
@@ -1468,18 +1493,18 @@ What refers to the changes of "project" from commit 4f2a9c0e1b to commit 9d81c3a
 The second commit removes 2 components and changes 1, and 1 member or element of them differs.
 The answer is not complete: the 3 answers are not complete, as each says below.
 
-3 changes are asked about, and 32 components refer to them.
-The answers about 2 changes are judged on a delete or a change of type. Salesforce refuses a change because of 12 of their results. 4 break and 11 still work.
+3 changes are asked about, and 34 components refer to them.
+The answers about 2 changes are judged on a delete or a change of type. Salesforce refuses a change because of 12 of their results. 4 break and 13 still work.
 A component with - in ASKED IN differs only through its parts: its members or elements, which are listed after it, or the entries of its file, which are changes of their own. They are asked about, and it is not.
 
 CHANGE   COMPONENT                                            ASKED IN   FOUND  COMPLETE  VERDICTS
 changed  ApexClass:invoicepricing                             -          -      -         -
 changed    ApexClass:invoicepricing#method:discount(account)  #2 (head)  5      no        -
-removed  CustomField:invoice__c.paid_date__c                  #1 (base)  27     no        12 refused, 4 breaks, 11 reached
+removed  CustomField:invoice__c.paid_date__c                  #1 (base)  29     no        12 refused, 4 breaks, 13 reached
 removed  CustomField:invoice__c.unused_field__c               #1 (base)  0      no        none
 
 What refers to ApexClass:invoicepricing#method:discount(account), in snapshot #2 (head):
-The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
+The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
 DEPTH  COMPONENT                                           TEST  CONFIDENCE  KIND   REFERS TO                                          WHERE
 1      ApexClass:standardpricing                           no    confirmed   calls  ApexClass:invoicepricing#method:discount(account)  force-app/…/StandardPricing.cls:14
 1      ApexClass:standardpricing#method:discount(account)  no    confirmed   calls  ApexClass:invoicepricing#method:discount(account)  force-app/…/StandardPricing.cls:14
@@ -1588,8 +1613,6 @@ What is not done, and what a user should know:
   what refers to them, not what the change does to it.
 - An object that changes itself, such as by its description, is asked about whole, with what refers to each of its
   fields. Which element of its file changed does not narrow the answer.
-- Permissions are not analysed yet: what a profile or a permission set grants on a change is not among the results,
-  and each answer says that these types are not analysed.
 
 #### The gate of a change
 

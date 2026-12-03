@@ -1,7 +1,7 @@
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "fixture".
-The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-94 components refer to it, 69 of them directly.
+98 components refer to it, 72 of them directly.
 5 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -67,6 +67,9 @@ DEPTH  COMPONENT                                                                
 1      Flow:invoice_review_screen#element:is_paid_now                                     no    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml:36
 1      Flow:invoice_review_screen#element:save_invoice                                    no    confirmed   writes      CustomField:invoice__c.amount__c                                                   force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml:215
 1      LightningComponentBundle:invoicesummary                                            no    confirmed   references  CustomField:invoice__c.amount__c                                                   force-app/main/default/lwc/invoiceSummary/invoiceSummary.js:6
+1      PermissionSet:invoice_manager                                                      no    confirmed   grants      CustomField:invoice__c.amount__c                                                   force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml:30
+1      PermissionSet:invoice_viewer                                                       no    confirmed   grants      CustomField:invoice__c.amount__c                                                   force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml:28
+1      Profile:billing_clerk                                                              no    confirmed   grants      CustomField:invoice__c.amount__c                                                   force-app/main/default/profiles/Billing_Clerk.profile-meta.xml:20
 1      QuickAction:invoice__c.new_line                                                    no    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/quickActions/Invoice__c.New_Line.quickAction-meta.xml:14
 1      ReportType:invoices_with_lines                                                     no    confirmed   references  CustomField:invoice__c.amount__c                                                   force-app/main/default/reportTypes/Invoices_with_Lines.reportType-meta.xml:20
 1      ValidationRule:invoice__c.amount_within_credit_limit                               no    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/objects/Invoice__c/validationRules/Amount_Within_Credit_Limit.validationRule-meta.xml:5
@@ -87,6 +90,7 @@ DEPTH  COMPONENT                                                                
 2      CustomField:invoice__c.grand_total__c                                              no    confirmed   reads       CustomField:invoice__c.total__c                                                    force-app/main/default/objects/Invoice__c/fields/Grand_Total__c.field-meta.xml:4
 2      CustomMetadata:billing_rule.invoice_late_fee                                       no    probable    references  CustomField:invoice__c.late_fee__c                                                 force-app/main/default/customMetadata/Billing_Rule.Invoice_Late_Fee.md-meta.xml:7
 2      Flow:invoice_after_save#element:recalculate                                        no    confirmed   calls       Flow:invoice_recalculate                                                           force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:251
+2      PermissionSetGroup:billing_team                                                    no    confirmed   references  PermissionSet:invoice_manager                                                      force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml:7
 2      WorkflowAlert:invoice__c.invoice_overdue_alert                                     no    confirmed   references  EmailTemplate:billing/invoice_overdue                                              force-app/main/default/workflows/Invoice__c.workflow-meta.xml:19
 3      ApexClass:invoicebatch                                                             no    confirmed   reads       CustomField:invoice__c.grand_total__c                                              force-app/main/default/classes/InvoiceBatch.cls:11
 3      ApexClass:invoicebatch#inner:result                                                no    confirmed   reads       CustomField:invoice__c.grand_total__c                                              force-app/main/default/classes/InvoiceBatch.cls:11
@@ -110,10 +114,6 @@ CustomApplication         1       1          no
 CustomTab                 1       1          no
 ExternalCredential        1       1          no
 LightningComponentBundle  2       2          in part
-MutingPermissionSet       1       1          no
-PermissionSet             2       2          no
-PermissionSetGroup        1       1          no
-Profile                   1       1          no
 Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
 
 5 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

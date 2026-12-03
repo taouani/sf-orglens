@@ -266,14 +266,6 @@ export const WHAT_A_TYPE_CAN_NAME: ReadonlyMap<string, NameableType> = new Map<s
     },
   ],
   [
-    'PermissionSetGroup',
-    {
-      names: ['MutingPermissionSet', 'PermissionSet'],
-      fields: ['description', 'fullName', 'label', 'mutingPermissionSets', 'permissionSets', 'status'],
-      why: 'A group names the permission sets it holds and those that mute them.',
-    },
-  ],
-  [
     'PlatformCachePartition',
     {
       names: [],

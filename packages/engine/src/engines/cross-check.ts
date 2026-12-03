@@ -55,6 +55,7 @@ export type NotReportedReason =
   | 'override'
   | 'inherited'
   | 'field-attribute'
+  | 'permission'
   | 'other';
 
 /** What the comparison of the rows of the Dependency API with an analysis found. */
@@ -318,6 +319,13 @@ interface Classes {
 
 /** The types of a Lightning web component and of an Aura component. */
 const BUNDLES: ReadonlySet<string> = new Set(['LightningComponentBundle', 'AuraDefinitionBundle']);
+/** The types that give access to a component, whose references the Dependency API does not report. */
+const ACCESS_TYPES: ReadonlySet<string> = new Set([
+  'Profile',
+  'PermissionSet',
+  'MutingPermissionSet',
+  'PermissionSetGroup',
+]);
 
 /** True if the references of a pair are all of one way. */
 const only = (vias: ReadonlySet<string>, via: string): boolean => vias.size === 1 && vias.has(via);
@@ -333,9 +341,12 @@ function notReported(
   isSetting: (key: string) => boolean,
   classes: Classes,
 ): NotReportedReason | null {
+  const type = typeOf(from.key);
+  // Of a profile, a permission set, a muting permission set and a group, the test org reports nothing: none of its
+  // rows has an end of one of the four types (section 3 of the note of Phase 4, decision record 0125).
+  if (ACCESS_TYPES.has(type)) return 'permission';
   if (isStandardField(to)) return 'standard-field';
   if (isStandardObject(to)) return 'standard-object';
-  const type = typeOf(from.key);
   // Of Apex, the test org reports what the code names, a standard object among it, and what a class extends or
   // implements. It does not report a name that only a text holds, a named credential, the class whose override of a
   // method a base class calls, and the class that declares a method the code calls on a class below it, where it

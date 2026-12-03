@@ -3382,7 +3382,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       'References of the analysis of a kind Salesforce reports, for which it has no row: 2.',
       '- only OrgLens  ApexClass:dynamicaccess -> CustomField:invoice__c.amount__c',
       '- only OrgLens  ApexClass:parsertorture -> CustomObject:invoice_line__c',
-      'References of the analysis of kinds the API does not report: 189 (standard-field (70), name-in-text (23), custom-metadata (19), workflow-rule (18), report-type (7), standard-object (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), controlling-field (2), credential (2), lookup-filter (2), value-set (2), inherited (1), lookup (1), override (1), subflow (1)).',
+      'References of the analysis of kinds the API does not report: 229 (standard-field (70), permission (40), name-in-text (23), custom-metadata (19), workflow-rule (18), report-type (7), standard-object (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), controlling-field (2), credential (2), lookup-filter (2), value-set (2), inherited (1), lookup (1), override (1), subflow (1)).',
       // The same reading once more, without the query for the versions of the flows. No answer of the mock org says
       // that it holds more rows than it gives.
       `Read once more as the snapshot does it: ${String(OF_ROWS)} requests, ${String(rows)} rows. Answers in one page: ${String(OF_ROWS)}. Of them, 0 answers said that they hold more rows than they gave (totalSize).`,

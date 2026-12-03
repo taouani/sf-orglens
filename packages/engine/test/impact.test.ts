@@ -72,11 +72,6 @@ const NOT_ANALYSED: readonly (readonly [string, number, boolean])[] = [
   ['ExternalCredential', 1, false],
   ['GlobalValueSet', 1, false],
   ['LightningComponentBundle', 2, true],
-  // The files of Phase 4, which are read from work package 3 of that phase on.
-  ['MutingPermissionSet', 1, false],
-  ['PermissionSet', 2, false],
-  ['PermissionSetGroup', 1, false],
-  ['Profile', 1, false],
 ];
 /** Of them, the types whose components can name no field: the table of `engines/can-name.ts` has a line for each. */
 const NAME_NO_FIELD: readonly string[] = [
@@ -223,10 +218,6 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ['CustomTab', false],
         ['ExternalCredential', false],
         ['LightningComponentBundle', false],
-        ['MutingPermissionSet', false],
-        ['PermissionSet', false],
-        ['PermissionSetGroup', false],
-        ['Profile', false],
       ]);
       expect(report).toMatchObject({ complete: false, mayMiss: false });
     });
@@ -257,6 +248,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           ofText(reference));
       const ofMarkupSoFar = (reference: KeyReference): boolean => /\/(?:lwc|aura|pages)\//.test(reference.file);
       const ofFlows = (reference: KeyReference): boolean => reference.file.includes('/flows/');
+      // What the profile, the permission sets, the muting permission set and the group grant and hold (decision
+      // record 0125).
+      const ofAccess = (reference: KeyReference): boolean =>
+        /^(?:Profile|PermissionSet|MutingPermissionSet|PermissionSetGroup):/.test(reference.from);
       const tierOf = tierInRepository(answers);
       const keyed = answers.references
         .filter(
@@ -265,7 +260,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             reference.phase === 2 ||
             ofApexSoFar(reference) ||
             ofMarkupSoFar(reference) ||
-            ofFlows(reference),
+            ofFlows(reference) ||
+            ofAccess(reference),
         )
         .map((reference) => ({ ...reference, tier: tierOf(reference) }));
       const placeOf = (step: {
@@ -295,7 +291,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       for (const one of keyed.flatMap((reference) => [reference.from, reference.to])) asked.add(one);
       for (const one of answers.components) {
         if (
-          /^(?:ApexClass|ApexPage|ApexTrigger|AuraDefinitionBundle|CustomObject|CustomField|CustomMetadata|EmailTemplate|FieldSet|Flow|LightningComponentBundle|QuickAction|RecordType|ReportType|ValidationRule|Workflow[A-Za-z]*)$/.test(
+          /^(?:ApexClass|ApexPage|ApexTrigger|AuraDefinitionBundle|CustomObject|CustomField|CustomMetadata|EmailTemplate|FieldSet|Flow|LightningComponentBundle|MutingPermissionSet|PermissionSet|PermissionSetGroup|Profile|QuickAction|RecordType|ReportType|ValidationRule|Workflow[A-Za-z]*)$/.test(
             one.type,
           )
         ) {
@@ -399,13 +395,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // the names in their texts 5 and 51, and the names that a record of custom metadata and a field set hold 0 and
       // 18. The two Lightning web components added 2 and 25, the Aura component 1 and 23, and the two Visualforce
       // pages 2 and 4. The classes found beside their members (decision record 0098) added 0 and 422, the methods
-      // and the variable of the two Apex actions of flows (decision record 0102) 0 and 20, and the two classes of
-      // Phase 4, with their members, 16 and 52.
-      expect(asked.size).toBe(363);
-      expect(results).toBe(1852);
-      // Of them, 291 are reached through a call: callers of callers, the classes found beside them, and the flows
-      // and components that start a method that refers to the component.
-      expect(viaCalls).toBe(291);
+      // and the variable of the two Apex actions of flows (decision record 0102) 0 and 20, the two classes of
+      // Phase 4, with their members, 16 and 52, and the profile, the permission sets, the muting permission set and
+      // the group, with the application and the tab they grant, 7 and 149 (decision record 0125).
+      expect(asked.size).toBe(370);
+      expect(results).toBe(2001);
+      // Of them, 301 are reached through a call: callers of callers, the classes found beside them, the flows and
+      // components that start a method that refers to the component, and, 5 times each, the permission set that
+      // grants the screen flow whose Apex action calls such a method, and the group that holds the set.
+      expect(viaCalls).toBe(301);
 
       // The fields the key lists as referred to by nothing have an empty answer.
       for (const component of answers.unreferenced) {
@@ -798,8 +796,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // name, and 4 that read or query `Grand_Total__c`. And 6 members that call one of those, and a trigger that
       // calls one of them. And the Lightning web component that imports the field, and the Aura component that loads
       // it with `force:recordData`. And beside the members, the 19 classes they are of, and the inner class one of
-      // them is of (decision record 0098).
-      expect(report.results).toHaveLength(94);
+      // them is of (decision record 0098). And the profile and the two permission sets that grant the field, and the
+      // group that holds the two (decision record 0125).
+      expect(report.results).toHaveLength(98);
       // The error names no type, so nothing says that what is missing is of a type the answer does not cover.
       expect(report).toMatchObject({ complete: false, mayMiss: true, notCovered: { partial: [], readErrors: 1 } });
     });
@@ -817,7 +816,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // are the 5 methods that read only those fields, and the 3 that reach the field only through calls of them,
       // and 3 classes and an inner class of which only such members were found.
       expect(report.results.map((result) => result.key)).not.toContain('CustomField:invoice__c.total__c');
-      expect(report.results).toHaveLength(80);
+      expect(report.results).toHaveLength(84);
       expect(report).toMatchObject({
         complete: false,
         mayMiss: true,
@@ -1392,8 +1391,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await workspace.snapshot('fixture');
       const latest = await workspace.impact('fixture', AMOUNT);
       const first = await workspace.impact('fixture', AMOUNT, { snapshot: 1 });
-      expect([latest.snapshot.id, latest.results.length]).toEqual([2, 90]);
-      expect([first.snapshot.id, first.results.length]).toEqual([1, 94]);
+      expect([latest.snapshot.id, latest.results.length]).toEqual([2, 94]);
+      expect([first.snapshot.id, first.results.length]).toEqual([1, 98]);
       // The field is known to the first snapshot only.
       expect((await workspace.impact('fixture', 'Invoice__c.Late_Fee__c', { snapshot: 1 })).component.key).toBe(
         'CustomField:invoice__c.late_fee__c',
@@ -1529,7 +1528,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // It is the latest snapshot of the source, and the one that is named.
       expect(await failure(() => workspace.impact('fixture', AMOUNT))).toEqual(expected);
       expect(await failure(() => workspace.impact('fixture', AMOUNT, { snapshot: old }))).toEqual(expected);
-      expect((await workspace.impact('fixture', AMOUNT, { snapshot: 1 })).results).toHaveLength(94);
+      expect((await workspace.impact('fixture', AMOUNT, { snapshot: 1 })).results).toHaveLength(98);
     });
 
     it('refuses a source without a snapshot, and a snapshot that has not ended or was given up', async () => {

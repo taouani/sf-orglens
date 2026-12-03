@@ -175,34 +175,6 @@
               "retrieved": 2,
               "listing": "ok",
               "readInPart": true
-            },
-            {
-              "type": "MutingPermissionSet",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
-              "type": "PermissionSet",
-              "listed": 2,
-              "retrieved": 2,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
-              "type": "PermissionSetGroup",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
-              "type": "Profile",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
             }
           ],
           "partial": [],
@@ -254,7 +226,7 @@
           "refused": 12,
           "breaks": 4,
           "unknown": 0,
-          "reached": 0
+          "reached": 1
         },
         "results": [
           {
@@ -594,6 +566,30 @@
             "why": "A flow names it, and Salesforce does not delete what a version of a flow names."
           },
           {
+            "key": "PermissionSet:invoice_manager",
+            "type": "PermissionSet",
+            "name": "Invoice_Manager",
+            "file": "force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml",
+            "test": false,
+            "depth": 1,
+            "confidence": "confirmed",
+            "viaCalls": false,
+            "reference": {
+              "from": "PermissionSet:invoice_manager",
+              "to": "CustomField:invoice__c.paid_date__c",
+              "kind": "grants",
+              "origin": "parser:xml",
+              "confidence": "confirmed",
+              "resolution": "resolved",
+              "file": "force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml",
+              "line": 40,
+              "column": 27
+            },
+            "package": null,
+            "verdict": "reached",
+            "why": "The permission goes with it."
+          },
+          {
             "key": "ValidationRule:invoice__c.paid_requires_paid_date",
             "type": "ValidationRule",
             "name": "Invoice__c.Paid_Requires_Paid_Date",
@@ -691,34 +687,6 @@
               "retrieved": 2,
               "listing": "ok",
               "readInPart": true
-            },
-            {
-              "type": "MutingPermissionSet",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
-              "type": "PermissionSet",
-              "listed": 2,
-              "retrieved": 2,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
-              "type": "PermissionSetGroup",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
-              "type": "Profile",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
             }
           ],
           "partial": [],
@@ -822,34 +790,6 @@
               "retrieved": 2,
               "listing": "ok",
               "readInPart": true
-            },
-            {
-              "type": "MutingPermissionSet",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
-              "type": "PermissionSet",
-              "listed": 2,
-              "retrieved": 2,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
-              "type": "PermissionSetGroup",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
-              "type": "Profile",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
             }
           ],
           "partial": [],
@@ -868,12 +808,12 @@
     "changed": 1,
     "parts": 1,
     "asked": 3,
-    "results": 18,
+    "results": 19,
     "verdicts": {
       "refused": 12,
       "breaks": 4,
       "unknown": 0,
-      "reached": 0
+      "reached": 1
     }
   },
   "notRead": [],

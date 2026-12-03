@@ -454,16 +454,19 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // An impact answer covers flows: it counts the warning with those of the analysis, and is not complete. The
       // warning says nothing that is missed for certain, so it does not make the answer one that may miss. The
       // warnings of the analysis are about an element of another flow and methods of classes, which the answer
-      // does not walk from, so they do not count (decision record 0074).
+      // does not walk from, so they do not count (decision record 0074). The answer counts as well the warning that
+      // the profile and the permission sets hold only a part of their access settings, which are of the types it
+      // covers (decision record 0125).
       expect(reading(dir, (store) => countIssues(store, 1, []).readWarnings)).toBe(0);
       expect(reading(dir, (store) => countIssues(store, 1, ['Flow']).readWarnings)).toBe(1);
+      expect(reading(dir, (store) => countIssues(store, 1, ['Profile']).readWarnings)).toBe(1);
       const warnings = reading(dir, (store) => readAnalysisWarnings(store, 1));
       expect(
         besidesKnownGap(warnings.map((one) => ({ severity: 'warning', code: one.code, component: one.componentKey }))),
       ).toEqual([]);
       const answer = await (await openWorkspace({ root: dir, env })).impact('prod', KEY, { outgoing: true });
       expect(answer.results.some((one) => one.key.startsWith('Flow:invoice_after_save'))).toBe(false);
-      expect(answer.notCovered.analysisWarnings).toBe(1);
+      expect(answer.notCovered.analysisWarnings).toBe(2);
       expect(answer.complete).toBe(false);
       expect(answer.mayMiss).toBe(false);
     });

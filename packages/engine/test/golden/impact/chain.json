@@ -532,6 +532,30 @@
       "why": null
     },
     {
+      "key": "PermissionSet:invoice_manager",
+      "type": "PermissionSet",
+      "name": "Invoice_Manager",
+      "file": "force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "PermissionSet:invoice_manager",
+        "to": "CustomField:invoice_line__c.quantity__c",
+        "kind": "grants",
+        "origin": "parser:xml",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml",
+        "line": 50,
+        "column": 32
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "QuickAction:invoice__c.new_line",
       "type": "QuickAction",
       "name": "Invoice__c.New_Line",
@@ -838,6 +862,30 @@
         "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
         "line": 251,
         "column": 19
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "PermissionSetGroup:billing_team",
+      "type": "PermissionSetGroup",
+      "name": "Billing_Team",
+      "file": "force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "PermissionSetGroup:billing_team",
+        "to": "PermissionSet:invoice_manager",
+        "kind": "references",
+        "origin": "parser:xml",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml",
+        "line": 7,
+        "column": 21
       },
       "package": null,
       "verdict": null,
@@ -1205,34 +1253,6 @@
         "retrieved": 2,
         "listing": "ok",
         "readInPart": true
-      },
-      {
-        "type": "MutingPermissionSet",
-        "listed": 1,
-        "retrieved": 1,
-        "listing": "ok",
-        "readInPart": false
-      },
-      {
-        "type": "PermissionSet",
-        "listed": 2,
-        "retrieved": 2,
-        "listing": "ok",
-        "readInPart": false
-      },
-      {
-        "type": "PermissionSetGroup",
-        "listed": 1,
-        "retrieved": 1,
-        "listing": "ok",
-        "readInPart": false
-      },
-      {
-        "type": "Profile",
-        "listed": 1,
-        "retrieved": 1,
-        "listing": "ok",
-        "readInPart": false
       }
     ],
     "partial": [],

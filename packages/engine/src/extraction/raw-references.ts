@@ -104,7 +104,16 @@ export type Via =
    * In a flow: a parameter of an Apex action, by its name. It is an invocable variable of the class of the requests
    * or of the results of the action (decision record 0102).
    */
-  | 'parameter';
+  | 'parameter'
+  /**
+   * An entry of a profile, a permission set or a muting permission set that gives access to a component, or that a
+   * muting permission set takes away (decision record 0125).
+   */
+  | 'permission'
+  /** A permission set or a muting permission set that a permission set group holds. */
+  | 'group'
+  /** The page layout a profile assigns to the records of an object, or of a record type of it. */
+  | 'layout';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';
@@ -121,13 +130,20 @@ interface Raw {
   readonly op?: RecordOp;
   /** For a reference to a picklist field from a record type: the values it allows, as the file writes them. */
   readonly values?: readonly string[];
+  /**
+   * For a grant: what it gives, in the order of `ACCESS` of `permissions.ts`. Left out where it gives the one access
+   * there is, as to a class or a page.
+   */
+  readonly access?: readonly string[];
+  /** For a grant of a muting permission set: it takes away what it names, from the permission sets of its group. */
+  readonly muted?: true;
 }
 
 /** A reference as a file writes it, before its names are resolved. */
 export type RawReference = Raw &
   /** The name of an object. `kind` is `references` where nothing else is said. */
   (
-    | { readonly form: 'object'; readonly at: NameAt; readonly kind?: 'references' | 'triggers-on' }
+    | { readonly form: 'object'; readonly at: NameAt; readonly kind?: 'references' | 'triggers-on' | 'grants' }
     | /** The name of a field of the object the component belongs to. */ { readonly form: 'field'; readonly at: NameAt }
       /**
        * The name of a component of another type. `fullName` is the name it is looked for under, where that is
@@ -143,7 +159,7 @@ export type RawReference = Raw &
         readonly orType?: string;
         readonly at: NameAt;
         readonly fullName?: string;
-        readonly kind?: 'references' | 'calls';
+        readonly kind?: 'references' | 'calls' | 'grants';
         readonly invocable?: true;
       }
     /**
@@ -191,7 +207,7 @@ export type RawReference = Raw &
         readonly form: 'path';
         readonly start: string;
         readonly names: readonly (NameAt & PathHint)[];
-        readonly kind: 'reads' | 'writes' | 'references';
+        readonly kind: 'reads' | 'writes' | 'references' | 'grants';
         /**
          * What the path says about the field behind each relationship before the end: a read where nothing else is
          * said. An import of a field across relationships refers to each of them, as to the field at the end.
@@ -393,6 +409,8 @@ export function resolveReferences(
           via: one.via,
           ...(one.op === undefined ? {} : { op: one.op }),
           ...(one.values === undefined ? {} : { values: [...one.values] }),
+          ...(one.access === undefined ? {} : { access: [...one.access] }),
+          ...(one.muted === undefined ? {} : { muted: true }),
           ...rest,
           ...(target.to === null && object !== undefined ? { object } : {}),
         },

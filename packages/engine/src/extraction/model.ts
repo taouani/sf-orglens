@@ -294,8 +294,10 @@ export function buildModel(input: ModelInput): ObjectModel {
     // A name with a parent, such as the alert `Invoice__c.Overdue`, says with its own part whether it is of a
     // package: the suffix of the object is no prefix. The record of a custom metadata type is named with its
     // type, which is written without a suffix, and is of a package when its type is.
+    // A tab of an object has the name of the object, with its suffix (decision record 0125).
     const own = type === 'CustomMetadata' ? name : name.slice(name.lastIndexOf('.') + 1);
-    return plainNamespaceOf(own) === null ? unresolved(type) : external(key, type);
+    const ofPackage = type === 'CustomTab' && isCustomName(own) ? namespaceOf(own) : plainNamespaceOf(own);
+    return ofPackage === null ? unresolved(type) : external(key, type);
   };
 
   const relationship = (objectName: string, name: string): { field: Target; leadsTo: string | null } => {
