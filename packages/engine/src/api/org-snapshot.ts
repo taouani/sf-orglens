@@ -59,6 +59,7 @@ import {
   countChunks,
   countInventory,
   heldComponents,
+  heldNames,
   isListed,
   isRetrieved,
   listedComponents,
@@ -1156,8 +1157,10 @@ const andList = (items: readonly string[]): string =>
  * came back for the sake of their parts, such as a standard object. Every component of `BESIDE_TYPES` the snapshot
  * holds is asked for as well: the definition of a flow, without which a profile came back with no access to a flow
  * (decision record 0128). A component the chunks did not bring is not asked for, as it would fail every retrieve it is
- * in. A retrieve that fails is tried again with the components of the four types in two halves, each with all the
- * others, down to one. After `failuresInARow` such retrieves in a row, or one that gave no result after
+ * in. Where a flow the snapshot holds has no definition among what the retrieves of their own gave back, the warning
+ * `FLOW_ACCESS_UNKNOWN` names the profiles that came back, which may lack their access to it, and the flows (decision
+ * record 0129). A retrieve that fails is tried again with the components of the four types in two halves, each with
+ * all the others, down to one. After `failuresInARow` such retrieves in a row, or one that gave no result after
  * `startsPerChunk` starts, the rest is not asked for: halving the four types barely makes the retrieve smaller. A
  * component of the four types that did not come back keeps what its chunk held, and the warning `ACCESS_INCOMPLETE`
  * names it. One whose chunk failed and that came back here is in the snapshot, and the failure of its chunk is no
@@ -1187,6 +1190,8 @@ async function retrieveAccess(
   const ofAccess = new Set(ACCESS_TYPES);
   /** The components of the four types that came back, as `Type\nName`. */
   const cameBack = new Set<string>();
+  /** The definitions of flows that came back with them, by the names they came back with. */
+  const definitions = new Set<string>();
   let seq = 0;
   let failures = 0;
   /** What the last retrieve that failed said, and whether the retrieves were given up after it. */
@@ -1234,13 +1239,16 @@ async function retrieveAccess(
       refreshCoverage(store, snapshotId);
     });
     for (const component of came) cameBack.add(`${component.type}\n${component.fullName}`);
+    for (const component of got.unpacked.components) {
+      if (BESIDE_TYPES.includes(component.type)) definitions.add(component.fullName);
+    }
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   };
   await take(access);
 
   const { failed, givenUp } = state;
   store.write(() => {
-    removeIssues(store, snapshotId, ['ACCESS_INCOMPLETE']);
+    removeIssues(store, snapshotId, ['ACCESS_INCOMPLETE', 'FLOW_ACCESS_UNKNOWN']);
     // The failure of a chunk that named only components of the four types, each of which the snapshot holds now.
     removeIssuesWhere(store, snapshotId, 'RETRIEVE_FAILED', (one) => {
       const names = one.details?.['components'];
@@ -1278,14 +1286,52 @@ async function retrieveAccess(
         },
       );
     }
+    // A profile of the test org came back with its entries for flows only where the retrieve held their definitions
+    // (decision records 0128 and 0129). A permission set holds them also without. A flow is matched to a definition
+    // that came back by the name the org listed it with or the one it came back with, and named by the latter, the
+    // name of its key.
+    const withoutDefinition = heldNames(store, snapshotId, ['Flow'])
+      .filter((names) => !names.some((name) => definitions.has(name)))
+      .map((names) => names.at(-1) ?? '')
+      .sort(byCodeUnit);
+    const profiles = held
+      .filter((one) => one.type === 'Profile' && cameBack.has(`${one.type}\n${one.fullName}`))
+      .map((one) => `${one.type} ${one.fullName}`);
+    const flowGap = withoutDefinition.length > 0 && profiles.length > 0;
+    if (flowGap) {
+      const one = profiles.length === 1;
+      const leftOut = readCoverage(store, snapshotId).some(
+        (type) => type.type === 'FlowDefinition' && type.listing === 'excluded',
+      );
+      const why = leftOut
+        ? 'The source leaves the type FlowDefinition out (exclude_types).'
+        : `No definition of ${withoutDefinition.length === 1 ? 'it' : 'them'} came back with them.`;
+      issue(
+        store,
+        snapshotId,
+        'warning',
+        'FLOW_ACCESS_UNKNOWN',
+        `${plural(profiles.length, 'profile', 'profiles')} came back from the retrieve of the access components without the ${withoutDefinition.length === 1 ? 'definition' : 'definitions'} of ${plural(withoutDefinition.length, 'flow', 'flows')}, so ${one ? 'it' : 'they'} may lack ${one ? 'its' : 'their'} access to ${withoutDefinition.length === 1 ? 'it' : 'them'}: a profile of the test org came back with its entries for flows only where the retrieve held their definitions. ${why} The first flow: ${withoutDefinition[0] ?? ''}`,
+        {
+          types: ['Profile'],
+          ...named(profiles),
+          flows: withoutDefinition.slice(0, NAMES_PER_ISSUE),
+          flowCount: withoutDefinition.length,
+          excluded: leftOut,
+        },
+      );
+    }
     const endedAt = now();
     const whole = held.length - partial.length;
+    const but = flowGap
+      ? `, but ${plural(profiles.length, 'profile', 'profiles')} may lack ${profiles.length === 1 ? 'its' : 'their'} access to ${plural(withoutDefinition.length, 'flow', 'flows')}`
+      : '';
     const holds =
       held.length === 0
         ? `The snapshot holds ${access.length === 1 ? 'no such component' : 'none of them'}.`
         : partial.length === 0 && held.length === access.length
-          ? `${held.length === 1 ? 'It holds' : 'Each holds'} every access setting.`
-          : `Of the ${plural(held.length, 'component', 'components')} of the four types the snapshot holds, ${String(whole)} ${whole === 1 ? 'holds' : 'hold'} every access setting.`;
+          ? `${held.length === 1 ? 'It holds' : 'Each holds'} every access setting${but}.`
+          : `Of the ${plural(held.length, 'component', 'components')} of the four types the snapshot holds, ${String(whole)} ${whole === 1 ? 'holds' : 'hold'} every access setting${but}.`;
     issue(
       store,
       snapshotId,

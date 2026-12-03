@@ -126,8 +126,11 @@ All five are optional.
     such flow gets the warning `FLOW_VERSION_UNKNOWN` with the reason `excluded`, which every impact answer
     that covers flows counts ([cli.md](cli.md#a-source-of-the-kind-org-or-sandbox)). The retrieve of the
     profiles and permission sets then asks for no definition either, and a profile of the test org came back from
-    such a retrieve with no entry for a flow, with no warning that says so (decision record
-    [0128](adr/0128-the-access-retrieve-asks-for-the-definitions-of-the-flows.md)).
+    such a retrieve with no entry for a flow (decision record
+    [0128](adr/0128-the-access-retrieve-asks-for-the-definitions-of-the-flows.md)). The warning
+    `FLOW_ACCESS_UNKNOWN` names the profiles and the flows, and an impact answer that holds one of those flows
+    counts it, for `--outgoing` one that holds a profile (decision record
+    [0129](adr/0129-a-flow-without-its-definition-is-a-warning.md)).
   - Whether an org has a type of a name is known only once the org is asked. A name the org does not describe,
     the name of a part of another type (a list view is a part of an object) and the name of a folder type are
     not errors of the file. The snapshot reads on and says so with the warning `TYPE_NOT_EXCLUDED`.

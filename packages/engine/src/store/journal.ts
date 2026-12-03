@@ -330,6 +330,26 @@ export function listedComponents(store: Store, snapshotId: number, types: readon
 }
 
 /**
+ * The names each component of these types that the snapshot holds goes by: the one of its row, which the org listed it
+ * with or, where the org did not list it, it came back with, and the one it came back with where that is another, such
+ * as a component of a package without its prefix. In no particular order.
+ */
+export function heldNames(store: Store, snapshotId: number, types: readonly string[]): readonly (readonly string[])[] {
+  return store
+    .all(
+      `SELECT full_name, came_back_as FROM inventory_item
+        WHERE snapshot_id = ? AND retrieved = 1 AND type IN (SELECT value FROM json_each(?))`,
+      snapshotId,
+      JSON.stringify(types),
+    )
+    .map((row) => {
+      const listed = String(row['full_name']);
+      const cameBackAs = row['came_back_as'];
+      return cameBackAs === null || cameBackAs === listed ? [listed] : [listed, String(cameBackAs)];
+    });
+}
+
+/**
  * The components of these types that the snapshot holds, listed or not, by the names they came back with. In no
  * particular order.
  */

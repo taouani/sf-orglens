@@ -14,7 +14,14 @@ import { buildKey, parentKey, type ComponentKey } from '../src/core/keys.ts';
 import { CONFIDENCE_TIERS, type ConfidenceTier } from '../src/core/references.ts';
 import { engineVersion } from '../src/core/version.ts';
 import { openStore, type Store } from '../src/store/open.ts';
-import { addCoverage, addIssue, ensureSource, insertSnapshot, readCoverage } from '../src/store/snapshots.ts';
+import {
+  addCoverage,
+  addIssue,
+  ensureSource,
+  insertSnapshot,
+  readCoverage,
+  removeIssues,
+} from '../src/store/snapshots.ts';
 import { FIXTURES_DIR, loadAnswerKey, tierInRepository, type KeyReference } from './helpers/answer-key.ts';
 import { chainOf } from './helpers/impact-chain.ts';
 import { DRIVERS, tempDirs } from './helpers/store.ts';
@@ -917,6 +924,49 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       warn('FLOW_VERSION_UNKNOWN', ['Flow']);
       const flow = await Promise.all(asked.map(([component, outgoing]) => warnings(component, outgoing)));
       expect(flow.map((count, at) => count - (access[at] ?? 0))).toEqual([1, 0, 0, 1, 1]);
+    });
+
+    it('counts a warning about the access of profiles to flows only where the answer holds a flow it names, or for --outgoing a profile', async () => {
+      const { database, workspace } = await setUp();
+      const warnings = async (component: string, outgoing = false): Promise<number> =>
+        (await workspace.impact('fixture', component, { outgoing })).notCovered.analysisWarnings;
+      const asked: readonly (readonly [string, boolean])[] = [
+        [AMOUNT, false],
+        ['LightningComponentBundle:invoicebadge', false],
+        ['Flow:invoice_after_save', false],
+        ['Invoice_After_Save.Check_Result', false],
+        ['Flow:invoice_object_name', false],
+        [AMOUNT, true],
+        ['Profile:billing_clerk', true],
+        ['Flow:invoice_after_save', true],
+      ];
+      const before = await Promise.all(asked.map(([component, outgoing]) => warnings(component, outgoing)));
+      /** How many more warnings each answer counts with a warning of these details. */
+      const more = async (details: Record<string, unknown>): Promise<number[]> => {
+        inStore(database, (store) => {
+          addIssue(store, 1, {
+            severity: 'warning',
+            code: 'FLOW_ACCESS_UNKNOWN',
+            message: 'm',
+            componentKey: null,
+            details: { types: ['Profile'], ...details },
+          });
+        });
+        const after = await Promise.all(asked.map(([component, outgoing]) => warnings(component, outgoing)));
+        inStore(database, (store) => {
+          removeIssues(store, 1, ['FLOW_ACCESS_UNKNOWN']);
+        });
+        return after.map((count, at) => count - (before[at] ?? 0));
+      };
+      // Profiles that came back without the definition of a flow (decision record 0129). What refers to a component
+      // can miss such a profile only where that flow is in the answer, also as the flow of an element that was asked
+      // about, and what a component refers to only where it went through a profile. The flow reads the amount.
+      expect(await more({ flows: ['Invoice_After_Save'], flowCount: 1 })).toEqual([1, 0, 1, 1, 0, 0, 1, 0]);
+      expect(await more({ flows: ['Invoice_Object_Name'], flowCount: 1 })).toEqual([0, 0, 0, 0, 1, 0, 1, 0]);
+      // A flow the answer does not hold counts nowhere but for --outgoing through a profile.
+      expect(await more({ flows: ['Other_Flow'], flowCount: 1 })).toEqual([0, 0, 0, 0, 0, 0, 1, 0]);
+      // Where the warning names only the first of its flows, any flow in the answer may be one of the others.
+      expect(await more({ flows: ['Other_Flow'], flowCount: 2 })).toEqual([1, 0, 1, 1, 1, 0, 1, 0]);
     });
 
     it('may miss something when the snapshot holds an analysed type in part', async () => {

@@ -245,7 +245,11 @@ they have below a package directory, such as `classes/Foo.cls`.
   `ACCESS_INCOMPLETE` names it, its type has a note, and an impact answer of the snapshot is not complete, for
   `--outgoing` where it holds a component of a type the warning names (decision record
   [0125](adr/0125-what-profiles-and-permission-sets-grant.md)). A snapshot taken with an earlier version keeps the
-  warning it has, which names the types only.
+  warning it has, which names the types only. Where the retrieve holds a flow without its definition, because the
+  source leaves `FlowDefinition` out or the definition did not come back, a profile that came back may lack its
+  entry for that flow: the warning `FLOW_ACCESS_UNKNOWN` names such profiles and flows, and an impact answer that
+  holds one of those flows is not complete, for `--outgoing` one that holds a profile (decision record
+  [0129](adr/0129-a-flow-without-its-definition-is-a-warning.md)).
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
   came back although the org had not listed them, such as an object that came for the sake of its fields
   (`UNLISTED_COMPONENTS`), a snapshot that was continued (`SNAPSHOT_RESUMED`) or given up (`SNAPSHOT_GIVEN_UP`).
@@ -946,11 +950,11 @@ In `--json`, `descriptions` is `null` for a snapshot the org was not asked for. 
 
 The issue codes of the reading (`stage` is `read`):
 
-| Severity  | A source of the kind `git`                                                                                          | An org or a sandbox                                                                                                                                                                                                                                                                                                                                                |
-| --------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `error`   | `FOLDER_MISSING`, `FOLDER_UNREADABLE`, `FILE_UNREADABLE`, `NAME_NOT_UTF8`, `RESOLVE_FAILED`, `APEX_FILE_UNRESOLVED` | In the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`                                                                                                                                                                                                                                                                          |
-| `warning` | `LINK_SKIPPED`, `FILES_NOT_METADATA`, `COMPONENT_DEFINED_TWICE`, `PROJECT_FILE_INVALID`                             | Outside the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`. In any tier: `TYPE_NOT_READ`, `TYPE_NOT_EXCLUDED`, `ACCESS_INCOMPLETE`, `RETRIEVE_MESSAGES`, `FILES_NOT_METADATA`, `FILE_RETRIEVED_TWICE`, `CROSS_CHECK_NOT_READ`, `CROSS_CHECK_PARTIAL`, `FLOW_VERSIONS_NOT_READ`, `FLOW_VERSION_UNKNOWN`, `DESCRIPTIONS_PARTIAL` |
-| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`                                                                                                          |
+| Severity  | A source of the kind `git`                                                                                          | An org or a sandbox                                                                                                                                                                                                                                                                                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `error`   | `FOLDER_MISSING`, `FOLDER_UNREADABLE`, `FILE_UNREADABLE`, `NAME_NOT_UTF8`, `RESOLVE_FAILED`, `APEX_FILE_UNRESOLVED` | In the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`                                                                                                                                                                                                                                                                                                 |
+| `warning` | `LINK_SKIPPED`, `FILES_NOT_METADATA`, `COMPONENT_DEFINED_TWICE`, `PROJECT_FILE_INVALID`                             | Outside the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`. In any tier: `TYPE_NOT_READ`, `TYPE_NOT_EXCLUDED`, `ACCESS_INCOMPLETE`, `FLOW_ACCESS_UNKNOWN`, `RETRIEVE_MESSAGES`, `FILES_NOT_METADATA`, `FILE_RETRIEVED_TWICE`, `CROSS_CHECK_NOT_READ`, `CROSS_CHECK_PARTIAL`, `FLOW_VERSIONS_NOT_READ`, `FLOW_VERSION_UNKNOWN`, `DESCRIPTIONS_PARTIAL` |
+| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`                                                                                                                                 |
 
 An issue about several components of an org carries their number in `details.count` and at most the first 50
 names in `details.components`. `LISTING_FAILED`, `TYPE_NOT_READ`, `NOT_RETRIEVED`, `UNLISTED_COMPONENTS`,
@@ -1018,7 +1022,11 @@ come back in `details.types`, sorted, counts them in `details.count` and names t
 type and name. `details.givenUp` is `true` where the rest was not asked for after a retrieve that failed. Where a
 retrieve failed, `details.said` and `details.code` say what Salesforce said of the last one, as for
 `RETRIEVE_FAILED`. A snapshot taken before decision record 0126 has the warning with `details.types` alone, which
-names `Profile` and `PermissionSet` where the org listed a component of the type.
+names `Profile` and `PermissionSet` where the org listed a component of the type. `FLOW_ACCESS_UNKNOWN` has
+`details.types` `["Profile"]`, counts and names the profiles that came back in `details.count` and
+`details.components`, each as type and name, names at most the first 50 flows the snapshot holds without a
+definition that came back from the retrieve in `details.flows`, by the names they came back with, and counts them in
+`details.flowCount`, and says in `details.excluded` whether the source leaves `FlowDefinition` out.
 
 `TYPES_EXCLUDED` carries the types a snapshot left out in `details.types`, sorted, and their number in
 `details.count`: the types `exclude_types` names, with their parts and their folders. `TYPE_NOT_EXCLUDED` carries
@@ -1290,7 +1298,11 @@ the answer says whether it is complete, and if not, why. Below the results it na
   permission sets, which every answer does, the warning `ACCESS_INCOMPLETE` counts with them too: such a profile or
   permission set may grant more than its file says. For `--outgoing`, both count only where the component asked about
   or a result is of a type they name (decision record
-  [0125](adr/0125-what-profiles-and-permission-sets-grant.md));
+  [0125](adr/0125-what-profiles-and-permission-sets-grant.md)). The warning `FLOW_ACCESS_UNKNOWN` counts in the same
+  way, and for what refers to a component only where the component asked about or a result is one of the flows it
+  names or an element of one, or any flow where `details.flows` names fewer than `details.flowCount`: a profile that
+  may lack its access to a flow is missed only behind that flow (decision record
+  [0129](adr/0129-a-flow-without-its-definition-is-a-warning.md));
 - for `--outgoing`, how many components of the answer the snapshot does not hold, such as a standard field or a
   component of a package. What such a component refers to is not known.
 

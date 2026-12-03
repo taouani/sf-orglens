@@ -1311,6 +1311,26 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
     store.close();
   });
 
+  it('counts profiles that may lack their access to flows as the other warnings about access, and only where flows bear', () => {
+    const store = open();
+    const id = snapshot(store);
+    store.write(() => {
+      addIssue(store, id, {
+        severity: 'warning',
+        code: 'FLOW_ACCESS_UNKNOWN',
+        message: 'm',
+        componentKey: null,
+        details: { types: ['Profile'], count: 1, components: ['Profile A'], flows: ['F'], flowCount: 1 },
+      });
+    });
+    expect(countIssues(store, id, ['Flow', 'Profile'])).toEqual({ read: 0, analysis: 0, readWarnings: 1 });
+    expect(countIssues(store, id, ['Flow', 'Profile'], ['Profile'], true)).toMatchObject({ readWarnings: 1 });
+    // Not where the answer holds no flow (decision record 0129), and not where it bears on no profile.
+    expect(countIssues(store, id, ['Flow', 'Profile'], ['Flow', 'Profile'], false)).toMatchObject({ readWarnings: 0 });
+    expect(countIssues(store, id, ['Flow', 'Profile'], ['Flow'], true)).toMatchObject({ readWarnings: 0 });
+    store.close();
+  });
+
   it('reads the warnings of the analysis with the names a path that was not followed kept and its end, in their order', () => {
     const store = open();
     const id = snapshot(store);
