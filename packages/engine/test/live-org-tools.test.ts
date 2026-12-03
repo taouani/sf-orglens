@@ -3312,10 +3312,16 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expect(output).toMatch(/^CustomLabel +1 +1 +ok$/m);
     expect(output).toMatch(/^GlobalValueSet +1 +1 +ok$/m);
     // The path of a flow, the write of a list of `SObject` and the 7 names in texts of Apex that are not known, which
-    // the answer key calls unknown (`helpers/known-gap.ts`), and the access settings of the profile and the permission
-    // sets, which a snapshot reads only in part.
+    // the answer key calls unknown (`helpers/known-gap.ts`), and the note that the profile, the permission sets, the
+    // group and the muting permission set were retrieved again, and came back whole (decision record 0126).
     expect(output).toContain(
-      'Observations: 10.\n- warning ACCESS_INCOMPLETE: 1 observation. Types: PermissionSet, Profile\n- warning PATH_NOT_FOLLOWED: 9 observations\n',
+      'Observations: 10.\n- info ACCESS_RETRIEVED: 1 observation\n- warning PATH_NOT_FOLLOWED: 9 observations\n',
+    );
+    expect(output).toMatch(
+      /\nThe retrieve of the access components \(decision record 0126\): 5 of the four types with 52 components they can give access to, in 1 retrieve and \d+\.\d s\. Of the 5 the snapshot holds, 5 came back whole\.\n/,
+    );
+    expect(output).toMatch(
+      /After \d+\.\d s: 5 profiles, permission sets and groups are retrieved again, with 52 components they can give access to\./,
     );
     const components = fixtureComponents().length;
     expect(output).toContain(

@@ -235,6 +235,18 @@ export function removeIssues(store: Store, snapshotId: number, codes: readonly s
   }
 }
 
+/** Removes the issues of the reading with this code that `drop` picks, and keeps the others. */
+export function removeIssuesWhere(
+  store: Store,
+  snapshotId: number,
+  code: string,
+  drop: (issue: StoredIssue) => boolean,
+): void {
+  for (const row of store.all(`${ISSUE_WITH_ID} AND stage = 'read' AND code = ?`, snapshotId, code)) {
+    if (drop(issueOf(row))) store.run('DELETE FROM snapshot_issue WHERE id = ?', Number(row['id']));
+  }
+}
+
 export function addIssue(store: Store, snapshotId: number, issue: SnapshotIssue): void {
   store.run(
     'INSERT INTO snapshot_issue (snapshot_id, severity, code, component_key, message, details) VALUES (?, ?, ?, ?, ?, ?)',
@@ -343,6 +355,8 @@ export interface StoredIssue extends SnapshotIssue {
 }
 
 const ISSUE = 'SELECT severity, code, component_key, message, details, stage FROM snapshot_issue WHERE snapshot_id = ?';
+const ISSUE_WITH_ID =
+  'SELECT id, severity, code, component_key, message, details, stage FROM snapshot_issue WHERE snapshot_id = ?';
 
 const issueOf = (row: SqlRow): StoredIssue => ({
   severity: String(row['severity']) as IssueSeverity,

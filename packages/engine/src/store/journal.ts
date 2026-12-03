@@ -291,6 +291,60 @@ export function isListed(store: Store, snapshotId: number, member: ChunkMember):
 }
 
 /**
+ * The components of these types that the snapshot holds, by the names they are asked for with: the name the org
+ * listed, or the one a component the org did not list came back with. In no particular order.
+ */
+export function retrievedComponents(store: Store, snapshotId: number, types: readonly string[]): ChunkMember[] {
+  return store
+    .all(
+      `SELECT type, full_name FROM inventory_item
+        WHERE snapshot_id = ? AND retrieved = 1 AND type IN (SELECT value FROM json_each(?))`,
+      snapshotId,
+      JSON.stringify(types),
+    )
+    .map((row) => ({ type: String(row['type']), fullName: String(row['full_name']) }));
+}
+
+/** True if the snapshot holds the component the org listed under this name, also where it came back under another. */
+export function isRetrieved(store: Store, snapshotId: number, member: ChunkMember): boolean {
+  return (
+    store.get(
+      'SELECT 1 FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ? AND retrieved = 1',
+      snapshotId,
+      member.type,
+      member.fullName,
+    ) !== undefined
+  );
+}
+
+/** The components of these types that the org listed, by the names it listed them with. In no particular order. */
+export function listedComponents(store: Store, snapshotId: number, types: readonly string[]): ChunkMember[] {
+  return store
+    .all(
+      `SELECT type, full_name FROM inventory_item
+        WHERE snapshot_id = ? AND listed = 1 AND type IN (SELECT value FROM json_each(?))`,
+      snapshotId,
+      JSON.stringify(types),
+    )
+    .map((row) => ({ type: String(row['type']), fullName: String(row['full_name']) }));
+}
+
+/**
+ * The components of these types that the snapshot holds, listed or not, by the names they came back with. In no
+ * particular order.
+ */
+export function heldComponents(store: Store, snapshotId: number, types: readonly string[]): ChunkMember[] {
+  return store
+    .all(
+      `SELECT type, COALESCE(came_back_as, full_name) AS name FROM inventory_item
+        WHERE snapshot_id = ? AND retrieved = 1 AND type IN (SELECT value FROM json_each(?))`,
+      snapshotId,
+      JSON.stringify(types),
+    )
+    .map((row) => ({ type: String(row['type']), fullName: String(row['name']) }));
+}
+
+/**
  * Notes that a component the org listed is not in the snapshot after all, although a retrieve handed out a
  * file for it: the file was not the one the snapshot is to hold.
  */

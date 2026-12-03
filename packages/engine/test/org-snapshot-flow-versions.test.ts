@@ -116,6 +116,31 @@ function workspaceDir(config = CONFIG): string {
 
 const databaseOf = (dir: string): string => join(dir, '.orglens', 'orglens.db');
 
+/**
+ * The members of each retrieve, without the retrieve of the access components (decision record 0126), which every
+ * snapshot here makes once after the chunks.
+ */
+const retrieves = (): string[][] => metadata.retrieves.filter((members) => !isOfAccess(members));
+/** True for the members of the retrieve of the access components: a profile among them, and nothing of another type. */
+const isOfAccess = (members: readonly string[]): boolean =>
+  members.includes('Profile:Billing_Clerk') &&
+  members.every((member) => OF_ACCESS.has(member.slice(0, member.indexOf(':'))));
+const OF_ACCESS = new Set([
+  'MutingPermissionSet',
+  'PermissionSet',
+  'PermissionSetGroup',
+  'Profile',
+  'ApexClass',
+  'ApexPage',
+  'CustomApplication',
+  'CustomObject',
+  'CustomPermission',
+  'CustomTab',
+  'Flow',
+  'Layout',
+  'RecordType',
+]);
+
 /** True for a request that starts a retrieve and names `member`. */
 const startsRetrieveOf = (body: string, member: string): boolean =>
   /<soapenv:Body[^>]*>\s*<retrieve\b/.test(body) && body.includes(`<members>${member}</members>`);
@@ -198,17 +223,21 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
 
       expect(report.snapshot.status).toBe('complete');
-      // The chunk of every component, and then the flow by the number its definition names.
-      expect(metadata.retrieves).toHaveLength(2);
+      // The chunk of every component, the access components again with what they give access to (decision record
+      // 0126), the flow among it by its name, and then the flow by the number its definition names.
+      expect(metadata.retrieves).toHaveLength(3);
       expect(metadata.retrieves[0]).toContain(`Flow:${FLOW_WITH_DRAFT}`);
       expect(metadata.retrieves[0]).toContain(`FlowDefinition:${FLOW_WITH_DRAFT}`);
-      expect(metadata.retrieves[1]).toEqual([`Flow:${FLOW_WITH_DRAFT}-1`]);
+      expect(metadata.retrieves[1]).toContain('Profile:Billing_Clerk');
+      expect(metadata.retrieves[1]).toContain(`Flow:${FLOW_WITH_DRAFT}`);
+      expect(metadata.retrieves[2]).toEqual([`Flow:${FLOW_WITH_DRAFT}-1`]);
       // After the last chunk, the snapshot says how many flows it asks for by their numbers.
       expect([...steps]).toEqual([
         'connected',
         'listing',
         'planned',
         'retrieved',
+        'access',
         'flow-versions 1',
         'cross-checking',
         'describing',
@@ -310,7 +339,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const dir = workspaceDir();
       const report = await snap(dir);
 
-      expect(metadata.retrieves[1]).toEqual([`Flow:${FLOW_WITH_DRAFT}-2`]);
+      expect(retrieves()[1]).toEqual([`Flow:${FLOW_WITH_DRAFT}-2`]);
       expect(report.snapshot.status).toBe('complete');
       // No note claims a newer version that is not active.
       expect(codesOf(report)).toEqual([]);
@@ -324,7 +353,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const dir = workspaceDir();
       const report = await snap(dir);
 
-      expect(metadata.retrieves[1]).toEqual([`Flow:${FLOW_WITH_DRAFT}-1`]);
+      expect(retrieves()[1]).toEqual([`Flow:${FLOW_WITH_DRAFT}-1`]);
       // A flow of the logic tier that the org listed is not in the snapshot: the snapshot is partial.
       expect(report.snapshot.status).toBe('partial');
       // The remark of Salesforce that it cannot find the name with the number is given with the note.
@@ -405,7 +434,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
 
       // A retrieve that Salesforce failed is not started again.
-      expect(metadata.retrieves.slice(1)).toEqual([[`Flow:${FLOW_WITH_DRAFT}-1`]]);
+      expect(retrieves().slice(1)).toEqual([[`Flow:${FLOW_WITH_DRAFT}-1`]]);
       expect(report.snapshot.status).toBe('partial');
       expect(codesOf(report)).toEqual(['info ACTIVE_FLOW_NOT_RETRIEVED', 'error NOT_RETRIEVED']);
       expect(detailsOf(report, 'ACTIVE_FLOW_NOT_RETRIEVED')).toEqual({
@@ -426,7 +455,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await snap(dir, { onProgress: (event) => steps.push(event.step) });
 
       // Nothing is asked for by a number, and nothing is said about it.
-      expect(metadata.retrieves).toHaveLength(1);
+      expect(retrieves()).toHaveLength(1);
       expect(steps).not.toContain('flow-versions');
       // The definition is outside the logic tier: the snapshot is complete.
       expect(report.snapshot.status).toBe('complete');
@@ -454,12 +483,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // An impact answer covers flows: it counts the warning with those of the analysis, and is not complete. The
       // warning says nothing that is missed for certain, so it does not make the answer one that may miss. The
       // warnings of the analysis are about an element of another flow and methods of classes, which the answer
-      // does not walk from, so they do not count (decision record 0074). Nor does the warning that the profile and
-      // the permission sets hold only a part of their access settings: the answer is about what the flow refers to,
-      // and its walk goes through no profile and no permission set (decision record 0125).
+      // does not walk from, so they do not count (decision record 0074). The profile and the permission sets came
+      // back whole in the retrieve of their own, so no warning says that they hold a part of their access settings
+      // (decision record 0126).
       expect(reading(dir, (store) => countIssues(store, 1, []).readWarnings)).toBe(0);
       expect(reading(dir, (store) => countIssues(store, 1, ['Flow']).readWarnings)).toBe(1);
-      expect(reading(dir, (store) => countIssues(store, 1, ['Profile']).readWarnings)).toBe(1);
+      expect(reading(dir, (store) => countIssues(store, 1, ['Profile']).readWarnings)).toBe(0);
       const warnings = reading(dir, (store) => readAnalysisWarnings(store, 1));
       expect(
         besidesKnownGap(warnings.map((one) => ({ severity: 'warning', code: one.code, component: one.componentKey }))),
@@ -477,7 +506,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const dir = workspaceDir();
       const report = await snap(dir);
 
-      expect(metadata.retrieves).toHaveLength(1);
+      expect(retrieves()).toHaveLength(1);
       expect(report.snapshot.status).toBe('complete');
       expect(aboutFlows(report)).toEqual([
         {
@@ -496,8 +525,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const dir = workspaceDir(`${CONFIG}exclude_types = ["FlowDefinition"]\n`);
       const report = await snap(dir);
 
-      expect(metadata.retrieves).toHaveLength(1);
-      expect(metadata.retrieves[0]?.filter((member) => member.startsWith('FlowDefinition:'))).toEqual([]);
+      expect(retrieves()).toHaveLength(1);
+      expect(retrieves()[0]?.filter((member) => member.startsWith('FlowDefinition:'))).toEqual([]);
       expect(report.snapshot.status).toBe('complete');
       // Without its definition, a flow that was never active cannot be told from one with an older active version.
       const because =
@@ -558,7 +587,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const dir = workspaceDir();
       const report = await snap(dir, { tuning: { flowsPerRetrieve: 1 } });
 
-      expect(metadata.retrieves.slice(1)).toEqual([[`Flow:${SECOND}-1`], [`Flow:${FLOW_WITH_DRAFT}-1`]]);
+      expect(retrieves().slice(1)).toEqual([[`Flow:${SECOND}-1`], [`Flow:${FLOW_WITH_DRAFT}-1`]]);
       expect(report.snapshot.status).toBe('complete');
       expect(codesOf(report)).toEqual(['info FLOW_NEWER_VERSION', 'info FLOW_NEWER_VERSION']);
       expect(fileAt(dir, 1, SECOND_PATH)).toBe(fileOf(SECOND));
@@ -587,7 +616,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const version = [`${FLOW_WITH_DRAFT}-1`];
       expect(askedByNumber()).toEqual([version, version, version]);
       // The org started the second and the third.
-      expect(metadata.retrieves.slice(1)).toEqual([[`Flow:${FLOW_WITH_DRAFT}-1`], [`Flow:${FLOW_WITH_DRAFT}-1`]]);
+      expect(retrieves().slice(1)).toEqual([[`Flow:${FLOW_WITH_DRAFT}-1`], [`Flow:${FLOW_WITH_DRAFT}-1`]]);
       expect(report.snapshot.status).toBe('complete');
       expect(codesOf(report)).toEqual(['info FLOW_NEWER_VERSION']);
       expect(draftPlaces(flowFile(dir, 1) ?? '')).toEqual({ ofDraft: 0, ofActive: 3, all: 3 });
@@ -606,7 +635,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
 
       // The job is not kept with the snapshot. It is started again in the same run, up to three times.
-      expect(metadata.retrieves.slice(1)).toEqual([
+      expect(retrieves().slice(1)).toEqual([
         [`Flow:${FLOW_WITH_DRAFT}-1`],
         [`Flow:${FLOW_WITH_DRAFT}-1`],
         [`Flow:${FLOW_WITH_DRAFT}-1`],
@@ -703,7 +732,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(unknown()).toEqual(['Flow:invoice_after_save']);
       expect(draftPlaces(flowFile(dir, 1) ?? '')).toEqual({ ofDraft: 0, ofActive: 3, all: 3 });
       // The chunk was not retrieved again: one retrieve of the chunk, and the version once it was answered.
-      expect(metadata.retrieves.map((members) => members.length > 1)).toEqual([true, false]);
+      expect(retrieves().map((members) => members.length > 1)).toEqual([true, false]);
     });
 
     it('does not ask by a number for a flow the org lists under another name than that of its file', async () => {
@@ -713,7 +742,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const dir = workspaceDir();
       const report = await snap(dir);
 
-      expect(metadata.retrieves).toHaveLength(1);
+      expect(retrieves()).toHaveLength(1);
       expect(report.snapshot.status).toBe('complete');
       // What the snapshot analyses is not the active version, and the warning says so (decision record 0062).
       expect(aboutFlows(report)).toEqual([

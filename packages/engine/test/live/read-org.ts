@@ -176,9 +176,11 @@ const CHANGES: Readonly<Record<Difference['change'], string>> = {
 };
 
 /**
- * The types whose components a snapshot reads in part (`ACCESS_INCOMPLETE`): an entry the org left out of one of
- * their lists of permissions is one the chunk of the snapshot did not let through, until work package 6 of Phase 4
- * reads them whole.
+ * The types whose components a snapshot read in part before decision record 0126 (`ACCESS_INCOMPLETE`): an entry the
+ * org left out of one of their lists of permissions is one the chunk of the snapshot did not let through. Since that
+ * record a snapshot retrieves them again with what they can give access to, so such an entry is left out only of a
+ * component that did not come back in that retrieve, and a run of this version is expected to count none. It is still
+ * counted apart, with a warning of its own, so that a run says how far the retrieve of their own reaches.
  */
 const READ_IN_PART = new Set(['MutingPermissionSet', 'PermissionSet', 'Profile']);
 
@@ -327,8 +329,8 @@ const NOT_READ_BECAUSE: Readonly<Record<ComparisonReport['notRead'][number]['rea
  * of what its analysis holds, and the targets its answer key names. Of what only the org holds, a count per type.
  * `unexplained` counts the components of the fixture project that are not the same as in the repository, but for the
  * user of the outbound message, which the tool of the tests changes on the way, and but for those that differ only by
- * entries the snapshot reads in part. Those are counted apart (`inPart`), as work package 6 reads the permissions
- * whole. The pass mark of work package 3 of Phase 4 excepts only the user, so it is met when both are 0. Each has a
+ * entries the snapshot reads in part. Those are counted apart (`inPart`), as only a component that did not come back
+ * in the retrieve of their own of decision record 0126 should have them. The pass mark of work package 3 of Phase 4 excepts only the user, so it is met when both are 0. Each has a
  * warning of its own. A component that is the same and holds references that only one analysis found is named with
  * the kinds of those references, and is no difference (decision record 0117). A component whose file holds parts, such
  * as a file of workflow rules, differs as its parts do (decision record 0118): the file that holds the outbound message
@@ -884,6 +886,25 @@ export function missingLines(
 
 /** Says what the database holds of a snapshot. Returns whether every component and file of the fixture project is in it. */
 /**
+ * What the retrieve of the profiles, permission sets, groups and muting permission sets said in its note (decision
+ * record 0126), in numbers only: how many of the four types were asked for with how many other components, in how
+ * many retrieves and seconds, and how many of those the snapshot holds came back whole.
+ */
+function accessRetrievedLine(details: Readonly<Record<string, unknown>>): string {
+  const number = (key: string): string => {
+    const value = details[key];
+    return typeof value === 'number' ? String(value) : '?';
+  };
+  const [startedAt, endedAt] = [Date.parse(text(details['startedAt'])), Date.parse(text(details['endedAt']))];
+  const took = Number.isNaN(startedAt) || Number.isNaN(endedAt) ? '?' : seconds(endedAt - startedAt);
+  return (
+    `The retrieve of the access components (decision record 0126): ${number('asked')} of the four types with ` +
+    `${number('granted')} components they can give access to, in ${typeof details['retrieves'] === 'number' ? plural(details['retrieves'], 'retrieve', 'retrieves') : '? retrieves'} and ${took} s. ` +
+    `Of the ${number('held')} the snapshot holds, ${number('whole')} came back whole.`
+  );
+}
+
+/**
  * What the warning that the org did not name the versions of its flows says of the two queries behind it (decision
  * record 0078): how the org answered each, and the code of its failure. The issue alone shows only the code of the
  * first one, and the line of the versions counts no other version both where there is none and where the org did
@@ -1114,6 +1135,7 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
   const allRemarks: string[] = [];
   const unread = new Map<string, number>();
   const versionReadings: string[] = [];
+  const accessReadings: string[] = [];
   const typeNames = new Set(types.map((type) => log.name(type['type'])).filter((name) => name !== null));
   let remarksInAll = 0;
   for (const issue of issues) {
@@ -1150,6 +1172,7 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
       }
     }
     if (code === 'FLOW_VERSIONS_NOT_READ') versionReadings.push(flowVersionsNotReadLine(log, details));
+    if (code === 'ACCESS_RETRIEVED') accessReadings.push(accessRetrievedLine(details));
     if (code === 'RESOLVE_FAILED') {
       const place = `${placeForm(log, text(details['at']))}. In everyday words: ${everydayWords(text(issue['message']).split(' could not be read as metadata: ')[1] ?? '', typeNames)}`;
       unread.set(place, (unread.get(place) ?? 0) + 1);
@@ -1169,6 +1192,7 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
     );
   }
   for (const line of versionReadings) log.say(line);
+  for (const line of accessReadings) log.say(line);
   if (remarksInAll > 0) {
     log.say(`Remarks of Salesforce about retrieves: ${String(remarksInAll)}. By form, of the ones that were kept:`);
     for (const [form, times] of [...remarks].sort(([, a], [, b]) => b - a)) {
@@ -2413,6 +2437,10 @@ export async function readOrg(
       );
     } else if (event.step === 'retrieved') {
       log.say(`After ${elapsed} s: ${String(event.done)} of ${plural(event.chunks, 'chunk', 'chunks')} ended.`);
+    } else if (event.step === 'access') {
+      log.say(
+        `After ${elapsed} s: ${plural(event.components, 'profile, permission set or group is', 'profiles, permission sets and groups are')} retrieved again, with ${plural(event.granted, 'component', 'components')} ${event.components === 1 ? 'it' : 'they'} can give access to.`,
+      );
     } else if (event.step === 'flow-versions') {
       log.say(
         `After ${elapsed} s: ${plural(event.flows, 'flow has', 'flows have')} a latest version that is not active. The active version of each is asked for by its number.`,
@@ -2496,7 +2524,7 @@ export async function readOrg(
           }
           if (held.inPart > 0) {
             log.say(
-              `::warning::${plural(held.inPart, 'component', 'components')} of the fixture project ${held.inPart === 1 ? 'differs' : 'differ'} from the repository only by entries the snapshot reads in part. The pass mark of work package 3 of Phase 4 excepts only the user of the outbound message: ${held.inPart === 1 ? 'it is' : 'they are'} the same only once work package 6 reads the permissions whole.`,
+              `::warning::${plural(held.inPart, 'component', 'components')} of the fixture project ${held.inPart === 1 ? 'differs' : 'differ'} from the repository only by entries the snapshot reads in part. The pass mark of work package 3 of Phase 4 excepts only the user of the outbound message: a snapshot retrieves the permissions again with what they can give access to (decision record 0126), so ${held.inPart === 1 ? 'it' : 'they'} should be the same.`,
             );
           }
           if (comparison.analysis !== 'compared') {
