@@ -52,6 +52,7 @@ const EXIT_OF_ERROR: Readonly<Record<OutputErrorCode, ExitCode>> = {
   COMPONENT_NOT_FOUND: EXIT.usage,
   COMPONENT_AMBIGUOUS: EXIT.usage,
   CHANGE_INVALID: EXIT.usage,
+  ACCESS_NOT_GRANTED: EXIT.usage,
   SNAPSHOT_RUNNING: EXIT.failure,
   SNAPSHOT_NOT_ANALYSED: EXIT.failure,
   LOGIN_FAILED: EXIT.connection,

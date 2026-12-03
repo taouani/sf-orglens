@@ -42,6 +42,8 @@ export const ERROR_CODES = {
   COMPONENT_AMBIGUOUS: 'The name fits components of several types, and the engine does not choose between them.',
   CHANGE_INVALID:
     'The change an impact question asks about does not fit: a change of type of something that is no field, to a type that is none or to the type the field has.',
+  ACCESS_NOT_GRANTED:
+    'An answer about access is asked of a component that no profile or permission set grants: a component of another type, or a part of one, such as a method of a class.',
   LOGIN_FAILED: 'No login for the org of a source was found, or the login did not work, or the org did not answer.',
   ORG_MISMATCH: 'The login belongs to another org than the one the source declares.',
   INTERNAL: 'An unexpected failure inside the engine. This is a bug in OrgLens.',

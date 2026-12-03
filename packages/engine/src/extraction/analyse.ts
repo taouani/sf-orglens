@@ -285,6 +285,18 @@ interface Entry {
 }
 
 /**
+ * The version of the API that the file of a class or a trigger is saved at, as `apiVersion` of its `-meta.xml` file
+ * says, or `null` where it says none or cannot be read (decision record 0131).
+ */
+function apiVersionOf(
+  contents: readonly { readonly file: string; readonly bytes: Uint8Array | null }[],
+): string | null {
+  const bytes = contents.find(({ file }) => file.endsWith('-meta.xml'))?.bytes ?? null;
+  const document = bytes === null ? null : readXml(bytes).document;
+  return document === null ? null : textOf(childOf(document.root, 'apiVersion'));
+}
+
+/**
  * Analyses a source.
  *
  * `listed` is what `resolveComponents` found in the tree, in any order. A component of any type gets a row. An
@@ -599,6 +611,7 @@ export function analyseSource(
     name: string,
     definition: Entry['definition'],
     parsed: { readonly file: string; readonly source: string; readonly unit: Unit },
+    apiVersion: string | null,
   ): void => {
     const { file, source } = parsed;
     const reading = readApexUnit(parsed.unit, name);
@@ -615,7 +628,9 @@ export function analyseSource(
       return { ...held, ownHash: sha256(withLineFeeds(own)) };
     };
     for (const part of reading.parts) {
-      const apexOf = { file, unit: key, attrs: part.attrs, uses: part.uses };
+      // The class or the trigger keeps the version of the API its file is saved at (decision record 0131).
+      const attrs = part.subs.length === 0 && apiVersion !== null ? { ...part.attrs, apiVersion } : part.attrs;
+      const apexOf = { file, unit: key, attrs, uses: part.uses };
       if (part.subs.length === 0) {
         const own = definition === null ? null : withOwn(part, definition, source);
         entries.push({ key, type, name, definition: own, readings: [], apex: apexOf });
@@ -825,7 +840,7 @@ export function analyseSource(
     if (APEX_KINDS.has(type) && apex !== undefined) {
       const parsed = parseApex(apex, key, type, contents);
       if (parsed === null) entries.push({ key, type, name, definition, readings: [] });
-      else apexParts(key, type, name, definition, parsed);
+      else apexParts(key, type, name, definition, parsed, apiVersionOf(contents));
       return;
     }
     // An object, a field and a rule have no file that is not XML. An object that lies in two package folders

@@ -20,6 +20,8 @@ import {
   type CoverageReport,
   type ChangeImpact,
   type ChangesReport,
+  type AccessReport,
+  type AccessThroughGroup,
   type ImpactChange,
   type Verdict,
   type ImpactGaps,
@@ -1470,6 +1472,28 @@ function impactLines(report: ImpactReport, calls = true, failOn?: Exclude<Verdic
     );
   }
 
+  lines.push(
+    ...notCoveredLines(
+      notCovered,
+      snapshot,
+      incoming
+        ? 'Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:'
+        : 'Not analysed yet, or only in part. What the components of these types in the answer refer to may be missing:',
+    ),
+  );
+  return lines;
+}
+
+/**
+ * The details of what an answer does not cover, below the answer: the types not analysed, with `notAnalysed` as the
+ * sentence above them, the types the snapshot holds in part, and the errors and the warnings.
+ */
+function notCoveredLines(
+  notCovered: ImpactGaps,
+  snapshot: { readonly id: number; readonly source: string },
+  notAnalysed: string,
+): string[] {
+  const lines: string[] = [];
   const gapTable = (gaps: ImpactReport['notCovered']['partial']): string[] =>
     table(
       ['TYPE', 'LISTED', 'RETRIEVED'],
@@ -1479,9 +1503,7 @@ function impactLines(report: ImpactReport, calls = true, failOn?: Exclude<Verdic
   if (notCovered.notAnalysed.length > 0) {
     lines.push(
       '',
-      incoming
-        ? 'Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:'
-        : 'Not analysed yet, or only in part. What the components of these types in the answer refer to may be missing:',
+      notAnalysed,
       ...table(
         ['TYPE', 'LISTED', 'RETRIEVED', 'ANALYSED'],
         notCovered.notAnalysed.map((gap) => [
@@ -2193,6 +2215,220 @@ export async function impact(
         : report.mayMiss
           ? EXIT.partial
           : EXIT.ok,
+  };
+}
+
+/** The options of `access`, as the argument parser delivers them. */
+export interface AccessCommandOptions {
+  readonly source?: string | undefined;
+  readonly snapshot?: string | undefined;
+}
+
+/** What a grant or a muting permission set gives: its access, or `yes` for the one access there is. */
+const accessCell = (access: readonly string[] | null): string => (access === null ? 'yes' : access.join(', '));
+
+/** A profile, a permission set or a group by its name, or its key where the snapshot does not hold it. */
+const holderName = (holder: { readonly key: string; readonly name: string | null }): string =>
+  holder.name ?? holder.key;
+
+/** Where something stands in a file. */
+const placeIn = (file: string | null, line: number | null): string =>
+  file === null ? 'no place' : `${file}${line === null ? '' : `:${String(line)}`}`;
+
+/** What each group that holds a permission set gives of it, as rows: the set, the group and what is taken away. */
+function groupRows(set: string, groups: readonly AccessThroughGroup[]): string[][] {
+  return groups.map((group) => [
+    set,
+    group.name ?? group.group,
+    group.mutedBy.length === 0 ? 'none' : group.mutedBy.map(holderName).join(', '),
+    group.nothingLeft ? 'all of it' : group.takesAway.length === 0 ? 'nothing' : group.takesAway.join(', '),
+  ]);
+}
+
+/** The permission sets that give access through a group, with what the muting permission sets of each take away. */
+function groupLines(
+  holders: readonly {
+    readonly key: string;
+    readonly name: string | null;
+    readonly groups: readonly AccessThroughGroup[];
+  }[],
+  sentence: string,
+): string[] {
+  const rows = holders.flatMap((holder) => groupRows(holderName(holder), holder.groups));
+  if (rows.length === 0) return [];
+  return ['', sentence, ...table(['PERMISSION SET', 'GROUP', 'MUTED BY', 'TAKES AWAY'], rows)];
+}
+
+/** How a statement runs where the code says so, and where it says so (decision record 0130). */
+function runsCell(code: AccessReport['code'][number]): string {
+  if (code.runs === null || code.mark === null) return '-';
+  const { mark } = code;
+  const at =
+    mark.file === code.file ? `${String(mark.line)}:${String(mark.column)}` : `${mark.file}:${String(mark.line)}`;
+  return `${code.runs} (${code.how ?? 'unknown'} at ${at})`;
+}
+
+/** The text of an answer about access (decision record 0131). */
+function accessLines(report: AccessReport): string[] {
+  const { component, snapshot, notCovered } = report;
+  const named = `${component.key}${component.name === null ? '' : ` (${component.name})`}`;
+  const objectOrField =
+    report.withoutGrantLookedFor.user.length > 0 || report.withoutGrantLookedFor.ofObject.length > 0;
+  const lines = [`Who is given access to ${named}, in snapshot #${String(snapshot.id)} of "${snapshot.source}".`];
+  if (component.package !== null) {
+    lines.push(`It is of the managed package ${component.package}, which is installed in the org.`);
+  }
+  if (report.sameName.length > 0) {
+    lines.push(
+      `The name also fits ${report.sameName.join(', ')}. The answer is about the object. To ask about ${report.sameName.length === 1 ? 'the other' : 'another'}, name it by its key.`,
+    );
+  }
+  const reasons = gapReasons(notCovered);
+  lines.push(
+    reasons.length === 0
+      ? `The answer is complete: the profiles, the permission sets, their groups and the muting permission sets${objectOrField ? ', and the classes and the triggers,' : ''} were analysed, without an error or a warning that bears on it.`
+      : `The answer is not complete: ${reasons.join(', and ')}. The details are below the answer.`,
+  );
+  lines.push(
+    'No user is named: which users hold a profile or a permission set is kept in records of the org, which OrgLens does not read. The answer is about permissions, not about which records a user sees: sharing rules, roles, queues and the owners of records are not read.',
+  );
+
+  // The grants, profiles first, and what each group gives of a permission set it holds.
+  const { grants } = report;
+  lines.push('');
+  if (grants.length === 0) {
+    lines.push('No profile and no permission set grants it.');
+  } else {
+    const profiles = grants.filter((grant) => grant.type === 'Profile').length;
+    const sets = grants.length - profiles;
+    const who = [
+      profiles > 0 ? count(profiles, 'profile', 'profiles') : null,
+      sets > 0 ? count(sets, 'permission set', 'permission sets') : null,
+    ]
+      .filter((one) => one !== null)
+      .join(' and ');
+    lines.push(`${who} ${grants.length === 1 ? 'grants' : 'grant'} it:`);
+    const ofPackages = grants.some((grant) => grant.package !== null);
+    lines.push(
+      ...table(
+        ['TYPE', 'NAME', ...(ofPackages ? ['PACKAGE'] : []), 'ACCESS', 'WHERE'],
+        grants.map((grant) => [
+          grant.type,
+          holderName(grant),
+          ...(ofPackages ? [grant.package ?? 'none'] : []),
+          accessCell(grant.access),
+          placeIn(grant.file, grant.line),
+        ]),
+      ),
+    );
+    lines.push(
+      ...groupLines(
+        grants.filter((grant) => grant.type === 'PermissionSet'),
+        'A permission set gives it also to the users of each group that holds it, less what the muting permission sets of the group take away:',
+      ),
+    );
+  }
+  if (report.muted.length > 0) {
+    lines.push(
+      '',
+      `${count(report.muted.length, 'muting permission set takes', 'muting permission sets take')} something of it away from the permission sets of ${report.muted.length === 1 ? 'its groups' : 'their groups'}:`,
+      ...table(
+        ['NAME', 'TAKES AWAY', 'GROUPS', 'WHERE'],
+        report.muted.map((one) => [
+          holderName(one),
+          accessCell(one.access),
+          one.groups.length === 0 ? 'none' : one.groups.map(holderName).join(', '),
+          placeIn(one.file, one.line),
+        ]),
+      ),
+    );
+  }
+
+  // What can give access without a grant: the answer names it and does not decide what it gives.
+  if (objectOrField) {
+    const { user, ofObject } = report.withoutGrantLookedFor;
+    const looked = [
+      user.length > 0 ? `the user permission${user.length === 1 ? '' : 's'} ${user.join(' and ')}` : null,
+      ofObject.length > 0 ? `${ofObject.join(' and ')} in a grant of its object` : null,
+    ]
+      .filter((one) => one !== null)
+      .join(', and ');
+    const holders = report.withoutGrant.length;
+    lines.push(
+      '',
+      `Without a grant, a profile or a permission set can give access to it with ${looked}. ${
+        holders === 0
+          ? 'No profile and no permission set holds one of them.'
+          : `${count(holders, 'profile or permission set holds', 'profiles and permission sets hold')} one of them, and the answer does not decide what ${holders === 1 ? 'it gives' : 'they give'}:`
+      }`,
+    );
+    if (holders > 0) {
+      lines.push(
+        ...table(
+          ['TYPE', 'NAME', 'HOLDS'],
+          report.withoutGrant.map((one) => [
+            one.type,
+            holderName(one),
+            [...one.userPermissions, ...one.ofObject.map((what) => `${what} of the object`)].join(', '),
+          ]),
+        ),
+        ...groupLines(
+          report.withoutGrant.filter((one) => one.type === 'PermissionSet'),
+          'A permission set holds it also for the users of each group that holds it, less what the muting permission sets of the group take away:',
+        ),
+      );
+    }
+  }
+
+  // The code that reads and writes it, with the sharing of its class and how each statement runs (decision record
+  // 0130).
+  if (objectOrField) {
+    const { code } = report;
+    lines.push('');
+    if (code.length === 0) {
+      lines.push('No class and no trigger reads or writes it, as far as they were analysed.');
+    } else {
+      const members = new Set(code.map((one) => one.from)).size;
+      const tests = code.some((one) => one.test);
+      lines.push(
+        `Apex reads or writes it at ${count(code.length, 'place', 'places')}, in ${count(members, 'member', 'members')}. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.`,
+        ...table(
+          ['MEMBER', ...(tests ? ['TEST'] : []), 'SHARING', 'API', 'KIND', 'VIA', 'RUNS', 'WHERE'],
+          code.map((one) => [
+            one.from,
+            ...(tests ? [one.test ? 'yes' : 'no'] : []),
+            one.class === null ? 'trigger' : (one.sharing ?? 'none'),
+            one.apiVersion ?? '-',
+            one.op === null ? one.kind : `${one.kind} (${one.op})`,
+            one.via ?? '-',
+            runsCell(one),
+            placeIn(one.file, one.line),
+          ]),
+        ),
+      );
+    }
+  }
+
+  lines.push(
+    ...notCoveredLines(
+      notCovered,
+      snapshot,
+      'Not analysed yet, or only in part. A component of these types may give access to it, or read or write it, and not be in the answer:',
+    ),
+  );
+  return lines;
+}
+
+/** Answers who is given access to a component, and for an object or a field the code that reads or writes it. */
+export async function access(context: Context, component: string, options: AccessCommandOptions): Promise<Outcome> {
+  const snapshotId = snapshotNumber(options.snapshot);
+  const workspace = await openWorkspace(locator(context));
+  const source = onlySource(options.source, await workspace.sources.list());
+  const report = await workspace.access(source, component, { snapshot: snapshotId });
+  return {
+    data: report,
+    lines: accessLines(report),
+    exitCode: report.mayMiss ? EXIT.partial : EXIT.ok,
   };
 }
 

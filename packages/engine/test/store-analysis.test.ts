@@ -908,6 +908,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       'find',
       'linksFrom',
       'linksTo',
+      'ofType',
       'partsOf',
       'referencesFrom',
       'referencesTo',
@@ -927,7 +928,8 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
     expect(graph.partsOf([graph.find(INVOICE)?.id ?? 0]).map((part) => part.key)).toContain(AMOUNT);
     graph.components([amount]);
     graph.edges([...graph.linksTo([amount]), ...graph.linksFrom([amount])]);
-    expect(new Set(asked.map(([sql]) => sql)).size).toBe(13);
+    expect(graph.ofType('CustomObject').map((one) => one.key)).toContain(INVOICE);
+    expect(new Set(asked.map(([sql]) => sql)).size).toBe(14);
     for (const [sql, parameters] of asked) {
       const steps = store.all(`EXPLAIN QUERY PLAN ${sql}`, ...parameters).map((row) => String(row['detail']));
       // No table is walked. What is walked is a list a statement makes for itself or is handed: what a
@@ -943,7 +945,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       }
       const first = steps.find((step) => step.startsWith('SEARCH'));
       expect(first).toMatch(
-        /^SEARCH (c|r|m) USING .*\((key|rowid|parent_id|target_id|snapshot_id=\? AND component_id|version_id=\? AND seq)=\?\)/,
+        /^SEARCH (c|r|m) USING .*\(((key|rowid|parent_id|target_id|snapshot_id=\? AND component_id|version_id=\? AND seq)=\?|key>\? AND key<\?)\)/,
       );
     }
     store.close();

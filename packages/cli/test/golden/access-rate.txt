@@ -1,0 +1,20 @@
+Who is given access to CustomField:tax_code__c.rate__c (Tax_Code__c.Rate__c), in snapshot #1 of "fixture".
+The answer is not complete: 4 warnings of the analysis bear on the answer. The details are below the answer.
+No user is named: which users hold a profile or a permission set is kept in records of the org, which OrgLens does not read. The answer is about permissions, not about which records a user sees: sharing rules, roles, queues and the owners of records are not read.
+
+No profile and no permission set grants it.
+
+Without a grant, a profile or a permission set can give access to it with the user permissions ViewAllData and ModifyAllData, and view-all-fields in a grant of its object. 1 profile or permission set holds one of them, and the answer does not decide what it gives:
+TYPE           NAME            HOLDS
+PermissionSet  Invoice_Viewer  view-all-fields of the object
+
+A permission set holds it also for the users of each group that holds it, less what the muting permission sets of the group take away:
+PERMISSION SET  GROUP         MUTED BY  TAKES AWAY
+Invoice_Viewer  Billing_Team  none      nothing
+
+Apex reads or writes it at 2 places, in 2 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
+MEMBER                                                   SHARING  API   KIND   VIA   RUNS  WHERE
+ApexClass:invoiceaccess#method:checkedinanothermethod()  with     65.0  reads  soql  -     force-app/main/default/classes/InvoiceAccess.cls:51
+ApexClass:invoicequeries#method:taxcodes(string)         with     65.0  reads  text  -     force-app/main/default/classes/InvoiceQueries.cls:45
+
+4 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

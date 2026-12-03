@@ -32,6 +32,7 @@ import { analyseStored, isAnalysisFailure } from './analysis.ts';
 import { whileBusyOnWindows, writeFileAtomically } from './atomic-write.ts';
 import { boundary } from './boundary.ts';
 import { checkSource, type SourceCheck } from './check.ts';
+import { accessOf, type AccessQuery, type AccessReport } from './access.ts';
 import { compareOf, type CompareSide, type ComparisonReport } from './compare.ts';
 import { withConfigLock, type LockOptions } from './config-lock.ts';
 import { changesOf, type ChangesQuery, type ChangesReport } from './changes.ts';
@@ -235,6 +236,15 @@ export interface Workspace {
    * and the other did not read is listed apart. Reads only.
    */
   compare(first: CompareSide, second: CompareSide): Promise<ComparisonReport>;
+  /**
+   * Who is given access to a component in the latest snapshot of a source, or in the snapshot with the given id: the
+   * profiles and the permission sets that grant it, through which groups, what muting permission sets take away, the
+   * profiles and sets with a permission that can give access without a grant, and for an object or a field the code of
+   * Apex that reads or writes it (decision record 0131). The component is named as for `impact`. Reads only.
+   *
+   * A component of a type that nothing grants, or a part of one, is refused with `ACCESS_NOT_GRANTED`.
+   */
+  access(source: string, component: string, query?: AccessQuery): Promise<AccessReport>;
 }
 
 export interface SnapshotOptions {
@@ -658,6 +668,18 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
           try {
             return impactOf(store, name, component, query);
+          } finally {
+            store.close();
+          }
+        }),
+      access: (name, component, query = {}) =>
+        boundary(async () => {
+          declared(name);
+          const driver = await resolveDriver(config.store.driver);
+          if (!existsSync(paths.databaseFile)) throw noSnapshot(name, query.snapshot);
+          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          try {
+            return accessOf(store, name, component, query);
           } finally {
             store.close();
           }
