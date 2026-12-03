@@ -29,6 +29,7 @@
     "corpora:fetch": "node scripts/fetch-corpora.mjs",
     "corpora:listing": "node --no-warnings packages/engine/test/corpora/listing.ts",
     "corpora:proof": "node --no-warnings packages/engine/test/corpora/apex-proof.ts",
+    "corpora:history": "node --no-warnings packages/engine/test/corpora/history.ts",
     "publint": "pnpm -r --filter \"./packages/*\" exec publint --strict",
     "smoke:pack": "node scripts/pack-smoke.mjs",
     "check": "pnpm run build && pnpm run typecheck:tests && pnpm run lint && pnpm run format && pnpm run depcruise && pnpm run knip && pnpm run check:adr && pnpm run check:boundaries && pnpm run coverage"

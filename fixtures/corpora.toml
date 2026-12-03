@@ -10,6 +10,8 @@
 # licence  the SPDX identifier of the licence of the codebase, as its repository states it
 # paths    the package folders that hold the metadata
 # use      what OrgLens uses the codebase for
+# depth    how deep the history is fetched, in commits: 1, the default, is the pinned commit alone, 21 is it and the
+#          20 commits before it
 
 [[corpus]]
 name = "apex-recipes"
@@ -17,7 +19,8 @@ url = "https://github.com/trailheadapps/apex-recipes.git"
 commit = "5d31e01c2b09b0c07e520e96706b562c7425a936"
 licence = "CC0-1.0"
 paths = ["force-app"]
-use = "Apex of ordinary size that deploys to any org. Hand-checked sample of references in the Apex trial."
+use = "Apex of ordinary size that deploys to any org. Hand-checked sample of references in the Apex trial. Its last 20 commits are the change sets of Phase 4."
+depth = 21
 
 [[corpus]]
 name = "nebula-logger"
@@ -25,7 +28,8 @@ url = "https://github.com/jongpie/NebulaLogger.git"
 commit = "b792ac8d8b4eb31b14a164a24951c3cb4125a616"
 licence = "MIT"
 paths = ["nebula-logger/core"]
-use = "Apex together with flows, custom metadata and components. Its formulas were checked by hand in Phase 1 and its ten flows in Phase 2."
+use = "Apex together with flows, custom metadata and components. Its formulas were checked by hand in Phase 1 and its ten flows in Phase 2. Its last 20 commits are the change sets of Phase 4."
+depth = 21
 
 [[corpus]]
 name = "npsp"
