@@ -22,6 +22,7 @@
     "bench": "node bench/bench.mjs",
     "bench:store": "node bench/store.mjs",
     "bench:corpora": "node bench/corpora.mjs",
+    "bench:compare": "node bench/compare.mjs",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:adr": "node scripts/check-adr.mjs",
     "check:startup": "node scripts/check-startup.mjs",
