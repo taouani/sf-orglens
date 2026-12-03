@@ -124,7 +124,10 @@ All five are optional.
   - `FlowDefinition` is outside the logic tier and can be left out, but the definition of a flow names its
     active version. Without it, a flow whose latest version is not active is analysed as that version, and each
     such flow gets the warning `FLOW_VERSION_UNKNOWN` with the reason `excluded`, which every impact answer
-    that covers flows counts ([cli.md](cli.md#a-source-of-the-kind-org-or-sandbox)).
+    that covers flows counts ([cli.md](cli.md#a-source-of-the-kind-org-or-sandbox)). The retrieve of the
+    profiles and permission sets then asks for no definition either, and a profile of the test org came back from
+    such a retrieve with no entry for a flow, with no warning that says so (decision record
+    [0128](adr/0128-the-access-retrieve-asks-for-the-definitions-of-the-flows.md)).
   - Whether an org has a type of a name is known only once the org is asked. A name the org does not describe,
     the name of a part of another type (a list view is a part of an object) and the name of a folder type are
     not errors of the file. The snapshot reads on and says so with the warning `TYPE_NOT_EXCLUDED`.

@@ -884,11 +884,11 @@ export function missingLines(
   return lines;
 }
 
-/** Says what the database holds of a snapshot. Returns whether every component and file of the fixture project is in it. */
 /**
  * What the retrieve of the profiles, permission sets, groups and muting permission sets said in its note (decision
- * record 0126), in numbers only: how many of the four types were asked for with how many other components, in how
- * many retrieves and seconds, and how many of those the snapshot holds came back whole.
+ * record 0126), in numbers only: how many of the four types were asked for with how many other components and, since
+ * decision record 0128, how many definitions of flows, in how many retrieves and seconds, and how many of those the
+ * snapshot holds came back whole.
  */
 function accessRetrievedLine(details: Readonly<Record<string, unknown>>): string {
   const number = (key: string): string => {
@@ -899,7 +899,11 @@ function accessRetrievedLine(details: Readonly<Record<string, unknown>>): string
   const took = Number.isNaN(startedAt) || Number.isNaN(endedAt) ? '?' : seconds(endedAt - startedAt);
   return (
     `The retrieve of the access components (decision record 0126): ${number('asked')} of the four types with ` +
-    `${number('granted')} components they can give access to, in ${typeof details['retrieves'] === 'number' ? plural(details['retrieves'], 'retrieve', 'retrieves') : '? retrieves'} and ${took} s. ` +
+    `${number('granted')} components they can give access to` +
+    (typeof details['definitions'] === 'number'
+      ? ` and ${plural(details['definitions'], 'definition of a flow', 'definitions of flows')}`
+      : '') +
+    `, in ${typeof details['retrieves'] === 'number' ? plural(details['retrieves'], 'retrieve', 'retrieves') : '? retrieves'} and ${took} s. ` +
     `Of the ${number('held')} the snapshot holds, ${number('whole')} came back whole.`
   );
 }
@@ -1026,6 +1030,7 @@ export function standardObjectLines(
   ];
 }
 
+/** Says what the database holds of a snapshot. Returns whether every component and file of the fixture project is in it. */
 function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
   const files = store.get(
     `SELECT COUNT(*) AS files, COALESCE(SUM(b.raw_size), 0) AS bytes
