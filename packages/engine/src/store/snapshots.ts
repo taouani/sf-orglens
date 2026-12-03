@@ -300,8 +300,8 @@ export interface SnapshotRecord {
   readonly files: number;
   readonly bytes: number;
   /**
-   * The snapshot of the same source whose files a refresh of an org took over, or `null` where every component was
-   * retrieved (decision record 0133).
+   * The snapshot of the same source that this snapshot of an org refreshes, or `null` where it refreshes none
+   * (decision record 0133). A refresh that took nothing over names it all the same.
    */
   readonly refreshedFrom: number | null;
   /** How many components the org listed whose files were taken over from that snapshot. */

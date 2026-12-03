@@ -62,7 +62,8 @@ export interface SnapshotInfo {
   readonly bytes: number;
   /**
    * The snapshot of the same source whose files this snapshot of an org took over for the components the org lists
-   * as unchanged since (decision record 0133). `null` where every component was retrieved, and for a Git source.
+   * as unchanged since (decision record 0133). `null` where it refreshes none: with `full`, for the first snapshot of
+   * a source, where the snapshot before is of another org or version, and for a Git source.
    */
   readonly refreshedFrom: number | null;
   /** How many components the org listed whose files were taken over from that snapshot. */

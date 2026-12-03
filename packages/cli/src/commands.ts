@@ -771,7 +771,7 @@ function progressLines(source: string, write: (line: string) => void): (event: S
       write(
         event.refreshes === null
           ? `Snapshot #${String(event.snapshot)}: the org lists ${count(event.components, 'component', 'components')}. They are retrieved in ${count(event.chunks, 'chunk', 'chunks')}.`
-          : `Snapshot #${String(event.snapshot)} refreshes snapshot #${String(event.refreshes)}: the org lists ${count(event.components, 'component', 'components')}, of which ${count(event.takenOver, 'is', 'are')} taken over unchanged. ${event.chunks === 0 ? 'Nothing is left to retrieve.' : `The others are retrieved in ${count(event.chunks, 'chunk', 'chunks')}.`}`,
+          : `Snapshot #${String(event.snapshot)} refreshes snapshot #${String(event.refreshes)}: the org lists ${count(event.components, 'component', 'components')}, of which ${count(event.takenOver, 'is', 'are')} taken over unchanged. ${event.chunks === 0 ? 'No chunk is left to retrieve.' : `The others are retrieved in ${count(event.chunks, 'chunk', 'chunks')}.`}`,
       );
     } else if (event.step === 'resumed') {
       write(

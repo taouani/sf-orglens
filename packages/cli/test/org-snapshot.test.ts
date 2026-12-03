@@ -650,7 +650,7 @@ describe('orglens snapshot of an org', () => {
       stderr: [
         'Logged in to the org of "prod". It is read with API version 66.0.',
         'Asking the org what it holds: 1 of 1 request answered.',
-        'Snapshot #2 refreshes snapshot #1: the org lists 2 components, of which 2 are taken over unchanged. Nothing is left to retrieve.',
+        'Snapshot #2 refreshes snapshot #1: the org lists 2 components, of which 2 are taken over unchanged. No chunk is left to retrieve.',
         'Snapshot #2: every chunk is done. Asking the Dependency API of Salesforce which references it knows.',
         'Snapshot #2: its files are stored. Analysing them.',
         '',

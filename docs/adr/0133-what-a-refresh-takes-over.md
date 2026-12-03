@@ -60,8 +60,9 @@ A part, such as a field or a validation rule, comes with its object in a retriev
 5. **The store keeps it** (migration 18): `snapshot.refreshed_from`, the snapshot refreshed, or `NULL`, and
    `inventory_item.taken_over`, 1 for a row whose files were taken over. A snapshot taken before this version has
    neither. `refreshed_from` is set to `NULL` when the snapshot it names is deleted.
-6. **`orglens snapshot --full`** takes a whole snapshot of an org and writes neither note. For a Git source it changes
-   nothing.
+6. **`orglens snapshot --full`** takes a whole snapshot of an org and writes neither note. An interrupted snapshot
+   that refreshes another is not continued with it: it is given up, with the note `SNAPSHOT_GIVEN_UP`, and a whole one
+   is taken. For a Git source it changes nothing.
 7. **What the command says.** The JSON of a snapshot has `coverage.snapshot.refreshedFrom` and `takenOver`. The line of
    progress that plans the chunks says which snapshot is refreshed and how much was taken over. The note of each type of
    the coverage says how many of its components were taken over.
@@ -71,14 +72,19 @@ A part, such as a field or a validation rule, comes with its object in a retriev
 ## Consequences
 
 - A refresh of an org that changed little retrieves the objects, the permissions and every type without a measured
-  date, and spares only the classes and the Lightning web components. In the test org that is about a sixth of the
-  listing `[my reading]`. The target of 5 minutes of record [0037](0037-performance-targets.md) stays open, as record
+  date, and spares only the classes and the Lightning web components. In the test org that is the 34 classes and a few
+  Lightning web components of the 1,796 components it lists (sections 3 and 4 of the note), so a refresh of it is not
+  much shorter than a whole snapshot. The
+  target of 5 minutes of record [0037](0037-performance-targets.md) stays open, as record
   0106 says, and part B of the work package measures a refresh of the test org.
 - A type joins `DATED_TYPES` only with a measure of the test org that shows its date to move, in the pull request that
   adds it, with a test.
 - The analysis, the cross-check, the descriptions and the versions of flows run over the whole new snapshot, as
   before. A taken-over component keeps the id the org lists it with, so the cross-check matches its rows as before.
 - A snapshot that refreshes another holds what a whole snapshot of the org holds at that time, as far as the dates are
-  right. The tests hold a refresh of the mock org after scripted changes against a whole snapshot (pass mark 4,
+  right, with one exception: where the retrieve of the access components fails, a profile or a permission set is kept
+  as its chunk brought it (record 0126), and a chunk gives access only to what it holds. The classes taken over are in
+  no chunk, so such a profile names fewer classes in a refresh than in a whole snapshot. `ACCESS_INCOMPLETE` names it
+  in both. The tests hold a refresh of the mock org after scripted changes against a whole snapshot (pass mark 4,
   `org-snapshot-refresh.test.ts`): the same files, components, references, counts and status, and a comparison of the
   two that finds nothing.

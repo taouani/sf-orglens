@@ -248,7 +248,8 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     .option('--restart', 'org, sandbox: give up a snapshot that was interrupted, and take a new one')
     .option(
       '--full',
-      'org, sandbox: retrieve every component, also what the org lists as unchanged since the snapshot before',
+      'org, sandbox: retrieve every component, also what the org lists as unchanged since the snapshot before, ' +
+        'and give up a refresh that was interrupted',
     )
     .option('--no-cross-check', 'org, sandbox: do not ask the Dependency API what Salesforce knows about references')
     .option('--ref <ref>', 'git: the branch, tag or commit to read, in place of the ref of the source')

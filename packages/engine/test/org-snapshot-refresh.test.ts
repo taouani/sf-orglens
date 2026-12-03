@@ -15,8 +15,10 @@ import { openWorkspace } from '../src/api/workspace.ts';
 import type { OrgSource } from '../src/core/config/config.ts';
 import { getBlob } from '../src/store/blobs.ts';
 import { openStore, type Store } from '../src/store/open.ts';
+import { readIssues, readSnapshot } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
+import { fixtureDependencyRows } from './helpers/fixture-dependencies.ts';
 import { mockDependencies } from './helpers/mock-dependencies.ts';
 import { metadataFromSource, type MockMetadata } from './helpers/mock-metadata.ts';
 import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
@@ -157,6 +159,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       dir: string,
       options: {
         full?: boolean;
+        crossCheck?: boolean;
         tuning?: Partial<OrgSnapshotTuning>;
         onProgress?: (event: SnapshotProgress) => void;
       } = {},
@@ -170,7 +173,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         env,
         openStore: () => openStore({ path: databaseOf(dir), driver }),
         full: options.full,
-        crossCheck: false,
+        crossCheck: options.crossCheck ?? false,
         onProgress: options.onProgress,
         tuning: { pollFirstMs: 5, pollMaxMs: 5, ...options.tuning },
       });
@@ -449,6 +452,51 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       expect(codesOf(refresh)).toEqual(expect.arrayContaining(['info SNAPSHOT_REFRESHED', 'info SNAPSHOT_RESUMED']));
       await expectSameAsWhole(dir, refresh);
+    });
+
+    it('holds the rows of the Dependency API against a refresh as against a whole snapshot', async () => {
+      // The rows name the classes by the ids the org lists them with, which a class taken over keeps.
+      mock.dependencies = mockDependencies(fixtureDependencyRows(metadata));
+      const dir = workspaceDir();
+      await snap(dir, { crossCheck: true });
+      changeFile('classes/InvoiceService.cls', commented);
+      metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
+      const refresh = await snap(dir, { crossCheck: true });
+      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: CLASSES + BUNDLES - 1 });
+      const whole = await snap(dir, { crossCheck: true, full: true });
+      expect(whole.snapshot).toMatchObject({ id: 3, refreshedFrom: null });
+      expect(refresh.crossCheck?.rows).toBe(whole.crossCheck?.rows);
+      expect(refresh.crossCheck?.comparison).toEqual(whole.crossCheck?.comparison);
+      expect(refresh.crossCheck?.comparison?.agreed).toBeGreaterThan(0);
+      expect(refresh.crossCheck?.comparison?.missed).toEqual([]);
+    });
+
+    it('gives up an interrupted refresh with --full, and takes a whole snapshot', async () => {
+      const dir = workspaceDir();
+      await snap(dir);
+      metadata.hold = true;
+      await expect(snap(dir, { tuning: { jobMs: 20 } })).rejects.toThrow(/did not end/);
+      expect(takenOver(dir, 2)).toHaveLength(CLASSES + BUNDLES);
+      metadata.hold = false;
+      metadata.retrieves.length = 0;
+      const events: string[] = [];
+      const whole = await snap(dir, { full: true, onProgress: (event) => events.push(event.step) });
+      expect(events).toContain('planned');
+      expect(events).not.toContain('resumed');
+      expect(whole.snapshot).toMatchObject({ id: 3, status: 'complete', refreshedFrom: null, takenOver: 0 });
+      expect(ofTypes(chunkRetrieves().flat(), DATED_TYPES)).toHaveLength(CLASSES + BUNDLES);
+      reading(dir, (store) => {
+        expect(readSnapshot(store, 'prod', 2)?.status).toBe('failed');
+        expect(
+          readIssues(store, 2)
+            .filter((one) => one.code === 'SNAPSHOT_GIVEN_UP')
+            .map((one) => one.message),
+        ).toEqual([
+          'The snapshot was interrupted and was given up, because it refreshes snapshot #1, and a whole snapshot was asked for with --full.',
+        ]);
+      });
+      // Without --full, the next snapshot refreshes the whole one, not the one that was given up.
+      expect((await snap(dir)).snapshot).toMatchObject({ id: 4, refreshedFrom: 3, takenOver: CLASSES + BUNDLES });
     });
   },
 );

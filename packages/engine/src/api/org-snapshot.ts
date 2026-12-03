@@ -132,7 +132,7 @@ export type SnapshotProgress =
   | { readonly step: 'listing'; readonly done: number; readonly total: number }
   /**
    * `refreshes`: the snapshot whose files are taken over for the `takenOver` components the org lists unchanged since,
-   * or `null` where every component is retrieved (decision record 0133).
+   * or `null` where the snapshot refreshes none (decision record 0133).
    */
   | {
       readonly step: 'planned';
@@ -657,7 +657,9 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
       const sameEngine = running.engineVersion === engineVersion();
       // A snapshot of the sandbox before its refresh is never continued with the new org.
       const ofTheOrg = running.orgId === null || sameOrg(running.orgId, session.orgId);
-      if (job.restart !== true && sameEngine && ofTheOrg) return running;
+      // With --full, a refresh is not continued: it took over what a whole snapshot retrieves (decision record 0133).
+      const refreshNotWanted = job.full === true && running.refreshedFrom !== null;
+      if (job.restart !== true && sameEngine && ofTheOrg && !refreshNotWanted) return running;
       issue(
         store,
         running.id,
@@ -665,9 +667,11 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
         'SNAPSHOT_GIVEN_UP',
         !ofTheOrg
           ? `The snapshot was interrupted and was given up, because it was begun in the org ${running.orgId}, and the source now stands for the org ${session.orgId}.`
-          : sameEngine
-            ? 'The snapshot was interrupted and was given up, because a new one was asked for with --restart.'
-            : `The snapshot was interrupted and was given up, because it was begun by another version of OrgLens (${running.engineVersion}).`,
+          : !sameEngine
+            ? `The snapshot was interrupted and was given up, because it was begun by another version of OrgLens (${running.engineVersion}).`
+            : job.restart === true
+              ? 'The snapshot was interrupted and was given up, because a new one was asked for with --restart.'
+              : `The snapshot was interrupted and was given up, because it refreshes snapshot #${String(running.refreshedFrom)}, and a whole snapshot was asked for with --full.`,
         ofTheOrg
           ? { engineVersion: running.engineVersion }
           : { engineVersion: running.engineVersion, orgId: running.orgId, found: session.orgId },
@@ -777,12 +781,11 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
         }
         if (refreshes !== null) {
           // In the same transaction as the plan of the chunks, so that a snapshot that is continued has both.
-          takeOverFiles(
-            store,
-            id,
-            refreshes,
-            unchanged.flatMap(({ files }) => files),
-          );
+          const paths = unchanged.flatMap(({ files }) => files);
+          // Each path is a file the snapshot before holds, so each is taken over: a row marked retrieved has its files.
+          if (takeOverFiles(store, id, refreshes, paths) !== paths.length) {
+            throw new EngineError('INTERNAL', `Snapshot #${String(id)} did not take over every file it planned to.`);
+          }
           markTakenOver(
             store,
             id,

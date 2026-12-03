@@ -464,7 +464,7 @@
             "files": { "description": "The number of files in the snapshot.", "type": "integer", "minimum": 0 },
             "bytes": { "description": "The size of the files together.", "type": "integer", "minimum": 0 },
             "refreshedFrom": {
-              "description": "The snapshot of the same source that a snapshot of an org or a sandbox refreshed: it took over the files of the components the org lists with the id and the date of change they had then, of the types whose date OrgLens trusts, and retrieved every other component. Null where every component was retrieved: with --full, for the first snapshot of a source, where the snapshot before is of another org, version of OrgLens or version of the Metadata API, and for a source of the kind git.",
+              "description": "The snapshot of the same source that a snapshot of an org or a sandbox refreshed: it took over the files of the components the org lists with the id and the date of change they had then, of the types whose date OrgLens trusts, and retrieved every other component. Null where the snapshot refreshes none: with --full, for the first snapshot of a source, where the snapshot before is of another org, version of OrgLens or version of the Metadata API, and for a source of the kind git. A refresh that took nothing over names the snapshot all the same, with takenOver 0.",
               "type": ["integer", "null"],
               "minimum": 1
             },
