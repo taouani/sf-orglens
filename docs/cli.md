@@ -227,12 +227,21 @@ they have below a package directory, such as `classes/Foo.cls`.
 - Warnings: a type Salesforce describes and never lists, which today is `StandardValueSet` (`TYPE_NOT_READ`), what
   Salesforce remarked about a retrieve (`RETRIEVE_MESSAGES`), files of a retrieve that belong to no component
   (`FILES_NOT_METADATA`), and a file that came back in two retrieves (`FILE_RETRIEVED_TWICE`).
-- **Profiles and permission sets are incomplete.** Salesforce hands out a profile or a permission set with the
-  access to the components of the same retrieve only. Because the org is retrieved in chunks, such a file holds a
-  part of the access settings. The snapshot says so with the warning `ACCESS_INCOMPLETE` and a note on both
-  types, and an impact answer of the snapshot is not complete, for `--outgoing` where it holds a profile or a
-  permission set (decision record
-  [0125](adr/0125-what-profiles-and-permission-sets-grant.md)). Reading access completely is not built yet.
+- **Profiles and permission sets are retrieved again, with what they can give access to.** Salesforce hands out a
+  profile, a permission set, a permission set group or a muting permission set with the access to the components of
+  the same retrieve only, so what a chunk gets of it is a part. After the chunks, a snapshot retrieves every one of
+  them that the org lists again, in a retrieve of their own, with every class, page, object, application,
+  custom permission, tab, flow, page layout and record type the org lists, and the objects that only a listed field
+  or record type names (decision record
+  [0126](adr/0126-the-access-components-are-retrieved-again-after-the-chunks.md)). What comes back of the four types
+  takes the place of what the chunks held, and nothing else of that retrieve is kept. A retrieve that fails is tried
+  in two halves of the four types, each with all the others, with the note `CHUNK_SPLIT`, down to one, and after as
+  many failures in a row as for chunks the rest is not asked for. The note `ACCESS_RETRIEVED` says what was
+  retrieved and how long it took. A component of the four types that did not come back keeps what its chunk held:
+  the warning `ACCESS_INCOMPLETE` names it, its type has a note, and an impact answer of the snapshot is not
+  complete, for `--outgoing` where it holds a component of a type the warning names (decision record
+  [0125](adr/0125-what-profiles-and-permission-sets-grant.md)). A snapshot taken with an earlier version keeps the
+  warning it has, which names the types only.
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
   came back although the org had not listed them, such as an object that came for the sake of its fields
   (`UNLISTED_COMPONENTS`), a snapshot that was continued (`SNAPSHOT_RESUMED`) or given up (`SNAPSHOT_GIVEN_UP`).
@@ -360,10 +369,11 @@ While an org is read, lines like these go to the standard error stream:
 ```
 Logged in to the org of "prod". It is read with API version 66.0.
 Asking the org what it holds: 240 of 312 requests answered.
-Snapshot #4: the org lists 11,862 components. They are retrieved in 9 chunks.
+Snapshot #4: the org lists 11862 components. They are retrieved in 9 chunks.
 Snapshot #4: 1 of 9 chunks is stored.
+Snapshot #4: every chunk is stored. Retrieving 318 profiles, permission sets and groups again, with 4207 components they can give access to.
 Snapshot #4: every chunk is done. Asking the Dependency API of Salesforce which references it knows.
-Snapshot #4: the Dependency API gave 5,412 rows so far, in 38 requests.
+Snapshot #4: the Dependency API gave 5412 rows so far, in 38 requests.
 Snapshot #4: asking the org to describe the 612 objects the snapshot holds a file of.
 Snapshot #4: 240 of 612 objects are described.
 Snapshot #4: its files are stored. Analysing them.
@@ -371,7 +381,8 @@ Snapshot #4: its files are stored. Analysing them.
 
 A line about the rows so far, and one about the objects described so far, comes at most every five seconds, so an
 org that is done with one request has none. With `--no-cross-check` the lines about the Dependency API are not there.
-A snapshot that holds no object asks for no description and has no line about them.
+A snapshot that holds no object asks for no description and has no line about them. An org that lists no profile,
+permission set, group or muting permission set has no line about retrieving them again.
 
 The files of an org are always in the standard form of a Salesforce project, whatever `sfdx-project.json` of the
 folder the command runs in says about the form of labels or permission sets.
@@ -934,7 +945,7 @@ The issue codes of the reading (`stage` is `read`):
 | --------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `error`   | `FOLDER_MISSING`, `FOLDER_UNREADABLE`, `FILE_UNREADABLE`, `NAME_NOT_UTF8`, `RESOLVE_FAILED`, `APEX_FILE_UNRESOLVED` | In the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`                                                                                                                                                                                                                                                                          |
 | `warning` | `LINK_SKIPPED`, `FILES_NOT_METADATA`, `COMPONENT_DEFINED_TWICE`, `PROJECT_FILE_INVALID`                             | Outside the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`. In any tier: `TYPE_NOT_READ`, `TYPE_NOT_EXCLUDED`, `ACCESS_INCOMPLETE`, `RETRIEVE_MESSAGES`, `FILES_NOT_METADATA`, `FILE_RETRIEVED_TWICE`, `CROSS_CHECK_NOT_READ`, `CROSS_CHECK_PARTIAL`, `FLOW_VERSIONS_NOT_READ`, `FLOW_VERSION_UNKNOWN`, `DESCRIPTIONS_PARTIAL` |
-| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`                                                                                                                              |
+| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`                                                                                                          |
 
 An issue about several components of an org carries their number in `details.count` and at most the first 50
 names in `details.components`. `LISTING_FAILED`, `TYPE_NOT_READ`, `NOT_RETRIEVED`, `UNLISTED_COMPONENTS`,
@@ -992,6 +1003,17 @@ and what Salesforce said or handed out in `details.said`. `FLOW_VERSION_UNKNOWN`
 definition, or names a number that cannot be read) or `not-listed` (the org lists no flow under the name of the
 file). With `not-listed`, the definition names an active version, `details.version` holds its number, and the
 file that is analysed is known not to be the active version.
+
+`ACCESS_RETRIEVED` carries how many profiles, permission sets, groups and muting permission sets the org listed in
+`details.components`, how many components were asked for with them in `details.granted`, the number of retrieves in
+`details.retrieves`, how many of those the snapshot holds in `details.held`, how many of them came back in
+`details.whole`, and when the first retrieve began and the last ended in `details.startedAt` and `details.endedAt`.
+`ACCESS_INCOMPLETE` names the types of the components that did not come back in `details.types`, sorted, counts
+them in `details.count` and names them in `details.components`, each as type and name. `details.givenUp` is `true`
+where the retrieves were given up after as many failures in a row as for chunks. Where a retrieve failed,
+`details.said` and `details.code` say what Salesforce said of the last one, as for `RETRIEVE_FAILED`. A snapshot
+taken before decision record 0126 has the warning with `details.types` alone, which names `Profile` and
+`PermissionSet` where it holds a component of the type.
 
 `TYPES_EXCLUDED` carries the types a snapshot left out in `details.types`, sorted, and their number in
 `details.count`: the types `exclude_types` names, with their parts and their folders. `TYPE_NOT_EXCLUDED` carries

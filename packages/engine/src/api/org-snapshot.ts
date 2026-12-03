@@ -58,7 +58,9 @@ import {
   chunkStarted,
   countChunks,
   countInventory,
+  heldComponents,
   isListed,
+  listedComponents,
   markNotRetrieved,
   markRetrieved,
   missingComponents,
@@ -83,6 +85,7 @@ import {
   putSnapshotFile,
   readCoverage,
   readIssues,
+  readIssuesOf,
   readRunningSnapshot,
   removeIssues,
   removeSnapshotFile,
@@ -104,6 +107,9 @@ type Environment = Readonly<Record<string, string | undefined>>;
  * - `planned`: the inventory is stored. The snapshot has a number and a number of chunks to retrieve.
  * - `resumed`: a snapshot that was interrupted is continued. `done` of its `chunks` are stored already.
  * - `retrieved`: a chunk is stored. `chunks` grows when a chunk has to be split.
+ * - `access`: every chunk is stored. The profiles, permission sets, groups and muting permission sets are retrieved
+ *   again, with what they can give access to. It comes once, before the first retrieve, and not where the org lists
+ *   none of them.
  * - `cross-checking`: every chunk is done. The org is asked what its Dependency API knows about references.
  *   It comes once before the first request, and then after every query, with the requests sent and the
  *   different rows read so far.
@@ -117,6 +123,11 @@ export type SnapshotProgress =
   | { readonly step: 'planned'; readonly snapshot: number; readonly components: number; readonly chunks: number }
   | { readonly step: 'resumed'; readonly snapshot: number; readonly done: number; readonly chunks: number }
   | { readonly step: 'retrieved'; readonly snapshot: number; readonly done: number; readonly chunks: number }
+  /**
+   * Every chunk is stored, and the `components` profiles, permission sets, groups and muting permission sets are
+   * retrieved again with the `granted` components they can give access to (decision record 0126).
+   */
+  | { readonly step: 'access'; readonly snapshot: number; readonly components: number; readonly granted: number }
   /** Every chunk is stored, and the active versions of `flows` flows are asked for by their numbers. */
   | { readonly step: 'flow-versions'; readonly snapshot: number; readonly flows: number }
   | { readonly step: 'cross-checking'; readonly snapshot: number; readonly requests: number; readonly rows: number }
@@ -180,11 +191,29 @@ export interface OrgSnapshotJob {
 }
 
 /**
- * Types whose components hold the access to other components. Salesforce
- * hands out such a component with the access to the components of the same
- * retrieve only, so what a chunked retrieve gets of it is a part.
+ * The types whose components hold the access to other components, sorted. Salesforce hands out such a component
+ * with the access to the components of the same retrieve only, so what a chunk gets of it is a part. After the
+ * chunks they are retrieved again in a retrieve of their own (decision records 0105 and 0126).
  */
-const ACCESS_TYPES: ReadonlySet<string> = new Set(['Profile', 'PermissionSet']);
+const ACCESS_TYPES: readonly string[] = ['MutingPermissionSet', 'PermissionSet', 'PermissionSetGroup', 'Profile'];
+/**
+ * What they can give access to, which the retrieve of their own asks for with them: the types record 0105 lists, a
+ * custom metadata type and a custom setting being objects, and the page layouts a profile assigns (decision record
+ * 0126).
+ */
+const GRANTED_TYPES: readonly string[] = [
+  'ApexClass',
+  'ApexPage',
+  'CustomApplication',
+  'CustomObject',
+  'CustomPermission',
+  'CustomTab',
+  'Flow',
+  'Layout',
+  'RecordType',
+];
+/** The parts whose objects the retrieve asks for where the org does not list the object itself. */
+const NAMED_WITH_OBJECT: readonly string[] = ['CustomField', 'RecordType'];
 const ACCESS_NOTE = 'Holds only a part of the access settings.';
 
 /** At most this many names or messages are listed in the details of one issue. The count is always exact. */
@@ -614,17 +643,6 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
         for (const { type, reason, of } of inventory.notExcluded) {
           issue(store, id, 'warning', 'TYPE_NOT_EXCLUDED', NOT_EXCLUDED[reason](type, of ?? ''), { type, reason, of });
         }
-        const access = [...ACCESS_TYPES].filter((type) => (listed.get(type) ?? 0) > 0).sort();
-        if (access.length > 0) {
-          issue(
-            store,
-            id,
-            'warning',
-            'ACCESS_INCOMPLETE',
-            `Components of the ${access.length === 1 ? 'type' : 'types'} ${access.join(' and ')} hold only a part of the access settings: Salesforce hands such a component out with the access to the components of the same retrieve, and the org is retrieved in chunks. Reading access completely is not built yet.`,
-            { types: access },
-          );
-        }
         addChunks(store, id, chunks);
         return id;
       });
@@ -648,6 +666,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
     }
 
     await retrieveChunks(store, snapshotId, api, source.name, workDir, tuning, progress);
+    await retrieveAccess(store, snapshotId, api, source.name, workDir, tuning, progress);
     await fetchActiveFlows(store, snapshotId, api, source.name, workDir, tuning, progress);
     if (job.crossCheck !== false) {
       // Before the snapshot ends, so that a snapshot that is interrupted here is continued here.
@@ -1097,6 +1116,169 @@ async function retrieveBeside(
   }
 }
 
+/** How long something took, in whole seconds, from two times as `Date.prototype.toISOString` writes them. */
+function took(startedAt: string, endedAt: string): string {
+  const seconds = Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 1000);
+  return seconds >= 1 ? `It took ${plural(seconds, 'second', 'seconds')}.` : 'It took less than a second.';
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+const andList = (items: readonly string[]): string =>
+  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
+
+/**
+ * Retrieves every profile, permission set, permission set group and muting permission set again, with every
+ * component they can give access to, and keeps what came back of the four types in the place of what the chunks
+ * held (decision records 0105 and 0126). What came back of the other components is not kept.
+ *
+ * The members are the components of the four types the org listed, and with each retrieve every component it
+ * listed of `GRANTED_TYPES`, and the objects that only a listed field or record type names. A retrieve that fails, or
+ * gives no result, is tried again with the components of the four types in two halves, each with all the others,
+ * down to one. After `failuresInARow` such retrieves in a row, the rest is not asked for. A component of the four
+ * types that did not come back keeps what its chunk held, and the warning `ACCESS_INCOMPLETE` names it. The note
+ * `ACCESS_RETRIEVED` says what was retrieved and how long it took. It is written last, with the warning, so a
+ * snapshot that is interrupted before it does the retrieve again when it is continued: each retrieve replaces the
+ * same files.
+ */
+async function retrieveAccess(
+  store: Store,
+  snapshotId: number,
+  api: MetadataApi,
+  source: string,
+  workDir: string,
+  tuning: OrgSnapshotTuning,
+  progress: (event: SnapshotProgress) => void,
+): Promise<void> {
+  if (readIssuesOf(store, snapshotId, 'ACCESS_RETRIEVED').length > 0) return;
+  const byName = (a: ChunkMember, b: ChunkMember): number =>
+    byCodeUnit(a.type, b.type) || byCodeUnit(a.fullName, b.fullName);
+  const access = listedComponents(store, snapshotId, ACCESS_TYPES).sort(byName);
+  if (access.length === 0) return;
+  const listed = listedComponents(store, snapshotId, GRANTED_TYPES);
+  // A field or a record type is named with its object. An object the org does not list, such as a standard one
+  // whose fields it lists, is asked for by that name.
+  const objects = new Set(listed.filter((one) => one.type === 'CustomObject').map((one) => one.fullName));
+  for (const { fullName } of listedComponents(store, snapshotId, NAMED_WITH_OBJECT)) {
+    const object = fullName.slice(0, fullName.indexOf('.'));
+    if (object !== '' && !objects.has(object)) {
+      objects.add(object);
+      listed.push({ type: 'CustomObject', fullName: object });
+    }
+  }
+  const granted = listed.sort(byName);
+  progress({ step: 'access', snapshot: snapshotId, components: access.length, granted: granted.length });
+  const startedAt = now();
+
+  const ofAccess = new Set(ACCESS_TYPES);
+  /** The components of the four types that came back, as `Type\nName`. */
+  const cameBack = new Set<string>();
+  let seq = 0;
+  let failures = 0;
+  /** What the last retrieve that failed said, and whether the retrieves were given up after it. */
+  const state: { failed: { said: string; code: string | null } | null; givenUp: boolean } = {
+    failed: null,
+    givenUp: false,
+  };
+  const take = async (part: readonly ChunkMember[]): Promise<void> => {
+    if (state.givenUp) return;
+    seq += 1;
+    const dir = join(workDir, `access-${String(seq)}`);
+    const got = await retrieveBeside(api, [...part, ...granted], source, dir, tuning);
+    if (got.kind !== 'got') {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      failures += 1;
+      state.failed = { said: got.said, code: got.code };
+      if (failures >= tuning.failuresInARow) {
+        state.givenUp = true;
+        return;
+      }
+      if (part.length === 1) return;
+      store.write(() => {
+        issue(
+          store,
+          snapshotId,
+          'info',
+          'CHUNK_SPLIT',
+          `A retrieve of ${plural(part.length, 'profile, permission set or group', 'profiles, permission sets and groups')} with the components they can give access to failed and was tried again in two halves, each with all those components. ${got.said}`,
+          { members: part.length, said: got.said, code: got.code },
+        );
+      });
+      const half = Math.ceil(part.length / 2);
+      await take(part.slice(0, half));
+      await take(part.slice(half));
+      return;
+    }
+    failures = 0;
+    const came = got.unpacked.components.filter((component) => ofAccess.has(component.type));
+    store.write(() => {
+      for (const component of came) {
+        for (const path of component.files) putSnapshotFile(store, snapshotId, path, got.unpacked.tree.read(path));
+      }
+      // A component of the four types that its chunk did not bring is in the snapshot now.
+      markRetrieved(store, snapshotId, came, { asked: part, notFound: [] });
+      refreshCoverage(store, snapshotId);
+    });
+    for (const component of came) cameBack.add(`${component.type}\n${component.fullName}`);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  };
+  await take(access);
+
+  const { failed, givenUp } = state;
+  store.write(() => {
+    removeIssues(store, snapshotId, ['ACCESS_INCOMPLETE']);
+    const held = heldComponents(store, snapshotId, ACCESS_TYPES).sort(byName);
+    const partial = held
+      .filter((one) => !cameBack.has(`${one.type}\n${one.fullName}`))
+      .map((one) => `${one.type}:${one.fullName}`);
+    const types = [...new Set(access.map((one) => one.type))].sort(byCodeUnit);
+    if (partial.length > 0) {
+      const partialTypes = [...new Set(partial.map((one) => one.slice(0, one.indexOf(':'))))].sort(byCodeUnit);
+      const one = partial.length === 1;
+      const why =
+        (givenUp
+          ? ` The retrieves were given up after ${plural(tuning.failuresInARow, 'failure', 'failures')} in a row.`
+          : '') + (failed === null ? '' : ` The last retrieve that failed: ${asSentence(failed.said)}`);
+      issue(
+        store,
+        snapshotId,
+        'warning',
+        'ACCESS_INCOMPLETE',
+        `${plural(partial.length, 'component', 'components')} of the ${partialTypes.length === 1 ? 'type' : 'types'} ${andList(partialTypes)} did not come back in the retrieve of their own, and ${one ? 'holds' : 'hold'} only the part of the access settings that ${one ? 'its' : 'their'} chunk let through.${why} The first: ${partial[0] ?? ''}`,
+        {
+          types: partialTypes,
+          ...named(partial),
+          givenUp,
+          ...(failed === null ? {} : { said: failed.said, code: failed.code }),
+        },
+      );
+    }
+    const endedAt = now();
+    const whole = held.length - partial.length;
+    const holds =
+      whole === access.length
+        ? `${whole === 1 ? 'It holds' : 'Each holds'} every access setting.`
+        : held.length === 0
+          ? 'The snapshot holds none of them.'
+          : `${String(whole)} of the ${String(held.length)} the snapshot holds ${whole === 1 ? 'holds' : 'hold'} every access setting.`;
+    issue(
+      store,
+      snapshotId,
+      'info',
+      'ACCESS_RETRIEVED',
+      `${plural(access.length, 'component', 'components')} of the ${types.length === 1 ? 'type' : 'types'} ${andList(types)} ${access.length === 1 ? 'was' : 'were'} retrieved again with the ${plural(granted.length, 'component', 'components')} ${access.length === 1 ? 'it' : 'they'} can give access to, in ${plural(seq, 'retrieve', 'retrieves')}. ${holds} ${took(startedAt, endedAt)}`,
+      {
+        components: access.length,
+        granted: granted.length,
+        retrieves: seq,
+        whole,
+        held: held.length,
+        startedAt,
+        endedAt,
+      },
+    );
+  });
+}
+
 /** Why the snapshot is not asked for the active version of a flow, by the reason `FLOW_VERSION_UNKNOWN` gives. */
 const NOT_ASKED: Readonly<Record<string, string>> = {
   'no-definition': 'The snapshot holds no definition of the flow, which would name its active version.',
@@ -1470,6 +1652,13 @@ function finish(store: Store, snapshotId: number): void {
   store.write(() => {
     const coverage = new Map(readCoverage(store, snapshotId).map((row) => [row.type, row]));
     const counts = countInventory(store, snapshotId);
+    // The types of the access components that did not come back in the retrieve of their own.
+    const incomplete = new Set(
+      readIssuesOf(store, snapshotId, 'ACCESS_INCOMPLETE').flatMap((one) => {
+        const types = one.details?.['types'];
+        return Array.isArray(types) ? types.filter((type) => typeof type === 'string') : [];
+      }),
+    );
     for (const [type, count] of [...counts].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const row = coverage.get(type);
       const notes = [row?.note ?? null];
@@ -1528,7 +1717,7 @@ function finish(store: Store, snapshotId: number): void {
           { type, ...named(unlisted) },
         );
       }
-      if (ACCESS_TYPES.has(type) && count.retrieved > 0) notes.push(ACCESS_NOTE);
+      if (incomplete.has(type)) notes.push(ACCESS_NOTE);
       const note = notes.filter((one) => one !== null).join(' ');
       addCoverage(store, snapshotId, {
         type,

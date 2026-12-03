@@ -776,6 +776,10 @@ function progressLines(source: string, write: (line: string) => void): (event: S
       write(
         `Snapshot #${String(event.snapshot)}: ${String(event.done)} of ${count(event.chunks, 'chunk is', 'chunks are')} stored.`,
       );
+    } else if (event.step === 'access') {
+      write(
+        `Snapshot #${String(event.snapshot)}: every chunk is stored. Retrieving ${count(event.components, 'profile, permission set or group', 'profiles, permission sets and groups')} again, with ${count(event.granted, 'component', 'components')} ${event.components === 1 ? 'it' : 'they'} can give access to.`,
+      );
     } else if (event.step === 'flow-versions') {
       write(
         `Snapshot #${String(event.snapshot)}: every chunk is stored. Asking for the active version of ${count(event.flows, 'flow', 'flows')} whose latest version is not active.`,

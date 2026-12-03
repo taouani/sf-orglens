@@ -41,12 +41,16 @@ export function besidesKnownGap<T extends Reported>(issues: readonly T[]): T[] {
 }
 
 /**
- * The issues of a report on a snapshot of an org that holds the whole fixture project, without the one warning that
- * every such snapshot holds since Phase 4: its profile and permission sets hold only a part of their access settings
- * (`ACCESS_INCOMPLETE`, which `org-snapshot.test.ts` holds word for word). It has to be there exactly once.
+ * The issues of a report on a snapshot of an org that holds the whole fixture project, without the one note that
+ * every such snapshot holds since decision record 0126: its profile, permission sets, group and muting permission set
+ * were retrieved again with every component they can give access to (`ACCESS_RETRIEVED`, which `org-snapshot.test.ts`
+ * holds word for word). It has to be there exactly once, and each of them has to have come back: no warning
+ * `ACCESS_INCOMPLETE` may be among the issues.
  */
 export function besidesAccess<T extends Reported>(issues: readonly T[]): T[] {
-  const access = issues.filter((issue) => issue.severity === 'warning' && issue.code === 'ACCESS_INCOMPLETE');
-  if (access.length !== 1) throw new Error(`The warning ACCESS_INCOMPLETE is reported ${String(access.length)} times.`);
+  const access = issues.filter((issue) => issue.severity === 'info' && issue.code === 'ACCESS_RETRIEVED');
+  if (access.length !== 1) throw new Error(`The note ACCESS_RETRIEVED is reported ${String(access.length)} times.`);
+  const incomplete = issues.filter((issue) => issue.code === 'ACCESS_INCOMPLETE').length;
+  if (incomplete !== 0) throw new Error(`The warning ACCESS_INCOMPLETE is reported ${String(incomplete)} times.`);
   return issues.filter((issue) => !access.includes(issue));
 }
