@@ -8,28 +8,31 @@
 ## Context
 
 Record [0126](0126-the-access-components-are-retrieved-again-after-the-chunks.md) built the retrieve of record
-[0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md): after the chunks, a snapshot of an org retrieves
-every profile, permission set, group and muting permission set again, with every component of the types they can give
-access to that the chunks brought, the flows among them, and keeps what comes back of the four types.
+[0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md): after the chunks, a snapshot of an org
+retrieves every profile, permission set, group and muting permission set again, with every component of the types they
+can give access to that the chunks brought, the flows among them, and keeps what comes back of the four types.
 
-Run 43 of "Live org" made that retrieve on the test org (section 11 of
-[the note of the test org](../research/phase-4/real-org.md)). All 77 components of the four types came back, and the
-fixture project was the same as in the repository. One thing moved against run 42, which held the profile of the
-fixture project as its chunk let it through: the profile `Billing_Clerk` held 8 entries `flowAccesses` in run 42, one
-for each flow of the org, which the comparison explained, and none in run 43. The retrieve of record 0105 in run 39
-held the flows too and gave the same profile no such entry either. The chunks ask for every type the org lists, the
-definitions of the flows (`FlowDefinition`) among them, and the two retrieves of the access components do not. An
-issue of the Salesforce command line reports the same: a profile came back with no entry `flowAccesses` from a
-retrieve of a flow, and with the entry once the definition of the flow was asked for too
+Run 43 of "Live org" made that retrieve on the test org (section 11 of [the note of the test
+org](../research/phase-4/real-org.md)). All 77 components of the four types came back, and the fixture project was the
+same as in the repository, but for the user of the outbound message. One thing moved against run 42, which held the
+profile of the fixture project as its chunk let it through: the profile `Billing_Clerk` held 8 entries `flowAccesses`
+in run 42, one for each flow of the org, which the comparison explained, and none in run 43. The retrieve of record
+0105 in run 39 held every flow too, and gave none of the 45 profiles an entry `flowAccesses`, though it gave each an
+entry for every class, application and page of the retrieve, also where the entry gives nothing. The chunks ask for
+every type the org lists, the definitions of the flows (`FlowDefinition`) among them, and the two retrieves of the
+access components do not. The profile was in the first chunk of run 42, which held the flows and their definitions:
+its entries for fields, classes and page layouts name components of that chunk, which the planner fills in the order
+of the types `[my reading]`. An issue of the Salesforce command line reports the same: a profile came back with no
+entry `flowAccesses` from a retrieve of a flow, and with the entry once the definition of the flow was asked for too
 ([forcedotcom/cli#2856](https://github.com/forcedotcom/cli/issues/2856)). That the definitions are what Salesforce
-writes the entries for is my reading of the two runs and the issue `[unverified]`: the issue changed two things at
-once, the logs do not say which chunk held the profile, and the documentation of the Metadata API does not say which
-members make Salesforce write the entry.
+writes the entries for is my reading of the runs and the issue `[unverified]`: the issue changed two things at once,
+and the documentation of the Metadata API does not say which members make Salesforce write the entry.
 
-The profile of the fixture project gives access to no flow, so run 43 lost no grant of it. A profile of another org
-that does would lose it: the retrieve of record 0126 replaces the file its chunk held. A permission set is not
-affected, as it comes back whole also alone (run 39), and the entry `flowAccesses` of the permission set
-`Invoice_Manager` came back in run 43.
+The profile of the fixture project gives access to no flow, so run 43 lost no grant of it, and every entry
+`flowAccesses` of a profile seen so far gave nothing. A profile of another org that gives access to a flow would lose
+that entry where Salesforce leaves it out as it left out these `[unverified]`: the retrieve of record 0126 replaces
+the file its chunk held. A permission set is not affected, as it comes back whole also alone (run 39), and the entry
+`flowAccesses` of the permission set `Invoice_Manager` came back in run 43.
 
 ## Decision
 
@@ -50,3 +53,7 @@ affected, as it comes back whole also alone (run 39), and the entry `flowAccesse
 - Whether the profile gets its entries `flowAccesses` back is shown by the next run of "Live org": the explained
   differences of the profile hold the 8 entries again where it does. Whether an entry that gives access to a flow
   comes back is not shown on the test org, as the profile of the fixture project gives access to no flow.
+- A source that leaves `FlowDefinition` out (`exclude_types`) asks for no definition here either. Its profiles can
+  hold no entry for a flow, and no warning says so: the note `ACCESS_RETRIEVED` counts 0 definitions. The same holds
+  for a flow whose definition did not come back with its chunk. A warning for it waits for the next run, which shows
+  whether the definitions are what the entries need.

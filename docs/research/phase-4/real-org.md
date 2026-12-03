@@ -13,7 +13,7 @@ Six runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used,
 - run 41, with the step "read", at the commit of pull request 155, which changed the comparison after run 40 (section
   9);
 - run 42, with the step "read", at the commit of pull request 157, which gave the fixture profile the user permissions
-  of run 41 (section 10).
+  of run 41 (section 10);
 - run 43, with the step "read", at the commit of pull request 166, the first run with the retrieve of the access
   components of work package 6 (section 11).
 
@@ -22,9 +22,8 @@ files. Nothing was read from the org in another way, and no file of the org was 
 [`../phase-3/real-org.md`](../phase-3/real-org.md), describes the org and the steps "deploy" and "read". This note
 says what is new: the three steps of work package 2 that answer Q4, Q5 and Q6 of the plan (decision records 0105,
 0106 and 0107), sections 8 to 10 the comparison of work package 3, and section 11 the retrieve of the access
-components of work package 6. Each claim is marked with the run that shows
-it, such as `[run 38]`, or with `[my reading]` where it rests on my reading of the code or the files, or with
-`[unverified]`.
+components of work package 6. Each claim is marked with the run that shows it, such as `[run 38]`, or with
+`[my reading]` where it rests on my reading of the code or the files, or with `[unverified]`.
 
 In short:
 
@@ -56,8 +55,9 @@ In short:
   the fixture holds now (sections 8 to 10).
 - **The retrieve of the access components brings all 77 of the test org back** `[run 43]`, and the permission sets of
   the fixture project hold every grant of their files, which meets the second half of pass mark 5. The profile of the
-  project lost the 8 entries for flows its chunk had given it, which gave nothing: the retrieve held the flows without
-  their definitions. Record 0128 asks for those too (section 11).
+  project lost the 8 entries for flows its chunk had given it, of which those for the 7 flows of the project gave
+  nothing. The retrieve held the flows without their definitions, which I read as the cause `[my reading]`, and
+  record 0128 asks for those too (section 11).
 
 ## Conditions
 
@@ -480,7 +480,7 @@ muting permission sets the org lists again, with 653 components they can give ac
 seconds. All 77 came back. The warning `ACCESS_INCOMPLETE` of the types `PermissionSet` and `Profile`, which run 42
 had, is gone, and the note `ACCESS_RETRIEVED` is in its place. The snapshot asked the Metadata API 410 times, 19 more
 than in run 42, and held the same 5,174 files, with 387,622 bytes more, which I read as the entries the profiles now
-hold for the components outside their chunks `[my reading]`. The observations are 59, as in run 42: the note took the
+hold for components their chunks did not hold `[my reading]`. The observations are 59, as in run 42: the note took the
 place of the warning.
 
 **The files and the components** `[run 43]`. They are as in run 42 (section 10). Of the 188 files, 110 are the same,
@@ -505,14 +505,17 @@ which 31,006 have the reason `permission`: references from the four types, of wh
 **The entries for flows of the profile** `[run 43]`. The table of explained differences of run 42 had a line for the
 profile `Billing_Clerk`: 8 entries `flowAccesses` that the org added, all explained. Run 43 has no such line, and
 every other line of the profile is as in run 42. The profile came back from the retrieve of record 0126 with no entry
-`flowAccesses`, and the retrieve of record 0105 in run 39 gave it none either (section 3), though both held every
-flow. The org has 8 flows, 7 of them of the project, so the 8 entries of run 42 were one for each flow, and since the
-comparison explained those of the 7 flows the project defines, they gave nothing `[my reading]`. The chunks ask for
-the definitions of the flows (`FlowDefinition`) too, and the two retrieves of the access components did not. An issue
-of the Salesforce command line reports that a profile got its entry `flowAccesses` once the definition of the flow was
-in the retrieve ([forcedotcom/cli#2856](https://github.com/forcedotcom/cli/issues/2856)) `[unverified]`. Record 0128
-makes the retrieve ask for the definitions. Run 43 lost no grant of the project, as its profile gives access to no
-flow. A profile of another org that does would have lost it.
+`flowAccesses`, and the retrieve of record 0105 in run 39 gave it none either, though both held every flow. That
+retrieve gave none of the other 44 profiles an entry `flowAccesses`, but each an entry for every class, application
+and page, also where the entry gives nothing `[run 39]`. The org has 8 flows, 7 of them of the project, so the 8
+entries of run 42 were one for each flow, and since the comparison explained those of the 7 flows the project defines,
+they gave nothing `[my reading]`. The chunks ask for the definitions of the flows (`FlowDefinition`) too, and the two
+retrieves of the access components did not. An issue of the Salesforce command line reports that a profile got its
+entry `flowAccesses` once the definition of the flow was in the retrieve
+([forcedotcom/cli#2856](https://github.com/forcedotcom/cli/issues/2856)) `[unverified]`. Record 0128 makes the
+retrieve ask for the definitions. Run 43 lost no grant of the project, as its profile gives access to no flow. A
+profile of another org that does would have lost it where Salesforce leaves such an entry out as it left out these
+`[unverified]`: every entry `flowAccesses` of a profile seen so far gave nothing.
 
 **What the next run shows.** With record 0128, the line of the 8 entries `flowAccesses` of the profile should come
 back in the explained differences, and the line of the retrieve counts the definitions of the flows `[my reading]`.

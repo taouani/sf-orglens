@@ -234,7 +234,7 @@ they have below a package directory, such as `classes/Foo.cls`.
   permission, tab, flow, page layout and record type that the chunks brought, also an object the org does not list
   that came for the sake of its fields (decision record
   [0126](adr/0126-the-access-components-are-retrieved-again-after-the-chunks.md)), and with the definition of each
-  flow, without which Salesforce gives a profile no entry for a flow (decision record
+  flow, without which a profile came back from the test org with no entry for a flow (decision record
   [0128](adr/0128-the-access-retrieve-asks-for-the-definitions-of-the-flows.md)). What comes back of the four types
   takes the place of what the chunks held, and nothing else of that retrieve is kept. One whose chunk failed is in
   the snapshot when it comes back, and the failure of a chunk that held nothing else is no longer an error. A

@@ -884,7 +884,6 @@ export function missingLines(
   return lines;
 }
 
-/** Says what the database holds of a snapshot. Returns whether every component and file of the fixture project is in it. */
 /**
  * What the retrieve of the profiles, permission sets, groups and muting permission sets said in its note (decision
  * record 0126), in numbers only: how many of the four types were asked for with how many other components and, since
@@ -1031,6 +1030,7 @@ export function standardObjectLines(
   ];
 }
 
+/** Says what the database holds of a snapshot. Returns whether every component and file of the fixture project is in it. */
 function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
   const files = store.get(
     `SELECT COUNT(*) AS files, COALESCE(SUM(b.raw_size), 0) AS bytes

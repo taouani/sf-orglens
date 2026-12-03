@@ -1996,8 +1996,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             path: `${folder}/${member.fullName}${ending}`,
             text: text.replace(/ {4}<(\w+)>\n((?: {8}.*\n)+) {4}<\/\1>\n/g, (block, element: string, body: string) => {
               const name = /<(?:apexClass|object|field|layout|flow)>([^<]*)</.exec(body)?.[1] ?? '';
-              // An entry for a flow only where the retrieve holds the definition of the flow, as run 43 of "Live org"
-              // showed (decision record 0128).
+              // An entry for a flow only where the retrieve holds the definition of the flow, as runs 39 and 43 of
+              // "Live org" suggest (decision record 0128).
               const given =
                 element === 'classAccesses'
                   ? asked('ApexClass', name)
@@ -2089,7 +2089,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect(grants(dir)).toEqual(WHOLE_GRANTS);
       });
 
-      it('asks for the definitions of the flows, without which a profile comes back with no access to a flow (decision record 0128)', async () => {
+      it('asks for the definitions of the flows, which the mock org needs to give a profile its access to a flow (decision record 0128)', async () => {
         const flow = 'flows/Invoice_Object_Name.flow-meta.xml';
         const profile = (ACCESS_PROJECT[PROFILE] ?? '').replace(
           '    <custom>true</custom>\n',

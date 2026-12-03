@@ -244,8 +244,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   both only where the start or a result is of a type they name. A snapshot of an org retrieves the four types again
   after the chunks, in a retrieve of their own with every class, page, object, application, custom permission, tab,
   flow, page layout and record type the chunks brought, listed or not, and the definition of each flow, without
-  which Salesforce gives a profile no entry for a flow (`retrieveAccess` of `api/org-snapshot.ts`, decision records
-  0126 and 0128). What comes back of the four types replaces what the chunks held, and nothing else of it is
+  which a profile came back from the test org with no entry for a flow (`retrieveAccess` of `api/org-snapshot.ts`,
+  decision records 0126 and 0128). What comes back of the four types replaces what the chunks held, and nothing else of it is
   kept, and a `RETRIEVE_FAILED` that named only components of the four types that came back is removed. A retrieve
   that fails is tried in two halves of the four types, each with all the others (`CHUNK_SPLIT`). After
   `failuresInARow` failures in a row, or one retrieve that gives no result, the rest is not asked for.

@@ -217,9 +217,10 @@ const GRANTED_TYPES: readonly string[] = [
   'RecordType',
 ];
 /**
- * What the retrieve of their own asks for besides, though no entry names it: the definition of each flow. Salesforce
- * writes the entries `flowAccesses` of a profile only where the retrieve holds the definitions of the flows, as run 43
- * of "Live org" showed (decision record 0128).
+ * What the retrieve of their own asks for besides, though no entry names it: the definition of each flow. A profile
+ * came back with no entry `flowAccesses` from a retrieve that held the flows without their definitions, in runs 39 and
+ * 43 of "Live org", and an issue of the Salesforce command line reports the entry once the definition was asked for.
+ * That the definitions bring the entries back is not measured yet (decision record 0128).
  */
 const BESIDE_TYPES: readonly string[] = ['FlowDefinition'];
 const ACCESS_NOTE = 'Holds only a part of the access settings.';
@@ -1153,7 +1154,7 @@ const andList = (items: readonly string[]): string =>
  * The members are the components of the four types the org listed, and with each retrieve every component of
  * `GRANTED_TYPES` the snapshot holds: those the org listed, by their listed names, and those it did not list and that
  * came back for the sake of their parts, such as a standard object. Every component of `BESIDE_TYPES` the snapshot
- * holds is asked for as well: the definition of a flow, without which a profile comes back with no access to a flow
+ * holds is asked for as well: the definition of a flow, without which a profile came back with no access to a flow
  * (decision record 0128). A component the chunks did not bring is not asked for, as it would fail every retrieve it is
  * in. A retrieve that fails is tried again with the components of the four types in two halves, each with all the
  * others, down to one. After `failuresInARow` such retrieves in a row, or one that gave no result after
