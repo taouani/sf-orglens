@@ -13,8 +13,8 @@
  * The user permissions that an entry turns on, such as `ViewAllData`, name no component: they are the attribute
  * `userPermissions` of the profile or the permission set, in the order of the file, and `mutedUserPermissions` of a
  * muting permission set. A profile names a page layout for the records of an object or of a record type, which is read
- * as its name alone, the page or component that overrides an action for its users, as an object does, and the flow or
- * the Visualforce page of a login flow. A standard tab, such as `standard-Account`, is no component of the Metadata
+ * as its name alone where it is built as the name of a layout, the page or component that overrides an action for its
+ * users, as an object does, and the flow or the Visualforce page of a login flow. A standard tab, such as `standard-Account`, is no component of the Metadata
  * API and gives nothing. The other entries, such as the hours and the addresses a user can log in from, the data
  * categories, the external data sources, the principals of an external credential, the agents and the statuses of
  * presence, are not read.
@@ -92,6 +92,17 @@ const LOGIN_FLOW: readonly (readonly [string, string])[] = [
 ];
 
 const isTrue = (entry: XmlElement, local: string): boolean => textOf(childOf(entry, local)) === 'true';
+
+/**
+ * Whether a text can be the name of a page layout: the name of its object before a hyphen, and a name of its own in
+ * which the Metadata API writes a character such as a bracket as `%` and two hexadecimal digits (`Case-Case %28Support%29
+ * Layout`). A token of a build tool, such as `%%%NAMESPACE%%%`, is neither (decision record 0127).
+ */
+const isLayoutName = (text: string): boolean => {
+  const hyphen = text.indexOf('-');
+  return hyphen > 0 && LAYOUT_OBJECT.test(text.slice(0, hyphen)) && !/%(?![0-9A-Fa-f]{2})/.test(text);
+};
+const LAYOUT_OBJECT = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 /** What the flags of an entry give, in the order of `ACCESS`. */
 const accessOf = (entry: XmlElement, flags: readonly (readonly [string, Access])[]): Access[] =>
@@ -173,7 +184,10 @@ export function readPermissions(document: XmlDocument, element: XmlElement, mute
       if (shown === undefined || textOf(tab)?.startsWith('standard-') !== false) continue;
       reader.name(tab, (at) => ({ form: 'component', type: 'CustomTab', at, kind: 'grants', ...grant([shown]) }));
     } else if (local === 'layoutAssignments') {
-      reader.wholeName(childOf(entry, 'layout'), (at) => ({ form: 'component', type: 'Layout', at, via: 'layout' }));
+      const layout = childOf(entry, 'layout');
+      if (isLayoutName(textOf(layout) ?? '')) {
+        reader.wholeName(layout, (at) => ({ form: 'component', type: 'Layout', at, via: 'layout' }));
+      } else reader.refuse(layout);
     } else if (local === 'profileActionOverrides') readActionOverride(reader, entry);
     else if (local === 'loginFlows') {
       // The flow or the Visualforce page a user of the profile goes through when logging in.

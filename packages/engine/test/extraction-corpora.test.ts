@@ -967,9 +967,9 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
 
 /**
  * The names of the files of a profile, a permission set, a permission set group and a muting permission set, in the
- * source format and in the metadata format.
+ * source format and in the metadata format. A name that starts with a dot, such as `.profile` of a shell, is none.
  */
-const PERMISSION_FILE = /\.(?:profile|permissionset|permissionsetgroup|mutingpermissionset)(?:-meta\.xml)?$/;
+const PERMISSION_FILE = /^[^.].*\.(?:profile|permissionset|permissionsetgroup|mutingpermissionset)(?:-meta\.xml)?$/;
 
 /** The folders of the metadata format that hold such files, by the name the Metadata API gives them. */
 const PERMISSION_FOLDER = /\/(?:profiles|permissionsets|permissionsetgroups|mutingpermissionsets)$/i;
@@ -1009,96 +1009,147 @@ function foldersOf(name: string, folder: string, paths: readonly string[]): stri
 const textIn = (entry: PlainElement, local: string): string =>
   entry.children.find((child) => child.name === local)?.text?.trim() ?? '';
 const isTrue = (entry: PlainElement, local: string): boolean => textIn(entry, local) === 'true';
-const hasA = (entry: PlainElement, local: string): number =>
-  entry.children.some((child) => child.name === local) ? 1 : 0;
+
+/** A name that an entry gives: the element that holds it, its text and the type of what it names. */
+interface EntryName {
+  readonly element: string;
+  readonly text: string;
+  readonly type: string;
+}
+
+/** The name in `element` of an entry, of the type that is given, where the entry gives it and the element holds one. */
+const nameIn = (entry: PlainElement, element: string, type: string, gives = true): EntryName[] => {
+  const text = textIn(entry, element);
+  return gives && text !== '' ? [{ element, text, type }] : [];
+};
+
+/** The entries that give the one access there is when they are enabled: the element that names the component, its type. */
+const ENABLED_ENTRIES: Readonly<Record<string, readonly [string, string]>> = {
+  classAccesses: ['apexClass', 'ApexClass'],
+  pageAccesses: ['apexPage', 'ApexPage'],
+  customPermissions: ['name', 'CustomPermission'],
+  flowAccesses: ['flow', 'Flow'],
+  customMetadataTypeAccesses: ['name', 'CustomObject'],
+  customSettingAccesses: ['name', 'CustomObject'],
+};
 
 /**
- * How many names each entry of a profile, a permission set or a group gives, as decision record 0125 says, counted
- * from what `fast-xml-parser` reads of its file: the second opinion. A name is a reference or, where it is not read as
- * a name, a `NAME_NOT_READ`. An entry that gives no access gives none, and an entry this table does not hold is not read.
+ * The names each entry of a profile, a permission set or a group gives, as decision records 0125 and 0127 say, from
+ * what `fast-xml-parser` reads of its file: the second opinion. An entry that gives no access gives none, and an entry
+ * this table does not hold is not read. What overrides an action is counted by its `via`, since its type depends on how
+ * the override is written.
  */
-const NAMES_OF_AN_ENTRY: Readonly<Record<string, (entry: PlainElement) => number>> = {
+const NAMES_OF_AN_ENTRY: Readonly<Record<string, (entry: PlainElement) => EntryName[]>> = {
   objectPermissions: (entry) =>
-    [
-      'allowCreate',
-      'allowRead',
-      'allowEdit',
-      'allowDelete',
-      'viewAllRecords',
-      'modifyAllRecords',
-      'viewAllFields',
-    ].some((flag) => isTrue(entry, flag))
-      ? 1
-      : 0,
-  fieldPermissions: (entry) => (isTrue(entry, 'readable') || isTrue(entry, 'editable') ? 1 : 0),
-  recordTypeVisibilities: (entry) => (isTrue(entry, 'visible') ? 1 : 0),
-  applicationVisibilities: (entry) => (isTrue(entry, 'visible') ? 1 : 0),
+    nameIn(
+      entry,
+      'object',
+      'CustomObject',
+      [
+        'allowCreate',
+        'allowRead',
+        'allowEdit',
+        'allowDelete',
+        'viewAllRecords',
+        'modifyAllRecords',
+        'viewAllFields',
+      ].some((flag) => isTrue(entry, flag)),
+    ),
+  fieldPermissions: (entry) =>
+    nameIn(entry, 'field', 'CustomField', isTrue(entry, 'readable') || isTrue(entry, 'editable')),
+  recordTypeVisibilities: (entry) => nameIn(entry, 'recordType', 'RecordType', isTrue(entry, 'visible')),
+  applicationVisibilities: (entry) => nameIn(entry, 'application', 'CustomApplication', isTrue(entry, 'visible')),
   ...Object.fromEntries(
     ['tabVisibilities', 'tabSettings'].map((local) => [
       local,
       (entry: PlainElement) =>
-        ['DefaultOn', 'DefaultOff', 'Visible', 'Available'].includes(textIn(entry, 'visibility')) &&
-        !textIn(entry, 'tab').startsWith('standard-')
-          ? 1
-          : 0,
+        nameIn(
+          entry,
+          'tab',
+          'CustomTab',
+          ['DefaultOn', 'DefaultOff', 'Visible', 'Available'].includes(textIn(entry, 'visibility')) &&
+            !textIn(entry, 'tab').startsWith('standard-'),
+        ),
     ]),
   ),
   ...Object.fromEntries(
-    [
-      'classAccesses',
-      'pageAccesses',
-      'customPermissions',
-      'flowAccesses',
-      'customMetadataTypeAccesses',
-      'customSettingAccesses',
-    ].map((local) => [local, (entry: PlainElement) => (isTrue(entry, 'enabled') ? 1 : 0)]),
+    Object.entries(ENABLED_ENTRIES).map(([local, [element, type]]) => [
+      local,
+      (entry: PlainElement) => nameIn(entry, element, type, isTrue(entry, 'enabled')),
+    ]),
   ),
-  layoutAssignments: (entry) => hasA(entry, 'layout'),
-  profileActionOverrides: (entry) => hasA(entry, 'content'),
-  loginFlows: (entry) => hasA(entry, 'flow') + hasA(entry, 'vfFlowPage'),
-  permissionSets: () => 1,
-  mutingPermissionSets: () => 1,
+  layoutAssignments: (entry) => nameIn(entry, 'layout', 'Layout'),
+  profileActionOverrides: (entry) =>
+    nameIn(entry, 'content', 'action-override', !['Default', 'Standard'].includes(textIn(entry, 'type'))),
+  loginFlows: (entry) => [...nameIn(entry, 'flow', 'Flow'), ...nameIn(entry, 'vfFlowPage', 'ApexPage')],
+  permissionSets: (entry) =>
+    entry.text?.trim() ? [{ element: 'permissionSets', text: entry.text.trim(), type: 'PermissionSet' }] : [],
+  mutingPermissionSets: (entry) =>
+    entry.text?.trim()
+      ? [{ element: 'mutingPermissionSets', text: entry.text.trim(), type: 'MutingPermissionSet' }]
+      : [],
 };
 
-/** The names and the user permissions that the second opinion finds in the file of a profile, a set or a group. */
-function namedBySecondOpinion(text: string): { readonly names: number; readonly userPermissions: number } {
-  const root = secondOpinion(text);
-  let names = 0;
+/** The token that the build tool of the codebases writes before a name of their packages. */
+const BUILD_TOKEN = '%%%NAMESPACE%%%';
+
+/**
+ * What the second opinion finds in the file of a profile, a set or a group: the names its entries give, by the type of
+ * what they name, or by the element that holds a name the reader cannot read, which is one that holds the token of the
+ * build tool, and the user permissions it turns on.
+ */
+function namedBySecondOpinion(text: string): {
+  readonly names: Record<string, number>;
+  readonly userPermissions: number;
+} {
+  const names: string[] = [];
   let userPermissions = 0;
-  for (const entry of root.children) {
-    names += NAMES_OF_AN_ENTRY[entry.name]?.(entry) ?? 0;
+  for (const entry of secondOpinion(text).children) {
+    for (const name of NAMES_OF_AN_ENTRY[entry.name]?.(entry) ?? []) {
+      names.push(name.text.includes(BUILD_TOKEN) ? `not read ${name.element}` : name.type);
+    }
     if (entry.name === 'userPermissions' && isTrue(entry, 'enabled')) userPermissions += 1;
   }
-  return { names, userPermissions };
+  return { names: counted(names), userPermissions };
 }
+
+/** The user permissions a component turns on, or a muting permission set takes away. */
+const userPermissionsOf = (component: AnalysedComponent): number => {
+  const kept = component.attrs?.['userPermissions'] ?? component.attrs?.['mutedUserPermissions'];
+  return Array.isArray(kept) ? kept.length : 0;
+};
 
 /**
  * What the analysis gave on 3 December 2026 for every profile, permission set, permission set group and muting
- * permission set in the whole repository of each codebase (work package 6 of Phase 4, decision record 0125): 28 files
- * of profiles, 43 of permission sets, one group and no muting permission set. Only Apex Recipes, Nebula Logger, PMM and
- * Coral Cloud keep some in their package folders. The others stand in the folders that the build tool of a codebase
- * deploys to the orgs of its developers and its tests (`unpackaged/config`), in the plugins and the recipes of Nebula
- * Logger, and in the resources of the tests of Outbound Funds.
+ * permission set in the whole repository of each codebase (work package 6 of Phase 4, decision records 0125 and 0127):
+ * 28 files named as profiles, of which 27 hold one, 43 permission sets, one group and no muting permission set. Only
+ * Apex Recipes, Nebula Logger, PMM and Coral Cloud keep some in their package folders. The others stand in the folders
+ * that the build tool of a codebase deploys to the orgs of its developers and its tests (`unpackaged/config` and the
+ * like), in the plugins, the recipes, the configuration of the scratch orgs and the managed package of Nebula Logger,
+ * whose profile there holds no entry, in the folder of the guest profile of Coral Cloud, which its scripts deploy, in
+ * the resources of the tests of Outbound Funds, and in its folder `lib`.
  *
- * - `files`: the files, by the type of their component. The file of a profile that Outbound Funds keeps in `lib` holds
- *   a manifest (`Package`), with which its build tool deploys the profile of the administrator. The analysis refuses it
- *   with `METADATA_UNEXPECTED`, the only error (`NO_PERMISSIONS`).
+ * - `files`: the files, by the type of their component. The file of a profile in `lib` of Outbound Funds holds a
+ *   manifest (`Package`), which the task `update_admin_profile` of its build tool is given (`cumulusci.yml`). The
+ *   analysis refuses it with `METADATA_UNEXPECTED`, the only error (`NO_PERMISSIONS`).
  * - `references`: the references by their `via`, the type of their target and its resolution. Every one is
- *   `confirmed`. An `external` target is a standard object, field or application, or an object or a field of a package
- *   that NPSP builds on (`npe01`, `npe03`, `npe4`, `npe5`, `npo02`), of which it holds no file. An `unresolved` one is
- *   what no folder that is read defines: a layout named with the token of the build tool, which is read by its whole
- *   name (NPSP 32, PMM 8, EDA 44); a layout, a record type of opportunities or an application that another folder of
- *   the build tool defines (NPSP 3, 12 and 1); a layout of a standard object that no folder defines (EDA 10); the class
- *   of the recipes of Nebula Logger that the profiles of its scratch orgs grant, and three fields of its extra tests that
- *   its recipes grant; a field without a prefix that NPSP grants on an object of a package it builds on; and two classes
- *   that Volunteers for Salesforce grants and does not hold, `ChangePasswordController` and its test.
+ *   `confirmed` and of the origin `parser:xml`. An `external` target is a standard object, field or application, or an
+ *   object or a field of a package that NPSP builds on (`npe01`, `npe03`, `npe4`, `npe5`, `npo02`), of which it holds no
+ *   file. An `unresolved` one is what no folder that is read defines: a layout, a record type of opportunities or an
+ *   application that another folder of the build tool defines (NPSP 3, 12 and 1); a layout of a standard object that
+ *   no folder defines (EDA 10); the class of the recipes of Nebula Logger that the profiles of its scratch orgs grant,
+ *   and three fields of its extra tests that its recipes grant; a field without a prefix that NPSP grants on an object
+ *   of a package it builds on, which no file defines; and two classes that Volunteers for Salesforce grants and does not
+ *   hold, `ChangePasswordController` and its test.
  * - `userPermissions`: the user permissions the files turn on, which name no component.
- * - `issues`: each `NAME_NOT_READ` is a name that holds a token of the build tool, `%%%NAMESPACE%%%` or
- *   `%%%NAMESPACED_ORG%%%`, which it replaces before it deploys: 1,903 names, of 1,436 fields, 153 classes, 143 tabs, 89
- *   objects, 47 pages, 19 record types, 12 applications and 4 custom settings. Every name of Outbound Funds holds one.
+ * - `issues`: each `NAME_NOT_READ` is a name that holds the token `%%%NAMESPACE%%%`, which the build tool replaces
+ *   before it deploys: 1,987 names, of 1,436 fields, 153 classes, 143 tabs, 89 objects, 84 layouts, 47 pages, 19 record
+ *   types, 12 applications and 4 custom settings. Every name of Outbound Funds holds it. Before decision record 0127,
+ *   the 84 layouts were references that did not resolve, without a warning.
  *
- * The second opinion counts the names of every entry and the user permissions of every file. 25 references drawn at
- * random were read beside their files by hand: the access, the target and its resolution are right.
+ * The second opinion gives, for every file, the names by the type of what they name or by the element of a name that is
+ * not read, and the user permissions. 25 references drawn at random were read beside their files by hand: the access,
+ * the target and its resolution are right in each. `docs/research/phase-4/public-permissions.md` lists them.
  */
 interface ExpectedPermissions {
   readonly files: Readonly<Record<string, number>>;
@@ -1139,14 +1190,14 @@ const EXPECTED_PERMISSIONS: Readonly<Record<string, ExpectedPermissions>> = {
     files: { PermissionSet: 2, Profile: 9 },
     references: {
       'layout Layout resolved': 4,
-      'layout Layout unresolved': 54,
+      'layout Layout unresolved': 10,
       'permission CustomApplication external': 1,
       'permission CustomApplication resolved': 2,
       'permission CustomField resolved': 14,
       'permission RecordType resolved': 4,
     },
     userPermissions: 1,
-    issues: { NAME_NOT_READ: 74 },
+    issues: { NAME_NOT_READ: 118 },
   },
   'nebula-logger': {
     files: { PermissionSet: 7, Profile: 4 },
@@ -1168,7 +1219,7 @@ const EXPECTED_PERMISSIONS: Readonly<Record<string, ExpectedPermissions>> = {
     files: { PermissionSet: 12, Profile: 9 },
     references: {
       'layout Layout resolved': 20,
-      'layout Layout unresolved': 35,
+      'layout Layout unresolved': 3,
       'permission CustomApplication resolved': 3,
       'permission CustomApplication unresolved': 1,
       'permission CustomField external': 226,
@@ -1181,7 +1232,7 @@ const EXPECTED_PERMISSIONS: Readonly<Record<string, ExpectedPermissions>> = {
       'permission RecordType unresolved': 12,
     },
     userPermissions: 180,
-    issues: { NAME_NOT_READ: 1213 },
+    issues: { NAME_NOT_READ: 1245 },
   },
   'outbound-funds': {
     files: { PermissionSet: 2, Profile: 1 },
@@ -1192,7 +1243,6 @@ const EXPECTED_PERMISSIONS: Readonly<Record<string, ExpectedPermissions>> = {
   pmm: {
     files: { PermissionSet: 6, Profile: 3 },
     references: {
-      'layout Layout unresolved': 8,
       'permission ApexClass resolved': 19,
       'permission CustomApplication resolved': 3,
       'permission CustomField external': 33,
@@ -1202,7 +1252,7 @@ const EXPECTED_PERMISSIONS: Readonly<Record<string, ExpectedPermissions>> = {
       'permission CustomTab resolved': 23,
     },
     userPermissions: 35,
-    issues: { NAME_NOT_READ: 252 },
+    issues: { NAME_NOT_READ: 260 },
   },
   'volunteers-for-salesforce': {
     files: { PermissionSet: 2, Profile: 1 },
@@ -1443,20 +1493,25 @@ describe('the analysis of the public codebases', () => {
             one.issues.filter((issue) => issue.severity === 'error').map((issue) => `${one.file} ${issue.code}`),
           ),
         ).toEqual(refused.map((file) => `${file} METADATA_UNEXPECTED`));
-        // Each entry that names something gives a reference or says that its name is not read, as the second opinion
-        // counts them, and so do the user permissions. A name is not read only where it holds a token of the build tool
-        // of the codebase.
-        const notRead = read.flatMap((one) => one.issues.filter((issue) => issue.code === 'NAME_NOT_READ'));
+        // Each name an entry gives is a reference of the type the second opinion says, also for the user permissions, or,
+        // where it holds the token of the build tool and only there, a `NAME_NOT_READ` of the element that holds it.
         for (const one of read.filter((each) => each.component.attrs !== null)) {
-          const userPermissions = one.component.attrs?.['userPermissions'];
           expect({
             file: one.file,
-            names:
-              one.component.references.length + one.issues.filter((issue) => issue.code === 'NAME_NOT_READ').length,
-            userPermissions: Array.isArray(userPermissions) ? userPermissions.length : 0,
+            names: counted([
+              ...one.component.references.map((reference) =>
+                reference.attrs?.['via'] === 'action-override' ? 'action-override' : reference.toType,
+              ),
+              ...one.issues
+                .filter((issue) => issue.code === 'NAME_NOT_READ')
+                .map((issue) => {
+                  const element = issue.details?.['element'];
+                  return `not read ${typeof element === 'string' ? element : 'none'}`;
+                }),
+            ]),
+            userPermissions: userPermissionsOf(one.component),
           }).toEqual({ file: one.file, ...namedBySecondOpinion(readFileSync(join(corpora, name, one.file), 'utf8')) });
         }
-        expect(notRead.filter((issue) => !/holds "[^"]*%%%NAMESPACE(?:D_ORG)?%%%/.test(issue.message))).toEqual([]);
         const said = {
           files: counted(read.map((one) => one.type)),
           references: counted(
@@ -1467,17 +1522,16 @@ describe('the analysis of the public codebases', () => {
               }),
             ),
           ),
-          userPermissions: read.reduce((sum, one) => {
-            const userPermissions = one.component.attrs?.['userPermissions'];
-            return sum + (Array.isArray(userPermissions) ? userPermissions.length : 0);
-          }, 0),
+          userPermissions: read.reduce((sum, one) => sum + userPermissionsOf(one.component), 0),
           issues: counted(read.flatMap((one) => one.issues.map((issue) => issue.code))),
         };
         expect(said).toEqual(EXPECTED_PERMISSIONS[name]);
-        // Every grant is confirmed.
-        expect(read.flatMap((one) => one.component.references).filter((one) => one.confidence !== 'confirmed')).toEqual(
-          [],
-        );
+        // Every reference is confirmed, and read from XML.
+        expect(
+          read
+            .flatMap((one) => one.component.references)
+            .filter((one) => one.confidence !== 'confirmed' || one.origin !== 'parser:xml'),
+        ).toEqual([]);
       },
       300_000,
     );
