@@ -233,7 +233,9 @@ they have below a package directory, such as `classes/Foo.cls`.
   them that the org lists again, in a retrieve of their own, with every class, page, object, application, custom
   permission, tab, flow, page layout and record type that the chunks brought, also an object the org does not list
   that came for the sake of its fields (decision record
-  [0126](adr/0126-the-access-components-are-retrieved-again-after-the-chunks.md)). What comes back of the four types
+  [0126](adr/0126-the-access-components-are-retrieved-again-after-the-chunks.md)), and with the definition of each
+  flow, without which Salesforce gives a profile no entry for a flow (decision record
+  [0128](adr/0128-the-access-retrieve-asks-for-the-definitions-of-the-flows.md)). What comes back of the four types
   takes the place of what the chunks held, and nothing else of that retrieve is kept. One whose chunk failed is in
   the snapshot when it comes back, and the failure of a chunk that held nothing else is no longer an error. A
   retrieve that fails is tried in two halves of the four types, each with all the others, with the note
@@ -1008,15 +1010,15 @@ file). With `not-listed`, the definition names an active version, `details.versi
 file that is analysed is known not to be the active version.
 
 `ACCESS_RETRIEVED` carries how many profiles, permission sets, groups and muting permission sets the org listed in
-`details.asked`, how many components were asked for with them in `details.granted`, the number of retrieves in
-`details.retrieves`, how many of those the snapshot holds in `details.held`, how many of them came back in
-`details.whole`, and when the first retrieve began and the last ended in `details.startedAt` and `details.endedAt`.
-`ACCESS_INCOMPLETE` names the types of the components that did not come back in `details.types`, sorted, counts
-them in `details.count` and names them in `details.components`, each as type and name. `details.givenUp` is `true`
-where the rest was not asked for after a retrieve that failed. Where a retrieve failed,
-`details.said` and `details.code` say what Salesforce said of the last one, as for `RETRIEVE_FAILED`. A snapshot
-taken before decision record 0126 has the warning with `details.types` alone, which names `Profile` and
-`PermissionSet` where the org listed a component of the type.
+`details.asked`, how many components were asked for with them in `details.granted`, how many definitions of flows in
+`details.definitions`, the number of retrieves in `details.retrieves`, how many of those the snapshot holds in
+`details.held`, how many of them came back in `details.whole`, and when the first retrieve began and the last ended
+in `details.startedAt` and `details.endedAt`. `ACCESS_INCOMPLETE` names the types of the components that did not
+come back in `details.types`, sorted, counts them in `details.count` and names them in `details.components`, each as
+type and name. `details.givenUp` is `true` where the rest was not asked for after a retrieve that failed. Where a
+retrieve failed, `details.said` and `details.code` say what Salesforce said of the last one, as for
+`RETRIEVE_FAILED`. A snapshot taken before decision record 0126 has the warning with `details.types` alone, which
+names `Profile` and `PermissionSet` where the org listed a component of the type.
 
 `TYPES_EXCLUDED` carries the types a snapshot left out in `details.types`, sorted, and their number in
 `details.count`: the types `exclude_types` names, with their parts and their folders. `TYPE_NOT_EXCLUDED` carries

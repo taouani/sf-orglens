@@ -216,6 +216,12 @@ const GRANTED_TYPES: readonly string[] = [
   'Layout',
   'RecordType',
 ];
+/**
+ * What the retrieve of their own asks for besides, though no entry names it: the definition of each flow. Salesforce
+ * writes the entries `flowAccesses` of a profile only where the retrieve holds the definitions of the flows, as run 43
+ * of "Live org" showed (decision record 0128).
+ */
+const BESIDE_TYPES: readonly string[] = ['FlowDefinition'];
 const ACCESS_NOTE = 'Holds only a part of the access settings.';
 
 /** At most this many names or messages are listed in the details of one issue. The count is always exact. */
@@ -1146,15 +1152,17 @@ const andList = (items: readonly string[]): string =>
  *
  * The members are the components of the four types the org listed, and with each retrieve every component of
  * `GRANTED_TYPES` the snapshot holds: those the org listed, by their listed names, and those it did not list and that
- * came back for the sake of their parts, such as a standard object. A component the chunks did not bring is not asked
- * for, as it would fail every retrieve it is in. A retrieve that fails is tried again with the components of the four
- * types in two halves, each with all the others, down to one. After `failuresInARow` such retrieves in a row, or one
- * that gave no result after `startsPerChunk` starts, the rest is not asked for: halving the four types barely makes
- * the retrieve smaller. A component of the four types that did not come back keeps what its chunk held, and the warning
- * `ACCESS_INCOMPLETE` names it. One whose chunk failed and that came back here is in the snapshot, and the failure of
- * its chunk is no longer an issue. The note `ACCESS_RETRIEVED` says what was asked for and how long it took. It is
- * written last, with the warning, so a snapshot that is interrupted before it does the retrieve again when it is
- * continued: each retrieve replaces the same files.
+ * came back for the sake of their parts, such as a standard object. Every component of `BESIDE_TYPES` the snapshot
+ * holds is asked for as well: the definition of a flow, without which a profile comes back with no access to a flow
+ * (decision record 0128). A component the chunks did not bring is not asked for, as it would fail every retrieve it is
+ * in. A retrieve that fails is tried again with the components of the four types in two halves, each with all the
+ * others, down to one. After `failuresInARow` such retrieves in a row, or one that gave no result after
+ * `startsPerChunk` starts, the rest is not asked for: halving the four types barely makes the retrieve smaller. A
+ * component of the four types that did not come back keeps what its chunk held, and the warning `ACCESS_INCOMPLETE`
+ * names it. One whose chunk failed and that came back here is in the snapshot, and the failure of its chunk is no
+ * longer an issue. The note `ACCESS_RETRIEVED` says what was asked for and how long it took. It is written last, with
+ * the warning, so a snapshot that is interrupted before it does the retrieve again when it is continued: each retrieve
+ * replaces the same files.
  */
 async function retrieveAccess(
   store: Store,
@@ -1171,6 +1179,7 @@ async function retrieveAccess(
   const access = listedComponents(store, snapshotId, ACCESS_TYPES).sort(byName);
   if (access.length === 0) return;
   const granted = retrievedComponents(store, snapshotId, GRANTED_TYPES).sort(byName);
+  const beside = retrievedComponents(store, snapshotId, BESIDE_TYPES).sort(byName);
   progress({ step: 'access', snapshot: snapshotId, components: access.length, granted: granted.length });
   const startedAt = now();
 
@@ -1188,7 +1197,7 @@ async function retrieveAccess(
     if (state.givenUp) return;
     seq += 1;
     const dir = join(workDir, `access-${String(seq)}`);
-    const got = await retrieveBeside(api, [...part, ...granted], source, dir, tuning);
+    const got = await retrieveBeside(api, [...part, ...granted, ...beside], source, dir, tuning);
     if (got.kind !== 'got') {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       failures += 1;
@@ -1281,8 +1290,17 @@ async function retrieveAccess(
       snapshotId,
       'info',
       'ACCESS_RETRIEVED',
-      `${plural(access.length, 'component', 'components')} of the ${types.length === 1 ? 'type' : 'types'} ${andList(types)} ${access.length === 1 ? 'was' : 'were'} asked for again with the ${plural(granted.length, 'component', 'components')} ${access.length === 1 ? 'it' : 'they'} can give access to, in ${plural(seq, 'retrieve', 'retrieves')}. ${holds} ${took(startedAt, endedAt)}`,
-      { asked: access.length, granted: granted.length, retrieves: seq, whole, held: held.length, startedAt, endedAt },
+      `${plural(access.length, 'component', 'components')} of the ${types.length === 1 ? 'type' : 'types'} ${andList(types)} ${access.length === 1 ? 'was' : 'were'} asked for again with the ${plural(granted.length, 'component', 'components')} ${access.length === 1 ? 'it' : 'they'} can give access to${beside.length === 0 ? '' : ` and ${plural(beside.length, 'definition of a flow', 'definitions of flows')}`}, in ${plural(seq, 'retrieve', 'retrieves')}. ${holds} ${took(startedAt, endedAt)}`,
+      {
+        asked: access.length,
+        granted: granted.length,
+        definitions: beside.length,
+        retrieves: seq,
+        whole,
+        held: held.length,
+        startedAt,
+        endedAt,
+      },
     );
   });
 }

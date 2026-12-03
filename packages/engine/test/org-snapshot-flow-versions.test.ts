@@ -139,6 +139,7 @@ const OF_ACCESS = new Set([
   'Flow',
   'Layout',
   'RecordType',
+  'FlowDefinition',
 ]);
 
 /** True for a request that starts a retrieve and names `member`. */

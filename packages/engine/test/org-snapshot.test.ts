@@ -463,7 +463,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // answer key calls unknown, and the note that the profile, the permission sets, the group and the muting
       // permission set were asked for again with the 52 components they can give access to, and came back whole
       // (decision record 0126): 30 classes, 2 pages, the application, 8 objects, the permission, the tab, 7 flows and
-      // the 2 record types. The fixture project has no page layout, and every object a field names is listed.
+      // the 2 record types. The fixture project has no page layout, and every object a field names is listed. The 7
+      // definitions of the flows were asked for with them (decision record 0128).
       expect(besidesKnownGap(report.issues)).toEqual([
         {
           severity: 'info',
@@ -471,11 +472,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           code: 'ACCESS_RETRIEVED',
           component: null,
           message: expect.stringMatching(
-            /^5 components of the types MutingPermissionSet, PermissionSet, PermissionSetGroup and Profile were asked for again with the 52 components they can give access to, in 1 retrieve\. Each holds every access setting\. It took (less than a second|\d+ seconds?)\.$/u,
+            /^5 components of the types MutingPermissionSet, PermissionSet, PermissionSetGroup and Profile were asked for again with the 52 components they can give access to and 7 definitions of flows, in 1 retrieve\. Each holds every access setting\. It took (less than a second|\d+ seconds?)\.$/u,
           ) as string,
           details: {
             asked: 5,
             granted: 52,
+            definitions: 7,
             retrieves: 1,
             whole: 5,
             held: 5,
@@ -591,7 +593,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       );
       expect(fromPlan.at(-1)).toEqual({ step: 'analysing', snapshot: 1 });
       // One retrieve of every component by its name, asked for until it was done, and its zip file fetched once.
-      // Then the retrieve of the access components, with what they can give access to, and nothing else.
+      // Then the retrieve of the access components, with what they can give access to and the definitions of the
+      // flows, and nothing else.
       expect(metadata.retrieves).toHaveLength(2);
       expect(metadata.retrieves[0]).toContain('CustomObject:Account');
       expect(metadata.retrieves[0]).not.toContain('CustomField:Account.Billing_Tier__c');
@@ -611,8 +614,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'CustomTab',
         'Flow',
         'RecordType',
+        'FlowDefinition',
       ]);
-      expect(metadata.retrieves[1]).toHaveLength(57);
+      expect(metadata.retrieves[1]).toHaveLength(64);
       expect(metadata.retrieves[1]).toContain('CustomObject:Account');
       expect(operations().filter((one) => one.startsWith('zip'))).toHaveLength(2);
 
@@ -1966,13 +1970,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const CHUNKED = { chunkWeight: 10 } as const;
 
       /**
-       * An org that holds the project and hands out a profile or a permission set as Salesforce does: with the
-       * entries for the components of the same retrieve, and no other. It lists the field of `Account`, and not the
-       * object.
+       * An org that holds the project, or these files, and hands out a profile or a permission set as Salesforce does:
+       * with the entries for the components of the same retrieve, and no other, and for a flow only where the retrieve
+       * holds its definition. It lists the field of `Account`, and not the object.
        */
-      async function accessOrg(without: readonly string[] = []): Promise<string> {
+      async function accessOrg(
+        without: readonly string[] = [],
+        files: Readonly<Record<string, string>> = ACCESS_PROJECT,
+      ): Promise<string> {
         const project = dirs.next();
-        for (const [path, text] of Object.entries(ACCESS_PROJECT).filter(([one]) => !without.includes(one))) {
+        for (const [path, text] of Object.entries(files).filter(([one]) => !without.includes(one))) {
           const file = join(project, 'main', 'default', ...path.split('/'));
           mkdirSync(dirname(file), { recursive: true });
           writeFileSync(file, text);
@@ -1982,19 +1989,23 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         metadata.handOutIn = (member, members) => {
           const [folder, ending] = FOLDERS[member.type] ?? [];
           if (folder === undefined || ending === undefined) return undefined;
-          const text = ACCESS_PROJECT[`${folder}/${member.fullName}${ending}-meta.xml`] ?? '';
+          const text = files[`${folder}/${member.fullName}${ending}-meta.xml`] ?? '';
           const asked = (type: string, name: string): boolean =>
             members.some((one) => one.type === type && one.fullName === name);
           return {
             path: `${folder}/${member.fullName}${ending}`,
             text: text.replace(/ {4}<(\w+)>\n((?: {8}.*\n)+) {4}<\/\1>\n/g, (block, element: string, body: string) => {
-              const name = /<(?:apexClass|object|field|layout)>([^<]*)</.exec(body)?.[1] ?? '';
+              const name = /<(?:apexClass|object|field|layout|flow)>([^<]*)</.exec(body)?.[1] ?? '';
+              // An entry for a flow only where the retrieve holds the definition of the flow, as run 43 of "Live org"
+              // showed (decision record 0128).
               const given =
                 element === 'classAccesses'
                   ? asked('ApexClass', name)
                   : element === 'layoutAssignments'
                     ? asked('Layout', name)
-                    : asked('CustomObject', name.split('.')[0] ?? '');
+                    : element === 'flowAccesses'
+                      ? asked('FlowDefinition', name)
+                      : asked('CustomObject', name.split('.')[0] ?? '');
               return given ? block : '';
             }),
           };
@@ -2055,6 +2066,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             details: {
               asked: 2,
               granted: 4,
+              definitions: 0,
               retrieves: 1,
               whole: 2,
               held: 2,
@@ -2075,6 +2087,40 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect(typeOf(report, 'Profile')).toMatchObject({ listed: 1, retrieved: 1, analysed: 1, note: null });
         // Every grant of the two is in the analysis.
         expect(grants(dir)).toEqual(WHOLE_GRANTS);
+      });
+
+      it('asks for the definitions of the flows, without which a profile comes back with no access to a flow (decision record 0128)', async () => {
+        const flow = 'flows/Invoice_Object_Name.flow-meta.xml';
+        const profile = (ACCESS_PROJECT[PROFILE] ?? '').replace(
+          '    <custom>true</custom>\n',
+          '    <custom>true</custom>\n    <flowAccesses>\n        <enabled>true</enabled>\n        <flow>Invoice_Object_Name</flow>\n    </flowAccesses>\n',
+        );
+        const dir = await accessOrg([], {
+          ...ACCESS_PROJECT,
+          [flow]: readFileSync(join(WHOLE, 'main', 'default', flow), 'utf8'),
+          [PROFILE]: profile,
+        });
+        const report = await snap(dir, { tuning: CHUNKED });
+        expect(report.snapshot.status).toBe('complete');
+        // The org keeps a definition of the flow, which came with a chunk, and the retrieve of their own asks for it.
+        expect(metadata.retrieves.at(-1)).toEqual([
+          'PermissionSet:Billing',
+          'Profile:Clerk',
+          'ApexClass:Plain',
+          'CustomObject:Account',
+          'CustomObject:Thing__c',
+          'Flow:Invoice_Object_Name',
+          'Layout:Thing__c-Thing Layout',
+          'FlowDefinition:Invoice_Object_Name',
+        ]);
+        expect(content(dir, 1, PROFILE).toString('utf8')).toBe(profile);
+        expect(grants(dir)).toContain('Profile:clerk grants Flow:invoice_object_name');
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')).toMatchObject({
+          message: expect.stringContaining(
+            'asked for again with the 5 components they can give access to and 1 definition of a flow, in 1 retrieve.',
+          ) as string,
+          details: { granted: 5, definitions: 1 },
+        });
       });
 
       it('splits the retrieve where it fails, and takes what comes back of each half', async () => {

@@ -1,8 +1,9 @@
 # real-org, with the fixture project of Phase 4
 
 What the runs against the test org showed after the fixture project grew from 148 to 157 components with the
-profile, the permission sets, the group and the muting permission set of Phase 4, recorded on 2 December 2026. Five
-runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all started by the maintainer on `main`:
+profile, the permission sets, the group and the muting permission set of Phase 4, recorded on 2 and 3 December 2026.
+Six runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all started by the maintainer on
+`main`:
 
 - run 38, with the steps "deploy and read", at the commit of pull request 143;
 - run 39, with the steps "deploy, read, access, dates and validate", at the commit of pull request 146. The job took
@@ -13,12 +14,15 @@ runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all
   9);
 - run 42, with the step "read", at the commit of pull request 157, which gave the fixture profile the user permissions
   of run 41 (section 10).
+- run 43, with the step "read", at the commit of pull request 166, the first run with the retrieve of the access
+  components of work package 6 (section 11).
 
 Their logs are public. Every number of the org here is taken from those logs, and the numbers of the project from its
 files. Nothing was read from the org in another way, and no file of the org was kept. The note of Phase 3,
 [`../phase-3/real-org.md`](../phase-3/real-org.md), describes the org and the steps "deploy" and "read". This note
 says what is new: the three steps of work package 2 that answer Q4, Q5 and Q6 of the plan (decision records 0105,
-0106 and 0107), and sections 8 to 10 the comparison of work package 3. Each claim is marked with the run that shows
+0106 and 0107), sections 8 to 10 the comparison of work package 3, and section 11 the retrieve of the access
+components of work package 6. Each claim is marked with the run that shows
 it, such as `[run 38]`, or with `[my reading]` where it rests on my reading of the code or the files, or with
 `[unverified]`.
 
@@ -50,6 +54,10 @@ In short:
   component of the project is the same, or the same but for defaults, except the user of the outbound message. Run 40
   found 19 components that differed, which record 0117 answered, and run 41 one, a profile, whose five user permissions
   the fixture holds now (sections 8 to 10).
+- **The retrieve of the access components brings all 77 of the test org back** `[run 43]`, and the permission sets of
+  the fixture project hold every grant of their files, which meets the second half of pass mark 5. The profile of the
+  project lost the 8 entries for flows its chunk had given it, which gave nothing: the retrieve held the flows without
+  their definitions. Record 0128 asks for those too (section 11).
 
 ## Conditions
 
@@ -458,3 +466,55 @@ same" holds the 79 components that are the same but for defaults is my reading o
 `[my reading]`. And the comparison says of itself that it is not complete, because the snapshot of the org is partial;
 the 6 components the org did not hand out are none of the project, and the log counts 0 components of the project that
 the org did not read `[run 42]`.
+
+## 11. The retrieve of the access components in run 43 (records 0126 and 0128)
+
+Run 43 ran the step "read" on 3 December 2026 at 07:05 UTC, at the commit of pull request 166. It is the first run
+with the readers of record 0125 and the retrieve of record 0126. It deployed nothing. The snapshot took 310 seconds
+and was `partial` for the same 6 components of the org as in run 42, none of the fixture project. The fixture project
+was whole in it: 157 components, 188 files. The cross-check compared 343 rows, which are 342 pairs, and missed 0
+`[run 43]`.
+
+**The retrieve** `[run 43]`. After the 3 chunks, the snapshot retrieved the 77 profiles, permission sets, groups and
+muting permission sets the org lists again, with 653 components they can give access to, in 1 retrieve of 59.0
+seconds. All 77 came back. The warning `ACCESS_INCOMPLETE` of the types `PermissionSet` and `Profile`, which run 42
+had, is gone, and the note `ACCESS_RETRIEVED` is in its place. The snapshot asked the Metadata API 410 times, 19 more
+than in run 42, and held the same 5,174 files, with 387,622 bytes more, which I read as the entries the profiles now
+hold for the components outside their chunks `[my reading]`. The observations are 59, as in run 42: the note took the
+place of the warning.
+
+**The files and the components** `[run 43]`. They are as in run 42 (section 10). Of the 188 files, 110 are the same,
+77 the same but for defaults the table explains, 1 differs only by the user of the outbound message, and none differs
+only by entries read in part or otherwise. Of the 157 components, 76 are the same, 79 the same but for defaults and 2
+changed only by the user of the outbound message. The two permission sets, the group and the muting permission set of
+the project hold every entry of their files: the only entries of theirs that the comparison explains are the three of
+the repository that give nothing, which the org does not write (section 3). The profile `Billing_Clerk` is now one of
+3 components that are the same with references only one side holds, which make no difference (record 0117): it grants
+components of the org that the project does not hold, and refers to others. Run 42 had no reader of profiles, so it
+had no such reference.
+
+**Pass mark 5 is met in its second half** `[run 43]`: each permission set of the fixture project comes back from the
+test org with every grant its file holds. The first half, every profile, permission set and group of the public
+codebases read without an error, is in [the note of the public permissions](public-permissions.md), with the reading
+of one file named as a profile that holds a manifest, which is for the maintainer to accept.
+
+**The cross-check** `[run 43]`. The analysis has 31,502 references of kinds the Dependency API does not report, of
+which 31,006 have the reason `permission`: references from the four types, of which no row of the API has an end
+(section 3). The other 496 are as in run 42.
+
+**The entries for flows of the profile** `[run 43]`. The table of explained differences of run 42 had a line for the
+profile `Billing_Clerk`: 8 entries `flowAccesses` that the org added, all explained. Run 43 has no such line, and
+every other line of the profile is as in run 42. The profile came back from the retrieve of record 0126 with no entry
+`flowAccesses`, and the retrieve of record 0105 in run 39 gave it none either (section 3), though both held every
+flow. The org has 8 flows, 7 of them of the project, so the 8 entries of run 42 were one for each flow, and since the
+comparison explained those of the 7 flows the project defines, they gave nothing `[my reading]`. The chunks ask for
+the definitions of the flows (`FlowDefinition`) too, and the two retrieves of the access components did not. An issue
+of the Salesforce command line reports that a profile got its entry `flowAccesses` once the definition of the flow was
+in the retrieve ([forcedotcom/cli#2856](https://github.com/forcedotcom/cli/issues/2856)) `[unverified]`. Record 0128
+makes the retrieve ask for the definitions. Run 43 lost no grant of the project, as its profile gives access to no
+flow. A profile of another org that does would have lost it.
+
+**What the next run shows.** With record 0128, the line of the 8 entries `flowAccesses` of the profile should come
+back in the explained differences, and the line of the retrieve counts the definitions of the flows `[my reading]`.
+Whether an entry that gives access to a flow comes back with them is not shown on the test org: the profile of the
+project gives access to no flow.

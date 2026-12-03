@@ -114,4 +114,5 @@ Coral Cloud holds an entry for an agent, which record 0125 does not read `[by ha
 - The project file of the managed package of Nebula Logger, `nebula-logger/managed-package/sfdx-project.json`, is not
   read: its profile is read with the folder that holds it. That profile holds no entry, so nothing depends on it.
 - The second half of pass mark 5, that each permission set of the fixture comes back from the test org with every
-  grant its file holds, is for a run of "Live org" with the retrieve of record 0126.
+  grant its file holds, is not in this note: run 43 of "Live org" met it (section 11 of
+  [the note of the test org](real-org.md)).
