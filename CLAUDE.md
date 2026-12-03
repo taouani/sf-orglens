@@ -533,9 +533,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   on their own) that the org lists with the id and the date it listed it with then, a date that is one, that the
   snapshot before retrieved under that name and that is of no installed package, is taken over with the files the
   snapshot before holds of it and not retrieved (`inventory_item.taken_over`, `snapshot.refreshed_from`). Every other
-  component is retrieved, the permissions too, and the analysis runs over the whole snapshot. The take-over is written
-  with the plan of the chunks, with the note `SNAPSHOT_REFRESHED`, so a snapshot that is continued keeps it. `--full`
-  takes a whole snapshot, and gives up a refresh that was interrupted.
+  component is retrieved, the permissions too, and the analysis runs over the whole snapshot. The chunks are those a
+  whole snapshot plans, less what is taken over, since what the org hands out of a translation depends on what else its
+  retrieve asks for (run 45). The take-over is written with the plan of the chunks, with the note `SNAPSHOT_REFRESHED`,
+  so a snapshot that is continued keeps it. `--full` takes a whole snapshot, and gives up a refresh that was
+  interrupted.
 - Component keys never contain the org, the source or the snapshot.
 - Every reference carries its origin, a confidence tier (`confirmed`, `probable`, `possible`) and a source location.
 

@@ -2,7 +2,7 @@
 
 What the runs against the test org showed after the fixture project grew from 148 to 157 components with the
 profile, the permission sets, the group and the muting permission set of Phase 4, recorded on 2 and 3 December 2026.
-Seven runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all started by the maintainer on
+Eight runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all started by the maintainer on
 `main`:
 
 - run 38, with the steps "deploy and read", at the commit of pull request 143;
@@ -17,15 +17,17 @@ Seven runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are use
 - run 43, with the step "read", at the commit of pull request 166, the first run with the retrieve of the access
   components of work package 6 (section 11);
 - run 44, with the step "read", at the commit of pull request 167, which asks for the definitions of the flows in that
-  retrieve (section 12).
+  retrieve (section 12);
+- run 45, with the steps "read and refresh", at the commit of pull request 178, the first run with the refresh of work
+  package 8 (section 13).
 
 Their logs are public. Every number of the org here is taken from those logs, and the numbers of the project from its
 files. Nothing was read from the org in another way, and no file of the org was kept. The note of Phase 3,
-[`../phase-3/real-org.md`](../phase-3/real-org.md), describes the org and the steps "deploy" and "read". This note
-says what is new: the three steps of work package 2 that answer Q4, Q5 and Q6 of the plan (decision records 0105,
-0106 and 0107), sections 8 to 10 the comparison of work package 3, and sections 11 and 12 the retrieve of the access
-components of work package 6. Each claim is marked with the run that shows it, such as `[run 38]`, or with
-`[my reading]` where it rests on my reading of the code or the files, or with `[unverified]`.
+[`../phase-3/real-org.md`](../phase-3/real-org.md), describes the org and the steps "deploy" and "read". This note says
+what is new: the three steps of work package 2 that answer Q4, Q5 and Q6 of the plan (decision records 0105, 0106 and
+0107), sections 8 to 10 the comparison of work package 3, sections 11 and 12 the retrieve of the access components of
+work package 6, and section 13 the refresh of work package 8. Each claim is marked with the run that shows it, such as
+`[run 38]`, or with `[my reading]` where it rests on my reading of the code or the files, or with `[unverified]`.
 
 In short:
 
@@ -61,6 +63,11 @@ In short:
   nothing. The retrieve held the flows without their definitions. Record 0128 asks for those too, and with them the
   profile got its 8 entries back, and nothing else of the files, the components, the cross-check or the descriptions
   moved `[run 44]`, which I read as the effect of the definitions `[my reading]` (sections 11 and 12).
+- **A refresh of the test org held each of the five changes and the analysis of a whole snapshot, but 4 components
+  outside the fixture project differed** `[run 45]`: a translation of an object, the translations, and two settings
+  of the profiles, which the org had not changed. Its chunks were planned without what it took over, and so started
+  elsewhere, which I read as the cause `[my reading]`. A refresh now plans the chunks of a whole snapshot and leaves
+  out of them what it takes over. The refresh took 294.5 seconds, the whole snapshot 204.4 (section 13).
 
 ## Conditions
 
@@ -559,3 +566,51 @@ The entries give nothing, so the analysis has no reference more, and the cross-c
 the profile of the project gives access to no flow. Where the retrieve does not hold the definition of a flow, because
 a source leaves `FlowDefinition` out or its definition did not come back, a profile can lack its entry for that flow,
 and no warning says so: record 0128 left the warning until this run, and it is not built yet.
+
+## 13. The refresh of run 45 (record 0133)
+
+Run 45 ran the steps "read and refresh" on 3 December 2026 from 20:33 UTC, at the commit of pull request 178, the first
+run with the step "refresh" of work package 8. The step "read" was as in run 44, apart from the times. The step
+"refresh" took a snapshot of the test org, deployed the five changes of the step "dates" (section 4), refreshed the
+snapshot, took a whole snapshot with `--full`, and deployed the five components back as the project holds them. Both
+deploys ended as `Succeeded`, with 5 components changed and no error `[run 45]`.
+
+**What the refresh took over** `[run 45]`. The org listed 1,796 components each time. The refresh took over 30 of
+them, 29 classes and 1 Lightning web component, which are the 30 classes and bundles of the fixture project that did
+not change, and retrieved the rest in 2 chunks, as the two whole snapshots did. Each of the five changes was retrieved,
+and each of their files held the change and was the same as in the whole snapshot. The two snapshots held 5,174 files
+each, were both `partial`, as every snapshot of the test org is, listed, retrieved and analysed each type alike, and
+their analyses were the same in number: 5,315 components and 32,439 references each.
+
+**What differed** `[run 45]`. 5 paths differed between the refresh and the whole snapshot. None is of a component the
+refresh took over. The org handed out 2 of them otherwise in the first and the whole snapshot too: besides the five
+changes, the comparison of those two found one component outside the fixture project changed, of the type
+`CleanDataService`. The other 3 paths the first and the whole snapshot held alike, all outside the fixture project.
+The comparison of the engine found 5 components that differ between the refresh and the whole snapshot: 1 that the
+org changed between the first and the whole snapshot, and 4 that it did not change, of the types
+`CustomObjectTranslation`, `Translations`, `ProfilePasswordPolicy` and `ProfileSessionSetting`, 1 each. The step
+failed on those 4, as pass mark 4 asks.
+
+**Why** `[my reading]`. The first chunk of a snapshot of the test org holds 861 components of 54 types, and the second
+581 of 16 types, in the order of the types and the names (run 45, step "read"). The chunks of the refresh were planned
+of what it did not take over, so without 30 classes the first chunk reached further into the list, and took in
+components that a whole snapshot retrieves with the second. As far as I know, a retrieve hands out the translations only
+of the components it also asks for `[unverified]`, so a translation in either chunk held other entries. Whether the
+settings of a profile depend in the same way on what else their retrieve asks for, the log does not show
+`[unverified]`. Record 0133 now plans the chunks of a refresh as those of a whole snapshot, of everything the org lists,
+and leaves out of each what is taken over. A test with chunks of a small weight holds the retrieves of a refresh
+against those of a whole snapshot. The next run of the step shows whether the 4 components are then the same.
+
+**The times** `[run 45]`. The first snapshot took 206.7 seconds, the refresh 294.5 and the whole snapshot 204.4. The
+snapshot of the step "read", just before, took 324.2 seconds, of which its first chunk took 171.7 and the retrieve of
+the access components 76.6. A refresh spares the retrieve of 30 of 1,796 components of the test org, and the time of a
+chunk of the same org moved by more than a minute between runs, so I read the 90 seconds as the time the org took, not
+as a cost of the refresh `[my reading]`. The target of 5 minutes for an org of 10,000 components (record 0037) is not
+shown by the test org either way.
+
+**What the run shows of every snapshot** `[my reading]`. What a chunk gives of a translation depends on what else it
+asks for, in a whole snapshot as in a refresh. A snapshot of an org holds a translation as its chunk gives it, which
+need not be every entry of the org. Two snapshots whose chunks differ, such as an org and its sandbox where one holds
+more, can differ in a translation only for that. The analysis reads no translation, and no type of the logic tier is
+known to behave so, so no impact answer is changed by it, but `orglens compare` can list such a component as changed.
+The plan of the correctness gate takes this up.

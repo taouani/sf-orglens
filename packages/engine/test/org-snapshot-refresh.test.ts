@@ -331,6 +331,35 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await expectSameAsWhole(dir, refresh);
     });
 
+    it('plans its chunks as a whole snapshot does, and only then leaves out what it takes over', async () => {
+      // What Salesforce hands out of a translation or of the settings of a profile depends on what else the same
+      // retrieve asks for (run 45 of "Live org"). So each chunk of a refresh asks for what the chunk of a whole snapshot
+      // asks for, without what is taken over, and a chunk that holds nothing else is no retrieve.
+      const tuning = { chunkWeight: 40 };
+      const dir = workspaceDir();
+      await snap(dir, { tuning });
+      const whole = chunkRetrieves();
+      changeFile('classes/InvoiceService.cls', commented);
+      metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
+      metadata.retrieves.length = 0;
+      const refresh = await snap(dir, { tuning });
+      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: CLASSES + BUNDLES - 1 });
+
+      const taken = new Set(takenOver(dir, 2));
+      const expected = whole
+        .map((chunk) => chunk.filter((member) => !taken.has(member)))
+        .filter((one) => one.length > 0);
+      const sorted = (chunks: readonly (readonly string[])[]): string[] =>
+        chunks.map((chunk) => [...chunk].sort().join(' ')).sort();
+      expect(sorted(chunkRetrieves())).toEqual(sorted(expected));
+      // The weight is small enough that a chunk loses every member, and is no retrieve, and another loses some: chunks
+      // planned without what the refresh takes over would start elsewhere.
+      const lost = whole.map((chunk) => chunk.filter((member) => taken.has(member)).length);
+      expect(whole.filter((chunk, at) => lost[at] === chunk.length)).not.toEqual([]);
+      expect(whole.filter((chunk, at) => (lost[at] ?? 0) > 0 && (lost[at] ?? 0) < chunk.length)).not.toEqual([]);
+      await expectSameAsWhole(dir, refresh);
+    });
+
     it('takes over a class whose file changed where the org lists it with the date it had, until --full', async () => {
       const dir = workspaceDir();
       await snap(dir);
