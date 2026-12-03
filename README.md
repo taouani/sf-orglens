@@ -20,23 +20,23 @@ or a Git repository, builds a dependency graph on your own machine, and answers 
 > `npx orglens`:** the name `orglens` is not a package of this project, and npx fetches whatever package has that
 > name. To run OrgLens without installing it, use `npx sf-orglens@next`.
 >
-> What exists on `main`: a workspace with its configuration and its database, logins that reuse the Salesforce
-> CLI, and immutable snapshots of an org, a sandbox or a repository folder. A snapshot is analysed for its objects,
-> fields and validation rules, with the formulas in them, for its flows, element by element, for its workflow
-> rules with their field updates, email alerts, outbound messages and tasks, for its record types, field sets,
-> records of custom metadata types, email templates, report types and quick actions, for its Apex classes and
-> triggers with their members, for its named credentials, and for its profiles, permission sets, permission set
-> groups and muting permission sets. Its Lightning web components, Aura components and Visualforce pages are read in
-> part. A snapshot of an org holds the active version of a flow, reads the profiles and permission sets whole, can
-> refresh the snapshot before it, and marks the components of managed packages. Nothing else is analysed yet. `orglens impact` shows what refers to a component
-> among those types, and an answer names the types it does not cover. With `--change delete` or `--change type:<type>`
-> it says of each result whether Salesforce refuses the change, whether it breaks or whether it still works, and
-> `--fail-on` stops a pipeline on it. `orglens compare` holds two snapshots against
-> each other, such as a repository and the org it tracks. `orglens impact --base --head` shows what refers to the
-> changes between two commits of a repository, and `--markdown` writes them as a comment for a pull request, which
-> the workflow of [docs/ci.md](docs/ci.md) posts. `orglens access` names the profiles, permission sets and groups
-> that give access to a component, and for an object or a field the Apex that reads or writes it. The commands are
-> `init`, `source`, `snapshot`, `analyse`, `coverage`, `impact`, `compare`, `access`, `status` and `doctor`. See
+> What exists on `main`: a workspace with its configuration and its database, logins that reuse the Salesforce CLI,
+> and immutable snapshots of an org, a sandbox or a repository folder. A snapshot is analysed for its objects, fields
+> and validation rules, with the formulas in them, for its flows, element by element, for its workflow rules with
+> their field updates, email alerts, outbound messages and tasks, for its record types, field sets, records of custom
+> metadata types, email templates, report types and quick actions, for its Apex classes and triggers with their
+> members, for its named credentials, and for its profiles, permission sets, permission set groups and muting
+> permission sets. Its Lightning web components, Aura components and Visualforce pages are read in part. A snapshot of
+> an org holds the active version of a flow, reads the profiles and permission sets whole, can refresh the snapshot
+> before it, and marks the components of managed packages. Nothing else is analysed yet. `orglens impact` shows what
+> refers to a component among those types, and an answer names the types it does not cover. With `--change delete` or
+> `--change type:<type>` it says of each result whether Salesforce refuses the change, whether it breaks, whether it
+> still works or whether no rule says, and `--fail-on` stops a pipeline on it. `orglens compare` holds two snapshots
+> against each other, such as a repository and the org it tracks. `orglens impact --base --head` shows what refers to
+> the changes between two commits of a repository, and `--markdown` writes them as a comment for a pull request, which
+> the workflow of [docs/ci.md](docs/ci.md) posts. `orglens access` names the profiles, permission sets and groups that
+> give access to a component, and for an object or a field the Apex that reads or writes it. The commands are `init`,
+> `source`, `snapshot`, `analyse`, `coverage`, `impact`, `compare`, `access`, `status` and `doctor`. See
 > [docs/cli.md](docs/cli.md) and [docs/configuration.md](docs/configuration.md).
 
 ## What it will do

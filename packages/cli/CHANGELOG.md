@@ -85,27 +85,6 @@ may say otherwise.
   works, or no rule says. The text lists the results by verdict and says why, and the JSON gives each result its
   `verdict` and `why` and the answer its `change` and `verdicts`. A change of type of something that is no field, or to
   a type that is none or that the field has, is the new error `CHANGE_INVALID` (decision record 0122).
-- Updated dependencies [81f9251]
-- Updated dependencies [70c3602]
-- Updated dependencies [e1d156d]
-- Updated dependencies [026303b]
-- Updated dependencies [81b93df]
-- Updated dependencies [366f6eb]
-- Updated dependencies [042fec8]
-- Updated dependencies [f09f9ac]
-- Updated dependencies [4371121]
-- Updated dependencies [b3eaaa3]
-- Updated dependencies [f09f9ac]
-- Updated dependencies [f125875]
-- Updated dependencies [9d65824]
-- Updated dependencies [8e1ece8]
-- Updated dependencies [4dd24f8]
-- Updated dependencies [b51cfdb]
-- Updated dependencies [f165c0d]
-- Updated dependencies [e735aac]
-- Updated dependencies [3726f39]
-- Updated dependencies [4995f7c]
-  - @sf-orglens/engine@0.1.0-next.4
 - 3726f39: `orglens impact --base --head` judges a removed component on its delete, and a field whose data type changed on that
   change, as `--change` does for one component: the text, the JSON and the Markdown give the verdicts, and
   `counts.verdicts` adds them up. A result that the second commit removes as well, or changes so that it no longer names
@@ -180,6 +159,27 @@ may say otherwise.
   `$XDG_CACHE_HOME` or `~/.cache` elsewhere), and reads it from there instead of compiling it again. The first command
   after an install or an update writes the cache and is slower. `NODE_DISABLE_COMPILE_CACHE=1` turns the cache off, and
   `NODE_COMPILE_CACHE` names another folder for it.
+- Updated dependencies [f125875]
+- Updated dependencies [b3eaaa3]
+- Updated dependencies [4371121]
+- Updated dependencies [81b93df]
+- Updated dependencies [8e1ece8]
+- Updated dependencies [366f6eb]
+- Updated dependencies [b51cfdb]
+- Updated dependencies [f09f9ac]
+- Updated dependencies [f09f9ac]
+- Updated dependencies [4995f7c]
+- Updated dependencies [3726f39]
+- Updated dependencies [9d65824]
+- Updated dependencies [e1d156d]
+- Updated dependencies [042fec8]
+- Updated dependencies [4dd24f8]
+- Updated dependencies [81f9251]
+- Updated dependencies [e735aac]
+- Updated dependencies [70c3602]
+- Updated dependencies [f165c0d]
+- Updated dependencies [026303b]
+  - @sf-orglens/engine@0.1.0-next.4
 
 ## 0.1.0-next.3
 
