@@ -87,7 +87,7 @@ const NO_DATE = /^1970-01-01T00:00:00(?:\.0+)?Z$/;
 
 /** What a changed file says of itself. */
 const NOTE =
-  'Changed by the step "dates" of the live-org workflow, which sends the file back as the repository holds it.';
+  'Changed by the step "dates" or "refresh" of the live-org workflow, which sends the file back as the repository holds it.';
 
 /** One of the five: the component, the path of its changed file below `main/default`, why it is one, and its change. */
 interface Change {

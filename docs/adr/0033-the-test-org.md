@@ -217,3 +217,11 @@ thing the test org is sent and more things a step may print.
   and how many dates moved, how many components have a new id, are new or are gone, and of a component of the
   fixture project or of an object of its fields whether its date moved and what Salesforce said of it in its answer to
   a deploy, never a date. That is what this step adds to what the test org is sent and to what a step may print.
+- The step "refresh" sends the same five changed and back, as record 0106 has it for a refresh
+  (`test/live/refresh-org.ts`, record [0133](0133-what-a-refresh-takes-over.md)): it takes a snapshot of the test org,
+  sends the five changed, takes a snapshot that refreshes the first and a whole one, and sends the five back, whatever
+  became of the snapshots once the changed files were sent. It prints the times and counts of the three snapshots, how
+  many components of each type the refresh took over, of each of the five whether the refresh took it over and whether
+  its file is as in the first and in the whole snapshot, and of what differs between the refresh and the whole snapshot
+  the name and the path where it is of the fixture project, else its type with a count. That is what this step adds to
+  what a step may print.
