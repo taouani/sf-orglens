@@ -1,9 +1,9 @@
 What refers to CustomField:invoice__c.due_date__c (Invoice__c.Due_Date__c), in snapshot #1 of "fixture".
 Each component is judged on the change of its type from Date to Text.
-The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
-43 components refer to it, 26 of them directly.
-Salesforce refuses the change of its type from Date to Text because of 18 of them. 4 break and 21 still work.
+46 components refer to it, 27 of them directly.
+Salesforce refuses the change of its type from Date to Text because of 18 of them. 4 break and 24 still work.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 
@@ -33,6 +33,7 @@ breaks   1      ApexClass:invoiceselector#method:overdue()                      
 reached  1      EmailTemplate:billing/invoice_overdue                                              confirmed   reads       CustomField:invoice__c.due_date__c                                  force-app/main/default/email/Billing/Invoice_Overdue.email:3
 reached  1      FieldSet:invoice__c.invoice_summary                                                confirmed   reads       CustomField:invoice__c.due_date__c                                  force-app/main/default/objects/Invoice__c/fieldSets/Invoice_Summary.fieldSet-meta.xml:5
 reached  1      LightningComponentBundle:invoicesummary                                            probable    references  CustomField:invoice__c.due_date__c                                  force-app/main/default/lwc/invoiceSummary/invoiceSummary.html:5
+reached  1      Profile:billing_clerk                                                              confirmed   grants      CustomField:invoice__c.due_date__c                                  force-app/main/default/profiles/Billing_Clerk.profile-meta.xml:25
 reached  1      WorkflowOutboundMessage:invoice__c.notify_ledger                                   confirmed   reads       CustomField:invoice__c.due_date__c                                  force-app/main/default/workflows/Invoice__c.workflow-meta.xml:46
 reached  2      ApexClass:invoicebatch                                                             confirmed   reads       CustomField:invoice__c.days_overdue__c                              force-app/main/default/classes/InvoiceBatch.cls:28
 reached  2      ApexClass:invoicebatch#method:execute(database.batchablecontext,list<invoice__c>)  confirmed   reads       CustomField:invoice__c.days_overdue__c                              force-app/main/default/classes/InvoiceBatch.cls:28
@@ -45,12 +46,14 @@ reached  2      ApexClass:triggerhandler#method:run()                           
 reached  2      CustomField:invoice__c.late_fee__c                                                 confirmed   reads       CustomField:invoice__c.days_overdue__c                              force-app/main/default/objects/Invoice__c/fields/Late_Fee__c.field-meta.xml:5
 reached  2      CustomField:invoice__c.status_notice__c                                            confirmed   reads       CustomField:invoice__c.days_overdue__c                              force-app/main/default/objects/Invoice__c/fields/Status_Notice__c.field-meta.xml:6
 reached  2      Flow:invoice_after_save#element:recalculate                                        confirmed   calls       Flow:invoice_recalculate                                            force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:251
+reached  2      PermissionSet:invoice_manager                                                      confirmed   grants      Flow:invoice_review_screen                                          force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml:55
 reached  2      WorkflowAlert:invoice__c.invoice_overdue_alert                                     confirmed   references  EmailTemplate:billing/invoice_overdue                               force-app/main/default/workflows/Invoice__c.workflow-meta.xml:19
 reached  2      WorkflowRule:invoice__c.follow_up_when_void                                        confirmed   references  WorkflowTask:invoice__c.follow_up_on_void                           force-app/main/default/workflows/Invoice__c.workflow-meta.xml:58
 reached  3      ApexClass:invoicequeries#method:latefees()                                         probable    reads       CustomField:invoice__c.late_fee__c                                  force-app/main/default/classes/InvoiceQueries.cls:50
 reached  3      ApexTrigger:invoicetrigger                                                         probable    calls       ApexClass:triggerhandler#method:run()                               force-app/main/default/triggers/InvoiceTrigger.trigger:2
 reached  3      CustomMetadata:billing_rule.invoice_late_fee                                       probable    references  CustomField:invoice__c.late_fee__c                                  force-app/main/default/customMetadata/Billing_Rule.Invoice_Late_Fee.md-meta.xml:7
 reached  3      Flow:invoice_after_save#element:send_overdue_alert                                 confirmed   references  WorkflowAlert:invoice__c.invoice_overdue_alert                      force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:8
+reached  3      PermissionSetGroup:billing_team                                                    confirmed   references  PermissionSet:invoice_manager                                       force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml:7
 
 Why:
 VERDICT  RESULTS  WHY
@@ -62,9 +65,10 @@ breaks   4        Apex names it in a text, which nothing checks, and the code re
 reached  1        A merge field shows the value as a text, whatever its type.
 reached  1        A field set lists the field whatever its type.
 reached  1        The base component shows the field as what it is.
+reached  1        The permission stays.
 reached  1        The outbound message sends the value as what it is.
-reached  11       Salesforce refuses the change because of what this refers to.
-reached  6        What it refers to still works.
+reached  12       Salesforce refuses the change because of what this refers to.
+reached  7        What it refers to still works.
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
@@ -74,10 +78,6 @@ CustomApplication         1       1          no
 CustomTab                 1       1          no
 ExternalCredential        1       1          no
 LightningComponentBundle  2       2          in part
-MutingPermissionSet       1       1          no
-PermissionSet             2       2          no
-PermissionSetGroup        1       1          no
-Profile                   1       1          no
 Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
 
 4 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

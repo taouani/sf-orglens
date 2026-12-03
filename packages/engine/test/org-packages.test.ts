@@ -147,8 +147,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(answer.packagesLeftOut).toBe(ofPackage.length);
       expect(answer.results.map((result) => result.key)).not.toContain('Flow:invoice_after_save');
       // The analysis did not follow a path of an element of the flow, which can lead to the field, and four places of
-      // Apex where a text the code does not know names a field or a class of any object.
-      expect(answer.notCovered.analysisWarnings).toBe(5);
+      // Apex where a text the code does not know names a field or a class of any object. And the reading says that
+      // the profile and the permission sets hold only a part of their access settings (decision record 0125).
+      expect(answer.notCovered.analysisWarnings).toBe(6);
       expect(answer.complete).toBe(false);
       expect(answer.notCovered).toEqual(all.notCovered);
     });

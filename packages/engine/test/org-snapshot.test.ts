@@ -506,29 +506,29 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           type: 'MutingPermissionSet',
           listed: 1,
           retrieved: 1,
-          analysed: 0,
+          analysed: 1,
           listing: 'ok',
           note: null,
           packaged: 0,
         },
         { type: 'NamedCredential', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
-        // Not analysed yet. A snapshot reads them in chunks, so the profile and the permission sets hold only a part
-        // of their access settings, and say so.
+        // Analysed (decision record 0125). A snapshot reads them in chunks, so the profile and the permission sets
+        // hold only a part of their access settings, and say so.
         {
           type: 'PermissionSet',
           listed: 2,
           retrieved: 2,
-          analysed: 0,
+          analysed: 2,
           listing: 'ok',
           note: 'Holds only a part of the access settings.',
           packaged: 0,
         },
-        { type: 'PermissionSetGroup', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
+        { type: 'PermissionSetGroup', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         {
           type: 'Profile',
           listed: 1,
           retrieved: 1,
-          analysed: 0,
+          analysed: 1,
           listing: 'ok',
           note: 'Holds only a part of the access settings.',
           packaged: 0,
@@ -687,7 +687,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(20);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(927);
+      expect(org.references).toHaveLength(967);
       // The classes and triggers among them: 32 with 154 members, and 562 references of them, which the answer key
       // holds, three of them a stretch (`extraction-apex-resolver.test.ts`), and one the named credential of a
       // callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark: two test classes
@@ -728,8 +728,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The org hands out a file for the two standard objects, which the folder does not have. So the objects
       // are defined in the snapshot of the org, and a reference to one of them is resolved there: the lookup of
       // a field, the record a flow updates, the 16 places where Apex uses `Account` as a type, the 3 where DML
-      // writes accounts, the 3 where a query or a search reads them, and the token of the object that a check of
-      // access names.
+      // writes accounts, the 3 where a query or a search reads them, the token of the object that a check of
+      // access names, and the permission set that grants access to accounts.
       const undefinedIn = (components: readonly StoredComponent[]): string[] =>
         components.filter((one) => one.path === null).map((one) => one.key);
       const lookupToAccount = (references: readonly StoredReference[]): string[] =>
@@ -741,6 +741,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           ...Array.from({ length: 23 }, () => `parser:apex ${resolution}`),
           `parser:flow ${resolution}`,
           `parser:xml ${resolution}`,
+          `parser:xml ${resolution}`,
         ].sort();
       expect(lookupToAccount(org.references).sort()).toEqual(toAccount('resolved'));
       expect(lookupToAccount(folder.references).sort()).toEqual(toAccount('external'));
@@ -748,9 +749,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // What the reports say about it: no issue, and the two objects more that the org has a file of.
       // The 12 components of the two files of workflow rules are read as XML too, with 21 references, and so are
       // the 2 record types, the field set and the 5 records of custom metadata, with 33, and the email template,
-      // the report type and the quick action, with 26, and the named credential, with the external credential it
-      // signs in with.
-      const xml = { failedFiles: 0, references: 111, unresolved: 0, pathsNotFollowed: 0, texts: null };
+      // the report type and the quick action, with 26, the named credential, with the external credential it signs
+      // in with, and the profile, the two permission sets, the muting permission set and the group, with 40.
+      const xml = { failedFiles: 0, references: 151, unresolved: 0, pathsNotFollowed: 0, texts: null };
       // The formulas of 35 fields and rules, of 7 elements of flows, of 2 workflow rules and 2 field updates and of
       // the quick action: 82 names, 19, 12 and 1. Of the 132 references of flows, the other 113 are of the reader
       // of flows. One path of a flow is not followed.
@@ -782,10 +783,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
         components: 377,
-        references: 927,
+        references: 967,
         complete: true,
         origins: [
-          { origin: 'parser:xml', components: 102, ...xml },
+          { origin: 'parser:xml', components: 107, ...xml },
           { origin: 'parser:formula', ...formula },
           { origin: 'parser:flow', ...flow },
           { origin: 'parser:apex', ...apex },
@@ -795,10 +796,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       expect(fromFolder.analysis).toMatchObject({
         components: 370,
-        references: 927,
+        references: 967,
         complete: true,
         origins: [
-          { origin: 'parser:xml', components: 100, ...xml },
+          { origin: 'parser:xml', components: 105, ...xml },
           { origin: 'parser:formula', ...formula },
           { origin: 'parser:flow', ...flow },
           { origin: 'parser:apex', ...apex },
@@ -825,6 +826,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         WorkflowTask: 1,
       };
       const ofPhase3 = { ApexPage: 2, AuraDefinitionBundle: 1, LightningComponentBundle: 2 };
+      const ofPhase4 = { MutingPermissionSet: 1, PermissionSet: 2, PermissionSetGroup: 1, Profile: 1 };
       expect(analysed(fromOrg)).toEqual({
         ApexClass: 181,
         ApexTrigger: 5,
@@ -835,6 +837,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ValidationRule: 11,
         ...ofPhase2,
         ...ofPhase3,
+        ...ofPhase4,
       });
       expect(analysed(fromFolder)).toEqual({
         ApexClass: 181,
@@ -846,6 +849,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ValidationRule: 11,
         ...ofPhase2,
         ...ofPhase3,
+        ...ofPhase4,
       });
     });
 

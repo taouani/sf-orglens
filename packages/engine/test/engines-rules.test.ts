@@ -125,6 +125,7 @@ describe('the rules', () => {
       'type Apex sosl (any type)',
       'type Apex token (any type)',
       'type PermissionSet permission (any type)',
+      'type MutingPermissionSet permission (any type)',
     ]);
   });
 
@@ -142,8 +143,9 @@ describe('the rules', () => {
       // Salesforce does not change the type of a field Apex names in a search or by a token.
       [TO_TEXT, ref(apex, 'CustomField', 'sosl')],
       [TO_TEXT, ref(apex, 'CustomField', 'token')],
-      // A permission on a field stays when its type changes.
+      // A permission on a field stays when its type changes, and so does what a muting permission set mutes.
       [TO_TEXT, ref(component('PermissionSet', 'Shipping'), 'CustomField', 'permission')],
+      [TO_TEXT, ref(component('MutingPermissionSet', 'No_Shipping'), 'CustomField', 'permission')],
     ];
     expect(
       cases.map(([change, reference]) => {
@@ -160,6 +162,7 @@ describe('the rules', () => {
       ['type Apex sosl (any type)', 'refused'],
       ['type Apex token (any type)', 'refused'],
       ['type PermissionSet permission (any type)', 'reached'],
+      ['type MutingPermissionSet permission (any type)', 'reached'],
     ]);
   });
 });

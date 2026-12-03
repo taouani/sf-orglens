@@ -428,7 +428,7 @@ export const RULES: readonly VerdictRule[] = [
     why: 'The outbound message sends the value as what it is.',
     source: SAVED,
   },
-  ...['Profile', 'PermissionSet'].map((from): VerdictRule => ({
+  ...['Profile', 'PermissionSet', 'MutingPermissionSet'].map((from): VerdictRule => ({
     change: 'type',
     from,
     via: 'permission',

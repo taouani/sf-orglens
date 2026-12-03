@@ -138,7 +138,8 @@ describe('what refers to the changes of the history of the fixture project', () 
         const answer = report?.changes.find((one) => one.key === verdict.of)?.answer;
         expect(answer, `${change.commit}: ${verdict.of}`).toBeDefined();
         if (answer?.results.some((result) => result.key === verdict.from) === true) continue;
-        // The answer says that it does not cover the type of the component: permissions are read in work package 6.
+        // The answer says that it does not cover the type of the component. Since permissions are read (decision
+        // record 0125), no verdict of the key is of such a type.
         if (answer?.notCovered.notAnalysed.some((gap) => gap.type === typeOf(verdict.from)) === true) {
           notAnalysed.add(typeOf(verdict.from));
           continue;
@@ -146,7 +147,7 @@ describe('what refers to the changes of the history of the fixture project', () 
         missing.push(`${change.commit}: ${verdict.from} -> ${verdict.of}`);
       }
     }
-    expect(sorted(notAnalysed)).toEqual(['PermissionSet', 'PermissionSetGroup', 'Profile']);
+    expect(sorted(notAnalysed)).toEqual([]);
     // The one reference the key marks as a stretch: the names are a list constant of another class, joined into the
     // query, and the analysis reports the object of the query instead.
     expect(missing).toEqual([
@@ -189,8 +190,9 @@ describe('what refers to the changes of the history of the fixture project', () 
       }
     }
     expect(wrong).toEqual([]);
-    // The verdicts of the components the answers find: all but those of permissions and the one stretch reference.
-    expect(given).toBe(99);
+    // The verdicts of the components the answers find: all but the one of the stretch reference. Those of the
+    // profile, the permission sets and the group are 18 of them, 5, 11 and 2 (decision record 0125).
+    expect(given).toBe(117);
   });
 
   it('judges a removed component on its delete and a field whose type changed on that change, as the key says', () => {
@@ -239,8 +241,8 @@ describe('what refers to the changes of the history of the fixture project', () 
       });
     }
     expect(wrong).toEqual([]);
-    // As asked about the change alone: all but the verdicts of permissions and of the one stretch reference.
-    expect(given).toBe(99);
+    // As asked about the change alone: all but the verdict of the one stretch reference.
+    expect(given).toBe(117);
   });
 
   it('asks about a change in the snapshot of another source where that holds it', async () => {

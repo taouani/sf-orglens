@@ -14,7 +14,7 @@ import { resolveComponents } from '../src/sources/resolve.ts';
 import { FIXTURES_DIR, loadAnswerKey } from './helpers/answer-key.ts';
 
 describe('the logic tier', () => {
-  it('is the list of record 0004 with the types records 0038, 0068, 0077 and 0096 add', () => {
+  it('is the list of record 0004 with the types records 0038, 0068, 0077, 0096 and 0125 add', () => {
     expect(logicTierTypes()).toEqual([
       'ApexClass',
       'ApexPage',
@@ -31,6 +31,7 @@ describe('the logic tier', () => {
       'Flow',
       'GlobalValueSet',
       'LightningComponentBundle',
+      'MutingPermissionSet',
       'NamedCredential',
       'PermissionSet',
       'PermissionSetGroup',

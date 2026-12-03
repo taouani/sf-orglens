@@ -307,6 +307,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'lookup-filter',
         'name-in-text',
         'override',
+        'permission',
         'quick-action',
         'record-type',
         'report-type',
@@ -323,6 +324,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const pairsOf = (reason: string): number | undefined =>
         report.crossCheck?.comparison?.notReported.find((one) => one.reason === reason)?.pairs;
       expect([pairsOf('field-attribute'), pairsOf('override'), pairsOf('inherited')]).toEqual([4, 1, 1]);
+      // What the profile, the permission sets, the muting permission set and the group of the project name (decision
+      // record 0125): the API reports none of it.
+      expect(pairsOf('permission')).toBe(40);
 
       // Only metadata is read: three objects of the Tooling API are queried, the versions of the flows first, and
       // nothing else is.

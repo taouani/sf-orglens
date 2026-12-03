@@ -33,10 +33,12 @@ const LOGIC_TIER: ReadonlySet<string> = new Set([
   'WorkflowFieldUpdate',
   'WorkflowOutboundMessage',
   'WorkflowTask',
-  // Profiles, permission sets and permission set groups.
+  // Profiles, permission sets and permission set groups, and the muting permission sets of groups, which join
+  // with the version that reads them (record 0125).
   'Profile',
   'PermissionSet',
   'PermissionSetGroup',
+  'MutingPermissionSet',
   // Lightning web components and Aura components.
   'LightningComponentBundle',
   'AuraDefinitionBundle',

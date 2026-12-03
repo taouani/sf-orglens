@@ -67,6 +67,7 @@ import {
 import { buildModel, type FieldFacts } from './model.ts';
 import { readField, readFieldSet, readObject, readRecordType, readRule, type ElementReading } from './objects.ts';
 import { readNamedCredential } from './named-credentials.ts';
+import { readGroup, readPermissions } from './permissions.ts';
 import { readQuickAction } from './quick-actions.ts';
 import { resolveReferences, type Unread } from './raw-references.ts';
 import { readReportType } from './report-types.ts';
@@ -203,7 +204,11 @@ const ANALYSED: ReadonlySet<string> = new Set([
   'EmailTemplate',
   'FieldSet',
   'Flow',
+  'MutingPermissionSet',
   'NamedCredential',
+  'PermissionSet',
+  'PermissionSetGroup',
+  'Profile',
   'QuickAction',
   'RecordType',
   'ReportType',
@@ -499,6 +504,9 @@ export function analyseSource(
       if (type === 'ReportType') return readReportType(document, element);
       if (type === 'QuickAction') return readQuickAction(document, element, fullName);
       if (type === 'NamedCredential') return readNamedCredential(document, element);
+      if (type === 'Profile' || type === 'PermissionSet') return readPermissions(document, element, false);
+      if (type === 'MutingPermissionSet') return readPermissions(document, element, true);
+      if (type === 'PermissionSetGroup') return readGroup(document, element);
       if (type === 'Workflow') return readWorkflow();
       // The parts of a file of workflow rules are of the object the file is named after.
       if (WORKFLOW_PARTS.has(type)) return readWorkflowPart(type, document, element, beforeDot(fullName));

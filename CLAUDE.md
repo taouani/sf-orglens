@@ -228,6 +228,19 @@ packages/cli   the `orglens` binary                            imports only `@sf
   elements of the older kind an authentication provider, two certificates and a connection. `NamedCredential` is in
   `analysis.types`. Nothing of an external credential is read. The Dependency API of the test org reports no pair of
   either kind, so the cross-check counts them with the reason `credential`.
+- A profile, a permission set and a muting permission set are read by `extraction/permissions.ts` (decision record
+  0125), entry by entry in the order of the file: the component `grants` the object, the field, the record type, the
+  application, the tab, the class, the page, the custom permission, the flow, the custom metadata type or the custom
+  setting an entry gives access to, `confirmed`, with the origin `parser:xml` and the `via` `permission`, and for the
+  first five what it gives in `attrs.access`, in the order of `ACCESS`. An entry that gives nothing is no reference. A
+  grant of a muting permission set has `attrs.muted`. A permission set group refers to the sets it holds (`group`), a
+  profile to the layouts it assigns, by the name alone (`layout`), to what overrides an action for its users
+  (`action-override`) and to the flow and the page of a login flow (`login-flow`), and a standard tab gives nothing.
+  The user permissions an entry turns on are `attrs.userPermissions`, and `attrs.mutedUserPermissions` of a muting
+  permission set. The other entries, such as data categories and external data sources, are not read. The four types
+  are in `analysis.types`, `MutingPermissionSet` is of the logic tier, the cross-check counts their pairs with the
+  reason `permission`, and `ACCESS_INCOMPLETE` counts for an answer as `FLOW_VERSION_UNKNOWN` does, for `--outgoing`
+  both only where the start or a result is of a type they name.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the

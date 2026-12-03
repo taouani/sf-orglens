@@ -1,29 +1,31 @@
 What refers to CustomField:invoice__c.paid_date__c (Invoice__c.Paid_Date__c), in snapshot #1 of "fixture".
-The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
-27 components refer to it, 16 of them directly.
+29 components refer to it, 17 of them directly.
 2 of them are tests, in 1 test class, and TEST marks them.
 11 of them are reached through a call: on the chain the answer shows from each to the component, a call or a start of other code comes before the reference that names the component. --no-calls leaves them out of the table.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 
-DEPTH  COMPONENT                                                                           TEST  CONFIDENCE  KIND    REFERS TO                            WHERE
-1      ApexClass:invoiceaccess                                                             no    confirmed   reads   CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceAccess.cls:27
-1      ApexClass:invoiceaccess#method:checked()                                            no    confirmed   reads   CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceAccess.cls:27
-1      ApexClass:invoicequeries                                                            no    probable    reads   CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceQueries.cls:29
-1      ApexClass:invoicequeries#method:paidinvoices()                                      no    probable    reads   CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceQueries.cls:29
-1      ApexClass:invoiceselector                                                           no    probable    reads   CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceSelector.cls:6
-1      ApexClass:invoiceselector#method:bystatus(string)                                   no    probable    reads   CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceSelector.cls:6
-1      ApexClass:invoiceservice                                                            no    confirmed   reads   CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceService.cls:21
-1      ApexClass:invoiceservice#method:markpaid(id)                                        no    confirmed   reads   CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceService.cls:21
-1      ApexClass:invoiceservicetest                                                        yes   confirmed   reads   CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceServiceTest.cls:17
-1      ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()                          yes   confirmed   reads   CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceServiceTest.cls:17
-1      ApexClass:invoicetriggerhandler                                                     no    confirmed   writes  CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceTriggerHandler.cls:22
-1      ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)  no    confirmed   writes  CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceTriggerHandler.cls:22
-1      Flow:invoice_purge_void                                                             no    confirmed   reads   CustomField:invoice__c.paid_date__c  force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml:14
-1      Flow:invoice_purge_void#element:was_never_paid                                      no    confirmed   reads   CustomField:invoice__c.paid_date__c  force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml:14
-1      ValidationRule:invoice__c.paid_requires_paid_date                                   no    confirmed   reads   CustomField:invoice__c.paid_date__c  force-app/main/default/objects/Invoice__c/validationRules/Paid_Requires_Paid_Date.validationRule-meta.xml:7
-1      WorkflowRule:invoice__c.stamp_code_when_paid                                        no    confirmed   reads   CustomField:invoice__c.paid_date__c  force-app/main/default/workflows/Invoice__c.workflow-meta.xml:113
+DEPTH  COMPONENT                                                                           TEST  CONFIDENCE  KIND        REFERS TO                            WHERE
+1      ApexClass:invoiceaccess                                                             no    confirmed   reads       CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceAccess.cls:27
+1      ApexClass:invoiceaccess#method:checked()                                            no    confirmed   reads       CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceAccess.cls:27
+1      ApexClass:invoicequeries                                                            no    probable    reads       CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceQueries.cls:29
+1      ApexClass:invoicequeries#method:paidinvoices()                                      no    probable    reads       CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceQueries.cls:29
+1      ApexClass:invoiceselector                                                           no    probable    reads       CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceSelector.cls:6
+1      ApexClass:invoiceselector#method:bystatus(string)                                   no    probable    reads       CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceSelector.cls:6
+1      ApexClass:invoiceservice                                                            no    confirmed   reads       CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceService.cls:21
+1      ApexClass:invoiceservice#method:markpaid(id)                                        no    confirmed   reads       CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceService.cls:21
+1      ApexClass:invoiceservicetest                                                        yes   confirmed   reads       CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceServiceTest.cls:17
+1      ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()                          yes   confirmed   reads       CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceServiceTest.cls:17
+1      ApexClass:invoicetriggerhandler                                                     no    confirmed   writes      CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceTriggerHandler.cls:22
+1      ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)  no    confirmed   writes      CustomField:invoice__c.paid_date__c  force-app/main/default/classes/InvoiceTriggerHandler.cls:22
+1      Flow:invoice_purge_void                                                             no    confirmed   reads       CustomField:invoice__c.paid_date__c  force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml:14
+1      Flow:invoice_purge_void#element:was_never_paid                                      no    confirmed   reads       CustomField:invoice__c.paid_date__c  force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml:14
+1      PermissionSet:invoice_manager                                                       no    confirmed   grants      CustomField:invoice__c.paid_date__c  force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml:40
+1      ValidationRule:invoice__c.paid_requires_paid_date                                   no    confirmed   reads       CustomField:invoice__c.paid_date__c  force-app/main/default/objects/Invoice__c/validationRules/Paid_Requires_Paid_Date.validationRule-meta.xml:7
+1      WorkflowRule:invoice__c.stamp_code_when_paid                                        no    confirmed   reads       CustomField:invoice__c.paid_date__c  force-app/main/default/workflows/Invoice__c.workflow-meta.xml:113
+2      PermissionSetGroup:billing_team                                                     no    confirmed   references  PermissionSet:invoice_manager        force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml:7
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
@@ -33,10 +35,6 @@ CustomApplication         1       1          no
 CustomTab                 1       1          no
 ExternalCredential        1       1          no
 LightningComponentBundle  2       2          in part
-MutingPermissionSet       1       1          no
-PermissionSet             2       2          no
-PermissionSetGroup        1       1          no
-Profile                   1       1          no
 Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
 
 4 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

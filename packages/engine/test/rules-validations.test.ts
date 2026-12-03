@@ -302,6 +302,7 @@ describe('the rules against the validations of the test org', () => {
       'type WorkflowOutboundMessage listed-field (any type)',
       'type Profile permission (any type)',
       'type PermissionSet permission (any type)',
+      'type MutingPermissionSet permission (any type)',
     ]);
   });
 });
