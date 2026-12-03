@@ -23,8 +23,8 @@ jobs:
       matrix:
         # Diagnostics of issue #175, not for merging: Windows only, the temporary folder of the system or of the runner.
         os: [windows-latest]
-        node: ['24']
-        temp: [system, runner]
+        node: ['24', '26']
+        temp: [runner]
         round: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,8 +71,6 @@ jobs:
             '\LogicalDisk(D:)\Disk Write Bytes/sec'
           )
           Start-Process -FilePath typeperf -ArgumentList (@($counters | ForEach-Object { '"' + $_ + '"' }) + @('-si', '2', '-f', 'CSV', '-y', '-o', "$env:RUNNER_TEMP\perf.csv")) -WindowStyle Hidden
-          $watch = 'while ($true) { $n = Get-Process node -ErrorAction SilentlyContinue; $g = Get-Process git -ErrorAction SilentlyContinue; "{0:HH:mm:ss} node={1} nodeMB={2:N0} git={3}" -f (Get-Date).ToUniversalTime(), @($n).Count, (($n | Measure-Object WorkingSet64 -Sum).Sum / 1MB), @($g).Count | Add-Content "$env:RUNNER_TEMP\procs.txt"; Start-Sleep 5 }'
-          Start-Process -FilePath pwsh -ArgumentList @('-NoProfile', '-Command', $watch) -WindowStyle Hidden
       - name: Tests with coverage
         run: pnpm run coverage
         env:
@@ -83,7 +81,6 @@ jobs:
         run: |
           Stop-Process -Name typeperf -ErrorAction SilentlyContinue
           Get-Content "$env:RUNNER_TEMP\perf.csv"
-          Get-Content "$env:RUNNER_TEMP\procs.txt"
 
   package:
     name: Package smoke test (${{ matrix.os }})
