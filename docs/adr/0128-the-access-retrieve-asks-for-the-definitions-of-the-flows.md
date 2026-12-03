@@ -4,6 +4,8 @@
 - Date: 2026-12-03
 - Decisions: none (a correction made after run 43 of "Live org" in work package 6 of the Phase 4 plan, with the
   choices the author made in it, which the maintainer can strike)
+- Changed by: [0129](0129-a-flow-without-its-definition-is-a-warning.md), in one point: a flow the retrieve holds
+  without its definition is a warning
 
 ## Context
 

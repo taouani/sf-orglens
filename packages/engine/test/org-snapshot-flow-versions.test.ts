@@ -458,14 +458,30 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // Nothing is asked for by a number, and nothing is said about it.
       expect(retrieves()).toHaveLength(1);
       expect(steps).not.toContain('flow-versions');
-      // The definition is outside the logic tier: the snapshot is complete.
+      // The definition is outside the logic tier: the snapshot is complete. Without it, the profile of the project
+      // may lack its access to the flow (decision record 0129).
       expect(report.snapshot.status).toBe('complete');
       expect(codesOf(report)).toEqual([
         'warning RETRIEVE_MESSAGES',
+        'warning FLOW_ACCESS_UNKNOWN',
         'warning FLOW_VERSION_UNKNOWN',
         'warning NOT_RETRIEVED',
       ]);
       expect(aboutFlows(report)).toEqual([
+        {
+          severity: 'warning',
+          code: 'FLOW_ACCESS_UNKNOWN',
+          message: `1 profile came back from the retrieve of the access components without the definition of 1 flow, so it may lack its access to it: a profile holds its entry for a flow only where the retrieve holds the definition of the flow. The snapshot holds no definition of it. The first flow: ${FLOW_WITH_DRAFT}`,
+          component: null,
+          details: {
+            types: ['Profile'],
+            count: 1,
+            components: ['Profile Billing_Clerk'],
+            flows: [FLOW_WITH_DRAFT],
+            flowCount: 1,
+            excluded: false,
+          },
+        },
         {
           severity: 'warning',
           code: 'FLOW_VERSION_UNKNOWN',
@@ -485,11 +501,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // warning says nothing that is missed for certain, so it does not make the answer one that may miss. The
       // warnings of the analysis are about an element of another flow and methods of classes, which the answer
       // does not walk from, so they do not count (decision record 0074). The profile and the permission sets came
-      // back whole in the retrieve of their own, so no warning says that they hold a part of their access settings
-      // (decision record 0126).
+      // back whole in the retrieve of their own (decision record 0126), but the profile may lack its access to the
+      // flow, which counts where an answer bears on profiles and holds a flow (decision record 0129).
       expect(reading(dir, (store) => countIssues(store, 1, []).readWarnings)).toBe(0);
       expect(reading(dir, (store) => countIssues(store, 1, ['Flow']).readWarnings)).toBe(1);
-      expect(reading(dir, (store) => countIssues(store, 1, ['Profile']).readWarnings)).toBe(0);
+      expect(reading(dir, (store) => countIssues(store, 1, ['Profile']).readWarnings)).toBe(1);
+      expect(reading(dir, (store) => countIssues(store, 1, ['Profile'], ['Profile'], false).readWarnings)).toBe(0);
       const warnings = reading(dir, (store) => readAnalysisWarnings(store, 1));
       expect(
         besidesKnownGap(warnings.map((one) => ({ severity: 'warning', code: one.code, component: one.componentKey }))),
@@ -532,8 +549,33 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // Without its definition, a flow that was never active cannot be told from one with an older active version.
       const because =
         'The snapshot holds no definition of the flow, which would name its active version: the source leaves the type FlowDefinition out (exclude_types). It is analysed as it came, and it is not known whether another version of it is active.';
-      expect(aboutFlows(report)).toEqual(
-        [
+      // And the profile of the project may lack its access to every flow (decision record 0129).
+      const flows = [
+        'Invoice_After_Save',
+        'Invoice_Before_Save',
+        'Invoice_Object_Name',
+        'Invoice_Purge_Void',
+        'Invoice_Recalculate',
+        'Invoice_Review_Screen',
+        'Invoice_Sent_Process',
+      ];
+      expect(aboutFlows(report)).toEqual([
+        {
+          severity: 'warning',
+          code: 'FLOW_ACCESS_UNKNOWN',
+          message:
+            '1 profile came back from the retrieve of the access components without the definition of 7 flows, so it may lack its access to them: a profile holds its entry for a flow only where the retrieve holds the definition of the flow. The source leaves the type FlowDefinition out (exclude_types). The first flow: Invoice_After_Save',
+          component: null,
+          details: {
+            types: ['Profile'],
+            count: 1,
+            components: ['Profile Billing_Clerk'],
+            flows,
+            flowCount: 7,
+            excluded: true,
+          },
+        },
+        ...[
           ['Invoice_Purge_Void', 'Flow:invoice_purge_void'],
           [FLOW_WITH_DRAFT, KEY],
         ].map(([flow, component]) => ({
@@ -543,7 +585,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           component,
           details: { flow, state: 'Draft', reason: 'excluded', types: ['Flow'] },
         })),
-      );
+      ]);
     });
 
     it('asks for the active versions of several flows in one retrieve, and for each half when that fails', async () => {
@@ -722,8 +764,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       mock.intercept = null;
       const report = await snap(dir);
       expect(report.snapshot).toMatchObject({ id: 1, status: 'complete' });
+      // The profile of the project may lack its access to the second flow (decision record 0129).
       expect(codesOf(report)).toEqual([
         'warning RETRIEVE_MESSAGES',
+        'warning FLOW_ACCESS_UNKNOWN',
         'info SNAPSHOT_RESUMED',
         'warning FLOW_VERSION_UNKNOWN',
         'info FLOW_NEWER_VERSION',

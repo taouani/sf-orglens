@@ -412,13 +412,16 @@ export function readIssuesOf(store: Store, snapshotId: number, code: string): St
  * it is the active one (`FLOW_VERSION_UNKNOWN`, decision record 0062), and profiles and permission sets that hold
  * only the access of their chunk (`ACCESS_INCOMPLETE`, decision record 0125). `bearing`: the types such a warning
  * counts for, which are those `covered` unless the answer says which of them its walk went through (decision record
- * 0125).
+ * 0125). Profiles that may lack their access to flows whose definitions the retrieve of the access components did not
+ * hold (`FLOW_ACCESS_UNKNOWN`, decision record 0129) count in the same way, and only where `flows` is true: what
+ * refers to a component can miss such a profile only where the answer holds a flow.
  */
 export function countIssues(
   store: Store,
   snapshotId: number,
   covered: readonly string[],
   bearing: readonly string[] = covered,
+  flows = true,
 ): { readonly read: number; readonly analysis: number; readonly readWarnings: number } {
   const row = store.get(
     `SELECT COALESCE(SUM(severity = 'error' AND stage = 'analysis'), 0) AS analysis,
@@ -432,11 +435,12 @@ export function countIssues(
     `SELECT COUNT(*) AS n
        FROM snapshot_issue AS i
       WHERE i.snapshot_id = ? AND i.severity = 'warning' AND i.stage <> 'analysis'
-        AND i.code IN ('FLOW_VERSION_UNKNOWN', 'ACCESS_INCOMPLETE')
+        AND (i.code IN ('FLOW_VERSION_UNKNOWN', 'ACCESS_INCOMPLETE') OR (i.code = 'FLOW_ACCESS_UNKNOWN' AND ?))
         AND json_type(i.details, '$.types') IS 'array'
         AND EXISTS (SELECT 1 FROM json_each(i.details, '$.types') AS t
                      WHERE t.value IN (SELECT c.value FROM json_each(?) AS c))`,
     snapshotId,
+    flows ? 1 : 0,
     JSON.stringify(bearing),
   );
   const outside = store.get(

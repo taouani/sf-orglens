@@ -1972,11 +1972,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       /**
        * An org that holds the project, or these files, and hands out a profile or a permission set as Salesforce does:
        * with the entries for the components of the same retrieve, and no other, and for a flow only where the retrieve
-       * holds its definition. It lists the field of `Account`, and not the object.
+       * holds its definition. It lists the field of `Account`, and not the object. The workspace has this
+       * configuration.
        */
       async function accessOrg(
         without: readonly string[] = [],
         files: Readonly<Record<string, string>> = ACCESS_PROJECT,
+        config = CONFIG,
       ): Promise<string> {
         const project = dirs.next();
         for (const [path, text] of Object.entries(files).filter(([one]) => !without.includes(one))) {
@@ -2011,7 +2013,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           };
         };
         mock.metadata = metadata;
-        return workspaceDir();
+        return workspaceDir(config);
       }
 
       const PROFILE = 'profiles/Clerk.profile-meta.xml';
@@ -2120,6 +2122,84 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             'asked for again with the 5 components they can give access to and 1 definition of a flow, in 1 retrieve.',
           ) as string,
           details: { granted: 5, definitions: 1 },
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('FLOW_ACCESS_UNKNOWN');
+      });
+
+      describe('without the definition of a flow', () => {
+        const FLOW = 'flows/Invoice_Object_Name.flow-meta.xml';
+        /** The project with the flow, and a profile that gives access to it. */
+        const withFlow = (): Record<string, string> => ({
+          ...ACCESS_PROJECT,
+          [FLOW]: readFileSync(join(WHOLE, 'main', 'default', FLOW), 'utf8'),
+          [PROFILE]: (ACCESS_PROJECT[PROFILE] ?? '').replace(
+            '    <custom>true</custom>\n',
+            '    <custom>true</custom>\n    <flowAccesses>\n        <enabled>true</enabled>\n        <flow>Invoice_Object_Name</flow>\n    </flowAccesses>\n',
+          ),
+        });
+        /** What the snapshot says of the access, and what the analysis found the profile grants. */
+        const said = (dir: string, report: CoverageReport): unknown => ({
+          issues: ofReading(report)
+            .filter((one) => one.code.startsWith('ACCESS_') || one.code === 'FLOW_ACCESS_UNKNOWN')
+            .map((one) => ({ code: one.code, message: one.message, details: one.details })),
+          grants: grants(dir).filter((one) => one.includes('Flow:')),
+          profile: content(dir, 1, PROFILE).toString('utf8').includes('<flowAccesses>'),
+        });
+
+        it('warns that a profile may lack its access to the flow where the definition did not come back (decision record 0129)', async () => {
+          const dir = await accessOrg([], withFlow());
+          metadata.withheld.add('FlowDefinition:Invoice_Object_Name');
+          const report = await snap(dir, { tuning: CHUNKED });
+          expect(report.snapshot.status).toBe('complete');
+          expect(metadata.retrieves.at(-1)).not.toContain('FlowDefinition:Invoice_Object_Name');
+          expect(said(dir, report)).toEqual({
+            issues: [
+              {
+                code: 'FLOW_ACCESS_UNKNOWN',
+                message:
+                  '1 profile came back from the retrieve of the access components without the definition of 1 flow, so it may lack its access to it: a profile holds its entry for a flow only where the retrieve holds the definition of the flow. The snapshot holds no definition of it. The first flow: Invoice_Object_Name',
+                details: {
+                  types: ['Profile'],
+                  count: 1,
+                  components: ['Profile Clerk'],
+                  flows: ['Invoice_Object_Name'],
+                  flowCount: 1,
+                  excluded: false,
+                },
+              },
+              {
+                code: 'ACCESS_RETRIEVED',
+                message: expect.stringMatching(
+                  new RegExp(
+                    `^2 components of the types PermissionSet and Profile were asked for again with the 5 components they can give access to, in 1 retrieve\\. Each holds every access setting, but 1 profile may lack its access to 1 flow\\. It took ${TOOK}\\.$`,
+                    'u',
+                  ),
+                ) as string,
+                details: expect.objectContaining({ granted: 5, definitions: 0, whole: 2 }) as unknown,
+              },
+            ],
+            // The mock org gives the entry only with the definition, as the test org did.
+            grants: [],
+            profile: false,
+          });
+        });
+
+        it('says so where the source leaves the definitions out', async () => {
+          const dir = await accessOrg([], withFlow(), `${CONFIG}exclude_types = ["FlowDefinition"]\n`);
+          const report = await snap(dir, { tuning: CHUNKED });
+          expect(report.snapshot.status).toBe('complete');
+          const warning = ofReading(report).find((one) => one.code === 'FLOW_ACCESS_UNKNOWN');
+          expect(warning?.message).toContain(
+            'The source leaves the type FlowDefinition out (exclude_types). The first flow: Invoice_Object_Name',
+          );
+          expect(warning?.details).toMatchObject({ flows: ['Invoice_Object_Name'], flowCount: 1, excluded: true });
+        });
+
+        it('does not warn where the snapshot holds no profile, as a permission set holds its access to a flow without the definition', async () => {
+          const dir = await accessOrg([PROFILE], withFlow());
+          metadata.withheld.add('FlowDefinition:Invoice_Object_Name');
+          const report = await snap(dir, { tuning: CHUNKED });
+          expect(ofReading(report).map((one) => one.code)).not.toContain('FLOW_ACCESS_UNKNOWN');
         });
       });
 

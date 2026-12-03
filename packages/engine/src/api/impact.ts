@@ -471,10 +471,13 @@ export function impactOf(
   // A warning of the analysis counts where the reference it says may be missing could be one of the answer
   // (decision record 0074). A warning of the reading about a version of a flow or about the access a profile or a
   // permission set holds counts for what refers to a component where it names a type the answer covers, and for what
-  // a component refers to only where the walk went through a component of such a type (decision record 0125).
+  // a component refers to only where the walk went through a component of such a type (decision record 0125). One
+  // about the access of profiles to flows counts for what refers to a component only where the walk went through a
+  // flow, which is where such a profile would be found (decision record 0129).
   const walked = new Set([...walk.startTypes, ...walk.results.map((result) => result.type)]);
   const bearing = direction === 'incoming' ? covered : covered.filter((type) => walked.has(type));
-  const { read, analysis: analysisErrors, readWarnings } = countIssues(store, snapshot.id, covered, bearing);
+  const viaFlow = direction === 'outgoing' || walked.has('Flow');
+  const { read, analysis: analysisErrors, readWarnings } = countIssues(store, snapshot.id, covered, bearing, viaFlow);
   const ofAnalysis = warningsThatBear(readAnalysisWarnings(store, snapshot.id), walk, direction).length;
   const issues = { read, analysis: analysisErrors, analysisWarnings: readWarnings + ofAnalysis };
   // A component of a package that the org listed and did not hand out makes no type partial where no reference of

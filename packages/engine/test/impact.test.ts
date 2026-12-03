@@ -919,6 +919,35 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(flow.map((count, at) => count - (access[at] ?? 0))).toEqual([1, 0, 0, 1, 1]);
     });
 
+    it('counts a warning about the access of profiles to flows only where the answer holds a flow, or for --outgoing a profile', async () => {
+      const { database, workspace } = await setUp();
+      const warnings = async (component: string, outgoing = false): Promise<number> =>
+        (await workspace.impact('fixture', component, { outgoing })).notCovered.analysisWarnings;
+      const asked: readonly (readonly [string, boolean])[] = [
+        [AMOUNT, false],
+        ['LightningComponentBundle:invoicebadge', false],
+        ['Flow:invoice_after_save', false],
+        [AMOUNT, true],
+        ['Profile:billing_clerk', true],
+        ['Flow:invoice_after_save', true],
+      ];
+      const before = await Promise.all(asked.map(([component, outgoing]) => warnings(component, outgoing)));
+      // Profiles that came back without the definition of a flow (decision record 0129). What refers to a component
+      // can miss such a profile only where a flow is in the answer, and what a component refers to only where it
+      // went through a profile.
+      inStore(database, (store) => {
+        addIssue(store, 1, {
+          severity: 'warning',
+          code: 'FLOW_ACCESS_UNKNOWN',
+          message: 'm',
+          componentKey: null,
+          details: { types: ['Profile'], flows: ['F'], flowCount: 1 },
+        });
+      });
+      const after = await Promise.all(asked.map(([component, outgoing]) => warnings(component, outgoing)));
+      expect(after.map((count, at) => count - (before[at] ?? 0))).toEqual([1, 0, 1, 0, 1, 0]);
+    });
+
     it('may miss something when the snapshot holds an analysed type in part', async () => {
       const { database, workspace } = await setUp();
       // What an org leaves behind when it lists six fields more than it hands out.

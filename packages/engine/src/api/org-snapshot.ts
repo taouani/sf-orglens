@@ -59,6 +59,7 @@ import {
   countChunks,
   countInventory,
   heldComponents,
+  heldNames,
   isListed,
   isRetrieved,
   listedComponents,
@@ -1156,7 +1157,8 @@ const andList = (items: readonly string[]): string =>
  * came back for the sake of their parts, such as a standard object. Every component of `BESIDE_TYPES` the snapshot
  * holds is asked for as well: the definition of a flow, without which a profile came back with no access to a flow
  * (decision record 0128). A component the chunks did not bring is not asked for, as it would fail every retrieve it is
- * in. A retrieve that fails is tried again with the components of the four types in two halves, each with all the
+ * in. Where the retrieve holds a flow without its definition, the warning `FLOW_ACCESS_UNKNOWN` names the profiles that
+ * came back, which may lack their access to it, and the flows (decision record 0129). A retrieve that fails is tried again with the components of the four types in two halves, each with all the
  * others, down to one. After `failuresInARow` such retrieves in a row, or one that gave no result after
  * `startsPerChunk` starts, the rest is not asked for: halving the four types barely makes the retrieve smaller. A
  * component of the four types that did not come back keeps what its chunk held, and the warning `ACCESS_INCOMPLETE`
@@ -1240,7 +1242,7 @@ async function retrieveAccess(
 
   const { failed, givenUp } = state;
   store.write(() => {
-    removeIssues(store, snapshotId, ['ACCESS_INCOMPLETE']);
+    removeIssues(store, snapshotId, ['ACCESS_INCOMPLETE', 'FLOW_ACCESS_UNKNOWN']);
     // The failure of a chunk that named only components of the four types, each of which the snapshot holds now.
     removeIssuesWhere(store, snapshotId, 'RETRIEVE_FAILED', (one) => {
       const names = one.details?.['components'];
@@ -1278,14 +1280,52 @@ async function retrieveAccess(
         },
       );
     }
+    // A profile that came back holds an entry for a flow only where the retrieve held the definition of the flow
+    // (decision records 0128 and 0129). A permission set holds it also without. A flow and its definition are matched
+    // by any name they go by: the one the org listed, or the one they came back with.
+    const defined = new Set(heldNames(store, snapshotId, BESIDE_TYPES).flat());
+    const withoutDefinition = heldNames(store, snapshotId, ['Flow'])
+      .filter((names) => !names.some((name) => defined.has(name)))
+      .map((names) => names[0] ?? '')
+      .sort(byCodeUnit);
+    const profiles = held
+      .filter((one) => one.type === 'Profile' && cameBack.has(`${one.type}\n${one.fullName}`))
+      .map((one) => `${one.type} ${one.fullName}`);
+    const flowGap = withoutDefinition.length > 0 && profiles.length > 0;
+    if (flowGap) {
+      const one = profiles.length === 1;
+      const leftOut = readCoverage(store, snapshotId).some(
+        (type) => type.type === 'FlowDefinition' && type.listing === 'excluded',
+      );
+      const why = leftOut
+        ? 'The source leaves the type FlowDefinition out (exclude_types).'
+        : `The snapshot holds no definition of ${withoutDefinition.length === 1 ? 'it' : 'them'}.`;
+      issue(
+        store,
+        snapshotId,
+        'warning',
+        'FLOW_ACCESS_UNKNOWN',
+        `${plural(profiles.length, 'profile', 'profiles')} came back from the retrieve of the access components without the definition of ${plural(withoutDefinition.length, 'flow', 'flows')}, so ${one ? 'it' : 'they'} may lack ${one ? 'its' : 'their'} access to ${withoutDefinition.length === 1 ? 'it' : 'them'}: a profile holds its entry for a flow only where the retrieve holds the definition of the flow. ${why} The first flow: ${withoutDefinition[0] ?? ''}`,
+        {
+          types: ['Profile'],
+          ...named(profiles),
+          flows: withoutDefinition.slice(0, NAMES_PER_ISSUE),
+          flowCount: withoutDefinition.length,
+          excluded: leftOut,
+        },
+      );
+    }
     const endedAt = now();
     const whole = held.length - partial.length;
+    const but = flowGap
+      ? `, but ${plural(profiles.length, 'profile', 'profiles')} may lack ${profiles.length === 1 ? 'its' : 'their'} access to ${plural(withoutDefinition.length, 'flow', 'flows')}`
+      : '';
     const holds =
       held.length === 0
         ? `The snapshot holds ${access.length === 1 ? 'no such component' : 'none of them'}.`
         : partial.length === 0 && held.length === access.length
-          ? `${held.length === 1 ? 'It holds' : 'Each holds'} every access setting.`
-          : `Of the ${plural(held.length, 'component', 'components')} of the four types the snapshot holds, ${String(whole)} ${whole === 1 ? 'holds' : 'hold'} every access setting.`;
+          ? `${held.length === 1 ? 'It holds' : 'Each holds'} every access setting${but}.`
+          : `Of the ${plural(held.length, 'component', 'components')} of the four types the snapshot holds, ${String(whole)} ${whole === 1 ? 'holds' : 'hold'} every access setting${but}.`;
     issue(
       store,
       snapshotId,
