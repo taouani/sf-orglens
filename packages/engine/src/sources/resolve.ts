@@ -304,3 +304,19 @@ export async function resolveComponents(
       .sort((a, b) => byCodeUnit(a.type, b.type) || byCodeUnit(a.fullName, b.fullName)),
   };
 }
+
+/**
+ * Resolves the components of the given types in a tree laid out as Salesforce hands out its files, such as the files
+ * of a snapshot of an org: only the folders the Salesforce library keeps those types in are read, as
+ * `resolveComponents` reads them. What else lies in those folders is in the result too.
+ */
+export async function resolveTypes(tree: SourceTree, types: readonly string[]): Promise<Resolution> {
+  const { registry } = await loadSourceLibrary();
+  const wanted = new Set(types);
+  const dirs = new Set(
+    Object.values(registry.types)
+      .filter((type) => wanted.has(type.name))
+      .map((type) => type.directoryName),
+  );
+  return resolveComponents(tree, [...dirs].sort(byCodeUnit));
+}

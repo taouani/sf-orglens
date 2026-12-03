@@ -58,6 +58,7 @@ import {
   chunkStarted,
   countChunks,
   countInventory,
+  countTakenOver,
   heldComponents,
   heldNames,
   isListed,
@@ -65,6 +66,7 @@ import {
   listedComponents,
   markNotRetrieved,
   markRetrieved,
+  markTakenOver,
   missingComponents,
   missingPartsOf,
   nextChunk,
@@ -95,10 +97,12 @@ import {
   removeIssuesWhere,
   removeSnapshotFile,
   snapshotTree,
+  takeOverFiles,
 } from '../store/snapshots.ts';
 import { analyseStored } from './analysis.ts';
 import { activeVersionIn, flowPath, flowsNotActive, versionName, type FlowToFetch } from './flow-versions.ts';
 import type { WorkspacePaths } from './layout.ts';
+import { snapshotBefore, unchangedSince, type NotRefreshed, type SnapshotBefore, type Unchanged } from './refresh.ts';
 import { snapshotReport, type CoverageReport } from './snapshot.ts';
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -109,7 +113,8 @@ type Environment = Readonly<Record<string, string | undefined>>;
  * - `connected`: the login worked. `apiVersion` is the version the org is read with.
  * - `listing`: the org is asked what it holds. `done` of `total` requests are answered. `total` grows while
  *   folders are found.
- * - `planned`: the inventory is stored. The snapshot has a number and a number of chunks to retrieve.
+ * - `planned`: the inventory is stored. The snapshot has a number and a number of chunks to retrieve. A refresh names
+ *   the snapshot before and how many components it takes over from it.
  * - `resumed`: a snapshot that was interrupted is continued. `done` of its `chunks` are stored already.
  * - `retrieved`: a chunk is stored. `chunks` grows when a chunk has to be split.
  * - `access`: every chunk is stored. The profiles, permission sets, groups and muting permission sets are retrieved
@@ -125,7 +130,18 @@ type Environment = Readonly<Record<string, string | undefined>>;
 export type SnapshotProgress =
   | { readonly step: 'connected'; readonly apiVersion: string }
   | { readonly step: 'listing'; readonly done: number; readonly total: number }
-  | { readonly step: 'planned'; readonly snapshot: number; readonly components: number; readonly chunks: number }
+  /**
+   * `refreshes`: the snapshot whose files are taken over for the `takenOver` components the org lists unchanged since,
+   * or `null` where the snapshot refreshes none (decision record 0133).
+   */
+  | {
+      readonly step: 'planned';
+      readonly snapshot: number;
+      readonly components: number;
+      readonly chunks: number;
+      readonly refreshes: number | null;
+      readonly takenOver: number;
+    }
   | { readonly step: 'resumed'; readonly snapshot: number; readonly done: number; readonly chunks: number }
   | { readonly step: 'retrieved'; readonly snapshot: number; readonly done: number; readonly chunks: number }
   /**
@@ -189,6 +205,11 @@ export interface OrgSnapshotJob {
   readonly openStore: () => Store;
   /** True to give up a snapshot that was interrupted and start a new one. */
   readonly restart?: boolean | undefined;
+  /**
+   * True to retrieve every component. By default a new snapshot refreshes the one before, where it can: it takes over
+   * the files of what the org lists unchanged since (decision record 0133).
+   */
+  readonly full?: boolean | undefined;
   /** False to leave the Dependency API of the org unasked. Default: it is asked. */
   readonly crossCheck?: boolean | undefined;
   readonly onProgress?: ((event: SnapshotProgress) => void) | undefined;
@@ -233,6 +254,9 @@ const now = (): string => new Date().toISOString();
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const plural = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
 const minutes = (ms: number): string => plural(Math.round(ms / 60_000), 'minute', 'minutes');
+/** `a`, `a and b`, `a, b and c`. */
+const andList = (items: readonly string[]): string =>
+  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
 
 /** The locks this process holds. A second snapshot of a source in the same process is refused like one of another process. */
 const heldHere = new Set<string>();
@@ -541,6 +565,61 @@ function missingIn(tier: Tier, message: string, of: readonly string[] = []): str
 }
 
 /**
+ * The note of a refresh: which snapshot it refreshes, and how many components it takes over from it, per type
+ * (decision record 0133).
+ */
+function noteRefresh(store: Store, snapshotId: number, before: number, unchanged: readonly Unchanged[]): void {
+  const byType = new Map<string, number>();
+  for (const { member } of unchanged) byType.set(member.type, (byType.get(member.type) ?? 0) + 1);
+  const types = [...byType.keys()].sort(byCodeUnit);
+  const counted = types.map((type) => `${String(byType.get(type) ?? 0)} of the type ${type}`);
+  issue(
+    store,
+    snapshotId,
+    'info',
+    'SNAPSHOT_REFRESHED',
+    unchanged.length === 0
+      ? `The snapshot refreshes snapshot #${String(before)}. The org lists no component as unchanged since then whose date of change OrgLens trusts, so every component was retrieved.`
+      : `The snapshot refreshes snapshot #${String(before)}. ${plural(unchanged.length, 'component', 'components')} that the org lists with the id and the date of change ${unchanged.length === 1 ? 'it' : 'they'} had then ${unchanged.length === 1 ? 'was' : 'were'} taken over from it and not retrieved again: ${andList(counted)}. What else the org lists was retrieved.`,
+    {
+      snapshot: before,
+      takenOver: unchanged.length,
+      types: Object.fromEntries(types.map((type) => [type, byType.get(type) ?? 0])),
+    },
+  );
+}
+
+/** Why a snapshot that could not refresh the one before retrieved every component. */
+function noteNotRefreshed(
+  store: Store,
+  snapshotId: number,
+  before: SnapshotBefore,
+  reason: NotRefreshed,
+  apiVersion: string,
+): void {
+  const { id, orgId, engineVersion: taker, apiVersion: readWith } = before.snapshot;
+  const why: Readonly<Record<NotRefreshed, string>> = {
+    org: `was read from another org (${orgId ?? 'none'})`,
+    engine: `was taken by another version of OrgLens (${taker}), which may read a file otherwise`,
+    api: `was read with version ${readWith ?? 'none'} of the Metadata API, and the org is read with version ${apiVersion} now, in which a file can differ`,
+  };
+  issue(
+    store,
+    snapshotId,
+    'info',
+    'SNAPSHOT_NOT_REFRESHED',
+    `The snapshot before this one, #${String(id)}, ${why[reason]}. So this snapshot does not refresh it, and retrieved every component.`,
+    {
+      snapshot: id,
+      reason,
+      ...(reason === 'engine' ? { engineVersion: taker } : {}),
+      ...(reason === 'api' ? { apiVersion: readWith } : {}),
+      ...(reason === 'org' ? { orgId } : {}),
+    },
+  );
+}
+
+/**
  * Reads an org or a sandbox and stores what was read as a snapshot, or
  * continues the snapshot of the source that was interrupted.
  *
@@ -578,7 +657,9 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
       const sameEngine = running.engineVersion === engineVersion();
       // A snapshot of the sandbox before its refresh is never continued with the new org.
       const ofTheOrg = running.orgId === null || sameOrg(running.orgId, session.orgId);
-      if (job.restart !== true && sameEngine && ofTheOrg) return running;
+      // With --full, a refresh is not continued: it took over what a whole snapshot retrieves (decision record 0133).
+      const refreshNotWanted = job.full === true && running.refreshedFrom !== null;
+      if (job.restart !== true && sameEngine && ofTheOrg && !refreshNotWanted) return running;
       issue(
         store,
         running.id,
@@ -586,9 +667,11 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
         'SNAPSHOT_GIVEN_UP',
         !ofTheOrg
           ? `The snapshot was interrupted and was given up, because it was begun in the org ${running.orgId}, and the source now stands for the org ${session.orgId}.`
-          : sameEngine
-            ? 'The snapshot was interrupted and was given up, because a new one was asked for with --restart.'
-            : `The snapshot was interrupted and was given up, because it was begun by another version of OrgLens (${running.engineVersion}).`,
+          : !sameEngine
+            ? `The snapshot was interrupted and was given up, because it was begun by another version of OrgLens (${running.engineVersion}).`
+            : job.restart === true
+              ? 'The snapshot was interrupted and was given up, because a new one was asked for with --restart.'
+              : `The snapshot was interrupted and was given up, because it refreshes snapshot #${String(running.refreshedFrom)}, and a whole snapshot was asked for with --full.`,
         ofTheOrg
           ? { engineVersion: running.engineVersion }
           : { engineVersion: running.engineVersion, orgId: running.orgId, found: session.orgId },
@@ -599,13 +682,29 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
 
     if (interrupted === undefined) {
       api = await metadataApi(session.connection, session.apiVersion, tuning.requests);
+      // The snapshot before is the latest that ended. A snapshot that is given up is not one.
+      const before =
+        job.full === true
+          ? undefined
+          : snapshotBefore(store, source.name, {
+              orgId: session.orgId,
+              engineVersion: engineVersion(),
+              apiVersion: session.apiVersion,
+            });
       const inventory = await takeInventory(api, {
         exclude: source.excludeTypes,
         onProgress: (done, total) => {
           progress({ step: 'listing', done, total });
         },
       });
-      const chunks = planChunks(inventory, tuning.chunkWeight);
+      const refreshes = before?.notRefreshed === null ? before.snapshot.id : null;
+      const unchanged: readonly Unchanged[] =
+        refreshes === null ? [] : await unchangedSince(store, refreshes, inventory.items);
+      const takenOver = new Set(unchanged.map(({ member }) => `${member.type}\n${member.fullName}`));
+      const chunks = planChunks(
+        { ...inventory, items: inventory.items.filter((item) => !takenOver.has(`${item.type}\n${item.fullName}`)) },
+        tuning.chunkWeight,
+      );
       const listed = new Map<string, number>();
       for (const item of inventory.items) listed.set(item.type, (listed.get(item.type) ?? 0) + 1);
 
@@ -619,6 +718,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
           apiVersion: session.apiVersion,
           orgId: session.orgId,
           gitCommit: null,
+          refreshedFrom: refreshes,
         });
         addInventory(
           store,
@@ -679,10 +779,34 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
         for (const { type, reason, of } of inventory.notExcluded) {
           issue(store, id, 'warning', 'TYPE_NOT_EXCLUDED', NOT_EXCLUDED[reason](type, of ?? ''), { type, reason, of });
         }
+        if (refreshes !== null) {
+          // In the same transaction as the plan of the chunks, so that a snapshot that is continued has both.
+          const paths = unchanged.flatMap(({ files }) => files);
+          // Each path is a file the snapshot before holds, so each is taken over: a row marked retrieved has its files.
+          if (takeOverFiles(store, id, refreshes, paths) !== paths.length) {
+            throw new EngineError('INTERNAL', `Snapshot #${String(id)} did not take over every file it planned to.`);
+          }
+          markTakenOver(
+            store,
+            id,
+            unchanged.map(({ member }) => member),
+          );
+          refreshCoverage(store, id);
+          noteRefresh(store, id, refreshes, unchanged);
+        } else if (before !== undefined && before.notRefreshed !== null) {
+          noteNotRefreshed(store, id, before, before.notRefreshed, session.apiVersion);
+        }
         addChunks(store, id, chunks);
         return id;
       });
-      progress({ step: 'planned', snapshot: snapshotId, components: inventory.items.length, chunks: chunks.length });
+      progress({
+        step: 'planned',
+        snapshot: snapshotId,
+        components: inventory.items.length,
+        chunks: chunks.length,
+        refreshes,
+        takenOver: unchanged.length,
+      });
     } else {
       snapshotId = interrupted.id;
       // A snapshot is of one API version from start to end, also if the org has a newer one by now.
@@ -1142,10 +1266,6 @@ function took(startedAt: string, endedAt: string): string {
   const seconds = Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 1000);
   return seconds >= 1 ? `It took ${plural(seconds, 'second', 'seconds')}.` : 'It took less than a second.';
 }
-
-/** `a`, `a and b`, `a, b and c`. */
-const andList = (items: readonly string[]): string =>
-  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
 
 /**
  * Retrieves every profile, permission set, permission set group and muting permission set again, with every
@@ -1725,6 +1845,7 @@ function finish(store: Store, snapshotId: number): void {
   store.write(() => {
     const coverage = new Map(readCoverage(store, snapshotId).map((row) => [row.type, row]));
     const counts = countInventory(store, snapshotId);
+    const takenOver = countTakenOver(store, snapshotId);
     // The types of the access components that did not come back in the retrieve of their own.
     const incomplete = new Set(
       readIssuesOf(store, snapshotId, 'ACCESS_INCOMPLETE').flatMap((one) => {
@@ -1788,6 +1909,12 @@ function finish(store: Store, snapshotId: number): void {
           'UNLISTED_COMPONENTS',
           `${plural(unlisted.length, 'component', 'components')} of the type ${type} came back that the org had not listed. ${unlisted.length === 1 ? 'It is' : 'They are'} in the snapshot. The first: ${unlisted[0] ?? ''}`,
           { type, ...named(unlisted) },
+        );
+      }
+      const taken = takenOver.get(type) ?? 0;
+      if (taken > 0) {
+        notes.push(
+          `${plural(taken, 'component was', 'components were')} taken over from the snapshot this one refreshes, where the org lists ${taken === 1 ? 'it' : 'them'} as unchanged since.`,
         );
       }
       if (incomplete.has(type)) notes.push(ACCESS_NOTE);

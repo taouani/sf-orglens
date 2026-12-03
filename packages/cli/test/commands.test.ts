@@ -280,7 +280,7 @@ describe('orglens status', () => {
       [
         `Workspace  test (${dir})`,
         'Config     orglens.toml',
-        'Database   .orglens/orglens.db, schema version 17, N KiB, node:sqlite',
+        'Database   .orglens/orglens.db, schema version 18, N KiB, node:sqlite',
         '',
         'SOURCE  KIND  SNAPSHOTS  LATEST SNAPSHOT  ANALYSED',
         'prod    org   0          none',
@@ -297,7 +297,7 @@ describe('orglens status', () => {
         root: dir,
         name: 'test',
         configFiles: ['orglens.toml'],
-        store: { state: 'ready', schemaVersion: 17, driver: 'node:sqlite' },
+        store: { state: 'ready', schemaVersion: 18, driver: 'node:sqlite' },
         sources: [{ name: 'prod', kind: 'org', snapshots: 0, latestSnapshot: null }],
       },
     });
@@ -550,6 +550,8 @@ describe('orglens snapshot and coverage', () => {
         commit: null,
         files: 2,
         bytes: PROJECT_BYTES,
+        refreshedFrom: null,
+        takenOver: 0,
       },
       types: [{ type: 'ApexClass', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 }],
       analysis: {

@@ -769,7 +769,9 @@ function progressLines(source: string, write: (line: string) => void): (event: S
       );
     } else if (event.step === 'planned') {
       write(
-        `Snapshot #${String(event.snapshot)}: the org lists ${count(event.components, 'component', 'components')}. They are retrieved in ${count(event.chunks, 'chunk', 'chunks')}.`,
+        event.refreshes === null
+          ? `Snapshot #${String(event.snapshot)}: the org lists ${count(event.components, 'component', 'components')}. They are retrieved in ${count(event.chunks, 'chunk', 'chunks')}.`
+          : `Snapshot #${String(event.snapshot)} refreshes snapshot #${String(event.refreshes)}: the org lists ${count(event.components, 'component', 'components')}, of which ${count(event.takenOver, 'is', 'are')} taken over unchanged. ${event.chunks === 0 ? 'No chunk is left to retrieve.' : `The others are retrieved in ${count(event.chunks, 'chunk', 'chunks')}.`}`,
       );
     } else if (event.step === 'resumed') {
       write(
@@ -854,7 +856,12 @@ const verdictOf = (report: CoverageReport): string =>
 export async function snapshot(
   context: Context,
   source: string,
-  options: { restart?: boolean | undefined; crossCheck?: boolean | undefined; ref?: string | undefined } = {},
+  options: {
+    restart?: boolean | undefined;
+    full?: boolean | undefined;
+    crossCheck?: boolean | undefined;
+    ref?: string | undefined;
+  } = {},
 ): Promise<Outcome> {
   if (options.ref?.trim() === '') {
     throw new UsageError(
@@ -865,6 +872,7 @@ export async function snapshot(
   const workspace = await openWorkspace(locator(context));
   const report = await workspace.snapshot(source, {
     restart: options.restart,
+    full: options.full,
     crossCheck: options.crossCheck,
     ref: options.ref,
     onProgress: progressLines(source, context.progress),

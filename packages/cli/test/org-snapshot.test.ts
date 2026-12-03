@@ -39,6 +39,7 @@ afterEach(() => {
   mock.packaged = [];
   mock.unlisted = [];
   mock.extraFiles = {};
+  mock.modifiedAt = {};
   mock.extraTypes = [];
   mock.listed.length = 0;
   mock.retrieveFault = null;
@@ -627,15 +628,100 @@ describe('orglens snapshot of an org', () => {
       ...CROSS_CHECKED,
     ]);
 
-    // With --restart an interrupted snapshot is given up. Here there is none, and a new one is taken.
+    // With --restart an interrupted snapshot is given up, and a new one is taken. Both retrieve every class with
+    // --full: a refresh of snapshot #1 would take them over and retrieve nothing.
     mock.retrieveFault = 'REQUEST_LIMIT_EXCEEDED';
-    await orglens(dir, ['snapshot', 'prod'], env);
+    await orglens(dir, ['snapshot', 'prod', '--full'], env);
     mock.retrieveFault = null;
-    const restarted = await orglensJson(dir, ['snapshot', 'prod', '--restart'], env);
+    const restarted = await orglensJson(dir, ['snapshot', 'prod', '--restart', '--full'], env);
     expect(restarted).toMatchObject({ code: 0, data: { snapshot: { id: 3, status: 'complete' }, issues: [] } });
     expect(await orglensJson(dir, ['coverage', 'prod', '--snapshot', '2'])).toMatchObject({
       data: { snapshot: { id: 2, status: 'failed' }, issues: [{ code: 'SNAPSHOT_GIVEN_UP' }] },
     });
+  });
+
+  it('takes over in the next snapshot what the org lists unchanged, retrieves the rest, and everything with --full', async () => {
+    const { dir, env } = setUp();
+    await orglens(dir, ['snapshot', 'prod'], env);
+    mock.operations.length = 0;
+    const refreshed = await orglens(dir, ['snapshot', 'prod'], env);
+    expect(refreshed).toEqual({
+      code: 0,
+      stderr: [
+        'Logged in to the org of "prod". It is read with API version 66.0.',
+        'Asking the org what it holds: 1 of 1 request answered.',
+        'Snapshot #2 refreshes snapshot #1: the org lists 2 components, of which 2 are taken over unchanged. No chunk is left to retrieve.',
+        'Snapshot #2: every chunk is done. Asking the Dependency API of Salesforce which references it knows.',
+        'Snapshot #2: its files are stored. Analysing them.',
+        '',
+      ].join('\n'),
+      stdout: [
+        'Snapshot #2 of "prod" is complete: 2 components in 4 files (456 bytes).',
+        '',
+        'TYPE       LISTED  RETRIEVED  ANALYSED',
+        'ApexClass  2       2          3',
+        '',
+        'SEVERITY  CODE                WHAT',
+        'info      SNAPSHOT_REFRESHED  The snapshot refreshes snapshot #1. 2 components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 2 of the type ApexClass. What else the org lists was retrieved.',
+        '',
+        ...classesAnalysed(3),
+        ...CROSS_CHECKED,
+      ].join('\n'),
+    });
+    // Nothing was retrieved.
+    expect(mock.operations).toEqual(['describeMetadata', 'listMetadata']);
+
+    // The org lists the class `Greeter` with another date of change, so the next refresh retrieves it, and takes over
+    // the other one. The class it retrieves is three bytes shorter.
+    mock.classes = {
+      ...mock.classes,
+      Greeter: "public class Greeter {\n    public String greet() { return 'Hi'; }\n}\n",
+    };
+    mock.modifiedAt = { Greeter: '2026-02-02T09:00:00.000Z' };
+    mock.operations.length = 0;
+    const changed = await orglensJson(dir, ['snapshot', 'prod'], env);
+    expect(changed).toMatchObject({
+      code: 0,
+      data: {
+        snapshot: { id: 3, status: 'complete', files: 4, bytes: 453, refreshedFrom: 2, takenOver: 1 },
+        types: [
+          {
+            type: 'ApexClass',
+            listed: 2,
+            retrieved: 2,
+            analysed: 3,
+            note: '1 component was taken over from the snapshot this one refreshes, where the org lists it as unchanged since.',
+          },
+        ],
+        issues: [{ code: 'SNAPSHOT_REFRESHED', details: { snapshot: 2, takenOver: 1, types: { ApexClass: 1 } } }],
+      },
+    });
+    expect(mock.operations).toEqual([
+      'describeMetadata',
+      'listMetadata',
+      'retrieve',
+      'checkRetrieveStatus',
+      'checkRetrieveStatus',
+    ]);
+
+    // With --full every class is retrieved, and the snapshot says nothing of the one before.
+    mock.operations.length = 0;
+    const full = await orglensJson(dir, ['snapshot', 'prod', '--full'], env);
+    expect(full).toMatchObject({
+      code: 0,
+      data: {
+        snapshot: { id: 4, status: 'complete', files: 4, bytes: 453, refreshedFrom: null, takenOver: 0 },
+        types: [{ type: 'ApexClass', listed: 2, retrieved: 2, analysed: 3, note: null }],
+        issues: [],
+      },
+    });
+    expect(mock.operations).toEqual([
+      'describeMetadata',
+      'listMetadata',
+      'retrieve',
+      'checkRetrieveStatus',
+      'checkRetrieveStatus',
+    ]);
   });
 
   it('ends with 4 and stores nothing when the login does not work', async () => {

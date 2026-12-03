@@ -276,6 +276,44 @@ export function markRetrieved(
 }
 
 /**
+ * The components of these types that the org listed and that the snapshot holds under the name the org listed them
+ * with, each with what the org said of it. In no particular order.
+ */
+export function heldAsListed(store: Store, snapshotId: number, types: readonly string[]): InventoryRow[] {
+  return store
+    .all(
+      `SELECT type, full_name, salesforce_id, last_modified_at, namespace_prefix, manageable_state FROM inventory_item
+        WHERE snapshot_id = ? AND listed = 1 AND retrieved = 1 AND came_back_as IS NULL
+          AND type IN (SELECT value FROM json_each(?))`,
+      snapshotId,
+      JSON.stringify(types),
+    )
+    .map((row) => ({
+      type: String(row['type']),
+      fullName: String(row['full_name']),
+      salesforceId: typeof row['salesforce_id'] === 'string' ? row['salesforce_id'] : null,
+      lastModifiedAt: typeof row['last_modified_at'] === 'string' ? row['last_modified_at'] : null,
+      namespacePrefix: typeof row['namespace_prefix'] === 'string' ? row['namespace_prefix'] : null,
+      manageableState: typeof row['manageable_state'] === 'string' ? row['manageable_state'] : null,
+    }));
+}
+
+/**
+ * Notes that the snapshot holds components the org listed, under their listed names, with the files a refresh took
+ * over from the snapshot before it (decision record 0133). They count as retrieved.
+ */
+export function markTakenOver(store: Store, snapshotId: number, members: readonly ChunkMember[]): void {
+  for (const member of members) {
+    store.run(
+      'UPDATE inventory_item SET retrieved = 1, taken_over = 1 WHERE snapshot_id = ? AND type = ? AND full_name = ?',
+      snapshotId,
+      member.type,
+      member.fullName,
+    );
+  }
+}
+
+/**
  * True if the org listed a component of this type under exactly this name. A name with the prefix of a package
  * is another name.
  */
@@ -396,6 +434,15 @@ export function countInventory(
     });
   }
   return counts;
+}
+
+/** Per type: how many components the org listed whose files a refresh took over (decision record 0133). */
+export function countTakenOver(store: Store, snapshotId: number): Map<string, number> {
+  const rows = store.all(
+    `SELECT type, COUNT(*) AS n FROM inventory_item WHERE snapshot_id = ? AND taken_over = 1 GROUP BY type`,
+    snapshotId,
+  );
+  return new Map(rows.map((row) => [String(row['type']), Number(row['n'])]));
 }
 
 /** The components of a type that the org listed and that did not come back, sorted by name. */

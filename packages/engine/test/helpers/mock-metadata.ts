@@ -183,6 +183,11 @@ export interface MockMetadata {
    * changes them in `onDeploy` to say which dates a deploy moves.
    */
   readonly modifiedAt: Map<string, string>;
+  /**
+   * The ids the org lists components with, as `Type:FullName`, in place of the one it makes up from the place of the
+   * component in the listing. A test changes one to say that a component was deleted and made again under its name.
+   */
+  readonly ids: Map<string, string>;
   /** Called once for each deploy that is made, when the org says it succeeded. A validation is not made. */
   onDeploy: ((deploy: SentDeploy) => void) | null;
   /**
@@ -402,7 +407,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
     return (
       `<${tag}><createdById>005xx000000001AAAA</createdById><createdByName>Mock User</createdByName>` +
       `<createdDate>2026-01-15T10:00:00.000Z</createdDate><fileName>${escapeXml(item.fileName)}</fileName>` +
-      `<fullName>${escapeXml(listedAs(item))}</fullName><id>${idOf(index)}</id>` +
+      `<fullName>${escapeXml(listedAs(item))}</fullName><id>${metadata.ids.get(key(item.type, item.fullName)) ?? idOf(index)}</id>` +
       `<lastModifiedById>005xx000000001AAAA</lastModifiedById><lastModifiedByName>Mock User</lastModifiedByName>` +
       `<lastModifiedDate>${metadata.modifiedAt.get(key(item.type, item.fullName)) ?? `2026-02-0${String(1 + (index % 9))}T08:30:00.000Z`}</lastModifiedDate>` +
       `<manageableState>${prefix === undefined ? 'unmanaged' : 'installed'}</manageableState>` +
@@ -517,6 +522,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
     deployProblems: [],
     problemsOf: null,
     modifiedAt: new Map(),
+    ids: new Map(),
     onDeploy: null,
     successesOf: null,
     deploys: [],
@@ -536,7 +542,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
     },
     idOf: (type, fullName) => {
       const index = listed.findIndex((item) => item.type === type && item.fullName === fullName);
-      return index === -1 ? null : idOf(index);
+      return index === -1 ? null : (metadata.ids.get(key(type, fullName)) ?? idOf(index));
     },
     versionIdOf: (flow, version) => {
       const index = listed.findIndex((item) => item.type === 'Flow' && item.fullName === flow);

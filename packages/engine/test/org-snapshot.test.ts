@@ -374,6 +374,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       dir: string,
       options: {
         restart?: boolean;
+        full?: boolean;
         crossCheck?: boolean;
         tuning?: Partial<OrgSnapshotTuning>;
         onProgress?: (event: SnapshotProgress) => void;
@@ -389,6 +390,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         env,
         openStore: () => openStore({ path: databaseOf(dir), driver }),
         restart: options.restart,
+        full: options.full,
         crossCheck: options.crossCheck ?? false,
         onProgress: options.onProgress,
         tuning: { pollFirstMs: 5, ...options.tuning },
@@ -573,7 +575,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(events.filter((event) => event.step === 'listing').length).toBeGreaterThan(5);
       const fromPlan = events.slice(events.findIndex((event) => event.step === 'planned'));
       expect(fromPlan.slice(0, 4)).toEqual([
-        { step: 'planned', snapshot: 1, components: 166, chunks: 1 },
+        { step: 'planned', snapshot: 1, components: 166, chunks: 1, refreshes: null, takenOver: 0 },
         { step: 'retrieved', snapshot: 1, done: 1, chunks: 1 },
         // Before the retrieve of the access components (decision record 0126).
         { step: 'access', snapshot: 1, components: 5, granted: 52 },
@@ -1550,13 +1552,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(metadata.retrieves).toHaveLength(2);
       expect(chunks(dir, 1)).toEqual(['0 done - 2']);
 
-      // An org that forgets every job.
+      // An org that forgets every job. The snapshot retrieves every component, as the first one did, and takes over
+      // nothing of it (decision record 0133).
       mock.intercept = (request) => {
         const job = /<asyncProcessId>([^<]+)<\/asyncProcessId>/.exec(request.body)?.[1];
         if (job !== undefined) metadata.forgotten.add(job);
         return undefined;
       };
-      const second = await snap(dir);
+      const second = await snap(dir, { full: true });
       expect(second.snapshot).toMatchObject({ id: 2, status: 'partial', files: 0 });
       expect(metadata.retrieves).toHaveLength(5);
       expect(chunks(dir, 2)).toEqual(['0 failed - 3']);
@@ -3366,7 +3369,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           `schema_version = 1\n[sources.prod]\nkind = "sandbox"\n${orgId === undefined ? '' : `org_id = "${orgId}"\n`}`;
         const dir = workspaceDir(sandbox(ORG_ID));
         expect((await snap(dir)).snapshot).toMatchObject({ id: 1, status: 'complete' });
-        // A snapshot of the sandbox before its refresh is interrupted.
+        // A snapshot of the sandbox before its refresh is interrupted. It refreshes the snapshot before.
         metadata.hold = true;
         await failure(() => snap(dir, { tuning: { jobMs: 20 } }));
         metadata.hold = false;
@@ -3394,6 +3397,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect(ofReading(givenUp)).toEqual([
           {
             severity: 'info',
+            code: 'SNAPSHOT_REFRESHED',
+            message:
+              'The snapshot refreshes snapshot #1. 12 components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 12 of the type ApexClass. What else the org lists was retrieved.',
+            details: { snapshot: 1, takenOver: 12, types: { ApexClass: 12 } },
+          },
+          {
+            severity: 'info',
             code: 'SNAPSHOT_GIVEN_UP',
             message: `The snapshot was interrupted and was given up, because it was begun in the org ${ORG_ID}, and the source now stands for the org ${OTHER_ORG_ID}.`,
             details: { engineVersion: givenUp.snapshot.engineVersion, orgId: ORG_ID, found: OTHER_ORG_ID },
@@ -3409,6 +3419,17 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           { id: 2, org_id: ORG_ID },
           { id: 3, org_id: OTHER_ORG_ID },
           { name: 'prod', org_id: OTHER_ORG_ID },
+        ]);
+        // The snapshot of the new org refreshes nothing of the old one.
+        const taken = await workspace.coverage('prod', { snapshot: 3 });
+        expect(taken.snapshot).toMatchObject({ refreshedFrom: null, takenOver: 0 });
+        expect(ofReading(taken).filter((issue) => issue.code.startsWith('SNAPSHOT_'))).toEqual([
+          {
+            severity: 'info',
+            code: 'SNAPSHOT_NOT_REFRESHED',
+            message: `The snapshot before this one, #1, was read from another org (${ORG_ID}). So this snapshot does not refresh it, and retrieved every component.`,
+            details: { snapshot: 1, reason: 'org', orgId: ORG_ID },
+          },
         ]);
 
         // The snapshots of the two orgs are compared as any two snapshots are: both orgs hold the fixture project.

@@ -18,6 +18,11 @@ import type { Store } from './open.ts';
  */
 const INSTALLED_STATES: readonly string[] = ['installed', 'installedEditable', 'deprecated', 'deprecatedEditable'];
 
+/** True for what the org lists with a prefix of a package and a state of an installed one. */
+export function ofInstalledPackage(namespacePrefix: string | null, manageableState: string | null): boolean {
+  return namespacePrefix !== null && manageableState !== null && INSTALLED_STATES.includes(manageableState);
+}
+
 /** The rows of `inventory_item` the org listed as components of an installed package. */
 const OF_PACKAGE = `listed = 1 AND namespace_prefix IS NOT NULL
   AND manageable_state IN (${INSTALLED_STATES.map((state) => `'${state}'`).join(', ')})`;

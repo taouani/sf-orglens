@@ -255,6 +255,14 @@ export interface SnapshotOptions {
    */
   readonly restart?: boolean | undefined;
   /**
+   * True to retrieve every component of an org. By default a snapshot of an org refreshes the latest snapshot of the
+   * source where that is of the same org, version of OrgLens and version of the Metadata API: it takes over the files
+   * of each component whose date of change OrgLens trusts and that the org lists with the id and the date it had then,
+   * and retrieves the rest (decision record 0133). A snapshot of a Git source always reads everything, so this changes
+   * nothing for one.
+   */
+  readonly full?: boolean | undefined;
+  /**
    * False to leave the Dependency API of the org unasked. By default a snapshot of an org or a sandbox asks it
    * what Salesforce knows about references, and the analysis is held against the answer. A Git source has none.
    */
@@ -592,6 +600,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
                 env,
                 openStore: open,
                 restart: options.restart,
+                full: options.full,
                 crossCheck: options.crossCheck,
                 onProgress: options.onProgress,
               });

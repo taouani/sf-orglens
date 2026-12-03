@@ -230,6 +230,10 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'Earlier snapshots are kept. The source is not changed. ' +
         'An org or a sandbox is asked what it holds, and its components are retrieved in chunks, which takes ' +
         'minutes. If that is interrupted, the next run continues the same snapshot. ' +
+        'A snapshot of an org refreshes the one before, where that was read from the same org by the same versions ' +
+        'of OrgLens and of the Metadata API: ' +
+        'a class or a Lightning web component that the org lists with the id and the date of change it had then ' +
+        'is taken over from it, and everything else is retrieved again. --full retrieves everything. ' +
         'An org or a sandbox is also asked, through its Dependency API, which references Salesforce knows. ' +
         'The analysis is held against the answer: a reference that Salesforce reports and the analysis lacks ' +
         'is an error of the analysis. --no-cross-check leaves that out. ' +
@@ -242,10 +246,19 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     )
     .argument('<source>', 'the name of the source')
     .option('--restart', 'org, sandbox: give up a snapshot that was interrupted, and take a new one')
+    .option(
+      '--full',
+      'org, sandbox: retrieve every component, also what the org lists as unchanged since the snapshot before, ' +
+        'and give up a refresh that was interrupted',
+    )
     .option('--no-cross-check', 'org, sandbox: do not ask the Dependency API what Salesforce knows about references')
     .option('--ref <ref>', 'git: the branch, tag or commit to read, in place of the ref of the source')
-    .action((name: string, options: { restart?: boolean; crossCheck?: boolean; ref?: string }, command: Command) =>
-      run('snapshot', (context) => snapshot(context, name, options))(command),
+    .action(
+      (
+        name: string,
+        options: { restart?: boolean; full?: boolean; crossCheck?: boolean; ref?: string },
+        command: Command,
+      ) => run('snapshot', (context) => snapshot(context, name, options))(command),
     );
 
   program

@@ -9,7 +9,10 @@ import {
   chunkStarted,
   countChunks,
   countInventory,
+  countTakenOver,
+  heldAsListed,
   markRetrieved,
+  markTakenOver,
   missingComponents,
   missingPartsOf,
   nextChunk,
@@ -19,7 +22,15 @@ import {
   type InventoryRow,
 } from '../src/store/journal.ts';
 import { openStore } from '../src/store/open.ts';
-import { addCoverage, ensureSource, insertSnapshot, readCoverage } from '../src/store/snapshots.ts';
+import {
+  addCoverage,
+  addSnapshotFile,
+  ensureSource,
+  finishSnapshot,
+  insertSnapshot,
+  readCoverage,
+  takeOverFiles,
+} from '../src/store/snapshots.ts';
 import { DRIVERS, tempDirs } from './helpers/store.ts';
 
 const T0 = '2026-01-31T09:30:00.000Z';
@@ -586,6 +597,65 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
     // Nothing is known of the retrieve: every component is what its name says.
     expect(markRetrieved(store, second, [folder('Finance/Other')])).toEqual([]);
     expect(unlistedComponents(store, second, 'ReportFolder')).toEqual(['Finance/Lone', 'Finance/Other']);
+    store.close();
+  });
+
+  it('holds out for a refresh only what the snapshot holds under the listed name, and notes what it took over', () => {
+    const store = open();
+    const before = begin(store);
+    addInventory(store, before, [
+      listed('ApexClass', 'Kept'),
+      listed('ApexClass', 'NotBack'),
+      listed('ApexClass', 'Renamed'),
+      listed('ApexPage', 'Page'),
+    ]);
+    markRetrieved(store, before, [
+      member('ApexClass', 'Kept'),
+      member('ApexClass', 'Renamed'),
+      member('ApexPage', 'Page'),
+    ]);
+    // The class came back under another name, as a component of a package can (decision record 0076).
+    store.run(
+      "UPDATE inventory_item SET came_back_as = 'Renamed2' WHERE snapshot_id = ? AND full_name = 'Renamed'",
+      before,
+    );
+    expect(heldAsListed(store, before, ['ApexClass']).map((row) => row.fullName)).toEqual(['Kept']);
+    expect(heldAsListed(store, before, ['ApexClass'])[0]).toEqual(listed('ApexClass', 'Kept'));
+    expect(heldAsListed(store, before, ['LightningComponentBundle'])).toEqual([]);
+
+    addSnapshotFile(store, before, 'classes/Kept.cls', new TextEncoder().encode('public class Kept {}\n'));
+    addSnapshotFile(store, before, 'classes/Kept.cls-meta.xml', new TextEncoder().encode('<ApexClass/>\n'));
+    finishSnapshot(store, before, { status: 'complete', finishedAt: T1, gitCommit: null });
+    const after = begin(store);
+    addInventory(store, after, [listed('ApexClass', 'Kept'), listed('ApexClass', 'NotBack')]);
+    // A path the snapshot before does not hold is not taken over, and the count says so.
+    expect(
+      takeOverFiles(store, after, before, ['classes/Kept.cls', 'classes/Kept.cls-meta.xml', 'classes/No.cls']),
+    ).toBe(2);
+    markTakenOver(store, after, [member('ApexClass', 'Kept')]);
+    expect(
+      store
+        .all(
+          'SELECT full_name, retrieved, taken_over FROM inventory_item WHERE snapshot_id = ? ORDER BY full_name',
+          after,
+        )
+        .map((row) => [row['full_name'], row['retrieved'], row['taken_over']]),
+    ).toEqual([
+      ['Kept', 1, 1],
+      ['NotBack', 0, 0],
+    ]);
+    expect([...countTakenOver(store, after)]).toEqual([['ApexClass', 1]]);
+    expect([...countTakenOver(store, before)]).toEqual([]);
+    expect(
+      store
+        .all(
+          `SELECT a.path FROM snapshot_file a JOIN snapshot_file b ON b.path = a.path AND b.blob_id = a.blob_id
+            WHERE a.snapshot_id = ? AND b.snapshot_id = ? ORDER BY a.path`,
+          after,
+          before,
+        )
+        .map((row) => row['path']),
+    ).toEqual(['classes/Kept.cls', 'classes/Kept.cls-meta.xml']);
     store.close();
   });
 
