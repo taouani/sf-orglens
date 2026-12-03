@@ -157,11 +157,20 @@ const definesUnit = (unit: Unit): boolean => unit.files.length > 0 || unit.withi
 
 const byText = (one: string, other: string): number => (one < other ? -1 : one > other ? 1 : 0);
 
-/** The number of components above a key: 0 for a component that is part of none. */
-function depthOf(key: ComponentKey): number {
-  let depth = 0;
-  for (let at = parentKey(key); at !== undefined; at = parentKey(at)) depth += 1;
-  return depth;
+/**
+ * The component each key is part of (`parentKey`), each worked out once: a side holds hundreds of thousands of keys,
+ * and the chain of a part is walked more than once.
+ */
+function parentsOf(): (key: ComponentKey) => ComponentKey | undefined {
+  const parents = new Map<ComponentKey, ComponentKey | null>();
+  return (key) => {
+    let parent = parents.get(key);
+    if (parent === undefined) {
+      parent = parentKey(key) ?? null;
+      parents.set(key, parent);
+    }
+    return parent ?? undefined;
+  };
 }
 
 /** The components of one side, by key, with what the analysis holds of each where it is compared. */
@@ -198,12 +207,19 @@ function unitsOf(
   // A key the analysis holds belongs to the nearest component up its chain, itself first. One with none is a
   // component of its own, without files. The keys are taken from the top down, so that such a component is there
   // before its parts look for it.
+  const parentOf = parentsOf();
+  /** The number of components above a key: 0 for a component that is part of none. */
+  const depthOf = (key: ComponentKey): number => {
+    let depth = 0;
+    for (let at = parentOf(key); at !== undefined; at = parentOf(at)) depth += 1;
+    return depth;
+  };
   const keys = [...side.contents.components.keys()]
     .map((key) => ({ key, depth: depthOf(key) }))
     .sort((one, other) => one.depth - other.depth || byText(one.key, other.key));
   for (const { key } of keys) {
     let unit: Unit | undefined;
-    for (let at: ComponentKey | undefined = key; at !== undefined && unit === undefined; at = parentKey(at)) {
+    for (let at: ComponentKey | undefined = key; at !== undefined && unit === undefined; at = parentOf(at)) {
       unit = units.get(at);
     }
     if (unit === undefined) {

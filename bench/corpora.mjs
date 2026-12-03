@@ -16,7 +16,9 @@
  * the runs is printed of.
  * It needs a build (pnpm run build) and no network. Every run of a codebase gets a workspace of its own in a
  * temporary folder, so that every snapshot is a first snapshot. The folders are removed at the end, also when
- * the script fails or is interrupted. The codebases are read where they lie and are never changed.
+ * the script fails. A run that is interrupted leaves them, since a signal ends the process at once (a handler of the
+ * signal would wait for work that is synchronous), and the next run removes such folders once they are an hour old.
+ * The codebases are read where they lie and are never changed.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -67,16 +69,16 @@ for (const name of args) {
 }
 
 const remove = (folder) => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+for (const name of fs.readdirSync(os.tmpdir())) {
+  const leftover = path.join(os.tmpdir(), name);
+  try {
+    if (name.startsWith('orglens-corpora-') && Date.now() - fs.statSync(leftover).mtimeMs > 3_600_000) remove(leftover);
+  } catch {
+    // Somebody else's folder, or one that is just being removed.
+  }
+}
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'orglens-corpora-'));
 process.on('exit', () => remove(temporary));
-// A run that is interrupted removes its folder too: without this, a signal ends the process before 'exit'.
-for (const [signal, code] of [
-  ['SIGINT', 130],
-  ['SIGTERM', 143],
-  ['SIGHUP', 129],
-]) {
-  process.on(signal, () => process.exit(code));
-}
 
 const now = () => Number(process.hrtime.bigint()) / 1e6;
 const seconds = (milliseconds) => +(milliseconds / 1000).toFixed(2);
