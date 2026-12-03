@@ -1288,11 +1288,11 @@
       "additionalProperties": false,
       "properties": {
         "key": {
-          "description": "The component key of the profile, the permission set or the muting permission set.",
+          "description": "The component key of the profile or the permission set.",
           "type": "string"
         },
         "type": {
-          "enum": ["Profile", "PermissionSet", "MutingPermissionSet"]
+          "enum": ["Profile", "PermissionSet"]
         },
         "name": {
           "description": "The name as the source spells it. Null for one the snapshot does not hold.",
@@ -1339,11 +1339,11 @@
       "additionalProperties": false,
       "properties": {
         "key": {
-          "description": "The component key of the profile, the permission set or the muting permission set.",
+          "description": "The component key of the muting permission set.",
           "type": "string"
         },
         "type": {
-          "enum": ["Profile", "PermissionSet", "MutingPermissionSet"]
+          "enum": ["MutingPermissionSet"]
         },
         "name": {
           "description": "The name as the source spells it. Null for one the snapshot does not hold.",
@@ -1390,11 +1390,11 @@
       "additionalProperties": false,
       "properties": {
         "key": {
-          "description": "The component key of the profile, the permission set or the muting permission set.",
+          "description": "The component key of the profile or the permission set.",
           "type": "string"
         },
         "type": {
-          "enum": ["Profile", "PermissionSet", "MutingPermissionSet"]
+          "enum": ["Profile", "PermissionSet"]
         },
         "name": {
           "description": "The name as the source spells it. Null for one the snapshot does not hold.",
@@ -1496,11 +1496,11 @@
           "type": ["string", "null"]
         },
         "class": {
-          "description": "The key of the class of the member: the nearest class around it, also an inner class. Null for a trigger and its members.",
+          "description": "The key of the class of the member: the nearest class around it, also an inner class, also one a trigger declares. Null for a trigger and a member of it outside such a class.",
           "type": ["string", "null"]
         },
         "sharing": {
-          "description": "The keyword of sharing that class declares: `with`, `without`, `inherited`, or `none` where it declares none (decision record 0130). Null for a trigger.",
+          "description": "The keyword of sharing that class declares: `with`, `without`, `inherited`, or `none` where it declares none (decision record 0130). Null where `class` is null, and for a class that an analysis by an older version of OrgLens read, which kept no keyword.",
           "enum": ["with", "without", "inherited", "none", null]
         },
         "apiVersion": {

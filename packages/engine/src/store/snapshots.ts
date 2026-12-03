@@ -416,6 +416,23 @@ export function readIssuesOf(store: Store, snapshotId: number, code: string): St
  * hold (`FLOW_ACCESS_UNKNOWN`, decision record 0129) count in the same way, and only where `flows` is true: what
  * refers to a component can miss such a profile only where the answer holds a flow.
  */
+/**
+ * The errors of the analysis of a snapshot that are of a component of one of the types, or of no component: what an
+ * answer that reads only those types can miss by them.
+ */
+export function countAnalysisErrorsOf(store: Store, snapshotId: number, types: readonly string[]): number {
+  const row = store.get(
+    `SELECT COUNT(*) AS n
+       FROM snapshot_issue
+      WHERE snapshot_id = ? AND severity = 'error' AND stage = 'analysis'
+        AND (component_key IS NULL
+             OR substr(component_key, 1, instr(component_key, ':') - 1) IN (SELECT value FROM json_each(?)))`,
+    snapshotId,
+    JSON.stringify(types),
+  );
+  return Number(row?.['n'] ?? 0);
+}
+
 export function countIssues(
   store: Store,
   snapshotId: number,

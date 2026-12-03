@@ -1743,13 +1743,13 @@ Invoice_Viewer   Billing_Team  none      nothing
 Without a grant, a profile or a permission set can give access to it with the user permissions ViewAllData and ModifyAllData, and view-all-fields in a grant of its object. No profile and no permission set holds one of them.
 
 Apex reads or writes it at 25 places, in 21 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
-MEMBER                                                TEST  SHARING    API   KIND    VIA    RUNS                              WHERE
-ApexClass:accountinvoices#method:goldtotal(account)   no    with       65.0  reads   field  -                                 force-app/…/AccountInvoices.cls:23
+MEMBER                                                TEST  SHARING    API   CONFIDENCE  KIND    VIA    RUNS                              WHERE
+ApexClass:accountinvoices#method:goldtotal(account)   no    with       65.0  confirmed   reads   field  -                                 force-app/…/AccountInvoices.cls:23
 …
-ApexClass:invoiceaccess#method:enforced()             no    with       65.0  reads   soql   user (security-enforced at 7:59)  force-app/…/InvoiceAccess.cls:7
-ApexClass:invoicearchive#method:archive(set<id>)      no    without    65.0  reads   soql   system (system-mode at 16:102)    force-app/…/InvoiceArchive.cls:16
+ApexClass:invoiceaccess#method:enforced()             no    with       65.0  confirmed   reads   soql   user (security-enforced at 7:59)  force-app/…/InvoiceAccess.cls:7
+ApexClass:invoicearchive#method:archive(set<id>)      no    without    65.0  confirmed   reads   soql   system (system-mode at 16:102)    force-app/…/InvoiceArchive.cls:16
 …
-ApexClass:invoiceselector#method:aboveamount(decimal) no    inherited  65.0  reads   text   user (access-level at 43:25)      force-app/…/InvoiceSelector.cls:41
+ApexClass:invoiceselector#method:aboveamount(decimal) no    inherited  65.0  probable    reads   text   user (access-level at 43:25)      force-app/…/InvoiceSelector.cls:41
 …
 ```
 
@@ -1775,14 +1775,18 @@ What the answer holds:
   what they give: how they meet the grants of a field was not measured on an org.
 - **The code.** For an object or a field, each `reads` and `writes` of it from a class or a trigger, by member: the
   keyword of sharing of the class of the member (`trigger` for a trigger), the version of the API the file of the class
-  or the trigger is saved at, the `via` and `op` of the reference, and how the statement runs where the code says so
-  (decision record [0130](adr/0130-the-sharing-of-a-class-and-how-a-statement-runs.md)). A read of a field of a
-  record, such as `invoice.Amount__c`, is no statement and has no mode. A statement that is not marked runs in system
-  mode, or how it runs is not known. Nothing is judged.
+  or the trigger is saved at, the confidence, the `via` and `op` of the reference, and how the statement runs where the
+  code says so (decision record [0130](adr/0130-the-sharing-of-a-class-and-how-a-statement-runs.md)). A read of a
+  field of a record, such as `invoice.Amount__c`, is no statement and has no mode. A statement that is not marked runs
+  in system mode, or how it runs is not known. Nothing is judged. A snapshot that an older version of OrgLens analysed
+  kept no keyword of sharing and no mode: the text shows `unknown` for the keyword of such a class, says so, and names
+  the command that analyses the snapshot again.
 - **What it does not cover.** As for `impact`, of the types it reads: the profiles, the permission sets, the groups,
   the muting permission sets, and for an object or a field the classes and the triggers. A warning `ACCESS_INCOMPLETE`
   or `FLOW_ACCESS_UNKNOWN` of the snapshot counts, and a warning of the analysis where it is of a component of those
-  types and can hide a grant, a read or a write of the component.
+  types and can hide a grant, a read or a write of the component. An error of the analysis counts where it is of a
+  component of those types or of none, and a profile or a permission set of a managed package that the org listed and
+  did not hand out makes its type partial, since the answer keeps what packages give.
 
 What is not done, and what a user should know:
 
@@ -1793,8 +1797,12 @@ What is not done, and what a user should know:
   access of the org is not read. Neither is a permission set that a package gives its users.
 - The answer reads only what the files of the snapshot say. A snapshot of a repository holds the profiles and the sets
   the repository holds, which can be fewer than the org has, and grants the repository leaves out.
-- A user permission other than `ViewAllData` and `ModifyAllData` that may give access, such as one that lets a user
-  run flows or see setup, is not looked for.
+- A user permission other than `ViewAllData` and `ModifyAllData` that may give access is not looked for: `RunFlow`
+  for a flow that does not restrict who runs it, and `CustomizeApplication` or `ViewAllCustomSettings` for a custom
+  setting or a custom metadata type, among others.
+- A muting permission set takes away what its file names. The answer does not add what depends on it, such as the
+  edit of a field whose read it takes away, and an answer about a field does not show a muting set that takes away the
+  read of its object. Whether Salesforce writes such dependent entries into the file of a muting set was not measured.
 
 ### Comparison
 
@@ -2155,6 +2163,7 @@ with exactly and allows no other fields.
 | `analyse`       | The same as `snapshot`, for the snapshot that was analysed again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `impact`        | With `--base` and `--head`: `base`, `head`, `in`, `comparisonComplete`, `changes`, `counts`, `notRead`, `notCompared`, `complete`, `mayMiss`, which the section [The changes between two commits](#the-changes-between-two-commits) describes. Otherwise: `snapshot`, `component`, `sameName`, `overloads`, `parts`, `elementOf`, `direction`, `depth`, `beyondDepth`, `minConfidence`, `limit`, `change`, `verdicts`, `results`, `testClasses`, `packagesLeftOut`, `beyondLimit`, `unresolved`, `newerVersions`, `complete`, `notCovered`, `mayMiss`. The section [Impact](#impact) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `compare`       | `first`, `second`, `analysis`, `complete`, `types`, `components`, `notRead`, `notCompared`. The section [Comparison](#comparison) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `access`        | `snapshot`, `component`, `sameName`, `grants`, `muted`, `withoutGrantLookedFor`, `withoutGrant`, `code`, `complete`, `notCovered`, `mayMiss`. The section [Access](#access) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `coverage`      | The same as `snapshot`, for a snapshot that was taken before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `doctor`        | `ok`, `engineVersion`, `checks`: one object per check with `id`, `status` (`ok`, `warning`, `failed`, `skipped`), `summary` and `details`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 

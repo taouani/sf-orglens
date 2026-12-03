@@ -206,6 +206,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'Ask about Flow:invoice_recalculate.',
       ],
       [
+        'an inner class',
+        'InvoiceArchive.Entry',
+        'Access is given to a whole class, not to ApexClass:invoicearchive#inner:entry.',
+        'Ask about ApexClass:invoicearchive.',
+      ],
+      [
         'a trigger',
         'InvoiceTrigger',
         'No profile or permission set grants a component of the type ApexTrigger, such as ApexTrigger:invoicetrigger.',
@@ -392,6 +398,73 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const object = await workspace.access('fixture', 'Invoice__c');
       expect(object.muted.map((one) => [one.key, one.package])).toEqual([
         ['MutingPermissionSet:invoice_no_create', 'acme'],
+      ]);
+    });
+
+    it('makes the permission sets partial where the org listed one of a managed package and did not hand it out', async () => {
+      const workspace = await setUp();
+      const before = await workspace.access('fixture', 'Invoice__c.Amount__c');
+      expect([before.notCovered.partial, before.mayMiss]).toEqual([[], false]);
+      // A set the org listed as of an installed package, which no reference names and which did not come back. The
+      // answer keeps the sets of packages, so it can be one that grants the field (decision record 0076).
+      inStore((store) => {
+        addInventory(store, 1, [
+          {
+            type: 'PermissionSet',
+            fullName: 'acme__Hidden',
+            salesforceId: null,
+            lastModifiedAt: null,
+            namespacePrefix: 'acme',
+            manageableState: 'installed',
+          },
+        ]);
+        store.run(
+          "UPDATE snapshot_type_coverage SET listed = listed + 1 WHERE snapshot_id = 1 AND type = 'PermissionSet'",
+        );
+      });
+      const after = await workspace.access('fixture', 'Invoice__c.Amount__c');
+      expect(after.notCovered.partial.map((gap) => gap.type)).toEqual(['PermissionSet']);
+      expect(after.mayMiss).toBe(true);
+    });
+
+    it('counts an error of the analysis only where it is of a type the answer reads, or of no component', async () => {
+      const workspace = await setUp();
+      const errors = async (component: string): Promise<[number, boolean]> => {
+        const report = await workspace.access('fixture', component);
+        return [report.notCovered.analysisErrors, report.mayMiss];
+      };
+      const asked = ['InvoiceController', 'Invoice__c.Amount__c'];
+      const error = (componentKey: string | null): void => {
+        inStore((store) => {
+          store.run(
+            `INSERT INTO snapshot_issue (snapshot_id, severity, code, component_key, message, details, stage)
+             VALUES (1, 'error', 'METADATA_UNEXPECTED', ?, 'm', NULL, 'analysis')`,
+            componentKey,
+          );
+        });
+      };
+      expect(await Promise.all(asked.map(errors))).toEqual([
+        [0, false],
+        [0, false],
+      ]);
+      // A flow is read by no answer about access.
+      error('Flow:invoice_after_save');
+      expect(await Promise.all(asked.map(errors))).toEqual([
+        [0, false],
+        [0, false],
+      ]);
+      // A class is read by the answer about a field, for its code, and not by the answer about a class.
+      error('ApexClass:invoiceservice');
+      expect(await Promise.all(asked.map(errors))).toEqual([
+        [0, false],
+        [1, true],
+      ]);
+      // A profile is read by every answer, and so is an error of no component.
+      error('Profile:billing_clerk');
+      error(null);
+      expect(await Promise.all(asked.map(errors))).toEqual([
+        [2, true],
+        [3, true],
       ]);
     });
 

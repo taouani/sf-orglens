@@ -29,8 +29,8 @@ import { warningsThatBear } from '../engines/warnings.ts';
 import { sqlGraph } from '../store/graph.ts';
 import { countInventory } from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
-import { countMissingOfPackagesNothingNames, readPackages } from '../store/packages.ts';
-import { countIssues, readAnalysisWarnings, readCoverage } from '../store/snapshots.ts';
+import { readPackages } from '../store/packages.ts';
+import { countAnalysisErrorsOf, countIssues, readAnalysisWarnings, readCoverage } from '../store/snapshots.ts';
 import { analysedSnapshot, flowsWithoutAccess, type ImpactReport, type ImpactReportComponent } from './impact.ts';
 
 export interface AccessQuery {
@@ -110,11 +110,9 @@ export function accessOf(store: Store, source: string, component: string, query:
     [...countInventory(store, snapshot.id)].filter(([, count]) => count.unlisted > 0).map(([type]) => type),
   );
   const viaFlow = asked.type === 'Flow' && flowsWithoutAccess(store, snapshot.id, [found.key]);
-  const {
-    read,
-    analysis: analysisErrors,
-    readWarnings,
-  } = countIssues(store, snapshot.id, considered, considered, viaFlow);
+  const { read, readWarnings } = countIssues(store, snapshot.id, considered, considered, viaFlow);
+  // An error of the analysis counts where it is of a component of those types, or of none.
+  const analysisErrors = countAnalysisErrorsOf(store, snapshot.id, considered);
   // A warning of the analysis of a component of those types counts where it can hide a grant or a read or write of
   // the component, as for what refers to it (decision record 0074).
   const ofConsidered = readAnalysisWarnings(store, snapshot.id).filter(
@@ -131,7 +129,9 @@ export function accessOf(store: Store, source: string, component: string, query:
     { read, analysis: analysisErrors, analysisWarnings: readWarnings + bearing },
     analysis.types,
     unlisted,
-    countMissingOfPackagesNothingNames(store, snapshot.id),
+    // The answer keeps the sets of packages, so one the org listed and did not hand out counts, as for what refers to
+    // a component with `--packages` (decision record 0076).
+    new Map<string, number>(),
     analysis.readInPart,
   );
   const notCovered: ImpactGaps = {

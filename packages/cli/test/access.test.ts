@@ -8,6 +8,8 @@ import { cpSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { AccessReport } from '@sf-orglens/engine';
+import { accessLines } from '../src/commands.ts';
 import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
 
 const dirs = tempDirs();
@@ -15,10 +17,14 @@ afterEach(dirs.cleanUp);
 
 const FIXTURE = fileURLToPath(new URL('../../../fixtures/billing-sfdx', import.meta.url));
 
-/** A workspace with a copy of the fixture project as its only source, `fixture`, and one snapshot of it. */
-async function fixtureWorkspace(): Promise<string> {
+/**
+ * A workspace with a copy of the fixture project as its only source, `fixture`, and one snapshot of it. `change` is
+ * handed the folder of the copy before the snapshot is taken.
+ */
+async function fixtureWorkspace(change?: (project: string) => void): Promise<string> {
   const dir = dirs.next();
   cpSync(FIXTURE, join(dir, 'project'), { recursive: true });
+  change?.(join(dir, 'project'));
   writeFileSync(join(dir, 'orglens.toml'), 'schema_version = 1\n[sources.fixture]\nkind = "git"\nrepo = "project"\n');
   const taken = await orglens(dir, ['snapshot', 'fixture']);
   expect(taken.stderr).toBe('');
@@ -65,6 +71,49 @@ describe('orglens access', () => {
         details: { component: 'ApexClass:invoicecontroller#method:pay(id)', type: 'ApexClass' },
       },
     });
+  });
+
+  it('ends with 5 where a class does not parse, since it may read or write the field', async () => {
+    const dir = await fixtureWorkspace((project) => {
+      const classes = join(project, 'force-app', 'main', 'default', 'classes');
+      writeFileSync(join(classes, 'Broken.cls'), 'public with sharing class Broken {\n  void run( {\n}\n');
+      writeFileSync(
+        join(classes, 'Broken.cls-meta.xml'),
+        '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n    <apiVersion>65.0</apiVersion>\n    <status>Active</status>\n</ApexClass>\n',
+      );
+    });
+    const shown = await orglens(dir, ['access', 'Invoice__c.Amount__c']);
+    expect(shown).toMatchObject({ code: 5, stderr: '' });
+    expect(shown.stdout).toContain(
+      'The analysis had 1 error: something of an analysed type was not read. See: orglens coverage fixture --snapshot 1',
+    );
+    expect(await orglensJson(dir, ['access', 'Invoice__c.Amount__c'])).toMatchObject({
+      code: 5,
+      ok: true,
+      data: { complete: false, mayMiss: true, notCovered: { analysisErrors: 1 } },
+    });
+    // Who is given access to a class does not hang on what code reads or writes: there the error does not count.
+    expect(await orglensJson(dir, ['access', 'InvoiceController'])).toMatchObject({
+      code: 0,
+      data: { mayMiss: false, notCovered: { analysisErrors: 0 } },
+    });
+  });
+
+  it('says where the analysis kept no keyword of sharing, as one by an older version does, and how to read it again', async () => {
+    const dir = await fixtureWorkspace();
+    const json = await orglensJson(dir, ['access', 'Invoice__c.Amount__c']);
+    const report = json.data as AccessReport;
+    // What an analysis made before the keyword was kept gives: no class has `sharing`, and no statement says how it runs.
+    const lines = accessLines({
+      ...report,
+      code: report.code.map((one) => ({ ...one, sharing: null, runs: null, how: null, mark: null })),
+    });
+    expect(lines).toContain(
+      'The analysis of the snapshot kept no keyword of sharing for 14 classes, and no RUNS, as an analysis by an older version of OrgLens does. Analyse it again with: orglens analyse fixture --snapshot 1',
+    );
+    const rows = lines.filter((line) => line.startsWith('ApexClass:'));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((line) => !/ (yes|no) +unknown +65\.0 /.test(line))).toEqual([]);
   });
 
   it('ends with 2 for a name that no component has', async () => {

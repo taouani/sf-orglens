@@ -52,8 +52,11 @@ without a grant, of which the answer says that it does not decide what they give
    issues of the reading of those types count, also `ACCESS_INCOMPLETE`, and `FLOW_ACCESS_UNKNOWN` for a flow it names
    (record [0129](0129-a-flow-without-its-definition-is-a-warning.md)). A warning of the analysis counts where it is of
    a component of those types and bears on the component, a holder or a member of the code, as for what refers to a
-   component (record [0074](0074-a-warning-counts-where-it-can-bear-on-the-answer.md)). `mayMiss` follows the same rule
-   as for `impact`, and the exit code `5` follows it.
+   component (record [0074](0074-a-warning-counts-where-it-can-bear-on-the-answer.md)). An error of the analysis counts
+   where it is of a component of those types or of none, and a profile or a permission set of a managed package that
+   the org listed and did not hand out makes its type partial, as for what refers to a component with `--packages`
+   (record [0076](0076-a-component-is-of-a-package-where-the-org-lists-it-as-one.md)). `mayMiss` follows the same rule as for `impact`, and the
+   exit code `5` follows it.
 8. **No user is named**, and no number of users is given (record 0014). The answer says so, and says that it is about
    permissions, not about which records a user sees.
 9. **The graph of the store answers a range of keys** (`ofType` of `SnapshotGraph`): the components of one type that
@@ -84,6 +87,15 @@ The statements below are conclusions of the author of this record. The maintaine
   component, the answer lists a grant of a set of a package with its package: access given by a package is access.
 - **The table of the text shows the key of each member of the code.** The JSON has its name, its class, its file and
   its place as well.
+- **A muting permission set takes away what its file names.** In Salesforce, the edit of a field and the create, edit,
+  delete, view all and modify all of an object depend on read. The answer does not add to what a muting set takes away
+  what depends on what it names, and an answer about a field does not show a muting set that takes away the read of its
+  object. Whether Salesforce writes such dependent entries into the file of a muting set was not measured.
+- **No other user permission is looked for.** `RunFlow` can give access to a flow that does not restrict who runs it,
+  and `CustomizeApplication` and `ViewAllCustomSettings` to a custom setting or a custom metadata type. The answer
+  names none of them, and says so in the documentation of the command.
+- **A snapshot that an older version analysed** kept no keyword of sharing and no mode. The text shows `unknown` for
+  the keyword of such a class and says that the snapshot can be analysed again.
 
 ## Consequences
 

@@ -13,8 +13,8 @@ PERMISSION SET  GROUP         MUTED BY  TAKES AWAY
 Invoice_Viewer  Billing_Team  none      nothing
 
 Apex reads or writes it at 2 places, in 2 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
-MEMBER                                                   SHARING  API   KIND   VIA   RUNS  WHERE
-ApexClass:invoiceaccess#method:checkedinanothermethod()  with     65.0  reads  soql  -     force-app/main/default/classes/InvoiceAccess.cls:51
-ApexClass:invoicequeries#method:taxcodes(string)         with     65.0  reads  text  -     force-app/main/default/classes/InvoiceQueries.cls:45
+MEMBER                                                   SHARING  API   CONFIDENCE  KIND   VIA   RUNS  WHERE
+ApexClass:invoiceaccess#method:checkedinanothermethod()  with     65.0  confirmed   reads  soql  -     force-app/main/default/classes/InvoiceAccess.cls:51
+ApexClass:invoicequeries#method:taxcodes(string)         with     65.0  probable    reads  text  -     force-app/main/default/classes/InvoiceQueries.cls:45
 
 4 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

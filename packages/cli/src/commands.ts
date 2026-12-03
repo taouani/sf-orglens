@@ -2269,7 +2269,8 @@ function runsCell(code: AccessReport['code'][number]): string {
 }
 
 /** The text of an answer about access (decision record 0131). */
-function accessLines(report: AccessReport): string[] {
+/** The lines of text of an answer about access. Exported for the test of an analysis by an older version. */
+export function accessLines(report: AccessReport): string[] {
   const { component, snapshot, notCovered } = report;
   const named = `${component.key}${component.name === null ? '' : ` (${component.name})`}`;
   const objectOrField =
@@ -2390,15 +2391,23 @@ function accessLines(report: AccessReport): string[] {
     } else {
       const members = new Set(code.map((one) => one.from)).size;
       const tests = code.some((one) => one.test);
+      // A class that an analysis before decision record 0130 read keeps no keyword of sharing.
+      const unknown = new Set(code.filter((one) => one.class !== null && one.sharing === null).map((one) => one.class));
       lines.push(
         `Apex reads or writes it at ${count(code.length, 'place', 'places')}, in ${count(members, 'member', 'members')}. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.`,
+        ...(unknown.size === 0
+          ? []
+          : [
+              `The analysis of the snapshot kept no keyword of sharing for ${count(unknown.size, 'class', 'classes')}, and no RUNS, as an analysis by an older version of OrgLens does. Analyse it again with: orglens analyse ${snapshot.source} --snapshot ${String(snapshot.id)}`,
+            ]),
         ...table(
-          ['MEMBER', ...(tests ? ['TEST'] : []), 'SHARING', 'API', 'KIND', 'VIA', 'RUNS', 'WHERE'],
+          ['MEMBER', ...(tests ? ['TEST'] : []), 'SHARING', 'API', 'CONFIDENCE', 'KIND', 'VIA', 'RUNS', 'WHERE'],
           code.map((one) => [
             one.from,
             ...(tests ? [one.test ? 'yes' : 'no'] : []),
-            one.class === null ? 'trigger' : (one.sharing ?? 'none'),
+            one.class === null ? 'trigger' : (one.sharing ?? 'unknown'),
             one.apiVersion ?? '-',
+            one.confidence,
             one.op === null ? one.kind : `${one.kind} (${one.op})`,
             one.via ?? '-',
             runsCell(one),

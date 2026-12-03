@@ -868,6 +868,30 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
     store.close();
   });
 
+  it('lists the components of a type without those of a type whose name starts with its own, and without parts', () => {
+    const store = open();
+    const id = snapshot(store);
+    const SET = key('PermissionSet', 'Invoice_Manager');
+    const GROUP = key('PermissionSetGroup', 'Billing_Team');
+    const CLASS = key('ApexClass', 'InvoiceService');
+    writeAnalysis(
+      store,
+      id,
+      analysisOf([
+        ...project(),
+        component(SET, 'Invoice_Manager', 'permissionsets/Invoice_Manager.permissionset-meta.xml'),
+        component(GROUP, 'Billing_Team', 'permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml'),
+        component(CLASS, 'InvoiceService', 'classes/InvoiceService.cls'),
+        component(`${CLASS}#method:run()` as ComponentKey, 'InvoiceService.run', 'classes/InvoiceService.cls'),
+      ]),
+    );
+    const graph = sqlGraph(store, id);
+    expect(keysOf(graph.ofType('PermissionSet'))).toEqual([SET]);
+    expect(keysOf(graph.ofType('PermissionSetGroup'))).toEqual([GROUP]);
+    expect(keysOf(graph.ofType('ApexClass'))).toEqual([CLASS]);
+    store.close();
+  });
+
   it('reads in the order of the keys, in whatever order the components were written', () => {
     const store = open();
     const id = snapshot(store);
