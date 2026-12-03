@@ -2848,7 +2848,7 @@ describe('measuring which dates of change the test org moves', () => {
     }
     const repository = fixtureFiles();
     const note =
-      '// Changed by the step "dates" of the live-org workflow, which sends the file back as the repository holds it.\n';
+      '// Changed by the step "dates" or "refresh" of the live-org workflow, which sends the file back as the repository holds it.\n';
     for (const path of ['classes/InvoiceService.cls', 'lwc/invoiceBadge/invoiceBadge.js']) {
       expect(changed.texts.get(path)).toBe(`${repository.get(path)?.toString('utf8') ?? ''}${note}`);
       expect(back.texts.get(path)).toBe(repository.get(path)?.toString('utf8'));

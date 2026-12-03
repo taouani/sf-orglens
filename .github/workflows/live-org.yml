@@ -22,6 +22,15 @@ name: Live org
 #           numbers. The snapshot asks the Dependency API of the org, and
 #           the step prints how its rows compare with the analysis. It
 #           fails when the analysis missed a reference Salesforce reports.
+#   refresh takes a snapshot of the test org, sends it the five changed
+#           components of the step "dates", takes a snapshot that
+#           refreshes the first and a whole one, and sends the five back
+#           as the repository holds them (decision records 0106 and
+#           0133). It prints what the refresh took over and how it
+#           compares with the whole snapshot, and fails where the
+#           refresh holds something else than the whole snapshot and
+#           the org did not change it in between. After it the org
+#           holds the fixture project as before.
 #   probe   asks the org what Salesforce itself knows about references: the
 #           rows of the Dependency API and the symbol tables of the Apex
 #           compiler, both through the Tooling API, and which versions of
@@ -53,8 +62,8 @@ name: Live org
 #           Nothing is changed in the org. An answer that does not say
 #           that a validation is only checked ends the step at once.
 #
-# The steps run in this order: deploy, draft, read, probe, access, dates, validate. A step
-# that fails ends the run.
+# The steps run in this order: deploy, draft, read, refresh, probe, access, dates, validate.
+# A step that fails ends the run.
 #
 # The secrets belong to the environment "live-org", which hands them only to
 # a run from the branch "main". The log of this workflow can be read by
@@ -91,6 +100,8 @@ on:
           - deploy and read
           - probe
           - read and probe
+          - refresh
+          - read and refresh
           - draft
           - draft, read and probe
           - access
@@ -178,6 +189,19 @@ jobs:
           ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/read-org.ts
+      # Three snapshots of the org and two deploys of five components. The tool waits 10 minutes at most for a deploy,
+      # sends nothing after 20 minutes, takes no whole snapshot after 45 and waits for no snapshot after 60, so that
+      # the deploy back keeps its time.
+      - name: Refresh a snapshot of the org
+        if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'refresh')
+        timeout-minutes: 75
+        env:
+          ORGLENS_JWT_TEST_ORG_LOGIN_URL: ${{ secrets.ORGLENS_TEST_ORG_LOGIN_URL }}
+          ORGLENS_JWT_TEST_ORG_USERNAME: ${{ secrets.ORGLENS_TEST_ORG_USERNAME }}
+          ORGLENS_JWT_TEST_ORG_CLIENT_ID: ${{ secrets.ORGLENS_TEST_ORG_CLIENT_ID }}
+          ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
+          SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
+        run: node --no-warnings packages/engine/test/live/refresh-org.ts
       - name: Ask Salesforce about references
         if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'probe')
         timeout-minutes: 30

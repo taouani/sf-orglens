@@ -1,0 +1,578 @@
+/**
+ * The step "refresh" of the live-org workflow (`live/refresh-org.ts`, work package 8 of Phase 4), against a mock org on
+ * this machine that holds the fixture project. A deploy of the five changed files makes the mock hold the project with
+ * them, and the deploy back the project as it is.
+ */
+import { generateKeyPairSync } from 'node:crypto';
+import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { workspacePaths } from '../src/api/layout.ts';
+import { DATED_TYPES } from '../src/api/refresh.ts';
+import type { CoverageReport } from '../src/api/snapshot.ts';
+import { openStore } from '../src/store/open.ts';
+import { FIXTURES_DIR } from './helpers/answer-key.ts';
+import { metadataFromSource, type MockMetadata } from './helpers/mock-metadata.ts';
+import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
+import { tempDirs } from './helpers/store.ts';
+import { CHANGES } from './live/measure-dates.ts';
+import { publicLog, type PublicLog } from './live/public-log.ts';
+import { heldAgainstWhole, refreshOrg, type Compared, type Held } from './live/refresh-org.ts';
+import { fixtureComponents } from './live/test-org.ts';
+
+const FIXTURE = join(FIXTURES_DIR, 'billing-sfdx', 'force-app');
+const ORG_ID = '00Dxx0000000001EAA';
+const USERNAME = 'ci.user@orglens-test.example';
+const CLIENT_ID = '3MVG9clientidofthetestorg';
+/** The date the org lists a changed component with: later than any date the mock gives otherwise. */
+const LATER = '2026-03-01T10:00:00.000Z';
+
+const pair = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+});
+
+const dirs = tempDirs();
+let mock: MockOrg;
+/** The org as the repository holds the project, and with the five changed. */
+let asIs: MockMetadata;
+let changed: MockMetadata;
+
+/**
+ * The mock org of the fixture project with the five changed files, whose dates move but those `stay` names. With
+ * `everyDate`, the date of every class and bundle moves.
+ */
+async function changedOrg(stay: readonly string[] = [], everyDate = false): Promise<MockMetadata> {
+  const copy = join(dirs.next(), 'force-app');
+  cpSync(FIXTURE, copy, { recursive: true });
+  for (const one of CHANGES) {
+    const file = join(copy, 'main/default', one.path);
+    writeFileSync(file, one.change(readFileSync(file, 'utf8')));
+  }
+  const org = await metadataFromSource(copy);
+  org.pollsBeforeDone = 0;
+  for (const one of CHANGES) {
+    const id = `${one.type}:${one.fullName}`;
+    if (!stay.includes(id)) org.modifiedAt.set(id, LATER);
+  }
+  if (everyDate) {
+    for (const one of fixtureComponents()) {
+      if (DATED_TYPES.includes(one.type)) org.modifiedAt.set(`${one.type}:${one.fullName}`, LATER);
+    }
+  }
+  return org;
+}
+
+/** A problem the org finds in a deploy that holds the changed class, and in no other. */
+const refusingTheChange = (sent: MockMetadata['deploys'][number]) =>
+  sent.texts.get('classes/InvoiceService.cls')?.includes('// Changed by the step') === true
+    ? [
+        {
+          type: 'ApexClass',
+          fullName: 'InvoiceService',
+          fileName: 'classes/InvoiceService.cls',
+          problem: 'Invalid type: Nothing',
+        },
+      ]
+    : [];
+
+/** A deploy to the org as it is makes it hold the five changed, and the deploy back the project as it is. */
+function deploysSwap(): void {
+  asIs.onDeploy = () => {
+    mock.metadata = changed;
+  };
+  changed.onDeploy = () => {
+    mock.metadata = asIs;
+  };
+}
+
+beforeAll(async () => {
+  mock = await startMockOrg({ orgId: ORG_ID });
+});
+afterAll(async () => {
+  await mock.close();
+});
+beforeEach(async () => {
+  asIs = await metadataFromSource(FIXTURE);
+  asIs.pollsBeforeDone = 0;
+  mock.metadata = asIs;
+  mock.key = { username: USERNAME, clientId: CLIENT_ID, publicKey: pair.publicKey };
+});
+afterEach(() => {
+  mock.requests.length = 0;
+  mock.sessions.clear();
+  mock.key = null;
+  mock.intercept = null;
+  dirs.cleanUp();
+});
+
+const environment = (): Record<string, string | undefined> => ({
+  ...process.env,
+  ORGLENS_JWT_TEST_ORG_LOGIN_URL: mock.url,
+  ORGLENS_JWT_TEST_ORG_USERNAME: USERNAME,
+  ORGLENS_JWT_TEST_ORG_CLIENT_ID: CLIENT_ID,
+  ORGLENS_JWT_TEST_ORG_KEY: pair.privateKey,
+});
+
+const collected = (): { log: PublicLog; text: () => string } => {
+  const log = publicLog(() => undefined);
+  return { log, text: () => log.lines.join('\n') };
+};
+
+/** The lines without the times. */
+const shown = (text: string): string[] =>
+  text
+    .replace(/after \d+\.\d s/g, 'after N s')
+    .replace(/took \d+\.\d s, the whole snapshot \d+\.\d s/, 'took N s, the whole snapshot N s')
+    .replace(/in \d+\.\d s/g, 'in N s')
+    .replace(/after \d+ seconds/g, 'after N seconds')
+    .split('\n');
+
+/** The deploys the mock org was sent, each as whether it held the changed class. */
+const deploys = (...orgs: MockMetadata[]): boolean[] =>
+  orgs
+    .flatMap((org) => org.deploys)
+    .map((sent) => sent.texts.get('classes/InvoiceService.cls')?.includes('// Changed by the step') === true);
+
+describe('refreshing a snapshot of the test org after five components changed', { timeout: 120_000 }, () => {
+  it('takes a snapshot, sends the five changed, refreshes it, takes a whole one, sends the five back and compares', async () => {
+    changed = await changedOrg();
+    deploysSwap();
+    const { log, text } = collected();
+    const tmp = dirs.next();
+    await refreshOrg(log, { env: environment(), tmp, pollMs: 5 });
+    expect(log.failed).toBe(false);
+    // The workspace with the files of the org is gone.
+    expect(readdirSync(tmp)).toEqual([]);
+    // The five changed, then the five as the repository holds them, and the org holds the project as it is again.
+    expect(deploys(asIs, changed)).toEqual([true, false]);
+    expect(mock.metadata).toBe(asIs);
+
+    const lines = shown(text());
+    expect(lines.slice(0, 7)).toEqual([
+      'A refresh of a snapshot of the test org after five components of the fixture project changed (decision records 0106 and 0133)',
+      '- ApexClass InvoiceService (classes/InvoiceService.cls): a comment line is added at its end.',
+      '- CustomField Invoice__c.Amount__c (objects/Invoice__c/fields/Amount__c.field-meta.xml): its label is changed.',
+      '- CustomField Account.Credit_Limit__c (objects/Account/fields/Credit_Limit__c.field-meta.xml): its label is changed.',
+      '- ValidationRule Invoice__c.Paid_Requires_Paid_Date (objects/Invoice__c/validationRules/Paid_Requires_Paid_Date.validationRule-meta.xml): its error message is changed.',
+      '- LightningComponentBundle invoiceBadge (lwc/invoiceBadge/invoiceBadge.js): a comment line is added at its end.',
+      'The first snapshot, snapshot #1, is complete after N s. The org lists 166 components. They were retrieved in 1 chunk.',
+    ]);
+    expect(lines).toContain(
+      'The refresh, snapshot #2, is complete after N s. The org lists 166 components. It refreshes snapshot #1: 30 of them were taken over, the others retrieved in 1 chunk.',
+    );
+    expect(lines).toContain(
+      'The whole snapshot, snapshot #3, is complete after N s. The org lists 166 components. They were retrieved in 1 chunk.',
+    );
+    const at = lines.indexOf('');
+    expect(lines.slice(at)).toEqual([
+      '',
+      'The refresh took over 30 components (ApexClass 29, LightningComponentBundle 1). It took N s, the whole snapshot N s.',
+      '- ApexClass InvoiceService: retrieved; its file holds the change, and is the same as the whole snapshot.',
+      '- CustomField Invoice__c.Amount__c: retrieved; its file holds the change, and is the same as the whole snapshot.',
+      '- CustomField Account.Credit_Limit__c: retrieved; its file holds the change, and is the same as the whole snapshot.',
+      '- ValidationRule Invoice__c.Paid_Requires_Paid_Date: retrieved; its file holds the change, and is the same as the whole snapshot.',
+      '- LightningComponentBundle invoiceBadge: retrieved; its file holds the change, and is the same as the whole snapshot.',
+      'Of the other 30 classes and bundles of the fixture project, the refresh took over 30.',
+      '',
+      expect.stringMatching(
+        /^Files: the refresh holds \d+, the whole snapshot \d+\. 0 paths differ in content or are held by one of them only: 0 of components the refresh took over, 0 that the first and the whole snapshot hold alike, 0 that the org handed out otherwise in the first and the whole snapshot\.$/,
+      ) as string,
+      'Coverage: each type is listed, retrieved and analysed as in the whole snapshot.',
+      'Status: the refresh is complete, the whole snapshot complete.',
+      expect.stringMatching(
+        /^Analysis: of the refresh \d+ components and \d+ references, of the whole snapshot \d+ components and \d+ references\.$/,
+      ) as string,
+      expect.stringMatching(
+        /^Comparison: the org changed \d+ components between the first and the whole snapshot: .*ApexClass InvoiceService.*\.$/,
+      ) as string,
+      'Comparison: the engine finds no component that differs between the refresh and the whole snapshot.',
+      'The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).',
+    ]);
+    for (const secret of [mock.url, '127.0.0.1', USERNAME, CLIENT_ID, ORG_ID]) expect(text()).not.toContain(secret);
+  });
+
+  it('fails where the refresh took over a class whose date did not move, and still sends the five back', async () => {
+    changed = await changedOrg(['ApexClass:InvoiceService']);
+    deploysSwap();
+    const { log, text } = collected();
+    await refreshOrg(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(true);
+    expect(deploys(asIs, changed)).toEqual([true, false]);
+    const lines = shown(text());
+    expect(lines).toContain(
+      '- ApexClass InvoiceService: taken over; its file does not hold the change, and differs from the whole snapshot.',
+    );
+    expect(lines).toContain('Of the other 30 classes and bundles of the fixture project, the refresh took over 30.');
+    expect(lines).toContain(
+      'Comparison: the engine finds 1 component that differs between the refresh and the whole snapshot: 1 the refresh took over, 0 both retrieved that the org did not change, 0 both retrieved that the org changed.',
+    );
+    expect(lines.slice(-2)).toEqual(
+      [
+        'The refresh does not hold the change of ApexClass InvoiceService as the whole snapshot does. The lines above say what it holds.',
+        'The refresh does not hold what the whole snapshot holds (pass mark 4 of Phase 4): files of components the refresh took over: classes/InvoiceService.cls; components the refresh took over: ApexClass InvoiceService.',
+      ].map((line) => `::error::${line}`),
+    );
+  });
+
+  it('sends the five back after a deploy that was refused, and takes no snapshot after it', async () => {
+    changed = await changedOrg();
+    deploysSwap();
+    asIs.deployProblems.push({
+      type: 'ApexClass',
+      fullName: 'InvoiceService',
+      fileName: 'classes/InvoiceService.cls',
+      problem: 'Invalid type: Nothing',
+    });
+    const { log, text } = collected();
+    await refreshOrg(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(true);
+    // Both deploys were sent to the org as it is: the first was refused, so the org did not change.
+    expect(asIs.deploys).toHaveLength(2);
+    expect(text()).not.toContain('The refresh, snapshot');
+    expect(text()).toContain(
+      'The deploy of the five changed files was refused as a whole, so the test org holds the five as the repository does.',
+    );
+  });
+
+  it('sends nothing once the time for it has passed, and does not take the whole snapshot late', async () => {
+    changed = await changedOrg();
+    deploysSwap();
+    const late = collected();
+    await refreshOrg(late.log, { env: environment(), pollMs: 5, sendUntilMs: 0 });
+    expect(late.log.failed).toBe(true);
+    expect(asIs.deploys).toHaveLength(0);
+    expect(late.text()).toContain('Nothing was sent: 0 minutes have passed since the start of the step');
+
+    const noWhole = collected();
+    await refreshOrg(noWhole.log, { env: environment(), pollMs: 5, wholeUntilMs: 0 });
+    expect(noWhole.log.failed).toBe(true);
+    expect(deploys(asIs, changed)).toEqual([true, false]);
+    expect(noWhole.text()).toContain(
+      'The whole snapshot was not taken: 0 minutes have passed since the start of the step',
+    );
+    expect(noWhole.text()).not.toContain('The whole snapshot, snapshot');
+  });
+
+  it('sends the five back after the org refused the changed ones, and says that the org holds them as before', async () => {
+    changed = await changedOrg();
+    // The org refuses the changed files, and the files as the repository holds them leave it as it is.
+    asIs.problemsOf = refusingTheChange;
+    const { log, text } = collected();
+    await refreshOrg(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(true);
+    expect(deploys(asIs)).toEqual([true, false]);
+    expect(mock.metadata).toBe(asIs);
+    expect(text()).not.toContain('The refresh, snapshot');
+    expect(text()).not.toContain('Deploy the fixture project again');
+  });
+
+  it('says that the org may hold the five changed where the deploy back fails', async () => {
+    changed = await changedOrg();
+    deploysSwap();
+    changed.problemsOf = () => [
+      {
+        type: 'ApexClass',
+        fullName: 'InvoiceService',
+        fileName: 'classes/InvoiceService.cls',
+        problem: 'Invalid type: Nothing',
+      },
+    ];
+    const { log, text } = collected();
+    await refreshOrg(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(true);
+    expect(deploys(asIs, changed)).toEqual([true, false]);
+    expect(mock.metadata).toBe(changed);
+    expect(shown(text())).toContain(
+      'The test org may still hold the five changed files. Deploy the fixture project again (the step "deploy").',
+    );
+  });
+
+  it('sends the five back where the refresh fails, with the first login where a new one fails', async () => {
+    changed = await changedOrg();
+    asIs.onDeploy = () => {
+      mock.metadata = changed;
+      // No login works from now on: the refresh fails, and so does the login before the deploy back.
+      mock.key = null;
+    };
+    changed.onDeploy = () => {
+      mock.metadata = asIs;
+    };
+    const { log, text } = collected();
+    const tmp = dirs.next();
+    await refreshOrg(log, { env: environment(), tmp, pollMs: 5 });
+    expect(log.failed).toBe(true);
+    expect(deploys(asIs, changed)).toEqual([true, false]);
+    expect(mock.metadata).toBe(asIs);
+    expect(readdirSync(tmp)).toEqual([]);
+    expect(text()).toMatch(/^::error::The refresh did not end: [A-Z_]+/m);
+    expect(text()).not.toContain('The whole snapshot, snapshot');
+    expect(text()).toContain('The login again before the deploy back failed, so that deploy uses the first login.');
+  });
+
+  it('sends nothing where the org holds a change already, as after a run that stopped between its deploys', async () => {
+    changed = await changedOrg();
+    deploysSwap();
+    mock.metadata = changed;
+    const { log, text } = collected();
+    await refreshOrg(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(true);
+    expect(changed.deploys).toEqual([]);
+    expect(shown(text()).slice(-2)).toEqual([
+      '::error::The test org holds the change of ApexClass InvoiceService, CustomField Invoice__c.Amount__c, CustomField Account.Credit_Limit__c, ValidationRule Invoice__c.Paid_Requires_Paid_Date and LightningComponentBundle invoiceBadge already: a run before this one stopped between its two deploys.',
+      'Nothing was sent. Deploy the fixture project again (the step "deploy").',
+    ]);
+  });
+
+  it('fails where the refresh took nothing over, and names each class and bundle it retrieved', async () => {
+    changed = await changedOrg([], true);
+    deploysSwap();
+    const { log, text } = collected();
+    await refreshOrg(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(true);
+    expect(deploys(asIs, changed)).toEqual([true, false]);
+    const lines = shown(text());
+    expect(lines).toContain('Of the other 30 classes and bundles of the fixture project, the refresh took over 0.');
+    expect(lines).toContain('::error::The refresh took nothing over, so the run does not show a refresh at work.');
+    expect(lines).not.toContain('The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).');
+  });
+
+  it('says why the second snapshot did not refresh the first', async () => {
+    changed = await changedOrg();
+    const tmp = dirs.next();
+    asIs.onDeploy = () => {
+      mock.metadata = changed;
+      // The first snapshot was taken by another version of OrgLens.
+      const [folder = ''] = readdirSync(tmp);
+      const store = openStore({ path: workspacePaths(join(tmp, folder)).databaseFile });
+      try {
+        store.run("UPDATE snapshot SET engine_version = '0.0.1' WHERE id = 1");
+      } finally {
+        store.close();
+      }
+    };
+    changed.onDeploy = () => {
+      mock.metadata = asIs;
+    };
+    const { log, text } = collected();
+    await refreshOrg(log, { env: environment(), tmp, pollMs: 5 });
+    expect(log.failed).toBe(true);
+    expect(deploys(asIs, changed)).toEqual([true, false]);
+    expect(shown(text()).at(-1)).toBe(
+      '::error::The second snapshot did not refresh the first: the snapshot before was taken by another version of OrgLens. Nothing is held against the whole snapshot.',
+    );
+  });
+
+  it('does not wait for a snapshot once the time for it has passed, and removes its folder when it ends', async () => {
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The org does not answer what became of a retrieve until the test says so.
+    mock.intercept = async (request) => {
+      if (request.body.includes('checkRetrieveStatus')) await released;
+      return undefined;
+    };
+    const { log, text } = collected();
+    const tmp = dirs.next();
+    const { abandoned } = await refreshOrg(log, { env: environment(), tmp, pollMs: 5, waitUntilMs: 500 });
+    expect(log.failed).toBe(true);
+    expect(abandoned).toHaveLength(1);
+    expect(asIs.deploys).toEqual([]);
+    expect(text()).toContain(
+      '::error::The first snapshot did not end within 0 minutes of the start of the step. It was not waited for, so that the files are sent back in time.',
+    );
+    // The folder stays while the snapshot goes on, and goes once it ended.
+    expect(readdirSync(tmp)).toHaveLength(1);
+    release();
+    await Promise.all(abandoned);
+    await vi.waitFor(() => {
+      expect(readdirSync(tmp)).toEqual([]);
+    });
+  });
+});
+
+describe('the refresh held against the whole snapshot', () => {
+  const report = (
+    status: string,
+    types: [string, number][],
+    analysis: { components: number; references: number } | null = { components: 10, references: 20 },
+  ): CoverageReport =>
+    ({
+      snapshot: { status },
+      types: types.map(([type, listed]) => ({
+        type,
+        listed,
+        retrieved: listed,
+        analysed: listed,
+        listing: 'ok',
+        note: null,
+        packaged: 0,
+      })),
+      analysis,
+    }) as unknown as CoverageReport;
+  const held = (files: [string, string][], takenOver: string[] = [], takenOverPaths: string[] = []): Held => ({
+    files: new Map(files),
+    takenOver: new Set(takenOver),
+    takenOverPaths: new Set(takenOverPaths),
+  });
+  const compared = (
+    components: [string, string][],
+    more: { analysis?: string; notRead?: [string, string][] } = {},
+  ): Compared => ({
+    analysis: more.analysis ?? 'compared',
+    components: components.map(([type, fullName]) => ({ type, fullName })),
+    notRead: (more.notRead ?? []).map(([type, fullName]) => ({ type, fullName })),
+  });
+  const fixture = new Set(['ApexClass:InvoiceService', 'Profile:Billing_Clerk']);
+  const types: [string, number][] = [
+    ['ApexClass', 3],
+    ['Profile', 3],
+  ];
+
+  it('blames the refresh where the first and the whole snapshot agree, and the org where they differ', () => {
+    const log = publicLog(() => undefined);
+    const { lines, faults, others } = heldAgainstWhole(
+      log,
+      {
+        first: {
+          report: report('complete', [...types, ['Layout', 1]]),
+          held: held([
+            ['classes/InvoiceService.cls', 'a'],
+            ['classes/Other.cls', 'b'],
+            ['profiles/Billing_Clerk.profile-meta.xml', 'C'],
+            ['profiles/Secret.profile-meta.xml', 'x'],
+            ['profiles/Hidden.profile-meta.xml', 'E'],
+          ]),
+        },
+        refresh: {
+          report: report('complete', [
+            ['ApexClass', 3],
+            ['Profile', 2],
+            ['Layout', 1],
+          ]),
+          held: held(
+            [
+              ['classes/InvoiceService.cls', 'a'],
+              ['classes/Other.cls', 'b'],
+              ['profiles/Billing_Clerk.profile-meta.xml', 'c'],
+              ['profiles/Secret.profile-meta.xml', 'd'],
+              ['profiles/Hidden.profile-meta.xml', 'e'],
+            ],
+            ['ApexClass:InvoiceService', 'ApexClass:Other'],
+            ['classes/InvoiceService.cls', 'classes/Other.cls'],
+          ),
+        },
+        whole: {
+          report: report('complete', [...types, ['Layout', 2]]),
+          held: held([
+            ['classes/InvoiceService.cls', 'A'],
+            ['classes/Other.cls', 'b'],
+            ['profiles/Billing_Clerk.profile-meta.xml', 'C'],
+            ['profiles/Secret.profile-meta.xml', 'D'],
+            ['profiles/Hidden.profile-meta.xml', 'E'],
+          ]),
+        },
+      },
+      {
+        refresh: compared([
+          ['ApexClass', 'InvoiceService'],
+          ['Profile', 'Billing_Clerk'],
+          ['Profile', 'Hidden'],
+          ['Profile', 'Secret'],
+        ]),
+        org: compared([
+          ['ApexClass', 'InvoiceService'],
+          ['Profile', 'Secret'],
+        ]),
+      },
+      fixture,
+    );
+    expect(lines).toEqual([
+      'Files: the refresh holds 5, the whole snapshot 5. 4 paths differ in content or are held by one of them only: 1 of components the refresh took over, 2 that the first and the whole snapshot hold alike, 1 that the org handed out otherwise in the first and the whole snapshot.',
+      'Coverage: 2 types differ from the whole snapshot: Layout and Profile.',
+      'Status: the refresh is complete, the whole snapshot complete.',
+      'Analysis: of the refresh 10 components and 20 references, of the whole snapshot 10 components and 20 references.',
+      'Comparison: the org changed 2 components between the first and the whole snapshot: ApexClass InvoiceService, outside the fixture project Profile 1.',
+      'Comparison: the engine finds 4 components that differ between the refresh and the whole snapshot: 1 the refresh took over, 2 both retrieved that the org did not change, 1 both retrieved that the org changed.',
+    ]);
+    // A profile that the first and the whole snapshot hold alike and the refresh does not is the refresh's fault, as
+    // where the retrieve of the access components failed for it (decision record 0133).
+    expect(faults).toEqual([
+      'files of components the refresh took over: classes/InvoiceService.cls',
+      'files that the first and the whole snapshot hold alike: profiles/Billing_Clerk.profile-meta.xml, 1 path outside the fixture project',
+      'the coverage of Profile, which the first and the whole snapshot have alike',
+      'components the refresh took over: ApexClass InvoiceService',
+      'components both retrieved that the org did not change: Profile Billing_Clerk, outside the fixture project Profile 1',
+    ]);
+    expect(others).toEqual([
+      'files the org handed out otherwise in the first and the whole snapshot: 1 path outside the fixture project',
+      'the coverage of Layout, which the first and the whole snapshot differ in',
+      'components both retrieved that the org changed: outside the fixture project Profile 1',
+    ]);
+    // A component outside the fixture project is counted by its type and not named.
+    for (const name of ['Secret', 'Hidden']) expect([...lines, ...faults, ...others].join('\n')).not.toContain(name);
+  });
+
+  it('fails on the coverage of a type it takes over, another status, a missing analysis, analyses not compared and what one of them did not read', () => {
+    const log = publicLog(() => undefined);
+    const same = held([['classes/InvoiceService.cls', 'a']]);
+    const { lines, faults, others } = heldAgainstWhole(
+      log,
+      {
+        first: { report: report('complete', types), held: same },
+        refresh: {
+          report: report(
+            'partial',
+            [
+              ['ApexClass', 2],
+              ['Profile', 3],
+            ],
+            null,
+          ),
+          held: same,
+        },
+        whole: { report: report('complete', types), held: same },
+      },
+      {
+        refresh: compared([], { analysis: 'notAnalysed', notRead: [['Profile', 'Secret']] }),
+        org: compared([]),
+      },
+      fixture,
+    );
+    expect(lines.slice(1)).toEqual([
+      'Coverage: 1 type differs from the whole snapshot: ApexClass.',
+      'Status: the refresh is partial, the whole snapshot complete.',
+      'Analysis: of the refresh nothing, since it was not analysed, of the whole snapshot 10 components and 20 references.',
+      'Comparison: the org changed 0 components between the first and the whole snapshot.',
+      'Comparison: the engine finds no component that differs between the refresh and the whole snapshot.',
+      'Comparison: the analyses of the two were not held against each other.',
+      'Comparison: 1 component is held by one of them and not read by the other.',
+    ]);
+    expect(faults).toEqual([
+      'the coverage of ApexClass, which the refresh took over',
+      'the status, so that the run does not show what the two hold alike',
+      'the analysis, which one of them does not have',
+      'the analyses, which the comparison did not hold against each other',
+      'components one of them did not read: outside the fixture project Profile 1',
+    ]);
+    expect(others).toEqual([]);
+  });
+
+  it('fails where the analyses found other numbers and no component differs', () => {
+    const log = publicLog(() => undefined);
+    const same = held([['classes/InvoiceService.cls', 'a']]);
+    const { faults } = heldAgainstWhole(
+      log,
+      {
+        first: { report: report('complete', types), held: same },
+        refresh: { report: report('complete', types, { components: 10, references: 19 }), held: same },
+        whole: { report: report('complete', types), held: same },
+      },
+      { refresh: compared([]), org: compared([]) },
+      fixture,
+    );
+    expect(faults).toEqual(['the number of components or references the analyses found, where no component differs']);
+  });
+});

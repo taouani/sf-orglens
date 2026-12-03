@@ -87,9 +87,12 @@ const NO_DATE = /^1970-01-01T00:00:00(?:\.0+)?Z$/;
 
 /** What a changed file says of itself. */
 const NOTE =
-  'Changed by the step "dates" of the live-org workflow, which sends the file back as the repository holds it.';
+  'Changed by the step "dates" or "refresh" of the live-org workflow, which sends the file back as the repository holds it.';
 
-/** One of the five: the component, the path of its changed file below `main/default`, why it is one, and its change. */
+/**
+ * One of the five: the component, the path of its changed file below `main/default`, why it is one, its change, and a
+ * text that only the changed file holds.
+ */
 interface Change {
   readonly type: string;
   readonly fullName: string;
@@ -97,9 +100,11 @@ interface Change {
   readonly why: string;
   readonly what: string;
   readonly change: (text: string) => string;
+  readonly marker: string;
 }
 
-const appended = (text: string): string => `${text}${text.endsWith('\n') ? '' : '\n'}// ${NOTE}\n`;
+const APPENDED = `// ${NOTE}`;
+const appended = (text: string): string => `${text}${text.endsWith('\n') ? '' : '\n'}${APPENDED}\n`;
 
 export const CHANGES: readonly Change[] = [
   {
@@ -109,6 +114,7 @@ export const CHANGES: readonly Change[] = [
     why: 'code, a component of its own',
     what: 'a comment line is added at its end',
     change: appended,
+    marker: APPENDED,
   },
   {
     type: 'CustomField',
@@ -117,6 +123,7 @@ export const CHANGES: readonly Change[] = [
     why: 'a field of a custom object',
     what: 'its label is changed',
     change: (text) => changedOnce(text, '<label>Amount</label>', '<label>Amount (changed)</label>', 'Amount__c'),
+    marker: '<label>Amount (changed)</label>',
   },
   {
     type: 'CustomField',
@@ -126,6 +133,7 @@ export const CHANGES: readonly Change[] = [
     what: 'its label is changed',
     change: (text) =>
       changedOnce(text, '<label>Credit Limit</label>', '<label>Credit Limit (changed)</label>', 'Credit_Limit__c'),
+    marker: '<label>Credit Limit (changed)</label>',
   },
   {
     type: 'ValidationRule',
@@ -140,6 +148,7 @@ export const CHANGES: readonly Change[] = [
         '<errorMessage>A paid invoice needs a paid date (changed).</errorMessage>',
         'Paid_Requires_Paid_Date',
       ),
+    marker: '<errorMessage>A paid invoice needs a paid date (changed).</errorMessage>',
   },
   {
     type: 'LightningComponentBundle',
@@ -148,6 +157,7 @@ export const CHANGES: readonly Change[] = [
     why: 'one file of a bundle of several files',
     what: 'a comment line is added at its end',
     change: appended,
+    marker: APPENDED,
   },
 ];
 

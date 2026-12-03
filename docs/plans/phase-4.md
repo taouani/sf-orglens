@@ -337,7 +337,8 @@ CI passes.
   takes a whole snapshot. The analysis runs over the whole snapshot, as before.
 - **On the test org,** in one run of the read step, since the step removes its workspace when it ends: a snapshot,
   the deploy of the five changed files, a refresh, a whole snapshot, and the deploy of the files back as the
-  repository holds them.
+  repository holds them. As built, that is a step of its own, "refresh" (`refresh-org.ts`), which keeps its workspace
+  for the three snapshots, so that the read step keeps its time and can run without it.
 
 Accepted when a refresh of the mock org after scripted changes holds what a whole snapshot holds, and the refresh
 of the test org after the deploy of the changed files does too (pass mark 4). CI passes.
