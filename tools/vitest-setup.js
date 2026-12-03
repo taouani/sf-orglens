@@ -13,6 +13,11 @@
  * limit of the HTTP client and what the libraries print. On macOS the libraries are told to keep
  * their encryption key in a file of the home folder, as they do on Linux,
  * and not in the keychain of the person.
+ *
+ * The binary keeps the code Node.js compiles in a folder of the user (decision
+ * record 0134), and a test that starts it would write there. Each test process
+ * points Node.js at a folder in its own home instead, which the processes it
+ * starts take over through `NODE_COMPILE_CACHE`.
  */
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,6 +37,8 @@ for (const name of Object.keys(process.env)) {
 process.env.HOME = home;
 process.env.USERPROFILE = home;
 process.env.SF_USE_GENERIC_UNIX_KEYCHAIN = 'true';
+process.env.NODE_COMPILE_CACHE = join(home, 'node-compile-cache');
+Reflect.deleteProperty(process.env, 'NODE_DISABLE_COMPILE_CACHE');
 
 process.on('exit', () => {
   rmSync(home, { recursive: true, force: true, maxRetries: 3 });

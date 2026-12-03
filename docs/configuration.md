@@ -224,10 +224,23 @@ which a login is found.
 
 ## Environment variables
 
-| Variable                | Meaning                                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `ORGLENS_WORKSPACE`     | The workspace folder. `--workspace` wins over it. An empty value counts as not set.                    |
-| `ORGLENS_SQLITE_DRIVER` | The SQLite binding, with the same two values as `store.driver`. It wins over the file. Empty: not set. |
+| Variable                     | Meaning                                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `ORGLENS_WORKSPACE`          | The workspace folder. `--workspace` wins over it. An empty value counts as not set.                    |
+| `ORGLENS_SQLITE_DRIVER`      | The SQLite binding, with the same two values as `store.driver`. It wins over the file. Empty: not set. |
+| `NODE_COMPILE_CACHE`         | A variable of Node.js: the folder of the compile cache, in place of the folder of the user below.      |
+| `NODE_DISABLE_COMPILE_CACHE` | A variable of Node.js: `1` turns the compile cache off.                                                |
+
+### The compile cache, outside the workspace
+
+The binary keeps one folder outside the workspace: the compile cache of Node.js, in the folder of the caches of the
+user (`sf-orglens/compile-cache` in `%LOCALAPPDATA%` on Windows, in `~/Library/Caches` on macOS and in
+`$XDG_CACHE_HOME` or `~/.cache` elsewhere). Node.js keeps there the code it compiled of OrgLens and its libraries, so
+that the next command starts faster, about 9 MB for each version of Node.js. It holds nothing of a source, a
+snapshot or a workspace, and is shared by every workspace of the user. OrgLens never removes it, and deleting it
+loses nothing: the next command writes it again. [Start-up time](cli.md#start-up-time) says more, and decision record
+[0134](adr/0134-a-compile-cache-in-a-folder-of-the-user.md) why the folder is not in the temporary folder of the
+system.
 
 ### A login with a key, for a job without a person
 
