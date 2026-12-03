@@ -4,9 +4,11 @@
  * The workspace takes a snapshot of the source at each commit. This module holds the two against each other, as
  * `orglens compare` does, and asks for each change what refers to it, as `orglens impact` asks it for one component: a
  * removed component in the snapshot of the first commit, any other in that of the second, or in the latest snapshot of
- * another source, such as the org the repository tracks, where that snapshot holds it.
+ * another source, such as the org the repository tracks, where that snapshot holds it. A removed component is judged
+ * on its delete, and a field whose type changed on that change (decision record 0123).
  */
 import { parseKey, type ComponentKey } from '../core/keys.ts';
+import { FIELD_TYPES, VERDICTS, type ImpactChange, type Verdict } from '../engines/rules.ts';
 import { sqlGraph } from '../store/graph.ts';
 import type { Store } from '../store/open.ts';
 import { compareOf, type ComparedSnapshot, type ComparisonNotRead, type ComparisonReport } from './compare.ts';
@@ -51,7 +53,8 @@ export interface ChangeImpact {
   readonly askedIn: 'base' | 'head' | 'in' | null;
   /**
    * What refers to it there, as `orglens impact <key>` answers it: for a component with all it contains. `null` where
-   * it is not asked about.
+   * it is not asked about. A removed component is judged on its delete, and a field whose type differs between the
+   * commits on that change, as `orglens impact <key> --change` judges it (`answer.change`). Any other is not judged.
    */
   readonly answer: ImpactReport | null;
 }
@@ -85,6 +88,11 @@ export interface ChangesReport {
     readonly asked: number;
     /** The components among the results the answers list, each once. Those `limit` leaves out are not counted. */
     readonly results: number;
+    /**
+     * How many results of the answers that are judged have each verdict, answer by answer: a component that two answers
+     * judge counts twice. Those `limit` leaves out are counted, those of packages an answer leaves out are not.
+     */
+    readonly verdicts: Readonly<Record<Verdict, number>>;
   };
   /** The components one snapshot holds and the other did not read, which are not compared (`orglens compare`). */
   readonly notRead: readonly ComparisonNotRead[];
@@ -121,17 +129,46 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
     if ((otherGraph?.find(key)?.version ?? null) !== null) return 'in';
     return change === 'removed' ? 'base' : 'head';
   };
-  const ask = (key: ComponentKey, at: 'base' | 'head' | 'in'): ImpactReport =>
-    impactOf(store, at === 'in' && snapshots.in !== null ? snapshots.in.source : source, key, {
-      snapshot: at === 'base' ? snapshots.base : at === 'head' ? snapshots.head : snapshots.in?.snapshot,
-      depth: query.depth,
-      minConfidence: query.minConfidence,
-      packages: query.packages,
-      limit: query.limit,
-    });
+  // What a change is judged on (decision record 0123): a removed component on its delete, and a field whose file gives
+  // it another type in each commit on that change, with the type it had. A type the rules do not know is not judged.
+  const baseGraph = sqlGraph(store, snapshots.base);
+  const headGraph = sqlGraph(store, snapshots.head);
+  const typeIn = (graph: typeof baseGraph, key: ComponentKey): string | null => {
+    const type = graph.find(key)?.version?.attrs?.['type'];
+    return typeof type === 'string' ? type : null;
+  };
+  const judgedOn = (
+    key: ComponentKey,
+    change: ChangeImpact['change'],
+  ): { readonly change: ImpactChange; readonly typeBefore?: string } | null => {
+    if (change === 'removed') return { change: { kind: 'delete' } };
+    if (change !== 'changed' || parseKey(key).type !== 'CustomField') return null;
+    const before = typeIn(baseGraph, key);
+    const after = typeIn(headGraph, key);
+    if (before === null || after === null || before === after) return null;
+    if (!FIELD_TYPES.some((type) => type === after)) return null;
+    return { change: { kind: 'type', to: after }, typeBefore: before };
+  };
+  const ask = (key: ComponentKey, at: 'base' | 'head' | 'in', change: ChangeImpact['change']): ImpactReport => {
+    const judged = judgedOn(key, change);
+    return impactOf(
+      store,
+      at === 'in' && snapshots.in !== null ? snapshots.in.source : source,
+      key,
+      {
+        snapshot: at === 'base' ? snapshots.base : at === 'head' ? snapshots.head : snapshots.in?.snapshot,
+        depth: query.depth,
+        minConfidence: query.minConfidence,
+        packages: query.packages,
+        limit: query.limit,
+        change: judged?.change,
+      },
+      judged?.typeBefore,
+    );
+  };
   const asked = (key: ComponentKey, change: ChangeImpact['change']): Pick<ChangeImpact, 'askedIn' | 'answer'> => {
     const at = where(key, change);
-    return { askedIn: at, answer: ask(key, at) };
+    return { askedIn: at, answer: ask(key, at, change) };
   };
 
   const changes: ChangeImpact[] = [];
@@ -188,6 +225,12 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
       parts: changes.filter((one) => one.partOf !== null).length,
       asked: answers.length,
       results: results.size,
+      verdicts: Object.fromEntries(
+        VERDICTS.map((verdict) => [
+          verdict,
+          answers.reduce((sum, answer) => sum + (answer.verdicts?.[verdict] ?? 0), 0),
+        ]),
+      ) as Record<Verdict, number>,
     },
     notRead: comparison.notRead,
     notCompared: comparison.notCompared,

@@ -6,8 +6,9 @@
  * the fixture project are asked about through the command line: the second changes the discount of
  * `InvoicePricing.discount(Account)` and deletes two fields of `Invoice__c`. The text and the JSON are held against
  * golden files, with the ids of the commits, the times and the version of the engine written as names, and so is the
- * Markdown of `--markdown` (decision record 0121). What the command line cannot make happen, such as an answer too large
- * for a comment, is shown by a report of the engine that is changed on its way to the Markdown.
+ * Markdown of `--markdown` (decision record 0121). The two fields are judged on their delete, and `--fail-on` ends the
+ * command with 3 on their verdicts (decision record 0123). What the command line cannot make happen, such as an answer
+ * too large for a comment, is shown by a report of the engine that is changed on its way to the Markdown.
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -180,11 +181,15 @@ describe('orglens impact --base --head', () => {
     expect(text.stdout).toContain(
       'A change that snapshot #5 of "deployed" holds is asked about there, and any other in the snapshot of a commit.',
     );
-    expect(text.stdout).toContain('What refers to CustomField:invoice__c.paid_date__c, in snapshot #5 of "deployed":');
+    expect(text.stdout).toContain(
+      'What refers to CustomField:invoice__c.paid_date__c, in snapshot #5 of "deployed", judged on the delete:',
+    );
     // The Markdown names the source, as a reader has snapshots of their own.
     const markdown = readFileSync(join(dir, 'in.md'), 'utf8').split('\n');
     expect(markdown).toContain('A change that the latest snapshot of `deployed` holds is asked about there.');
-    expect(markdown).toContain('| removed | `CustomField:invoice__c.paid_date__c` | `deployed` | 27 | no |');
+    expect(markdown).toContain(
+      '| removed | `CustomField:invoice__c.paid_date__c` | `deployed` | 27 | no | 12 refused, 4 breaks, 11 reached |',
+    );
     expect(markdown).toContain(
       '7 more are not listed here. `orglens impact "CustomField:invoice__c.paid_date__c" --source deployed` lists them in a snapshot of `deployed`.',
     );
@@ -204,6 +209,56 @@ describe('orglens impact --base --head', () => {
     // Each answer lists the first result and the class beside the member it is found by.
     expect(data.counts.results).toBe(4);
     expect(data.changes.map((change) => change.answer?.beyondLimit ?? null)).toEqual([null, 3, 25, 0]);
+  });
+
+  it('judges the removed fields on their delete, and ends with 3 where a result has the verdict of --fail-on', async () => {
+    const plain = await orglens(dir, asking());
+    const data = (await orglensJson(dir, asking())).data as Engine.ChangesReport;
+    // The changed method is no delete and no change of type, and is not judged (decision record 0123).
+    expect(data.changes.map((change) => [change.key, change.answer?.change ?? null])).toEqual([
+      ['ApexClass:invoicepricing', null],
+      ['ApexClass:invoicepricing#method:discount(account)', null],
+      ['CustomField:invoice__c.paid_date__c', { kind: 'delete' }],
+      ['CustomField:invoice__c.unused_field__c', { kind: 'delete' }],
+    ]);
+    expect(data.counts.verdicts).toEqual({ refused: 12, breaks: 4, unknown: 0, reached: 11 });
+    // Each run takes two snapshots of its own, so the texts are held against each other without their numbers.
+    const unnumbered = (text: string): string[] => text.replace(/#\d+|--snapshot \d+/g, '#').split('\n');
+    for (const [failOn, named, breached] of [
+      ['refused', 'refused', 12],
+      ['breaks', 'refused or breaks', 16],
+      ['unknown', 'refused, breaks or unknown', 16],
+    ] as const) {
+      const shown = await orglens(dir, [...asking(), '--fail-on', failOn, '--markdown', 'gate.md']);
+      expect(shown).toMatchObject({ code: 3, stderr: '' });
+      const gate = `--fail-on ${failOn}: ${String(breached)} results have the verdict ${named}, so the command ends with 3.`;
+      // The text is the same, with the line of the gate below the counts of the verdicts.
+      expect(unnumbered(shown.stdout).filter((line) => line !== gate)).toEqual(unnumbered(plain.stdout));
+      expect(shown.stdout).toContain(` 4 break and 11 still work.\n${gate}\n`);
+      expect(readFileSync(join(dir, 'gate.md'), 'utf8').split('\n')).toContain(`**${gate}**`);
+      // The JSON is the same: only the exit code says that the gate is breached.
+      const json = await orglensJson(dir, [...asking(), '--fail-on', failOn]);
+      expect(json).toMatchObject({ code: 3, ok: true, error: null });
+      expect((json.data as Engine.ChangesReport).counts).toEqual(data.counts);
+    }
+    // Where the second commit changes nothing, nothing breaches the gate.
+    const same = await orglens(dir, [
+      'impact',
+      '--source',
+      'project',
+      '--base',
+      head,
+      '--head',
+      head,
+      '--fail-on',
+      'unknown',
+      '--markdown',
+      'same-gate.md',
+    ]);
+    expect(same).toMatchObject({ code: 0, stderr: '' });
+    const holds = '--fail-on unknown: no result has the verdict refused, breaks or unknown.';
+    expect(same.stdout.split('\n').slice(-2)).toEqual([holds, '']);
+    expect(readFileSync(join(dir, 'same-gate.md'), 'utf8').split('\n').slice(-2)).toEqual([holds, '']);
   });
 
   it('ends with 5 where an analysis had an error, as the comparison may then miss a change', async () => {
@@ -582,7 +637,7 @@ describe('orglens impact --base --head', () => {
     const lines = readFileSync(join(dir, 'odd.md'), 'utf8').split('\n');
     expect(lines).not.toContain('## Injected');
     const row = lines.find((line) => line.includes('``ApexClass:a\\|b`c``'));
-    expect(row).toMatch(/^\| \d+ \| ``ApexClass:a\\\|b`c`` \| /);
+    expect(row).toMatch(/^\| refused \| \d+ \| ``ApexClass:a\\\|b`c`` \| /);
     expect(row).toContain(' | ``force-app/x\ufffd\ufffd## Injected\ufffd\\|`y`.cls:');
     expect(lines).toContain(
       '<summary><code>CustomField:invoice__c.a&lt;b&gt;&amp;c__c</code>: 21 components refer to it</summary>',

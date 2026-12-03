@@ -358,8 +358,18 @@ export function analysedSnapshot(
   return { snapshot, analysis };
 }
 
-/** Answers an impact question from the database. Reads only. */
-export function impactOf(store: Store, source: string, component: string, query: ImpactQuery = {}): ImpactReport {
+/**
+ * Answers an impact question from the database. Reads only. `typeBefore` is the type a field had before a change of
+ * its type, where the snapshot asked holds the field with the new type already: the answer about the changes between
+ * two commits asks a changed field in the snapshot of the second (decision record 0123).
+ */
+export function impactOf(
+  store: Store,
+  source: string,
+  component: string,
+  query: ImpactQuery = {},
+  typeBefore?: string,
+): ImpactReport {
   checkImpactQuery(query);
   const { depth, limit } = query;
   const { snapshot, analysis } = analysedSnapshot(store, source, query.snapshot);
@@ -384,7 +394,7 @@ export function impactOf(store: Store, source: string, component: string, query:
       : checkedChange(query.change, {
           key: start.key,
           type: impactComponent(start).type,
-          fieldType: typeof fieldType === 'string' ? fieldType : null,
+          fieldType: typeBefore ?? (typeof fieldType === 'string' ? fieldType : null),
         });
   const walk = walkImpact(graph, [start, ...overloads], { direction, depth, minConfidence, ways: change !== null });
   // Each result is judged on the change by its references to what the change takes away, by every way its level found

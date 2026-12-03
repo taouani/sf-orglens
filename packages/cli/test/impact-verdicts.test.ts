@@ -1,6 +1,6 @@
 /**
  * `orglens impact --change`: each result judged on a delete of the component or a change of the data type of a field
- * (decision record 0122), in the text, the JSON and the exit codes.
+ * (decision record 0122), in the text, the JSON and the exit codes, and the gate of `--fail-on` (decision record 0123).
  *
  * The verdicts themselves are tested in the engine, against answer key v4. Here the fixture project is asked through
  * the command line, and what is printed is held against golden files.
@@ -87,6 +87,55 @@ describe('orglens impact --change', () => {
     expect([data.results, data.verdicts]).toEqual([[], { refused: 0, breaks: 0, unknown: 0, reached: 0 }]);
   });
 
+  it('ends with 3 where a result has the verdict of --fail-on or a stronger one, and says so', async () => {
+    const plain = await orglens(dir, ['impact', AMOUNT, '--change', 'delete']);
+    const data = (await orglensJson(dir, ['impact', AMOUNT, '--change', 'delete'])).data as Engine.ImpactReport;
+    const { refused, breaks, unknown } = data.verdicts ?? { refused: 0, breaks: 0, unknown: 0 };
+    expect([refused, breaks, unknown].every((counted) => counted > 0)).toBe(true);
+    for (const [failOn, named, breached] of [
+      ['refused', 'refused', refused],
+      ['breaks', 'refused or breaks', refused + breaks],
+      ['unknown', 'refused, breaks or unknown', refused + breaks + unknown],
+    ] as const) {
+      const shown = await orglens(dir, ['impact', AMOUNT, '--change', 'delete', '--fail-on', failOn]);
+      expect(shown).toMatchObject({ code: 3, stderr: '' });
+      // The text is the same, with one line more below the counts of the verdicts.
+      const gate = `--fail-on ${failOn}: ${String(breached)} results have the verdict ${named}, so the command ends with 3.`;
+      expect(shown.stdout.split('\n').filter((line) => line !== gate)).toEqual(plain.stdout.split('\n'));
+      expect(shown.stdout).toMatch(/\nSalesforce refuses the delete because of \d+ of them\. [^\n]+\n--fail-on /);
+      // The JSON is the same: the command did what it was asked, and only the exit code says that the gate is breached.
+      const json = await orglensJson(dir, ['impact', AMOUNT, '--change', 'delete', '--fail-on', failOn]);
+      expect(json).toMatchObject({ code: 3, ok: true, error: null });
+      expect(json.data).toEqual(data);
+    }
+  });
+
+  it('ends as without --fail-on where no result has such a verdict, and says that the gate holds', async () => {
+    // The delete of a field set breaks what names it in a text, and nothing refuses it.
+    const fieldSet = 'FieldSet:invoice__c.invoice_summary';
+    const data = (await orglensJson(dir, ['impact', fieldSet, '--change', 'delete'])).data as Engine.ImpactReport;
+    expect(data.verdicts).toEqual({ refused: 0, breaks: 2, unknown: 0, reached: 0 });
+    const held = await orglens(dir, ['impact', fieldSet, '--change', 'delete', '--fail-on', 'refused']);
+    expect(held).toMatchObject({ code: 0, stderr: '' });
+    expect(held.stdout).toContain('\n--fail-on refused: no result has the verdict refused.\n');
+    const breached = await orglens(dir, ['impact', fieldSet, '--change', 'delete', '--fail-on', 'breaks']);
+    expect(breached).toMatchObject({ code: 3, stderr: '' });
+    expect(breached.stdout).toContain(
+      '\n--fail-on breaks: 2 results have the verdict refused or breaks, so the command ends with 3.\n',
+    );
+    // Nothing refers to the unused field, so no gate is breached.
+    const unused = await orglens(dir, [
+      'impact',
+      'Invoice__c.Unused_Field__c',
+      '--change',
+      'delete',
+      '--fail-on',
+      'unknown',
+    ]);
+    expect(unused).toMatchObject({ code: 0, stderr: '' });
+    expect(unused.stdout).toContain('\n--fail-on unknown: no result has the verdict refused, breaks or unknown.\n');
+  });
+
   it('refuses a change of type of what is no field, to a type that is none or to the type the field has', async () => {
     for (const [args, message] of [
       [
@@ -118,6 +167,10 @@ describe('orglens impact --change', () => {
         'A change is judged on what refers to the component, and --outgoing asks what it refers to.',
       ],
       [
+        [AMOUNT, '--fail-on', 'refused'],
+        '--fail-on needs verdicts: it goes with --change, or with --base and --head, where a removed component is judged on its delete and a field whose type changes on that change.',
+      ],
+      [
         ['--change', 'delete', '--base', 'main', '--head', 'HEAD'],
         '--change is for a component asked about alone, and does not go with --base and --head.',
       ],
@@ -126,5 +179,9 @@ describe('orglens impact --change', () => {
       const usage = await orglensJson(empty, ['impact', ...args]);
       expect(usage).toMatchObject({ code: 2, command: 'impact', ok: false, error: { code: 'USAGE', message } });
     }
+    // `reached` is no gate: a component that still works breaches nothing.
+    const reached = await orglens(empty, ['impact', AMOUNT, '--change', 'delete', '--fail-on', 'reached']);
+    expect(reached).toMatchObject({ code: 2, stdout: '' });
+    expect(reached.stderr).toMatch(/^error: option '--fail-on <verdict>' argument 'reached' is invalid/);
   });
 });

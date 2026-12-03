@@ -1063,6 +1063,7 @@ their longest value.
 | `--limit <number>`        | Lists this many results, the first by depth and key, and says how many it left out.                                                                                    |
 | `--no-calls`              | Leaves out of the text and the Markdown the results reached through a call. The JSON output keeps them.                                                                |
 | `--change <change>`       | Judges each result on a delete of the component (`delete`) or a change of the data type of a field (`type:<type>`), as [What a change does](#what-a-change-does) says. |
+| `--fail-on <verdict>`     | Ends the command with `3` where a result has this verdict or a stronger one: `refused`, `breaks` or `unknown`. With `--change`, or with `--base` and `--head`.         |
 
 **How the component is named.** By its name (`Account.Industry`), by its type and name (`CustomField:Account.Industry`)
 or by its key (`CustomField:account.industry`). Upper and lower case do not matter, also in the type for a type that
@@ -1296,7 +1297,8 @@ type it covers: an analysed type is partial in the snapshot, a file or a folder 
 an error. `2` if no component has the name, or several have and none of them is an object, and for a workspace with
 several sources when `--source` is missing. A snapshot that was never analysed ends with `SNAPSHOT_NOT_ANALYSED` and the
 exit code `1`, and the hint names the command that analyses it. A script that needs a complete answer reads
-`data.complete`: the exit code `0` does not say it.
+`data.complete`: the exit code `0` does not say it. `3` where a result has the verdict `--fail-on` names or a stronger
+one, whatever else the answer may miss, as [The gate of a change](#the-gate-of-a-change) says.
 
 **The data of `--json`:**
 
@@ -1433,7 +1435,8 @@ reached  11       Salesforce refuses the change because of what this refers to.
   `Number`, `Date` or `Picklist`, written in any case, which is not the type the field has. Anything else ends with
   `CHANGE_INVALID` and the exit code `2`, and the hint names the types. `--change` with `--outgoing`, or without a
   component, ends with `USAGE`.
-- The exit code is that of any answer: `0`, or `5` where the answer may miss something. A verdict does not change it.
+- The exit code is that of any answer: `0`, or `5` where the answer may miss something. A verdict does not change it,
+  unless `--fail-on` makes it a gate, as [The gate of a change](#the-gate-of-a-change) says.
 
 What is not done, and what a user should know:
 
@@ -1445,8 +1448,6 @@ What is not done, and what a user should know:
 - The verdict is of what refers to the component, not of the component itself. Salesforce refuses some changes
   whatever refers to them, such as the delete of a record type through the Metadata API, or a change of type between
   two types it does not convert. The answer does not say so.
-- `orglens impact --base --head` gives no verdicts yet, and there is no option that ends a command with an exit code
-  of its own for a verdict.
 - A component no one can delete, such as a standard field or object, is judged as any other: the answer does not say
   that Salesforce refuses its delete in any case.
 - A rule says nothing of the data of the org: a change of type that Salesforce takes can still lose values, and a
@@ -1468,13 +1469,14 @@ The second commit removes 2 components and changes 1, and 1 member or element of
 The answer is not complete: the 3 answers are not complete, as each says below.
 
 3 changes are asked about, and 32 components refer to them.
+The answers about 2 changes are judged on a delete or a change of type. Salesforce refuses a change because of 12 of their results. 4 break and 11 still work.
 A component with - in ASKED IN differs only through its parts: its members or elements, which are listed after it, or the entries of its file, which are changes of their own. They are asked about, and it is not.
 
-CHANGE   COMPONENT                                            ASKED IN   FOUND  COMPLETE
-changed  ApexClass:invoicepricing                             -          -      -
-changed    ApexClass:invoicepricing#method:discount(account)  #2 (head)  5      no
-removed  CustomField:invoice__c.paid_date__c                  #1 (base)  27     no
-removed  CustomField:invoice__c.unused_field__c               #1 (base)  0      no
+CHANGE   COMPONENT                                            ASKED IN   FOUND  COMPLETE  VERDICTS
+changed  ApexClass:invoicepricing                             -          -      -         -
+changed    ApexClass:invoicepricing#method:discount(account)  #2 (head)  5      no        -
+removed  CustomField:invoice__c.paid_date__c                  #1 (base)  27     no        12 refused, 4 breaks, 11 reached
+removed  CustomField:invoice__c.unused_field__c               #1 (base)  0      no        none
 
 What refers to ApexClass:invoicepricing#method:discount(account), in snapshot #2 (head):
 The answer is not complete: 7 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
@@ -1502,6 +1504,13 @@ The example is shortened, as the one above is.
   with its members, an object with its fields. A component that differs only through its parts is not asked about: a
   class or a flow whose members or elements are listed after it, or a file of labels or of workflow rules, whose
   entries are changes of their own. They are asked about instead, each by itself.
+- **Verdicts.** A removed component is judged on its delete, and a field whose data type the second commit changes on
+  that change, as `--change delete` and `--change type:<type>` judge it (decision record
+  [0123](adr/0123-the-verdicts-of-the-changes-between-two-commits.md)). The type it changes from is the one of the
+  first commit. The heading of its answer names the change, and its results have a verdict, as
+  [What a change does](#what-a-change-does) says. A change of type to a type that a field cannot have, and every
+  other change, are not judged. `--fail-on` makes the verdicts a gate, as
+  [The gate of a change](#the-gate-of-a-change) says.
 - **Where it is asked.** A removed component in the snapshot of the first commit, any other in that of the second.
   With `--in <source>`, a change that the latest snapshot of that source holds is asked about there, such as the org
   the repository is deployed to: the answer then holds what of the org refers to it. That snapshot has to be there
@@ -1510,8 +1519,9 @@ The example is shortened, as the one above is.
   `--in`.
 - **The options** `--depth`, `--min-confidence`, `--packages`, `--limit` and `--no-calls` hold for each answer as they
   hold for one. `--snapshot` and `--outgoing` are refused with `--base`.
-- **The text** lists the changes in a table, with the snapshot each is asked about in, how many components it found and
-  whether its answer is complete, and after it the results of each answer, with why it is not complete, whether it
+- **The text** lists the changes in a table, with the snapshot each is asked about in, how many components it found,
+  whether its answer is complete and, where an answer is judged, how many of its results have each verdict, and after it
+  the results of each answer, with their verdicts and listed by them where the answer is judged, with why it is not complete, whether it
   stops at `--depth` while references lead further, how many of its references name something that has no component,
   and which flows of it have a version newer than the active one. The tables of what an answer does not cover and of
   the names without a component are left out: the last line names the command that shows them for one change, with
@@ -1520,8 +1530,9 @@ The example is shortened, as the one above is.
 - **`--markdown <file>`** writes the answer as well into a file, as Markdown for a comment on a pull request (decision
   record [0121](adr/0121-the-answer-about-the-changes-as-markdown.md)). The text or the JSON is written as without it.
   The file holds the two commits, which components the second adds, removes and changes, whether the answer is complete
-  and why not, a table of the changes, and for each answer that found something or has more to say a folded section with
-  the lines the text has for that answer and its first 20 results. `--no-calls` holds for those results as for the text.
+  and why not, how many results have each verdict, a table of the changes, and for each answer that found something or
+  has more to say a folded section with the lines the text has for that answer and its first 20 results, the strongest
+  verdict first where it is judged. `--no-calls` holds for those results as for the text.
   Where an answer has more, a line names the command that lists them with the options that were given, in a snapshot of
   the commit or of the source of `--in` that a reader takes. A name or a path that holds a line feed or another control
   character has the replacement character in its place, as in the text. The file is at most 60,000 characters long,
@@ -1547,7 +1558,9 @@ The JSON output (`data`) holds:
   - `answer`: the answer of `orglens impact <key>` in that snapshot, as the section above describes it, or `null`.
 - `counts`: `added`, `removed` and `changed` count the components, `parts` the members and elements, `asked` the
   answers, and `results` the components among the results the answers list, each once. Those `--limit` leaves out
-  are not counted: `beyondLimit` of each answer counts them.
+  are not counted: `beyondLimit` of each answer counts them. `verdicts` adds up the `verdicts` of the answers that are
+  judged, `refused`, `breaks`, `unknown` and `reached`: a component that several answers find counts in each, and all
+  four are `0` where no answer is judged.
 - `notRead`, `notCompared`: as in `orglens compare`.
 - `complete`: true where the comparison is complete, nothing is left out of it, and every answer is complete.
 - `mayMiss`: true where the comparison is not complete or an answer may miss something. The exit code is then `5`.
@@ -1556,12 +1569,49 @@ What is not done, and what a user should know:
 
 - Each run takes two snapshots, which stay in the database as any other does. A snapshot of a commit taken before is
   not used again.
-- The answer says what refers to a change, not what breaks: whether a delete or a change of type is refused by
-  Salesforce or breaks what refers to it is work package 5 of the Phase 4 plan, and so is `--fail-on`.
+- Only a delete and a change of the data type of a field are judged. An added component, and one that changes in
+  another way, such as a class whose code changes or a field whose length changes, get no verdict: the answer says
+  what refers to them, not what the change does to it.
 - An object that changes itself, such as by its description, is asked about whole, with what refers to each of its
   fields. Which element of its file changed does not narrow the answer.
 - Permissions are not analysed yet: what a profile or a permission set grants on a change is not among the results,
   and each answer says that these types are not analysed.
+
+#### The gate of a change
+
+`--fail-on <verdict>` makes a verdict a gate for a script or a CI job (decision record
+[0123](adr/0123-the-verdicts-of-the-changes-between-two-commits.md)). With `--change`, or with `--base` and `--head`,
+the command ends with `3` where a result has the verdict it names or a stronger one, in the order `refused`, `breaks`,
+`unknown`: `--fail-on refused` stops only where Salesforce refuses the change, `--fail-on breaks` also where something
+breaks, and `--fail-on unknown` also where no rule says. `reached` is no gate.
+
+```
+$ orglens impact Invoice__c.Amount__c --change delete --fail-on refused
+…
+94 components refer to it, 69 of them directly.
+Salesforce refuses the delete because of 61 of them. 7 break, 24 still work, and of 2 no rule says what the delete does.
+--fail-on refused: 61 results have the verdict refused, so the command ends with 3.
+…
+```
+
+- **What is counted.** Every result of the answer, also those `--limit` leaves out and those `--no-calls` leaves out of
+  the text, as `verdicts` counts them. Between two commits, the results of every answer that is judged, as
+  `counts.verdicts` adds them up.
+- **The line.** The text says below the counts of the verdicts whether the gate holds, and how many results breach it.
+  The Markdown of `--markdown` says it in bold below its first paragraph. The JSON is the same as without `--fail-on`:
+  `ok` is `true`, since the command gave its answer, and only the exit code says that the gate is breached.
+- **The exit code.** `3` where the gate is breached, whatever else the answer may miss. Otherwise it is the exit code
+  without `--fail-on`: `5` where the answer may miss something, else `0`. A script that needs both reads
+  `data.mayMiss`.
+- `--fail-on` with a component and without `--change` ends with `USAGE`, since such an answer gives no verdicts, and so
+  does a verdict other than the three.
+
+What is not done, and what a user should know:
+
+- A gate holds where nothing that was analysed breaches it. What is not analysed yet, such as profiles and permission
+  sets, is not judged and breaches no gate: `complete` and `notCovered` of the answer say what it does not cover.
+- Between two commits, an added component and one that changes in another way than a delete or a change of type are
+  not judged, and breach no gate, whatever refers to them.
 
 ### Comparison
 
@@ -1947,22 +1997,22 @@ version on npm without a pre-release part, the contract can still change with a 
 
 ## Exit codes
 
-| Code | Name       | Meaning                                                                       |
-| ---- | ---------- | ----------------------------------------------------------------------------- |
-| `0`  | ok         | The command did what it was asked to do. Help and version end with `0` too.   |
-| `1`  | failure    | The command failed, or `doctor` found a check that failed.                    |
-| `2`  | usage      | The command line or the configuration is wrong. Nothing was changed.          |
-| `3`  | gate       | A threshold was crossed, for example an impact above the limit a CI job sets. |
-| `4`  | connection | A login is missing or has expired, or the org cannot be reached.              |
-| `5`  | partial    | The result is there and it is incomplete.                                     |
+| Code | Name       | Meaning                                                                                    |
+| ---- | ---------- | ------------------------------------------------------------------------------------------ |
+| `0`  | ok         | The command did what it was asked to do. Help and version end with `0` too.                |
+| `1`  | failure    | The command failed, or `doctor` found a check that failed.                                 |
+| `2`  | usage      | The command line or the configuration is wrong. Nothing was changed.                       |
+| `3`  | gate       | A gate was breached: a result has the verdict `impact --fail-on` names, or a stronger one. |
+| `4`  | connection | A login is missing or has expired, or the org cannot be reached.                           |
+| `5`  | partial    | The result is there and it is incomplete.                                                  |
 
 `snapshot` ends with `5` when the snapshot it stored is partial or its analysis is incomplete, `analyse` when the
 snapshot it analysed is partial or its analysis is incomplete, and `source check` when a snapshot of the folders
 would be partial. A snapshot of an org that lacks something of a type outside the logic tier is complete, and
 does not end a command with `5`. `impact` ends with `5` when its answer may miss something of a type it covers
 (`data.mayMiss`), with `--base` and `--head` also when the comparison of the two commits is not complete, and `compare` when the comparison may miss something (`data.complete` is `false`). `source check`, `source link` and `snapshot` of an org end with `4` for a problem with a login.
-No command ends with `3` yet.
-The code is fixed now, so that scripts written today keep their meaning when the commands that use it arrive.
+`impact` ends with `3` where a result has the verdict `--fail-on` names or a stronger one, also where it would end
+with `5` otherwise.
 
 ## Error codes
 

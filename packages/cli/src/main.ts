@@ -295,7 +295,9 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         '--change judges each result on a delete of the component, or on a change of the data type of a field ' +
         '(type:<type>): refused where Salesforce does not save the change while it refers to the component, breaks ' +
         'where it fails when it runs, reached where it still works or the change does not reach it, and unknown where ' +
-        'no rule says. ' +
+        'no rule says. Between two commits, a removed component is judged on its delete, and a field whose type ' +
+        'changed on that change. --fail-on refused, breaks or unknown ends the command with 3 where a result has ' +
+        'that verdict or a stronger one, in the order refused, breaks, unknown. ' +
         'The component is named by its name (Account.Industry, Invoice_After_Save.Update_Account for an ' +
         'element of a flow, or InvoicePricing.round for every method of that name, and ' +
         'InvoicePricing.round(Integer) for one), by its type and name (CustomField:Account.Industry) or by its key. ' +
@@ -309,7 +311,8 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'through its parts is not asked about, and they are. The two snapshots stay in the database. ' +
         '--markdown writes the answer as well into a file as Markdown, which any tool can post as a comment on ' +
         'a pull request: the changes, the first results of each, and what it does not cover. ' +
-        'The exit code is 5 if something of the source was not read that the answer claims to cover: a type ' +
+        'The exit code is 3 for a gate of --fail-on that a result breaches, else 5 if something of the source ' +
+        'was not read that the answer claims to cover: a type ' +
         'that is analysed is held only in part, or the reading or the analysis had an error, or for two commits ' +
         'the comparison is not complete. ' +
         'It is 2 if no component has the name, or several have and none of them is an object.',
@@ -342,6 +345,12 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     .option(
       '--change <change>',
       'judge each result on a change of the component: delete, or type:<type> for a field whose data type changes',
+    )
+    .addOption(
+      new Option(
+        '--fail-on <verdict>',
+        'with --change or --base: end with 3 where a result has this verdict or a stronger one',
+      ).choices(['refused', 'breaks', 'unknown']),
     )
     .option('--base <commit>', 'without a component: the commit the changes start from, a branch, a tag or an id')
     .option('--head <commit>', 'without a component: the commit the changes lead to')

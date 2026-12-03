@@ -327,7 +327,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   constructor also the strongest of the part it is listed with and of what it holds of its depth or nearer. What the
   start holds besides the component, the flow of an element or the constructors of an initialiser, still works. Each
   line has a test, and a test holds every verdict of key v4 against the references of the key. A change of type is of
-  a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`.
+  a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`. Between two commits, a
+  removed component is judged on its delete, and a field whose type changed on that change, with the type of the first
+  commit (`api/changes.ts`, decision record 0123), and `counts.verdicts` adds up the verdicts of the answers.
+  `--fail-on refused|breaks|unknown` ends the command with `3` where a result has that verdict or a stronger one,
+  before any `5`, and the JSON stays as it is.
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is
   found brings its flow, a result of the same depth with the reference of that element, unless the flow was found
   nearer, and the walk goes on from the flow. An element that is asked about brings its flow into the start of what
