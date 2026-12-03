@@ -49,7 +49,7 @@ pnpm run bench:corpora npsp --copies 98 --out result.json
 Without `--copies` it takes ten minutes or more for NPSP, most of them to ask about every field and every class of
 NPSP and find those that most components refer to. With `--copies 98` it takes a few minutes more, and half a
 gigabyte in the temporary folder while it runs. With `--apex-copies 4` every run of the made-up source takes about two
-minutes.
+minutes. An interrupted run leaves its folders, and the next run removes such folders once they are an hour old.
 
 `pnpm run bench:compare` is the fourth. It times `orglens compare` on two synthetic orgs (pass mark 6 of the
 [plan of Phase 4](../docs/plans/phase-4.md), decision record [0037](../docs/adr/0037-performance-targets.md)):
@@ -61,7 +61,9 @@ pnpm run bench:compare 1 --runs 5   # two orgs of the size of Phase 0, 5 runs
 pnpm run bench:compare 2 --out result.json
 ```
 
-A run of factor 2 takes about six minutes, and at most about 420 megabytes in the temporary folder while it runs.
+A run of factor 2 takes about six minutes, and at most about 420 MiB in the temporary folder while it runs. An
+interrupted run leaves its folder, and the next run removes such folders once they are an hour old. `--runs` sets how
+often each comparison is run, by the engine and as each command.
 
 ## What it measures
 
@@ -131,12 +133,12 @@ calls, extends and uses the classes of its own copy. Objects and fields keep the
 writes the fields of the codebase. It stands for a repository with very much Apex, and it is asked the questions
 of the codebase it is made of.
 
-`compare.mjs` writes the files of the synthetic org, which the other two do not: for each top-level component the
-files a repository in the source format holds of its type, as text a person would recognise, with every field, method
-and element of the generator in them. A type the generator names that has no folder of its own in a repository, such
-as a report or a record of custom metadata, gets one, with a folder or a type of custom metadata beside it. The labels
-are one file. It writes three snapshots into the database of a workspace of the built command line, each with an
-analysis made as `store.mjs` makes it, by one version of the engine:
+`compare.mjs` writes the files of the synthetic org, which the other two do not: for each top-level component the files
+a repository in the source format holds of its type, as text a person would recognise, with every field, method and
+element of the generator in them. A report and an email template lie in a folder, and a record of custom metadata needs
+its type, so the script writes a folder of reports, a folder of templates and a type of custom metadata with one field
+beside them. The labels are one file. It writes three snapshots into the database of a workspace of the built command
+line, each with an analysis made as `store.mjs` makes it, by one version of the engine:
 
 - `a`, the first org;
 - `b@2`, the second org: the first with 0.8 percent of its files changed in what they mean, a sentence of a
@@ -146,11 +148,14 @@ analysis made as `store.mjs` makes it, by one version of the engine:
   method or the element that holds the change besides;
 - `b@3`, the same second org with every file of an object and of a field holding the elements an org writes where a
   file gives nothing, which the table of defaults explains, as an org held against its repository does. Every object
-  and field gets a new version.
+  and field gets a new version. The type of custom metadata and its field get none of these elements.
 
 For `a` against `b@2` and against `b@3` it measures the time of `compareOf` of the engine on a database that was just
 opened, and the time and the most memory of `orglens compare` run as a command, with `--json` and as text, with the
-start of Node.js and the printing. It prints the files that differ, the components the comparison counts by type, and
+start of Node.js and the printing. `compareOf` runs in the process of the script, beside the memory of the generator,
+and its first run also loads the Salesforce library and finds the code of the engine not yet compiled by Node.js. It
+runs from the source of the engine, and the command from its build: the script warns where a file of the source is
+newer than the build. It prints the files that differ, the components the comparison counts by type, and
 the size of the JSON.
 
 ## Limits

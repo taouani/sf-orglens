@@ -5,7 +5,8 @@
  *
  *   factor   the size of the orgs, as in bench/store.mjs: 1 is the org of Phase 0, 2 (the default) the size the
  *            plan of Phase 1 reads into record 0037
- *   --runs   how often each comparison is run as a command, default 3
+ *   --runs   how often each comparison is run, by the engine and as each command, default 3
+ *   --out    also writes the measurements as JSON into this file
  *
  * The synthetic org of bench/generate.mjs holds no files. This script writes them: for each top-level component of
  * the org the files a repository in the source format holds of its type, as text a person would recognise, with every
@@ -15,17 +16,25 @@
  *   a        the first org
  *   b@2      the second org: the first, with 0.8 percent of the files changed in what they mean, one top-level
  *            component in a thousand removed, and as many added, so that about 1 percent of the files differ
- *   b@3      the second org, with every file of an object (`objects/`) holding the elements an org writes where a
- *            file gives nothing, which the table of defaults explains, as an org held against its repository does
+ *   b@3      the second org, with every file of an object and of a field (`objects/`) holding the elements an org
+ *            writes where a file gives nothing, which the table of defaults explains, as an org held against its
+ *            repository does. The object of the custom metadata type gets none, and its field neither
  *
  * Each snapshot gets an analysis written as bench/store.mjs writes it: the components and references of the
  * generator, with the version of each component that a changed file holds changed. Both sides are analysed by one
  * version of the engine, so the comparison also holds what the analyses found.
  *
  * It measures, for `a` against `b@2` and against `b@3`: the time of `compareOf` of the engine on a database that was
- * just opened, and the time and the most memory of `orglens compare` run as a command, with `--json` and as text,
- * with the start of Node.js and the printing. It needs a build (pnpm run build) and no network. The workspace is in a
- * temporary folder, which is removed at the end, also when the script fails or is interrupted.
+ * just opened, in the process of this script, and the time and the most memory of `orglens compare` run as a command,
+ * with `--json` and as text, with the start of Node.js and the printing. The first `compareOf` of the process also
+ * loads the Salesforce library and finds the code of the engine not yet compiled by Node.js, and every one runs beside
+ * the memory of the generator. `compareOf` runs from the source of the engine and the command from its build: the
+ * script warns where a file of the source is newer than the build, which then measures other code.
+ *
+ * It needs a build (pnpm run build) and no network. The workspace is in a temporary folder, which is removed at the
+ * end, also when the script fails. A run that is interrupted leaves its folder, since a signal ends the process at
+ * once (a handler of the signal would wait for work that is synchronous), and the next run removes such folders once
+ * they are an hour old.
  */
 import { spawnSync } from 'node:child_process';
 import { Buffer } from 'node:buffer';
@@ -75,6 +84,27 @@ if (!fs.existsSync(bin)) {
   console.error('The command line is not built. Run "pnpm run build" first.');
   process.exit(1);
 }
+/** The time of the newest file below a folder, of the files whose name ends with one of the endings. */
+function newest(folder, endings) {
+  let latest = 0;
+  for (const entry of fs.readdirSync(folder, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile() && endings.some((ending) => entry.name.endsWith(ending))) {
+      latest = Math.max(latest, fs.statSync(path.join(entry.parentPath, entry.name)).mtimeMs);
+    }
+  }
+  return latest;
+}
+for (const name of ['engine', 'cli']) {
+  if (
+    newest(path.join(root, 'packages', name, 'src'), ['.ts']) >
+    newest(path.join(root, 'packages', name, 'dist'), ['.js'])
+  ) {
+    console.error(
+      `A file of packages/${name}/src is newer than its build: the command measures other code than the engine.` +
+        ' Run "pnpm run build" first.',
+    );
+  }
+}
 
 const remove = (folder) => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 for (const name of fs.readdirSync(os.tmpdir())) {
@@ -87,13 +117,6 @@ for (const name of fs.readdirSync(os.tmpdir())) {
 }
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'orglens-compare-'));
 process.on('exit', () => remove(temporary));
-for (const [signal, code] of [
-  ['SIGINT', 130],
-  ['SIGTERM', 143],
-  ['SIGHUP', 129],
-]) {
-  process.on(signal, () => process.exit(code));
-}
 
 const now = () => Number(process.hrtime.bigint()) / 1e6;
 const seconds = (milliseconds) => +(milliseconds / 1000).toFixed(2);
