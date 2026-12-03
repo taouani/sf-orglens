@@ -32,10 +32,11 @@ jobs:
         with:
           persist-credentials: false
       # On a Windows runner the temporary folder is on C:, a disk of the network, which took 7 to 14 ms for a write on
-      # average while the tests wrote their many small files there, with up to 25 writes waiting. The workspace is on D:,
-      # a disk of the machine itself, which took 0.1 to 0.5 ms. With the temporary folder on C:, 4 of 14 jobs had a test
-      # past its limit of 60 seconds, the longest took 81 seconds, and the tests took 586 to 1013 seconds. On D:, no
-      # test of 12 jobs took longer than 33 seconds, and the tests took 404 to 671 seconds (issue #175).
+      # average while the tests ran, with up to 25 writes waiting. The workspace is on D:, a disk of the machine itself,
+      # which took 0.1 to 0.5 ms. With the temporary folder on C:, 4 of 14 jobs had a test past its limit of 60 seconds,
+      # the longest took 81 seconds, and the tests took 586 to 1013 seconds. On D:, no test of 12 jobs took longer than
+      # 33 seconds, and the tests took 404 to 671 seconds (issue #175). Whether that ends such failures is not verified
+      # beyond those jobs. The package smoke test runs no test with a limit and keeps C:, as the machine of a user does.
       - name: Temporary files on the disk of the workspace
         if: runner.os == 'Windows'
         shell: pwsh
