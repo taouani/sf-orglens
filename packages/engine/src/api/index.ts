@@ -52,6 +52,8 @@ export type {
 } from './compare.ts';
 export type { ChangeImpact, ChangesQuery, ChangesReport } from './changes.ts';
 export { CONFIDENCE_TIERS } from '../core/references.ts';
+export { VERDICTS } from '../engines/rules.ts';
+export type { ImpactChange, Verdict } from '../engines/rules.ts';
 export type { ConfidenceTier } from '../core/references.ts';
 export type { SnapshotProgress } from './org-snapshot.ts';
 export type { GitCheck, OrgCheck, SourceCheck } from './check.ts';

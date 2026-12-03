@@ -24,6 +24,8 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "limit": null,
+  "change": null,
+  "verdicts": null,
   "results": [
     {
       "key": "Flow:invoice_review_screen",
@@ -45,7 +47,9 @@
         "line": 54,
         "column": 34
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:is_paid_now",
@@ -67,7 +71,9 @@
         "line": 54,
         "column": 34
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     }
   ],
   "testClasses": 0,

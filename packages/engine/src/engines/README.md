@@ -9,7 +9,9 @@ cover. It knows nothing of SQL, of sources or of the command line.
 `meaning.ts` reads what a file means and says where two files differ in it, and `defaults.ts` is the table of what
 Salesforce writes where a file gives nothing (decision records 0103 and 0113). `compare.ts` compares two snapshots
 with them: the components joined by key, their files by what they mean, and the references the analysis found on one
-side only (decision record 0114). Access and coverage do not exist yet.
+side only (decision record 0114). `rules.ts` is the table of what Salesforce does with what refers to a component that
+is deleted, or to a field whose data type changes, and gives each result of an impact answer about such a change a
+verdict (decision records 0107 and 0122). Access and coverage do not exist yet.
 
 May import from: `core`, `sources`, `extraction`, `store`.
 

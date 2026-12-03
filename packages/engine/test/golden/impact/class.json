@@ -24,6 +24,8 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "limit": null,
+  "change": null,
+  "verdicts": null,
   "results": [
     {
       "key": "ApexClass:invoicecontroller",
@@ -45,7 +47,9 @@
         "line": 20,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicecontroller#method:pay(id)",
@@ -67,7 +71,9 @@
         "line": 20,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepagecontroller",
@@ -89,7 +95,9 @@
         "line": 12,
         "column": 31
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepagecontroller#method:total()",
@@ -111,7 +119,9 @@
         "line": 12,
         "column": 31
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepaidaction",
@@ -133,7 +143,9 @@
         "line": 8,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
@@ -155,7 +167,9 @@
         "line": 8,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservicetest",
@@ -177,7 +191,9 @@
         "line": 15,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
@@ -199,7 +215,9 @@
         "line": 15,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepageextension",
@@ -221,7 +239,9 @@
         "line": 19,
         "column": 84
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepageextension#method:getsummary()",
@@ -243,7 +263,9 @@
         "line": 19,
         "column": 84
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "AuraDefinitionBundle:invoicepanel",
@@ -265,7 +287,9 @@
         "line": 7,
         "column": 39
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen",
@@ -287,7 +311,9 @@
         "line": 8,
         "column": 21
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:mark_paid",
@@ -309,7 +335,9 @@
         "line": 8,
         "column": 21
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "LightningComponentBundle:invoicesummary",
@@ -331,7 +359,9 @@
         "line": 4,
         "column": 60
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     }
   ],
   "testClasses": 1,

@@ -24,6 +24,8 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "limit": null,
+  "change": null,
+  "verdicts": null,
   "results": [
     {
       "key": "AuraDefinitionBundle:invoicepanel",
@@ -45,7 +47,9 @@
         "line": 3,
         "column": 39
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "LightningComponentBundle:invoicesummary",
@@ -67,7 +71,9 @@
         "line": 3,
         "column": 67
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     }
   ],
   "testClasses": 0,

@@ -24,6 +24,8 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "limit": null,
+  "change": null,
+  "verdicts": null,
   "results": [
     {
       "key": "CustomField:invoice__c.approver__c",
@@ -45,7 +47,9 @@
         "line": 10,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomField:invoice__c.region__c",
@@ -67,7 +71,9 @@
         "line": 4,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_before_save",
@@ -89,7 +95,9 @@
         "line": 13,
         "column": 60
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_before_save#element:set_defaults",
@@ -111,7 +119,9 @@
         "line": 13,
         "column": 60
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ValidationRule:invoice__c.void_needs_admin",
@@ -133,7 +143,9 @@
         "line": 8,
         "column": 9
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess",
@@ -155,7 +167,9 @@
         "line": 40,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess#method:checkedonanotherobject()",
@@ -177,7 +191,9 @@
         "line": 40,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomField:invoice__c.approver_backup_email__c",
@@ -199,7 +215,9 @@
         "line": 4,
         "column": 14
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowAlert:invoice__c.invoice_overdue_alert",
@@ -221,7 +239,9 @@
         "line": 8,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save",
@@ -243,7 +263,9 @@
         "line": 8,
         "column": 32
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:send_overdue_alert",
@@ -265,7 +287,9 @@
         "line": 8,
         "column": 32
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowRule:invoice__c.remind_when_sent",
@@ -287,7 +311,9 @@
         "line": 73,
         "column": 19
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     }
   ],
   "testClasses": 0,

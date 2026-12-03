@@ -639,10 +639,12 @@ On the change of a date to a text:
 - `reached`: an email template, a field set, a field of a Lightning web component, a profile or a permission set,
   and an outbound message.
 
-What the documentation says: Salesforce does not change the type of a field that Apex names, and refuses to delete
-a component that Apex or a version of a flow names (help articles 000385947 and 000387461, and the Metadata API
-Developer Guide on destructive changes). Apex that builds a query as text is not checked when it is saved. The other
-rules are what follows from how Salesforce saves each kind of component, and the run on the test org measures them.
+What Salesforce does: it refuses to delete a component that saved Apex or a version of a flow names, with the problem
+that the component is referenced elsewhere. That it does not change the type of a field that Apex or a flow names
+follows from how it compiles them against the types of the fields they name. Apex that builds a query as text is not
+checked when it is saved. The other rules are what follows from how Salesforce saves each kind of component, and the
+run on the test org measures them. An earlier version of this file named two help articles of Salesforce by number as
+the source of the first two rules. They could not be found again on 2 December 2026, and no rule rests on them.
 Run 39 of "Live org" (2 December 2026) validated the change of type and the deletes of the history, in 33
 validations. It contradicted two rules, which said `refused` for a workflow rule that runs an action and for a group
 that holds a permission set: both are `reached` now. `docs/research/phase-4/real-org.md` says what each validation

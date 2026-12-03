@@ -163,6 +163,36 @@ describe('what refers to the changes of the history of the fixture project', () 
     ).toEqual([true]);
   });
 
+  it('gives each component a verdict of the key says a change reaches that verdict, asked about the change alone', async () => {
+    const wrong: string[] = [];
+    let given = 0;
+    for (const change of key.changes) {
+      const report = reports.get(change.commit);
+      const retyped = new Map(
+        change.changed.flatMap((one) => (one.type === undefined ? [] : [[one.component, one.type.to]])),
+      );
+      for (const of of new Set(change.verdicts.map((verdict) => verdict.of))) {
+        const to = retyped.get(of);
+        const answer = await workspace.impact('project', of, {
+          snapshot: report?.base.id,
+          change: to === undefined ? { kind: 'delete' } : { kind: 'type', to },
+        });
+        for (const verdict of change.verdicts.filter((one) => one.of === of)) {
+          const result = answer.results.find((one) => one.key === verdict.from);
+          if (result === undefined) continue;
+          given += 1;
+          if (result.verdict !== verdict.verdict)
+            wrong.push(
+              `${change.commit}: ${verdict.from} on ${of} is ${String(result.verdict)}, the key says ${verdict.verdict}: ${String(result.why)}`,
+            );
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    // The verdicts of the components the answers find: all but those of permissions and the one stretch reference.
+    expect(given).toBe(99);
+  });
+
   it('asks about a change in the snapshot of another source where that holds it', async () => {
     await workspace.snapshot('deployed');
     const report = await workspace.impactOfChanges('project', { base: 'main', head: 'add', in: 'deployed' });

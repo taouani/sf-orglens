@@ -24,6 +24,8 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "limit": null,
+  "change": null,
+  "verdicts": null,
   "results": [
     {
       "key": "ApexClass:dynamicaccess",
@@ -45,7 +47,9 @@
         "line": 18,
         "column": 54
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:legacycode(invoice__c)",
@@ -67,7 +71,9 @@
         "line": 18,
         "column": 54
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:setlegacycode(invoice__c,string)",
@@ -89,7 +95,9 @@
         "line": 14,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceselector",
@@ -111,7 +119,9 @@
         "line": 11,
         "column": 56
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceselector#method:withlegacycode()",
@@ -133,7 +143,9 @@
         "line": 11,
         "column": 56
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_before_save",
@@ -155,7 +167,9 @@
         "line": 31,
         "column": 40
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_before_save#element:set_defaults",
@@ -177,7 +191,9 @@
         "line": 31,
         "column": 40
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowFieldUpdate:invoice__c.stamp_legacy_code",
@@ -199,7 +215,9 @@
         "line": 33,
         "column": 16
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowRule:invoice__c.stamp_code_when_paid",
@@ -221,7 +239,9 @@
         "line": 106,
         "column": 19
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     }
   ],
   "testClasses": 0,

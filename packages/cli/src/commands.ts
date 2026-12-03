@@ -20,6 +20,7 @@ import {
   type CoverageReport,
   type ChangeImpact,
   type ChangesReport,
+  type ImpactChange,
   type ImpactGaps,
   type ImpactReport,
   type SnapshotProgress,
@@ -27,6 +28,7 @@ import {
   type SourceInput,
   type SourceStatus,
   type WorkspaceLocator,
+  VERDICTS,
 } from '@sf-orglens/engine';
 import { EXIT, printable, table, UsageError, type Io, type Outcome } from './output.ts';
 import { cliVersion } from './version.ts';
@@ -956,6 +958,55 @@ export interface ImpactCommandOptions {
   readonly in?: string | undefined;
   /** The file the answer about the changes is written to as Markdown (decision record 0121). */
   readonly markdown?: string | undefined;
+  /** The change each result is judged on: `delete`, or `type:<type>` (decision record 0122). */
+  readonly change?: string | undefined;
+}
+
+/** The value of `--change`: `delete`, or `type:` and the data type a field is to be changed to. */
+function changeOption(value: string | undefined): ImpactChange | undefined {
+  if (value === undefined) return undefined;
+  if (value === 'delete') return { kind: 'delete' };
+  const type = /^type:([A-Za-z]+)$/.exec(value);
+  if (type?.[1] !== undefined) return { kind: 'type', to: type[1] };
+  throw new UsageError(
+    `--change takes delete or type:<type>, and "${value}" is neither.`,
+    'Such as: --change delete, or --change type:Text for a field whose data type is to be changed.',
+  );
+}
+
+/** What a change does, as a sentence of an answer names it. */
+function changeText(change: NonNullable<ImpactReport['change']>): string {
+  if (change.kind === 'delete') return 'the delete';
+  return `the change of its type${change.from === null || change.from === undefined ? '' : ` from ${change.from}`} to ${change.to}`;
+}
+
+/**
+ * The sentences that count the verdicts of an answer about a change (decision record 0122), or none for an answer
+ * without a change or without results.
+ */
+function verdictLines(report: ImpactReport): string[] {
+  const { change, verdicts } = report;
+  if (change === null || verdicts === null) return [];
+  if (VERDICTS.every((verdict) => verdicts[verdict] === 0)) return [];
+  const what = changeText(change);
+  const first =
+    verdicts.refused > 0
+      ? `Salesforce refuses ${what} because of ${String(verdicts.refused)} of them.`
+      : `No rule says that Salesforce refuses ${what} because of one of them.`;
+  const parts = [
+    ...(verdicts.breaks > 0 ? [`${String(verdicts.breaks)} ${verdicts.breaks === 1 ? 'breaks' : 'break'}`] : []),
+    ...(verdicts.reached > 0 ? [`${String(verdicts.reached)} still ${verdicts.reached === 1 ? 'works' : 'work'}`] : []),
+    ...(verdicts.unknown > 0 ? [`of ${String(verdicts.unknown)} no rule says what ${what} does`] : []),
+  ];
+  const last = parts.pop();
+  if (last === undefined) return [first];
+  const rest =
+    parts.length === 0
+      ? last
+      : parts.length === 1
+        ? `${parts.join('')} and ${last}`
+        : `${parts.join(', ')}, and ${last}`;
+  return [`${first} ${rest.charAt(0).toUpperCase()}${rest.slice(1)}.`];
 }
 
 /** The value of `--depth` or `--limit`: a whole number from 1. */
@@ -1044,8 +1095,11 @@ function resultsTable(shown: readonly ImpactReport['results'][number][], incomin
   // The package of a result is shown where one the table shows is of a package, and whether it is a test where one is.
   const tests = shown.some((result) => result.test);
   const ofPackages = shown.some((result) => result.package !== null);
+  // With a change, each result has its verdict, and the table lists them by it (decision record 0122).
+  const judged = shown.some((result) => result.verdict !== null);
   return table(
     [
+      ...(judged ? ['VERDICT'] : []),
       'DEPTH',
       'COMPONENT',
       ...(tests ? ['TEST'] : []),
@@ -1056,7 +1110,8 @@ function resultsTable(shown: readonly ImpactReport['results'][number][], incomin
       'WHERE',
     ],
     // The reference a result is found by: it stands in the result itself, or names it.
-    shown.map(({ depth, key, test, confidence, reference, package: of }) => [
+    shown.map(({ depth, key, test, confidence, reference, package: of, verdict }) => [
+      ...(judged ? [verdict ?? 'none'] : []),
       String(depth),
       key,
       ...(tests ? [test ? 'yes' : 'no'] : []),
@@ -1085,6 +1140,9 @@ function impactLines(report: ImpactReport, calls = true): string[] {
     .filter((part) => part !== null)
     .join(', ');
   const lines = [incoming ? `What refers to ${named}, ${scope}.` : `What ${named} refers to, ${scope}.`];
+  if (report.change !== null) {
+    lines.push(`Each component is judged on ${changeText(report.change)}.`);
+  }
   if (component.package !== null) {
     lines.push(`It is of the managed package ${component.package}, which is installed in the org.`);
   }
@@ -1195,6 +1253,8 @@ function impactLines(report: ImpactReport, calls = true): string[] {
       `It refers to ${count(results.length, 'component', 'components')}, ${direct === results.length ? 'directly' : `to ${String(direct)} of them directly`}.`,
     );
   }
+  // What the change does to them, of all the answer found (decision record 0122).
+  lines.push(...verdictLines(report));
   // A class, a flow or a constructor is listed with the part it is found by, so a limit can list more, also where it
   // leaves nothing out (decision record 0111).
   if (beyond) {
@@ -1205,7 +1265,13 @@ function impactLines(report: ImpactReport, calls = true): string[] {
   }
   // What the table shows: `--no-calls` leaves out the results reached through a call (decision record 0111). Where a
   // limit leaves results out, the counts below are of those the answer lists.
-  const shown = calls ? results : results.filter((result) => !result.viaCalls);
+  // With a change, the table lists the results by their verdict, the strongest first, and then by depth and key.
+  const rank = (verdict: (typeof results)[number]['verdict']): number =>
+    verdict === null ? VERDICTS.length : VERDICTS.indexOf(verdict);
+  const shown = (calls ? results : results.filter((result) => !result.viaCalls))
+    .map((result, at) => ({ result, at }))
+    .sort((a, b) => rank(a.result.verdict) - rank(b.result.verdict) || a.at - b.at)
+    .map(({ result }) => result);
   const ofThem = (one: string, many: string, n: number): string =>
     !limited
       ? count(n, `of them ${one}`, `of them ${many}`)
@@ -1291,6 +1357,23 @@ function impactLines(report: ImpactReport, calls = true): string[] {
     );
   }
   if (shown.length > 0) lines.push('', ...resultsTable(shown, incoming));
+  // Why each verdict of the table was given, once for each sentence.
+  const whys = new Map<string, { verdict: string; count: number }>();
+  for (const { verdict, why } of shown) {
+    if (verdict === null || why === null) continue;
+    const said = whys.get(`${verdict}\n${why}`);
+    whys.set(`${verdict}\n${why}`, { verdict, count: (said?.count ?? 0) + 1 });
+  }
+  if (whys.size > 0) {
+    lines.push(
+      '',
+      'Why:',
+      ...table(
+        ['VERDICT', 'RESULTS', 'WHY'],
+        [...whys].map(([said, { verdict, count: n }]) => [verdict, String(n), said.slice(said.indexOf('\n') + 1)]),
+      ),
+    );
+  }
   if (report.beyondDepth) {
     lines.push(
       '',
@@ -1927,6 +2010,12 @@ export async function impact(
       'Leave out the component, or --base, --head, --in and --markdown.',
     );
   }
+  if (component === undefined && options.change !== undefined) {
+    throw new UsageError(
+      '--change is for a component asked about alone. Between two commits, a removed component is judged on its delete, and a field whose type changes on that change.',
+      'Name the component, such as: orglens impact Invoice__c.Amount__c --change delete',
+    );
+  }
   if (component === undefined) {
     if (changes) return impactOfChanges(context, options);
     throw new UsageError(
@@ -1937,6 +2026,13 @@ export async function impact(
   const snapshotId = snapshotNumber(options.snapshot);
   const depth = wholeNumber('--depth', options.depth);
   const limit = wholeNumber('--limit', options.limit);
+  const change = changeOption(options.change);
+  if (change !== undefined && options.outgoing === true) {
+    throw new UsageError(
+      'A change is judged on what refers to the component, and --outgoing asks what it refers to.',
+      'Leave out --outgoing or --change.',
+    );
+  }
   const workspace = await openWorkspace(locator(context));
   const source = onlySource(options.source, await workspace.sources.list());
   const report = await workspace.impact(source, component, {
@@ -1946,6 +2042,7 @@ export async function impact(
     outgoing: options.outgoing,
     packages: options.packages,
     limit,
+    change,
   });
   return {
     data: report,

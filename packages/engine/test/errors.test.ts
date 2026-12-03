@@ -35,6 +35,7 @@ describe('EngineError', () => {
   // The codes are a public contract. Adding one is a deliberate change to this list.
   it('has exactly the documented codes', () => {
     expect(Object.keys(ERROR_CODES).sort()).toEqual([
+      'CHANGE_INVALID',
       'COMPONENT_AMBIGUOUS',
       'COMPONENT_NOT_FOUND',
       'CONFIG_INVALID',

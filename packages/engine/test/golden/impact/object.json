@@ -27,6 +27,8 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "limit": null,
+  "change": null,
+  "verdicts": null,
   "results": [
     {
       "key": "ApexClass:accountinvoices",
@@ -48,7 +50,9 @@
         "line": 21,
         "column": 43
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:accountinvoices#method:goldtotal(account)",
@@ -70,7 +74,9 @@
         "line": 21,
         "column": 43
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:accountinvoices#method:relatedcounts(set<id>)",
@@ -92,7 +98,9 @@
         "line": 10,
         "column": 44
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess",
@@ -114,7 +122,9 @@
         "line": 31,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:amountbytoken(invoice__c)",
@@ -136,7 +146,9 @@
         "line": 31,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:canreadamount()",
@@ -158,7 +170,9 @@
         "line": 35,
         "column": 53
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:legacycode(invoice__c)",
@@ -180,7 +194,9 @@
         "line": 17,
         "column": 37
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:setamountbytoken(invoice__c,decimal)",
@@ -202,7 +218,9 @@
         "line": 53,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:setlegacycode(invoice__c,string)",
@@ -224,7 +242,9 @@
         "line": 13,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:statusdescribe()",
@@ -246,7 +266,9 @@
         "line": 45,
         "column": 44
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:tokenbyname(string)",
@@ -268,7 +290,9 @@
         "line": 39,
         "column": 35
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:valueof(invoice__c,string)",
@@ -290,7 +314,9 @@
         "line": 21,
         "column": 34
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:emailnotifier",
@@ -312,7 +338,9 @@
         "line": 7,
         "column": 43
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:emailnotifier#method:send(invoice__c)",
@@ -334,7 +362,9 @@
         "line": 7,
         "column": 43
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess",
@@ -356,7 +386,9 @@
         "line": 27,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess#method:checked()",
@@ -378,7 +410,9 @@
         "line": 27,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess#method:checkedonanotherobject()",
@@ -400,7 +434,9 @@
         "line": 40,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess#method:enforced()",
@@ -422,7 +458,9 @@
         "line": 7,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess#method:insertchecked(invoice__c)",
@@ -444,7 +482,9 @@
         "line": 30,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess#method:savestripped(list<invoice__c>)",
@@ -466,7 +506,9 @@
         "line": 17,
         "column": 42
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess#method:stripped()",
@@ -488,7 +530,9 @@
         "line": 13,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicearchive",
@@ -510,7 +554,9 @@
         "line": 16,
         "column": 47
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicearchive#method:archive(set<id>)",
@@ -532,7 +578,9 @@
         "line": 16,
         "column": 47
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicebatch",
@@ -554,7 +602,9 @@
         "line": 11,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicebatch#inner:result",
@@ -576,7 +626,9 @@
         "line": 11,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicebatch#inner:result/method:add(invoice__c)",
@@ -598,7 +650,9 @@
         "line": 11,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicebatch#method:execute(database.batchablecontext,list<invoice__c>)",
@@ -620,7 +674,9 @@
         "line": 28,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicebatch#method:start(database.batchablecontext)",
@@ -642,7 +698,9 @@
         "line": 20,
         "column": 17
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicecalloutservice",
@@ -664,7 +722,9 @@
         "line": 11,
         "column": 37
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicecalloutservice#method:send(invoice__c)",
@@ -686,7 +746,9 @@
         "line": 11,
         "column": 37
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceconstants",
@@ -708,7 +770,9 @@
         "line": 11,
         "column": 65
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceconstants#var:amount",
@@ -730,7 +794,9 @@
         "line": 11,
         "column": 65
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceconstants#var:external_id",
@@ -752,7 +818,9 @@
         "line": 12,
         "column": 70
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceconstants#var:invoice_type",
@@ -774,7 +842,9 @@
         "line": 13,
         "column": 59
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicecontroller",
@@ -796,7 +866,9 @@
         "line": 10,
         "column": 19
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicecontroller#method:recentinvoices(id)",
@@ -818,7 +890,9 @@
         "line": 10,
         "column": 19
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicecontroller#method:saveamount(id,decimal)",
@@ -840,7 +914,9 @@
         "line": 28,
         "column": 61
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceevents",
@@ -862,7 +938,9 @@
         "line": 28,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceevents#method:invoicelabel()",
@@ -884,7 +962,9 @@
         "line": 36,
         "column": 59
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceevents#method:latefee(invoice__c)",
@@ -906,7 +986,9 @@
         "line": 28,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceevents#method:stage(invoice__c)",
@@ -928,7 +1010,9 @@
         "line": 44,
         "column": 27
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicelineservice",
@@ -950,7 +1034,9 @@
         "line": 32,
         "column": 43
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicelineservice#method:addline(invoice__c,decimal,decimal)",
@@ -972,7 +1058,9 @@
         "line": 32,
         "column": 43
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicelineservice#method:billableamount(invoice__c)",
@@ -994,7 +1082,9 @@
         "line": 22,
         "column": 42
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicelineservice#method:billlines(id)",
@@ -1016,7 +1106,9 @@
         "line": 9,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicelineservice#method:statusof(sobject)",
@@ -1038,7 +1130,9 @@
         "line": 46,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicenotifications",
@@ -1060,7 +1154,9 @@
         "line": 16,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicenotifications#method:sendall(invoice__c)",
@@ -1082,7 +1178,9 @@
         "line": 16,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicenotifier",
@@ -1104,7 +1202,9 @@
         "line": 5,
         "column": 15
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicenotifier#method:send(invoice__c)",
@@ -1126,7 +1226,9 @@
         "line": 5,
         "column": 15
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepagecontroller",
@@ -1148,7 +1250,9 @@
         "line": 8,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepagecontroller#ctor:()",
@@ -1170,7 +1274,9 @@
         "line": 8,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepagecontroller#prop:invoices",
@@ -1192,7 +1298,9 @@
         "line": 5,
         "column": 17
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepageextension",
@@ -1214,7 +1322,9 @@
         "line": 21,
         "column": 9
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepageextension#method:getsummary()",
@@ -1236,7 +1346,9 @@
         "line": 21,
         "column": 9
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepricing",
@@ -1258,7 +1370,9 @@
         "line": 5,
         "column": 35
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepricing#method:price(invoice__c)",
@@ -1280,7 +1394,9 @@
         "line": 5,
         "column": 35
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepricingtest",
@@ -1302,7 +1418,9 @@
         "line": 6,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepricingtest#method:invoicewithlines()",
@@ -1324,7 +1442,9 @@
         "line": 6,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicequeries",
@@ -1346,7 +1466,9 @@
         "line": 5,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicequeries#method:countabove(decimal)",
@@ -1368,7 +1490,9 @@
         "line": 38,
         "column": 51
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicequeries#method:duebefore(date,boolean)",
@@ -1390,7 +1514,9 @@
         "line": 5,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicequeries#method:latefees()",
@@ -1412,7 +1538,9 @@
         "line": 48,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicequeries#method:matching(string,string)",
@@ -1434,7 +1562,9 @@
         "line": 15,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicequeries#method:paidinvoices()",
@@ -1456,7 +1586,9 @@
         "line": 28,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicequeries#method:summaries()",
@@ -1478,7 +1610,9 @@
         "line": 53,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicequeries#method:withfields(list<string>)",
@@ -1500,7 +1634,9 @@
         "line": 24,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicereminderjob",
@@ -1522,7 +1658,9 @@
         "line": 14,
         "column": 30
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicereminderjob#method:execute(queueablecontext)",
@@ -1544,7 +1682,9 @@
         "line": 14,
         "column": 30
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicereminderschedule",
@@ -1566,7 +1706,9 @@
         "line": 6,
         "column": 84
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicereminderschedule#method:execute(schedulablecontext)",
@@ -1588,7 +1730,9 @@
         "line": 6,
         "column": 84
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceselector",
@@ -1610,7 +1754,9 @@
         "line": 38,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceselector#method:aboveamount(decimal)",
@@ -1632,7 +1778,9 @@
         "line": 38,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceselector#method:bystatus(string)",
@@ -1654,7 +1802,9 @@
         "line": 5,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceselector#method:overdue()",
@@ -1676,7 +1826,9 @@
         "line": 33,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceselector#method:sortedby(string)",
@@ -1698,7 +1850,9 @@
         "line": 23,
         "column": 39
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceselector#method:summaries()",
@@ -1720,7 +1874,9 @@
         "line": 17,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceselector#method:withlegacycode()",
@@ -1742,7 +1898,9 @@
         "line": 10,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservice",
@@ -1764,7 +1922,9 @@
         "line": 61,
         "column": 54
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservice#method:countbytier(string)",
@@ -1786,7 +1946,9 @@
         "line": 61,
         "column": 54
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservice#method:createdraft(account,decimal)",
@@ -1808,7 +1970,9 @@
         "line": 32,
         "column": 13
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -1830,7 +1994,9 @@
         "line": 21,
         "column": 53
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservice#method:openinvoices(id)",
@@ -1852,7 +2018,9 @@
         "line": 10,
         "column": 17
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservice#method:raisetax(set<id>,decimal)",
@@ -1874,7 +2042,9 @@
         "line": 53,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservice#method:totaldue(list<invoice__c>)",
@@ -1896,7 +2066,9 @@
         "line": 47,
         "column": 30
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservicetest",
@@ -1918,7 +2090,9 @@
         "line": 17,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
@@ -1940,7 +2114,9 @@
         "line": 17,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservicetest#method:setup()",
@@ -1962,7 +2138,9 @@
         "line": 7,
         "column": 31
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicetriggerhandler",
@@ -1984,7 +2162,9 @@
         "line": 33,
         "column": 40
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicetriggerhandler#method:afterupdate(list<sobject>,map<id,sobject>)",
@@ -2006,7 +2186,9 @@
         "line": 33,
         "column": 40
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicetriggerhandler#method:beforeinsert(list<sobject>)",
@@ -2028,7 +2210,9 @@
         "line": 7,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)",
@@ -2050,7 +2234,9 @@
         "line": 22,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicetriggerhandler#method:refreshrisk(set<id>)",
@@ -2072,7 +2258,9 @@
         "line": 44,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture",
@@ -2094,7 +2282,9 @@
         "line": 68,
         "column": 43
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture#method:averagepaid()",
@@ -2116,7 +2306,9 @@
         "line": 68,
         "column": 43
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture#method:comments(invoice__c)",
@@ -2138,7 +2330,9 @@
         "line": 95,
         "column": 31
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture#method:deleteinchunks()",
@@ -2160,7 +2354,9 @@
         "line": 81,
         "column": 72
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture#method:describe(sobject)",
@@ -2182,7 +2378,9 @@
         "line": 26,
         "column": 18
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture#method:search(string)",
@@ -2204,7 +2402,9 @@
         "line": 52,
         "column": 49
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture#method:tierof(invoice__c)",
@@ -2226,7 +2426,9 @@
         "line": 42,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture#method:typeof()",
@@ -2248,7 +2450,9 @@
         "line": 61,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture#method:upsertbyexternalid(list<invoice__c>)",
@@ -2270,7 +2474,9 @@
         "line": 73,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture#method:upsertbytoken(list<invoice__c>)",
@@ -2292,7 +2498,9 @@
         "line": 77,
         "column": 59
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture#prop:lastamount",
@@ -2314,7 +2522,9 @@
         "line": 16,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:standardpricing",
@@ -2336,7 +2546,9 @@
         "line": 10,
         "column": 55
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:standardpricing#method:price(invoice__c)",
@@ -2358,7 +2570,9 @@
         "line": 10,
         "column": 55
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:tasknotifier",
@@ -2380,7 +2594,9 @@
         "line": 5,
         "column": 22
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:tasknotifier#method:send(invoice__c)",
@@ -2402,7 +2618,9 @@
         "line": 5,
         "column": 22
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexPage:invoicedetail",
@@ -2424,7 +2642,9 @@
         "line": 1,
         "column": 32
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexTrigger:invoicetrigger",
@@ -2446,7 +2666,9 @@
         "line": 1,
         "column": 27
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "AuraDefinitionBundle:invoicepanel",
@@ -2468,7 +2690,9 @@
         "line": 2,
         "column": 42
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomField:invoice_line__c.account_owner_email__c",
@@ -2490,7 +2714,9 @@
         "line": 4,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomField:invoice_line__c.invoice__c",
@@ -2512,7 +2738,9 @@
         "line": 5,
         "column": 18
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomMetadata:billing_rule.invoice_amount",
@@ -2534,7 +2762,9 @@
         "line": 11,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomMetadata:billing_rule.invoice_late_fee",
@@ -2556,7 +2786,9 @@
         "line": 11,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "EmailTemplate:billing/invoice_overdue",
@@ -2578,7 +2810,9 @@
         "line": 3,
         "column": 46
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save",
@@ -2600,7 +2834,9 @@
         "line": 82,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:amount_changed",
@@ -2622,7 +2858,9 @@
         "line": 82,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:check_result",
@@ -2644,7 +2882,9 @@
         "line": 107,
         "column": 47
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:flow-start",
@@ -2666,7 +2906,9 @@
         "line": 237,
         "column": 26
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:update_account",
@@ -2688,7 +2930,9 @@
         "line": 210,
         "column": 33
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_before_save",
@@ -2710,7 +2954,9 @@
         "line": 44,
         "column": 48
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_before_save#element:block_large_invoice",
@@ -2732,7 +2978,9 @@
         "line": 44,
         "column": 48
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_before_save#element:default_tax_rate",
@@ -2754,7 +3002,9 @@
         "line": 86,
         "column": 42
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_before_save#element:flow-start",
@@ -2776,7 +3026,9 @@
         "line": 116,
         "column": 102
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_before_save#element:is_above_limit",
@@ -2798,7 +3050,9 @@
         "line": 65,
         "column": 47
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_before_save#element:set_defaults",
@@ -2820,7 +3074,9 @@
         "line": 13,
         "column": 43
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_object_name",
@@ -2842,7 +3098,9 @@
         "line": 54,
         "column": 17
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_object_name#element:flow-start",
@@ -2864,7 +3122,9 @@
         "line": 54,
         "column": 17
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_object_name#element:name_the_object",
@@ -2886,7 +3146,9 @@
         "line": 12,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_purge_void",
@@ -2908,7 +3170,9 @@
         "line": 54,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_purge_void#element:delete_invoice",
@@ -2930,7 +3194,9 @@
         "line": 54,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_purge_void#element:flow-start",
@@ -2952,7 +3218,9 @@
         "line": 64,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_purge_void#element:was_never_paid",
@@ -2974,7 +3242,9 @@
         "line": 14,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_recalculate",
@@ -2996,7 +3266,9 @@
         "line": 110,
         "column": 47
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_recalculate#element:compare_totals",
@@ -3018,7 +3290,9 @@
         "line": 110,
         "column": 47
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_recalculate#element:flag_for_approval",
@@ -3040,7 +3314,9 @@
         "line": 33,
         "column": 40
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_recalculate#element:flag_late",
@@ -3062,7 +3338,9 @@
         "line": 49,
         "column": 40
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_recalculate#element:is_late",
@@ -3084,7 +3362,9 @@
         "line": 189,
         "column": 13
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_recalculate#element:save_invoice",
@@ -3106,7 +3386,9 @@
         "line": 272,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_recalculate#element:set_amount",
@@ -3128,7 +3410,9 @@
         "line": 72,
         "column": 40
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen",
@@ -3150,7 +3434,9 @@
         "line": 313,
         "column": 80
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:confirmation",
@@ -3172,7 +3458,9 @@
         "line": 313,
         "column": 80
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:fee",
@@ -3194,7 +3482,9 @@
         "line": 89,
         "column": 34
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:get_invoice",
@@ -3216,7 +3506,9 @@
         "line": 195,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:is_paid_now",
@@ -3238,7 +3530,9 @@
         "line": 36,
         "column": 48
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:review",
@@ -3260,7 +3554,9 @@
         "line": 269,
         "column": 76
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:save_invoice",
@@ -3282,7 +3578,9 @@
         "line": 215,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_sent_process",
@@ -3304,7 +3602,9 @@
         "line": 49,
         "column": 26
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_sent_process#element:formula_myrule_1",
@@ -3326,7 +3626,9 @@
         "line": 42,
         "column": 108
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_sent_process#element:myrule_1_a1",
@@ -3348,7 +3650,9 @@
         "line": 144,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "LightningComponentBundle:invoicesummary",
@@ -3370,7 +3674,9 @@
         "line": 7,
         "column": 55
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "QuickAction:invoice__c.new_line",
@@ -3392,7 +3698,9 @@
         "line": 14,
         "column": 29
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ReportType:invoices_with_lines",
@@ -3414,7 +3722,9 @@
         "line": 25,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowAlert:invoice__c.invoice_overdue_alert",
@@ -3436,7 +3746,9 @@
         "line": 8,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowFieldUpdate:invoice__c.set_sub_status_reminder",
@@ -3458,7 +3770,9 @@
         "line": 24,
         "column": 16
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowFieldUpdate:invoice__c.stamp_legacy_code",
@@ -3480,7 +3794,9 @@
         "line": 34,
         "column": 18
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowFieldUpdate:invoice_line__c.stamp_tax_code_of_invoice",
@@ -3502,7 +3818,9 @@
         "line": 6,
         "column": 16
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowOutboundMessage:invoice__c.notify_ledger",
@@ -3524,7 +3842,9 @@
         "line": 45,
         "column": 17
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowRule:invoice__c.follow_up_when_void",
@@ -3546,7 +3866,9 @@
         "line": 63,
         "column": 31
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowRule:invoice__c.remind_when_sent",
@@ -3568,7 +3890,9 @@
         "line": 87,
         "column": 31
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowRule:invoice__c.stamp_code_when_paid",
@@ -3590,7 +3914,9 @@
         "line": 114,
         "column": 3
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowRule:invoice_line__c.stamp_when_billed",
@@ -3612,7 +3938,9 @@
         "line": 21,
         "column": 75
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "WorkflowTask:invoice__c.follow_up_on_void",
@@ -3634,7 +3962,9 @@
         "line": 125,
         "column": 37
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess#method:archive(set<id>)",
@@ -3656,7 +3986,9 @@
         "line": 59,
         "column": 31
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicecontroller#method:pay(id)",
@@ -3678,7 +4010,9 @@
         "line": 20,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepagecontroller#method:total()",
@@ -3700,7 +4034,9 @@
         "line": 12,
         "column": 40
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepaidaction",
@@ -3722,7 +4058,9 @@
         "line": 8,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepaidaction#method:markpaid(list<id>)",
@@ -3744,7 +4082,9 @@
         "line": 8,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepricingtest#method:pricesthelineslessthediscount()",
@@ -3766,7 +4106,9 @@
         "line": 20,
         "column": 33
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:triggerhandler",
@@ -3788,7 +4130,9 @@
         "line": 11,
         "column": 13
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:triggerhandler#method:run()",
@@ -3810,7 +4154,9 @@
         "line": 11,
         "column": 13
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:get_open_lines",
@@ -3832,7 +4178,9 @@
         "line": 164,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:recalculate",
@@ -3854,7 +4202,9 @@
         "line": 251,
         "column": 19
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:send_overdue_alert",
@@ -3876,7 +4226,9 @@
         "line": 8,
         "column": 32
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_recalculate#element:get_lines",
@@ -3898,7 +4250,9 @@
         "line": 250,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:add_fee_line",
@@ -3920,7 +4274,9 @@
         "line": 122,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:remove_unbillable",
@@ -3942,7 +4298,9 @@
         "line": 158,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:mark_paid",
@@ -3964,7 +4322,9 @@
         "line": 8,
         "column": 21
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     }
   ],
   "testClasses": 2,

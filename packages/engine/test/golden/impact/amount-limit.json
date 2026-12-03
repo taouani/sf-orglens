@@ -24,6 +24,8 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "limit": 10,
+  "change": null,
+  "verdicts": null,
   "results": [
     {
       "key": "ApexClass:accountinvoices",
@@ -45,7 +47,9 @@
         "line": 23,
         "column": 34
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:accountinvoices#method:goldtotal(account)",
@@ -67,7 +71,9 @@
         "line": 23,
         "column": 34
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:accountinvoices#method:relatedcounts(set<id>)",
@@ -89,7 +95,9 @@
         "line": 10,
         "column": 29
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess",
@@ -111,7 +119,9 @@
         "line": 31,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:amountbytoken(invoice__c)",
@@ -133,7 +143,9 @@
         "line": 31,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:canreadamount()",
@@ -155,7 +167,9 @@
         "line": 35,
         "column": 53
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:dynamicaccess#method:setamountbytoken(invoice__c,decimal)",
@@ -177,7 +191,9 @@
         "line": 53,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess",
@@ -199,7 +215,9 @@
         "line": 7,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceaccess#method:enforced()",
@@ -221,7 +239,9 @@
         "line": 7,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicearchive",
@@ -243,7 +263,9 @@
         "line": 16,
         "column": 47
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicearchive#method:archive(set<id>)",
@@ -265,7 +287,9 @@
         "line": 16,
         "column": 47
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     }
   ],
   "testClasses": 0,
