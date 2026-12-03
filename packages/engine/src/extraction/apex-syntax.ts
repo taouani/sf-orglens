@@ -165,6 +165,8 @@ export type Stmt =
       readonly targets: readonly Expr[];
       /** The field named after the records of an `upsert`, as written: the last word is the field. */
       readonly key: readonly Name[];
+      /** The mode after `as`, `user` or `system`, as written (decision record 0130). */
+      readonly as: Name | undefined;
     }
   | { readonly kind: 'runas'; readonly args: readonly Expr[]; readonly block: Stmt }
   | { readonly kind: 'other' };
@@ -240,6 +242,11 @@ export interface Query {
    * function or it groups its rows, or a number for `COUNT()`.
    */
   readonly gives: 'records' | 'aggregates' | 'count';
+  /**
+   * The mode of `WITH`, as written: `USER_MODE`, `SYSTEM_MODE` or `SECURITY_ENFORCED` (decision record 0130). Any
+   * other `WITH`, such as one of data categories, is none.
+   */
+  readonly mode: Name | undefined;
 }
 
 export interface TypeOf {

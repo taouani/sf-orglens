@@ -481,7 +481,9 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       soql: 109,
       summary: 6,
       tag: 7,
-      text: 8,
+      // `Type__c` of the filter of `ExperienceController.getExperiences` is read by two queries, one of them
+      // `WITH USER_MODE`: each keeps its reference (decision record 0130).
+      text: 9,
       token: 11,
       type: 161,
     },
@@ -956,7 +958,8 @@ const APEX_FILES: Readonly<Record<string, { readonly classes: number; readonly t
  */
 const TEXTS: Readonly<Record<string, TextWork>> = {
   'apex-recipes': { written: 11, metadata: 2, built: 35, possible: 1, pathsNotFollowed: 33 },
-  'coral-cloud': { written: 0, metadata: 0, built: 9, possible: 0, pathsNotFollowed: 0 },
+  // A name two queries read counts once for each (decision record 0130).
+  'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 175, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 431 },
   'nebula-logger': { written: 39, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 60 },
   npsp: { written: 488, metadata: 74, built: 931, possible: 269, pathsNotFollowed: 1479 },

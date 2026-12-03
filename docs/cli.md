@@ -717,6 +717,16 @@ the object of the record it holds, where the class says it, also as the record o
 it. Where the class does not say it, the warning `PATH_NOT_FOLLOWED` names the result. All of this needs the class in
 the snapshot, with one invocable method. Otherwise the action refers to its class alone, as before.
 
+Of the access a class runs with, this version keeps the keyword of sharing each class declares, also an inner class,
+as `with`, `without`, `inherited` or `none`, and for each field and object that a query, a search or a DML statement
+reads or writes, how the statement runs where the code says so (decision record
+[0130](adr/0130-the-sharing-of-a-class-and-how-a-statement-runs.md)): as the user, by `WITH USER_MODE`,
+`WITH SECURITY_ENFORCED`, `as user`, `AccessLevel.USER_MODE` or `Security.stripInaccessible`, after a check of
+`isAccessible()` and the like on its object that the same member makes before it, or in system mode, where the code
+asks for it. A statement without any of these runs in system mode, or how it runs is not known. Nothing is judged,
+and no command shows these yet: the answer about access will (decision record
+[0108](adr/0108-sharing-and-checks-of-access-are-recorded-not-judged.md)).
+
 Of a Lightning web component, this version reads what its JavaScript imports and what its templates hold (decision
 record [0094](adr/0094-lightning-web-components.md)), with the origins `parser:javascript` and `parser:markup`. An
 import of an Apex method calls the method, an import of an object, of a field, also across relationships, of a label

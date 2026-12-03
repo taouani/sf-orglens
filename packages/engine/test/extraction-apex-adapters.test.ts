@@ -78,6 +78,11 @@ describe('the two readers of Apex', () => {
         'class C { String t; void m() { List<List<SObject>> r = [FIND :t RETURNING Account(Name WHERE Name != :t LIMIT 5), Contact]; } }',
     },
     {
+      name: 'the modes of queries and of DML statements (decision record 0130)',
+      source:
+        'class C { void m(List<Account> a) { a = [SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Contact) WITH system_mode]; List<Article__kav> k = [SELECT Id FROM Article__kav WITH DATA CATEGORY Geo__c AT usa__c]; upsert as user a Account.Ext__c; merge as system a[0] a[1]; } }',
+    },
+    {
       name: 'a file that starts with a byte order mark',
       source: '﻿class C { void m(Invoice__c inv) { inv.Amount__c = 1; } }',
     },

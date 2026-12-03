@@ -13,6 +13,7 @@
  */
 import type { TriggerUnitContext } from '@apexdevtools/apex-parser';
 import {
+  AccessLevelContext,
   AnnotationContext,
   AnyIdContext,
   ApexErrorListener,
@@ -139,6 +140,7 @@ import {
   WhenLiteralContext,
   WhenValueContext,
   WhileStatementContext,
+  WithClauseContext,
   type ApexParseTree,
   type ApexParserRuleContext,
   type ApexTerminalNode,
@@ -468,9 +470,18 @@ function givesOf(ctx: QueryContext | SubQueryContext): Query['gives'] {
   return functions.some(aggregates) || one(ctx, GroupByClauseContext) !== undefined ? 'aggregates' : 'records';
 }
 
+/** The modes of `WITH` that say how a query runs (decision record 0130), folded. */
+const WITH_MODES: ReadonlySet<string> = new Set(['user_mode', 'system_mode', 'security_enforced']);
+
+/** The mode of the `WITH` of a query, as written, where it says how the query runs. */
+function modeOf(ctx: QueryContext | SubQueryContext): Name | undefined {
+  const word = terminals(one(ctx, WithClauseContext)).find((token) => WITH_MODES.has(token.symbol.text.toLowerCase()));
+  return word === undefined ? undefined : { text: word.symbol.text, at: posOf(word) };
+}
+
 function query(ctx: QueryContext | SubQueryContext | undefined): Query {
   const parts = emptyParts();
-  if (ctx === undefined) return { from: [], alias: undefined, ...parts, gives: 'records' };
+  if (ctx === undefined) return { from: [], alias: undefined, ...parts, gives: 'records', mode: undefined };
   const fromList = one(ctx, FromNameListContext);
   const alias = one(fromList, SoqlIdContext);
   collect(ctx, parts);
@@ -479,6 +490,7 @@ function query(ctx: QueryContext | SubQueryContext | undefined): Query {
     alias: alias === undefined ? undefined : nameOf(one(alias, IdContext)).text.toLowerCase(),
     ...parts,
     gives: givesOf(ctx),
+    mode: modeOf(ctx),
   };
 }
 
@@ -668,10 +680,17 @@ function statement(wrapper: StatementContext | undefined): Stmt {
         at: startOf(terminals(ctx)[0]),
         targets: expressions(ctx),
         key: path(one(ctx, QualifiedNameContext)),
+        as: dmlMode(ctx),
       };
     }
   }
   return { kind: 'other' };
+}
+
+/** The word after `as` of a DML statement, `user` or `system`, as written (decision record 0130). */
+function dmlMode(ctx: Tree): Name | undefined {
+  const word = terminals(one(ctx, AccessLevelContext))[1];
+  return word === undefined ? undefined : { text: word.symbol.text, at: posOf(word) };
 }
 
 function parameters(ctx: FormalParametersContext | undefined): Param[] {

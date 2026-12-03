@@ -35,7 +35,12 @@
  * text is followed, with its constants and the texts that methods of the snapshot give back. What a method does with
  * a text it is handed as a `String` is read again at each call of it, with the text the call gives (decision record
  * 0091). The names that records of custom metadata and field sets hold are not read yet.
+ *
+ * Each field and object a query, a search or a DML statement reads or writes says how the statement runs, where the
+ * code says so: as the user, after a check of access on its object in the member, or in system mode (decision record
+ * 0130). Nothing is judged.
  */
+import type { JsonValue } from '../core/errors.ts';
 import { foldName, type ComponentKey } from '../core/keys.ts';
 import { CONFIDENCE_TIERS, validateReference, type ConfidenceTier, type Reference } from '../core/references.ts';
 import { cut, type AnalysisIssue } from './analysed.ts';
@@ -314,7 +319,58 @@ interface Value {
    * the org, `Schema.getGlobalDescribe()`, and keeps it there (decision record 0112).
    */
   readonly keeps?: ComponentKey;
+  /**
+   * Where the value comes from `Security.stripInaccessible`, as a decision or as the records `getRecords()` of it
+   * gives: where the call stands, and the type of access it strips for, folded (decision record 0130).
+   */
+  readonly stripped?: Stripped;
 }
+
+interface Stripped {
+  readonly at: Pos;
+  readonly access: string;
+}
+
+/** A check of the access of the user to an object, by its folded name, and the mode it gives what follows it. */
+interface CheckOf {
+  readonly object: string;
+  readonly mode: StatementMode;
+}
+
+/**
+ * How a query, a search or a DML statement runs, where the code says so (decision record 0130): with the access of
+ * the user, after a check of it on the object, or in system mode as the code asks. `mark` is where that is said, in
+ * `file`.
+ */
+interface StatementMode {
+  readonly runs: 'user' | 'checked' | 'system';
+  readonly how:
+    'user-mode' | 'access-level' | 'security-enforced' | 'strip-inaccessible' | 'as-user' | 'check' | 'system-mode';
+  readonly mark: Pos;
+  readonly file: string;
+}
+
+/** The modes a query, a DML statement or `AccessLevel` names, by the folded word. */
+const MODE_WORDS: ReadonlyMap<string, Pick<StatementMode, 'runs' | 'how'>> = new Map([
+  ['user_mode', { runs: 'user', how: 'user-mode' }],
+  ['security_enforced', { runs: 'user', how: 'security-enforced' }],
+  ['system_mode', { runs: 'system', how: 'system-mode' }],
+  ['user', { runs: 'user', how: 'as-user' }],
+  ['system', { runs: 'system', how: 'system-mode' }],
+]);
+
+/** The methods of the describe of an object that check the access of the user to it (decision record 0130). */
+const CHECKS: ReadonlySet<string> = new Set(['isaccessible', 'iscreateable', 'isupdateable', 'isdeletable']);
+
+/** The type of access `stripInaccessible` must strip for, for the records a DML operation writes to count. */
+const STRIPPED_FOR: ReadonlyMap<string, string> = new Map([
+  ['insert', 'creatable'],
+  ['update', 'updatable'],
+  ['upsert', 'upsertable'],
+]);
+
+/** The kinds of name of a query, a search and a DML statement, whose references take its mode. */
+const OF_STATEMENTS: ReadonlySet<string> = new Set(['soql', 'sosl', 'dml', 'text']);
 
 /** The maps of what Salesforce knows by name, which a variable of a type `Map` holds as they are. */
 const MAPS_OF_NAMES: ReadonlySet<Type['k']> = new Set(['fieldMap', 'describes', 'records', 'fieldSetMap']);
@@ -497,6 +553,8 @@ function assignments(bodies: readonly (Stmt | Expr | undefined)[]): Map<string, 
 interface Local {
   readonly type: Type;
   readonly declared?: Type;
+  /** Where the variable is never assigned again and starts with what `stripInaccessible` gives. */
+  readonly stripped?: Stripped;
 }
 
 interface Scope {
@@ -546,6 +604,8 @@ interface Context {
    * are of the method, which reports them, unless `all` says that what the caller gives makes them its own.
    */
   replay?: { readonly at: Pos; all: boolean } | undefined;
+  /** The checks of the access of the user to an object the member makes, by the folded name of the object. */
+  checks?: { readonly object: string; readonly at: Pos }[];
 }
 
 /**
@@ -567,7 +627,18 @@ type Sink =
   | { readonly k: 'credential' }
   /** `get` of the map of every object that a variable of a class keeps (decision record 0112). */
   | { readonly k: 'kept'; readonly variable: ComponentKey }
-  | { readonly k: 'text'; readonly kind: 'soql' | 'sosl' };
+  /**
+   * A query or a search, with the mode the method's call of `Database` or `Search` gives it, the nearest check of each
+   * object the method makes before it, by the folded name of the object, and the modes that words of `WITH` the
+   * method writes itself give it, where they stand in the method (decision record 0130).
+   */
+  | {
+      readonly k: 'text';
+      readonly kind: 'soql' | 'sosl';
+      readonly mode?: StatementMode;
+      readonly checks?: readonly CheckOf[];
+      readonly own?: readonly StatementMode[];
+    };
 
 type RecordType = Extract<Type, { k: 'record' }>;
 
@@ -606,6 +677,19 @@ const CALLED_FROM_OUTSIDE: ReadonlySet<string> = new Set([
 ]);
 
 const samePlace = (a: Pos, b: Pos): boolean => a.line === b.line && a.column === b.column;
+/** Whether `a` stands before `b` in a file. */
+const before = (a: Pos, b: Pos): boolean => a.line < b.line || (a.line === b.line && a.column < b.column);
+
+/** The modes of a list, each once, in the order they come. */
+function distinctModes(modes: readonly StatementMode[]): StatementMode[] {
+  const seen = new Set<string>();
+  return modes.filter((one) => {
+    const key = JSON.stringify([one.runs, one.how, one.mark.line, one.mark.column, one.file]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 /** A text of a query or a search, put together to be read, and what was read of it. */
 interface ParsedText {
@@ -670,6 +754,26 @@ class Resolver implements ApexResolver {
   private callers: Map<string, ComponentKey[]> | undefined;
   /** Whether the calls of the snapshot give each method all it is given (`covered`). */
   private readonly coverage = new Map<MethodInfo, boolean>();
+  /**
+   * While the references of a query, a search or a DML statement are read: how it runs, where the code says so, and
+   * `undefined` outside one (decision record 0130).
+   */
+  private statement: { readonly mode: StatementMode | undefined } | undefined;
+  /** The mode the call that a query or a search is given to gives it: `AccessLevel` or `stripInaccessible`. */
+  private givenMode: StatementMode | undefined;
+  /**
+   * Where a query of a method is read again at a call of it, in the member that calls: the checks the method makes
+   * before the query, which count in the place of those of the member, and the modes the words of `WITH` the method
+   * writes give, which stand at the call (decision record 0130).
+   */
+  private replaying: { readonly checks: readonly CheckOf[]; readonly own: readonly StatementMode[] } | undefined;
+  /**
+   * While a query or a search of a text is read, the place of the call of `Database` or `Search` that runs it, which a
+   * check must stand before.
+   */
+  private textAt: Pos | undefined;
+  /** While a method's own query of a text is read: the modes its words of `WITH` give, collected for its callers. */
+  private ownModes: StatementMode[] | undefined;
 
   constructor(units: readonly ApexUnitInput[], schema: ApexSchema, types: ApexTypes, reader?: TextReader) {
     this.schema = schema;
@@ -1341,8 +1445,11 @@ class Resolver implements ApexResolver {
   private bind(name: Name, declared: Type, init?: Value, loop = false): Local {
     const folded = foldName(name.text);
     const once = loop || (this.context.assigned.get(folded) ?? 0) === 0;
+    const stripped = init?.stripped !== undefined && once ? { stripped: init.stripped } : {};
     const local: Local =
-      init !== undefined && once ? { type: this.refine(declared, init.type), declared } : { type: declared };
+      init !== undefined && once
+        ? { type: this.refine(declared, init.type), declared, ...stripped }
+        : { type: declared };
     this.context.scope.vars.set(folded, local);
     this.context.texts.set(local, init?.texts);
     return local;
@@ -1391,7 +1498,9 @@ class Resolver implements ApexResolver {
     const { replay } = ctx;
     if (replay !== undefined && !replay.all && samePlace(at.at, replay.at)) return undefined;
     const { target } = checked;
-    const id = `${kind}\n${target.to ?? `${more.object ?? ''}.${at.text}`}\n${String(at.at.line)}:${String(at.at.column)}`;
+    // Two statements that read one text run each as it says, so the mode is part of what the reference is.
+    const mode = this.modeAttrs(kind, via);
+    const id = `${kind}\n${target.to ?? `${more.object ?? ''}.${at.text}`}\n${String(at.at.line)}:${String(at.at.column)}\n${JSON.stringify(mode)}`;
     // A name in a text is `probable` at most (decision record 0012).
     const confidence = Resolver.tierOf(
       checked,
@@ -1419,10 +1528,153 @@ class Resolver implements ApexResolver {
           ...(more.op === undefined ? {} : { op: more.op }),
           ...(target.to === null && more.object !== undefined ? { object: more.object } : {}),
           ...(more.method === undefined ? {} : { method: more.method }),
+          ...mode,
         },
       }),
     );
     return id;
+  }
+
+  /**
+   * How the statement a read or a write of a query, a search or a DML statement is of runs, where the code says so
+   * (decision record 0130): `runs`, `how` and `mark`, with the file of the mark where it is in another file.
+   */
+  private modeAttrs(kind: Reference['kind'], via: string): Readonly<Record<string, JsonValue>> {
+    const mode = this.statement?.mode;
+    if (mode === undefined || (kind !== 'reads' && kind !== 'writes') || !OF_STATEMENTS.has(via)) return {};
+    const { line, column } = mode.mark;
+    const file = mode.file === this.context.unit.file ? {} : { file: mode.file };
+    return { runs: mode.runs, how: mode.how, mark: { line, column, ...file } };
+  }
+
+  /** Reads the references of a statement that runs as `mode` says. */
+  private running<T>(mode: StatementMode | undefined, run: () => T): T {
+    const outer = this.statement;
+    this.statement = { mode };
+    try {
+      return run();
+    } finally {
+      this.statement = outer;
+    }
+  }
+
+  /** Reads code that a statement holds, such as what a query binds, which is no part of how the statement runs. */
+  private outsideStatement(run: () => void): void {
+    const outer = { statement: this.statement, given: this.givenMode, textAt: this.textAt, own: this.ownModes };
+    this.statement = undefined;
+    this.givenMode = undefined;
+    this.textAt = undefined;
+    this.ownModes = undefined;
+    try {
+      run();
+    } finally {
+      this.statement = outer.statement;
+      this.givenMode = outer.given;
+      this.textAt = outer.textAt;
+      this.ownModes = outer.own;
+    }
+  }
+
+  /** Reads a query or a search that a call of `Database`, `Search` or `Security` makes run as `mode` says. */
+  private withGivenMode<T>(mode: StatementMode | undefined, run: () => T): T {
+    const outer = this.givenMode;
+    this.givenMode = mode;
+    try {
+      return run();
+    } finally {
+      this.givenMode = outer;
+    }
+  }
+
+  /**
+   * Reads a query or a search of a method again at a call of it: as the call of `Database` or `Search` in the method
+   * makes it run, or its text, without the checks of the member that calls.
+   */
+  private replayed(sink: Extract<Sink, { k: 'text' }>, run: () => void): void {
+    const outer = { statement: this.statement, replaying: this.replaying, textAt: this.textAt, own: this.ownModes };
+    this.statement = undefined;
+    this.replaying = { checks: sink.checks ?? [], own: sink.own ?? [] };
+    this.textAt = undefined;
+    this.ownModes = undefined;
+    try {
+      this.withGivenMode(sink.mode, run);
+    } finally {
+      this.statement = outer.statement;
+      this.replaying = outer.replaying;
+      this.textAt = outer.textAt;
+      this.ownModes = outer.own;
+    }
+  }
+
+  /** A mode the code names, by its word, at `at`. */
+  private modeNamed(word: Name | undefined, how?: StatementMode['how']): StatementMode | undefined {
+    const named = word === undefined ? undefined : MODE_WORDS.get(word.text.toLowerCase());
+    if (word === undefined || named === undefined) return undefined;
+    const runs = named.runs;
+    return {
+      runs,
+      how: how !== undefined && runs === 'user' ? how : named.how,
+      mark: word.at,
+      file: this.context.unit.file,
+    };
+  }
+
+  /**
+   * How a statement of the member on the records of `object` at `at` runs where the code says nothing else: after a
+   * check of the access of the user to the object that the member makes before it (decision record 0130).
+   */
+  private checkedMode(object: string | undefined, at: Pos): StatementMode | undefined {
+    if (object === undefined) return undefined;
+    const folded = foldName(object);
+    if (this.replaying !== undefined) return this.replaying.checks.find((one) => one.object === folded)?.mode;
+    const check = this.nearestChecks(this.textAt ?? at).find((one) => one.object === folded);
+    return check === undefined ? undefined : this.checkMode(check.at);
+  }
+
+  /** Of each object the member checks before `at`, the check nearest to it. */
+  private nearestChecks(at: Pos): readonly { readonly object: string; readonly at: Pos }[] {
+    const nearest = new Map<string, { readonly object: string; readonly at: Pos }>();
+    for (const one of this.context.checks ?? []) {
+      const kept = nearest.get(one.object);
+      if (before(one.at, at) && (kept === undefined || before(kept.at, one.at))) nearest.set(one.object, one);
+    }
+    return [...nearest.values()];
+  }
+
+  /** The mode a check of the member at `at` gives what follows it. */
+  private checkMode(at: Pos): StatementMode {
+    return { runs: 'checked', how: 'check', mark: at, file: this.context.unit.file };
+  }
+
+  /** The mode `AccessLevel.USER_MODE` or `AccessLevel.SYSTEM_MODE` among the arguments of a call gives. */
+  private accessLevel(args: readonly Expr[]): StatementMode | undefined {
+    for (const arg of args) {
+      if (arg.kind !== 'dot' || !Resolver.namesClass(arg.target, 'accesslevel')) continue;
+      const mode = this.modeNamed(arg.name, 'access-level');
+      if (mode !== undefined) return mode;
+    }
+    return undefined;
+  }
+
+  /**
+   * Whether an expression is the name of a class of Apex, folded, also with `System.` in front. It does not ask whether
+   * a variable of the member or a class of the snapshot of that name stands in its place: none is known to.
+   */
+  private static namesClass(expr: Expr, name: string): boolean {
+    if (expr.kind === 'name') return foldName(expr.name.text) === name;
+    return (
+      expr.kind === 'dot' &&
+      expr.target.kind === 'name' &&
+      foldName(expr.target.name.text) === 'system' &&
+      foldName(expr.name.text) === name
+    );
+  }
+
+  /** The mode of DML on records that `stripInaccessible` gave, for the access the operation needs. */
+  private strippedMode(op: string, values: readonly Value[]): StatementMode | undefined {
+    const stripped = values[0]?.stripped;
+    if (stripped === undefined || STRIPPED_FOR.get(op) !== stripped.access) return undefined;
+    return { runs: 'user', how: 'strip-inaccessible', mark: stripped.at, file: this.context.unit.file };
   }
 
   /**
@@ -2016,7 +2268,10 @@ class Resolver implements ApexResolver {
           this.objectNotKnown(at, stmt.op);
           return;
         }
-        this.add(at, 'writes', this.schema.object(object), 'dml', { op: stmt.op, object, raw: object });
+        const mode = this.modeNamed(stmt.as) ?? this.strippedMode(stmt.op, values) ?? this.checkedMode(object, stmt.at);
+        this.running(mode, () => {
+          this.add(at, 'writes', this.schema.object(object), 'dml', { op: stmt.op, object, raw: object });
+        });
         this.upsertKey(object, stmt.key);
         return;
       }
@@ -2103,7 +2358,10 @@ class Resolver implements ApexResolver {
         const declared = this.resolveType(expr.type, this.context.cls);
         const inner = this.ev(expr.expr);
         const type = this.refine(declared, inner.type);
-        return inner.texts === undefined ? { type, declared } : { type, declared, texts: inner.texts };
+        const stripped = inner.stripped === undefined ? {} : { stripped: inner.stripped };
+        return inner.texts === undefined
+          ? { type, declared, ...stripped }
+          : { type, declared, texts: inner.texts, ...stripped };
       }
       case 'assign': {
         const right = this.ev(expr.right);
@@ -2503,6 +2761,14 @@ class Resolver implements ApexResolver {
     const ofRecord = method === 'get' && args.length === 1 && args[0] !== undefined && this.textOrToken(args[0]);
     if ((LIST_METHODS.has(method) && !ofRecord) || OF_LISTS.has(method)) target = this.asList(target);
     const { type } = target;
+    if (type.k === 'other' && method === 'stripinaccessible' && Resolver.namesClass(expr.target, 'security')) {
+      return this.strip(expr);
+    }
+    if (method === 'getrecords' && args.length === 0 && target.stripped !== undefined) {
+      // The records of a decision of `stripInaccessible`, which are of no object known here.
+      this.unknownCall(method, 0);
+      return { type: OTHER, stripped: target.stripped };
+    }
     if (OF_LISTS.has(method) && args[0] !== undefined && (type.k === 'list' || type.k === 'map')) {
       // `ids.addAll(account.Contacts)`: the argument is a list too.
       this.asList(this.ev(args[0]));
@@ -2641,6 +2907,10 @@ class Resolver implements ApexResolver {
         return method === 'newsobject' ? { type: { k: 'record', object: type.object } } : VALUE;
       case 'describe':
         rest(0);
+        // `Schema.sObjectType.Invoice__c.isAccessible()`: a check of the access of the user (decision record 0130).
+        if (CHECKS.has(method) && type.object !== undefined) {
+          (this.context.checks ??= []).push({ object: foldName(type.object), at: expr.name.at });
+        }
         return method === 'getsobjecttype' ? { type: { k: 'objectToken', object: type.object } } : VALUE;
       case 'fieldToken':
         rest(0);
@@ -2688,6 +2958,31 @@ class Resolver implements ApexResolver {
         return VALUE;
       }
     }
+  }
+
+  /**
+   * `Security.stripInaccessible(AccessType.READABLE, [SELECT ...])` strips the records a query gives of what the user
+   * cannot read, so the query runs with the access of the user, and the decision it gives keeps where it was made and
+   * for what, for the DML on its records (decision record 0130).
+   */
+  private strip(expr: Extract<Expr, { kind: 'call' }>): Value {
+    const [kind, records, ...more] = expr.args;
+    const access =
+      kind?.kind === 'dot' && Resolver.namesClass(kind.target, 'accesstype') ? foldName(kind.name.text) : undefined;
+    if (kind !== undefined) this.ev(kind);
+    if (records !== undefined) {
+      const mode: StatementMode = {
+        runs: 'user',
+        how: 'strip-inaccessible',
+        mark: expr.name.at,
+        file: this.context.unit.file,
+      };
+      if (access === 'readable' && records.kind === 'soql') this.withGivenMode(mode, () => this.ev(records));
+      else this.ev(records);
+    }
+    for (const arg of more) this.ev(arg);
+    this.unknownCall(foldName(expr.name.text), expr.args.length);
+    return access === undefined ? VALUE : { type: OTHER, stripped: { at: expr.name.at, access } };
   }
 
   /**
@@ -3085,7 +3380,13 @@ class Resolver implements ApexResolver {
       const records = this.ev(first);
       const object = Resolver.objectOf(records.type);
       if (object === undefined) this.objectNotKnown(expr.name, op);
-      else this.add(expr.name, 'writes', this.schema.object(object), 'dml', { op, object, raw: object });
+      else {
+        const mode =
+          this.accessLevel(args.slice(1)) ?? this.strippedMode(op, [records]) ?? this.checkedMode(object, expr.name.at);
+        this.running(mode, () => {
+          this.add(expr.name, 'writes', this.schema.object(object), 'dml', { op, object, raw: object });
+        });
+      }
       if (op === 'upsert' && second !== undefined) {
         // The field that says which record is which: a field token, here or in a constant.
         const at = anchor(second);
@@ -3100,14 +3401,20 @@ class Resolver implements ApexResolver {
     };
     const binds = TEXT_QUERIES.get(method);
     if (first !== undefined && namespace === 'database' && binds !== undefined) {
-      // `Database.query(soql)`: the text of a query.
-      const read = this.textQuery(first, this.ev(first), 'soql', binds, expr.name);
+      // `Database.query(soql)`: the text of a query, which `AccessLevel` can make run as the user, as it can a query
+      // the call is given as it is (`Database.getQueryLocator([SELECT ...])`).
+      const mode = this.accessLevel(args.slice(1));
+      const value = first.kind === 'soql' ? this.withGivenMode(mode, () => this.ev(first)) : this.ev(first);
+      const read = this.withGivenMode(mode, () => this.textQuery(first, value, 'soql', binds, expr.name));
       rest(1);
       if (!DATABASE_QUERIES.has(method)) return VALUE;
       return { type: read?.k === 'list' ? read : { k: 'list', of: { k: 'record', object: undefined } } };
     }
     if (first !== undefined && namespace === 'search' && (method === 'query' || method === 'find')) {
-      const read = this.textQuery(first, this.ev(first), 'sosl', true, expr.name);
+      const value = this.ev(first);
+      const read = this.withGivenMode(this.accessLevel(args.slice(1)), () =>
+        this.textQuery(first, value, 'sosl', true, expr.name),
+      );
       rest(1);
       return method === 'query' && read !== undefined ? { type: read } : VALUE;
     }
@@ -3663,8 +3970,33 @@ class Resolver implements ApexResolver {
   private textQuery(arg: Expr, value: Value, kind: 'soql' | 'sosl', binds: boolean, sink: Name): Type | undefined {
     if (!Resolver.isText(value)) return undefined;
     const texts = this.textsOf(value, arg);
-    this.atSink({ k: 'text', kind }, sink, [texts]);
-    return this.readQuery(texts, kind, binds, sink);
+    const mode = this.givenMode;
+    const checks = this.nearestChecks(sink.at).map((one) => ({ object: one.object, mode: this.checkMode(one.at) }));
+    // A check counts where it stands before the call that runs the query, wherever the text was written.
+    const outer = { textAt: this.textAt, own: this.ownModes };
+    const own: StatementMode[] = [];
+    this.textAt = sink.at;
+    this.ownModes = own;
+    let type: Type | undefined;
+    try {
+      type = this.readQuery(texts, kind, binds, sink);
+    } finally {
+      this.textAt = outer.textAt;
+      this.ownModes = outer.own;
+    }
+    const owned = distinctModes(own);
+    this.atSink(
+      {
+        k: 'text',
+        kind,
+        ...(mode === undefined ? {} : { mode }),
+        ...(checks.length === 0 ? {} : { checks }),
+        ...(owned.length === 0 ? {} : { own: owned }),
+      },
+      sink,
+      [texts],
+    );
+    return type;
   }
 
   /** The texts of a query or a search, each read as one. Gives the type of what the query gives. */
@@ -3736,8 +4068,9 @@ class Resolver implements ApexResolver {
         this.objectsKept(first, sink.variable, name);
         return;
       case 'text':
-        // What the query binds is code of the method, which the method reads.
-        this.readQuery(first, sink.kind, false, name);
+        // What the query binds is code of the method, which the method reads. The query runs as its text or the call
+        // of the method makes it run, and a check of the member that calls is not of the method.
+        this.replayed(sink, () => this.readQuery(first, sink.kind, false, name));
         return;
     }
   }
@@ -3991,7 +4324,31 @@ class Resolver implements ApexResolver {
    * Gives the type of what it gives: a list of records of its object, a list of `AggregateResult`, or a number.
    */
   private soql(query: Query): Type {
-    return this.owning(query.from[0], () => this.soqlOf(query));
+    const read = (): Type => this.owning(query.from[0], () => this.soqlOf(query));
+    // A query in the filter of another is of its statement.
+    if (this.statement !== undefined) return read();
+    const [from, ...more] = query.from;
+    const object = from !== undefined && more.length === 0 && !this.holes.has(from.at) ? from.text : undefined;
+    const mode =
+      this.withMode(query.mode) ??
+      this.givenMode ??
+      (from === undefined ? undefined : this.checkedMode(object, from.at));
+    return this.running(mode, read);
+  }
+
+  /**
+   * The mode the word after `WITH` of a query gives. Read again at a call, a word the method that is called writes
+   * stands at the call, and is marked where the method writes it. A word of a method's own query of a text is kept
+   * for its callers.
+   */
+  private withMode(word: Name | undefined): StatementMode | undefined {
+    const named = word === undefined || this.holes.has(word.at) ? undefined : this.modeNamed(word);
+    if (word === undefined || named === undefined) return undefined;
+    if (this.replaying !== undefined && this.methodSays(word.at)) {
+      return this.replaying.own.find((one) => one.runs === named.runs && one.how === named.how) ?? named;
+    }
+    this.ownModes?.push(named);
+    return named;
   }
 
   private soqlOf(query: Query): Type {
@@ -4028,7 +4385,9 @@ class Resolver implements ApexResolver {
   private queried(query: Query, object: string | undefined): void {
     if (this.textBinds) {
       this.keepingText(() => {
-        for (const bind of query.binds) this.ev(bind);
+        this.outsideStatement(() => {
+          for (const bind of query.binds) this.ev(bind);
+        });
       });
     }
     for (const nested of query.nested) this.soql(nested);
@@ -4191,23 +4550,29 @@ class Resolver implements ApexResolver {
   private sosl(search: Search): Type {
     if (this.textBinds) {
       this.keepingText(() => {
-        for (const bind of search.binds) this.ev(bind);
+        this.outsideStatement(() => {
+          for (const bind of search.binds) this.ev(bind);
+        });
       });
     }
+    // What the search reads of each object runs as the call it is given to says, or after a check of that object.
     for (const { object, fields } of search.returning) {
-      this.owning(object, () => {
-        if (this.isHole(object)) {
-          this.warn(
-            object,
-            'PATH_NOT_FOLLOWED',
-            'an object the search returns is a text that is not known here, so what it reads of it was not followed.',
-            { notFollowed: this.namesOutside(fields), endsAt: 'object', origin: 'parser:apex' },
-          );
-          for (const name of fields.flat()) this.isHole(name);
-          return;
-        }
-        this.add(object, 'reads', this.schema.object(object.text), this.named);
-        for (const path of fields) this.fieldPath(object.text, Resolver.unprefixed(path, [foldName(object.text)]));
+      const mode = this.givenMode ?? this.checkedMode(this.holes.has(object.at) ? undefined : object.text, object.at);
+      this.running(mode, () => {
+        this.owning(object, () => {
+          if (this.isHole(object)) {
+            this.warn(
+              object,
+              'PATH_NOT_FOLLOWED',
+              'an object the search returns is a text that is not known here, so what it reads of it was not followed.',
+              { notFollowed: this.namesOutside(fields), endsAt: 'object', origin: 'parser:apex' },
+            );
+            for (const name of fields.flat()) this.isHole(name);
+            return;
+          }
+          this.add(object, 'reads', this.schema.object(object.text), this.named);
+          for (const path of fields) this.fieldPath(object.text, Resolver.unprefixed(path, [foldName(object.text)]));
+        });
       });
     }
     return { k: 'list', of: { k: 'list', of: { k: 'record', object: undefined } } };
