@@ -116,12 +116,15 @@ export interface NewSnapshot {
   readonly gitCommit: string | null;
   /** How the project of a repository lays out its files. Not set, or `null`: as Salesforce hands them out. */
   readonly layout?: ProjectLayout | null | undefined;
+  /** The snapshot of the same source whose files a refresh of an org takes over. Not set, or `null`: none. */
+  readonly refreshedFrom?: number | null | undefined;
 }
 
 export function insertSnapshot(store: Store, snapshot: NewSnapshot): number {
   return store.run(
-    `INSERT INTO snapshot (source_id, status, started_at, finished_at, engine_version, api_version, org_id, git_commit, layout)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO snapshot
+       (source_id, status, started_at, finished_at, engine_version, api_version, org_id, git_commit, layout, refreshed_from)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     snapshot.sourceId,
     snapshot.status,
     snapshot.startedAt,
@@ -131,6 +134,7 @@ export function insertSnapshot(store: Store, snapshot: NewSnapshot): number {
     snapshot.orgId,
     snapshot.gitCommit,
     snapshot.layout == null ? null : JSON.stringify(snapshot.layout),
+    snapshot.refreshedFrom ?? null,
   ).lastInsertRowid;
 }
 
@@ -173,6 +177,22 @@ export function putSnapshotFile(store: Store, snapshotId: number, path: string, 
     blob.id,
   );
   return held !== undefined;
+}
+
+/**
+ * Puts the files at these paths of another snapshot into a snapshot that is still being taken, with the same contents,
+ * which are stored once (decision record 0133). A path the other snapshot does not hold is passed over. Returns how
+ * many files were put in.
+ */
+export function takeOverFiles(store: Store, snapshotId: number, fromId: number, paths: readonly string[]): number {
+  return store.run(
+    `INSERT INTO snapshot_file (snapshot_id, path, blob_id)
+     SELECT ?, f.path, f.blob_id FROM snapshot_file f
+      WHERE f.snapshot_id = ? AND f.path IN (SELECT value FROM json_each(?))`,
+    snapshotId,
+    fromId,
+    JSON.stringify(paths),
+  ).changes;
 }
 
 /**
@@ -279,6 +299,13 @@ export interface SnapshotRecord {
   /** The number of files, and the sum of their sizes in bytes. */
   readonly files: number;
   readonly bytes: number;
+  /**
+   * The snapshot of the same source whose files a refresh of an org took over, or `null` where every component was
+   * retrieved (decision record 0133).
+   */
+  readonly refreshedFrom: number | null;
+  /** How many components the org listed whose files were taken over from that snapshot. */
+  readonly takenOver: number;
 }
 
 /** The value of a text column that may be empty. */
@@ -287,6 +314,8 @@ const text = (value: unknown): string | null => (typeof value === 'string' ? val
 const SELECT_SNAPSHOT = `SELECT n.id AS id, s.name AS source, s.kind AS kind, n.status AS status,
             n.started_at AS started_at, n.finished_at AS finished_at, n.engine_version AS engine_version,
             n.api_version AS api_version, n.org_id AS org_id, n.git_commit AS git_commit, n.layout AS layout,
+            n.refreshed_from AS refreshed_from,
+            (SELECT COUNT(*) FROM inventory_item i WHERE i.snapshot_id = n.id AND i.taken_over = 1) AS taken_over,
             (SELECT COUNT(*) FROM snapshot_file f WHERE f.snapshot_id = n.id) AS files,
             (SELECT COALESCE(SUM(b.raw_size), 0) FROM snapshot_file f JOIN blob b ON b.id = f.blob_id
               WHERE f.snapshot_id = n.id) AS bytes
@@ -308,6 +337,8 @@ function record(row: Readonly<Record<string, unknown>>): SnapshotRecord {
     layout: typeof row['layout'] === 'string' ? (JSON.parse(row['layout']) as ProjectLayout) : null,
     files: Number(row['files']),
     bytes: Number(row['bytes']),
+    refreshedFrom: row['refreshed_from'] === null ? null : Number(row['refreshed_from']),
+    takenOver: Number(row['taken_over']),
   };
 }
 

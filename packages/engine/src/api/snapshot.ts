@@ -60,6 +60,13 @@ export interface SnapshotInfo {
   readonly files: number;
   /** The size of the files together, in bytes. */
   readonly bytes: number;
+  /**
+   * The snapshot of the same source whose files this snapshot of an org took over for the components the org lists
+   * as unchanged since (decision record 0133). `null` where every component was retrieved, and for a Git source.
+   */
+  readonly refreshedFrom: number | null;
+  /** How many components the org listed whose files were taken over from that snapshot. */
+  readonly takenOver: number;
 }
 
 export interface TypeCoverage {
@@ -192,6 +199,8 @@ export function snapshotReport(store: Store, source: string, id?: number): Cover
       commit: snapshot.gitCommit,
       files: snapshot.files,
       bytes: snapshot.bytes,
+      refreshedFrom: snapshot.refreshedFrom,
+      takenOver: snapshot.takenOver,
     },
     types: typesOf(store, snapshot.id),
     analysis: analysisReport(store, snapshot.id, issues),

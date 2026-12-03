@@ -17,7 +17,7 @@ CREATE TABLE snapshot (
   -- The Salesforce API version used for an org, and the commit that was read for a Git source.
   api_version    TEXT,
   git_commit     TEXT
-, layout TEXT CHECK (layout IS NULL OR (json_valid(layout) AND json_type(layout) = 'object')), org_id TEXT) STRICT;
+, layout TEXT CHECK (layout IS NULL OR (json_valid(layout) AND json_type(layout) = 'object')), org_id TEXT, refreshed_from INTEGER REFERENCES snapshot (id) ON DELETE SET NULL) STRICT;
 
 CREATE INDEX snapshot_by_source ON snapshot (source_id, id);
 
@@ -48,7 +48,7 @@ CREATE TABLE inventory_item (
   -- As the org reported it.
   last_modified_at TEXT,
   namespace_prefix TEXT,
-  manageable_state TEXT, listed INTEGER NOT NULL DEFAULT 1 CHECK (listed IN (0, 1)), retrieved INTEGER NOT NULL DEFAULT 0 CHECK (retrieved IN (0, 1)), came_back_as TEXT CHECK (came_back_as IS NULL OR came_back_as <> ''),
+  manageable_state TEXT, listed INTEGER NOT NULL DEFAULT 1 CHECK (listed IN (0, 1)), retrieved INTEGER NOT NULL DEFAULT 0 CHECK (retrieved IN (0, 1)), came_back_as TEXT CHECK (came_back_as IS NULL OR came_back_as <> ''), taken_over INTEGER NOT NULL DEFAULT 0 CHECK (taken_over IN (0, 1)),
   PRIMARY KEY (snapshot_id, type, full_name)
 ) STRICT, WITHOUT ROWID;
 

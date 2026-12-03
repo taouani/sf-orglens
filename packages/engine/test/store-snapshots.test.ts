@@ -81,6 +81,8 @@ describe.each(DRIVERS)('snapshots with $name', (driver) => {
       layout: null,
       files: 3,
       bytes: 21,
+      refreshedFrom: null,
+      takenOver: 0,
     });
     // How it ended is set at the end, and so is the commit: whether it holds one is known only then.
     finishSnapshot(store, id, { status: 'complete', finishedAt: T1, gitCommit: 'c'.repeat(40) });

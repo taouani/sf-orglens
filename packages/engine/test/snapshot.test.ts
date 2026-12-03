@@ -119,6 +119,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('snapshot
         commit,
         files: 4,
         bytes: FILES.reduce((sum, path) => sum + readFileSync(join(repo.dir, ...path.split('/'))).byteLength, 0),
+        refreshedFrom: null,
+        takenOver: 0,
       },
       // The object and its field are analysed, and so are the class and its one method, which uses no type.
       types: [

@@ -77,6 +77,8 @@ export interface MockOrg {
   readonly listed: string[];
   /** Files the org hands out with every retrieve besides the classes, by their path in the package. */
   extraFiles: Record<string, string>;
+  /** The date of change the org lists a class with, by name, where it is not the one every other class has. */
+  modifiedAt: Record<string, string>;
   /** If set, a retrieve is refused with this code. */
   retrieveFault: string | null;
   /** The operations of the Metadata API that were asked for. */
@@ -108,6 +110,7 @@ export async function startMockOrg(publicKey: string): Promise<MockOrg> {
     extraTypes: [],
     listed: [],
     extraFiles: {},
+    modifiedAt: {},
     retrieveFault: null,
     operations: [],
     dependencies: null,
@@ -120,6 +123,8 @@ export async function startMockOrg(publicKey: string): Promise<MockOrg> {
         });
       }),
   };
+  /** The members the last retrieve named. */
+  let asked: string[] = [];
   /** Answers one request to the Metadata API. */
   const metadata = (body: string, classes: Readonly<Record<string, string>>): { status: number; body: string } => {
     if (!body.includes('<sessionId>the-session</sessionId>')) {
@@ -155,7 +160,7 @@ export async function startMockOrg(publicKey: string): Promise<MockOrg> {
         .map(
           (name, index) =>
             `<result><fileName>classes/${name}.cls</fileName><fullName>${name}</fullName><id>01pxx${String(index).padStart(10, '0')}AAA</id>` +
-            `<lastModifiedDate>2026-02-01T08:30:00.000Z</lastModifiedDate>` +
+            `<lastModifiedDate>${org.modifiedAt[name] ?? '2026-02-01T08:30:00.000Z'}</lastModifiedDate>` +
             (org.packaged.includes(name)
               ? '<manageableState>installed</manageableState><namespacePrefix>pkg</namespacePrefix>'
               : '<manageableState>unmanaged</manageableState>') +
@@ -165,6 +170,7 @@ export async function startMockOrg(publicKey: string): Promise<MockOrg> {
     }
     if (operation === 'retrieve') {
       if (org.retrieveFault !== null) return { status: 500, body: fault(org.retrieveFault, 'The org is busy') };
+      asked = [...body.matchAll(/<members>([^<]+)<\/members>/g)].map((match) => match[1] ?? '');
       return {
         status: 200,
         body: soap(
@@ -174,7 +180,9 @@ export async function startMockOrg(publicKey: string): Promise<MockOrg> {
     }
     if (operation === 'checkRetrieveStatus') {
       const files: Record<string, string> = { 'unpackaged/package.xml': `<Package xmlns="${NAMESPACE}"/>` };
-      for (const name of names.filter((one) => !org.withheld.includes(one))) {
+      // A retrieve hands out the classes it names, and a class the org does not list as well.
+      const handedOut = names.filter((one) => asked.includes(one) || org.unlisted.includes(one));
+      for (const name of handedOut.filter((one) => !org.withheld.includes(one))) {
         files[`unpackaged/classes/${name}.cls`] = classes[name] ?? '';
         files[`unpackaged/classes/${name}.cls-meta.xml`] = CLASS_META;
       }

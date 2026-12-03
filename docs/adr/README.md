@@ -145,6 +145,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0130](0130-the-sharing-of-a-class-and-how-a-statement-runs.md)            | Apex keeps the sharing of a class and how a statement runs                                                               | Accepted                                                               |            |
 | [0131](0131-the-answer-about-access.md)                                    | The answer about access                                                                                                  | Accepted                                                               |            |
 | [0132](0132-access-gained-and-lost.md)                                     | Access gained and lost                                                                                                   | Accepted                                                               |            |
+| [0133](0133-what-a-refresh-takes-over.md)                                  | What a refresh takes over                                                                                                | Accepted                                                               |            |
 
 ## Writing a record
 
