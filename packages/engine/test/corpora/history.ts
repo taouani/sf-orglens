@@ -9,16 +9,21 @@
  *   name       the codebases, default every one the manifest gives a `depth` of more than one
  *   --commits  how many commits of each, the pinned one and those before it along the first parents, default the
  *              depth of the codebase less one
+ *   --out      also writes the JSON it prints into that file
  *
  * Every file Git names is put in one of six groups. `listed`: a component of the comparison of the two snapshots that
  * is changed lists it, or one that is added or removed is resolved from it on the side that defines it. `explained`: a
  * component that is the same lists it with differences that the table of defaults explains. `sameMeaning`: both
- * snapshots hold it and no component lists it, because the two mean the same, such as a file whose spaces changed.
- * `notHeld`: neither snapshot holds it, as a file that the project ignores or that is no metadata. `moved`: one
- * snapshot holds it, the component it is a file of is defined on both sides, and no component lists it, because the
- * component means the same in another folder. Any other is `unlisted`: one snapshot holds it and no component lists it,
- * which is a change the comparison misses. A file that a component lists and Git does not name is `extra`, which is a
- * change the comparison makes up. `listed` and `sameMeaning` are counted, and the others named by their paths.
+ * snapshots hold it, no component lists it, and the component it is a file of was compared on both sides, because the
+ * two mean the same, such as a file whose spaces changed. `ignored`: neither snapshot holds it, and the `.forceignore`
+ * of the codebase leaves it out at the commit that has it, as a Git source applies it. `moved`: one snapshot holds it,
+ * the component it is a file of is defined and compared on both sides, and no component lists it, because the
+ * component means the same in another folder. Any other is `unlisted`, which is a change the comparison misses: also a
+ * file that neither snapshot holds because the Salesforce library makes no component of it. A file that a component
+ * lists and Git does not name is `extra`, which is a change the comparison makes up. `listed` and `sameMeaning` are
+ * counted, and the others named by their paths.
+ *
+ * The commits are those of the folder of the codebase, which must be at the commit the manifest pins.
  *
  * The codebases are not part of this repository (`pnpm run corpora:fetch`, with the `depth` of the manifest). Every
  * codebase gets a workspace of its own in a temporary folder, which is removed at the end. What the script prints holds
@@ -33,6 +38,7 @@ import { initWorkspace, openWorkspace } from '../../src/api/workspace.ts';
 import { nodeSqliteDriver } from '../../src/store/node-sqlite.ts';
 import { openStore } from '../../src/store/open.ts';
 import { readSnapshot, snapshotTree } from '../../src/store/snapshots.ts';
+import { ignoreFileCandidates, ignoreRules } from '../../src/sources/forceignore.ts';
 import { resolveComponents, type Resolution } from '../../src/sources/resolve.ts';
 
 const root = join(import.meta.dirname, '../../../..');
@@ -56,6 +62,28 @@ function git(cwd: string, args: readonly string[]): string {
   return result.stdout;
 }
 
+/** The bytes of a file at a commit, or null where the commit has no such file. */
+function blobAt(cwd: string, commit: string, path: string): Uint8Array | null {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  const result = spawnSync('git', ['cat-file', 'blob', `${commit}:${path}`], { cwd, env, maxBuffer: 1 << 28 });
+  return result.status === 0 ? result.stdout : null;
+}
+
+/**
+ * Whether the `.forceignore` of the codebase leaves a file out at a commit, as a Git source applies it
+ * (`sources/local.ts`): each package folder follows the nearest `.forceignore`, in it or in a folder above it.
+ */
+function ignoredAt(cwd: string, commit: string, dirs: readonly string[]): (path: string) => boolean {
+  const excludes = dirs.map((dir) => {
+    for (const candidate of ignoreFileCandidates(dir)) {
+      const content = blobAt(cwd, commit, candidate);
+      if (content !== null) return { dir, rule: ignoreRules(candidate, content) };
+    }
+    return { dir, rule: (): boolean => false };
+  });
+  return (path) => excludes.some(({ dir, rule }) => path.startsWith(`${dir}/`) && rule(path));
+}
+
 /** What one commit changes, by Git and by the comparison, and how the two agree. */
 interface CommitResult {
   readonly commit: string;
@@ -65,11 +93,14 @@ interface CommitResult {
   readonly listed: number;
   readonly explained: readonly string[];
   readonly sameMeaning: number;
-  readonly notHeld: readonly string[];
+  readonly ignored: readonly string[];
   readonly moved: readonly string[];
   readonly unlisted: readonly string[];
   readonly extra: readonly string[];
-  /** The components the comparison counts as changed whose files do not differ: the analyses differ in their parts. */
+  /**
+   * The components the comparison counts as changed and lists no file of: the analyses differ in their parts, or a file
+   * of parts, such as one of labels or of workflow rules, differs only in the entries of its parts.
+   */
   readonly changedWithoutFiles: number;
   /** The changes of `impactOfChanges`, as its counts give them. */
   readonly changes: { added: number; removed: number; changed: number; parts: number; asked: number; results: number };
@@ -87,6 +118,10 @@ const byText = (one: string, other: string): number => (one < other ? -1 : one >
 
 async function history(corpus: Corpus, commits: number): Promise<CommitResult[]> {
   const repository = join(root, '.corpora', corpus.name);
+  const head = git(repository, ['rev-parse', 'HEAD']).trim();
+  if (head !== corpus.commit) {
+    throw new Error(`${corpus.name}: the folder is at ${head}, not at ${corpus.commit}. Run "pnpm run corpora:fetch".`);
+  }
   const chain = git(repository, ['rev-list', '--first-parent', `--max-count=${String(commits)}`, 'HEAD'])
     .trim()
     .split('\n')
@@ -156,18 +191,35 @@ async function history(corpus: Corpus, commits: number): Promise<CommitResult[]>
         if (component.change === 'changed' && component.files.length === 0) changedWithoutFiles += 1;
       }
 
-      const named = git(repository, ['diff', '--name-status', '--no-renames', parent, commit, '--', ...corpus.paths])
-        .split('\n')
-        .filter((line) => line !== '')
-        .map((line) => {
-          const [status = '', path = ''] = line.split('\t');
-          return { status: status.charAt(0), path };
-        });
+      // With -z Git writes each status and path as they are, ended by a zero byte, and quotes no path.
+      const fields = git(repository, [
+        'diff',
+        '--name-status',
+        '-z',
+        '--no-renames',
+        parent,
+        commit,
+        '--',
+        ...corpus.paths,
+      ])
+        .split('\0')
+        .filter((field) => field !== '');
+      const named: { status: string; path: string }[] = [];
+      for (let at = 0; at + 1 < fields.length; at += 2) {
+        named.push({ status: (fields[at] ?? '').charAt(0), path: fields[at + 1] ?? '' });
+      }
+      const ignoredBy = {
+        first: ignoredAt(repository, parent, corpus.paths),
+        second: ignoredAt(repository, commit, corpus.paths),
+      };
+      const notCompared = new Set(comparison.notCompared.map((one) => `${one.side}\n${one.type}\n${one.fullName}`));
+      const compared = (side: 'first' | 'second', owner: string | undefined): boolean =>
+        owner !== undefined && !notCompared.has(`${side}\n${owner}`);
       const counts: Record<string, number> = {};
       let inListed = 0;
       const inExplained: string[] = [];
       let sameMeaning = 0;
-      const notHeld: string[] = [];
+      const ignored: string[] = [];
       const moved: string[] = [];
       const unlisted: string[] = [];
       // The component each file is of, on the side that holds it.
@@ -181,14 +233,27 @@ async function history(corpus: Corpus, commits: number): Promise<CommitResult[]>
         counts[status] = (counts[status] ?? 0) + 1;
         if (listed.has(path)) inListed += 1;
         else if (explained.has(path)) inExplained.push(path);
-        else if (!held.first.has(path) && !held.second.has(path)) notHeld.push(path);
-        else if (held.first.has(path) && held.second.has(path)) sameMeaning += 1;
-        else {
+        else if (!held.first.has(path) && !held.second.has(path)) {
+          // A file Git adds is only at the second commit, one it deletes only at the first.
+          const ignoredThere =
+            status === 'A'
+              ? ignoredBy.second(path)
+              : status === 'D'
+                ? ignoredBy.first(path)
+                : ignoredBy.first(path) && ignoredBy.second(path);
+          if (ignoredThere) ignored.push(path);
+          else unlisted.push(path);
+        } else if (held.first.has(path) && held.second.has(path)) {
+          if (compared('first', owners.first.get(path)) && compared('second', owners.second.get(path)))
+            sameMeaning += 1;
+          else unlisted.push(path);
+        } else {
           const side = held.first.has(path) ? 'first' : 'second';
           const other = side === 'first' ? 'second' : 'first';
           const owner = owners[side].get(path);
-          if (owner !== undefined && definedBy[other].has(owner)) moved.push(path);
-          else unlisted.push(path);
+          if (owner !== undefined && definedBy[other].has(owner) && compared(side, owner) && compared(other, owner)) {
+            moved.push(path);
+          } else unlisted.push(path);
         }
       }
       const byGit = new Set(named.map(({ path }) => path));
@@ -201,7 +266,7 @@ async function history(corpus: Corpus, commits: number): Promise<CommitResult[]>
         listed: inListed,
         explained: inExplained.sort(byText),
         sameMeaning,
-        notHeld: notHeld.sort(byText),
+        ignored: ignored.sort(byText),
         moved: moved.sort(byText),
         unlisted: unlisted.sort(byText),
         extra,
@@ -254,6 +319,7 @@ if (import.meta.main) {
   for (const corpus of chosen) {
     if (!existsSync(join(root, '.corpora', corpus.name))) {
       console.error(`${corpus.name}: not downloaded. Run "pnpm run corpora:fetch".`);
+      process.exitCode = 1;
       continue;
     }
     const commits = commitsAsked === undefined ? (corpus.depth ?? 1) - 1 : Number(commitsAsked);

@@ -140,7 +140,10 @@ try {
 }
 const args = process.argv.slice(2);
 if (args.includes('--list')) {
-  for (const corpus of corpora) console.log(`${corpus.name}  ${corpus.commit}  ${corpus.licence}  ${corpus.url}`);
+  for (const corpus of corpora) {
+    const depth = corpus.depth === undefined ? '' : `  depth ${String(corpus.depth)}`;
+    console.log(`${corpus.name}  ${corpus.commit}  ${corpus.licence}  ${corpus.url}${depth}`);
+  }
 } else {
   const unknown = args.filter((name) => !corpora.some((corpus) => corpus.name === name));
   if (unknown.length > 0) fail(`No corpus named ${unknown.join(', ')}. Run with --list to see the names.`);

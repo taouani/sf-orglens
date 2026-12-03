@@ -10,7 +10,8 @@ of the fixture project, is held by `compare-history.test.ts`, which runs in CI.
 
 A claim marked `[history]` is from one run of `pnpm run corpora:history` on 3 December 2026, on a virtual machine with
 Linux and Node.js v24.22.3. A claim marked `[by hand]` was read in the files of the codebases at their commits, or in
-the JSON of the answers of a commit, which the script does not print.
+the JSON of the answers of a commit, which the script does not print. `[unverified]` marks what I did not check, and
+`[my reading]` a conclusion of mine from what was checked.
 
 ## How it was taken
 
@@ -19,21 +20,24 @@ with the commit it is pinned at and the 20 commits before it, along the first pa
 among those commits `[by hand]`. The commits of apex-recipes are from 29 September to 1 November 2026, those of
 nebula-logger from 23 February to 25 August 2026 `[by hand]`.
 
-`packages/engine/test/corpora/history.ts` gives each codebase a new workspace with a Git source of its package
-folders, as `fixtures/corpora.toml` names them (`force-app`, and `nebula-logger/core`). For each of the 20 commits,
-the pinned one last, it asks the engine what `orglens impact --base <parent> --head <commit>` asks
-(`impactOfChanges` of the workspace): a snapshot at each of the two commits, their analyses, their comparison, and the
-answers about each change. It then compares the same two snapshots again (`compare` of the workspace) and puts each
-file that `git diff --name-status --no-renames <parent> <commit>` names in the package folders in one group:
+`packages/engine/test/corpora/history.ts` gives each codebase a new workspace with a Git source of its package folders,
+as `fixtures/corpora.toml` names them (`force-app`, and `nebula-logger/core`). For each of the 20 commits, the pinned
+one last, it asks the engine what `orglens impact --base <parent> --head <commit>` asks (`impactOfChanges` of the
+workspace): a snapshot at each of the two commits, their analyses, their comparison, and the answers about each change.
+It then compares the same two snapshots again (`compare` of the workspace) and puts each file that
+`git diff --name-status -z --no-renames <parent> <commit>` names in the package folders in one group:
 
 - **listed**: a component of the comparison that is changed lists the file, or a component that is added or removed is
   made of it on the side that defines it;
 - **explained**: a component that is the same lists the file, with differences that the table of defaults explains;
-- **same meaning**: both snapshots hold the file and no component lists it, because the two mean the same;
-- **not held**: neither snapshot holds the file, because the project ignores it or it is no metadata;
-- **moved**: one snapshot holds the file, the component it is a file of is defined on both sides, and no component
-  lists it, because the component means the same in another folder;
-- **unlisted**: any other file, which is a change the comparison misses.
+- **same meaning**: both snapshots hold the file, no component lists it, and the component it is a file of was compared
+  on both sides, because the two mean the same;
+- **ignored**: neither snapshot holds the file, and the `.forceignore` of the codebase leaves it out at the commit that
+  has it, as a Git source applies it;
+- **moved**: one snapshot holds the file, the component it is a file of is defined and compared on both sides, and no
+  component lists it, because the component means the same in another folder;
+- **unlisted**: any other file, which is a change the comparison misses, also one that neither snapshot holds because
+  the Salesforce library makes no component of it.
 
 A file that a component lists and Git does not name is **extra**, which is a change the comparison makes up. The
 script prints the groups by commit, with the counts of the answers, and paths and keys of the codebases, but no text
@@ -48,7 +52,7 @@ of them.
 | listed | 400 | 501 |
 | explained | 0 | 3 |
 | same meaning | 0 | 0 |
-| not held | 4 | 47 |
+| ignored | 4 | 47 |
 | moved | 0 | 8 |
 | unlisted | 0 | 0 |
 | extra | 0 | 0 |
@@ -67,8 +71,8 @@ All numbers are `[history]`.
 **Every file Git names is accounted for, and nothing is made up.** No file is unlisted and none is extra, in 40
 commits `[history]`. The groups other than `listed` are each what the rules say:
 
-- The 51 files that neither snapshot holds are ignored by the `.forceignore` of their codebase `[by hand]`: 47 test
-  files of Jest and their data below `__tests__` (3 in apex-recipes, 44 in nebula-logger), one `.eslintrc.json` of
+- The 51 ignored files are left out by the `.forceignore` of their codebase `[history]`, by these rules `[by hand]`: 47
+  test files of Jest and their data below `__tests__` (3 in apex-recipes, 44 in nebula-logger), one `.eslintrc.json` of
   apex-recipes, and three files of a static resource of nebula-logger that its `.forceignore` names one by one.
 - The 3 explained files are fields of `LogEntryTag__c` in the release commit `a5cac078e574` of nebula-logger, to each
   of which the commit adds `<trackHistory>false</trackHistory>` and nothing else `[by hand]`. The table of defaults
@@ -80,23 +84,24 @@ commits `[history]`. The groups other than `listed` are each what the rules say:
 No component is changed with no file that differs (`changedWithoutFiles`), and no comparison has a component it
 cannot place (`notCompared`) or one it may lack only because it did not read it (`notRead`) `[history]`.
 
-**No change set with a change is complete.** A change set is complete only where every answer in it is. The 4
-change sets of apex-recipes and the 17 of nebula-logger that change a file of the package folders are not, and the
-others change nothing `[history]`. Of the one read, the change of a static resource in commit `a8042b944509` of
-apex-recipes, the answer names in `notCovered` the types the snapshot holds that the analysis does not read, or reads
-in part, and that can name a static resource, such as page layouts, a Lightning page and Lightning web components
-`[by hand]`. None of the 40 may miss something (`mayMiss`): nothing of a type the analysis reads was left unread, and
-no analysis had an error `[history]`.
+**No change set with a change is complete.** A change set is complete only where every answer in it is. The 4 change
+sets of apex-recipes and the 17 of nebula-logger that change a file of the package folders are not, and the others
+change nothing `[history]`. Of the one read, the change of a static resource in commit `a8042b944509` of apex-recipes,
+the answer names in `notCovered` the types the snapshot holds that the analysis does not read, or reads in part, and
+that can name a static resource, such as page layouts, a Lightning page and Lightning web components `[by hand]`. None
+of the 40 change sets may miss something (`mayMiss`): nothing of a type the analysis reads was left unread, and no
+analysis had an error `[history]`.
 
 ## The 40 verdicts `refused`
 
 Between two commits, a removed component is judged on its delete (record 0123). In these commits no whole component is
-removed, but members of classes are: in 5 commits of nebula-logger, 16 members, of which 12 have results, so their
-answers have verdicts, and no other commit has one `[history]`. Every one of the 40 `refused` is a result at depth 1, a
-class, a member or a Lightning web component that names the removed member in the first commit `[history]`. The commits
-are of the main line of the codebase, which as far as I know compiles at each of them `[unverified]`, so what names the
-removed member in the first commit names in the second a member that commit defines, or nothing, and Salesforce takes
-the commit: each of the 40 verdicts is wrong for the change set `[my reading]`. They are of three kinds:
+removed, but members of classes are: in 6 commits of nebula-logger, 17 members. 12 of them, in 5 commits, have results,
+so their answers have verdicts, and no other answer has one `[by hand]`. The member of the sixth commit, `57ffd2cfbf11`,
+is a test method, which nothing refers to. Every one of the 40 `refused` is a result at depth 1, a class, a member or a
+Lightning web component that names the removed member in the first commit `[by hand]`. The commits are of the main line
+of the codebase, which as far as I know compiles at each of them `[unverified]`, so what names the removed member in the
+first commit names in the second a member that commit defines, or nothing, and Salesforce takes the commit: each of the
+40 verdicts is wrong for the change set `[my reading]`. They are of three kinds:
 
 - **A member the commit removes and whose users it changes**, 32 results in commits `55ba832d1d51` and `f649b84e644c`: a
   method and a property of `Logger`, and three methods of `LogEntryEventBuilder` and its inner class, whose users the
@@ -111,12 +116,14 @@ the commit: each of the 40 verdicts is wrong for the change set `[my reading]`. 
   `LoggerStackTrace.IGNORED_APEX_ORIGINS`, the class and two methods of it that read the name. The commit does not
   change the two methods: they read the property in the second commit `[by hand]`.
 
-Each of the three is a limit of record 0123 that the history of the fixture does not show: it removes whole
-components, and no member of a class alone `[by hand]`. Of the 5,499 results `reached`, 25 are results the second
-commit removes as well, 30 are found through one it removes, 23 through one that is `refused`, and 5,421 through one
-whose change still works for them `[by hand]`. A verdict `refused` is the
-strongest there is, so a change set with one is shown at its worst, and `--fail-on refused` would have ended 5 of the
-17 commits of nebula-logger with `3`. Reading the second commit for a call of a removed member, by its name, would
+Each of the three is a limit that record 0123 states under "What is not done": only of a removed field or object is a
+result that the second commit changes found to name it no more, and a component renamed in the second commit is judged
+under its old name. Here it shows on code I did not write, and for members of a class, which the history of the fixture
+does not hold: it removes whole components, and no member of a class alone `[by hand]`. Of the 5,499 results `reached`,
+25 are results the second commit removes as well, 30 are found through one it removes, 23 through one that is `refused`,
+and 5,421 through one whose verdict the rules give as "what it refers to still works" `[by hand]`. A verdict `refused`
+is the strongest there is, so a change set with one is shown at its worst, and `--fail-on refused` would have ended 5 of
+the 17 commits of nebula-logger with `3`. Reading the second commit for a call of a removed member, by its name, would
 take most of the 40 `[unverified]`; this is for the work of the correctness gate.
 
 ## Limits
