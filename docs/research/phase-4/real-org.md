@@ -2,7 +2,7 @@
 
 What the runs against the test org showed after the fixture project grew from 148 to 157 components with the
 profile, the permission sets, the group and the muting permission set of Phase 4, recorded on 2 and 3 December 2026.
-Six runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all started by the maintainer on
+Seven runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all started by the maintainer on
 `main`:
 
 - run 38, with the steps "deploy and read", at the commit of pull request 143;
@@ -15,13 +15,15 @@ Six runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used,
 - run 42, with the step "read", at the commit of pull request 157, which gave the fixture profile the user permissions
   of run 41 (section 10);
 - run 43, with the step "read", at the commit of pull request 166, the first run with the retrieve of the access
-  components of work package 6 (section 11).
+  components of work package 6 (section 11);
+- run 44, with the step "read", at the commit of pull request 167, which asks for the definitions of the flows in that
+  retrieve (section 12).
 
 Their logs are public. Every number of the org here is taken from those logs, and the numbers of the project from its
 files. Nothing was read from the org in another way, and no file of the org was kept. The note of Phase 3,
 [`../phase-3/real-org.md`](../phase-3/real-org.md), describes the org and the steps "deploy" and "read". This note
 says what is new: the three steps of work package 2 that answer Q4, Q5 and Q6 of the plan (decision records 0105,
-0106 and 0107), sections 8 to 10 the comparison of work package 3, and section 11 the retrieve of the access
+0106 and 0107), sections 8 to 10 the comparison of work package 3, and sections 11 and 12 the retrieve of the access
 components of work package 6. Each claim is marked with the run that shows it, such as `[run 38]`, or with
 `[my reading]` where it rests on my reading of the code or the files, or with `[unverified]`.
 
@@ -56,8 +58,9 @@ In short:
 - **The retrieve of the access components brings all 77 of the test org back** `[run 43]`, and the permission sets of
   the fixture project hold every grant of their files, which meets the second half of pass mark 5. The profile of the
   project lost the 8 entries for flows its chunk had given it, of which those for the 7 flows of the project gave
-  nothing. The retrieve held the flows without their definitions, which I read as the cause `[my reading]`, and
-  record 0128 asks for those too (section 11).
+  nothing. The retrieve held the flows without their definitions. Record 0128 asks for those too, and with them the
+  profile got its 8 entries back, and nothing else of the files, the components, the cross-check or the descriptions
+  moved `[run 44]`, which I read as the effect of the definitions `[my reading]` (sections 11 and 12).
 
 ## Conditions
 
@@ -520,4 +523,39 @@ profile of another org that does would have lost it where Salesforce leaves such
 **What the next run shows.** With record 0128, the line of the 8 entries `flowAccesses` of the profile should come
 back in the explained differences, and the line of the retrieve counts the definitions of the flows `[my reading]`.
 Whether an entry that gives access to a flow comes back with them is not shown on the test org: the profile of the
-project gives access to no flow.
+project gives access to no flow. Run 44 showed the first two (section 12).
+
+## 12. The definitions of the flows in run 44 (record 0128)
+
+Run 44 ran the step "read" on 3 December 2026 at 09:40 UTC, at the commit of pull request 167, which makes the retrieve
+of the access components ask for the definition of each flow (record 0128). It deployed nothing. The snapshot took 263
+seconds and was `partial` for the same 6 components of the org as in runs 42 and 43, none of the fixture project. The
+cross-check compared 343 rows, which are 342 pairs, and missed 0 `[run 44]`.
+
+**The retrieve** `[run 44]`. After the 3 chunks, the snapshot retrieved the 77 profiles, permission sets, groups and
+muting permission sets again, with the same 653 components they can give access to and 8 definitions of flows, one for
+each flow of the org, in 1 retrieve of 66.9 seconds, 7.9 seconds more than in run 43. All 77 came back whole. The
+snapshot asked the Metadata API 405 times, 5 fewer than in run 43. A snapshot asks whether a retrieve has ended at
+most every 5 seconds, the first chunk took 143.8 seconds where it took 190.6, and the second chunk and the retrieve of
+the access components took 4.0 and 7.9 seconds more, so I read the 5 as fewer of those questions `[my reading]`. The
+largest memory of the process was 623 MB, 627 in run 43. The snapshot held the same 5,174 files, with 41,715 bytes
+more, which is 45 times 927. Eight entries `flowAccesses` that give nothing take about 900 bytes in the form of the
+file of the profile of the project, with the names of its 7 flows and an eighth, and the test org has 45 profiles, 44
+of which only the org holds, so I read the bytes as the same 8 entries in each profile `[my reading]`. The public log
+does not show the entries of a profile outside the project.
+
+**The entries for flows of the profile** `[run 44]`. The table of explained differences has the line of run 42 again:
+the profile `Billing_Clerk`, `flowAccesses`, the org added, 1 file, 8 entries, 8 explained. Apart from that line, the
+line of the retrieve and the times, the requests, the memory and the bytes above, the output of the step is the same
+as in run 43, line by line: the files of the project (110 the same, 77 the same but for defaults, 1 different only by
+the user of the outbound message), its components (76, 79 and 2), the 3 components with references only one side
+holds, the cross-check and the descriptions. Of what can move what the org hands out, pull request 167 changed only the
+members of that retrieve, besides its note and the line the step prints of it, and nothing was deployed between the
+two runs, so the definitions brought the entries back `[my reading]`. That is
+what [forcedotcom/cli#2856](https://github.com/forcedotcom/cli/issues/2856) reports, and what record 0128 expected.
+The entries give nothing, so the analysis has no reference more, and the cross-check is as in run 43.
+
+**What is still not shown.** Whether an entry that gives access to a flow comes back is not shown on the test org, as
+the profile of the project gives access to no flow. Where the retrieve does not hold the definition of a flow, because
+a source leaves `FlowDefinition` out or its definition did not come back, a profile can lack its entry for that flow,
+and no warning says so: record 0128 left the warning until this run, and it is not built yet.

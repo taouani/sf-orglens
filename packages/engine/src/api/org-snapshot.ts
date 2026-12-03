@@ -219,8 +219,8 @@ const GRANTED_TYPES: readonly string[] = [
 /**
  * What the retrieve of their own asks for besides, though no entry names it: the definition of each flow. A profile
  * came back with no entry `flowAccesses` from a retrieve that held the flows without their definitions, in runs 39 and
- * 43 of "Live org", and an issue of the Salesforce command line reports the entry once the definition was asked for.
- * That the definitions bring the entries back is not measured yet (decision record 0128).
+ * 43 of "Live org", and with its entries from one that held them too, in run 44, as an issue of the Salesforce command
+ * line reports (decision record 0128).
  */
 const BESIDE_TYPES: readonly string[] = ['FlowDefinition'];
 const ACCESS_NOTE = 'Holds only a part of the access settings.';
