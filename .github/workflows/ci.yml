@@ -15,16 +15,17 @@ concurrency:
 
 jobs:
   check:
-    name: Check (${{ matrix.os }}, Node ${{ matrix.node }})
+    name: Check (${{ matrix.os }}, Node ${{ matrix.node }}, ${{ matrix.temp }} temp, ${{ matrix.round }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        # Diagnostics of issue #175, not for merging: Windows only, twice.
+        # Diagnostics of issue #175, not for merging: Windows only, the temporary folder of the system or of the runner.
         os: [windows-latest]
-        node: ['24', '26']
-        round: [1, 2, 3]
+        node: ['24']
+        temp: [system, runner]
+        round: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,10 +39,51 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm run build
+      - name: Temporary folder on the disk of the workspace
+        if: matrix.temp == 'runner'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'tmp'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          "TEMP=$dir" >> $env:GITHUB_ENV
+          "TMP=$dir" >> $env:GITHUB_ENV
+      - name: Machine before the tests
+        shell: pwsh
+        run: |
+          "TEMP=$env:TEMP RUNNER_TEMP=$env:RUNNER_TEMP WORKSPACE=$env:GITHUB_WORKSPACE"
+          Get-CimInstance Win32_ComputerSystem | Format-List NumberOfLogicalProcessors, TotalPhysicalMemory
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free, Root
+          Get-PhysicalDisk | Format-Table FriendlyName, MediaType, BusType, Size
+          Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, OnAccessProtectionEnabled, AntivirusEnabled
+          (Get-MpPreference).ExclusionPath
+          $counters = @(
+            '\Processor(_Total)\% Processor Time',
+            '\System\Processor Queue Length',
+            '\Memory\Available MBytes',
+            '\Memory\Pages/sec',
+            '\LogicalDisk(C:)\Avg. Disk sec/Write',
+            '\LogicalDisk(C:)\Current Disk Queue Length',
+            '\LogicalDisk(C:)\Disk Writes/sec',
+            '\LogicalDisk(C:)\Disk Write Bytes/sec',
+            '\LogicalDisk(D:)\Avg. Disk sec/Write',
+            '\LogicalDisk(D:)\Current Disk Queue Length',
+            '\LogicalDisk(D:)\Disk Writes/sec',
+            '\LogicalDisk(D:)\Disk Write Bytes/sec'
+          )
+          Start-Process -FilePath typeperf -ArgumentList (@($counters | ForEach-Object { '"' + $_ + '"' }) + @('-si', '2', '-f', 'CSV', '-y', '-o', "$env:RUNNER_TEMP\perf.csv")) -WindowStyle Hidden
+          $watch = 'while ($true) { $n = Get-Process node -ErrorAction SilentlyContinue; $g = Get-Process git -ErrorAction SilentlyContinue; "{0:HH:mm:ss} node={1} nodeMB={2:N0} git={3}" -f (Get-Date).ToUniversalTime(), @($n).Count, (($n | Measure-Object WorkingSet64 -Sum).Sum / 1MB), @($g).Count | Add-Content "$env:RUNNER_TEMP\procs.txt"; Start-Sleep 5 }'
+          Start-Process -FilePath pwsh -ArgumentList @('-NoProfile', '-Command', $watch) -WindowStyle Hidden
       - name: Tests with coverage
         run: pnpm run coverage
         env:
           ORGLENS_MOCK_TRACE: '1'
+      - name: Machine during the tests
+        if: always()
+        shell: pwsh
+        run: |
+          Stop-Process -Name typeperf -ErrorAction SilentlyContinue
+          Get-Content "$env:RUNNER_TEMP\perf.csv"
+          Get-Content "$env:RUNNER_TEMP\procs.txt"
 
   package:
     name: Package smoke test (${{ matrix.os }})

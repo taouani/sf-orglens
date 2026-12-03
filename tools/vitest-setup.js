@@ -36,3 +36,17 @@ process.env.SF_USE_GENERIC_UNIX_KEYCHAIN = 'true';
 process.on('exit', () => {
   rmSync(home, { recursive: true, force: true, maxRetries: 3 });
 });
+
+// Diagnostics of issue #175, not for merging: says when the event loop of this process was held for long.
+if (process.env.ORGLENS_MOCK_TRACE !== undefined) {
+  let last = Date.now();
+  const tick = setInterval(() => {
+    const now = Date.now();
+    const late = now - last - 500;
+    if (late > 2_500) {
+      process.stderr.write(`[lag ${String(process.pid)}] ${new Date(now).toISOString()} held for ${String(late)} ms\n`);
+    }
+    last = now;
+  }, 500);
+  tick.unref();
+}
