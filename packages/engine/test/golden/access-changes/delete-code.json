@@ -1,0 +1,58 @@
+{
+  "holders": [
+    {
+      "key": "Profile:billing_clerk",
+      "type": "Profile",
+      "name": "Billing_Clerk",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "ApexClass:invoicecontroller",
+          "type": "ApexClass",
+          "change": "removed",
+          "gained": [],
+          "lost": null,
+          "component": "removed"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    },
+    {
+      "key": "PermissionSet:invoice_manager",
+      "type": "PermissionSet",
+      "name": "Invoice_Manager",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "ApexClass:invoicecontroller",
+          "type": "ApexClass",
+          "change": "removed",
+          "gained": [],
+          "lost": null,
+          "component": "removed"
+        },
+        {
+          "key": "ApexPage:invoicelist",
+          "type": "ApexPage",
+          "change": "removed",
+          "gained": [],
+          "lost": null,
+          "component": "removed"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    }
+  ],
+  "groups": [],
+  "outside": 0,
+  "notRead": 0,
+  "compared": true,
+  "warnings": [],
+  "complete": true
+}

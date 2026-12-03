@@ -12,6 +12,7 @@ import {
   openWorkspace,
   type CompareSide,
   type ComparedSnapshot,
+  type ComparisonAccess,
   type ComparisonComponent,
   type ComparisonDifference,
   type ComparisonNotRead,
@@ -1766,6 +1767,9 @@ function changesLines(
       }),
     ),
   );
+  if (!report.access.compared || report.access.holders.length + report.access.groups.length > 0) {
+    lines.push(...accessChangeLines(report.access, { first: commit(base), second: commit(head) }));
+  }
 
   for (const change of answered) {
     const { answer } = change;
@@ -1989,10 +1993,15 @@ function changesMarkdown(
     }
     return kept;
   };
+  // The access comes after the table and before the answers: its rows are left out after the answers, and before the
+  // rows of the table. What it says besides its rows is always there.
+  const accessOf = accessMarkdown(report.access, { first: commit(base), second: commit(head) });
   const notes = ['', cutRows(report.changes.length), '', cutAnswers(sections.length)];
   const fixed = length([...top, ...changes, ...foot, ...notes]);
-  const rowsKept = fitting(rows, MARKDOWN_CHARACTERS - fixed);
-  const kept = rowsKept < rows.length ? 0 : fitting(sections, MARKDOWN_CHARACTERS - fixed - length(rows));
+  const rowsKept = fitting(rows, MARKDOWN_CHARACTERS - fixed - length(accessOf.lines(0)));
+  const room = MARKDOWN_CHARACTERS - fixed - length(rows);
+  const access = accessOf.lines(rowsKept < rows.length ? 0 : room - accessOf.reserve);
+  const kept = rowsKept < rows.length ? 0 : fitting(sections, room - length(access));
   const rowsLeft = rows.length - rowsKept;
   const left = sections.length - kept;
   return `${[
@@ -2000,10 +2009,81 @@ function changesMarkdown(
     ...changes,
     ...rows.slice(0, rowsKept),
     ...(rowsLeft === 0 ? [] : ['', cutRows(rowsLeft)]),
+    ...access,
     ...sections.slice(0, kept),
     ...(left === 0 || rowsLeft > 0 ? [] : ['', cutAnswers(left)]),
     ...foot,
   ].join('\n')}\n`;
+}
+
+/**
+ * The access the second commit gives and the first does not, as Markdown, after the table of the changes (decision
+ * record 0132): at most `MOST_ACCESS_ROWS` rows of grants and user permissions, and as many groups. Nothing where the
+ * access is compared and no holder and no group differs. `reserve` is the length of everything but the rows, with the
+ * lines that say how many are left out counted with their longest numbers. `lines` keeps of the rows, from the first,
+ * those that fit into `room` characters beside the reserve, the grants before the groups: the lines are at most
+ * `reserve` and `room` long.
+ */
+function accessMarkdown(
+  access: ComparisonAccess,
+  names: Readonly<Record<'first' | 'second', string>>,
+): { readonly reserve: number; lines(room: number): string[] } {
+  if (access.compared && access.holders.length + access.groups.length === 0) return { reserve: 0, lines: () => [] };
+  const cell = (text: string): string => (text === '-' ? '–' : inHtml(text).replaceAll('|', '\\|'));
+  const rows = accessRows(access).map(
+    (row) =>
+      `| ${row.type} | ${codeCell(row.holder)}${row.holderNote} | ${row.component === null ? 'user permissions' : codeCell(row.component)}${row.componentNote} | ${cell(row.gains)} | ${cell(row.loses)} |`,
+  );
+  const groups = access.groups.map(
+    (group) =>
+      `| ${codeCell(group.name ?? group.key)}${group.change === 'changed' ? '' : ` (${group.change})`} | ${group.gained.length === 0 ? '–' : group.gained.map((one) => codeCell(namedOf(one))).join(', ')} | ${group.lost.length === 0 ? '–' : group.lost.map((one) => codeCell(namedOf(one))).join(', ')} |`,
+  );
+  const head = ['', '### Access gained and lost', '', ...accessSentences(access, names)];
+  const rowsHead = [
+    '',
+    `Gains is what ${names.second} gives and ${names.first} does not, and loses the other way round. Of a muting permission set, it is what it takes away from the permission sets of its groups.`,
+    '',
+    '| Type | Name | Component | Gains | Loses |',
+    '| --- | --- | --- | --- | --- |',
+  ];
+  const groupsHead = ['', '| Group | Holds | No longer holds |', '| --- | --- | --- |'];
+  const left = (n: number, one: string, many: string): string[] => [
+    '',
+    `${count(n, one, many)} not listed here: \`--json\` lists ${n === 1 ? 'it' : 'them all'}.`,
+  ];
+  const leftRows = (n: number): string[] =>
+    left(n, 'row of grants and user permissions is', 'rows of grants and user permissions are');
+  const leftGroups = (n: number): string[] => left(n, 'group is', 'groups are');
+  const length = (lines: readonly string[]): number => lines.reduce((sum, line) => sum + line.length + 1, 0);
+  const reserve =
+    access.compared && rows.length + groups.length > 0
+      ? length([...head, ...rowsHead, ...leftRows(rows.length), ...groupsHead, ...leftGroups(groups.length)])
+      : length(head);
+  /** How many of the lines, from the first and at most `MOST_ACCESS_ROWS`, fit into `room` characters. */
+  const fitting = (lines: readonly string[], room: number): number => {
+    let used = 0;
+    let kept = 0;
+    for (const line of lines.slice(0, MOST_ACCESS_ROWS)) {
+      used += line.length + 1;
+      if (used > room) break;
+      kept += 1;
+    }
+    return kept;
+  };
+  return {
+    reserve,
+    lines: (room) => {
+      const rowsKept = fitting(rows, room);
+      const groupsKept = fitting(groups, room - length(rows.slice(0, rowsKept)));
+      return [
+        ...head,
+        ...(rowsKept === 0 ? [] : [...rowsHead, ...rows.slice(0, rowsKept)]),
+        ...(rowsKept < rows.length ? leftRows(rows.length - rowsKept) : []),
+        ...(groupsKept === 0 ? [] : [...groupsHead, ...groups.slice(0, groupsKept)]),
+        ...(groupsKept < groups.length ? leftGroups(groups.length - groupsKept) : []),
+      ];
+    },
+  };
 }
 
 /** The line of the Markdown that says how many changes the table leaves out. */
@@ -2525,6 +2605,150 @@ function someOf(lines: readonly string[], most: number, indent: string): string[
   return [...lines.slice(0, most), `${indent}and ${String(lines.length - most)} more: --json lists them all`];
 }
 
+/**
+ * At most this many rows of grants and user permissions, and of groups, are listed of the access two snapshots give.
+ * The JSON holds them all.
+ */
+const MOST_ACCESS_ROWS = 50;
+
+/** A row of what a holder gains and loses: of a grant, or of its user permissions. */
+interface AccessRow {
+  readonly type: string;
+  /** The name of the holder. */
+  readonly holder: string;
+  /** ` (added)` or ` (removed)` where a side holds the holder alone, else empty. */
+  readonly holderNote: string;
+  /** The key of the component, or `null` for the user permissions. */
+  readonly component: string | null;
+  /** ` (added)` or ` (removed)` where a side defines the component alone, else empty. */
+  readonly componentNote: string;
+  readonly gains: string;
+  readonly loses: string;
+}
+
+/** What a list of access words says in a cell: the words, `access` for the one access there is, `-` for none. */
+const accessWords = (words: readonly string[] | null): string =>
+  words === null ? 'access' : words.length === 0 ? '-' : words.join(', ');
+
+/** The rows of the grants and the user permissions that differ, holder by holder, as the report orders them. */
+function accessRows(access: ComparisonAccess): AccessRow[] {
+  return access.holders.flatMap((holder) => {
+    const of = {
+      type: holder.type,
+      holder: holder.name ?? holder.key,
+      holderNote: holder.change === 'changed' ? '' : ` (${holder.change})`,
+    };
+    const permissions = holder.userPermissions;
+    return [
+      ...holder.grants.map((grant) => ({
+        ...of,
+        component: grant.key,
+        componentNote: grant.component === null ? '' : ` (${grant.component})`,
+        gains: accessWords(grant.gained),
+        loses: accessWords(grant.lost),
+      })),
+      ...(permissions.gained.length + permissions.lost.length === 0
+        ? []
+        : [
+            {
+              ...of,
+              component: null,
+              componentNote: '',
+              gains: accessWords(permissions.gained),
+              loses: accessWords(permissions.lost),
+            },
+          ]),
+    ];
+  });
+}
+
+/** The name of a group or a set of a group, as a side spells it. */
+const namedOf = (one: { readonly key: string; readonly name: string | null }): string => one.name ?? one.key;
+
+/**
+ * What a report of access says before its tables: how many holders and groups differ, that no user is named, and
+ * what is not compared. `names` name the two sides.
+ */
+function accessSentences(access: ComparisonAccess, names: Readonly<Record<'first' | 'second', string>>): string[] {
+  if (!access.compared) {
+    return [
+      `The access of ${names.second} is not held against ${names.first}: a grant is a reference of the analysis, and what the analyses found is not compared.`,
+    ];
+  }
+  const holders = access.holders.length;
+  const groups = access.groups.length;
+  const who =
+    holders === 0
+      ? 'no profile, permission set or muting permission set gains or loses access'
+      : `${count(holders, 'profile, permission set or muting permission set gains', 'profiles, permission sets and muting permission sets gain')} or ${holders === 1 ? 'loses' : 'lose'} access`;
+  const lines = [
+    `Access of ${names.second} held against ${names.first}: ${who}${groups === 0 ? '' : `, and ${count(groups, 'permission set group holds', 'permission set groups hold')} other sets`}. No user is named: which users hold a profile or a permission set is kept in records of the org, which OrgLens does not read.`,
+  ];
+  for (const side of ['first', 'second'] as const) {
+    const codes = access.warnings.filter((warning) => warning.side === side).map((warning) => warning.code);
+    if (codes.length > 0) {
+      lines.push(
+        `The profiles and permission sets of ${names[side]} may hold less than the org gives: its reading has the ${codes.length === 1 ? 'warning' : 'warnings'} ${codes.join(' and ')}.`,
+      );
+    }
+  }
+  if (access.outside > 0) {
+    lines.push(
+      `${count(access.outside, 'grant or set of a group that only an org holds is', 'grants and sets of groups that only an org holds are')} of components the repository does not define, which an org writes for every component it was read with: no difference.`,
+    );
+  }
+  if (access.notRead > 0) {
+    lines.push(
+      `${count(access.notRead, 'grant, holder, group or set of a group is', 'grants, holders, groups and sets of groups are')} of what a side did not read, and not compared.`,
+    );
+  }
+  return lines;
+}
+
+/** The text of the access two snapshots give (decision record 0132), after what else a report says. */
+function accessChangeLines(access: ComparisonAccess, names: Readonly<Record<'first' | 'second', string>>): string[] {
+  const lines = ['', ...accessSentences(access, names)];
+  const rows = accessRows(access);
+  if (rows.length > 0) {
+    lines.push(
+      `GAINS is what ${names.second} gives and ${names.first} does not, and LOSES the other way round. Of a muting permission set, it is what it takes away from the permission sets of its groups.`,
+      ...someOf(
+        table(
+          ['TYPE', 'NAME', 'COMPONENT', 'GAINS', 'LOSES'],
+          rows.map((row) => [
+            row.type,
+            `${row.holder}${row.holderNote}`,
+            `${row.component ?? 'user permissions'}${row.componentNote}`,
+            row.gains,
+            row.loses,
+          ]),
+        ),
+        MOST_ACCESS_ROWS + 1,
+        '',
+      ),
+    );
+  }
+  if (access.groups.length > 0) {
+    lines.push(
+      '',
+      'A permission set gives what it grants to the users of each group that holds it, less what the muting permission sets of the group take away:',
+      ...someOf(
+        table(
+          ['GROUP', 'HOLDS', 'NO LONGER HOLDS'],
+          access.groups.map((group) => [
+            `${group.name ?? group.key}${group.change === 'changed' ? '' : ` (${group.change})`}`,
+            group.gained.length === 0 ? '-' : group.gained.map(namedOf).join(', '),
+            group.lost.length === 0 ? '-' : group.lost.map(namedOf).join(', '),
+          ]),
+        ),
+        MOST_ACCESS_ROWS + 1,
+        '',
+      ),
+    );
+  }
+  return lines;
+}
+
 /** The references a component holds on one side only, at most `MOST_DIFFERENCES_SHOWN`. */
 function referenceLines(component: ComparisonComponent, label: Readonly<Record<'first' | 'second', string>>): string[] {
   return someOf(
@@ -2784,17 +3008,27 @@ function compareLines(report: ComparisonReport): string[] {
   return lines;
 }
 
-export async function compare(context: Context, first: string, second: string | undefined): Promise<Outcome> {
+export interface CompareCommandOptions {
+  readonly access?: boolean;
+}
+
+export async function compare(
+  context: Context,
+  first: string,
+  second: string | undefined,
+  options: CompareCommandOptions = {},
+): Promise<Outcome> {
   const workspace = await openWorkspace(locator(context));
   const named = compareSide(first);
   const sides =
     second === undefined
       ? { first: againstOf(named, await workspace.sources.list()), second: named }
       : { first: named, second: compareSide(second) };
-  const report = await workspace.compare(sides.first, sides.second);
+  const report = await workspace.compare(sides.first, sides.second, { access: options.access === true });
+  const names = { first: snapshotName(report.first), second: snapshotName(report.second) };
   return {
     data: report,
-    lines: compareLines(report),
+    lines: [...compareLines(report), ...(report.access === null ? [] : accessChangeLines(report.access, names))],
     // Whether the two differ, the comparison is there. Where something may be missing, a script must be able to tell.
     exitCode: report.complete ? EXIT.ok : EXIT.partial,
   };

@@ -29,7 +29,10 @@ vi.mock('@sf-orglens/engine', async (original) => {
       const workspace = await engine.openWorkspace(locator);
       const change = reports.change;
       if (change === null) return workspace;
-      return { ...workspace, compare: async (first, second) => change(await workspace.compare(first, second)) };
+      return {
+        ...workspace,
+        compare: async (first, second, query) => change(await workspace.compare(first, second, query)),
+      };
     },
   };
 });
@@ -122,6 +125,71 @@ describe('orglens compare', () => {
     // Each changed component of the JSON is in the text.
     for (const component of data.components) expect(shown.stdout).toContain(component.fullName);
     expect(data).toMatchObject({ complete: true, analysis: 'compared', notRead: [], notCompared: [] });
+  });
+
+  it('lists with --access what each profile, permission set and group gains and loses, as its golden file says', async () => {
+    const dir = fixtureWorkspace();
+    await snapshot(dir);
+    // The clerk turns View All Data on and no longer edits the amount, the viewer reads the due date, the muting
+    // permission set takes the delete away too, and the group no longer holds the viewer.
+    edit(
+      dir,
+      `${DEFAULT}/profiles/Billing_Clerk.profile-meta.xml`,
+      '<userLicense>Salesforce</userLicense>',
+      '<userLicense>Salesforce</userLicense>\n    <userPermissions>\n        <enabled>true</enabled>\n        <name>ViewAllData</name>\n    </userPermissions>',
+    );
+    edit(
+      dir,
+      `${DEFAULT}/profiles/Billing_Clerk.profile-meta.xml`,
+      '<editable>true</editable>\n        <field>Invoice__c.Amount__c</field>',
+      '<editable>false</editable>\n        <field>Invoice__c.Amount__c</field>',
+    );
+    edit(
+      dir,
+      `${DEFAULT}/permissionsets/Invoice_Viewer.permissionset-meta.xml`,
+      '    <fieldPermissions>',
+      '    <fieldPermissions>\n        <editable>false</editable>\n        <field>Invoice__c.Due_Date__c</field>\n        <readable>true</readable>\n    </fieldPermissions>\n    <fieldPermissions>',
+    );
+    edit(
+      dir,
+      `${DEFAULT}/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml`,
+      '<allowDelete>false</allowDelete>',
+      '<allowDelete>true</allowDelete>',
+    );
+    edit(
+      dir,
+      `${DEFAULT}/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml`,
+      '    <permissionSets>Invoice_Viewer</permissionSets>\n',
+      '',
+    );
+    await snapshot(dir);
+
+    const shown = await orglens(dir, ['compare', 'fixture@1', 'fixture', '--access']);
+    expect(shown).toMatchObject({ code: 0, stderr: '' });
+    await expect(shown.stdout).toMatchFileSnapshot('./golden/compare-access.txt');
+    // Without the option, nothing of it is shown.
+    expect((await orglens(dir, ['compare', 'fixture@1', 'fixture'])).stdout).not.toContain('Access of');
+
+    const json = await orglensJson(dir, ['compare', 'fixture@1', 'fixture@2', '--access']);
+    expect(json).toMatchObject({ code: 0, command: 'compare', ok: true, error: null });
+    const { access } = json.data as Engine.ComparisonReport;
+    expect(access).toMatchObject({ compared: true, complete: true, outside: 0, notRead: 0 });
+    expect(access?.holders.map((holder) => [holder.key, holder.grants.map((grant) => grant.key)])).toEqual([
+      ['Profile:billing_clerk', ['CustomField:invoice__c.amount__c']],
+      ['PermissionSet:invoice_viewer', ['CustomField:invoice__c.due_date__c']],
+      ['MutingPermissionSet:invoice_no_create', ['CustomObject:invoice__c']],
+    ]);
+    expect(access?.holders[0]?.userPermissions).toEqual({ gained: ['ViewAllData'], lost: [] });
+    expect(access?.groups).toEqual([
+      {
+        key: 'PermissionSetGroup:billing_team',
+        name: 'Billing_Team',
+        change: 'changed',
+        gained: [],
+        lost: [{ key: 'PermissionSet:invoice_viewer', name: 'Invoice_Viewer' }],
+      },
+    ]);
+    expect((await orglensJson(dir, ['compare', 'fixture@1', 'fixture@2'])).data).toMatchObject({ access: null });
   });
 
   it('lists an inner class that a class adds once, without the members that come with it', async () => {

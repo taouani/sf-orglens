@@ -598,6 +598,7 @@ describe('the test org held against the fixture project by the comparison of the
       },
     ],
     notCompared: [],
+    access: null,
   };
 
   it('names each component of the fixture project that differs, counts what only the org holds, and shows no value', () => {

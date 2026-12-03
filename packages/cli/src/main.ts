@@ -16,6 +16,7 @@ import {
   sourceRemove,
   status,
   type AccessCommandOptions,
+  type CompareCommandOptions,
   type Context,
   type ImpactCommandOptions,
   type SourceAddOptions,
@@ -311,8 +312,11 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'removed one in the first commit, any other in the second, or with --in in the latest snapshot of that ' +
         'source where it holds it, such as the org the repository is deployed to. A component that differs only ' +
         'through its parts is not asked about, and they are. The two snapshots stay in the database. ' +
+        'It also says which profiles, permission sets and muting permission sets gain or lose access, and which ' +
+        'permission set groups hold other sets, as compare --access does, in at most 50 rows of each. ' +
         '--markdown writes the answer as well into a file as Markdown, which any tool can post as a comment on ' +
-        'a pull request: the changes, the first results of each, and what it does not cover. ' +
+        'a pull request: the changes, the access gained and lost, the first results of each, and what it does not ' +
+        'cover. ' +
         'The exit code is 3 for a gate of --fail-on that a result breaches, else 5 if something of the source ' +
         'was not read that the answer claims to cover: a type ' +
         'that is analysed is held only in part, or the reading or the analysis had an error, or for two commits ' +
@@ -408,6 +412,11 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         '(prod@12). With one side, it is held against the org or sandbox the repository tracks, or the org the ' +
         'sandbox is a sandbox of. What one side holds and the other did not read, such as a component the org ' +
         'listed and did not hand out, is listed apart and not compared. Reads only. ' +
+        '--access lists as well, for each profile, permission set and muting permission set, the grants and the ' +
+        'user permissions one side has and the other lacks, by component, and for each permission set group the ' +
+        'sets one side holds and the other not, the text at most 50 rows of each. No user is named. A grant that ' +
+        'only an org holds of a component that a repository on the other side does not define is no difference: an ' +
+        'org writes one for every component it was read with. ' +
         'The exit code is 0 whether or not the two differ. It is 5 if the comparison is not complete: a snapshot ' +
         'is partial, files of it belong to no component, or, where both were analysed by one version, an ' +
         'analysis had errors.',
@@ -417,8 +426,9 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
       'a source, or source@snapshot: the side the second is held against, or alone the side that is held against its org',
     )
     .argument('[second]', 'a source, or source@snapshot: the side that is held against the first')
-    .action((first: string, second: string | undefined, _options: unknown, command: Command) =>
-      run('compare', (context) => compare(context, first, second))(command),
+    .option('--access', 'also list the access each profile, permission set and group gains and loses')
+    .action((first: string, second: string | undefined, options: CompareCommandOptions, command: Command) =>
+      run('compare', (context) => compare(context, first, second, options))(command),
     );
 
   program

@@ -6,6 +6,7 @@
 - Followed by: [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md), which reads profiles, permission sets, groups and muting permission sets of an org whole, by a retrieve of their own
 - Followed by: [0108](0108-sharing-and-checks-of-access-are-recorded-not-judged.md), which records the sharing of each class and whether a query or a DML statement runs as the user, so that the access answer for a field names the code that reads or writes it
 - Followed by: [0131](0131-the-answer-about-access.md), which answers who is given access to a component in one snapshot, from metadata, with no user named
+- Followed by: [0132](0132-access-gained-and-lost.md), which says which profiles, permission sets and groups gain or lose access between two snapshots, with no user named
 
 ## Context
 

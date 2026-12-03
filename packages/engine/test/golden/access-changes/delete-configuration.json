@@ -1,0 +1,32 @@
+{
+  "holders": [
+    {
+      "key": "PermissionSet:invoice_manager",
+      "type": "PermissionSet",
+      "name": "Invoice_Manager",
+      "change": "changed",
+      "grants": [
+        {
+          "key": "RecordType:invoice__c.credit_note",
+          "type": "RecordType",
+          "change": "removed",
+          "gained": [],
+          "lost": [
+            "visible"
+          ],
+          "component": "removed"
+        }
+      ],
+      "userPermissions": {
+        "gained": [],
+        "lost": []
+      }
+    }
+  ],
+  "groups": [],
+  "outside": 0,
+  "notRead": 0,
+  "compared": true,
+  "warnings": [],
+  "complete": true
+}

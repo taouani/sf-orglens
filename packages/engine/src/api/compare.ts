@@ -9,13 +9,15 @@
  * whether the comparison is complete: where a side is partial, its analysis had errors, or files or components of it
  * cannot be placed, something may be missing that it does not show.
  */
-import { parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
+import { buildKey, parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
 import type { ReferenceKind } from '../core/references.ts';
+import { accessChanges, type AccessChanges, type AccessSide } from '../engines/access-changes.ts';
 import { compareSnapshots, type ComparedComponent, type ComparedSide } from '../engines/compare.ts';
 import { kindOfLine } from '../engines/defaults.ts';
 import type { Difference } from '../engines/meaning.ts';
 import { resolveComponents } from '../sources/resolve.ts';
 import { readReferences, readSnapshotContents } from '../store/contents.ts';
+import { sqlGraph } from '../store/graph.ts';
 import { notHandedOut } from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
 import {
@@ -248,7 +250,41 @@ export interface ComparisonReport {
     readonly type: string;
     readonly fullName: string;
   }[];
+  /**
+   * With `access`: the access the second snapshot gives and the first does not, and the other way round (decision
+   * record 0132). `null` without it.
+   */
+  readonly access: ComparisonAccess | null;
 }
+
+/**
+ * The access the second snapshot gives and the first does not, and the other way round: for each profile, permission
+ * set and muting permission set, the grants and the user permissions, and for each permission set group, the sets it
+ * holds (decision record 0132). No user is named.
+ */
+export interface ComparisonAccess extends AccessChanges {
+  /**
+   * True where what the analyses found is compared (`analysis`). Else nothing is listed: the grants are references of
+   * the analysis.
+   */
+  readonly compared: boolean;
+  /**
+   * The warnings of the reading of a side that say its profiles and permission sets may hold less than the org gives:
+   * `ACCESS_INCOMPLETE` and `FLOW_ACCESS_UNKNOWN`, each code once a side.
+   */
+  readonly warnings: readonly { readonly side: 'first' | 'second'; readonly code: string }[];
+  /** True where the access is compared and no side has such a warning. */
+  readonly complete: boolean;
+}
+
+/** How a comparison is asked for. */
+export interface CompareQuery {
+  /** Whether the report holds the access one side gives and the other not (`access`). Default: false. */
+  readonly access?: boolean | undefined;
+}
+
+/** The warnings of a reading that say the profiles and the permission sets of a snapshot may hold less than the org. */
+const ACCESS_WARNINGS: readonly string[] = ['ACCESS_INCOMPLETE', 'FLOW_ACCESS_UNKNOWN'];
 
 /** What a snapshot did not read: why it may lack a component that the other side holds. */
 interface NotHeld {
@@ -267,6 +303,8 @@ interface ReadSide {
   readonly snapshot: ComparedSnapshot;
   readonly side: ComparedSide;
   readonly notHeld: NotHeld;
+  /** The warnings of its reading of `ACCESS_WARNINGS`, each code once. */
+  readonly accessWarnings: readonly string[];
 }
 
 /**
@@ -323,7 +361,8 @@ async function readSide(
   // The files are placed with the layout the snapshot keeps, as its analysis placed them.
   const resolution = await resolveComponents(tree, [''], record.layout);
   const contents = readSnapshotContents(store, record.id);
-  const gaps = gapsOf(readReadingIssues(store, record.id));
+  const issues = readReadingIssues(store, record.id);
+  const gaps = gapsOf(issues);
   const typesNotRead = new Set(
     readCoverage(store, record.id)
       .filter((coverage) => coverage.listing !== 'ok')
@@ -365,6 +404,7 @@ async function readSide(
       errorTypes: gaps.errorTypes,
       untypedErrors: gaps.untypedErrors,
     },
+    accessWarnings: ACCESS_WARNINGS.filter((code) => issues.some((issue) => issue.code === code)),
   };
 }
 
@@ -419,8 +459,51 @@ const componentOf = (component: ComparedComponent): ComparisonComponent => ({
   mayBeDefault: component.mayBeDefault,
 });
 
+/** What a side of a comparison defines and may lack, as the comparison of access asks it. */
+function accessSide(read: ReadSide): AccessSide {
+  const defined = new Set<ComponentKey>();
+  for (const component of read.side.components) {
+    if (component.files.length === 0 && component.within === undefined) continue;
+    try {
+      defined.add(buildKey(component));
+    } catch {
+      // A name that no key can hold names no component a grant can name either.
+    }
+  }
+  return {
+    fromOrg: read.side.fromOrg,
+    defines: (key) => defined.has(key),
+    mayLack: (key) => notReadBy(read.notHeld, key) !== undefined,
+  };
+}
+
+/**
+ * The access the second snapshot gives and the first does not, and the other way round, where the analyses are
+ * compared (decision record 0132).
+ */
+function accessOfComparison(store: Store, one: ReadSide, other: ReadSide, compared: boolean): ComparisonAccess {
+  const warnings = (['first', 'second'] as const).flatMap((side) =>
+    // A snapshot held against itself is named once.
+    side === 'second' && other.snapshot.id === one.snapshot.id
+      ? []
+      : (side === 'first' ? one : other).accessWarnings.map((code) => ({ side, code })),
+  );
+  const changes = compared
+    ? accessChanges(
+        { first: sqlGraph(store, one.snapshot.id), second: sqlGraph(store, other.snapshot.id) },
+        { first: accessSide(one), second: accessSide(other) },
+      )
+    : { holders: [], groups: [], outside: 0, notRead: 0 };
+  return { ...changes, compared, warnings, complete: compared && warnings.length === 0 };
+}
+
 /** Holds the second snapshot against the first. Reads only. */
-export async function compareOf(store: Store, first: CompareSide, second: CompareSide): Promise<ComparisonReport> {
+export async function compareOf(
+  store: Store,
+  first: CompareSide,
+  second: CompareSide,
+  query: CompareQuery = {},
+): Promise<ComparisonReport> {
   const firstRecord = finishedSnapshot(store, first.source, first.snapshot, 'asked');
   const secondRecord = finishedSnapshot(store, second.source, second.snapshot, 'asked');
   const one = await readSide(store, firstRecord);
@@ -487,5 +570,6 @@ export async function compareOf(store: Store, first: CompareSide, second: Compar
     components,
     notRead,
     notCompared: comparison.notCompared,
+    access: query.access === true ? accessOfComparison(store, one, other, analysed) : null,
   };
 }

@@ -531,6 +531,109 @@ describe('orglens impact --base --head', () => {
     expect(markdown.trimEnd().endsWith('</sub>')).toBe(true);
   });
 
+  /** A permission set that gains read on a component, under a name of its own. */
+  const gaining = (at: number, component: string): Engine.AccessHolderChange => ({
+    key: `PermissionSet:set_${String(at).padStart(2, '0')}` as Engine.AccessHolderChange['key'],
+    type: 'PermissionSet',
+    name: `Set_${String(at).padStart(2, '0')}`,
+    change: 'changed',
+    grants: [
+      {
+        key: component as Engine.AccessGrantChange['key'],
+        type: 'CustomObject',
+        change: 'changed',
+        gained: ['read'],
+        lost: [],
+        component: null,
+      },
+    ],
+    userPermissions: { gained: [], lost: [] },
+  });
+
+  it('lists at most 50 rows of access and 50 groups, and says that --json lists them all', async () => {
+    reports.change = (report) => ({
+      ...report,
+      access: {
+        ...report.access,
+        outside: 2,
+        notRead: 1,
+        holders: Array.from({ length: 60 }, (_, at) => gaining(at, 'CustomObject:invoice__c')),
+        groups: Array.from({ length: 55 }, (_, at) => ({
+          key: `PermissionSetGroup:group_${String(at).padStart(2, '0')}` as Engine.AccessGroupChange['key'],
+          name: `Group_${String(at).padStart(2, '0')}`,
+          change: 'changed' as const,
+          gained: [{ key: 'PermissionSet:set_00' as Engine.AccessGroupChange['key'], name: 'Set_00' }],
+          lost: [],
+        })),
+      },
+    });
+    const shown = await orglens(dir, [...asking(), '--markdown', 'access.md']);
+    expect(shown.code).toBe(0);
+    const lines = shown.stdout.split('\n');
+    expect(lines.filter((line) => /^PermissionSet +Set_\d\d /.test(line))).toHaveLength(50);
+    expect(lines.filter((line) => /^Group_\d\d /.test(line))).toHaveLength(50);
+    expect(lines).toContain('and 10 more: --json lists them all');
+    expect(lines).toContain('and 5 more: --json lists them all');
+    expect(lines).toContain(
+      '2 grants and sets of groups that only an org holds are of components the repository does not define, which an org writes for every component it was read with: no difference.',
+    );
+    expect(lines).toContain(
+      '1 grant, holder, group or set of a group is of what a side did not read, and not compared.',
+    );
+    const markdown = readFileSync(join(dir, 'access.md'), 'utf8');
+    expect(markdown.split('\n').filter((line) => line.startsWith('| PermissionSet | `Set_'))).toHaveLength(50);
+    expect(markdown.split('\n').filter((line) => line.startsWith('| `Group_'))).toHaveLength(50);
+    expect(markdown).toContain(
+      '\n\n10 rows of grants and user permissions are not listed here: `--json` lists them all.\n',
+    );
+    expect(markdown).toContain('\n\n5 groups are not listed here: `--json` lists them all.\n');
+  });
+
+  it('keeps the access of the Markdown within the size GitHub takes, after the table and before the answers', async () => {
+    // 50 rows of components with long names: they alone are longer than a comment can be.
+    reports.change = (report) => ({
+      ...report,
+      access: {
+        ...report.access,
+        holders: Array.from({ length: 50 }, (_, at) => gaining(at, `CustomObject:${'x'.repeat(1500)}_${String(at)}`)),
+      },
+    });
+    const shown = await orglens(dir, [...asking(), '--markdown', 'access-large.md']);
+    expect(shown.code).toBe(0);
+    const markdown = readFileSync(join(dir, 'access-large.md'), 'utf8');
+    expect(markdown.length).toBeLessThanOrEqual(60_000);
+    // The table of the changes is whole, and the rows of access as many as fit.
+    expect(markdown.split('\n').filter((line) => /^\| (added|removed|changed) \|/.test(line))).toHaveLength(4);
+    const listed = markdown.split('\n').filter((line) => line.startsWith('| PermissionSet | `Set_'));
+    expect(listed.length).toBeGreaterThan(10);
+    expect(listed.length).toBeLessThan(50);
+    expect(markdown).toContain(
+      `\n\n${String(50 - listed.length)} rows of grants and user permissions are not listed here: \`--json\` lists them all.\n`,
+    );
+    // One row more would not fit. The answers come after the access, as many as fit beside it, from the first.
+    expect(markdown.length + (listed.at(-1)?.length ?? 0) + 1).toBeGreaterThan(60_000 - kept(4, 3));
+    const left = Number(/\n(\d+) answers? (?:is|are) left out, /.exec(markdown)?.[1]);
+    expect(left).toBeGreaterThan(0);
+    expect(markdown.split('\n<details>').length - 1 + left).toBe(3);
+    expect(markdown.indexOf('<details>')).toBeGreaterThan(markdown.indexOf('rows of grants and user permissions are'));
+  });
+
+  it('says where the access is not compared, and claims no difference', async () => {
+    reports.change = (report) => ({
+      ...report,
+      access: { ...report.access, holders: [], groups: [], compared: false, complete: false },
+    });
+    const shown = await orglens(dir, [...asking(), '--markdown', 'not-compared.md']);
+    expect(named(shown.stdout)).toContain(
+      '\nThe access of commit <head> is not held against commit <base>: a grant is a reference of the analysis, and what the analyses found is not compared.\n',
+    );
+    const markdown = named(readFileSync(join(dir, 'not-compared.md'), 'utf8'));
+    expect(markdown).toContain(
+      '\n### Access gained and lost\n\nThe access of commit `<head>` is not held against commit `<base>`: a grant is a reference of the analysis, and what the analyses found is not compared.\n',
+    );
+    for (const text of [shown.stdout, markdown]) expect(text).not.toContain('gains or loses access');
+  });
+
   it('refuses a file for --markdown that cannot be written', async () => {
     const before = await orglensJson(dir, ['status']);
     const shown = await orglensJson(dir, [...asking(), '--markdown', join('no-such-folder', 'impact.md')]);

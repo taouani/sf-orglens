@@ -331,6 +331,92 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
     });
   });
 
+  it('holds the access of the org against that of the repository, and counts apart what the org writes for all', async () => {
+    const profile = (entries: string): string =>
+      `${XML}<Profile ${META}><custom>true</custom>${entries}<userLicense>Salesforce</userLicense></Profile>\n`;
+    const fieldGrant = (name: string, edit: boolean): string =>
+      `<fieldPermissions><editable>${String(edit)}</editable><field>${name}</field><readable>true</readable></fieldPermissions>`;
+    const objectGrant = (name: string): string =>
+      `<objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>${name}</object><viewAllFields>false</viewAllFields><viewAllRecords>false</viewAllRecords></objectPermissions>`;
+    const PROFILE = 'profiles/Clerk.profile-meta.xml';
+    // The repository lets the clerk read the amount and the field of the object the org did not hand out.
+    const { database, workspace } = await setUp({
+      [PROFILE]: profile(`${fieldGrant('Gone__c.Kept__c', false)}${fieldGrant('Invoice__c.Amount__c', false)}`),
+    });
+    // The org lets the clerk edit the amount too, and writes a grant of an object the repository does not define.
+    const org = orgSnapshot(database, {
+      more: (store, id) => {
+        addSnapshotFile(
+          store,
+          id,
+          PROFILE,
+          Buffer.from(profile(`${fieldGrant('Invoice__c.Amount__c', true)}${objectGrant('Account')}`)),
+        );
+        addCoverage(store, id, { type: 'Profile', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null });
+      },
+    });
+    await workspace.analyse('prod', { snapshot: org });
+    const report = await workspace.compare({ source: 'prod' }, { source: 'repo' }, { access: true });
+    expect(report.access).toEqual({
+      holders: [
+        {
+          key: 'Profile:clerk',
+          type: 'Profile',
+          name: 'Clerk',
+          change: 'changed',
+          grants: [
+            {
+              key: 'CustomField:invoice__c.amount__c',
+              type: 'CustomField',
+              change: 'changed',
+              gained: [],
+              lost: ['edit'],
+              component: null,
+            },
+          ],
+          userPermissions: { gained: [], lost: [] },
+        },
+      ],
+      groups: [],
+      // The grant of Account, which only the org holds.
+      outside: 1,
+      // The grant of the field of the object the org listed and did not hand out.
+      notRead: 1,
+      compared: true,
+      warnings: [],
+      complete: true,
+    });
+    // Without the option, the report holds no access.
+    expect((await workspace.compare({ source: 'prod' }, { source: 'repo' })).access).toBeNull();
+    // Where the profiles of the org may hold less than it gives, the access is not complete.
+    inStore(database, (store) => {
+      addIssue(store, org, {
+        severity: 'warning',
+        code: 'ACCESS_INCOMPLETE',
+        message: 'm',
+        componentKey: null,
+        details: { types: ['Profile'] },
+      });
+    });
+    expect((await workspace.compare({ source: 'prod' }, { source: 'repo' }, { access: true })).access).toMatchObject({
+      warnings: [{ side: 'first', code: 'ACCESS_INCOMPLETE' }],
+      complete: false,
+    });
+    // Where two versions analysed the two, the access is not compared: it is read from the analyses.
+    inStore(database, (store) =>
+      store.run("UPDATE snapshot_analysis SET engine_version = '0.0.0-older' WHERE snapshot_id = ?", org),
+    );
+    expect((await workspace.compare({ source: 'prod' }, { source: 'repo' }, { access: true })).access).toEqual({
+      holders: [],
+      groups: [],
+      outside: 0,
+      notRead: 0,
+      compared: false,
+      warnings: [{ side: 'first', code: 'ACCESS_INCOMPLETE' }],
+      complete: false,
+    });
+  });
+
   it('counts a component the same where the table of defaults explains every difference, and lists it', async () => {
     const { database, workspace } = await setUp();
     const org = orgSnapshot(database, { label: 'Total' });

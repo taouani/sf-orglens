@@ -67,8 +67,9 @@ export interface SideContext {
   readonly defines?: ((type: string, fullName: string) => boolean) | undefined;
   /**
    * True where this side was read from an org or a sandbox, which writes an entry of a list of permissions for each
-   * component it was read with (decision record 0117). Only such an entry is explained where the other side does not
-   * define what it names: a repository writes an entry because it means it, as a grant of a component it adds.
+   * component it was read with (decision record 0117). Only such an entry is explained where the other side, a
+   * repository, does not define what it names: a repository writes an entry because it means it, as a grant of a
+   * component it adds, and another org would have written one too, had it held the component (decision record 0132).
    */
   readonly fromOrg?: boolean | undefined;
 }
@@ -468,6 +469,8 @@ function compareLists(
   };
   // An entry of a list of permissions that only a side read from an org holds says nothing the comparison can hold
   // against the other, where it names a component the other side does not define and the other side has no entry for.
+  // Only a repository cannot say anything of a component it does not hold: another org would have written an entry,
+  // had it held the component (decision record 0132).
   const outside = outsideFor(place.type, place.path);
   const namesIn = (list: readonly MeaningElement[], key: string): Set<string | null | undefined> =>
     new Set(list.map((entry) => childNamed(entry, key)?.text));
@@ -477,9 +480,17 @@ function compareLists(
       : { first: namesIn(first, outside.value.key), second: namesIn(second, outside.value.key) };
   const explain = (entry: MeaningElement, side: 'first' | 'second'): DefaultLine | null | undefined => {
     const line = lineOf(entry, side);
-    if (line || outside === undefined || entryNames === null || sides[side].context?.fromOrg !== true) return line;
-    const name = childNamed(entry, outside.value.key)?.text;
     const other = side === 'first' ? 'second' : 'first';
+    if (
+      line ||
+      outside === undefined ||
+      entryNames === null ||
+      sides[side].context?.fromOrg !== true ||
+      sides[other].context?.fromOrg === true
+    ) {
+      return line;
+    }
+    const name = childNamed(entry, outside.value.key)?.text;
     const defines = sides[other].context?.defines;
     if (!name || entryNames[other].has(name) || defines === undefined || defines(outside.value.names, name)) {
       return line;

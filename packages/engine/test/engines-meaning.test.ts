@@ -620,6 +620,16 @@ describe('an entry of a list of permissions', () => {
       'Profile classAccesses[Theirs] removed explained by classAccesses',
       'Profile classAccesses[Theirs] added',
     ]);
+    // Another org would have written an entry, had it held the component: between two orgs, an entry that only one
+    // holds is a difference.
+    expect(
+      briefly(
+        compare(path, profile(access('Mine', 'true')), profile(access('Mine', 'true'), access('Theirs', 'true')), {
+          first: { ...defines, fromOrg: true },
+          second: org,
+        }),
+      ),
+    ).toEqual(['Profile classAccesses[Theirs] added']);
     // A side that cannot say what it defines explains nothing.
     expect(briefly(compare(path, profile(), profile(access('Theirs', 'true')), { second: org }))).toEqual([
       'Profile classAccesses[Theirs] added',
