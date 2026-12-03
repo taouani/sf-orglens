@@ -188,7 +188,58 @@ export async function startMockOrg(options: { orgId?: string; versions?: readonl
     return json([{ errorCode: 'NOT_FOUND', message: 'The requested resource does not exist' }], 404);
   };
 
+  // Diagnostics of issue #175, not for merging: with ORGLENS_MOCK_TRACE set, the mock says on stderr when a request
+  // waits long for its body or its answer, or when no request comes for long while the mock is open.
+  const trace = process.env['ORGLENS_MOCK_TRACE'] !== undefined;
+  const began = Date.now();
+  const waiting = new Map<number, { at: number; what: string; told: boolean }>();
+  let lastSeen = { at: Date.now(), what: 'start' };
+  let idleTold = false;
+  let sequence = 0;
+  const say = (text: string): void => {
+    process.stderr.write(`[mock-trace ${String(Date.now() - began)} ms] ${text}\n`);
+  };
+  const watch = trace
+    ? setInterval(() => {
+        const now = Date.now();
+        for (const one of waiting.values()) {
+          if (!one.told && now - one.at > 8_000) {
+            one.told = true;
+            say(`${one.what} waits since ${String(now - one.at)} ms`);
+          }
+        }
+        if (waiting.size === 0 && !idleTold && now - lastSeen.at > 12_000) {
+          idleTold = true;
+          server.getConnections((_, count) => {
+            say(
+              `no request for ${String(now - lastSeen.at)} ms after ${lastSeen.what}, ${String(count)} connections open`,
+            );
+          });
+        }
+      }, 1_000)
+    : undefined;
+  watch?.unref();
+
   const server = createServer((incoming, outgoing) => {
+    const id = (sequence += 1);
+    const what = `#${String(id)} ${incoming.method ?? ''} ${(incoming.url ?? '').split('?')[0] ?? ''}`;
+    if (trace) {
+      const now = Date.now();
+      if (idleTold) say(`${what} came after ${String(now - lastSeen.at)} ms`);
+      idleTold = false;
+      waiting.set(id, { at: now, what, told: false });
+      lastSeen = { at: now, what: `${what} came` };
+      outgoing.on('finish', () => {
+        const one = waiting.get(id);
+        waiting.delete(id);
+        if (one?.told === true) say(`${what} answered after ${String(Date.now() - one.at)} ms`);
+        lastSeen = { at: Date.now(), what: `${what} answered` };
+      });
+      outgoing.on('close', () => {
+        if (waiting.has(id)) say(`${what} closed before its answer`);
+        waiting.delete(id);
+      });
+    }
     const chunks: Buffer[] = [];
     incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
     incoming.on('end', () => {
@@ -243,6 +294,7 @@ export async function startMockOrg(options: { orgId?: string; versions?: readonl
         .map((request) => `${request.method} ${request.path}`),
     close: () =>
       new Promise((resolve) => {
+        if (watch !== undefined) clearInterval(watch);
         server.closeAllConnections();
         server.close(() => {
           resolve();

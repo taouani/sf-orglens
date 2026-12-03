@@ -21,12 +21,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Diagnostics of issue #175, not for merging: Windows only, twice.
+        os: [windows-latest]
         node: ['24', '26']
-        include:
-          # The lowest Node.js version the packages declare support for.
-          - os: ubuntu-latest
-            node: '24.15.0'
+        round: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,27 +38,14 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm run build
-      - name: Type-check the tests
-        run: pnpm run typecheck:tests
-      - name: Lint
-        run: pnpm run lint
-      - name: Format
-        run: pnpm run format
-      - name: Layer rules
-        run: pnpm run depcruise
-      - name: Unused code
-        run: pnpm run knip
-      - name: Decision records
-        run: pnpm run check:adr
-      - name: Boundary probes
-        run: pnpm run check:boundaries
       - name: Tests with coverage
         run: pnpm run coverage
-      - name: Start-up time
-        run: pnpm run check:startup
+        env:
+          ORGLENS_MOCK_TRACE: '1'
 
   package:
     name: Package smoke test (${{ matrix.os }})
+    if: ${{ false }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -88,7 +73,7 @@ jobs:
   # One stable check name for branch protection, whatever the matrix looks like.
   ci-ok:
     name: CI result
-    if: always()
+    if: ${{ false }}
     needs: [check, package]
     runs-on: ubuntu-latest
     timeout-minutes: 5

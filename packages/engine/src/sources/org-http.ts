@@ -112,7 +112,36 @@ export async function openOrgHttp(): Promise<OrgHttp> {
      */
     transport: (timeout) => ({
       httpRequest: (request) => {
+        // Diagnostics of issue #175, not for merging.
+        const sentAt = Date.now();
+        const traced = process.env['ORGLENS_MOCK_TRACE'] === undefined ? undefined : new URL(request.url).pathname;
+        const slow =
+          traced === undefined
+            ? undefined
+            : setTimeout(() => {
+                process.stderr.write(`[client-trace] ${request.method} ${traced} has no answer after 8000 ms\n`);
+              }, 8_000);
+        slow?.unref();
         const answer = (async () => {
+          try {
+            return await send();
+          } catch (error) {
+            if (traced !== undefined) {
+              process.stderr.write(
+                `[client-trace] ${request.method} ${traced} failed after ${String(Date.now() - sentAt)} ms: ${String((error as { cause?: unknown }).cause ?? error)}\n`,
+              );
+            }
+            throw error;
+          } finally {
+            if (slow !== undefined) clearTimeout(slow);
+            if (traced !== undefined && Date.now() - sentAt > 8_000) {
+              process.stderr.write(
+                `[client-trace] ${request.method} ${traced} ended after ${String(Date.now() - sentAt)} ms\n`,
+              );
+            }
+          }
+        })();
+        async function send(): Promise<{ statusCode: number; headers: Record<string, string>; body: string }> {
           const response = await fetch(request.url, {
             method: request.method,
             ...(request.headers === undefined ? {} : { headers: { ...request.headers } }),
@@ -131,7 +160,7 @@ export async function openOrgHttp(): Promise<OrgHttp> {
             headers[name.toLowerCase()] = value;
           });
           return { statusCode: response.status, headers, body: await response.text() };
-        })();
+        }
         // The client asks for a stream beside the answer, and reads nothing from it.
         return Object.assign(answer, { stream: () => new PassThrough() });
       },
