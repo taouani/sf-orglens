@@ -13,7 +13,8 @@
  * numbered, each has a verdict, and each kind, tier and reader in it has its share. For each codebase that was
  * downloaded (`pnpm run corpora:fetch`), it checks that the analysis still reports every reference of the sample that
  * was found right, with its resolution, and none that was found wrong. When all of them were downloaded, it checks
- * that the file is the draw of the seed from what the analysis reports. When the analysis moves a reference of the
+ * that the file is the draw of the seed from what the analysis reports, less the references that later work added,
+ * which `ADDED_SINCE_THE_DRAW` lists and which must each be reported. When the analysis moves a reference of the
  * sample, check it by hand again, and change its line in the file and in the note. CI does not download the codebases.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -46,6 +47,83 @@ const counted = (values: readonly string[]): Record<string, number> => {
   for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
   return counts;
 };
+
+/** A reference that work after the draw added, by the decision record that added it, as `identityOf` writes it. */
+const added = (record: string, ...identity: readonly (string | number)[]): { record: string; identity: string } => ({
+  record,
+  identity: identity.join('\t'),
+});
+
+/**
+ * The references the analysis reports that it did not report when the sample was drawn, each read by hand. The draw
+ * is held against what the analysis reports without them: a reference that is added draws another sample otherwise.
+ */
+const ADDED_SINCE_THE_DRAW: readonly { record: string; identity: string }[] = [
+  // DML on the records `getRecords()` of a decision of `stripInaccessible` gives, without a cast, writes the object
+  // of the records the call was handed (work package 7 of Phase 4, part D).
+  ...(
+    [
+      [
+        'apex-recipes',
+        'force-app/main/default/classes/Integration Recipes/AuraEnabledRecipes.cls',
+        53,
+        13,
+        'ApexClass:auraenabledrecipes#method:updateaccountname(id,string)',
+        'CustomObject:account',
+      ],
+      [
+        'apex-recipes',
+        'force-app/main/default/classes/Security Recipes/StripInaccessibleRecipes.cls',
+        79,
+        9,
+        'ApexClass:stripinaccessiblerecipes#method:stripinaccessiblebeforedml(list<contact>)',
+        'CustomObject:contact',
+      ],
+      [
+        'apex-recipes',
+        'force-app/main/default/classes/Security Recipes/StripInaccessibleRecipes.cls',
+        107,
+        9,
+        'ApexClass:stripinaccessiblerecipes#method:stripinaccessiblefromuntrusteddata(string)',
+        'CustomObject:account',
+      ],
+      [
+        'apex-recipes',
+        'force-app/main/default/classes/Shared Code/AccountServiceLayer.cls',
+        128,
+        13,
+        'ApexClass:accountservicelayer#method:safelysave(list<account>)',
+        'CustomObject:account',
+      ],
+      [
+        'pmm',
+        'force-app/main/default/classes/ServiceDeliveryDomain.cls',
+        56,
+        9,
+        'ApexClass:servicedeliverydomain#method:insertservicedeliveries(list<servicedelivery__c>)',
+        'CustomObject:servicedelivery__c',
+      ],
+      [
+        'pmm',
+        'force-app/main/default/classes/ServiceDeliveryDomain.cls',
+        67,
+        9,
+        'ApexClass:servicedeliverydomain#method:updateservicedeliveries(list<servicedelivery__c>)',
+        'CustomObject:servicedelivery__c',
+      ],
+      [
+        'pmm',
+        'force-app/main/default/classes/ServiceDeliveryDomain.cls',
+        97,
+        60,
+        'ApexClass:servicedeliverydomain#method:upsertservicedeliveries(list<servicedelivery__c>,boolean)',
+        'CustomObject:servicedelivery__c',
+      ],
+    ] as const
+  ).map(([codebase, file, line, column, from, to]) =>
+    added('0130', codebase, file, line, column, from, 'writes', to, 'CustomObject', 'confirmed', 'parser:apex', 'dml'),
+  ),
+];
 
 /** A reference as the file holds it, without its number and its verdict. */
 const lineOf = (one: Drawn): string => `${identityOf(one)}\t${one.resolution}`;
@@ -96,7 +174,12 @@ describe('the sample of references of Phase 3', () => {
     'is the draw of the seed from what the analysis reports',
     () => {
       expect(new Set(population.map((one) => one.codebase)).size).toBe(manifest.corpus.length);
-      expect(drawSample(population).map(lineOf)).toEqual(sample.map(lineOf));
+      const reported = new Set(population.map(identityOf));
+      expect(ADDED_SINCE_THE_DRAW.filter((one) => !reported.has(one.identity))).toEqual([]);
+      const later = new Set(ADDED_SINCE_THE_DRAW.map((one) => one.identity));
+      expect(drawSample(population.filter((one) => !later.has(identityOf(one)))).map(lineOf)).toEqual(
+        sample.map(lineOf),
+      );
     },
     300_000,
   );

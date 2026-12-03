@@ -329,6 +329,8 @@ interface Value {
 interface Stripped {
   readonly at: Pos;
   readonly access: string;
+  /** The type of the records the call was handed, which `getRecords()` gives back stripped. */
+  readonly records: Type;
 }
 
 /** A check of the access of the user to an object, by its folded name, and the mode it gives what follows it. */
@@ -2765,9 +2767,9 @@ class Resolver implements ApexResolver {
       return this.strip(expr);
     }
     if (method === 'getrecords' && args.length === 0 && target.stripped !== undefined) {
-      // The records of a decision of `stripInaccessible`, which are of no object known here.
+      // The records of a decision of `stripInaccessible`: copies of those it was handed, of their object.
       this.unknownCall(method, 0);
-      return { type: OTHER, stripped: target.stripped };
+      return { type: target.stripped.records, stripped: target.stripped };
     }
     if (OF_LISTS.has(method) && args[0] !== undefined && (type.k === 'list' || type.k === 'map')) {
       // `ids.addAll(account.Contacts)`: the argument is a list too.
@@ -2970,6 +2972,7 @@ class Resolver implements ApexResolver {
     const access =
       kind?.kind === 'dot' && Resolver.namesClass(kind.target, 'accesstype') ? foldName(kind.name.text) : undefined;
     if (kind !== undefined) this.ev(kind);
+    let given: Value = VALUE;
     if (records !== undefined) {
       const mode: StatementMode = {
         runs: 'user',
@@ -2977,12 +2980,14 @@ class Resolver implements ApexResolver {
         mark: expr.name.at,
         file: this.context.unit.file,
       };
-      if (access === 'readable' && records.kind === 'soql') this.withGivenMode(mode, () => this.ev(records));
-      else this.ev(records);
+      given =
+        access === 'readable' && records.kind === 'soql'
+          ? this.withGivenMode(mode, () => this.ev(records))
+          : this.ev(records);
     }
     for (const arg of more) this.ev(arg);
     this.unknownCall(foldName(expr.name.text), expr.args.length);
-    return access === undefined ? VALUE : { type: OTHER, stripped: { at: expr.name.at, access } };
+    return access === undefined ? VALUE : { type: OTHER, stripped: { at: expr.name.at, access, records: given.type } };
   }
 
   /**

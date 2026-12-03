@@ -217,6 +217,26 @@ describe('how a statement of Apex runs', () => {
     ).toEqual(['5:9 writes CustomObject:invoice__c user strip-inaccessible 3:61']);
   });
 
+  it('takes the records that stripInaccessible gives back as of the object of those it was handed, without a cast', () => {
+    expect(
+      modes(
+        '    void a(List<Invoice__c> rows, List<SObject> any) {',
+        '        insert Security.stripInaccessible(AccessType.CREATABLE, rows).getRecords();',
+        '        SObjectAccessDecision decision = Security.stripInaccessible(AccessType.UPDATABLE, rows);',
+        '        update as user decision.getRecords();',
+        '        Database.upsert(Security.stripInaccessible(AccessType.UPSERTABLE, rows).getRecords(), false);',
+        '        delete Security.stripInaccessible(AccessType.UPDATABLE, rows).getRecords();',
+        '        insert Security.stripInaccessible(AccessType.CREATABLE, any).getRecords();',
+        '    }',
+      ),
+    ).toEqual([
+      '3:9 writes CustomObject:invoice__c user strip-inaccessible 3:25',
+      '5:9 writes CustomObject:invoice__c user as-user 5:19',
+      '6:18 writes CustomObject:invoice__c user strip-inaccessible 6:34',
+      '7:9 writes CustomObject:invoice__c null',
+    ]);
+  });
+
   it('takes a check of the object before the statement in its member, and not one of a field, after it or elsewhere', () => {
     expect(
       modes(

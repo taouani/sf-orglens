@@ -250,6 +250,13 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * permission sets and a group, which holds no set, Nebula Logger 4 permission sets, PMM 3 and Coral Cloud 3: they are
  * counted in `analysed`. The other codebases keep theirs outside the package folders. `EXPECTED_PERMISSIONS` below
  * counts every one of the whole repositories.
+ *
+ * Since 3 December 2026 the records that `getRecords()` of `Security.stripInaccessible` gives back are of the object of
+ * the records the call was handed, also where the code does not cast them (decision record 0130). DML on them writes
+ * that object where it wrote no object before: Apex Recipes has 4 more `dml` and 4 fewer `PATH_NOT_FOLLOWED`, at
+ * `update as user securityDecision.getRecords()` and the like, and PMM 3 and 3, at `insert`, `update` and
+ * `Database.upsert` of `ServiceDeliveryDomain`. Each of the 7 places was read by hand. `EXPECTED_SHARING` below counts
+ * the keywords of sharing and the checks of access of every codebase against finding 6 of the Phase 4 plan.
  */
 interface Expected {
   readonly components: number;
@@ -267,7 +274,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       call: 920,
       'controlling-field': 1,
       declaration: 14,
-      dml: 138,
+      dml: 142,
       field: 1139,
       import: 4,
       'listed-field': 19,
@@ -284,7 +291,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       type: 1011,
       value: 12,
     },
-    issues: { PATH_NOT_FOLLOWED: 53 },
+    issues: { PATH_NOT_FOLLOWED: 49 },
   },
   'nebula-logger': {
     components: 3979,
@@ -368,7 +375,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       call: 2679,
       'controlling-field': 1,
       declaration: 19,
-      dml: 82,
+      dml: 85,
       field: 4187,
       filter: 4,
       formula: 133,
@@ -389,7 +396,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       type: 1816,
       value: 25,
     },
-    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 83 },
+    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 80 },
   },
   // Added on 25 November 2026, with the codebases.
   'volunteers-for-salesforce': {
@@ -1279,7 +1286,134 @@ const NO_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
   'outbound-funds': ['lib/admin.profile-meta.xml'],
 };
 
+/**
+ * The words that finding 6 of the Phase 4 plan searched the class files of the package folders for, without case and
+ * with comments and strings: the keywords of sharing, and what checks the access of the user or makes a statement run
+ * with it.
+ */
+const SHARING_WORDS = {
+  with: /\bwith\s+sharing\b/i,
+  without: /\bwithout\s+sharing\b/i,
+  inherited: /\binherited\s+sharing\b/i,
+} as const;
+const CHECK_WORDS =
+  /isAccessible\(\)|isCreateable\(\)|isUpdateable\(\)|isDeletable\(\)|SECURITY_ENFORCED|WITH\s+USER_MODE|AccessLevel\.USER_MODE|stripInaccessible|\bas\s+user\b/i;
+
+/** The text of Apex with its comments and the contents of its strings blanked out, lines kept. */
+const codeOf = (text: string): string =>
+  text.replace(/\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|'(?:[^'\\\n]|\\.)*'?/g, (part) => part.replace(/[^\n]/g, ' '));
+
+/**
+ * What the analysis says of the sharing of the classes of the package folders of a codebase and of how their
+ * statements run (decision record 0130), beside the words of finding 6 (`docs/research/phase-4/public-sharing.md`).
+ */
+interface ExpectedSharing {
+  /** The class files, by the keyword of sharing of the class each declares, `none`, or `interface` or `enum`. */
+  readonly files: Readonly<Record<string, number>>;
+  /** The inner classes, by their keyword of sharing. */
+  readonly inner: Readonly<Record<string, number>>;
+  /** The class files whose text holds the words, as finding 6 counts them. */
+  readonly words: {
+    readonly with: number;
+    readonly without: number;
+    readonly inherited: number;
+    readonly check: number;
+  };
+  /**
+   * Of the class files whose text holds the words of a check: those that hold them outside comments and strings, and
+   * those with a read or a write of a statement that runs as the user or after a check.
+   */
+  readonly checks: { readonly inCode: number; readonly marked: number };
+  /** The reads and writes of the statements of the classes and triggers that say how they run, by `runs how`. */
+  readonly statements: Readonly<Record<string, number>>;
+}
+
+const EXPECTED_SHARING: Readonly<Record<string, ExpectedSharing>> = {
+  'apex-recipes': {
+    files: { enum: 1, inherited: 21, none: 43, with: 74 },
+    inner: { none: 38, with: 1 },
+    words: { with: 74, without: 0, inherited: 21, check: 23 },
+    checks: { inCode: 22, marked: 17 },
+    statements: {
+      'system system-mode': 40,
+      'user access-level': 33,
+      'user as-user': 10,
+      'user strip-inaccessible': 1,
+      'user user-mode': 93,
+    },
+  },
+  'nebula-logger': {
+    files: { inherited: 6, none: 44, with: 9, without: 28 },
+    inner: { none: 89, without: 2 },
+    words: { with: 10, without: 29, inherited: 6, check: 10 },
+    checks: { inCode: 10, marked: 0 },
+    statements: {},
+  },
+  npsp: {
+    files: { enum: 7, inherited: 101, interface: 36, none: 413, with: 437, without: 41 },
+    inner: { inherited: 11, none: 585, with: 22, without: 11 },
+    words: { with: 445, without: 50, inherited: 107, check: 58 },
+    checks: { inCode: 47, marked: 13 },
+    statements: { 'checked check': 1, 'user access-level': 2, 'user security-enforced': 176 },
+  },
+  pmm: {
+    files: { inherited: 4, none: 13, with: 86, without: 4 },
+    inner: { none: 25, without: 11 },
+    words: { with: 86, without: 4, inherited: 4, check: 11 },
+    checks: { inCode: 11, marked: 6 },
+    statements: { 'checked check': 70, 'user strip-inaccessible': 8 },
+  },
+  'volunteers-for-salesforce': {
+    files: { inherited: 1, none: 8, with: 58, without: 4 },
+    inner: { none: 17, with: 1, without: 1 },
+    words: { with: 58, without: 4, inherited: 1, check: 16 },
+    checks: { inCode: 9, marked: 3 },
+    statements: { 'checked check': 50 },
+  },
+  'outbound-funds': {
+    files: { none: 1, with: 7 },
+    inner: { none: 2, with: 10 },
+    words: { with: 7, without: 0, inherited: 0, check: 4 },
+    checks: { inCode: 4, marked: 3 },
+    statements: { 'checked check': 6, 'user security-enforced': 7 },
+  },
+  'coral-cloud': {
+    files: { none: 13, with: 13 },
+    inner: { none: 19, with: 1 },
+    words: { with: 13, without: 0, inherited: 0, check: 7 },
+    checks: { inCode: 7, marked: 7 },
+    statements: {
+      'checked check': 2,
+      'system system-mode': 5,
+      'user as-user': 8,
+      'user security-enforced': 16,
+      'user user-mode': 58,
+    },
+  },
+  eda: {
+    files: { inherited: 4, interface: 1, none: 163, with: 427, without: 6 },
+    inner: { none: 365, with: 1 },
+    words: { with: 427, without: 6, inherited: 4, check: 6 },
+    checks: { inCode: 2, marked: 2 },
+    statements: { 'user security-enforced': 20 },
+  },
+};
+
 describe('the analysis of the public codebases', () => {
+  // Without the codebases: the table of the sharing adds up to what finding 6 counted in them.
+  it('counts in the class files of the package folders the words that finding 6 of the Phase 4 plan counts', () => {
+    expect(Object.keys(EXPECTED_SHARING).sort()).toEqual(manifest.corpus.map((one) => one.name).sort());
+    const sum = (of: (one: ExpectedSharing) => number): number =>
+      Object.values(EXPECTED_SHARING).reduce((total, one) => total + of(one), 0);
+    expect({
+      files: sum((one) => Object.values(one.files).reduce((total, count) => total + count, 0)),
+      with: sum((one) => one.words.with),
+      without: sum((one) => one.words.without),
+      inherited: sum((one) => one.words.inherited),
+      check: sum((one) => one.words.check),
+    }).toEqual({ files: 2_074, with: 1_120, without: 93, inherited: 143, check: 135 });
+  });
+
   for (const { name, paths } of manifest.corpus) {
     // A codebase that is not there shows in the report of the run as skipped, not as passed.
     it.skipIf(!existsSync(join(corpora, name)))(
@@ -1535,6 +1669,80 @@ describe('the analysis of the public codebases', () => {
             .flatMap((one) => one.component.references)
             .filter((one) => one.confidence !== 'confirmed' || one.origin !== 'parser:xml'),
         ).toEqual([]);
+      },
+      300_000,
+    );
+
+    it.skipIf(!existsSync(join(corpora, name)))(
+      `reads the sharing of each class of ${name} where its code says it, and marks statements where words of a check stand`,
+      async () => {
+        const { tree } = readFolders(join(corpora, name), paths);
+        const listed = (await resolveComponents(tree, paths)).components;
+        const analysis = analyseSource(tree, listed, { apex: await loadApexReader() });
+        // A class is defined by its file of metadata, its members and inner classes by its file of code.
+        const files = new Map<string, { declares: string; keywords: Set<string>; marked: boolean }>();
+        const fileOfTop = new Map<string, string>();
+        for (const one of analysis.components) {
+          if (!one.key.startsWith('ApexClass:') || one.key.includes('#') || one.definition === null) continue;
+          const file = one.definition.path.replace(/-meta\.xml$/, '');
+          const declares = one.attrs?.['sharing'] ?? one.attrs?.['kind'];
+          fileOfTop.set(one.key, file);
+          files.set(file, {
+            declares: typeof declares === 'string' ? declares : 'nothing',
+            keywords: new Set(typeof one.attrs?.['sharing'] === 'string' ? [one.attrs['sharing']] : []),
+            marked: false,
+          });
+        }
+        const inner: string[] = [];
+        const statements: string[] = [];
+        for (const one of analysis.components) {
+          if (!/^Apex(?:Class|Trigger):/.test(one.key)) continue;
+          const file = files.get(fileOfTop.get(one.key.split('#')[0] ?? '') ?? '');
+          const sharing = one.attrs?.['sharing'];
+          if (/#inner:[^/]*$/.test(one.key) && typeof sharing === 'string') {
+            inner.push(sharing);
+            file?.keywords.add(sharing);
+          }
+          for (const reference of one.references) {
+            const { runs, how } = reference.attrs ?? {};
+            if (typeof runs !== 'string' || typeof how !== 'string') continue;
+            statements.push(`${runs} ${how}`);
+            if (file !== undefined && runs !== 'system') file.marked = true;
+          }
+        }
+        const code = tree.files.filter((path) => path.endsWith('.cls'));
+        expect(code.filter((path) => !files.has(path))).toEqual([]);
+        const words = { with: 0, without: 0, inherited: 0, check: 0 };
+        const checks = { inCode: 0, marked: 0 };
+        const differ: string[] = [];
+        for (const path of code) {
+          const text = Buffer.from(tree.read(path)).toString('utf8');
+          const only = codeOf(text);
+          const file = files.get(path);
+          for (const keyword of ['with', 'without', 'inherited'] as const) {
+            if (SHARING_WORDS[keyword].test(text)) words[keyword] += 1;
+            // The words stand in the code where a class of the file declares the keyword, and only there.
+            if (SHARING_WORDS[keyword].test(only) !== (file?.keywords.has(keyword) === true)) {
+              differ.push(`${path} ${keyword}`);
+            }
+          }
+          const check = CHECK_WORDS.test(text);
+          if (check) words.check += 1;
+          if (check && CHECK_WORDS.test(only)) checks.inCode += 1;
+          if (file?.marked === true) {
+            checks.marked += 1;
+            // A statement is marked only where the words of a check stand: in the code, or in the text of a query.
+            if (!check) differ.push(`${path} marked`);
+          }
+        }
+        expect(differ).toEqual([]);
+        expect({
+          files: counted(code.map((path) => files.get(path)?.declares ?? '')),
+          inner: counted(inner),
+          words,
+          checks,
+          statements: counted(statements),
+        }).toEqual(EXPECTED_SHARING[name]);
       },
       300_000,
     );
