@@ -138,11 +138,18 @@ export async function resolveComponents(
     });
   }
 
-  /** The path inside the tree of a path the library uses, or `null` for a path outside the tree. */
+  /**
+   * The path inside the tree of a path the library uses, or `null` for a path outside the tree. The library asks about
+   * the same paths again and again, so each answer is kept.
+   */
+  const placed = new Map<string, string | null>();
   const inTree = (fsPath: string): string | null => {
+    const kept = placed.get(fsPath);
+    if (kept !== undefined) return kept;
     const path = relative(VIRTUAL_ROOT, resolve(VIRTUAL_ROOT, fsPath));
-    if (path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) return null;
-    return path.split(sep).join('/');
+    const inside = path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path) ? null : path.split(sep).join('/');
+    placed.set(fsPath, inside);
+    return inside;
   };
 
   class Container extends TreeContainer {
