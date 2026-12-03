@@ -3,10 +3,12 @@
 OrgLens tells you what a change to a Salesforce org will affect before you make it. It reads a live org, a sandbox
 or a Git repository, builds a dependency graph on your own machine, and answers impact questions from that graph.
 
-> **Pre-release.** The project is being built in the open. Phases 0 to 3 are built: the impact answers cover
-> objects, fields and validation rules, flows, workflow rules, Apex classes and triggers, and the other types named
-> below. The newest pre-release on npm is version `0.1.0-next.3`, which holds what Phase 3 added
-> ([release notes](docs/releases/v0.1.0-next.3.md)). No version without a pre-release part exists, and until there is
+> **Pre-release.** The project is being built in the open. Phases 0 to 4 are built: the impact answers cover
+> objects, fields and validation rules, flows, workflow rules, Apex classes and triggers, profiles and permission
+> sets, and the other types named below, and two snapshots can be compared. The newest pre-release on npm is version
+> `0.1.0-next.3`, which holds what Phase 3 added ([release notes](docs/releases/v0.1.0-next.3.md)). Version
+> `0.1.0-next.4` holds what Phase 4 added and is published once the maintainer says so
+> ([release notes](docs/releases/v0.1.0-next.4.md)). No version without a pre-release part exists, and until there is
 > one the names, the JSON output and the exit codes can change from one pre-release to the next. Follow the
 > [roadmap](docs/plans/re-architecture-plan.md#roadmap) to see what comes when.
 >
@@ -23,10 +25,13 @@ or a Git repository, builds a dependency graph on your own machine, and answers 
 > fields and validation rules, with the formulas in them, for its flows, element by element, for its workflow
 > rules with their field updates, email alerts, outbound messages and tasks, for its record types, field sets,
 > records of custom metadata types, email templates, report types and quick actions, for its Apex classes and
-> triggers with their members, and for its named credentials. Its Lightning web components, Aura components and
-> Visualforce pages are read in part. A snapshot of an org holds the active version of a flow, and marks the
-> components of managed packages. Nothing else is analysed yet. `orglens impact` shows what refers to a component
-> among those types, and an answer names the types it does not cover. `orglens compare` holds two snapshots against
+> triggers with their members, for its named credentials, and for its profiles, permission sets, permission set
+> groups and muting permission sets. Its Lightning web components, Aura components and Visualforce pages are read in
+> part. A snapshot of an org holds the active version of a flow, reads the profiles and permission sets whole, can
+> refresh the snapshot before it, and marks the components of managed packages. Nothing else is analysed yet. `orglens impact` shows what refers to a component
+> among those types, and an answer names the types it does not cover. With `--change delete` or `--change type:<type>`
+> it says of each result whether Salesforce refuses the change, whether it breaks or whether it still works, and
+> `--fail-on` stops a pipeline on it. `orglens compare` holds two snapshots against
 > each other, such as a repository and the org it tracks. `orglens impact --base --head` shows what refers to the
 > changes between two commits of a repository, and `--markdown` writes them as a comment for a pull request, which
 > the workflow of [docs/ci.md](docs/ci.md) posts. `orglens access` names the profiles, permission sets and groups
@@ -54,7 +59,7 @@ or a Git repository, builds a dependency graph on your own machine, and answers 
 | 1 First slice        | Objects, fields, formulas and validation rules through every layer                                                                      | Built, accepted |
 | 2 Flows and config   | Flows, workflow rules, record types, field sets, custom metadata, email templates, report types, quick actions, managed packages        | Built, in test  |
 | 3 Apex               | Classes and triggers at method level, names in texts, Lightning web components, Aura components, Visualforce pages, named credentials   | Built, in test  |
-| 4 Compare and access | Snapshot comparison, change-set impact, permissions                                                                                     | Not started     |
+| 4 Compare and access | Snapshot comparison, change-set impact, what breaks, permissions and access, refresh of a snapshot                                      | Built, in test  |
 | Correctness gate     | Proof on public codebases and a real 10,000+ component org                                                                              | Not started     |
 
 The full plan, with the reasons behind each decision, is in [`docs/plans/`](docs/plans/).

@@ -1,5 +1,154 @@
 # @sf-orglens/engine
 
+## 0.1.0-next.4
+
+The fifth pre-release, made at the close of Phase 4. What this version does as a whole, what it does not
+do and what is not verified is in its
+[release notes](https://github.com/taouani/sf-orglens/blob/main/docs/releases/v0.1.0-next.4.md).
+
+The entries are in the order in which their pull requests were merged, under each heading, and each says what
+was true on that day. Where one says that something is not done yet, or was not verified on an org, a later one
+may say otherwise.
+
+### Patch Changes
+
+- f125875: A pair the Dependency API reports to `AggregateResult`, the type of the rows of a query with an aggregate function, is
+  listed apart in the new field `noMetadata` of the cross-check and is no issue. The log of the test org shows such a pair
+  as one to a standard object, which is read as this type. It holds no metadata, and the analysis gives nothing for it on
+  purpose. Such a pair was the error
+  `REFERENCE_MISSED` before, which made the analysis incomplete. `pairs` counts the new field, and the text of `snapshot`,
+  `analyse` and `coverage` lists such pairs with a sentence that says why they are no error. A comparison an earlier
+  version stored is read with the field empty and such a pair still in `missed`, until `orglens analyse` compares again.
+  Decision record 0110 has the details.
+- b3eaaa3: `impact --limit <number>` lists that many results, the first by depth and then by key, and says how many it left out:
+  the new fields `limit` and `beyondLimit` of the answer, a reason in the first lines, and a line below the table. Such an
+  answer is not complete. Each listed result keeps its chain: a class, a flow or a constructor among the first is listed
+  with the member, the element or the initialiser whose reference it holds, also where that comes after the limit, so that
+  the answer can list a few more, and a component of a package stays left out as before. Each result has the new field
+  `viaCalls`: true where the chain the answer holds for it goes through a call of a method, or a start of a flow, before
+  the reference that names the component, or with `--outgoing` the result. `impact --no-calls` leaves such results out of
+  the text and says how many, and the JSON output keeps them. Without the options, the text is as before. Decision record
+  0111 has the details.
+- 4371121: A name of an object that Apex hands to a describe helper is no longer missed without a word. Where a class keeps the map
+  of every object, `Schema.getGlobalDescribe()`, in a variable and takes an object out of it with `get`, the analysis
+  writes the warning `PATH_NOT_FOLLOWED` where the name stands, also at each call that hands the name to the helper, with
+  `details.endsAt` `object` and `details.keptIn`, the key of the variable. An answer about what refers to an object that
+  such a warning bears on is not complete, and says why. A field that the helper takes out of a map of fields it keeps is
+  not read yet. Decision record 0112 has the details.
+- 81b93df: `orglens compare <first> [second]` holds a snapshot of one source against a snapshot of another, or of the same
+  source, and says which components the second adds, removes and changes: by what their files mean, without what
+  Salesforce writes into a file where the file gives nothing, and by the references the analyses found. A side is a
+  source, or `source@<number>` for one of its snapshots. A source named alone is held against the org or sandbox it
+  `tracks`, or the org it is a sandbox of. A component that one side holds and the other did not read, such as one the
+  org listed and did not hand out, is listed apart and not compared. The command ends with `0` whether or not the two
+  differ, and with `5` where the comparison may miss something. The engine has the new method `Workspace.compare`.
+  Decision records 0103, 0114 and 0115 have the details.
+- 8e1ece8: A sandbox gets a new org id when it is refreshed. A source of the kind `sandbox` now takes the new org once `org_id`
+  in `orglens.toml` names it, and keeps the snapshots of the old org: before, every snapshot after a refresh was
+  refused with `ORG_MISMATCH`. Until `org_id` names the new org, the snapshot is still refused, and the hint says that
+  a refreshed sandbox has a new org id. A source of the kind `org` keeps its org. Each snapshot now keeps the org it was
+  read from (schema version 16: a database is migrated when a command writes to it, such as `orglens snapshot` or
+  `orglens analyse`), and `orglens compare` shows it as `orgId` of each side, with a line where two snapshots of one
+  source are of two orgs.
+- 366f6eb: `orglens compare` holds an org against its repository more closely to what the files mean. The place of an element of
+  a flow laid out automatically, and the precision of a field with a formula, are what Salesforce works out itself and
+  no longer differ. A formula is compared by its tokens, without comments, white space and the case of names. An entry
+  of a profile, a permission set or a muting permission set that gives nothing means the same as no entry, and an entry
+  of an org for a component that the other side does not define is no difference: a profile from an org holds one for
+  every class, tab and layout of the org. The JSON says which kind of line explained a difference (`explained.kind`). The
+  recipients of an email alert are compared in any order. A reference that the analysis
+  found on one side only no longer makes a component changed: it is listed with the component, and the new count
+  `sameButForReferences` of each type counts the components that are the same and hold such references. Decision record
+  0117 has the details.
+- b51cfdb: `orglens snapshot <source> --ref <commit>` reads a Git source at another branch, tag or commit than its `ref`, without
+  changing the repository, as a snapshot of the source like any other. `orglens compare` calls a file that holds parts,
+  such as the file of the labels or a file of workflow rules, changed where a part inside it is added, removed or
+  changed, and lists those parts in the new field `parts`. Decision record 0118 has the details.
+- f09f9ac: `orglens impact --base <commit> --head <commit>` takes a snapshot of a repository at each commit, compares them, and
+  shows what refers to each component the second commit adds, removes or changes, and to each member of a class and
+  element of a flow whose own lines differ. A removed one is asked about in the first commit, any other in the second,
+  or with `--in <source>` in the latest snapshot of that source where it holds it. The engine has `impactOfChanges` for
+  it. Decision record 0120 has the details.
+- f09f9ac: `orglens compare` names the members of a class or a trigger whose own lines differ, and the elements of a flow whose
+  entries differ in what they mean, in `parts`, and says in the new field `itself` whether a component also differs
+  outside its parts. Migration 17 of the workspace keeps the hash of what each version of a component holds of its own.
+  Decision record 0119 has the details. A standard object that neither side defines, of which only one side holds
+  fields, is no longer added or removed: its fields are.
+- 4995f7c: `orglens impact <component> --change delete` and `--change type:<type>` judge each result on the delete of the
+  component or the change of the data type of a field: Salesforce refuses the change because of it, it breaks, it still
+  works, or no rule says. The text lists the results by verdict and says why, and the JSON gives each result its
+  `verdict` and `why` and the answer its `change` and `verdicts`. A change of type of something that is no field, or to
+  a type that is none or that the field has, is the new error `CHANGE_INVALID` (decision record 0122).
+- 3726f39: `orglens impact --base --head` judges a removed component on its delete, and a field whose data type changed on that
+  change, as `--change` does for one component: the text, the JSON and the Markdown give the verdicts, and
+  `counts.verdicts` adds them up. A result that the second commit removes as well, or changes so that it no longer names
+  a removed field or object, still works. `--fail-on refused`, `breaks` or `unknown` ends `orglens impact` with the exit code
+  `3` where a result has that verdict or a stronger one, with `--change` or between two commits (decision record 0123).
+- 9d65824: Profiles, permission sets, muting permission sets and permission set groups are analysed (decision record 0125). A
+  profile or a permission set `grants` each object, field, record type, application, tab, class, page, custom
+  permission, flow, custom metadata type and custom setting an entry of it gives access to, with what it gives in
+  `attrs.access`, and a muting permission set what it takes away, with `attrs.muted`. A group refers to what it holds,
+  and a profile to the page layouts it assigns, to what overrides an action for its users and to the flow or page of a
+  login flow. An entry that gives nothing is no reference. The user permissions are the attribute `userPermissions`, and
+  `mutedUserPermissions` of a muting permission set. An impact answer holds these components where they grant what it
+  is about, and no longer names their types among those that are not analysed. `MutingPermissionSet` joins the logic
+  tier, the cross-check counts these pairs with the reason `permission`, and an answer of a snapshot of an org whose
+  profiles hold only the access of their chunk (`ACCESS_INCOMPLETE`) is not complete, for `--outgoing` where it holds a
+  profile or a permission set. A tab or a page layout of a package is told apart from one of a custom object. A layout
+  name that is not built as the name of a layout, such as one that holds the token of a build tool, is the warning
+  `NAME_NOT_READ` (decision record 0127).
+- e1d156d: A snapshot of an org retrieves its profiles, permission sets, permission set groups and muting permission sets again
+  after the chunks, in a retrieve of their own with every class, page, object, application, custom permission, tab,
+  flow, page layout and record type the chunks brought, and the definition of each flow, without which a profile came
+  back from a test org with no entry for a flow (decision record 0128), so that each holds every access setting and an answer holds
+  every grant. What comes back of the four types replaces what the chunks held, also for one whose chunk failed. A
+  retrieve that fails is tried again in two halves. The note `ACCESS_RETRIEVED` says what was asked for and how long it
+  took, and the warning `ACCESS_INCOMPLETE` now names only the components that did not come back. `snapshot` says on the
+  standard error stream when it makes this retrieve. Decision record 0126 has the details.
+- 042fec8: Where the retrieve of the access components of a snapshot of an org holds a flow without its definition, because the
+  source leaves `FlowDefinition` out or the definition did not come back, the new warning `FLOW_ACCESS_UNKNOWN` names the
+  profiles that came back, which may lack their access to the flow, and the flows. An impact answer that holds one of
+  those flows counts it and is not complete, and for `--outgoing` one that holds a profile. Decision record 0129 has the
+  details.
+- 4dd24f8: The analysis of Apex keeps the keyword of sharing each class declares, also an inner class, as `with`, `without`,
+  `inherited` or `none`, and for each field and object a query, a search or a DML statement reads or writes, how the
+  statement runs where the code says so: as the user (`WITH USER_MODE`, `WITH SECURITY_ENFORCED`, `as user`,
+  `AccessLevel.USER_MODE`, `Security.stripInaccessible`), after a check of `isAccessible()` and the like on its object in
+  the same member, or in system mode where the code asks for it. No answer shows them yet, and no answer changes. Decision
+  record 0130 has the details.
+- 81f9251: `orglens access <component>` says who is given access to an object, a field, a record type, a class, a page, a custom
+  permission, a flow, a tab or an application: each profile and permission set that grants it, with what it gives and
+  where, each permission set group that holds such a set, and what the muting permission sets of the group take away.
+  For an object or a field it names the profiles and the permission sets that hold `ViewAllData` or `ModifyAllData`, or
+  for a field View All Fields of its object, without deciding what they give, and lists each read and write of it in
+  Apex with the keyword of sharing of the class, the version of the API of its file and how the statement runs where the
+  code says so. No user is named. A component of another type, or a part of one, is the new error `ACCESS_NOT_GRANTED`.
+  The analysis keeps the version of the API of each class and trigger as `apiVersion`. Decision record 0131 has the
+  details.
+- e735aac: The records that `getRecords()` of `Security.stripInaccessible` gives back are now of the object of the records the call
+  was handed, also where the code does not cast them. DML on them writes that object, as in
+  `update as user decision.getRecords()`, and a name that `get` or `put` of one of them is given is read as a field of
+  it. Before, both left the warning `PATH_NOT_FOLLOWED`. Handed to a method, the records are a `List<SObject>`, as Apex
+  declares them. Decision record 0130 is corrected in point 5.
+- 70c3602: `orglens compare --access` lists the access the second snapshot gives and the first does not, and the other way
+  round: for each profile, permission set and muting permission set, the grants that differ by component and the user
+  permissions, and for each permission set group the sets it holds more or less. No user is named. A grant that only an
+  org holds, of a component that a repository on the other side does not define, is counted apart and is no difference.
+  `orglens impact --base --head` and its Markdown for a pull request say the same for the two commits, the Markdown
+  within the size of a comment. Decision record 0132 has the details.
+- f165c0d: A snapshot of an org now refreshes the snapshot before it, where both were read from the same org, by the same version
+  of OrgLens and with the same version of the Metadata API. Each Apex class and Lightning web component that the org
+  lists with the id and the date of change it had then is taken over from the snapshot before and not retrieved again.
+  Everything else is retrieved, as before, in the chunks a whole snapshot asks for, less what is taken over, and the
+  analysis runs over the whole new snapshot. The note
+  `SNAPSHOT_REFRESHED` says what was taken over, and `SNAPSHOT_NOT_REFRESHED` why a snapshot did not refresh the one
+  before. `orglens snapshot --full` retrieves every component. The JSON of a snapshot has `refreshedFrom` and
+  `takenOver` in `coverage.snapshot` (schema version 18: a database is migrated when a command writes to it, such as
+  `orglens snapshot` or `orglens analyse`). Decision record 0133 has the details.
+- 026303b: `orglens compare` is faster on large snapshots: the place of each file in a snapshot and the parent of each component
+  are worked out once. On one machine, two synthetic orgs of about 100,000 components each were compared in 10.5 to 11.9
+  seconds in nine runs, where one run before the change took 12.9 (`docs/research/phase-4/compare-benchmark.md`).
+
 ## 0.1.0-next.3
 
 The fourth pre-release, made at the close of Phase 3. What this version does as a whole, what it does not
