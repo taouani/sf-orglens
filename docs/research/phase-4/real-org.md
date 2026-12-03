@@ -273,7 +273,8 @@ record type `[my reading]`.
 
 - **Work package 5 (the rules of a change)** takes the two corrected rules. If the reading of section 5 holds, an
   answer about the delete of a record type or of a flow with an active version could say that the Metadata API
-  refuses that delete whatever refers to the component. That is a proposal, not a decision.
+  refuses that delete whatever refers to the component. That is a proposal, not a decision. Record 0124 holds the
+  rules of record 0122 against what run 39 said: no line of them contradicts it.
 - **Work package 6 (access)** reads the profiles and permission sets from the retrieve of record 0105, which gives
   them whole. A profile retrieved with all holds an entry for each class, application and page, and many entries for
   fields and tabs, most of them entries that give nothing. The analysis has to leave out an entry whose every flag is
