@@ -4,6 +4,8 @@
 - Date: 2026-12-02
 - Decisions: none (corrects work package 3 of the Phase 4 plan after run 40 of "Live org", with the choices the author
   made, which the maintainer can strike, and the answer of the maintainer in point 11)
+- Corrected by: [0132](0132-access-gained-and-lost.md), in point 7: an entry is explained so only where the other side
+  is a repository. Another org or sandbox would have written an entry, had it held the component
 
 ## Context
 

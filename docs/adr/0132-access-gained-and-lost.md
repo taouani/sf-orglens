@@ -29,28 +29,42 @@ difference in the files: an org writes an entry for each component it was read w
    key of the component: a grant only the second side has is `added`, with all it gives as `gained`, one only the first
    has is `removed`, with all it gives as `lost`, and one both have that gives other things is `changed`, with what
    each side gives and the other not. The one access there is of a class, a page, a flow or a custom permission is
-   `null`. Two entries of one component add up. The user permissions one side turns on and the other not are listed
+   `null`. Two entries of one component add up, in the order of what a grant can give, whatever the order of the
+   entries. An entry that lists what it gives gives the one access there is as well: of an object, an entry of its
+   permissions and one of a custom setting or a custom metadata type give the list, and `null` only stands where no
+   entry lists anything. The user permissions one side turns on and the other not are listed
    with the holder, of a muting permission set those it takes away. Profiles come first, then permission sets and muting
    permission sets, each by key.
 3. **For each permission set group** whose sets differ, the permission sets and muting permission sets one side holds in
-   it and the other not.
-4. **A holder or a group that only one side holds** is listed with all it grants or holds, `added` or `removed`, as the
-   comparison lists it.
+   it and the other not. A group does not hold a set that its side does not define, as a grant of such a component
+   gives nothing (point 5): a group whose sets a commit deletes no longer holds them. A set that a group holds on one
+   side only is held to the rules of point 6, as a grant of the set would be: an org that listed a set and did not hand
+   it out still hands out the group that names it, and the set is counted in `notRead`; a set that only the group of an
+   org holds, which a repository on the other side does not define, is counted in `outside`.
+4. **A holder or a group that only one side holds** is listed, `added` or `removed`, as the comparison lists it, with
+   what it grants or holds, less what is no difference (point 6).
 5. **A grant of a component a side does not hold gives nothing**, and is no grant of the analysis: a profile that still
    names a class the second side deletes loses the grant. Each grant says whether the second side adds or removes its
    component (`component`), so that the reader sees that the grant goes or comes with it.
-6. **What is no difference.** A grant that only a snapshot of an org or a sandbox has, of a component the other side
-   does not define, is counted in `outside`, as point 7 of record 0117 explains such an entry in the files. A grant
-   that only a repository has is a difference. A holder, a group, or the component of a grant that the other side may
-   lack only because it did not read it, as `notRead` of the comparison says, is counted in `notRead`. Neither is
-   listed.
+6. **What is no difference.** A grant that only a snapshot of an org or a sandbox has, of a component that a
+   repository on the other side does not define, is counted in `outside`, as point 7 of record 0117 explains such an
+   entry in the files: the repository cannot say anything of a component it does not hold. Between two orgs or
+   sandboxes, each writes an entry for each component it was read with, so a grant goes or comes with its component, as
+   point 5 says, and is listed. The comparison of the files explains such an entry likewise only against a repository,
+   which corrects point 7 of record 0117. A grant that only a repository has is a difference. A holder, a group, or the component
+   of a grant or of a set of a group that the other side may lack only because it did not read it, as `notRead` of the
+   comparison says, is counted in `notRead`. Neither is listed.
 7. **The access is compared only where the analyses are** (`compared`), since a grant is a reference of the analysis.
    Where the reading of a side has `ACCESS_INCOMPLETE` or `FLOW_ACCESS_UNKNOWN`, the profiles and permission sets of
    that side may hold less than the org gives: `warnings` names them, and `complete` is false.
 8. **`orglens impact --base --head`** always holds the access of the two commits (`access` of the report,
    `api/changes.ts`). The text lists it after the table of the changes, and `--markdown` in a section of its own
-   between the table and the answers, each where something differs. Both list at most 50 rows of grants and user
-   permissions. The JSON holds all.
+   between the table and the answers, each where something differs or the access is not compared. Both list at most 50
+   rows of grants and user permissions and at most 50 groups, and say how many more the JSON holds. The Markdown stays
+   within the 60,000 characters of record [0121](0121-the-answer-about-the-changes-as-markdown.md): what the section
+   says besides its rows is always there, its rows come after the table of the changes and before the answers, and
+   what does not fit is left out in that order from the end. Where the access is not compared, the text and the
+   Markdown say so, and claim no difference.
 9. **No user is named**, and no number of users is given (record 0014). The text says so.
 
 ## What goes further than the plan

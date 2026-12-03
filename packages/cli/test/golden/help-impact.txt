@@ -35,14 +35,17 @@ element of a flow whose own lines differ, what refers to it: a removed one in
 the first commit, any other in the second, or with --in in the latest snapshot
 of that source where it holds it, such as the org the repository is deployed to.
 A component that differs only through its parts is not asked about, and they
-are. The two snapshots stay in the database. --markdown writes the answer as
-well into a file as Markdown, which any tool can post as a comment on a pull
-request: the changes, the first results of each, and what it does not cover. The
-exit code is 3 for a gate of --fail-on that a result breaches, else 5 if
-something of the source was not read that the answer claims to cover: a type
-that is analysed is held only in part, or the reading or the analysis had an
-error, or for two commits the comparison is not complete. It is 2 if no
-component has the name, or several have and none of them is an object.
+are. The two snapshots stay in the database. It also says which profiles,
+permission sets and muting permission sets gain or lose access, and which
+permission set groups hold other sets, as compare --access does, in at most 50
+rows of each. --markdown writes the answer as well into a file as Markdown,
+which any tool can post as a comment on a pull request: the changes, the access
+gained and lost, the first results of each, and what it does not cover. The exit
+code is 3 for a gate of --fail-on that a result breaches, else 5 if something of
+the source was not read that the answer claims to cover: a type that is analysed
+is held only in part, or the reading or the analysis had an error, or for two
+commits the comparison is not complete. It is 2 if no component has the name, or
+several have and none of them is an object.
 
 Arguments:
   component                the name or the key of the component

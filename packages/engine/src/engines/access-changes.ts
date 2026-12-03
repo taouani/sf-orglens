@@ -9,6 +9,7 @@
  */
 import type { JsonValue } from '../core/errors.ts';
 import type { ComponentKey } from '../core/keys.ts';
+import { ACCESS } from '../extraction/permissions.ts';
 import type { GraphComponent, GraphReference, SnapshotGraph } from '../store/graph.ts';
 import type { AccessNamed } from './access.ts';
 
@@ -91,15 +92,16 @@ export interface AccessChanges {
   /** Sorted by key. */
   readonly groups: readonly AccessGroupChange[];
   /**
-   * The grants that only a snapshot of an org or a sandbox holds, of a component the other side does not define: an org
-   * writes an entry for every component it was read with, and the other side cannot say anything of a component it
-   * does not hold (decision record 0117). They are no difference.
+   * The grants and the sets of groups that only a snapshot of an org or a sandbox holds, of a component that a
+   * repository on the other side does not define: an org writes an entry for every component it was read with, and the
+   * repository cannot say anything of a component it does not hold (decision record 0117). They are no difference.
+   * Between two orgs, a grant goes or comes with its component, and is listed.
    */
   readonly outside: number;
   /**
-   * The grants and the holders that one side has and the other may lack only because it did not read them: a holder,
-   * or the component of a grant, that it listed and did not hand out, of a type it did not read, or that errors of its
-   * reading name. They are no difference.
+   * The grants, the holders, the groups and the sets of groups that one side has and the other may lack only because it
+   * did not read them: a holder, a group, a set or the component of a grant that it listed and did not hand out, of a
+   * type it did not read, or that errors of its reading name. They are no difference.
    */
   readonly notRead: number;
 }
@@ -132,11 +134,9 @@ function heldOf(graph: SnapshotGraph, type: HolderType): Map<ComponentKey, Held>
       if (reference.kind !== 'grants' || reference.to === null) continue;
       const access = accessOf(reference);
       const before = grants.get(reference.to);
-      // A file that names a component twice gives what both entries give.
-      grants.set(
-        reference.to,
-        before === undefined || before === null || access === null ? access : [...new Set([...before, ...access])],
-      );
+      // A file that names a component twice gives what both entries give, in the order of `ACCESS`. Where one entry
+      // lists what it gives and the other is of the one access there is, the list stands, in whatever order they come.
+      grants.set(reference.to, before === undefined ? access : together(before, access));
     }
     const attrs = component.version?.attrs ?? {};
     held.set(component.key, {
@@ -154,6 +154,7 @@ function groupsOf(graph: SnapshotGraph): Map<ComponentKey, { component: GraphCom
   for (const component of graph.ofType('PermissionSetGroup')) {
     const sets = new Set<ComponentKey>();
     for (const reference of graph.referencesFrom(component.id)) {
+      // A set the side does not define is not held, as a grant of such a component gives nothing.
       if (reference.kind === 'references' && reference.attrs?.['via'] === 'group' && reference.to !== null) {
         sets.add(reference.to);
       }
@@ -163,10 +164,21 @@ function groupsOf(graph: SnapshotGraph): Map<ComponentKey, { component: GraphCom
   return groups;
 }
 
-/** What `of` holds and `other` lacks, in the order of `of`. `null` stands for the one access there is. */
-function beyond(of: readonly string[] | null, other: readonly string[] | null): string[] | null {
-  if (of === null) return other === null ? [] : null;
-  if (other === null) return [];
+/** What two entries of one component give together. */
+function together(one: readonly string[] | null, other: readonly string[] | null): string[] | null {
+  if (one === null || other === null) return one === null ? (other === null ? null : [...other]) : [...one];
+  const both = new Set([...one, ...other]);
+  const known: readonly string[] = ACCESS;
+  return [...known.filter((word) => both.has(word)), ...[...both].filter((word) => !known.includes(word))];
+}
+
+/**
+ * What `of` holds and `other` lacks, in the order of `of`. `null` stands for the one access there is, which a list
+ * gives too, as two entries of one component add up (`together`).
+ */
+function beyond(of: readonly string[] | null, other: readonly string[] | null): string[] {
+  if (of === null) return [];
+  if (other === null) return [...of];
   return of.filter((one) => !other.includes(one));
 }
 
@@ -187,7 +199,8 @@ export function accessChanges(
       notRead += 1;
       return true;
     }
-    if (sides[side].fromOrg && !sides[other(side)].defines(component)) {
+    // Only against a repository: between two orgs, a grant comes and goes with its component (point 5).
+    if (sides[side].fromOrg && !sides[other(side)].fromOrg && !sides[other(side)].defines(component)) {
       outside += 1;
       return true;
     }
@@ -239,7 +252,7 @@ export function accessChanges(
         } else if (before !== undefined && after !== undefined) {
           const gained = beyond(after, before);
           const lost = beyond(before, after);
-          if ((gained?.length ?? 1) + (lost?.length ?? 1) > 0) grants.push(grant('changed', gained, lost));
+          if (gained.length + lost.length > 0) grants.push(grant('changed', gained, lost));
         }
       }
       const permissions = { first: first?.userPermissions ?? [], second: second?.userPermissions ?? [] };
@@ -279,8 +292,13 @@ export function accessChanges(
       continue;
     }
     const sets = { first: first?.sets ?? new Set<ComponentKey>(), second: second?.sets ?? new Set<ComponentKey>() };
-    const gained = [...sets.second].filter((set) => !sets.first.has(set)).sort(compareText);
-    const lost = [...sets.first].filter((set) => !sets.second.has(set)).sort(compareText);
+    // A set that one side holds in the group and the other not is no difference by the rules of a grant.
+    const gained = [...sets.second]
+      .filter((set) => !sets.first.has(set) && !noDifference('second', set))
+      .sort(compareText);
+    const lost = [...sets.first]
+      .filter((set) => !sets.second.has(set) && !noDifference('first', set))
+      .sort(compareText);
     const change = only === 'second' ? 'added' : only === 'first' ? 'removed' : 'changed';
     if (change === 'changed' && gained.length + lost.length === 0) continue;
     groups.push({

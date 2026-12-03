@@ -2151,12 +2151,12 @@
           "items": { "$ref": "#/$defs/accessGroupChange" }
         },
         "outside": {
-          "description": "The grants that only a snapshot of an org or a sandbox holds, of a component the other side does not define. An org writes an entry for every component it was read with: they are no difference.",
+          "description": "The grants and the sets of groups that only a snapshot of an org or a sandbox holds, of a component that a repository on the other side does not define. An org writes an entry for every component it was read with: they are no difference. Between two orgs, a grant goes or comes with its component, and is listed.",
           "type": "integer",
           "minimum": 0
         },
         "notRead": {
-          "description": "The grants and the holders one side has and the other may lack only because it did not read them, as for `notRead` of the comparison. They are no difference.",
+          "description": "The grants, the holders, the groups and the sets of groups one side has and the other may lack only because it did not read them, as for `notRead` of the comparison. They are no difference.",
           "type": "integer",
           "minimum": 0
         },
@@ -2229,7 +2229,7 @@
           "enum": ["added", "removed", "changed"]
         },
         "gained": {
-          "description": "What the grant of the second side gives and that of the first not, in the order of `access` of a grant. Null for the one access there is, of a grant only the second side has, such as that of a class.",
+          "description": "What the grant of the second side gives and that of the first not, in the order of `access` of a grant. Two entries of one component give what both give, and a list gives the one access there is as well. Null for the one access there is, of a grant only the second side has, such as that of a class.",
           "oneOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
         },
         "lost": {
@@ -2258,7 +2258,7 @@
           "enum": ["added", "removed", "changed"]
         },
         "gained": {
-          "description": "The permission sets and the muting permission sets the second side holds in it and the first not, by key.",
+          "description": "The permission sets and the muting permission sets the second side holds in it and the first not, by key. A set a side does not define is not held.",
           "type": "array",
           "items": { "$ref": "#/$defs/accessNamed" }
         },

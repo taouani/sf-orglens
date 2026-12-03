@@ -1626,8 +1626,8 @@ The example is shortened, as the one above is.
 - **Access.** The command also says what access the second commit gives and the first does not, and the other way
   round, as `orglens compare --access` does (decision record [0132](adr/0132-access-gained-and-lost.md)): which
   profiles, permission sets and muting permission sets gain or lose a grant or a user permission, and which permission
-  set groups hold other sets. The text lists it after the table of the changes, where something differs. No user is
-  named.
+  set groups hold other sets. The text lists it after the table of the changes, where something differs or the access is
+  not compared, with at most 50 rows of grants and user permissions and at most 50 groups. No user is named.
 - **`--markdown <file>`** writes the answer as well into a file, as Markdown for a comment on a pull request (decision
   record [0121](adr/0121-the-answer-about-the-changes-as-markdown.md)). The text or the JSON is written as without it.
   The file holds the two commits, which components the second adds, removes and changes, whether the answer is complete
@@ -1635,14 +1635,15 @@ The example is shortened, as the one above is.
   has more to say a folded section with the lines the text has for that answer and its first 20 results, the strongest
   verdict first where it is judged. `--no-calls` holds for those results as for the text. Between the table and the
   answers, a section says what access the second commit gives and takes away, with at most 50 rows of grants and user
-  permissions and the groups, where something differs.
+  permissions and at most 50 groups, where something differs or the access is not compared. A line says how many are
+  left out, which the JSON lists.
   Where an answer has more, a line names the command that lists them with the options that were given, and
   `--change delete` for a removed component, in a snapshot of the commit or of the source of `--in` that a reader takes.
   For a field whose type changed, it says that the command lists them without verdicts. A name or a path that holds a line feed or another control
   character has the replacement character in its place, as in the text. The file is at most 60,000 characters long,
-  which a comment of GitHub takes: where it would be longer, the answers are left out from the last back, and where the
-  table alone would be longer, every answer and the rows of the table from the last back. A line says how many are left
-  out. A path is relative to the folder the command runs in. The file is written once the answer is there, and a file
+  which a comment of GitHub takes: where it would be longer, the answers are left out from the last back, then the rows
+  of the access from the last back, and where the table alone would be longer, every answer, every row of the access and
+  the rows of the table from the last back. A line says how many are left out. A path is relative to the folder the command runs in. The file is written once the answer is there, and a file
   that exists is written over. A file in a folder that does not exist or cannot be written, a folder, a name that ends
   with a separator, a link that leads nowhere, and `orglens.toml` or a file in a folder `.orglens`, which are files of
   OrgLens, end the command with `USAGE` before any snapshot is taken. Where the file cannot be written all the same once the answer is
@@ -1950,15 +1951,19 @@ and loses, as `read`, `edit` or `view-all-fields`, or the one access there is of
 permission. It lists the user permissions one side turns on and the other not, such as `ViewAllData`, and for each
 permission set group the permission sets and muting permission sets one side holds in it and the other not. Of a muting
 permission set, a gain is what it takes away more from the sets of its groups. A holder or a group that only one side
-holds is listed with all it grants or holds. A grant is a reference `grants` of the analysis, so the access is compared
-only where the analyses are. A grant of a component the side does not hold gives nothing: a profile that names a class
-the second side deletes loses the grant, and the component is marked `(removed)`.
+holds is listed with what it grants or holds, less what is no difference. Two entries of one component give what both
+give, and an entry that lists what it gives gives the one access there is as well. A group does not hold a set its side
+does not define, as a grant of such a component gives nothing. A grant is a reference `grants` of the analysis, so the access is compared only
+where the analyses are, and the text says where it is not. A grant of a component the side does not hold gives nothing:
+a profile that names a class the second side deletes loses the grant, and the component is marked `(removed)`.
 
 No user is named, and no number of users is given: which users hold a profile or a permission set is kept in records
-of the org, which OrgLens does not read. A grant that only a snapshot of an org or a sandbox has, of a component the
-other side does not define, is no difference, as an entry of it is none in the files: an org writes an entry for each
-component it was read with. A grant that only a repository has is a difference. A grant or a holder that one side may
-lack only because it did not read it, as above, is no difference either. Both are counted. Where the reading of a side
+of the org, which OrgLens does not read. A grant that only a snapshot of an org or a sandbox has, of a component that a
+repository on the other side does not define, is no difference, as an entry of it is none in the files: an org writes
+an entry for each component it was read with. Between two orgs or sandboxes, such a grant goes or comes with its
+component, and is listed. A grant that only a repository has is a difference. A grant, a holder or a group that one side
+may lack only because it did not read it, as above, is no difference either. Both are counted, and a set that a group
+holds on one side only is held to the same rules. Where the reading of a side
 has `ACCESS_INCOMPLETE` or `FLOW_ACCESS_UNKNOWN`, its profiles and permission sets may hold less than the org gives,
 and the access is not complete. The exit code does not change with `--access`.
 
@@ -1978,7 +1983,7 @@ GROUP         HOLDS  NO LONGER HOLDS
 Billing_Team  -      Invoice_Viewer
 ```
 
-The text lists at most 50 rows of grants and user permissions, and the JSON all of them.
+The text lists at most 50 rows of grants and user permissions and at most 50 groups, and the JSON all of them.
 
 **What the text holds.** The table counts the components of each type: the same, changed, added, removed, and with a
 column `NOT READ` where one is. Each changed component follows with its files: at most 10 differences of each file that
