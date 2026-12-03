@@ -14,6 +14,14 @@ import type { Store } from '../store/open.ts';
 import { compareOf, type ComparedSnapshot, type ComparisonNotRead, type ComparisonReport } from './compare.ts';
 import { analysedSnapshot, impactOf, type ImpactQuery, type ImpactReport } from './impact.ts';
 
+/**
+ * The types whose name the analysis keeps as a reference where the snapshot does not define them: a field and an
+ * object, which code, formulas and flows name, stay a reference without a key or one by a guessed key (decision record
+ * 0123). Of any other type, such as a class whose method a call names, nothing may be left. A removed component of
+ * which a result is found to name nothing any more is of these types, with all it contains.
+ */
+const NAMES_LEFT_UNRESOLVED: ReadonlySet<string> = new Set(['CustomField', 'CustomObject']);
+
 /** The question about the changes between two commits. */
 export interface ChangesQuery extends Pick<ImpactQuery, 'depth' | 'minConfidence' | 'packages' | 'limit'> {
   /** The commit the changes start from: a branch, a tag or the id of a commit. */
@@ -154,9 +162,10 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
   // all it holds, still names what the change takes away: a reference to what no longer is may be read otherwise, or
   // not at all, as where a flow compares a text with the name of a record type. One the second commit changes may still
   // name it where a reference of it, or of what it holds, points at the component or at what it contains, however
-  // certain, or could not be given a key and is of the type of one of them or ends with the name of the component: a
-  // name of a field the second commit no longer defines is such a reference. Only where none does, nothing of it names
-  // the component any more.
+  // certain, or could not be given a key and is of the type of one of them or ends with the name of the component. Only
+  // a name of a field or an object is known to leave such a reference where the second commit no longer defines it: a
+  // call of a method or a use of a class the snapshot does not hold leaves none. So only a result of a removed field or
+  // object that contains nothing else can be found to name it no more, and any other is taken to name it still.
   const differs = new Set<ComponentKey>();
   for (const component of comparison.components) {
     if (component.change !== 'same') differs.add(component.key);
@@ -167,6 +176,7 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
     const known = baseGraph.find(key) ?? headGraph.find(key);
     const ids = known === undefined ? [] : [known.id, ...baseGraph.below(known.id)];
     const types = new Set([parseKey(key).type, ...baseGraph.components(ids).map((one) => parseKey(one.key).type)]);
+    const traced = [...types].every((type) => NAMES_LEFT_UNRESOLVED.has(type));
     const name = lastName(parseKey(key).name);
     const naming = new Set(headGraph.linksTo(ids).map((link) => link.fromId));
     const holds = (graph: typeof baseGraph, result: ComponentKey): boolean =>
@@ -174,6 +184,7 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
     return {
       removes: (result) => holds(baseGraph, result) && !holds(headGraph, result),
       mayName: (result) => {
+        if (!traced) return true;
         const held = headGraph.find(result);
         if (held === undefined || held.version === null) return true;
         const from = [held.id, ...headGraph.below(held.id)];

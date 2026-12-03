@@ -1514,10 +1514,12 @@ The example is shortened, as the one above is.
 - **What the second commit does besides.** A removed component is asked about in a snapshot that holds what the second
   commit removes or changes beside it. A result that the second commit removes as well is `reached`, since Salesforce
   deletes the two in one deploy, and so is a result found only through such a one, which the answer about that removal
-  judges. A result that the second commit changes so that nothing of it names the removed component any more is
-  `reached` where its references to the component are, and the reason says so. A result that the second commit leaves
-  as it was, or changes and still names the component, is judged as `--change delete` judges it. Where it cannot be
-  told whether a changed result still names it, it is taken to name it.
+  judges. Of a removed field, or an object that holds nothing but fields, a result that the second commit changes so
+  that nothing of it names the component any more is `reached` where its references to the component are, and the
+  reason says so. A result that the second commit leaves as it was, or changes and still names the component, is
+  judged as `--change delete` judges it, and so is a changed result of the delete of anything else: the analysis may
+  keep nothing of a name that the second snapshot does not define, such as a call of a removed class, so it cannot be
+  told whether the result still names it.
 - **Where it is asked.** A removed component in the snapshot of the first commit, any other in that of the second, or
   with `--in` as below.
   With `--in <source>`, a change that the latest snapshot of that source holds is asked about there, such as the org
@@ -1626,9 +1628,11 @@ What is not done, and what a user should know:
   sets, is not judged and breaches no gate: `complete` and `notCovered` of the answer say what it does not cover.
 - Between two commits, an added component and one that changes in another way than a delete or a change of type are
   not judged, and breach no gate, whatever refers to them.
-- Between two commits, a result that the second commit changes is taken to no longer name a removed component by the
-  references the analysis reads in the second commit. A name it keeps that the analysis no longer reads as a reference,
-  as where a flow compares a text with the name of a record type, is not seen in a result that the commit changes.
+- Between two commits, only of a removed field or object is a result that the second commit changes found to name it
+  no more. A pull request that removes a class and changes its callers away from it is judged as though they still
+  called it.
+- Between two commits, a component that the second commit renames is removed under its old name and added under its
+  new one, which is not judged: what the new one still names of a removed component breaches no gate.
 
 ### Comparison
 

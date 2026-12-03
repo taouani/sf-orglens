@@ -7,12 +7,16 @@
  * A pull request that removes a field often removes or changes its last uses in the same commit. Salesforce deletes
  * the field and what goes with it in one deploy, and takes the new versions of the others first. So a result that the
  * second commit removes as well, or changes so that nothing of it names the field any more, is no refusal. One that
- * the second commit leaves as it was, or changes and still names the field, is judged by the rules as before.
+ * the second commit leaves as it was, or changes and still names the field, is judged by the rules as before. Only a
+ * name of a field or an object is known to stay a reference where the second commit no longer defines it, so a result
+ * of the delete of anything else that the second commit changes is taken to name it still.
  *
  * For that, the first commit holds an object with two fields, a formula field that reads one of them, classes that read
- * it, a class that calls one of them, and an Aura component that holds a Lightning web component. The second removes
- * the field, the Lightning web component and one class, changes one class away from the field and another so that it
- * still reads it, and adds a text to the Aura component, which still holds the removed one.
+ * it, two classes that call one of them, a class with two methods and a class that calls one, and an Aura component
+ * that holds a Lightning web component. The second removes the field, the Lightning web component, one class and one
+ * method, changes one class away from the field and another so that it still reads it, changes the two callers of the
+ * removed class, one away from it, and the caller of the removed method, which still calls it, and adds a text to the
+ * Aura component, which still holds the removed one.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ChangesReport } from '../src/api/changes.ts';
@@ -60,6 +64,17 @@ const FIRST: Record<string, string> = {
   [`${DIR}/classes/Caller.cls`]:
     'public class Caller {\n    public static Decimal run() {\n        return Gone.weigh();\n    }\n}\n',
   [`${DIR}/classes/Caller.cls-meta.xml`]: CLASS_META,
+  // Calls the class that is removed, and is changed away from it.
+  [`${DIR}/classes/Quitter.cls`]:
+    'public class Quitter {\n    public static Decimal run() {\n        return Gone.weigh();\n    }\n}\n',
+  [`${DIR}/classes/Quitter.cls-meta.xml`]: CLASS_META,
+  // A class one of whose methods is removed, and a class that calls it and is changed.
+  [`${DIR}/classes/Tool.cls`]:
+    'public class Tool {\n    public static Integer one() {\n        return 1;\n    }\n    public static Integer two() {\n        return 2;\n    }\n}\n',
+  [`${DIR}/classes/Tool.cls-meta.xml`]: CLASS_META,
+  [`${DIR}/classes/ToolUser.cls`]:
+    'public class ToolUser {\n    public static Integer use() {\n        Integer x = 1;\n        return x + Tool.two();\n    }\n}\n',
+  [`${DIR}/classes/ToolUser.cls-meta.xml`]: CLASS_META,
   [`${DIR}/lwc/badge/badge.js`]:
     "import { LightningElement } from 'lwc';\n\nexport default class Badge extends LightningElement {}\n",
   [`${DIR}/lwc/badge/badge.html`]: '<template>\n    <span>Heavy</span>\n</template>\n',
@@ -84,6 +99,15 @@ describe('the second commit, besides the change a result is judged on', () => {
       ...weighing('Scale', READS_VOLUME),
       ...weighing('Touched', `        Decimal weight = 0;\n${READS_WEIGHT}`),
       [`${DIR}/aura/panel/panel.cmp`]: '<aura:component>\n    <p>Parcel</p>\n    <c:badge />\n</aura:component>\n',
+      // Changed, and still calls the removed class.
+      [`${DIR}/classes/Caller.cls`]:
+        'public class Caller {\n    public static Decimal run() {\n        Decimal kept = Gone.weigh();\n        return kept;\n    }\n}\n',
+      [`${DIR}/classes/Quitter.cls`]:
+        'public class Quitter {\n    public static Decimal run() {\n        return 0;\n    }\n}\n',
+      [`${DIR}/classes/Tool.cls`]:
+        'public class Tool {\n    public static Integer one() {\n        return 1;\n    }\n}\n',
+      [`${DIR}/classes/ToolUser.cls`]:
+        'public class ToolUser {\n    public static Integer use() {\n        Integer x = 2;\n        return x + Tool.two();\n    }\n}\n',
     })) {
       repo.write(path, content);
     }
@@ -108,8 +132,12 @@ describe('the second commit, besides the change a result is judged on', () => {
   it('names the changes of the second commit', () => {
     expect(report.changes.filter((one) => one.partOf === null).map((one) => [one.key, one.change, one.itself])).toEqual(
       [
+        ['ApexClass:caller', 'changed', false],
         ['ApexClass:gone', 'removed', true],
+        ['ApexClass:quitter', 'changed', false],
         ['ApexClass:scale', 'changed', false],
+        ['ApexClass:tool', 'changed', false],
+        ['ApexClass:tooluser', 'changed', false],
         ['ApexClass:touched', 'changed', false],
         ['AuraDefinitionBundle:panel', 'changed', true],
         ['CustomField:parcel__c.weight__c', 'removed', true],
@@ -140,13 +168,18 @@ describe('the second commit, besides the change a result is judged on', () => {
     }
   });
 
-  it('judges what calls a removed class in the answer about that class', () => {
-    expect(judged('ApexClass:gone')['ApexClass:caller#method:run()']?.split(':')[0]).toBe('refused');
+  it('judges what calls a removed class or method in the answer about it, also where the second commit changes it', () => {
+    const gone = judged('ApexClass:gone');
+    // A call of a class the second snapshot does not hold leaves no reference there, so whether a changed caller still
+    // calls it cannot be told: it is taken to call it still, also where it no longer does.
+    for (const key of ['ApexClass:caller#method:run()', 'ApexClass:quitter#method:run()']) {
+      expect({ key, verdict: gone[key]?.split(':')[0] }).toEqual({ key, verdict: 'refused' });
+    }
+    expect(judged('ApexClass:tool#method:two()')['ApexClass:tooluser#method:use()']?.split(':')[0]).toBe('refused');
   });
 
   it('refuses the delete of a component that a component the second commit changes still holds', () => {
-    // The second commit no longer defines the Lightning web component, so the tag of the Aura component names a
-    // component of another type, by the same name.
+    // Whether the tag still names it in the second commit, which no longer defines it, is not told.
     expect(judged('LightningComponentBundle:badge')['AuraDefinitionBundle:panel']?.split(':')[0]).toBe('refused');
   });
 });

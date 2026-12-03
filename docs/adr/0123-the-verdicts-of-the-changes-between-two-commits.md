@@ -32,13 +32,14 @@ or the change of the data type of a field a verdict, `refused`, `breaks`, `unkno
    second commit removes or changes beside it, and Salesforce deletes what a deploy removes together and takes the new
    versions of the others first. So a result of its answer that the second commit removes as well is `reached`, with
    the reason that the second commit removes it as well, and a result found through such a one is `reached` too: the
-   answer about that removal, which is asked about too, judges it. A result that the second commit changes, also through
-   what it holds, and that no longer names the removed component, is `reached` where its references to it are: no
-   reference of it, or of what it holds, in the snapshot of the second commit points at the component or at what it
-   contains, and none that could not be given a key is of the type of one of them or ends with the name of the
-   component. A result that the second commit leaves as it was is judged by the rules, also where the second snapshot
-   reads its references to what no longer is otherwise or not at all. A field whose type changed is judged on that
-   change alone.
+   answer about that removal, which is asked about too, judges it. Where the removed component is a field, or an object
+   that contains nothing but fields, a result that the second commit changes, also through what it holds, and that no
+   longer names it is `reached` where its references to it are: no reference of it, or of what it holds, in the snapshot
+   of the second commit points at the component or at what it contains, and none that could not be given a key is of
+   the type of one of them or ends with the name of the component. The analysis keeps a name of a field or an object
+   that the snapshot does not define as such a reference. Of anything else it may keep nothing, as of a call of a method
+   of a class the snapshot does not hold, so a result that the second commit changes is judged by the rules, as one
+   that it leaves as it was. A field whose type changed is judged on that change alone.
 3. **The answers** hold `change` and `verdicts`, and their results `verdict` and `why`, as an answer of
    `orglens impact <component> --change` does. `counts.verdicts` of the report adds up the `verdicts` of the answers
    that are judged, answer by answer: a component that two answers judge counts in each, since each judges it on
@@ -92,9 +93,12 @@ These are choices of the author, which the maintainer can strike:
 - Only a delete and a change of type are judged. No rule says what a change of the code of a class, of a formula, of
   the length of a field or of an element of a flow does, so their answers have no verdict and breach no gate, whatever
   refers to them.
-- A result is taken to no longer name a removed component by the references of the second snapshot only. A name that
-  the second commit keeps and the analysis no longer reads as a reference, as where a flow compares a text with the
-  name of a record type, is not seen in a result that the commit changes.
+- Only of a removed field or object is a result that the second commit changes found to name it no more. A pull
+  request that removes a class and changes its callers away from it is judged as though they still called it, and its
+  gate stops where they did. A field or an object is found to be named no more by the references of the second
+  snapshot only.
+- A component that the second commit renames is removed under its old name, which goes with the change, and added
+  under its new one, which no answer judges. What the new one still names of a removed component is not judged.
 - What is not analysed yet, such as profiles and permission sets, is not judged and breaches no gate: `complete` and
   `notCovered` of each answer say what it does not cover.
 - The workflow of [`ci.md`](../ci.md) does not use `--fail-on`. With it, the step that asks would end with `3`, and the
