@@ -2375,8 +2375,23 @@ A command that needs no org has a budget of 150 ms on CI Linux, measured as the 
 `orglens status` in a new process. `pnpm run check:startup` measures it on the built binary, and CI runs it on
 every pull request. The budget is enforced on Linux and only reported on Windows and macOS.
 
-The binary asks Node.js to keep the code it compiled of each module in its cache in the temporary folder of the
-system (`node-compile-cache`), so that the next start does not compile it again. Node.js writes and reads the cache,
-starts without it where it cannot, and `NODE_DISABLE_COMPILE_CACHE=1` turns it off; `NODE_COMPILE_CACHE` names
-another folder for it. The cache holds compiled code of OrgLens and its libraries, and nothing of a source or of the
-workspace.
+The binary asks Node.js to keep the code it compiles of each module in a folder of the user, and reads it from there
+at the next start instead of compiling the module again (decision record
+[0134](adr/0134-a-compile-cache-in-a-folder-of-the-user.md)):
+
+- `%LOCALAPPDATA%\sf-orglens\compile-cache` on Windows, or `AppData\Local\sf-orglens\compile-cache` in the home
+  folder where the variable is not set,
+- `~/Library/Caches/sf-orglens/compile-cache` on macOS,
+- `$XDG_CACHE_HOME/sf-orglens/compile-cache` elsewhere, or `~/.cache/sf-orglens/compile-cache` where the variable is
+  not set.
+
+A variable that is not an absolute path counts as not set. Where no absolute folder is known, the cache stays off, so
+that nothing is written into the folder a command runs in.
+
+Node.js writes and reads the cache, and starts without it where it cannot write the folder. The first start after an
+install, an update or a new version of Node.js writes it and is slower than a start without the cache. The budget of
+150 ms is for a start from the second on: the check runs the command a few times before it measures. A start without
+the cache has a budget of its own, 200 ms, and the first start is only printed. `NODE_DISABLE_COMPILE_CACHE=1` turns
+the cache off, and `NODE_COMPILE_CACHE` names another folder for it. The cache holds compiled code of OrgLens and its
+libraries, and nothing of a source, a snapshot or the workspace. OrgLens never removes it, and deleting the folder
+loses nothing.

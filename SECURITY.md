@@ -42,4 +42,8 @@ security problems:
   to environment variables in CI. The Salesforce library that OrgLens uses may refresh an expired token in the
   Salesforce CLI's own login files, exactly as the Salesforce CLI does. OrgLens writes no other credential file.
 - No telemetry.
+- The command line keeps the code Node.js compiles of it in a folder of the user's own caches
+  (`sf-orglens/compile-cache`), never in the temporary folder of the system, where on Linux every user of the
+  machine can write. The cache holds compiled code of OrgLens and its libraries, and nothing of a source or a
+  workspace. See [the configuration](docs/configuration.md#the-compile-cache-outside-the-workspace).
 - The optional language-model features are off by default and say what they send before they send it.

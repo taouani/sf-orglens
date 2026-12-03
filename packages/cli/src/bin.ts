@@ -19,11 +19,12 @@ if (!supported) {
   );
   process.exitCode = 1;
 } else {
-  // Node.js keeps the code it compiled of each module in a cache in the temporary folder, and the next start reads it
-  // from there instead of compiling it again, which takes about a fifth off the start of a command. Where the folder
-  // cannot be written, or NODE_DISABLE_COMPILE_CACHE is set, Node.js starts without it.
-  process.getBuiltinModule('node:module').enableCompileCache();
-  import('./main.ts')
+  // The compile cache of Node.js is turned on before the rest is loaded, so that the code of the rest is kept in it.
+  import('./compile-cache.ts')
+    .then((cache) => {
+      cache.enableCompileCache();
+      return import('./main.ts');
+    })
     .then((cli) => cli.main(process.argv))
     .then((exitCode) => {
       process.exitCode = exitCode;
