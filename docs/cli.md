@@ -1511,7 +1511,15 @@ The example is shortened, as the one above is.
   [What a change does](#what-a-change-does) says. A change of type to a type that a field cannot have, and every
   other change, are not judged. `--fail-on` makes the verdicts a gate, as
   [The gate of a change](#the-gate-of-a-change) says.
-- **Where it is asked.** A removed component in the snapshot of the first commit, any other in that of the second.
+- **What the second commit does besides.** A removed component is asked about in a snapshot that holds what the second
+  commit removes or changes beside it. A result that the second commit removes as well is `reached`, since Salesforce
+  deletes the two in one deploy, and so is a result found only through such a one, which the answer about that removal
+  judges. A result that the second commit changes so that nothing of it names the removed component any more is
+  `reached` where its references to the component are, and the reason says so. A result that the second commit leaves
+  as it was, or changes and still names the component, is judged as `--change delete` judges it. Where it cannot be
+  told whether a changed result still names it, it is taken to name it.
+- **Where it is asked.** A removed component in the snapshot of the first commit, any other in that of the second, or
+  with `--in` as below.
   With `--in <source>`, a change that the latest snapshot of that source holds is asked about there, such as the org
   the repository is deployed to: the answer then holds what of the org refers to it. That snapshot has to be there
   and analysed before the command runs: it ends with `SNAPSHOT_NOT_FOUND` or `SNAPSHOT_NOT_ANALYSED` otherwise, and
@@ -1525,16 +1533,20 @@ The example is shortened, as the one above is.
   stops at `--depth` while references lead further, how many of its references name something that has no component,
   and which flows of it have a version newer than the active one. The tables of what an answer does not cover and of
   the names without a component are left out: the last line names the command that shows them for one change, with
-  the options `--depth`, `--min-confidence`, `--packages` and `--limit` that were given, so that it asks the same
-  question.
+  the options `--depth`, `--min-confidence`, `--packages` and `--limit` that were given and, for a removed component,
+  `--change delete`, so that it asks the same question. That command does not know what the second commit does
+  besides, and judges each result as `--change delete` does. A field whose type changed has its new type in the
+  snapshot of the second commit, so the command that shows its answer lists the results without verdicts, and says so.
+  Where `--limit` leaves results out, the text says that the verdicts count them too.
 - **`--markdown <file>`** writes the answer as well into a file, as Markdown for a comment on a pull request (decision
   record [0121](adr/0121-the-answer-about-the-changes-as-markdown.md)). The text or the JSON is written as without it.
   The file holds the two commits, which components the second adds, removes and changes, whether the answer is complete
   and why not, how many results have each verdict, a table of the changes, and for each answer that found something or
   has more to say a folded section with the lines the text has for that answer and its first 20 results, the strongest
   verdict first where it is judged. `--no-calls` holds for those results as for the text.
-  Where an answer has more, a line names the command that lists them with the options that were given, in a snapshot of
-  the commit or of the source of `--in` that a reader takes. A name or a path that holds a line feed or another control
+  Where an answer has more, a line names the command that lists them with the options that were given, and
+  `--change delete` for a removed component, in a snapshot of the commit or of the source of `--in` that a reader takes.
+  For a field whose type changed, it says that the command lists them without verdicts. A name or a path that holds a line feed or another control
   character has the replacement character in its place, as in the text. The file is at most 60,000 characters long,
   which a comment of GitHub takes: where it would be longer, the answers are left out from the last back, and where the
   table alone would be longer, every answer and the rows of the table from the last back. A line says how many are left
@@ -1559,8 +1571,8 @@ The JSON output (`data`) holds:
 - `counts`: `added`, `removed` and `changed` count the components, `parts` the members and elements, `asked` the
   answers, and `results` the components among the results the answers list, each once. Those `--limit` leaves out
   are not counted: `beyondLimit` of each answer counts them. `verdicts` adds up the `verdicts` of the answers that are
-  judged, `refused`, `breaks`, `unknown` and `reached`: a component that several answers find counts in each, and all
-  four are `0` where no answer is judged.
+  judged, `refused`, `breaks`, `unknown` and `reached`: a component that several answers find counts in each, those
+  `--limit` leaves out count too, and all four are `0` where no answer is judged.
 - `notRead`, `notCompared`: as in `orglens compare`.
 - `complete`: true where the comparison is complete, nothing is left out of it, and every answer is complete.
 - `mayMiss`: true where the comparison is not complete or an answer may miss something. The exit code is then `5`.
@@ -1596,7 +1608,9 @@ Salesforce refuses the delete because of 61 of them. 7 break, 24 still work, and
 
 - **What is counted.** Every result of the answer, also those `--limit` leaves out and those `--no-calls` leaves out of
   the text, as `verdicts` counts them. Between two commits, the results of every answer that is judged, as
-  `counts.verdicts` adds them up.
+  `counts.verdicts` adds them up. A component of a managed package that an answer about what refers to a component
+  leaves out is not a result, and is not counted: with `--in` and an org, `--packages` keeps such components, and the
+  gate counts them then.
 - **The line.** The text says below the counts of the verdicts whether the gate holds, and how many results breach it.
   The Markdown of `--markdown` says it in bold below its first paragraph. The JSON is the same as without `--fail-on`:
   `ok` is `true`, since the command gave its answer, and only the exit code says that the gate is breached.
@@ -1612,6 +1626,9 @@ What is not done, and what a user should know:
   sets, is not judged and breaches no gate: `complete` and `notCovered` of the answer say what it does not cover.
 - Between two commits, an added component and one that changes in another way than a delete or a change of type are
   not judged, and breach no gate, whatever refers to them.
+- Between two commits, a result that the second commit changes is taken to no longer name a removed component by the
+  references the analysis reads in the second commit. A name it keeps that the analysis no longer reads as a reference,
+  as where a flow compares a text with the name of a record type, is not seen in a result that the commit changes.
 
 ### Comparison
 

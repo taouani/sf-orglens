@@ -960,7 +960,7 @@
               "minimum": 0
             },
             "verdicts": {
-              "description": "How many results of the answers have each verdict, the `verdicts` of the answers added up: a removed component is judged on its delete, and a field whose data type changes on that change (`change` of its answer). A component that several answers find counts in each. All 0 where no answer is judged.",
+              "description": "How many results of the answers have each verdict, the `verdicts` of the answers added up: a removed component is judged on its delete, and a field whose data type changes on that change (`change` of its answer). A component that several answers find counts in each, and those `limit` leaves out count too. A result that the second commit removes as well, or changes so that it no longer names the removed component, is `reached`. All 0 where no answer is judged.",
               "type": "object",
               "required": ["refused", "breaks", "unknown", "reached"],
               "additionalProperties": false,

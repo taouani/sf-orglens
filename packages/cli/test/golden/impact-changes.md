@@ -58,7 +58,7 @@ Salesforce refuses the delete because of 12 of them. 4 break and 11 still work.
 | reached | 2 | `ApexClass:invoicepaidaction` | confirmed | calls | `ApexClass:invoiceservice#method:markpaid(id)` | `force-app/main/default/classes/InvoicePaidAction.cls:8` |
 | reached | 2 | `ApexClass:invoicepaidaction#method:markpaid(list<id>)` | confirmed | calls | `ApexClass:invoiceservice#method:markpaid(id)` | `force-app/main/default/classes/InvoicePaidAction.cls:8` |
 
-7 more are not listed here. `orglens impact "CustomField:invoice__c.paid_date__c" --source project` lists them in a snapshot of commit `<base>`, such as `orglens snapshot project --ref <base>` takes.
+7 more are not listed here. `orglens impact "CustomField:invoice__c.paid_date__c" --source project --change delete` lists them in a snapshot of commit `<base>`, such as `orglens snapshot project --ref <base>` takes.
 
 </details>
 

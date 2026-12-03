@@ -191,7 +191,7 @@ describe('orglens impact --base --head', () => {
       '| removed | `CustomField:invoice__c.paid_date__c` | `deployed` | 27 | no | 12 refused, 4 breaks, 11 reached |',
     );
     expect(markdown).toContain(
-      '7 more are not listed here. `orglens impact "CustomField:invoice__c.paid_date__c" --source deployed` lists them in a snapshot of `deployed`.',
+      '7 more are not listed here. `orglens impact "CustomField:invoice__c.paid_date__c" --source deployed --change delete` lists them in a snapshot of `deployed`.',
     );
   });
 
@@ -199,6 +199,10 @@ describe('orglens impact --base --head', () => {
     const shown = await orglens(dir, ['impact', '--source', 'project', '--base', base, '--head', head, '--limit', '1']);
     expect(shown.stdout).toContain(
       '3 changes are asked about, and 4 components refer to them, not counting those --limit leaves out.',
+    );
+    // The verdicts count every result, as --fail-on does, and say so.
+    expect(shown.stdout).toContain(
+      'Salesforce refuses a change because of 12 of their results. 4 break and 11 still work. These verdicts count the results --limit leaves out too.',
     );
     const data = (
       await orglensJson(dir, ['impact', '--source', 'project', '--base', base, '--head', head, '--limit', '1'])
@@ -258,7 +262,59 @@ describe('orglens impact --base --head', () => {
     expect(same).toMatchObject({ code: 0, stderr: '' });
     const holds = '--fail-on unknown: no result has the verdict refused, breaks or unknown.';
     expect(same.stdout.split('\n').slice(-2)).toEqual([holds, '']);
-    expect(readFileSync(join(dir, 'same-gate.md'), 'utf8').split('\n').slice(-2)).toEqual([holds, '']);
+    // The Markdown gives it in bold, as where the second commit changes something.
+    expect(readFileSync(join(dir, 'same-gate.md'), 'utf8').split('\n').slice(-2)).toEqual([`**${holds}**`, '']);
+  });
+
+  it('ends with 3 before 5 where a result breaches --fail-on, and judges a field whose type changed', async () => {
+    const broken = dirs.next();
+    cpSync(FIXTURE, join(broken, 'project'), { recursive: true });
+    const first = commitAll(join(broken, 'project'), dirs.next());
+    const classes = join(broken, DEFAULT, 'classes');
+    writeFileSync(join(classes, 'Broken.cls'), 'public class Broken {\n    void run( {\n}\n');
+    cpSync(join(classes, 'InvoicePricing.cls-meta.xml'), join(classes, 'Broken.cls-meta.xml'));
+    rmSync(join(broken, DEFAULT, 'objects/Invoice__c/fields/Paid_Date__c.field-meta.xml'));
+    const due = join(broken, DEFAULT, 'objects/Invoice__c/fields/Due_Date__c.field-meta.xml');
+    const before = readFileSync(due, 'utf8');
+    const after = before
+      .replace('<defaultValue>TODAY() + 30</defaultValue>', '<defaultValue>TEXT(TODAY() + 30)</defaultValue>')
+      .replace('<type>Date</type>', '<length>10</length>\n    <type>Text</type>');
+    expect(after).not.toBe(before);
+    writeFileSync(due, after);
+    const second = commitAll(join(broken, 'project'), dirs.next());
+    writeFileSync(
+      join(broken, 'orglens.toml'),
+      'schema_version = 1\n[sources.project]\nkind = "git"\nrepo = "project"\n',
+    );
+    const args = ['impact', '--base', first, '--head', second, '--depth', '1', '--markdown', 'gate.md'];
+    // Without the gate the answer may miss something, so the command ends with 5.
+    expect((await orglensJson(broken, args)).code).toBe(5);
+    // A result that breaches the gate ends it with 3 all the same, and the JSON stays as it is.
+    const shown = await orglensJson(broken, [...args, '--fail-on', 'refused']);
+    expect([shown.ok, shown.code]).toEqual([true, 3]);
+    expect(shown.data).toMatchObject({ comparisonComplete: false, mayMiss: true });
+    const data = shown.data as Engine.ChangesReport;
+    const due__c = data.changes.find((change) => change.key === 'CustomField:invoice__c.due_date__c');
+    expect(due__c?.answer?.change).toEqual({ kind: 'type', to: 'Text', from: 'Date' });
+    expect(due__c?.answer?.verdicts?.refused).toBeGreaterThan(0);
+
+    const text = await orglens(broken, [...args, '--fail-on', 'refused']);
+    expect(text.code).toBe(3);
+    expect(text.stdout).toMatch(
+      /What refers to CustomField:invoice__c.due_date__c, in snapshot #\d+ \(head\), judged on the change of its type from Date to Text:\n/,
+    );
+    expect(text.stdout).toMatch(
+      /\n--fail-on refused: \d+ results have the verdict refused, so the command ends with 3\.\n/,
+    );
+    const markdown = readFileSync(join(broken, 'gate.md'), 'utf8');
+    expect(markdown).toContain('Each component is judged on the change of its type from Date to Text.');
+    expect(markdown).toMatch(
+      /\n\*\*--fail-on refused: \d+ results have the verdict refused, so the command ends with 3\.\*\*\n/,
+    );
+    // The command that lists an answer in full cannot judge a field that has its new type there.
+    const more = markdown.split('\n').filter((line) => line.includes('"CustomField:invoice__c.due_date__c"'));
+    expect(more.length).toBe(1);
+    expect(more[0]).toMatch(/ --source project --depth 1` lists them, without verdicts, in a snapshot of commit /);
   });
 
   it('ends with 5 where an analysis had an error, as the comparison may then miss a change', async () => {
@@ -568,11 +624,13 @@ describe('orglens impact --base --head', () => {
       }
     }
     expect(left).toBeGreaterThan(0);
-    // The command that lists the rest asks the same question.
+    // The command that lists the rest asks the same question, and judges a removed component on its delete.
     const more = markdown.split('\n').filter((line) => line.includes(' not listed here. '));
     expect(more.length).toBeGreaterThan(0);
     for (const line of more) {
-      expect(line).toContain(' --source project --depth 5 --min-confidence probable --packages --no-calls` lists');
+      expect(line).toContain(
+        ' --source project --depth 5 --min-confidence probable --packages --no-calls --change delete` lists',
+      );
     }
   });
 
@@ -643,7 +701,7 @@ describe('orglens impact --base --head', () => {
       '<summary><code>CustomField:invoice__c.a&lt;b&gt;&amp;c__c</code>: 21 components refer to it</summary>',
     );
     expect(lines).toContain(
-      '1 more is not listed here. `orglens impact "CustomField:invoice__c.a<b>&c__c" --source project` lists it in a snapshot of commit `' +
+      '1 more is not listed here. `orglens impact "CustomField:invoice__c.a<b>&c__c" --source project --change delete` lists it in a snapshot of commit `' +
         base.slice(0, 10) +
         '`, such as `orglens snapshot project --ref ' +
         base.slice(0, 10) +

@@ -329,7 +329,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   line has a test, and a test holds every verdict of key v4 against the references of the key. A change of type is of
   a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`. Between two commits, a
   removed component is judged on its delete, and a field whose type changed on that change, with the type of the first
-  commit (`api/changes.ts`, decision record 0123), and `counts.verdicts` adds up the verdicts of the answers.
+  commit (`api/changes.ts`, decision record 0123), and `counts.verdicts` adds up the verdicts of the answers. A result
+  that the second commit removes as well, or changes so that nothing of it names the removed component any more, is
+  `reached` (`SecondCommit` of `engines/rules.ts`), and one it leaves as it was is judged as the rules say.
   `--fail-on refused|breaks|unknown` ends the command with `3` where a result has that verdict or a stronger one,
   before any `5`, and the JSON stays as it is.
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is

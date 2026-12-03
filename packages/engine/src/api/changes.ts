@@ -8,7 +8,7 @@
  * on its delete, and a field whose type changed on that change (decision record 0123).
  */
 import { parseKey, type ComponentKey } from '../core/keys.ts';
-import { FIELD_TYPES, VERDICTS, type ImpactChange, type Verdict } from '../engines/rules.ts';
+import { FIELD_TYPES, VERDICTS, type ImpactChange, type SecondCommit, type Verdict } from '../engines/rules.ts';
 import { sqlGraph } from '../store/graph.ts';
 import type { Store } from '../store/open.ts';
 import { compareOf, type ComparedSnapshot, type ComparisonNotRead, type ComparisonReport } from './compare.ts';
@@ -149,6 +149,41 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
     if (!FIELD_TYPES.some((type) => type === after)) return null;
     return { change: { kind: 'type', to: after }, typeBefore: before };
   };
+  // What the second commit does to a result besides the change it is judged on (decision record 0123). A result the
+  // first commit holds and the second does not goes with the change. One that the second commit leaves as it was, with
+  // all it holds, still names what the change takes away: a reference to what no longer is may be read otherwise, or
+  // not at all, as where a flow compares a text with the name of a record type. One the second commit changes may still
+  // name it where a reference of it, or of what it holds, points at the component or at what it contains, however
+  // certain, or could not be given a key and is of the type of one of them or ends with the name of the component: a
+  // name of a field the second commit no longer defines is such a reference. Only where none does, nothing of it names
+  // the component any more.
+  const differs = new Set<ComponentKey>();
+  for (const component of comparison.components) {
+    if (component.change !== 'same') differs.add(component.key);
+    for (const part of component.parts) differs.add(part.key);
+  }
+  const lastName = (name: string): string => (name.split(/[.:/]/u).at(-1) ?? name).toLowerCase();
+  const secondCommit = (key: ComponentKey): SecondCommit => {
+    const known = baseGraph.find(key) ?? headGraph.find(key);
+    const ids = known === undefined ? [] : [known.id, ...baseGraph.below(known.id)];
+    const types = new Set([parseKey(key).type, ...baseGraph.components(ids).map((one) => parseKey(one.key).type)]);
+    const name = lastName(parseKey(key).name);
+    const naming = new Set(headGraph.linksTo(ids).map((link) => link.fromId));
+    const holds = (graph: typeof baseGraph, result: ComponentKey): boolean =>
+      (graph.find(result)?.version ?? null) !== null;
+    return {
+      removes: (result) => holds(baseGraph, result) && !holds(headGraph, result),
+      mayName: (result) => {
+        const held = headGraph.find(result);
+        if (held === undefined || held.version === null) return true;
+        const from = [held.id, ...headGraph.below(held.id)];
+        if (!headGraph.components(from).some((one) => differs.has(one.key))) return true;
+        if (from.some((id) => naming.has(id))) return true;
+        const unkeyed = headGraph.linksFrom(from).filter((link) => link.toId === null);
+        return headGraph.edges(unkeyed).some((edge) => types.has(edge.toType) || lastName(edge.toNameRaw) === name);
+      },
+    };
+  };
   const ask = (key: ComponentKey, at: 'base' | 'head' | 'in', change: ChangeImpact['change']): ImpactReport => {
     const judged = judgedOn(key, change);
     return impactOf(
@@ -163,7 +198,9 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
         limit: query.limit,
         change: judged?.change,
       },
-      judged?.typeBefore,
+      judged === null
+        ? {}
+        : { ...(judged.typeBefore === undefined ? {} : { typeBefore: judged.typeBefore }), second: secondCommit(key) },
     );
   };
   const asked = (key: ComponentKey, change: ChangeImpact['change']): Pick<ChangeImpact, 'askedIn' | 'answer'> => {

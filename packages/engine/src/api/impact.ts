@@ -8,7 +8,14 @@ import { EngineError } from '../core/errors.ts';
 import { parentKey, type ComponentKey } from '../core/keys.ts';
 import { compareConfidence, isConfidenceTier, type ConfidenceTier, type Reference } from '../core/references.ts';
 import { namingTypes } from '../engines/can-name.ts';
-import { FIELD_TYPES, judgeResults, VERDICTS, type ImpactChange, type Verdict } from '../engines/rules.ts';
+import {
+  FIELD_TYPES,
+  judgeResults,
+  VERDICTS,
+  type SecondCommit,
+  type ImpactChange,
+  type Verdict,
+} from '../engines/rules.ts';
 import { warningsThatBear } from '../engines/warnings.ts';
 import {
   coversEverything,
@@ -359,16 +366,17 @@ export function analysedSnapshot(
 }
 
 /**
- * Answers an impact question from the database. Reads only. `typeBefore` is the type a field had before a change of
- * its type, where the snapshot asked holds the field with the new type already: the answer about the changes between
- * two commits asks a changed field in the snapshot of the second (decision record 0123).
+ * Answers an impact question from the database. Reads only. `between` is for the answers about the changes between two
+ * commits (decision record 0123): `typeBefore` is the type a field had before a change of its type, where the snapshot
+ * asked holds the field with the new type already, as the snapshot of the second commit does, and `second` says what
+ * the second commit does to a result besides the change (`judgeResults`).
  */
 export function impactOf(
   store: Store,
   source: string,
   component: string,
   query: ImpactQuery = {},
-  typeBefore?: string,
+  between: { readonly typeBefore?: string; readonly second?: SecondCommit } = {},
 ): ImpactReport {
   checkImpactQuery(query);
   const { depth, limit } = query;
@@ -394,7 +402,7 @@ export function impactOf(
       : checkedChange(query.change, {
           key: start.key,
           type: impactComponent(start).type,
-          fieldType: typeBefore ?? (typeof fieldType === 'string' ? fieldType : null),
+          fieldType: between.typeBefore ?? (typeof fieldType === 'string' ? fieldType : null),
         });
   const walk = walkImpact(graph, [start, ...overloads], { direction, depth, minConfidence, ways: change !== null });
   // Each result is judged on the change by its references to what the change takes away, by every way its level found
@@ -412,7 +420,11 @@ export function impactOf(
             walk.start.filter((key) => !brought.has(key)),
             minConfidence,
           ),
-          { brought: walk.brought, ways: walk.ways },
+          {
+            brought: walk.brought,
+            ways: walk.ways,
+            ...(between.second === undefined ? {} : { second: between.second }),
+          },
         );
   // What refers to a component of the org leaves out a component of a package as the thing that refers, unless
   // the question keeps it. What the walk found through it stays. What a component refers to is a target, which a

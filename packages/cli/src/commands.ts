@@ -1592,13 +1592,15 @@ function changesVerdictLines({ changes, counts }: ChangesReport): string[] {
   }
   const change = one ? 'the change' : 'a change';
   const theirs = one ? 'its' : 'their';
+  // The verdicts are counted of every result an answer found, as `--fail-on` counts them.
+  const limited = changes.some((listed) => (listed.answer?.beyondLimit ?? 0) > 0);
   return [
     `${answers} judged on a delete or a change of type. ${verdictSentence(
       verdicts,
       `Salesforce refuses ${change} because of ${String(verdicts.refused)} of ${theirs} results.`,
       `No rule says that Salesforce refuses ${change} because of one of ${theirs} results.`,
       change,
-    )}`,
+    )}${limited ? ' These verdicts count the results --limit leaves out too.' : ''}`,
   ];
 }
 
@@ -1765,24 +1767,32 @@ function changesLines(
     if (shown.length > 0) lines.push(...resultsTable(shown, true));
   }
 
-  // The command that shows an answer in full asks the same question: the options of the answers are in `asked`.
-  const ask = (change: ChangeImpact, snapshot: ImpactReport['snapshot']): string =>
-    `orglens impact "${change.key}" --source ${snapshot.source} --snapshot ${String(snapshot.id)}${asked === '' ? '' : ` ${asked}`}`;
+  // The command that shows an answer in full asks the same question: the options of the answers are in `asked`, and a
+  // removed component is judged on its delete there too. A field whose type changed has its new type in the snapshot of
+  // the second commit, so its answer there lists the results without verdicts.
+  const ask = (change: ChangeImpact, answer: ImpactReport): string =>
+    `orglens impact "${change.key}" --source ${answer.snapshot.source} --snapshot ${String(answer.snapshot.id)}${asked === '' ? '' : ` ${asked}`}${askedChange(answer)}${answer.change?.kind === 'type' ? ', which lists the results without verdicts' : ''}`;
   const first = answered.find((change) => change.answer?.complete === false);
   const named = answered.find((change) => (change.answer?.unresolved.length ?? 0) > 0);
   if (first !== undefined && first.answer !== null) {
     lines.push(
       '',
-      `What an answer does not cover${named === undefined ? '' : ', and what its references name that has no component,'} is shown in full where the change is asked about alone, as: ${ask(first, first.answer.snapshot)}`,
+      `What an answer does not cover${named === undefined ? '' : ', and what its references name that has no component,'} is shown in full where the change is asked about alone, as: ${ask(first, first.answer)}`,
     );
   } else if (named !== undefined && named.answer !== null) {
     lines.push(
       '',
-      `What the references of an answer name that has no component is shown in full where the change is asked about alone, as: ${ask(named, named.answer.snapshot)}`,
+      `What the references of an answer name that has no component is shown in full where the change is asked about alone, as: ${ask(named, named.answer)}`,
     );
   }
   return lines;
 }
+
+/**
+ * The option that asks about a change alone as its answer between two commits is judged: a removed component on its
+ * delete. A field whose type changed has its new type in the second commit, so no option judges it there.
+ */
+const askedChange = (answer: ImpactReport): string => (answer.change?.kind === 'delete' ? ' --change delete' : '');
 
 /** How many results of each answer the Markdown lists. */
 const MARKDOWN_RESULTS = 20;
@@ -1842,19 +1852,20 @@ function changesMarkdown(
   };
   // The command that lists an answer in full asks the same question, in a snapshot of what the change was asked in.
   // The snapshots of the job are gone once it ends, so a reader takes one of their own.
-  const listedBy = (change: ChangeImpact, more: number): string => {
+  const listedBy = (change: ChangeImpact, answer: ImpactReport, more: number): string => {
     const source = change.askedIn === 'in' ? (report.in?.source ?? '') : head.source;
     const snapshot = change.askedIn === 'base' ? base : head;
     // A side without a commit is asked by its snapshot, as the text does.
     const which = change.askedIn !== 'in' && snapshot.commit === null ? ` --snapshot ${String(snapshot.id)}` : '';
-    const command = `orglens impact "${change.key}" --source ${source}${which}${asked === '' ? '' : ` ${asked}`}${calls ? '' : ' --no-calls'}`;
+    const command = `orglens impact "${change.key}" --source ${source}${which}${asked === '' ? '' : ` ${asked}`}${calls ? '' : ' --no-calls'}${askedChange(answer)}`;
+    const how = answer.change?.kind === 'type' ? ', without verdicts,' : '';
     const of =
       change.askedIn === 'in'
         ? `a snapshot of ${codeSpan(source)}`
         : snapshot.commit === null
           ? `snapshot ${String(snapshot.id)}`
           : `a snapshot of commit ${codeSpan(shortCommit(snapshot.commit))}, such as ${codeSpan(`orglens snapshot ${source} --ref ${shortCommit(snapshot.commit)}`)} takes`;
-    return `${count(more, 'more is', 'more are')} not listed here. ${codeSpan(command)} lists ${more === 1 ? 'it' : 'them'} in ${of}.`;
+    return `${count(more, 'more is', 'more are')} not listed here. ${codeSpan(command)} lists ${more === 1 ? 'it' : 'them'}${how} in ${of}.`;
   };
   const top = [
     '## What refers to the changes',
@@ -1867,7 +1878,7 @@ function changesMarkdown(
     ...completeness(report, `orglens compare`),
   ];
   if (report.changes.length === 0) {
-    return `${[...top, ...(failOn === undefined ? [] : ['', gateLine(failOn, 0)])].join('\n')}\n`;
+    return `${[...top, ...(failOn === undefined ? [] : ['', `**${gateLine(failOn, 0)}**`])].join('\n')}\n`;
   }
 
   const answered = report.changes.filter((change) => change.answer !== null);
@@ -1929,7 +1940,7 @@ function changesMarkdown(
               ),
               '',
             ]),
-        ...(more > 0 ? [listedBy(change, more), ''] : []),
+        ...(more > 0 ? [listedBy(change, answer, more), ''] : []),
         '</details>',
       ].join('\n'),
     ];
