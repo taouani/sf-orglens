@@ -131,6 +131,17 @@ export interface ImpactOptions {
   readonly depth?: number | undefined;
   /** References less certain than this are not followed. Default: `possible`, which follows all of them. */
   readonly minConfidence?: ConfidenceTier | undefined;
+  /**
+   * True to keep, for what refers to a component, every way by which a level found a result (`ways`), which the
+   * verdicts of a change read (decision record 0122). It reads the references of those ways once more.
+   */
+  readonly ways?: boolean | undefined;
+}
+
+/** A way by which the walk found a result: a reference of it to a component the level before found or started from. */
+interface ImpactWay {
+  readonly to: ComponentKey;
+  readonly kind: GraphEdge['kind'];
 }
 
 export interface ImpactWalk {
@@ -150,6 +161,17 @@ export interface ImpactWalk {
    * class where it declares none.
    */
   readonly start: readonly ComponentKey[];
+  /**
+   * The keys of what the start holds besides the components asked about and what they contain, sorted: for an
+   * incoming walk from an element of a flow, the flow, and from an initialiser, the constructors of its class, or the
+   * class where it declares none. Empty otherwise.
+   */
+  readonly brought: readonly ComponentKey[];
+  /**
+   * With the option `ways`, for what refers to a component: each way by which the level of a result that a reference
+   * of its own found reached it, by the key of the result, one for each component and kind, sorted. Empty otherwise.
+   */
+  readonly ways: ReadonlyMap<ComponentKey, readonly ImpactWay[]>;
   /**
    * For an outgoing walk: the keys of the elements of the flows and of the members of the classes it found, which it
    * went on from, or would have gone on from beyond the depth of the answer, and which are no results, sorted. Always
@@ -286,10 +308,12 @@ export function walkImpact(
     startTypes.add(typeOf(component.key));
   }
   // What calls the flow of an element runs the element. The flow is no part of the element, and no result.
+  const brought: number[] = [];
   for (const start of starts) {
     if (incoming && isElementOfFlow(start) && start.parentId !== null && !reached.has(start.parentId)) {
       reached.set(start.parentId, origin);
       frontier.push(start.parentId);
+      brought.push(start.parentId);
       for (const component of graph.components([start.parentId])) known.set(component.id, component);
     }
   }
@@ -311,6 +335,7 @@ export function walkImpact(
         if (reached.has(id)) continue;
         reached.set(id, origin);
         frontier.push(id);
+        brought.push(id);
       }
     }
   }
@@ -331,6 +356,9 @@ export function walkImpact(
   const keyOf = (id: number | null): ComponentKey => componentOf(id).key;
   const nameless: { link: GraphLink; depth: number }[] = [];
   let beyondDepth = false;
+  const keepWays = incoming && options.ways === true;
+  /** Every way by which its level found a component, with the option `ways`. */
+  const waysOf = new Map<number, GraphLink[]>();
 
   /**
    * The flows of the elements a level found, which the level finds as well. A flow is found by the most certain
@@ -504,6 +532,7 @@ export function walkImpact(
       break;
     }
     const found = new Map<number, Candidate>();
+    const every = new Map<number, GraphLink[]>();
     for (const link of links) {
       const id = far(link);
       if (id === null) {
@@ -514,6 +543,7 @@ export function walkImpact(
       const near = incoming ? link.toId : link.fromId;
       const before = near === null ? undefined : reached.get(near);
       if (near === null || before === undefined) continue;
+      if (keepWays) every.set(id, [...(every.get(id) ?? []), link]);
       const confidence = Math.max(before.confidence, CONFIDENCE_TIERS.indexOf(link.confidence));
       const best = found.get(id);
       // The most certain way first, then the one through the component whose key comes first.
@@ -544,6 +574,9 @@ export function walkImpact(
       }
       reached.set(id, { depth, confidence, link: link ?? null, near });
       beside.delete(id);
+      // A class found beside a member that a later level reaches by a reference of its own takes the ways of that level.
+      const ways = every.get(id);
+      if (ways !== undefined) waysOf.set(id, ways);
     }
     for (const component of graph.components(frontier)) known.set(component.id, component);
     if (incoming) {
@@ -612,6 +645,20 @@ export function walkImpact(
     ...placeOf(edge),
   });
 
+  // The references of the ways, read once, and each way once for each component and kind.
+  const waysLinks = [...waysOf.values()].flat();
+  const waysEdges = graph.edges(waysLinks);
+  const ways = new Map<ComponentKey, ImpactWay[]>();
+  waysLinks.forEach((link, at) => {
+    const edge = waysEdges[at];
+    if (edge === undefined || edge.toId === null) return;
+    const from = keyOf(link.fromId);
+    const way = { to: keyOf(edge.toId), kind: edge.kind };
+    const listed = ways.get(from) ?? [];
+    if (!listed.some((one) => one.to === way.to && one.kind === way.kind)) ways.set(from, [...listed, way]);
+  });
+  for (const list of ways.values()) list.sort((a, b) => compareText(a.to, b.to) || compareText(a.kind, b.kind));
+
   const results: ImpactResult[] = [];
   const begins: ComponentKey[] = [];
   const through: ComponentKey[] = [];
@@ -662,6 +709,8 @@ export function walkImpact(
     startTypes: [...startTypes].sort(compareText),
     notHeld,
     start: begins.sort(compareText),
+    brought: brought.map(keyOf).sort(compareText),
+    ways,
     through: through.sort(compareText),
     results,
     unresolved,

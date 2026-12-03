@@ -24,6 +24,8 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "limit": null,
+  "change": null,
+  "verdicts": null,
   "results": [
     {
       "key": "ApexClass:invoicenotifications",
@@ -45,7 +47,9 @@
         "line": 18,
         "column": 22
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicenotifications#method:sendall(invoice__c)",
@@ -67,7 +71,9 @@
         "line": 18,
         "column": 22
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicereminderjob",
@@ -89,7 +95,9 @@
         "line": 18,
         "column": 27
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicereminderjob#method:execute(queueablecontext)",
@@ -111,7 +119,9 @@
         "line": 18,
         "column": 27
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     }
   ],
   "testClasses": 0,

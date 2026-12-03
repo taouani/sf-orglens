@@ -292,6 +292,10 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'A result whose chain goes through a call or a start of other code before its last reference, which names ' +
         'the component, or with --outgoing the result, is marked in the JSON output (viaCalls), and --no-calls ' +
         'leaves it out of the text and the Markdown. ' +
+        '--change judges each result on a delete of the component, or on a change of the data type of a field ' +
+        '(type:<type>): refused where Salesforce does not save the change while it refers to the component, breaks ' +
+        'where it fails when it runs, reached where it still works or the change does not reach it, and unknown where ' +
+        'no rule says. ' +
         'The component is named by its name (Account.Industry, Invoice_After_Save.Update_Account for an ' +
         'element of a flow, or InvoicePricing.round for every method of that name, and ' +
         'InvoicePricing.round(Integer) for one), by its type and name (CustomField:Account.Industry) or by its key. ' +
@@ -334,6 +338,10 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     .option(
       '--no-calls',
       'leave out of the text and the Markdown the results reached through a call (the JSON output keeps them)',
+    )
+    .option(
+      '--change <change>',
+      'judge each result on a change of the component: delete, or type:<type> for a field whose data type changes',
     )
     .option('--base <commit>', 'without a component: the commit the changes start from, a branch, a tag or an id')
     .option('--head <commit>', 'without a component: the commit the changes lead to')

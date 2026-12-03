@@ -6,8 +6,9 @@
  */
 import { EngineError } from '../core/errors.ts';
 import { parentKey, type ComponentKey } from '../core/keys.ts';
-import { isConfidenceTier, type ConfidenceTier } from '../core/references.ts';
+import { compareConfidence, isConfidenceTier, type ConfidenceTier, type Reference } from '../core/references.ts';
 import { namingTypes } from '../engines/can-name.ts';
+import { FIELD_TYPES, judgeResults, VERDICTS, type ImpactChange, type Verdict } from '../engines/rules.ts';
 import { warningsThatBear } from '../engines/warnings.ts';
 import {
   coversEverything,
@@ -56,6 +57,11 @@ export interface ImpactQuery {
    * holds, where it comes later. It says how many it left out (decision record 0111). Default: no limit.
    */
   readonly limit?: number | undefined;
+  /**
+   * A change of the component to judge each result on: a delete, or a change of the data type of a field (decision
+   * record 0122). Only for what refers to a component. Default: none, and no result has a verdict.
+   */
+  readonly change?: ImpactChange | undefined;
 }
 
 /** A component of an answer, with the managed package it is of (decision record 0076). */
@@ -72,6 +78,10 @@ export interface ImpactReportComponent extends ImpactComponent {
 export interface ImpactReportResult extends ImpactResult {
   /** As `ImpactReportComponent.package` says. */
   readonly package: string | null;
+  /** What the change of the question does to it (decision record 0122). `null` for a question without a change. */
+  readonly verdict: Verdict | null;
+  /** Why, in a sentence. `null` for a question without a change. */
+  readonly why: string | null;
 }
 
 /** What refers to a component, or what it refers to, in one snapshot. */
@@ -118,6 +128,13 @@ export interface ImpactReport {
   readonly minConfidence: ConfidenceTier;
   /** The limit the question asked for, which `beyondLimit` says how `results` keeps to. `null`: no limit. */
   readonly limit: number | null;
+  /** The change each result is judged on, with the type it has before a change of type. `null`: none. */
+  readonly change: (ImpactChange & { readonly from?: string | null }) | null;
+  /**
+   * How many results have each verdict, also those `limit` leaves out, and not those of packages that the answer
+   * leaves out. `null` for a question without a change.
+   */
+  readonly verdicts: Readonly<Record<Verdict, number>> | null;
   /**
    * Sorted by depth, then by key. What the component contains is never among them. Each holds the reference it
    * is found by, whose other end is a result of the depth before, or the component and what it contains. A flow
@@ -211,6 +228,29 @@ function newerVersionsOf(store: Store, snapshotId: number, flows: ReadonlySet<Co
 }
 
 /**
+ * The references of the snapshot to what a change takes away, by the component they start from, at least as certain as
+ * the walk follows: to the components asked about and what they contain. A reference from one of those components to
+ * another is left out.
+ */
+function referencesToStart(
+  graph: ReturnType<typeof sqlGraph>,
+  start: readonly ComponentKey[],
+  minConfidence: ConfidenceTier,
+): Map<ComponentKey, Reference[]> {
+  const within = new Set(start);
+  const by = new Map<ComponentKey, Reference[]>();
+  for (const key of start) {
+    const component = graph.find(key);
+    if (component === undefined) continue;
+    for (const reference of graph.referencesTo(component.id)) {
+      if (within.has(reference.from) || compareConfidence(reference.confidence, minConfidence) > 0) continue;
+      by.set(reference.from, [...(by.get(reference.from) ?? []), reference]);
+    }
+  }
+  return by;
+}
+
+/**
  * The finished snapshot of a source that a question is about. One that has not ended, or that was given up,
  * holds a part of the source at most and answers nothing.
  */
@@ -242,7 +282,9 @@ export function finishedSnapshot(
 }
 
 /** Refuses a depth, a limit or a least confidence that is none. The command line checks them before. */
-export function checkImpactQuery(query: Pick<ImpactQuery, 'depth' | 'limit' | 'minConfidence'>): void {
+export function checkImpactQuery(
+  query: Pick<ImpactQuery, 'depth' | 'limit' | 'minConfidence' | 'change' | 'outgoing'>,
+): void {
   const { depth } = query;
   if (depth !== undefined && (!Number.isSafeInteger(depth) || depth < 1)) {
     throw new EngineError('INTERNAL', 'The depth of an impact question is a whole number from 1.');
@@ -254,6 +296,42 @@ export function checkImpactQuery(query: Pick<ImpactQuery, 'depth' | 'limit' | 'm
   if (query.minConfidence !== undefined && !isConfidenceTier(query.minConfidence)) {
     throw new EngineError('INTERNAL', 'The least confidence of an impact question is a confidence tier.');
   }
+  if (query.change !== undefined && query.outgoing === true) {
+    throw new EngineError('INTERNAL', 'A change is judged on what refers to a component, not on what it refers to.');
+  }
+}
+
+/**
+ * The change of a question, checked against the component it is about: a change of type is of a field, to a data type
+ * of the Metadata API, written in any case, which is not the type the field has. Returns it with the type written as
+ * the Metadata API writes it, and the type the field has, where its file says it.
+ */
+function checkedChange(
+  change: ImpactChange,
+  component: { readonly key: ComponentKey; readonly type: string; readonly fieldType: string | null },
+): ImpactChange & { readonly from?: string | null } {
+  if (change.kind === 'delete') return change;
+  const to = FIELD_TYPES.find((type) => type.toLowerCase() === change.to.toLowerCase());
+  if (component.type !== 'CustomField') {
+    throw new EngineError(
+      'CHANGE_INVALID',
+      `A change of type is of a field, and ${component.key} is of the type ${component.type}.`,
+      { hint: 'Ask about a field, or ask with --change delete.', details: { component: component.key } },
+    );
+  }
+  if (to === undefined) {
+    throw new EngineError('CHANGE_INVALID', `"${change.to}" is no data type of a field.`, {
+      hint: `Name one of: ${FIELD_TYPES.join(', ')}.`,
+      details: { component: component.key, to: change.to },
+    });
+  }
+  if (to === component.fieldType) {
+    throw new EngineError('CHANGE_INVALID', `The field ${component.key} is of the type ${to} already.`, {
+      hint: 'Name the type the field is to be changed to.',
+      details: { component: component.key, to },
+    });
+  }
+  return { kind: 'type', to, from: component.fieldType };
 }
 
 /** The finished snapshot of a source that an impact question is asked of, with its analysis. One without is refused. */
@@ -299,12 +377,46 @@ export function impactOf(store: Store, source: string, component: string, query:
   );
   const direction = query.outgoing === true ? 'outgoing' : 'incoming';
   const minConfidence = query.minConfidence ?? 'possible';
-  const walk = walkImpact(graph, [start, ...overloads], { direction, depth, minConfidence });
+  const fieldType = start.version?.attrs?.['type'];
+  const change =
+    query.change === undefined
+      ? null
+      : checkedChange(query.change, {
+          key: start.key,
+          type: impactComponent(start).type,
+          fieldType: typeof fieldType === 'string' ? fieldType : null,
+        });
+  const walk = walkImpact(graph, [start, ...overloads], { direction, depth, minConfidence, ways: change !== null });
+  // Each result is judged on the change by its references to what the change takes away, by every way its level found
+  // it, and by what it holds (decision record 0122). What the walk starts from besides, such as the flow of an element,
+  // takes nothing away: what refers to it is judged as behind a component that still works.
+  const brought = new Set(walk.brought);
+  const judged =
+    change === null
+      ? null
+      : judgeResults(
+          change,
+          walk.results,
+          referencesToStart(
+            graph,
+            walk.start.filter((key) => !brought.has(key)),
+            minConfidence,
+          ),
+          { brought: walk.brought, ways: walk.ways },
+        );
   // What refers to a component of the org leaves out a component of a package as the thing that refers, unless
   // the question keeps it. What the walk found through it stays. What a component refers to is a target, which a
   // component of a package stays (decision records 0056 and 0076).
   const packages = readPackages(store, snapshot.id);
-  const found = walk.results.map((result) => ({ ...result, package: packages.of(result.key) }));
+  const found = walk.results.map((result) => {
+    const judgement = judged?.get(result.key) ?? null;
+    return {
+      ...result,
+      package: packages.of(result.key),
+      verdict: judgement?.verdict ?? null,
+      why: judgement?.why ?? null,
+    };
+  });
   const leaveOut = direction === 'incoming' && query.packages !== true;
   const kept = leaveOut ? found.filter((result) => result.package === null) : found;
   // A limit keeps the first results by depth and then by key, in the order the walk finds them. The nearer end of the
@@ -395,6 +507,13 @@ export function impactOf(store: Store, source: string, component: string, query:
     beyondDepth: walk.beyondDepth,
     minConfidence,
     limit: limit ?? null,
+    change,
+    verdicts:
+      change === null
+        ? null
+        : (Object.fromEntries(
+            VERDICTS.map((verdict) => [verdict, kept.filter((result) => result.verdict === verdict).length]),
+          ) as Record<Verdict, number>),
     results,
     testClasses: [...testClasses.values()].filter(Boolean).length,
     packagesLeftOut: found.length - kept.length,

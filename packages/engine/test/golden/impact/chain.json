@@ -24,6 +24,8 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "limit": null,
+  "change": null,
+  "verdicts": null,
   "results": [
     {
       "key": "ApexClass:invoicelineservice",
@@ -45,7 +47,9 @@
         "line": 35,
         "column": 14
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicelineservice#method:addline(invoice__c,decimal,decimal)",
@@ -67,7 +71,9 @@
         "line": 35,
         "column": 14
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicelineservice#method:billableamount(invoice__c)",
@@ -89,7 +95,9 @@
         "line": 26,
         "column": 32
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepricing",
@@ -111,7 +119,9 @@
         "line": 8,
         "column": 21
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepricing#method:price(invoice_line__c)",
@@ -133,7 +143,9 @@
         "line": 8,
         "column": 21
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepricingtest",
@@ -155,7 +167,9 @@
         "line": 8,
         "column": 61
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepricingtest#method:invoicewithlines()",
@@ -177,7 +191,9 @@
         "line": 8,
         "column": 61
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservice",
@@ -199,7 +215,9 @@
         "line": 11,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservice#method:openinvoices(id)",
@@ -221,7 +239,9 @@
         "line": 11,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture",
@@ -243,7 +263,9 @@
         "line": 30,
         "column": 39
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:parsertorture#method:describe(sobject)",
@@ -265,7 +287,9 @@
         "line": 30,
         "column": 39
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexTrigger:invoicelinetrigger#inner:linetotals",
@@ -287,7 +311,9 @@
         "line": 6,
         "column": 27
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexTrigger:invoicelinetrigger#inner:linetotals/method:add(invoice_line__c)",
@@ -309,7 +335,9 @@
         "line": 6,
         "column": 27
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomField:invoice_line__c.line_amount__c",
@@ -331,7 +359,9 @@
         "line": 4,
         "column": 14
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomMetadata:billing_rule.line_quantity",
@@ -353,7 +383,9 @@
         "line": 7,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save",
@@ -375,7 +407,9 @@
         "line": 182,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:get_open_lines",
@@ -397,7 +431,9 @@
         "line": 182,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_recalculate",
@@ -419,7 +455,9 @@
         "line": 201,
         "column": 33
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_recalculate#element:line_value",
@@ -441,7 +479,9 @@
         "line": 201,
         "column": 33
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen",
@@ -463,7 +503,9 @@
         "line": 134,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_review_screen#element:add_fee_line",
@@ -485,7 +527,9 @@
         "line": 134,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "QuickAction:invoice__c.new_line",
@@ -507,7 +551,9 @@
         "line": 5,
         "column": 16
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ReportType:invoices_with_lines",
@@ -529,7 +575,9 @@
         "line": 38,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ValidationRule:invoice_line__c.quantity_positive",
@@ -551,7 +599,9 @@
         "line": 6,
         "column": 28
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:accountinvoices",
@@ -573,7 +623,9 @@
         "line": 26,
         "column": 31
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:accountinvoices#method:goldtotal(account)",
@@ -595,7 +647,9 @@
         "line": 26,
         "column": 31
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicepricingtest#method:pricesthelineslessthediscount()",
@@ -617,7 +671,9 @@
         "line": 20,
         "column": 39
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:standardpricing",
@@ -639,7 +695,9 @@
         "line": 8,
         "column": 22
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:standardpricing#method:price(invoice__c)",
@@ -661,7 +719,9 @@
         "line": 8,
         "column": 22
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexTrigger:invoicelinetrigger",
@@ -683,7 +743,9 @@
         "line": 15,
         "column": 16
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomField:invoice__c.lines_total__c",
@@ -705,7 +767,9 @@
         "line": 5,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomField:invoice__c.open_billable_total__c",
@@ -727,7 +791,9 @@
         "line": 5,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:mark_line",
@@ -749,7 +815,9 @@
         "line": 35,
         "column": 45
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:recalculate",
@@ -771,7 +839,9 @@
         "line": 251,
         "column": 19
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomField:invoice__c.grand_total__c",
@@ -793,7 +863,9 @@
         "line": 4,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_recalculate#element:compare_totals",
@@ -815,7 +887,9 @@
         "line": 98,
         "column": 47
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicebatch",
@@ -837,7 +911,9 @@
         "line": 11,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicebatch#inner:result",
@@ -859,7 +935,9 @@
         "line": 11,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicebatch#inner:result/method:add(invoice__c)",
@@ -881,7 +959,9 @@
         "line": 11,
         "column": 38
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicebatch#method:start(database.batchablecontext)",
@@ -903,7 +983,9 @@
         "line": 19,
         "column": 24
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicecalloutservice",
@@ -925,7 +1007,9 @@
         "line": 12,
         "column": 32
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicecalloutservice#method:send(invoice__c)",
@@ -947,7 +1031,9 @@
         "line": 12,
         "column": 32
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicequeries",
@@ -969,7 +1055,9 @@
         "line": 38,
         "column": 51
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicequeries#method:countabove(decimal)",
@@ -991,7 +1079,9 @@
         "line": 38,
         "column": 51
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceselector",
@@ -1013,7 +1103,9 @@
         "line": 41,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceselector#method:aboveamount(decimal)",
@@ -1035,7 +1127,9 @@
         "line": 41,
         "column": 25
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoicebatch#method:execute(database.batchablecontext,list<invoice__c>)",
@@ -1057,7 +1151,9 @@
         "line": 31,
         "column": 20
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     }
   ],
   "testClasses": 1,

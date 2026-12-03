@@ -74,6 +74,8 @@
         "beyondDepth": true,
         "minConfidence": "possible",
         "limit": null,
+        "change": null,
+        "verdicts": null,
         "results": [
           {
             "key": "ApexClass:standardpricing",
@@ -95,7 +97,9 @@
               "line": 14,
               "column": 30
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:standardpricing#method:discount(account)",
@@ -117,7 +121,9 @@
               "line": 14,
               "column": 30
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           }
         ],
         "testClasses": 0,
@@ -241,6 +247,8 @@
         "beyondDepth": true,
         "minConfidence": "possible",
         "limit": null,
+        "change": null,
+        "verdicts": null,
         "results": [
           {
             "key": "ApexClass:invoiceaccess",
@@ -262,7 +270,9 @@
               "line": 27,
               "column": 28
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:invoiceaccess#method:checked()",
@@ -284,7 +294,9 @@
               "line": 27,
               "column": 28
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:invoicequeries",
@@ -306,7 +318,9 @@
               "line": 29,
               "column": 31
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:invoicequeries#method:paidinvoices()",
@@ -328,7 +342,9 @@
               "line": 29,
               "column": 31
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:invoiceselector",
@@ -350,7 +366,9 @@
               "line": 6,
               "column": 46
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:invoiceselector#method:bystatus(string)",
@@ -372,7 +390,9 @@
               "line": 6,
               "column": 46
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:invoiceservice",
@@ -394,7 +414,9 @@
               "line": 21,
               "column": 53
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -416,7 +438,9 @@
               "line": 21,
               "column": 53
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:invoiceservicetest",
@@ -438,7 +462,9 @@
               "line": 17,
               "column": 38
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
@@ -460,7 +486,9 @@
               "line": 17,
               "column": 38
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:invoicetriggerhandler",
@@ -482,7 +510,9 @@
               "line": 22,
               "column": 25
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)",
@@ -504,7 +534,9 @@
               "line": 22,
               "column": 25
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "Flow:invoice_purge_void",
@@ -526,7 +558,9 @@
               "line": 14,
               "column": 45
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "Flow:invoice_purge_void#element:was_never_paid",
@@ -548,7 +582,9 @@
               "line": 14,
               "column": 45
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "ValidationRule:invoice__c.paid_requires_paid_date",
@@ -570,7 +606,9 @@
               "line": 7,
               "column": 11
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           },
           {
             "key": "WorkflowRule:invoice__c.stamp_code_when_paid",
@@ -592,7 +630,9 @@
               "line": 113,
               "column": 15
             },
-            "package": null
+            "package": null,
+            "verdict": null,
+            "why": null
           }
         ],
         "testClasses": 1,
@@ -716,6 +756,8 @@
         "beyondDepth": false,
         "minConfidence": "possible",
         "limit": null,
+        "change": null,
+        "verdicts": null,
         "results": [],
         "testClasses": 0,
         "packagesLeftOut": 0,

@@ -24,6 +24,8 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "limit": null,
+  "change": null,
+  "verdicts": null,
   "results": [
     {
       "key": "Flow:invoice_after_save",
@@ -45,7 +47,9 @@
         "line": 251,
         "column": 19
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "Flow:invoice_after_save#element:recalculate",
@@ -67,7 +71,9 @@
         "line": 251,
         "column": 19
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     }
   ],
   "testClasses": 0,

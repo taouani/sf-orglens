@@ -2,6 +2,7 @@
   "CONFIDENCE_TIERS",
   "ERROR_CODES",
   "EngineError",
+  "VERDICTS",
   "doctor",
   "engineVersion",
   "initWorkspace",

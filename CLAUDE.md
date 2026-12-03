@@ -318,6 +318,16 @@ packages/cli   the `orglens` binary                            imports only `@sf
   among them holds, also beyond the limit, counts the others (`beyondLimit`), and an answer that leaves one out is not
   complete. A result whose chain holds a `calls` that does not end at the start is marked `viaCalls`, for `--outgoing`
   one before the reference it is found by, and `--no-calls` leaves it out of the text only (decision record 0111).
+- `orglens impact <component> --change delete` or `--change type:<type>` gives each result a verdict, `refused`,
+  `breaks`, `unknown` or `reached` (`engines/rules.ts`, decision records 0107 and 0122). A result that refers to the
+  component gets the strongest verdict of its references, each by the line of `RULES` for the change, its type (`Apex`
+  for a class, a trigger and their members), `attrs.via` and the type of the target, the most specific line first, and
+  a reference no line covers is `unknown`, never `reached`. A result found through another takes its verdict from it
+  (`judgeChain`), the strongest of every way its level found it by (`ways` of the walk), and a class, a flow or a
+  constructor also the strongest of the part it is listed with and of what it holds of its depth or nearer. What the
+  start holds besides the component, the flow of an element or the constructors of an initialiser, still works. Each
+  line has a test, and a test holds every verdict of key v4 against the references of the key. A change of type is of
+  a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`.
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is
   found brings its flow, a result of the same depth with the reference of that element, unless the flow was found
   nearer, and the walk goes on from the flow. An element that is asked about brings its flow into the start of what

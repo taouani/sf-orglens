@@ -20,6 +20,7 @@ import {
   type ImpactWalk,
   type TypeCount,
 } from '../src/engines/impact.ts';
+import { impactOf } from '../src/api/impact.ts';
 import { writeAnalysis, type AnalysedComponent } from '../src/store/analysis.ts';
 import { sqlGraph, type SnapshotGraph } from '../src/store/graph.ts';
 import { openStore, type Store } from '../src/store/open.ts';
@@ -189,12 +190,63 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
       parts: 0,
       startTypes: ['CustomField'],
       start: [D],
+      brought: [],
+      ways: new Map(),
       through: [],
       notHeld: 0,
       results: [],
       unresolved: [],
       beyondDepth: false,
     });
+  });
+
+  it('keeps every way by which a level found a result where it is asked to, for the verdicts of a change', () => {
+    const graph = graphOf([
+      holds(A),
+      holds(B, to(A, 4)),
+      holds(C, tier(A, 'probable', 2)),
+      holds(D, to(B, 1, { kind: 'calls', origin: 'parser:apex' }), to(C, 3)),
+    ]);
+    const found = walk(graph, A, { ways: true });
+    expect(outline(found)).toEqual([
+      [B, 1, 'confirmed', `${B} > ${A}`],
+      [C, 1, 'probable', `${C} > ${A}`],
+      // The more certain way is the one the result holds.
+      [D, 2, 'confirmed', `${D} > ${B} | ${B} > ${A}`],
+    ]);
+    expect(found.ways).toEqual(
+      new Map([
+        [B, [{ to: A, kind: 'reads' }]],
+        [C, [{ to: A, kind: 'reads' }]],
+        [
+          D,
+          [
+            { to: B, kind: 'calls' },
+            { to: C, kind: 'reads' },
+          ],
+        ],
+      ]),
+    );
+    // Without the option, and for what a component refers to, it keeps none.
+    expect(walk(graph, A).ways).toEqual(new Map());
+    expect(walk(graph, D, { direction: 'outgoing', ways: true }).ways).toEqual(new Map());
+  });
+
+  it('judges a change by the references to what it takes away that are as certain as the question asks', () => {
+    const store = newStore();
+    const report = buildKey({ type: 'ReportType', fullName: 'Things' });
+    const listed = (line: number, confidence: ConfidenceTier, via: string) => (from: ComponentKey) =>
+      to(A, line, { kind: 'references', origin: 'parser:xml', confidence, attrs: { via } })(from);
+    // A report type lists the field, which goes with it when it is deleted, and a reference of a way no line covers
+    // names it, less certainly.
+    graphOf([holds(A), holds(report, listed(2, 'confirmed', 'listed-field'), listed(5, 'probable', 'text'))], store);
+    const verdictOf = (minConfidence: ConfidenceTier): string | null | undefined =>
+      impactOf(store, 'repo', A, { change: { kind: 'delete' }, minConfidence }).results.find(
+        (result) => result.key === report,
+      )?.verdict;
+    expect(verdictOf('possible')).toBe('unknown');
+    // A question that follows only what is confirmed leaves the probable reference out of the verdict too.
+    expect(verdictOf('confirmed')).toBe('reached');
   });
 
   it('keeps the shortest path, also when a longer one is more certain', () => {
@@ -435,6 +487,13 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
       holds(OUTER),
       holds(CALL_MAIN, calls(MAIN, 3)),
     ];
+
+    it('names the flow of an element it starts from as what the start holds besides the element', () => {
+      const graph = graphOf(flows());
+      expect(walk(graph, SET)).toMatchObject({ start: [SUB, SET], brought: [SUB] });
+      // A flow asked about holds its elements: none of them is brought.
+      expect(walk(graph, SUB)).toMatchObject({ start: [SUB, CHECK, SET], brought: [] });
+    });
 
     it('finds a flow beside an element that refers to the component, and what calls the flow after it', () => {
       expect(outline(walk(graphOf(flows()), A))).toEqual([

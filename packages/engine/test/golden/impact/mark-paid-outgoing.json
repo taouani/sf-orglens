@@ -24,6 +24,8 @@
   "beyondDepth": false,
   "minConfidence": "possible",
   "limit": null,
+  "change": null,
+  "verdicts": null,
   "results": [
     {
       "key": "ApexClass:invoiceconstants#var:status_paid",
@@ -45,7 +47,9 @@
         "line": 22,
         "column": 51
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "ApexClass:invoiceservice#inner:invoiceexception",
@@ -67,7 +71,9 @@
         "line": 23,
         "column": 23
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomField:invoice__c.paid_date__c",
@@ -89,7 +95,9 @@
         "line": 21,
         "column": 53
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomField:invoice__c.status__c",
@@ -111,7 +119,9 @@
         "line": 21,
         "column": 42
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     },
     {
       "key": "CustomObject:invoice__c",
@@ -133,7 +143,9 @@
         "line": 21,
         "column": 9
       },
-      "package": null
+      "package": null,
+      "verdict": null,
+      "why": null
     }
   ],
   "testClasses": 0,

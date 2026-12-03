@@ -7,6 +7,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { ImpactReport } from '../src/api/impact.ts';
 import type { CoverageReport } from '../src/api/snapshot.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
@@ -118,6 +119,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const limited = await workspace.impact('prod', 'Account.Credit_Limit__c', { limit });
       expect(limited).toMatchObject({ packagesLeftOut: 2, beyondLimit: answer.results.length - limit });
       expect(limited.results).toEqual(answer.results.slice(0, limit));
+      // The verdicts of a change are counted of the results the answer keeps, not of those of packages it leaves out.
+      const sum = (report: ImpactReport): number =>
+        Object.values(report.verdicts ?? {}).reduce((total, counted) => total + counted, 0);
+      const judged = await workspace.impact('prod', 'Account.Credit_Limit__c', { change: { kind: 'delete' } });
+      const judgedAll = await workspace.impact('prod', 'Account.Credit_Limit__c', {
+        change: { kind: 'delete' },
+        packages: true,
+      });
+      expect([sum(judged), sum(judgedAll)]).toEqual([answer.results.length, all.results.length]);
     });
 
     it('counts a warning of a component of a package that it leaves out', async () => {
