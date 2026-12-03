@@ -216,7 +216,7 @@ export interface NewerVersion {
  * True where a warning `FLOW_ACCESS_UNKNOWN` of the snapshot names a flow these keys are of, or names only a part of
  * its flows and one of these keys is of a flow (decision record 0129).
  */
-function flowsWithoutAccess(store: Store, snapshotId: number, keys: readonly ComponentKey[]): boolean {
+export function flowsWithoutAccess(store: Store, snapshotId: number, keys: readonly ComponentKey[]): boolean {
   const flows = new Set(keys.map(flowOf).filter((flow) => flow !== null));
   if (flows.size === 0) return false;
   return readIssuesOf(store, snapshotId, 'FLOW_ACCESS_UNKNOWN').some((warning) => {

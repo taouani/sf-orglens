@@ -1,6 +1,7 @@
 import { Command, CommanderError, Option } from 'commander';
 import { CONFIDENCE_TIERS, engineVersion } from '@sf-orglens/engine';
 import {
+  access,
   analyse,
   compare,
   coverage,
@@ -14,6 +15,7 @@ import {
   sourceList,
   sourceRemove,
   status,
+  type AccessCommandOptions,
   type Context,
   type ImpactCommandOptions,
   type SourceAddOptions,
@@ -361,6 +363,35 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
     )
     .action((component: string | undefined, options: ImpactCommandOptions, command: Command) =>
       run('impact', (context) => impact(context, component, options))(command),
+    );
+
+  program
+    .command('access')
+    .summary('show who is given access to a component')
+    .description(
+      'Shows who is given access to a component in the latest snapshot of a source: each profile and permission set ' +
+        'that grants it, with what it gives and where the grant stands, each permission set group that holds such a ' +
+        'set, and what the muting permission sets of the group take away. No user is named: which users hold a ' +
+        'profile or a set is kept in records of the org, which OrgLens does not read. ' +
+        'For an object or a field, it names too the profiles and the permission sets that hold the user permission ' +
+        'ViewAllData or ModifyAllData, or for a field View All Fields in a grant of its object, which can give access ' +
+        'without a grant, and does not decide what they give. It lists each read and write of it in Apex: the member, ' +
+        'the keyword of sharing of its class, the version of the API of its file, and how the statement runs where ' +
+        'the code says so, with the access of the user (WITH USER_MODE, AccessLevel.USER_MODE, as user, ' +
+        'stripInaccessible), after a check of it in the same member, or in system mode. Nothing is judged. ' +
+        'The component is an object, a field, a record type, a class, a page, a custom permission, a flow, a tab or ' +
+        'an application, named by its name, by its type and name or by its key. A question reads only. ' +
+        'The exit code is 5 if something of the source was not read that the answer claims to cover: the snapshot ' +
+        'holds fewer profiles, permission sets, groups or muting permission sets than the source has, or for an ' +
+        'object or a field fewer classes or triggers, or the reading or the analysis had an error. ' +
+        'It is 2 if no component has the name, several have and none of them is an object, or the component is of ' +
+        'a type that no profile or permission set grants, or is a part of one, such as a method of a class.',
+    )
+    .argument('<component>', 'the name or the key of the component')
+    .option('--source <name>', 'the source to ask (default: the only source of the workspace)')
+    .option('--snapshot <number>', 'the snapshot to ask (default: the latest)')
+    .action((component: string, options: AccessCommandOptions, command: Command) =>
+      run('access', (context) => access(context, component, options))(command),
     );
 
   program

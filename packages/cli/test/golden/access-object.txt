@@ -1,0 +1,81 @@
+Who is given access to CustomObject:invoice__c (Invoice__c), in snapshot #1 of "fixture".
+The name also fits CustomTab:invoice__c, Workflow:invoice__c. The answer is about the object. To ask about another, name it by its key.
+The answer is not complete: 7 warnings of the analysis bear on the answer. The details are below the answer.
+No user is named: which users hold a profile or a permission set is kept in records of the org, which OrgLens does not read. The answer is about permissions, not about which records a user sees: sharing rules, roles, queues and the owners of records are not read.
+
+1 profile and 2 permission sets grant it:
+TYPE           NAME             ACCESS                                            WHERE
+Profile        Billing_Clerk    create, read, edit                                force-app/main/default/profiles/Billing_Clerk.profile-meta.xml:34
+PermissionSet  Invoice_Manager  create, read, edit, delete, view-all, modify-all  force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml:65
+PermissionSet  Invoice_Viewer   read                                              force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml:54
+
+A permission set gives it also to the users of each group that holds it, less what the muting permission sets of the group take away:
+PERMISSION SET   GROUP         MUTED BY           TAKES AWAY
+Invoice_Manager  Billing_Team  Invoice_No_Create  create
+Invoice_Viewer   Billing_Team  none               nothing
+
+1 muting permission set takes something of it away from the permission sets of its groups:
+NAME               TAKES AWAY  GROUPS        WHERE
+Invoice_No_Create  create      Billing_Team  force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml:10
+
+Without a grant, a profile or a permission set can give access to it with the user permissions ViewAllData and ModifyAllData. No profile and no permission set holds one of them.
+
+Apex reads or writes it at 55 places, in 45 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
+MEMBER                                                                             TEST  SHARING    API   CONFIDENCE  KIND             VIA   RUNS                                WHERE
+ApexClass:accountinvoices#method:relatedcounts(set<id>)                            no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/AccountInvoices.cls:10
+ApexClass:dynamicaccess#method:valueof(invoice__c,string)                          no    with       65.0  possible    reads            text  -                                   force-app/main/default/classes/DynamicAccess.cls:22
+ApexClass:invoiceaccess#method:checked()                                           no    with       65.0  confirmed   reads            soql  checked (check at 24:44)            force-app/main/default/classes/InvoiceAccess.cls:27
+ApexClass:invoiceaccess#method:checkedonanotherobject()                            no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceAccess.cls:40
+ApexClass:invoiceaccess#method:enforced()                                          no    with       65.0  confirmed   reads            soql  user (security-enforced at 7:59)    force-app/main/default/classes/InvoiceAccess.cls:7
+ApexClass:invoiceaccess#method:insertchecked(invoice__c)                           no    with       65.0  confirmed   writes (insert)  dml   checked (check at 31:43)            force-app/main/default/classes/InvoiceAccess.cls:32
+ApexClass:invoiceaccess#method:savestripped(list<invoice__c>)                      no    with       65.0  confirmed   writes (update)  dml   user (strip-inaccessible at 18:51)  force-app/main/default/classes/InvoiceAccess.cls:20
+ApexClass:invoiceaccess#method:stripped()                                          no    with       65.0  confirmed   reads            soql  user (strip-inaccessible at 11:44)  force-app/main/default/classes/InvoiceAccess.cls:13
+ApexClass:invoicearchive#method:archive(set<id>)                                   no    without    65.0  confirmed   reads            soql  system (system-mode at 16:102)      force-app/main/default/classes/InvoiceArchive.cls:16
+ApexClass:invoicebatch#method:execute(database.batchablecontext,list<invoice__c>)  no    with       65.0  confirmed   writes (update)  dml   -                                   force-app/main/default/classes/InvoiceBatch.cls:33
+ApexClass:invoicebatch#method:start(database.batchablecontext)                     no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceBatch.cls:21
+ApexClass:invoicecontroller#method:recentinvoices(id)                              no    with       65.0  confirmed   reads            soql  user (user-mode at 11:18)           force-app/main/default/classes/InvoiceController.cls:9
+ApexClass:invoicecontroller#method:saveamount(id,decimal)                          no    with       65.0  confirmed   writes (update)  dml   user (as-user at 29:19)             force-app/main/default/classes/InvoiceController.cls:29
+ApexClass:invoicepagecontroller#ctor:()                                            no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoicePageController.cls:8
+ApexClass:invoicepricingtest#method:invoicewithlines()                             yes   none       65.0  confirmed   writes (insert)  dml   -                                   force-app/main/default/classes/InvoicePricingTest.cls:7
+ApexClass:invoicepricingtest#method:invoicewithlines()                             yes   none       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoicePricingTest.cls:12
+ApexClass:invoicequeries#method:countabove(decimal)                                no    with       65.0  probable    reads            text  user (access-level at 40:25)        force-app/main/default/classes/InvoiceQueries.cls:38
+ApexClass:invoicequeries#method:duebefore(date,boolean)                            no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:8
+ApexClass:invoicequeries#method:latefees()                                         no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:50
+ApexClass:invoicequeries#method:matching(string,string)                            no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:20
+ApexClass:invoicequeries#method:matching(string,string)                            no    with       65.0  possible    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:20
+ApexClass:invoicequeries#method:paidinvoices()                                     no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:29
+ApexClass:invoicequeries#method:summaries()                                        no    with       65.0  possible    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:59
+ApexClass:invoicequeries#method:summaries()                                        no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:59
+ApexClass:invoicequeries#method:withfields(list<string>)                           no    with       65.0  possible    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:25
+ApexClass:invoicequeries#method:withfields(list<string>)                           no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:25
+ApexClass:invoicereminderjob#method:execute(queueablecontext)                      no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceReminderJob.cls:15
+ApexClass:invoicereminderschedule#method:execute(schedulablecontext)               no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceReminderSchedule.cls:6
+ApexClass:invoiceselector#method:aboveamount(decimal)                              no    inherited  65.0  probable    reads            text  user (access-level at 43:25)        force-app/main/default/classes/InvoiceSelector.cls:41
+ApexClass:invoiceselector#method:bystatus(string)                                  no    inherited  65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:6
+ApexClass:invoiceselector#method:overdue()                                         no    inherited  65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:33
+ApexClass:invoiceselector#method:sortedby(string)                                  no    inherited  65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:23
+ApexClass:invoiceselector#method:sortedby(string)                                  no    inherited  65.0  possible    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:23
+ApexClass:invoiceselector#method:summaries()                                       no    inherited  65.0  possible    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:19
+ApexClass:invoiceselector#method:summaries()                                       no    inherited  65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:19
+ApexClass:invoiceselector#method:withlegacycode()                                  no    inherited  65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:12
+ApexClass:invoiceservice#method:countbytier(string)                                no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceService.cls:61
+ApexClass:invoiceservice#method:createdraft(account,decimal)                       no    with       65.0  confirmed   writes (insert)  dml   -                                   force-app/main/default/classes/InvoiceService.cls:40
+ApexClass:invoiceservice#method:markpaid(id)                                       no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceService.cls:21
+ApexClass:invoiceservice#method:markpaid(id)                                       no    with       65.0  confirmed   writes (update)  dml   -                                   force-app/main/default/classes/InvoiceService.cls:27
+ApexClass:invoiceservice#method:openinvoices(id)                                   no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceService.cls:12
+ApexClass:invoiceservice#method:raisetax(set<id>,decimal)                          no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceService.cls:53
+ApexClass:invoiceservice#method:raisetax(set<id>,decimal)                          no    with       65.0  confirmed   writes (update)  dml   -                                   force-app/main/default/classes/InvoiceService.cls:57
+ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()                         yes   none       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceServiceTest.cls:12
+ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()                         yes   none       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceServiceTest.cls:17
+ApexClass:invoiceservicetest#method:setup()                                        yes   none       65.0  confirmed   writes (insert)  dml   -                                   force-app/main/default/classes/InvoiceServiceTest.cls:7
+ApexClass:invoicetriggerhandler#method:refreshrisk(set<id>)                        no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceTriggerHandler.cls:45
+ApexClass:parsertorture#method:averagepaid()                                       no    without    65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/ParserTorture.cls:68
+ApexClass:parsertorture#method:deleteinchunks()                                    no    without    65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/ParserTorture.cls:81
+ApexClass:parsertorture#method:deleteinchunks()                                    no    without    65.0  confirmed   writes (delete)  dml   -                                   force-app/main/default/classes/ParserTorture.cls:82
+ApexClass:parsertorture#method:search(string)                                      no    without    65.0  confirmed   reads            sosl  -                                   force-app/main/default/classes/ParserTorture.cls:52
+ApexClass:parsertorture#method:typeof()                                            no    without    65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/ParserTorture.cls:61
+ApexClass:parsertorture#method:upsertbyexternalid(list<invoice__c>)                no    without    65.0  confirmed   writes (upsert)  dml   -                                   force-app/main/default/classes/ParserTorture.cls:73
+ApexClass:parsertorture#method:upsertbytoken(list<invoice__c>)                     no    without    65.0  confirmed   writes (upsert)  dml   -                                   force-app/main/default/classes/ParserTorture.cls:77
+ApexClass:parsertorture#prop:lastamount                                            no    without    65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/ParserTorture.cls:16
+
+7 warnings of the analysis bear on the answer: a name was not read, a path was not followed, or a part of a file was not found. A reference may be missing for each. See: orglens coverage fixture --snapshot 1

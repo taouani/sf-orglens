@@ -868,6 +868,30 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
     store.close();
   });
 
+  it('lists the components of a type without those of a type whose name starts with its own, and without parts', () => {
+    const store = open();
+    const id = snapshot(store);
+    const SET = key('PermissionSet', 'Invoice_Manager');
+    const GROUP = key('PermissionSetGroup', 'Billing_Team');
+    const CLASS = key('ApexClass', 'InvoiceService');
+    writeAnalysis(
+      store,
+      id,
+      analysisOf([
+        ...project(),
+        component(SET, 'Invoice_Manager', 'permissionsets/Invoice_Manager.permissionset-meta.xml'),
+        component(GROUP, 'Billing_Team', 'permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml'),
+        component(CLASS, 'InvoiceService', 'classes/InvoiceService.cls'),
+        component(`${CLASS}#method:run()` as ComponentKey, 'InvoiceService.run', 'classes/InvoiceService.cls'),
+      ]),
+    );
+    const graph = sqlGraph(store, id);
+    expect(keysOf(graph.ofType('PermissionSet'))).toEqual([SET]);
+    expect(keysOf(graph.ofType('PermissionSetGroup'))).toEqual([GROUP]);
+    expect(keysOf(graph.ofType('ApexClass'))).toEqual([CLASS]);
+    store.close();
+  });
+
   it('reads in the order of the keys, in whatever order the components were written', () => {
     const store = open();
     const id = snapshot(store);
@@ -908,6 +932,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       'find',
       'linksFrom',
       'linksTo',
+      'ofType',
       'partsOf',
       'referencesFrom',
       'referencesTo',
@@ -927,7 +952,8 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
     expect(graph.partsOf([graph.find(INVOICE)?.id ?? 0]).map((part) => part.key)).toContain(AMOUNT);
     graph.components([amount]);
     graph.edges([...graph.linksTo([amount]), ...graph.linksFrom([amount])]);
-    expect(new Set(asked.map(([sql]) => sql)).size).toBe(13);
+    expect(graph.ofType('CustomObject').map((one) => one.key)).toContain(INVOICE);
+    expect(new Set(asked.map(([sql]) => sql)).size).toBe(14);
     for (const [sql, parameters] of asked) {
       const steps = store.all(`EXPLAIN QUERY PLAN ${sql}`, ...parameters).map((row) => String(row['detail']));
       // No table is walked. What is walked is a list a statement makes for itself or is handed: what a
@@ -943,7 +969,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       }
       const first = steps.find((step) => step.startsWith('SEARCH'));
       expect(first).toMatch(
-        /^SEARCH (c|r|m) USING .*\((key|rowid|parent_id|target_id|snapshot_id=\? AND component_id|version_id=\? AND seq)=\?\)/,
+        /^SEARCH (c|r|m) USING .*\(((key|rowid|parent_id|target_id|snapshot_id=\? AND component_id|version_id=\? AND seq)=\?|key>\? AND key<\?)\)/,
       );
     }
     store.close();

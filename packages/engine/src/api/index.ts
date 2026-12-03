@@ -51,6 +51,16 @@ export type {
   ComparisonReport,
 } from './compare.ts';
 export type { ChangeImpact, ChangesQuery, ChangesReport } from './changes.ts';
+export type { AccessQuery, AccessReport } from './access.ts';
+export type {
+  AccessCode,
+  AccessGrant,
+  AccessHolder,
+  AccessMuted,
+  AccessNamed,
+  AccessThroughGroup,
+  AccessWithoutGrant,
+} from '../engines/access.ts';
 export { CONFIDENCE_TIERS } from '../core/references.ts';
 export { VERDICTS } from '../engines/rules.ts';
 export type { ImpactChange, Verdict } from '../engines/rules.ts';

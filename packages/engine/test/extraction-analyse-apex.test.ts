@@ -114,6 +114,7 @@ describe('the analysis of Apex', () => {
     expect(analysis.components.find((one) => one.key === key('ApexClass', 'Good'))?.attrs).toEqual({
       kind: 'class',
       sharing: 'none',
+      apiVersion: '65.0',
     });
     expect(analysis.work.find((row) => row.origin === 'parser:apex')).toEqual({
       origin: 'parser:apex',

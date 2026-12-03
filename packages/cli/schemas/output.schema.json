@@ -24,6 +24,7 @@
         "analyse",
         "coverage",
         "impact",
+        "access",
         "compare",
         "doctor",
         null
@@ -161,6 +162,23 @@
       }
     },
     {
+      "title": "access",
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "command": {
+          "const": "access"
+        },
+        "data": {
+          "$ref": "#/$defs/access"
+        },
+        "error": {
+          "type": "null"
+        }
+      }
+    },
+    {
       "title": "compare",
       "properties": {
         "ok": { "const": true },
@@ -220,6 +238,7 @@
             "COMPONENT_NOT_FOUND",
             "COMPONENT_AMBIGUOUS",
             "CHANGE_INVALID",
+            "ACCESS_NOT_GRANTED",
             "LOGIN_FAILED",
             "ORG_MISMATCH",
             "INTERNAL"
@@ -1146,6 +1165,415 @@
         "readInPart": {
           "description": "True for a type that the analysis reads in part (decision record 0101): `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`. What it read of a component of the type is in the answer, and what it did not read, such as an expression or a name in a text, is not. False for a type that no analyser reads, and for one that is read.",
           "type": "boolean"
+        }
+      }
+    },
+    "access": {
+      "description": "Who is given access to a component in one snapshot: the profiles and the permission sets that grant it, the groups that hold such a set and what their muting permission sets take away, and for an object or a field what can give access without a grant and the Apex that reads or writes it (decision record 0131). No user is named. The answer says what it does not cover.",
+      "type": "object",
+      "required": [
+        "snapshot",
+        "component",
+        "sameName",
+        "grants",
+        "muted",
+        "withoutGrantLookedFor",
+        "withoutGrant",
+        "code",
+        "complete",
+        "notCovered",
+        "mayMiss"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "snapshot": {
+          "description": "The snapshot that was asked, as in the answer of `impact`.",
+          "$ref": "#/$defs/impact/properties/snapshot"
+        },
+        "component": {
+          "description": "The component that was asked about: an object, a field, a record type, a class, a page, a custom permission, a flow, a tab or an application.",
+          "$ref": "#/$defs/impactComponent"
+        },
+        "sameName": {
+          "description": "The keys of the other components of the same name, sorted, where the component was named by its name alone and the name fits an object and more: the answer is about the object. Empty otherwise.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "grants": {
+          "description": "The profiles and the permission sets that grant it, profiles first and then by key.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/accessGrant"
+          }
+        },
+        "muted": {
+          "description": "The muting permission sets that take something of it away from the permission sets of their groups, by key.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/accessMuted"
+          }
+        },
+        "withoutGrantLookedFor": {
+          "description": "For an object or a field: what can give access to it without a grant on it, which the answer looked for, by the documentation of Salesforce. Empty lists for a component of another type.",
+          "type": "object",
+          "required": ["user", "ofObject"],
+          "additionalProperties": false,
+          "properties": {
+            "user": {
+              "description": "User permissions, by their names in the Metadata API: `ViewAllData` and `ModifyAllData`.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "ofObject": {
+              "description": "For a field: what a grant of its object gives that can, `view-all-fields`.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "withoutGrant": {
+          "description": "The profiles and the permission sets that hold one of `withoutGrantLookedFor`, profiles first and then by key. The answer does not decide what they give.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/accessWithoutGrant"
+          }
+        },
+        "code": {
+          "description": "For an object or a field: each read and write of it in Apex, by the key of the member and then by the order of the code. Empty for a component of another type.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/accessCode"
+          }
+        },
+        "complete": {
+          "description": "True if nothing is known that the answer could miss: the two lists of `notCovered` are empty and its counts are 0.",
+          "type": "boolean"
+        },
+        "notCovered": {
+          "description": "What the answer does not cover, as in the answer of `impact`, of the types it reads: the profiles, the permission sets, the permission set groups and the muting permission sets, and for an object or a field the classes and the triggers. A warning of the analysis counts where it is of a component of those types and can hide a grant or a read or a write of the component, as for what refers to it in `impact`.",
+          "$ref": "#/$defs/impact/properties/notCovered"
+        },
+        "mayMiss": {
+          "description": "True if something of those types was not read: `notCovered.partial` is not empty, or `readErrors` or `analysisErrors` is not 0. The exit code is then 5.",
+          "type": "boolean"
+        }
+      }
+    },
+    "accessNamed": {
+      "type": "object",
+      "required": ["key", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "description": "The component key.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name as the source spells it. Null for one the snapshot does not hold.",
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "accessGrant": {
+      "description": "A grant of the component by a profile or a permission set.",
+      "type": "object",
+      "required": ["key", "type", "name", "file", "package", "access", "line", "column", "groups"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "description": "The component key of the profile or the permission set.",
+          "type": "string"
+        },
+        "type": {
+          "enum": ["Profile", "PermissionSet"]
+        },
+        "name": {
+          "description": "The name as the source spells it. Null for one the snapshot does not hold.",
+          "type": ["string", "null"]
+        },
+        "file": {
+          "description": "The file that defines it, inside the source.",
+          "type": ["string", "null"]
+        },
+        "package": {
+          "description": "The prefix of the managed package installed in the org that it is of, as for `component`. Null for one of the org's own and for every component of a snapshot of a repository.",
+          "type": ["string", "null"]
+        },
+        "access": {
+          "description": "What it gives, in the order create, read, edit, delete, view-all, modify-all, view-all-fields, visible, available, default, default-on, default-off. Null for a grant of the one access there is, such as of a class, a page, a custom permission or a flow.",
+          "type": ["array", "null"],
+          "items": {
+            "type": "string"
+          }
+        },
+        "line": {
+          "description": "The line of the entry that grants it.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "column": {
+          "description": "The column of the entry that grants it.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "groups": {
+          "description": "For a permission set: the permission set groups that hold it, by key, with what each gives of it. Empty for a profile.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/accessThroughGroup"
+          }
+        }
+      }
+    },
+    "accessMuted": {
+      "description": "A muting permission set that takes something of the component away from the permission sets of its groups.",
+      "type": "object",
+      "required": ["key", "type", "name", "file", "package", "access", "line", "column", "groups"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "description": "The component key of the muting permission set.",
+          "type": "string"
+        },
+        "type": {
+          "enum": ["MutingPermissionSet"]
+        },
+        "name": {
+          "description": "The name as the source spells it. Null for one the snapshot does not hold.",
+          "type": ["string", "null"]
+        },
+        "file": {
+          "description": "The file that defines it, inside the source.",
+          "type": ["string", "null"]
+        },
+        "package": {
+          "description": "The prefix of the managed package installed in the org that it is of, as for `component`. Null for one of the org's own and for every component of a snapshot of a repository.",
+          "type": ["string", "null"]
+        },
+        "access": {
+          "description": "What it takes away, as `access` of a grant says what a grant gives.",
+          "type": ["array", "null"],
+          "items": {
+            "type": "string"
+          }
+        },
+        "line": {
+          "description": "The line of the entry.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "column": {
+          "description": "The column of the entry.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "groups": {
+          "description": "The permission set groups that hold it, by key.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/accessNamed"
+          }
+        }
+      }
+    },
+    "accessWithoutGrant": {
+      "description": "A profile or a permission set that holds something that can give access to the component without a grant on it.",
+      "type": "object",
+      "required": ["key", "type", "name", "file", "package", "userPermissions", "ofObject", "groups"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "description": "The component key of the profile or the permission set.",
+          "type": "string"
+        },
+        "type": {
+          "enum": ["Profile", "PermissionSet"]
+        },
+        "name": {
+          "description": "The name as the source spells it. Null for one the snapshot does not hold.",
+          "type": ["string", "null"]
+        },
+        "file": {
+          "description": "The file that defines it, inside the source.",
+          "type": ["string", "null"]
+        },
+        "package": {
+          "description": "The prefix of the managed package installed in the org that it is of, as for `component`. Null for one of the org's own and for every component of a snapshot of a repository.",
+          "type": ["string", "null"]
+        },
+        "userPermissions": {
+          "description": "Its user permissions of `withoutGrantLookedFor.user`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ofObject": {
+          "description": "For a field: what its grant of the object of the field gives of `withoutGrantLookedFor.ofObject`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "groups": {
+          "description": "For a permission set: the permission set groups that hold it, by key, with what the muting permission sets of each take away of these. Empty for a profile.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/accessThroughGroup"
+          }
+        }
+      }
+    },
+    "accessThroughGroup": {
+      "type": "object",
+      "required": ["group", "name", "mutedBy", "takesAway", "nothingLeft"],
+      "additionalProperties": false,
+      "properties": {
+        "group": {
+          "description": "The key of the permission set group.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name as the source spells it. Null for one the snapshot does not hold.",
+          "type": ["string", "null"]
+        },
+        "mutedBy": {
+          "description": "The muting permission sets of the group that take something of it away, sorted by key.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/accessNamed"
+          }
+        },
+        "takesAway": {
+          "description": "What they take away, in the order of what it gives: the access of a grant, or the names of user permissions and the access of a grant of the object. Empty for a grant of the one access there is.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "nothingLeft": {
+          "description": "True where the group gives none of it: its muting permission sets take all of it away.",
+          "type": "boolean"
+        }
+      }
+    },
+    "accessCode": {
+      "description": "A read or a write of the component in Apex.",
+      "type": "object",
+      "required": [
+        "from",
+        "name",
+        "class",
+        "sharing",
+        "apiVersion",
+        "test",
+        "kind",
+        "via",
+        "op",
+        "confidence",
+        "runs",
+        "how",
+        "mark",
+        "file",
+        "line",
+        "column"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "description": "The key of the member of a class, or of the trigger, the read or the write stands in.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name as the source spells it.",
+          "type": ["string", "null"]
+        },
+        "class": {
+          "description": "The key of the class of the member: the nearest class around it, also an inner class, also one a trigger declares. Null for a trigger and a member of it outside such a class.",
+          "type": ["string", "null"]
+        },
+        "sharing": {
+          "description": "The keyword of sharing that class declares: `with`, `without`, `inherited`, or `none` where it declares none (decision record 0130). Null where `class` is null, and for a class that an analysis by an older version of OrgLens read, which kept no keyword.",
+          "enum": ["with", "without", "inherited", "none", null]
+        },
+        "apiVersion": {
+          "description": "The version of the API the file of the class or the trigger is saved at, as its file of metadata says, such as `65.0`. Null where it says none.",
+          "type": ["string", "null"]
+        },
+        "test": {
+          "description": "Whether the member is test code, as `test` of a component of `impact` says.",
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": ["reads", "writes"]
+        },
+        "via": {
+          "description": "How the code names it: `soql`, `sosl`, `dml`, `field`, `token`, `text` and the others of the analysis of Apex.",
+          "type": ["string", "null"]
+        },
+        "op": {
+          "description": "What a DML statement does: `insert`, `update`, `upsert`, `delete`, `undelete` or `merge`. Null for anything else.",
+          "type": ["string", "null"]
+        },
+        "confidence": {
+          "enum": ["confirmed", "probable", "possible"]
+        },
+        "runs": {
+          "description": "How the statement runs where the code says so (decision record 0130): `user` with the access of the user, `checked` after a check of it on the object in the same member, `system` in system mode as the code asks. Null where the code says nothing: the statement runs in system mode, or how it runs is not known. Nothing is judged.",
+          "enum": ["user", "checked", "system", null]
+        },
+        "how": {
+          "description": "By what: `user-mode`, `security-enforced`, `as-user`, `access-level`, `strip-inaccessible`, `check` or `system-mode`. Null where `runs` is.",
+          "enum": [
+            "user-mode",
+            "security-enforced",
+            "as-user",
+            "access-level",
+            "strip-inaccessible",
+            "check",
+            "system-mode",
+            null
+          ]
+        },
+        "mark": {
+          "description": "Where the code says so, also in the file of another class for a query a method runs from a text a call hands it. Null where `runs` is.",
+          "type": ["object", "null"],
+          "required": ["file", "line", "column"],
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "column": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "file": {
+          "description": "The file the read or the write stands in, inside the source.",
+          "type": ["string", "null"]
+        },
+        "line": {
+          "description": "Its line.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "column": {
+          "description": "Its column.",
+          "type": ["integer", "null"],
+          "minimum": 1
         }
       }
     },

@@ -32,11 +32,12 @@ Salesforce.
 | `orglens coverage <source>`          | Shows what a snapshot holds per metadata type, what its analysis found, and what went wrong. | No data                  |
 | `orglens impact <component>`         | Shows what refers to a component in a snapshot, directly or through other components.        | No data                  |
 | `orglens impact --base --head`       | Takes two snapshots of a repository, and shows what refers to each change between them.      | The database             |
+| `orglens access <component>`         | Shows who is given access to a component, and the Apex that reads or writes it.              | No data                  |
 | `orglens compare <first> [second]`   | Holds a snapshot against another: the components it adds, removes and changes.               | No data                  |
 | `orglens doctor`                     | Checks Node.js, SQLite, Git, the workspace, its configuration, its database and the logins.  | No data                  |
 
-`status`, `coverage`, `impact`, `compare` and `doctor` change neither the configuration nor the content of the
-database, except `impact` with `--base` and `--head`, which takes two snapshots. These commands open the database to
+`status`, `coverage`, `impact`, `access`, `compare` and `doctor` change neither the configuration nor the content of
+the database, except `impact` with `--base` and `--head`, which takes two snapshots. These commands open the database to
 read it, and SQLite can then create its two helper files beside it (`orglens.db-wal` and `orglens.db-shm`) and leave
 them there. Both are in the ignored folder `.orglens`.
 
@@ -51,7 +52,7 @@ What the help texts do not say:
 - `snapshot` of an org or a sandbox takes minutes and says on the standard error stream how far it is. With
   `--json` it says nothing there.
 - Only `init`, `snapshot` and `impact` with `--base` and `--head` create the database. `status`, `coverage`, `impact` of
-  one component, `compare` and the `source` commands
+  one component, `access`, `compare` and the `source` commands
   never create or migrate it. `status`
   reports a database that is missing, outdated, newer, foreign or busy as the `state` of the store, and still exits
   with `0`: the command did what it was asked to do. `doctor` is the command that turns a problem into an exit
@@ -723,9 +724,11 @@ reads or writes, how the statement runs where the code says so (decision record
 [0130](adr/0130-the-sharing-of-a-class-and-how-a-statement-runs.md)): as the user, by `WITH USER_MODE`,
 `WITH SECURITY_ENFORCED`, `as user`, `AccessLevel.USER_MODE` or `Security.stripInaccessible`, after a check of
 `isAccessible()` and the like on its object that the same member makes before it, or in system mode, where the code
-asks for it. A statement without any of these runs in system mode, or how it runs is not known. Nothing is judged,
-and no command shows these yet: the answer about access will (decision record
-[0108](adr/0108-sharing-and-checks-of-access-are-recorded-not-judged.md)).
+asks for it. A statement without any of these runs in system mode, or how it runs is not known. Nothing is judged
+(decision record [0108](adr/0108-sharing-and-checks-of-access-are-recorded-not-judged.md)). `orglens access` shows
+them, with the version of the API that the file of each class and trigger is saved at, which the analysis keeps as
+`apiVersion` of the class or the trigger (decision record
+[0131](adr/0131-the-answer-about-access.md)).
 
 Of a Lightning web component, this version reads what its JavaScript imports and what its templates hold (decision
 record [0094](adr/0094-lightning-web-components.md)), with the origins `parser:javascript` and `parser:markup`. An
@@ -1712,6 +1715,95 @@ What is not done, and what a user should know:
 - Between two commits, a component that the second commit renames is removed under its old name and added under its
   new one, which is not judged: what the new one still names of a removed component breaches no gate.
 
+### Access
+
+`orglens access <component>` answers who is given access to a component in a snapshot (decision record
+[0131](adr/0131-the-answer-about-access.md)): the profiles and the permission sets that grant it, the permission set
+groups that hold such a set, and what the muting permission sets of a group take away. For an object or a field, it also
+names what can give access without a grant, and each read and write of it in Apex, with the keyword of sharing of the
+class, the version of the API of its file and how the statement runs where the code says so. It reads only.
+
+```
+$ orglens access Invoice__c.Amount__c
+Who is given access to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "repo".
+The answer is not complete: 4 warnings of the analysis bear on the answer. The details are below the answer.
+No user is named: which users hold a profile or a permission set is kept in records of the org, which OrgLens does not read. The answer is about permissions, not about which records a user sees: sharing rules, roles, queues and the owners of records are not read.
+
+1 profile and 2 permission sets grant it:
+TYPE           NAME             ACCESS      WHERE
+Profile        Billing_Clerk    read, edit  force-app/…/Billing_Clerk.profile-meta.xml:20
+PermissionSet  Invoice_Manager  read, edit  force-app/…/Invoice_Manager.permissionset-meta.xml:30
+PermissionSet  Invoice_Viewer   read        force-app/…/Invoice_Viewer.permissionset-meta.xml:28
+
+A permission set gives it also to the users of each group that holds it, less what the muting permission sets of the group take away:
+PERMISSION SET   GROUP         MUTED BY  TAKES AWAY
+Invoice_Manager  Billing_Team  none      nothing
+Invoice_Viewer   Billing_Team  none      nothing
+
+Without a grant, a profile or a permission set can give access to it with the user permissions ViewAllData and ModifyAllData, and view-all-fields in a grant of its object. No profile and no permission set holds one of them.
+
+Apex reads or writes it at 25 places, in 21 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
+MEMBER                                                TEST  SHARING    API   CONFIDENCE  KIND    VIA    RUNS                              WHERE
+ApexClass:accountinvoices#method:goldtotal(account)   no    with       65.0  confirmed   reads   field  -                                 force-app/…/AccountInvoices.cls:23
+…
+ApexClass:invoiceaccess#method:enforced()             no    with       65.0  confirmed   reads   soql   user (security-enforced at 7:59)  force-app/…/InvoiceAccess.cls:7
+ApexClass:invoicearchive#method:archive(set<id>)      no    without    65.0  confirmed   reads   soql   system (system-mode at 16:102)    force-app/…/InvoiceArchive.cls:16
+…
+ApexClass:invoiceselector#method:aboveamount(decimal) no    inherited  65.0  probable    reads   text   user (access-level at 43:25)      force-app/…/InvoiceSelector.cls:41
+…
+```
+
+The component is an object, a field, a record type, a class, a page, a custom permission, a flow, a tab or an
+application, named as `impact` takes it. A name alone that fits an object and more means the object. Of anything else,
+such as a trigger, a method of a class or an element of a flow, the answer is the error `ACCESS_NOT_GRANTED` with the
+exit code `2`, and the hint names the class or the flow where access is given to the whole. The options are `--source`
+and `--snapshot`, as for `impact`.
+
+What the answer holds:
+
+- **The grants.** Each profile and permission set whose file grants the component, profiles first, with what the grant
+  gives in the order of `attrs.access` of the reference (decision record
+  [0125](adr/0125-what-profiles-and-permission-sets-grant.md)), or `yes` in the text and `null` in the JSON for a
+  grant of the one access there is, such as of a class, and where the entry stands.
+- **The groups.** For a permission set, each permission set group that holds it, and what the muting permission sets
+  of that group take away of what the set gives: `nothing`, a part of it, or `all of it`. Each muting permission set
+  that takes something of the component away is listed too, with its groups.
+- **Without a grant.** For an object, the profiles and the permission sets that hold the user permission `ViewAllData`
+  or `ModifyAllData`, and for a field also those whose grant of the object of the field gives `view-all-fields`. The
+  documentation of Salesforce says that they give access to the data of every object, and to every field of the object.
+  The answer names them, with what the muting permission sets of their groups take away of them, and does not decide
+  what they give: how they meet the grants of a field was not measured on an org.
+- **The code.** For an object or a field, each `reads` and `writes` of it from a class or a trigger, by member: the
+  keyword of sharing of the class of the member (`trigger` for a trigger), the version of the API the file of the class
+  or the trigger is saved at, the confidence, the `via` and `op` of the reference, and how the statement runs where the
+  code says so (decision record [0130](adr/0130-the-sharing-of-a-class-and-how-a-statement-runs.md)). A read of a
+  field of a record, such as `invoice.Amount__c`, is no statement and has no mode. A statement that is not marked runs
+  in system mode, or how it runs is not known. Nothing is judged. A snapshot that an older version of OrgLens analysed
+  kept no keyword of sharing and no mode: the text shows `unknown` for the keyword of such a class, says so, and names
+  the command that analyses the snapshot again.
+- **What it does not cover.** As for `impact`, of the types it reads: the profiles, the permission sets, the groups,
+  the muting permission sets, and for an object or a field the classes and the triggers. A warning `ACCESS_INCOMPLETE`
+  or `FLOW_ACCESS_UNKNOWN` of the snapshot counts, and a warning of the analysis where it is of a component of those
+  types and can hide a grant, a read or a write of the component. An error of the analysis counts where it is of a
+  component of those types or of none, and a profile or a permission set of a managed package that the org listed and
+  did not hand out makes its type partial, since the answer keeps what packages give.
+
+What is not done, and what a user should know:
+
+- No user is named, and the answer does not say how many users hold a profile or a set: they are records, which
+  OrgLens does not read. The opt-in of decision record [0014](adr/0014-access-impact.md) that would count them is not
+  built.
+- What a profile or a set gives through its license, a permission set license, a role, sharing rules or the default
+  access of the org is not read. Neither is a permission set that a package gives its users.
+- The answer reads only what the files of the snapshot say. A snapshot of a repository holds the profiles and the sets
+  the repository holds, which can be fewer than the org has, and grants the repository leaves out.
+- A user permission other than `ViewAllData` and `ModifyAllData` that may give access is not looked for: `RunFlow`
+  for a flow that does not restrict who runs it, and `CustomizeApplication` or `ViewAllCustomSettings` for a custom
+  setting or a custom metadata type, among others.
+- A muting permission set takes away what its file names. The answer does not add what depends on it, such as the
+  edit of a field whose read it takes away, and an answer about a field does not show a muting set that takes away the
+  read of its object. Whether Salesforce writes such dependent entries into the file of a muting set was not measured.
+
 ### Comparison
 
 `orglens compare <first> [second]` holds a snapshot of one source against a snapshot of another, or of the same
@@ -2071,6 +2163,7 @@ with exactly and allows no other fields.
 | `analyse`       | The same as `snapshot`, for the snapshot that was analysed again.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `impact`        | With `--base` and `--head`: `base`, `head`, `in`, `comparisonComplete`, `changes`, `counts`, `notRead`, `notCompared`, `complete`, `mayMiss`, which the section [The changes between two commits](#the-changes-between-two-commits) describes. Otherwise: `snapshot`, `component`, `sameName`, `overloads`, `parts`, `elementOf`, `direction`, `depth`, `beyondDepth`, `minConfidence`, `limit`, `change`, `verdicts`, `results`, `testClasses`, `packagesLeftOut`, `beyondLimit`, `unresolved`, `newerVersions`, `complete`, `notCovered`, `mayMiss`. The section [Impact](#impact) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `compare`       | `first`, `second`, `analysis`, `complete`, `types`, `components`, `notRead`, `notCompared`. The section [Comparison](#comparison) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `access`        | `snapshot`, `component`, `sameName`, `grants`, `muted`, `withoutGrantLookedFor`, `withoutGrant`, `code`, `complete`, `notCovered`, `mayMiss`. The section [Access](#access) describes them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `coverage`      | The same as `snapshot`, for a snapshot that was taken before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `doctor`        | `ok`, `engineVersion`, `checks`: one object per check with `id`, `status` (`ok`, `warning`, `failed`, `skipped`), `summary` and `details`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
@@ -2109,7 +2202,7 @@ version on npm without a pre-release part, the contract can still change with a 
 snapshot it analysed is partial or its analysis is incomplete, and `source check` when a snapshot of the folders
 would be partial. A snapshot of an org that lacks something of a type outside the logic tier is complete, and
 does not end a command with `5`. `impact` ends with `5` when its answer may miss something of a type it covers
-(`data.mayMiss`), with `--base` and `--head` also when the comparison of the two commits is not complete, and `compare` when the comparison may miss something (`data.complete` is `false`). `source check`, `source link` and `snapshot` of an org end with `4` for a problem with a login.
+(`data.mayMiss`), with `--base` and `--head` also when the comparison of the two commits is not complete, `access` when its answer may miss something of a type it reads (`data.mayMiss`), and `compare` when the comparison may miss something (`data.complete` is `false`). `source check`, `source link` and `snapshot` of an org end with `4` for a problem with a login.
 `impact` ends with `3` where a result has the verdict `--fail-on` names or a stronger one, also where it would end
 with `5` otherwise.
 
@@ -2127,9 +2220,10 @@ with `5` otherwise.
 | `SOURCE_INVALID`         | 2    | The declaration of a source breaks a rule of the configuration, or a command asks of a source what its kind does not have: a login of a Git source, or a commit of an org or a sandbox. `impact --base --head` of a source that is not of the kind `git`, or with `--in` that names the source itself, ends with it too. |
 | `SOURCE_IN_USE`          | 2    | The source cannot be removed, because another source refers to it.                                                                                                                                                                                                                                                       |
 | `SNAPSHOT_NOT_FOUND`     | 2    | The source has no snapshot yet, or none with the given number, or none that can be analysed or asked.                                                                                                                                                                                                                    |
-| `COMPONENT_NOT_FOUND`    | 2    | The snapshot knows no component with the name that was given to `impact`.                                                                                                                                                                                                                                                |
-| `COMPONENT_AMBIGUOUS`    | 2    | The name fits components of several types, and `impact` chooses none. `details.candidates` lists their keys.                                                                                                                                                                                                             |
+| `COMPONENT_NOT_FOUND`    | 2    | The snapshot knows no component with the name that was given to `impact` or `access`.                                                                                                                                                                                                                                    |
+| `COMPONENT_AMBIGUOUS`    | 2    | The name fits components of several types, and `impact` and `access` choose none. `details.candidates` lists their keys.                                                                                                                                                                                                 |
 | `CHANGE_INVALID`         | 2    | `impact --change type:<type>` about something that is no field, or to a type that is none or that the field has.                                                                                                                                                                                                         |
+| `ACCESS_NOT_GRANTED`     | 2    | `access` about a component that no profile or permission set grants: of another type, or a part of one, such as a method of a class or an element of a flow. The hint names what to ask about.                                                                                                                           |
 | `KEY_INVALID`            | 2    | A component key does not follow the key grammar.                                                                                                                                                                                                                                                                         |
 | `LOGIN_FAILED`           | 4    | No login for the org of a source was found, the login did not work, or the org is silent.                                                                                                                                                                                                                                |
 | `ORG_MISMATCH`           | 4    | The login belongs to another org than the one the source declares, or than the one the source stands for.                                                                                                                                                                                                                |

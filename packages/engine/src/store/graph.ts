@@ -88,6 +88,11 @@ export interface SnapshotGraph {
   /** The references that start from the component, sorted by place. */
   referencesFrom(id: number): GraphReference[];
   /**
+   * The components of a type that the snapshot holds, sorted by key, without what they contain: the profiles of an
+   * answer about access (decision record 0131).
+   */
+  ofType(type: string): GraphComponent[];
+  /**
    * The components with these ids, in no order. An id the database does not know is left out. Whether the
    * snapshot knows a component is not asked: the ids come from references of the snapshot.
    */
@@ -165,6 +170,19 @@ const REFERENCES_FROM = `SELECT ${REFERENCE_COLUMNS}
   CROSS JOIN reference r ON r.version_id = m.version_id
   ${REFERENCE_ENDS}
  WHERE m.snapshot_id = ? AND m.component_id = ? ORDER BY r.seq`;
+
+/**
+ * The components the snapshot holds of a range of keys: those of one type. The key holds the type, so they are a range
+ * of the index of keys. It takes the range, then the snapshot.
+ */
+const OF_TYPE = `SELECT c.id AS id, c.key AS key, c.parent_id AS parent_id, m.version_id AS version_id,
+       v.name AS name, p.path AS path, v.attrs AS attrs
+  FROM component c
+  CROSS JOIN snapshot_component m ON m.snapshot_id = ? AND m.component_id = c.id
+  CROSS JOIN component_version v ON v.id = m.version_id
+  LEFT JOIN file_path p ON p.id = v.path_id
+ WHERE c.key > ? AND c.key < ? AND c.parent_id IS NULL
+ ORDER BY c.key`;
 
 /*
  * The statements for many components at once take the ids as one JSON list, so that a list of any length is
@@ -375,6 +393,8 @@ export function sqlGraph(store: Store, snapshotId: number): SnapshotGraph {
         .filter((child) => child !== undefined),
     referencesTo: (id) => store.all(REFERENCES_TO, snapshotId, id).map(referenceOf),
     referencesFrom: (id) => store.all(REFERENCES_FROM, snapshotId, id).map(referenceOf),
+    // `:` and `;` are next to each other, so the keys of a type lie between `Type:` and `Type;`.
+    ofType: (type) => store.all(OF_TYPE, snapshotId, `${type}:`, `${type};`).map(componentOf),
     components: (ids) =>
       inParts(ids, (list) => listOf<ComponentValues>(store.all(COMPONENTS, list, snapshotId)).map(componentOfValues)),
     partsOf: (ids) =>

@@ -1,0 +1,12 @@
+Who is given access to ApexClass:invoicecontroller (InvoiceController), in snapshot #1 of "fixture".
+The answer is complete: the profiles, the permission sets, their groups and the muting permission sets were analysed, without an error or a warning that bears on it.
+No user is named: which users hold a profile or a permission set is kept in records of the org, which OrgLens does not read. The answer is about permissions, not about which records a user sees: sharing rules, roles, queues and the owners of records are not read.
+
+1 profile and 1 permission set grant it:
+TYPE           NAME             ACCESS  WHERE
+Profile        Billing_Clerk    yes     force-app/main/default/profiles/Billing_Clerk.profile-meta.xml:9
+PermissionSet  Invoice_Manager  yes     force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml:8
+
+A permission set gives it also to the users of each group that holds it, less what the muting permission sets of the group take away:
+PERMISSION SET   GROUP         MUTED BY  TAKES AWAY
+Invoice_Manager  Billing_Team  none      nothing

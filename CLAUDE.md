@@ -266,6 +266,16 @@ packages/cli   the `orglens` binary                            imports only `@sf
   a flow the warning names (decision record 0129).
   The note `ACCESS_RETRIEVED` says what was asked for and how long it took, and is written last: a snapshot that
   holds it does not make the retrieve again, and one that is continued without it does.
+- `orglens access <component>` answers who is given access to a component in one snapshot (`api/access.ts`,
+  `engines/access.ts`, decision record 0131), from the store: the profiles and the permission sets whose references
+  `grants` name it, each permission set group that holds such a set, and what the muting permission sets of the group
+  take away. It is asked of an object, a field, a record type, a class, a page, a custom permission, a flow, a tab or an
+  application, and of anything else, also a part of a class or a flow, it is the error `ACCESS_NOT_GRANTED`. For an
+  object or a field it names the profiles and the sets that hold `ViewAllData` or `ModifyAllData`, or for a field
+  `view-all-fields` in a grant of its object, and decides nothing of them, and lists each `reads` and `writes` of it from
+  Apex with the keyword of sharing of the class of the member, `apiVersion` of the class or the trigger, which the
+  analysis keeps from its file of metadata, and how the statement runs. No user is named. What it does not cover is told
+  as for `impact`, of the four types that give access and, for an object or a field, the classes and the triggers.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any
   name before a bracket. A formula it cannot read as a whole is kept: a warning says where it stopped, and the
