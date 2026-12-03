@@ -2374,3 +2374,9 @@ every text Salesforce can send.
 A command that needs no org has a budget of 150 ms on CI Linux, measured as the median of repeated runs of
 `orglens status` in a new process. `pnpm run check:startup` measures it on the built binary, and CI runs it on
 every pull request. The budget is enforced on Linux and only reported on Windows and macOS.
+
+The binary asks Node.js to keep the code it compiled of each module in its cache in the temporary folder of the
+system (`node-compile-cache`), so that the next start does not compile it again. Node.js writes and reads the cache,
+starts without it where it cannot, and `NODE_DISABLE_COMPILE_CACHE=1` turns it off; `NODE_COMPILE_CACHE` names
+another folder for it. The cache holds compiled code of OrgLens and its libraries, and nothing of a source or of the
+workspace.

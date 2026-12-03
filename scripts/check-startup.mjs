@@ -4,7 +4,9 @@
  * The budget is for `orglens status` in a workspace with one source: the command reads the configuration, opens
  * the database and prints. It is the median of repeated runs of a new process, so it includes the start of
  * Node.js itself. `orglens --version` and an empty Node.js program are measured next to it, to show where the
- * time goes.
+ * time goes. The binary keeps the code Node.js compiled in the compile cache of Node.js, which the runs before the
+ * measured ones fill, so the budget holds for a start as a user has it from the second on. `orglens status` without
+ * the cache (`NODE_DISABLE_COMPILE_CACHE=1`), as at the first start, is printed and not held against the budget.
  *
  * The budget is enforced on Linux, where CI gives comparable numbers. On other systems the numbers are printed
  * and the script succeeds.
@@ -45,15 +47,18 @@ if (enforceText !== undefined && enforceText !== '' && enforceText !== '0' && en
 const enforce = enforceText === '1' || (enforceText !== '0' && process.platform === 'linux');
 
 const work = mkdtempSync(join(tmpdir(), 'orglens-startup-'));
-// The measured commands must not pick up a workspace or a driver from the environment of the caller.
+// The measured commands must not pick up a workspace or a driver from the environment of the caller, nor a setting of
+// the compile cache.
 const env = { ...process.env };
 delete env['ORGLENS_WORKSPACE'];
 delete env['ORGLENS_SQLITE_DRIVER'];
+delete env['NODE_DISABLE_COMPILE_CACHE'];
+delete env['NODE_COMPILE_CACHE'];
 
 /** Runs Node.js once and returns the milliseconds the process took. A run that fails ends the script. */
-function run(args) {
+function run(args, extra = {}) {
   const start = process.hrtime.bigint();
-  const result = spawnSync(process.execPath, args, { cwd: work, env, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, args, { cwd: work, env: { ...env, ...extra }, encoding: 'utf8' });
   const elapsed = Number(process.hrtime.bigint() - start) / 1e6;
   if (result.status !== 0) {
     console.error(`$ node ${args.join(' ')}\n${result.stdout}${result.stderr}`);
@@ -62,9 +67,9 @@ function run(args) {
   return elapsed;
 }
 
-function measure(args) {
-  for (let count = 0; count < WARM_UP_RUNS; count += 1) run(args);
-  const times = Array.from({ length: MEASURED_RUNS }, () => run(args)).sort((a, b) => a - b);
+function measure(args, extra = {}) {
+  for (let count = 0; count < WARM_UP_RUNS; count += 1) run(args, extra);
+  const times = Array.from({ length: MEASURED_RUNS }, () => run(args, extra)).sort((a, b) => a - b);
   return { median: times[(MEASURED_RUNS - 1) / 2], fastest: times[0], slowest: times[MEASURED_RUNS - 1] };
 }
 
@@ -82,6 +87,7 @@ try {
   show('orglens --version', measure([bin, '--version']));
   const status = measure([bin, 'status']);
   show('orglens status', status);
+  show('  without the cache', measure([bin, 'status'], { NODE_DISABLE_COMPILE_CACHE: '1' }));
 
   if (!enforce) {
     console.log(`The budget of ${String(budget)} ms for "orglens status" is not enforced on this system.`);
