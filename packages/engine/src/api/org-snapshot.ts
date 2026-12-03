@@ -60,6 +60,7 @@ import {
   countInventory,
   heldComponents,
   isListed,
+  isRetrieved,
   listedComponents,
   markNotRetrieved,
   markRetrieved,
@@ -67,10 +68,12 @@ import {
   missingPartsOf,
   nextChunk,
   refreshCoverage,
+  retrievedComponents,
   splitChunk,
   unlistedComponents,
   type Chunk,
   type ChunkMember,
+  type FoundUnderAnotherName,
   type OtherNameRule,
 } from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
@@ -88,6 +91,7 @@ import {
   readIssuesOf,
   readRunningSnapshot,
   removeIssues,
+  removeIssuesWhere,
   removeSnapshotFile,
   snapshotTree,
 } from '../store/snapshots.ts';
@@ -212,8 +216,6 @@ const GRANTED_TYPES: readonly string[] = [
   'Layout',
   'RecordType',
 ];
-/** The parts whose objects the retrieve asks for where the org does not list the object itself. */
-const NAMED_WITH_OBJECT: readonly string[] = ['CustomField', 'RecordType'];
 const ACCESS_NOTE = 'Holds only a part of the access settings.';
 
 /** At most this many names or messages are listed in the details of one issue. The count is always exact. */
@@ -478,6 +480,32 @@ const UNDER_ANOTHER_NAME: Readonly<
       `came back under the whole path of the folders ${one ? 'it lies' : 'they lie'} in. The org lists ${one ? 'it' : 'them'} without the outer folders, and the snapshot names ${one ? 'it' : 'them'} with the whole path.`,
   },
 };
+
+/**
+ * Writes a note for the components that came back under another name than the org lists them with, per rule and
+ * type, as `markRetrieved` found them.
+ */
+function noteOtherNames(store: Store, snapshotId: number, otherNames: readonly FoundUnderAnotherName[]): void {
+  for (const rule of OTHER_NAME_RULES) {
+    const found = otherNames.filter((component) => component.rule === rule);
+    for (const type of [...new Set(found.map((component) => component.type))].sort(byCodeUnit)) {
+      // In the order of the listed names, which is not always the order of the names that came back.
+      const names = found
+        .filter((component) => component.type === type)
+        .map((one) => one.fullName)
+        .sort(byCodeUnit);
+      const { code, said } = UNDER_ANOTHER_NAME[rule];
+      issue(
+        store,
+        snapshotId,
+        'info',
+        code,
+        `${plural(names.length, 'component', 'components')} of the type ${type} ${said(names.length === 1)} The first: ${names[0] ?? ''}`,
+        { type, ...(code === 'RETRIEVED_WITHOUT_PREFIX' ? {} : { reason: rule }), ...named(names) },
+      );
+    }
+  }
+}
 
 /** What the message of a file says that is counted by the word of the org. */
 const DESCRIBED_BY_ORG =
@@ -828,26 +856,11 @@ async function retrieveChunk(
     for (const path of unpacked.tree.files) {
       if (owned.has(path) && putSnapshotFile(store, snapshotId, path, unpacked.tree.read(path))) twice.push(path);
     }
-    const otherNames = markRetrieved(store, snapshotId, unpacked.components, { asked: members, notFound });
-    for (const rule of OTHER_NAME_RULES) {
-      const found = otherNames.filter((component) => component.rule === rule);
-      for (const type of [...new Set(found.map((component) => component.type))].sort(byCodeUnit)) {
-        // In the order of the listed names, which is not always the order of the names that came back.
-        const names = found
-          .filter((component) => component.type === type)
-          .map((one) => one.fullName)
-          .sort(byCodeUnit);
-        const { code, said } = UNDER_ANOTHER_NAME[rule];
-        issue(
-          store,
-          snapshotId,
-          'info',
-          code,
-          `${plural(names.length, 'component', 'components')} of the type ${type} ${said(names.length === 1)} The first: ${names[0] ?? ''}`,
-          { type, ...(code === 'RETRIEVED_WITHOUT_PREFIX' ? {} : { reason: rule }), ...named(names) },
-        );
-      }
-    }
+    noteOtherNames(
+      store,
+      snapshotId,
+      markRetrieved(store, snapshotId, unpacked.components, { asked: members, notFound }),
+    );
     for (const problem of problems) {
       // What nothing tells the type of counts against the logic tier.
       const tier = tierOfAny(problem.types);
@@ -1131,14 +1144,17 @@ const andList = (items: readonly string[]): string =>
  * component they can give access to, and keeps what came back of the four types in the place of what the chunks
  * held (decision records 0105 and 0126). What came back of the other components is not kept.
  *
- * The members are the components of the four types the org listed, and with each retrieve every component it
- * listed of `GRANTED_TYPES`, and the objects that only a listed field or record type names. A retrieve that fails, or
- * gives no result, is tried again with the components of the four types in two halves, each with all the others,
- * down to one. After `failuresInARow` such retrieves in a row, the rest is not asked for. A component of the four
- * types that did not come back keeps what its chunk held, and the warning `ACCESS_INCOMPLETE` names it. The note
- * `ACCESS_RETRIEVED` says what was retrieved and how long it took. It is written last, with the warning, so a
- * snapshot that is interrupted before it does the retrieve again when it is continued: each retrieve replaces the
- * same files.
+ * The members are the components of the four types the org listed, and with each retrieve every component of
+ * `GRANTED_TYPES` the snapshot holds: those the org listed, by their listed names, and those it did not list and that
+ * came back for the sake of their parts, such as a standard object. A component the chunks did not bring is not asked
+ * for, as it would fail every retrieve it is in. A retrieve that fails is tried again with the components of the four
+ * types in two halves, each with all the others, down to one. After `failuresInARow` such retrieves in a row, or one
+ * that gave no result after `startsPerChunk` starts, the rest is not asked for: halving the four types barely makes
+ * the retrieve smaller. A component of the four types that did not come back keeps what its chunk held, and the warning
+ * `ACCESS_INCOMPLETE` names it. One whose chunk failed and that came back here is in the snapshot, and the failure of
+ * its chunk is no longer an issue. The note `ACCESS_RETRIEVED` says what was asked for and how long it took. It is
+ * written last, with the warning, so a snapshot that is interrupted before it does the retrieve again when it is
+ * continued: each retrieve replaces the same files.
  */
 async function retrieveAccess(
   store: Store,
@@ -1154,18 +1170,7 @@ async function retrieveAccess(
     byCodeUnit(a.type, b.type) || byCodeUnit(a.fullName, b.fullName);
   const access = listedComponents(store, snapshotId, ACCESS_TYPES).sort(byName);
   if (access.length === 0) return;
-  const listed = listedComponents(store, snapshotId, GRANTED_TYPES);
-  // A field or a record type is named with its object. An object the org does not list, such as a standard one
-  // whose fields it lists, is asked for by that name.
-  const objects = new Set(listed.filter((one) => one.type === 'CustomObject').map((one) => one.fullName));
-  for (const { fullName } of listedComponents(store, snapshotId, NAMED_WITH_OBJECT)) {
-    const object = fullName.slice(0, fullName.indexOf('.'));
-    if (object !== '' && !objects.has(object)) {
-      objects.add(object);
-      listed.push({ type: 'CustomObject', fullName: object });
-    }
-  }
-  const granted = listed.sort(byName);
+  const granted = retrievedComponents(store, snapshotId, GRANTED_TYPES).sort(byName);
   progress({ step: 'access', snapshot: snapshotId, components: access.length, granted: granted.length });
   const startedAt = now();
 
@@ -1188,7 +1193,7 @@ async function retrieveAccess(
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       failures += 1;
       state.failed = { said: got.said, code: got.code };
-      if (failures >= tuning.failuresInARow) {
+      if (got.kind === 'lost' || failures >= tuning.failuresInARow) {
         state.givenUp = true;
         return;
       }
@@ -1215,7 +1220,7 @@ async function retrieveAccess(
         for (const path of component.files) putSnapshotFile(store, snapshotId, path, got.unpacked.tree.read(path));
       }
       // A component of the four types that its chunk did not bring is in the snapshot now.
-      markRetrieved(store, snapshotId, came, { asked: part, notFound: [] });
+      noteOtherNames(store, snapshotId, markRetrieved(store, snapshotId, came, { asked: part, notFound: [] }));
       refreshCoverage(store, snapshotId);
     });
     for (const component of came) cameBack.add(`${component.type}\n${component.fullName}`);
@@ -1226,24 +1231,35 @@ async function retrieveAccess(
   const { failed, givenUp } = state;
   store.write(() => {
     removeIssues(store, snapshotId, ['ACCESS_INCOMPLETE']);
+    // The failure of a chunk that named only components of the four types, each of which the snapshot holds now.
+    removeIssuesWhere(store, snapshotId, 'RETRIEVE_FAILED', (one) => {
+      const names = one.details?.['components'];
+      if (!Array.isArray(names) || names.length === 0 || one.details?.['count'] !== names.length) return false;
+      return names.every((name) => {
+        if (typeof name !== 'string') return false;
+        const space = name.indexOf(' ');
+        const member = { type: name.slice(0, space), fullName: name.slice(space + 1) };
+        return space > 0 && ofAccess.has(member.type) && isRetrieved(store, snapshotId, member);
+      });
+    });
     const held = heldComponents(store, snapshotId, ACCESS_TYPES).sort(byName);
     const partial = held
       .filter((one) => !cameBack.has(`${one.type}\n${one.fullName}`))
-      .map((one) => `${one.type}:${one.fullName}`);
+      .map((one) => `${one.type} ${one.fullName}`);
     const types = [...new Set(access.map((one) => one.type))].sort(byCodeUnit);
     if (partial.length > 0) {
-      const partialTypes = [...new Set(partial.map((one) => one.slice(0, one.indexOf(':'))))].sort(byCodeUnit);
+      const partialTypes = [...new Set(partial.map((one) => one.slice(0, one.indexOf(' '))))].sort(byCodeUnit);
       const one = partial.length === 1;
       const why =
-        (givenUp
-          ? ` The retrieves were given up after ${plural(tuning.failuresInARow, 'failure', 'failures')} in a row.`
-          : '') + (failed === null ? '' : ` The last retrieve that failed: ${asSentence(failed.said)}`);
+        (failed === null ? '' : ` The last retrieve that failed: ${asSentence(failed.said)}`) +
+        (givenUp ? ' After it, the rest was not asked for.' : '');
+      // A file of an earlier run of a snapshot that is continued can hold more than its chunk let through.
       issue(
         store,
         snapshotId,
         'warning',
         'ACCESS_INCOMPLETE',
-        `${plural(partial.length, 'component', 'components')} of the ${partialTypes.length === 1 ? 'type' : 'types'} ${andList(partialTypes)} did not come back in the retrieve of their own, and ${one ? 'holds' : 'hold'} only the part of the access settings that ${one ? 'its' : 'their'} chunk let through.${why} The first: ${partial[0] ?? ''}`,
+        `${plural(partial.length, 'component', 'components')} of the ${partialTypes.length === 1 ? 'type' : 'types'} ${andList(partialTypes)} did not come back in the retrieve of the access components, so ${one ? 'it' : 'they'} may hold only the part of the access settings that ${one ? 'its' : 'their'} chunk let through.${why} The first: ${partial[0] ?? ''}`,
         {
           types: partialTypes,
           ...named(partial),
@@ -1255,26 +1271,18 @@ async function retrieveAccess(
     const endedAt = now();
     const whole = held.length - partial.length;
     const holds =
-      whole === access.length
-        ? `${whole === 1 ? 'It holds' : 'Each holds'} every access setting.`
-        : held.length === 0
-          ? 'The snapshot holds none of them.'
-          : `${String(whole)} of the ${String(held.length)} the snapshot holds ${whole === 1 ? 'holds' : 'hold'} every access setting.`;
+      held.length === 0
+        ? `The snapshot holds ${access.length === 1 ? 'no such component' : 'none of them'}.`
+        : partial.length === 0 && held.length === access.length
+          ? `${held.length === 1 ? 'It holds' : 'Each holds'} every access setting.`
+          : `Of the ${plural(held.length, 'component', 'components')} of the four types the snapshot holds, ${String(whole)} ${whole === 1 ? 'holds' : 'hold'} every access setting.`;
     issue(
       store,
       snapshotId,
       'info',
       'ACCESS_RETRIEVED',
-      `${plural(access.length, 'component', 'components')} of the ${types.length === 1 ? 'type' : 'types'} ${andList(types)} ${access.length === 1 ? 'was' : 'were'} retrieved again with the ${plural(granted.length, 'component', 'components')} ${access.length === 1 ? 'it' : 'they'} can give access to, in ${plural(seq, 'retrieve', 'retrieves')}. ${holds} ${took(startedAt, endedAt)}`,
-      {
-        components: access.length,
-        granted: granted.length,
-        retrieves: seq,
-        whole,
-        held: held.length,
-        startedAt,
-        endedAt,
-      },
+      `${plural(access.length, 'component', 'components')} of the ${types.length === 1 ? 'type' : 'types'} ${andList(types)} ${access.length === 1 ? 'was' : 'were'} asked for again with the ${plural(granted.length, 'component', 'components')} ${access.length === 1 ? 'it' : 'they'} can give access to, in ${plural(seq, 'retrieve', 'retrieves')}. ${holds} ${took(startedAt, endedAt)}`,
+      { asked: access.length, granted: granted.length, retrieves: seq, whole, held: held.length, startedAt, endedAt },
     );
   });
 }

@@ -242,12 +242,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   reason `permission`, and `ACCESS_INCOMPLETE` counts for an answer as `FLOW_VERSION_UNKNOWN` does, for `--outgoing`
   both only where the start or a result is of a type they name. A snapshot of an org retrieves the four types again
   after the chunks, in a retrieve of their own with every class, page, object, application, custom permission, tab,
-  flow, page layout and record type the org lists, and the objects that only a listed field or record type names
-  (`retrieveAccess` of `api/org-snapshot.ts`, decision record 0126). What comes back of the four types replaces what
-  the chunks held, and nothing else of it is kept. A retrieve that fails is tried in two halves of the four types,
-  each with all the others (`CHUNK_SPLIT`), and after `failuresInARow` failures in a row the rest is not asked for.
+  flow, page layout and record type the chunks brought, listed or not (`retrieveAccess` of `api/org-snapshot.ts`,
+  decision record 0126). What comes back of the four types replaces what the chunks held, and nothing else of it is
+  kept, and a `RETRIEVE_FAILED` that named only components of the four types that came back is removed. A retrieve
+  that fails is tried in two halves of the four types, each with all the others (`CHUNK_SPLIT`). After
+  `failuresInARow` failures in a row, or one retrieve that gives no result, the rest is not asked for.
   `ACCESS_INCOMPLETE` names each one the snapshot holds that did not come back, with its type in `details.types`.
-  The note `ACCESS_RETRIEVED` says what was retrieved and how long it took, and is written last: a snapshot that
+  The note `ACCESS_RETRIEVED` says what was asked for and how long it took, and is written last: a snapshot that
   holds it does not make the retrieve again, and one that is continued without it does.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula
   of a field, its default value and the condition of a validation rule. It knows no function, so a call is any

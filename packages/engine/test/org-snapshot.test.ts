@@ -461,7 +461,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.snapshot.finishedAt).toMatch(UTC);
       // Neither the reading nor the analysis has anything to say about the whole project, but for the places the
       // answer key calls unknown, and the note that the profile, the permission sets, the group and the muting
-      // permission set were retrieved again with the 52 components they can give access to, and came back whole
+      // permission set were asked for again with the 52 components they can give access to, and came back whole
       // (decision record 0126): 30 classes, 2 pages, the application, 8 objects, the permission, the tab, 7 flows and
       // the 2 record types. The fixture project has no page layout, and every object a field names is listed.
       expect(besidesKnownGap(report.issues)).toEqual([
@@ -471,10 +471,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           code: 'ACCESS_RETRIEVED',
           component: null,
           message: expect.stringMatching(
-            /^5 components of the types MutingPermissionSet, PermissionSet, PermissionSetGroup and Profile were retrieved again with the 52 components they can give access to, in 1 retrieve\. Each holds every access setting\. It took (less than a second|\d+ seconds?)\.$/u,
+            /^5 components of the types MutingPermissionSet, PermissionSet, PermissionSetGroup and Profile were asked for again with the 52 components they can give access to, in 1 retrieve\. Each holds every access setting\. It took (less than a second|\d+ seconds?)\.$/u,
           ) as string,
           details: {
-            components: 5,
+            asked: 5,
             granted: 52,
             retrieves: 1,
             whole: 5,
@@ -1929,8 +1929,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const XML = '<?xml version="1.0" encoding="UTF-8"?>\n';
       const NS = 'xmlns="http://soap.sforce.com/2006/04/metadata"';
       /**
-       * A class, an object with a field, a field of `Account`, whose object the org does not list, and a permission
-       * set and a profile that give access to them. The names are made up.
+       * A class, an object with a field and a page layout, a field of `Account`, whose object the org does not list, and
+       * a permission set and a profile that give access to them. The names are made up.
        */
       const ACCESS_PROJECT: Readonly<Record<string, string>> = {
         'classes/Plain.cls': 'public class Plain {}\n',
@@ -1939,22 +1939,30 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'objects/Account/fields/Tier__c.field-meta.xml': `${XML}<CustomField ${NS}>\n    <fullName>Tier__c</fullName>\n    <label>Tier</label>\n    <length>10</length>\n    <type>Text</type>\n</CustomField>\n`,
         'objects/Thing__c/Thing__c.object-meta.xml': `${XML}<CustomObject ${NS}>\n    <deploymentStatus>Deployed</deploymentStatus>\n    <label>Thing</label>\n    <nameField>\n        <label>Thing Name</label>\n        <type>Text</type>\n    </nameField>\n    <pluralLabel>Things</pluralLabel>\n    <sharingModel>ReadWrite</sharingModel>\n</CustomObject>\n`,
         'objects/Thing__c/fields/Size__c.field-meta.xml': `${XML}<CustomField ${NS}>\n    <fullName>Size__c</fullName>\n    <label>Size</label>\n    <precision>18</precision>\n    <scale>0</scale>\n    <type>Number</type>\n</CustomField>\n`,
+        'layouts/Thing__c-Thing Layout.layout-meta.xml': `${XML}<Layout ${NS}>\n    <showHighlightsPanel>false</showHighlightsPanel>\n</Layout>\n`,
         'permissionsets/Billing.permissionset-meta.xml': `${XML}<PermissionSet ${NS}>\n    <classAccesses>\n        <apexClass>Plain</apexClass>\n        <enabled>true</enabled>\n    </classAccesses>\n    <fieldPermissions>\n        <editable>true</editable>\n        <field>Account.Tier__c</field>\n        <readable>true</readable>\n    </fieldPermissions>\n    <hasActivationRequired>false</hasActivationRequired>\n    <label>Billing</label>\n    <objectPermissions>\n        <allowCreate>true</allowCreate>\n        <allowDelete>false</allowDelete>\n        <allowEdit>true</allowEdit>\n        <allowRead>true</allowRead>\n        <modifyAllRecords>false</modifyAllRecords>\n        <object>Thing__c</object>\n        <viewAllRecords>false</viewAllRecords>\n    </objectPermissions>\n</PermissionSet>\n`,
-        'profiles/Clerk.profile-meta.xml': `${XML}<Profile ${NS}>\n    <classAccesses>\n        <apexClass>Plain</apexClass>\n        <enabled>true</enabled>\n    </classAccesses>\n    <custom>true</custom>\n    <fieldPermissions>\n        <editable>false</editable>\n        <field>Thing__c.Size__c</field>\n        <readable>true</readable>\n    </fieldPermissions>\n    <userLicense>Salesforce</userLicense>\n</Profile>\n`,
+        'profiles/Clerk.profile-meta.xml': `${XML}<Profile ${NS}>\n    <classAccesses>\n        <apexClass>Plain</apexClass>\n        <enabled>true</enabled>\n    </classAccesses>\n    <custom>true</custom>\n    <fieldPermissions>\n        <editable>false</editable>\n        <field>Thing__c.Size__c</field>\n        <readable>true</readable>\n    </fieldPermissions>\n    <layoutAssignments>\n        <layout>Thing__c-Thing Layout</layout>\n    </layoutAssignments>\n    <userLicense>Salesforce</userLicense>\n</Profile>\n`,
       };
       const FOLDERS: Readonly<Record<string, readonly [string, string]>> = {
         PermissionSet: ['permissionsets', '.permissionset'],
         Profile: ['profiles', '.profile'],
       };
-      /** The members of the retrieve of their own: the two, and what they can give access to. */
+      /**
+       * The members of the retrieve of their own: the two, and what they can give access to that the snapshot holds:
+       * `Account` because it came with its chunk for the sake of its field.
+       */
       const ACCESS_MEMBERS = [
         'PermissionSet:Billing',
         'Profile:Clerk',
         'ApexClass:Plain',
         'CustomObject:Account',
         'CustomObject:Thing__c',
+        'Layout:Thing__c-Thing Layout',
       ];
-      /** A chunk weighs 10, so the class and the objects, the permission set and the profile are three chunks. */
+      /**
+       * A chunk weighs 10, so the class, the objects and the layout, the permission set and the profile are three
+       * chunks: of 5 files, 1 and 1. The retrieve of their own is of 7 files, and of one of the two with the others 6.
+       */
       const CHUNKED = { chunkWeight: 10 } as const;
 
       /**
@@ -1962,9 +1970,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
        * entries for the components of the same retrieve, and no other. It lists the field of `Account`, and not the
        * object.
        */
-      async function accessOrg(): Promise<string> {
+      async function accessOrg(without: readonly string[] = []): Promise<string> {
         const project = dirs.next();
-        for (const [path, text] of Object.entries(ACCESS_PROJECT)) {
+        for (const [path, text] of Object.entries(ACCESS_PROJECT).filter(([one]) => !without.includes(one))) {
           const file = join(project, 'main', 'default', ...path.split('/'));
           mkdirSync(dirname(file), { recursive: true });
           writeFileSync(file, text);
@@ -1980,11 +1988,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           return {
             path: `${folder}/${member.fullName}${ending}`,
             text: text.replace(/ {4}<(\w+)>\n((?: {8}.*\n)+) {4}<\/\1>\n/g, (block, element: string, body: string) => {
-              const name = /<(?:apexClass|object|field)>([^<]*)</.exec(body)?.[1] ?? '';
+              const name = /<(?:apexClass|object|field|layout)>([^<]*)</.exec(body)?.[1] ?? '';
               const given =
                 element === 'classAccesses'
                   ? asked('ApexClass', name)
-                  : asked('CustomObject', name.split('.')[0] ?? '');
+                  : element === 'layoutAssignments'
+                    ? asked('Layout', name)
+                    : asked('CustomObject', name.split('.')[0] ?? '');
               return given ? block : '';
             }),
           };
@@ -2003,6 +2013,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'PermissionSet:billing grants CustomObject:thing__c',
         'Profile:clerk grants ApexClass:plain',
         'Profile:clerk grants CustomField:thing__c.size__c',
+        'Profile:clerk references Layout:thing__c-thing layout',
       ];
       /** The references the analysis found from the profile and the permission set. */
       const grants = (dir: string): string[] =>
@@ -2019,14 +2030,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect(report.snapshot.status).toBe('complete');
         // Three chunks: the profile and the permission set came alone, and without an entry.
         expect(metadata.retrieves).toEqual([
-          ['ApexClass:Plain', 'CustomObject:Account', 'CustomObject:Thing__c'],
+          ['ApexClass:Plain', 'CustomObject:Account', 'CustomObject:Thing__c', 'Layout:Thing__c-Thing Layout'],
           ['PermissionSet:Billing'],
           ['Profile:Clerk'],
-          // Then the two, with the class and both objects: `Account` because the org lists a field of it.
+          // Then the two, with the class, both objects and the layout.
           ACCESS_MEMBERS,
         ]);
         expect(events.filter((event) => event.step === 'access')).toEqual([
-          { step: 'access', snapshot: 1, components: 2, granted: 3 },
+          { step: 'access', snapshot: 1, components: 2, granted: 4 },
         ]);
         // Each holds every entry, as the project does, and the snapshot holds nothing else of the retrieve.
         expect(content(dir, 1, PROFILE).toString('utf8')).toBe(ACCESS_PROJECT[PROFILE]);
@@ -2037,13 +2048,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             code: 'ACCESS_RETRIEVED',
             message: expect.stringMatching(
               new RegExp(
-                `^2 components of the types PermissionSet and Profile were retrieved again with the 3 components they can give access to, in 1 retrieve\\. Each holds every access setting\\. It took ${TOOK}\\.$`,
+                `^2 components of the types PermissionSet and Profile were asked for again with the 4 components they can give access to, in 1 retrieve\\. Each holds every access setting\\. It took ${TOOK}\\.$`,
                 'u',
               ),
             ) as string,
             details: {
-              components: 2,
-              granted: 3,
+              asked: 2,
+              granted: 4,
               retrieves: 1,
               whole: 2,
               held: 2,
@@ -2068,8 +2079,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       it('splits the retrieve where it fails, and takes what comes back of each half', async () => {
         const dir = await accessOrg();
-        // A retrieve of both with the others is 6 files, of one with the others 5.
-        metadata.maxFiles = 5;
+        metadata.maxFiles = 6;
         const report = await snap(dir, { tuning: CHUNKED });
         expect(report.snapshot.status).toBe('complete');
         expect(metadata.retrieves.slice(3)).toEqual([
@@ -2082,14 +2092,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             severity: 'info',
             code: 'CHUNK_SPLIT',
             message:
-              'A retrieve of 2 profiles, permission sets and groups with the components they can give access to failed and was tried again in two halves, each with all those components. LIMIT_EXCEEDED: Too many files in retrieve call, limit is 5.',
+              'A retrieve of 2 profiles, permission sets and groups with the components they can give access to failed and was tried again in two halves, each with all those components. LIMIT_EXCEEDED: Too many files in retrieve call, limit is 6.',
             details: expect.objectContaining({ members: 2 }) as unknown,
           },
           expect.objectContaining({
             severity: 'info',
             code: 'ACCESS_RETRIEVED',
             message: expect.stringMatching(
-              /^2 components of the types PermissionSet and Profile were retrieved again with the 3 components they can give access to, in 3 retrieves\. Each holds every access setting\./u,
+              /^2 components of the types PermissionSet and Profile were asked for again with the 4 components they can give access to, in 3 retrieves\. Each holds every access setting\./u,
             ) as string,
             details: expect.objectContaining({ retrieves: 3, whole: 2, held: 2 }) as unknown,
           }),
@@ -2101,21 +2111,21 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       it('keeps what the chunk let through of one that does not come back, and names it', async () => {
         const dir = await accessOrg();
         // Every retrieve of one of the two with the others fails, and every chunk goes through.
-        metadata.maxFiles = 4;
+        metadata.maxFiles = 5;
         const report = await snap(dir, { tuning: CHUNKED });
         // A warning: the snapshot holds every component, and not all there is to know of two.
         expect(report.snapshot.status).toBe('complete');
         expect(metadata.retrieves).toHaveLength(6);
-        const limit = 'LIMIT_EXCEEDED: Too many files in retrieve call, limit is 4.';
+        const limit = 'LIMIT_EXCEEDED: Too many files in retrieve call, limit is 5.';
         expect(ofReading(report).filter((one) => one.code.startsWith('ACCESS'))).toEqual([
           {
             severity: 'warning',
             code: 'ACCESS_INCOMPLETE',
-            message: `2 components of the types PermissionSet and Profile did not come back in the retrieve of their own, and hold only the part of the access settings that their chunk let through. The last retrieve that failed: ${limit} The first: PermissionSet:Billing`,
+            message: `2 components of the types PermissionSet and Profile did not come back in the retrieve of the access components, so they may hold only the part of the access settings that their chunk let through. The last retrieve that failed: ${limit} The first: PermissionSet Billing`,
             details: {
               types: ['PermissionSet', 'Profile'],
               count: 2,
-              components: ['PermissionSet:Billing', 'Profile:Clerk'],
+              components: ['PermissionSet Billing', 'Profile Clerk'],
               givenUp: false,
               said: limit,
               code: 'LIMIT_EXCEEDED',
@@ -2125,7 +2135,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             severity: 'info',
             code: 'ACCESS_RETRIEVED',
             message: expect.stringMatching(
-              /^2 components of the types PermissionSet and Profile were retrieved again with the 3 components they can give access to, in 3 retrieves\. 0 of the 2 the snapshot holds hold every access setting\./u,
+              /^2 components of the types PermissionSet and Profile were asked for again with the 4 components they can give access to, in 3 retrieves\. Of the 2 components of the four types the snapshot holds, 0 hold every access setting\./u,
             ) as string,
             details: expect.objectContaining({ retrieves: 3, whole: 0, held: 2 }) as unknown,
           }),
@@ -2143,7 +2153,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       it('gives the retrieve up after as many failures in a row as the chunks, and asks for nothing more', async () => {
         const dir = await accessOrg();
-        metadata.maxFiles = 4;
+        metadata.maxFiles = 5;
         const report = await snap(dir, { tuning: { ...CHUNKED, failuresInARow: 2 } });
         expect(report.snapshot.status).toBe('complete');
         // The retrieve of both and that of the permission set, and not that of the profile.
@@ -2153,7 +2163,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ]);
         const warning = ofReading(report).find((one) => one.code === 'ACCESS_INCOMPLETE');
         expect(warning?.message).toBe(
-          '2 components of the types PermissionSet and Profile did not come back in the retrieve of their own, and hold only the part of the access settings that their chunk let through. The retrieves were given up after 2 failures in a row. The last retrieve that failed: LIMIT_EXCEEDED: Too many files in retrieve call, limit is 4. The first: PermissionSet:Billing',
+          '2 components of the types PermissionSet and Profile did not come back in the retrieve of the access components, so they may hold only the part of the access settings that their chunk let through. The last retrieve that failed: LIMIT_EXCEEDED: Too many files in retrieve call, limit is 5. After it, the rest was not asked for. The first: PermissionSet Billing',
         );
         expect(warning?.details).toMatchObject({ count: 2, givenUp: true, code: 'LIMIT_EXCEEDED' });
       });
@@ -2203,6 +2213,94 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect(again.snapshot).toMatchObject({ id: 1, status: 'complete' });
         expect(metadata.retrieves).toEqual([]);
         expect(ofReading(again).map((one) => one.message)).toContain('As if the retrieve had been done.');
+      });
+
+      it('says it of one component, and of one that did not come back', async () => {
+        const dir = await accessOrg(['permissionsets/Billing.permissionset-meta.xml']);
+        const report = await snap(dir, { tuning: CHUNKED });
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.message).toMatch(
+          new RegExp(
+            `^1 component of the type Profile was asked for again with the 4 components it can give access to, in 1 retrieve\\. It holds every access setting\\. It took ${TOOK}\\.$`,
+            'u',
+          ),
+        );
+
+        // The retrieve of the profile with the others is 6 files.
+        const other = await accessOrg(['permissionsets/Billing.permissionset-meta.xml']);
+        metadata.maxFiles = 5;
+        const failed = await snap(other, { tuning: CHUNKED });
+        const said = ofReading(failed).filter((one) => one.code.startsWith('ACCESS'));
+        expect(said.map((one) => one.message)).toEqual([
+          '1 component of the type Profile did not come back in the retrieve of the access components, so it may hold only the part of the access settings that its chunk let through. The last retrieve that failed: LIMIT_EXCEEDED: Too many files in retrieve call, limit is 5. The first: Profile Clerk',
+          expect.stringMatching(
+            /^1 component of the type Profile was asked for again with the 4 components it can give access to, in 1 retrieve\. Of the 1 component of the four types the snapshot holds, 0 hold every access setting\./u,
+          ) as string,
+        ]);
+      });
+
+      it('takes a profile whose chunk failed, and its chunk no longer makes the snapshot partial', async () => {
+        const dir = await accessOrg();
+        // Salesforce refuses every retrieve of the profile without the class: its chunk, and not the retrieve of
+        // their own.
+        mock.intercept = (request) =>
+          request.body.includes('<retrieve>') &&
+          request.body.includes('<members>Clerk</members>') &&
+          !request.body.includes('<members>Plain</members>')
+            ? soapFault('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id')
+            : undefined;
+        const report = await snap(dir, { tuning: { ...CHUNKED, pollMaxMs: 5 } });
+        // The chunk of the profile was refused, and was given up.
+        const refused = mock.requests.filter(
+          (request) =>
+            request.body.includes('<retrieve>') &&
+            request.body.includes('<members>Clerk</members>') &&
+            !request.body.includes('<members>Plain</members>'),
+        );
+        expect(refused.length).toBeGreaterThan(0);
+        expect(report.snapshot.status).toBe('complete');
+        // Its failure is no issue any more: the profile is in the snapshot, whole.
+        expect(ofReading(report).map((one) => one.code)).toEqual(['ACCESS_RETRIEVED', 'UNLISTED_COMPONENTS']);
+        expect(typeOf(report, 'Profile')).toMatchObject({ listed: 1, retrieved: 1, note: null });
+        expect(content(dir, 1, PROFILE).toString('utf8')).toBe(ACCESS_PROJECT[PROFILE]);
+        expect(grants(dir)).toEqual(WHOLE_GRANTS);
+      });
+
+      it('asks for nothing the chunks did not bring', async () => {
+        const dir = await accessOrg();
+        // Salesforce refuses every retrieve of the class, so the chunks leave it out.
+        mock.intercept = (request) =>
+          request.body.includes('<retrieve>') && request.body.includes('<members>Plain</members>')
+            ? soapFault('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id')
+            : undefined;
+        const report = await snap(dir, { tuning: { ...CHUNKED, pollMaxMs: 5 } });
+        expect(report.snapshot.status).toBe('partial');
+        expect(metadata.retrieves.at(-1)).toEqual(ACCESS_MEMBERS.filter((member) => member !== 'ApexClass:Plain'));
+        expect(
+          ofReading(report)
+            .filter((one) => one.code.startsWith('ACCESS'))
+            .map((one) => one.code),
+        ).toEqual(['ACCESS_RETRIEVED']);
+        // Every grant but those of the class, which the snapshot does not hold.
+        expect(grants(dir)).toEqual(WHOLE_GRANTS.filter((grant) => !grant.endsWith('ApexClass:plain')));
+      });
+
+      it('asks for the rest no more after a retrieve that gives no result, as halves would not end either', async () => {
+        const dir = await accessOrg();
+        // No retrieve ends once the retrieve of their own is started.
+        mock.intercept = (request) => {
+          if (request.body.includes('<retrieve>') && metadata.retrieves.length === 3) metadata.hold = true;
+          return undefined;
+        };
+        const report = await snap(dir, { tuning: { ...CHUNKED, jobMs: 1_000 } });
+        expect(report.snapshot.status).toBe('complete');
+        // Started three times, and not split.
+        expect(metadata.retrieves.slice(3)).toEqual([ACCESS_MEMBERS, ACCESS_MEMBERS, ACCESS_MEMBERS]);
+        expect(ofReading(report).filter((one) => one.code === 'CHUNK_SPLIT')).toEqual([]);
+        const warning = ofReading(report).find((one) => one.code === 'ACCESS_INCOMPLETE');
+        expect(warning?.message).toMatch(
+          /The last retrieve that failed: The retrieve was started 3 times and gave no result\. The retrieve did not end within .*\. After it, the rest was not asked for\. The first: PermissionSet Billing$/u,
+        );
+        expect(warning?.details).toMatchObject({ count: 2, givenUp: true, code: null });
       });
 
       it('makes no retrieve of its own where the org lists no profile, permission set or group', async () => {

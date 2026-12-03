@@ -898,7 +898,7 @@ function accessRetrievedLine(details: Readonly<Record<string, unknown>>): string
   const [startedAt, endedAt] = [Date.parse(text(details['startedAt'])), Date.parse(text(details['endedAt']))];
   const took = Number.isNaN(startedAt) || Number.isNaN(endedAt) ? '?' : seconds(endedAt - startedAt);
   return (
-    `The retrieve of the access components (decision record 0126): ${number('components')} of the four types with ` +
+    `The retrieve of the access components (decision record 0126): ${number('asked')} of the four types with ` +
     `${number('granted')} components they can give access to, in ${typeof details['retrieves'] === 'number' ? plural(details['retrieves'], 'retrieve', 'retrieves') : '? retrieves'} and ${took} s. ` +
     `Of the ${number('held')} the snapshot holds, ${number('whole')} came back whole.`
   );
@@ -2439,7 +2439,7 @@ export async function readOrg(
       log.say(`After ${elapsed} s: ${String(event.done)} of ${plural(event.chunks, 'chunk', 'chunks')} ended.`);
     } else if (event.step === 'access') {
       log.say(
-        `After ${elapsed} s: ${plural(event.components, 'profile, permission set or group is', 'profiles, permission sets and groups are')} retrieved again, with ${plural(event.granted, 'component', 'components')} they can give access to.`,
+        `After ${elapsed} s: ${plural(event.components, 'profile, permission set or group is', 'profiles, permission sets and groups are')} retrieved again, with ${plural(event.granted, 'component', 'components')} ${event.components === 1 ? 'it' : 'they'} can give access to.`,
       );
     } else if (event.step === 'flow-versions') {
       log.say(
