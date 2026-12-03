@@ -471,7 +471,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         {
           severity: 'warning',
           code: 'FLOW_ACCESS_UNKNOWN',
-          message: `1 profile came back from the retrieve of the access components without the definition of 1 flow, so it may lack its access to it: a profile holds its entry for a flow only where the retrieve holds the definition of the flow. The snapshot holds no definition of it. The first flow: ${FLOW_WITH_DRAFT}`,
+          message: `1 profile came back from the retrieve of the access components without the definition of 1 flow, so it may lack its access to it: a profile of the test org came back with its entries for flows only where the retrieve held their definitions. No definition of it came back with them. The first flow: ${FLOW_WITH_DRAFT}`,
           component: null,
           details: {
             types: ['Profile'],
@@ -564,7 +564,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           severity: 'warning',
           code: 'FLOW_ACCESS_UNKNOWN',
           message:
-            '1 profile came back from the retrieve of the access components without the definition of 7 flows, so it may lack its access to them: a profile holds its entry for a flow only where the retrieve holds the definition of the flow. The source leaves the type FlowDefinition out (exclude_types). The first flow: Invoice_After_Save',
+            '1 profile came back from the retrieve of the access components without the definitions of 7 flows, so it may lack its access to them: a profile of the test org came back with its entries for flows only where the retrieve held their definitions. The source leaves the type FlowDefinition out (exclude_types). The first flow: Invoice_After_Save',
           component: null,
           details: {
             types: ['Profile'],
@@ -789,7 +789,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       expect(retrieves()).toHaveLength(1);
       expect(report.snapshot.status).toBe('complete');
-      // What the snapshot analyses is not the active version, and the warning says so (decision record 0062).
+      // What the snapshot analyses is not the active version, and the warning says so (decision record 0062). The
+      // definition came back under the name the flow came back with, not the one the org listed it with, so the
+      // profile of the project holds its access to it (decision record 0129).
       expect(aboutFlows(report)).toEqual([
         {
           severity: 'warning',

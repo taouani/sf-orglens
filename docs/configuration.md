@@ -128,8 +128,9 @@ All five are optional.
     profiles and permission sets then asks for no definition either, and a profile of the test org came back from
     such a retrieve with no entry for a flow (decision record
     [0128](adr/0128-the-access-retrieve-asks-for-the-definitions-of-the-flows.md)). The warning
-    `FLOW_ACCESS_UNKNOWN` names the profiles and the flows, and an impact answer that holds a flow counts it
-    (decision record [0129](adr/0129-a-flow-without-its-definition-is-a-warning.md)).
+    `FLOW_ACCESS_UNKNOWN` names the profiles and the flows, and an impact answer that holds one of those flows
+    counts it, for `--outgoing` one that holds a profile (decision record
+    [0129](adr/0129-a-flow-without-its-definition-is-a-warning.md)).
   - Whether an org has a type of a name is known only once the org is asked. A name the org does not describe,
     the name of a part of another type (a list view is a part of an object) and the name of a folder type are
     not errors of the file. The snapshot reads on and says so with the warning `TYPE_NOT_EXCLUDED`.

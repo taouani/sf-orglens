@@ -252,7 +252,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `ACCESS_INCOMPLETE` names each one the snapshot holds that did not come back, with its type in `details.types`.
   Where the retrieve holds a flow without its definition, `FLOW_ACCESS_UNKNOWN` names the profiles that came back and
   the flows, and counts for an answer as `ACCESS_INCOMPLETE` does, for what refers to a component only where it holds
-  a flow (decision record 0129).
+  a flow the warning names (decision record 0129).
   The note `ACCESS_RETRIEVED` says what was asked for and how long it took, and is written last: a snapshot that
   holds it does not make the retrieve again, and one that is continued without it does.
 - A formula is read with the reader of the engine, `extraction/formula.ts` (decision record 0042): the formula

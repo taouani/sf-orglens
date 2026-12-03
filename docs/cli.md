@@ -248,7 +248,7 @@ they have below a package directory, such as `classes/Foo.cls`.
   warning it has, which names the types only. Where the retrieve holds a flow without its definition, because the
   source leaves `FlowDefinition` out or the definition did not come back, a profile that came back may lack its
   entry for that flow: the warning `FLOW_ACCESS_UNKNOWN` names such profiles and flows, and an impact answer that
-  holds a flow is not complete, for `--outgoing` one that holds a profile (decision record
+  holds one of those flows is not complete, for `--outgoing` one that holds a profile (decision record
   [0129](adr/0129-a-flow-without-its-definition-is-a-warning.md)).
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
   came back although the org had not listed them, such as an object that came for the sake of its fields
@@ -1024,9 +1024,9 @@ retrieve failed, `details.said` and `details.code` say what Salesforce said of t
 `RETRIEVE_FAILED`. A snapshot taken before decision record 0126 has the warning with `details.types` alone, which
 names `Profile` and `PermissionSet` where the org listed a component of the type. `FLOW_ACCESS_UNKNOWN` has
 `details.types` `["Profile"]`, counts and names the profiles that came back in `details.count` and
-`details.components`, each as type and name, names at most the first 50 flows the retrieve held without their
-definitions in `details.flows` and counts them in `details.flowCount`, and says in `details.excluded` whether the
-source leaves `FlowDefinition` out.
+`details.components`, each as type and name, names at most the first 50 flows the snapshot holds without a
+definition that came back from the retrieve in `details.flows`, by the names they came back with, and counts them in
+`details.flowCount`, and says in `details.excluded` whether the source leaves `FlowDefinition` out.
 
 `TYPES_EXCLUDED` carries the types a snapshot left out in `details.types`, sorted, and their number in
 `details.count`: the types `exclude_types` names, with their parts and their folders. `TYPE_NOT_EXCLUDED` carries
@@ -1299,8 +1299,9 @@ the answer says whether it is complete, and if not, why. Below the results it na
   permission set may grant more than its file says. For `--outgoing`, both count only where the component asked about
   or a result is of a type they name (decision record
   [0125](adr/0125-what-profiles-and-permission-sets-grant.md)). The warning `FLOW_ACCESS_UNKNOWN` counts in the same
-  way, and for what refers to a component only where the component asked about or a result is a flow or an element of
-  one: a profile that may lack its access to a flow is missed only there (decision record
+  way, and for what refers to a component only where the component asked about or a result is one of the flows it
+  names or an element of one, or any flow where `details.flows` names fewer than `details.flowCount`: a profile that
+  may lack its access to a flow is missed only behind that flow (decision record
   [0129](adr/0129-a-flow-without-its-definition-is-a-warning.md));
 - for `--outgoing`, how many components of the answer the snapshot does not hold, such as a standard field or a
   component of a package. What such a component refers to is not known.

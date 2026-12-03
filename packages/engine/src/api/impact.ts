@@ -5,7 +5,7 @@
  * has no analysis, and puts next to the answer what the answer does not cover.
  */
 import { EngineError } from '../core/errors.ts';
-import { parentKey, type ComponentKey } from '../core/keys.ts';
+import { buildKey, parentKey, type ComponentKey } from '../core/keys.ts';
 import { compareConfidence, isConfidenceTier, type ConfidenceTier, type Reference } from '../core/references.ts';
 import { namingTypes } from '../engines/can-name.ts';
 import {
@@ -210,6 +210,30 @@ export interface NewerVersion {
   readonly active: number;
   /** The state of the newer version, as its file names it, such as `Draft`. */
   readonly newer: string;
+}
+
+/**
+ * True where a warning `FLOW_ACCESS_UNKNOWN` of the snapshot names a flow these keys are of, or names only a part of
+ * its flows and one of these keys is of a flow (decision record 0129).
+ */
+function flowsWithoutAccess(store: Store, snapshotId: number, keys: readonly ComponentKey[]): boolean {
+  const flows = new Set(keys.map(flowOf).filter((flow) => flow !== null));
+  if (flows.size === 0) return false;
+  return readIssuesOf(store, snapshotId, 'FLOW_ACCESS_UNKNOWN').some((warning) => {
+    const named = warning.details?.['flows'];
+    const count = warning.details?.['flowCount'];
+    if (!Array.isArray(named) || typeof count !== 'number' || count > named.length) return true;
+    return named.some((name) => typeof name !== 'string' || flows.has(flowKey(name)));
+  });
+}
+
+/** The key of a flow by its name, or the name itself where it is no name of a component. */
+function flowKey(name: string): ComponentKey {
+  try {
+    return buildKey({ type: 'Flow', fullName: name });
+  } catch {
+    return name as ComponentKey;
+  }
 }
 
 /** The flow a key is of: the flow itself, or the flow of an element. `null` for a key of another type. */
@@ -472,11 +496,13 @@ export function impactOf(
   // (decision record 0074). A warning of the reading about a version of a flow or about the access a profile or a
   // permission set holds counts for what refers to a component where it names a type the answer covers, and for what
   // a component refers to only where the walk went through a component of such a type (decision record 0125). One
-  // about the access of profiles to flows counts for what refers to a component only where the walk went through a
-  // flow, which is where such a profile would be found (decision record 0129).
+  // about the access of profiles to flows counts for what refers to a component only where the walk went through one
+  // of the flows it names, which is where such a profile would be found (decision record 0129).
   const walked = new Set([...walk.startTypes, ...walk.results.map((result) => result.type)]);
   const bearing = direction === 'incoming' ? covered : covered.filter((type) => walked.has(type));
-  const viaFlow = direction === 'outgoing' || walked.has('Flow');
+  const viaFlow =
+    direction === 'outgoing' ||
+    flowsWithoutAccess(store, snapshot.id, [...walk.start, ...walk.results.map((result) => result.key)]);
   const { read, analysis: analysisErrors, readWarnings } = countIssues(store, snapshot.id, covered, bearing, viaFlow);
   const ofAnalysis = warningsThatBear(readAnalysisWarnings(store, snapshot.id), walk, direction).length;
   const issues = { read, analysis: analysisErrors, analysisWarnings: readWarnings + ofAnalysis };

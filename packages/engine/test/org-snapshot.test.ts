@@ -2157,7 +2157,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
               {
                 code: 'FLOW_ACCESS_UNKNOWN',
                 message:
-                  '1 profile came back from the retrieve of the access components without the definition of 1 flow, so it may lack its access to it: a profile holds its entry for a flow only where the retrieve holds the definition of the flow. The snapshot holds no definition of it. The first flow: Invoice_Object_Name',
+                  '1 profile came back from the retrieve of the access components without the definition of 1 flow, so it may lack its access to it: a profile of the test org came back with its entries for flows only where the retrieve held their definitions. No definition of it came back with them. The first flow: Invoice_Object_Name',
                 details: {
                   types: ['Profile'],
                   count: 1,
@@ -2200,6 +2200,48 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           metadata.withheld.add('FlowDefinition:Invoice_Object_Name');
           const report = await snap(dir, { tuning: CHUNKED });
           expect(ofReading(report).map((one) => one.code)).not.toContain('FLOW_ACCESS_UNKNOWN');
+        });
+
+        it('names only the profiles that came back, and leaves one that did not to the other warning', async () => {
+          const files = withFlow();
+          const dir = await accessOrg([], { ...files, 'profiles/Auditor.profile-meta.xml': files[PROFILE] ?? '' });
+          metadata.withheld.add('FlowDefinition:Invoice_Object_Name');
+          // The second profile comes with its chunk, and the org does not find it in the retrieve of their own, which
+          // also asks for what they can give access to.
+          const handOut = metadata.handOutIn;
+          metadata.handOutIn = (member, members) => {
+            if (member.fullName !== 'Auditor' || !members.some((one) => one.type === 'ApexClass')) {
+              return handOut?.(member, members);
+            }
+            metadata.withheld.add('Profile:Auditor');
+            return undefined;
+          };
+          const report = await snap(dir, { tuning: CHUNKED });
+          expect(report.snapshot.status).toBe('complete');
+          const of = (code: string) => ofReading(report).find((one) => one.code === code);
+          expect(of('ACCESS_INCOMPLETE')?.details).toMatchObject({
+            types: ['Profile'],
+            components: ['Profile Auditor'],
+          });
+          expect(of('FLOW_ACCESS_UNKNOWN')?.details).toMatchObject({
+            components: ['Profile Clerk'],
+            flows: ['Invoice_Object_Name'],
+          });
+          expect(of('ACCESS_RETRIEVED')?.message).toMatch(
+            /\. Of the 3 components of the four types the snapshot holds, 2 hold every access setting, but 1 profile may lack its access to 1 flow\. /u,
+          );
+        });
+
+        it('does not warn where no profile came back', async () => {
+          const dir = await accessOrg([], withFlow());
+          metadata.withheld.add('FlowDefinition:Invoice_Object_Name');
+          // Every retrieve of the access components fails, and every chunk goes through.
+          metadata.maxFiles = 5;
+          const report = await snap(dir, { tuning: CHUNKED });
+          expect(report.snapshot.status).toBe('complete');
+          const codes = ofReading(report).map((one) => one.code);
+          expect(codes).toContain('ACCESS_INCOMPLETE');
+          expect(codes).not.toContain('FLOW_ACCESS_UNKNOWN');
         });
       });
 

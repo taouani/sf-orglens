@@ -330,9 +330,9 @@ export function listedComponents(store: Store, snapshotId: number, types: readon
 }
 
 /**
- * The names each component of these types that the snapshot holds goes by: the one the org listed it with, and the one
- * it came back with where that is another, such as a component of a package without its prefix. In no particular
- * order.
+ * The names each component of these types that the snapshot holds goes by: the one of its row, which the org listed it
+ * with or, where the org did not list it, it came back with, and the one it came back with where that is another, such
+ * as a component of a package without its prefix. In no particular order.
  */
 export function heldNames(store: Store, snapshotId: number, types: readonly string[]): readonly (readonly string[])[] {
   return store
