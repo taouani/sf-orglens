@@ -52,11 +52,11 @@ the file its chunk held. A permission set is not affected, as it comes back whol
   has 8 flows among 730 members.
 - Whether the profile gets its entries `flowAccesses` back was to be shown by the next run of "Live org". Run 44
   showed it after the merge: the retrieve held 8 definitions of flows, the explained differences of the profile held
-  the 8 entries again, and nothing else of the step "read" moved (section 12 of [the note of the test
-  org](../research/phase-4/real-org.md)). Whether an entry that gives access to a flow comes back is not shown on the
+  the 8 entries again, and nothing else of the files, the components, the cross-check or the descriptions moved
+  (section 12 of [the note of the test org](../research/phase-4/real-org.md)). Whether an entry that gives access to a flow comes back is not shown on the
   test org, as the profile of the fixture project gives access to no flow.
 - A source that leaves `FlowDefinition` out (`exclude_types`) asks for no definition here either. Its profiles can
   hold no entry for a flow, and no warning says so: the note `ACCESS_RETRIEVED` counts 0 definitions. The same holds
   for a flow whose definition did not come back with its chunk. A warning for it waited for the next run, which was to
-  show whether the definitions are what the entries need. Run 44 showed that they are, and the warning is not built
-  yet.
+  show whether the definitions are what the entries need. Run 44 points to them: the retrieve changed only by the
+  definitions, and the entries came back. The warning is not built yet.
