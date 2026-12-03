@@ -4,6 +4,7 @@
 - Date: 2026-12-03
 - Decisions: none (part A of work package 7 of the Phase 4 plan, which builds points 1 and 2 of record
   [0108](0108-sharing-and-checks-of-access-are-recorded-not-judged.md), with the choices the author made in it, which the maintainer can strike)
+- Corrected by: part D of work package 7 of the [Phase 4 plan](../plans/phase-4.md), in point 5: the records that `getRecords()` gives are of the object of the records the call was handed, also without a cast. The record had left it out, and the count of the public codebases found DML on such records that wrote no object
 
 ## Context
 
@@ -53,7 +54,11 @@ part B with a record of its own. This record is about what the analysis keeps fo
 5. **`stripInaccessible` counts where what it strips is clear.** For a query, only `AccessType.READABLE` with the
    query written as its argument. For DML, the records that `getRecords()` of its decision gives, where the type of
    access fits the operation: `CREATABLE` for `insert`, `UPDATABLE` for `update` and `UPSERTABLE` for `upsert`, also
-   through a cast and a variable that is not assigned again.
+   through a cast and a variable that is not assigned again. Those records are of the object of the records the call
+   was handed, also where the code does not cast them, so the DML writes that object, and a name that `get` or `put` of
+   one of them is given is a field of it. Apex declares them a `List<SObject>`, which chooses the overload of a call
+   they are handed to. The resolver reads them so since part D of work package 7, whose count of the public codebases
+   found `update as user securityDecision.getRecords()` and the like, which wrote no object before.
 6. **A search takes its mode for each object it returns**: the mode a call gives it, or a check of that object.
 7. **A query that the text of a call gives to a method** (record [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md)) runs, where it
    is read again at the call, as the text says, or as the call of `Database` or `Search` in the method makes it run,
@@ -87,7 +92,8 @@ The statements below are conclusions of the author of this record. The maintaine
 - **The API version of a class is not read here.** Record 0108 has the answer name it. It is read with that answer,
   in part B.
 - **No answer changes.** The attributes are kept with the references in the store. `impact` and `compare` do not show
-  them, and a reference that differs only in them does not differ. The cross-check is not affected.
+  them, and a reference that differs only in them does not differ. The cross-check is not affected. The correction of
+  point 5 is no attribute: it adds the references of DML, `get` and `put` on such records, which answers hold.
 
 ## Consequences
 
