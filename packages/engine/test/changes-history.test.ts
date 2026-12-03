@@ -193,6 +193,56 @@ describe('what refers to the changes of the history of the fixture project', () 
     expect(given).toBe(99);
   });
 
+  it('judges a removed component on its delete and a field whose type changed on that change, as the key says', () => {
+    const wrong: string[] = [];
+    let given = 0;
+    for (const change of key.changes) {
+      const report = reports.get(change.commit);
+      const retyped = new Map(
+        change.changed.flatMap((one) => (one.type === undefined ? [] : [[one.component, one.type]])),
+      );
+      for (const one of report?.changes ?? []) {
+        if (one.answer === null) continue;
+        const type = retyped.get(one.key);
+        // Each part of a removed component is removed too, and asked about on its own.
+        expect({ key: one.key, change: one.answer.change }).toEqual({
+          key: one.key,
+          change:
+            one.change === 'removed'
+              ? { kind: 'delete' }
+              : type === undefined
+                ? null
+                : { kind: 'type', to: type.to, from: type.from },
+        });
+        expect(one.answer.verdicts === null).toBe(one.answer.change === null);
+      }
+      for (const verdict of change.verdicts) {
+        const result = report?.changes
+          .find((one) => one.key === verdict.of)
+          ?.answer?.results.find((one) => one.key === verdict.from);
+        if (result === undefined) continue;
+        given += 1;
+        if (result.verdict !== verdict.verdict)
+          wrong.push(
+            `${change.commit}: ${verdict.from} on ${verdict.of} is ${String(result.verdict)}: ${String(result.why)}`,
+          );
+      }
+      // The counts of the report are those of its answers, answer by answer.
+      const answers = (report?.changes ?? []).flatMap((one) =>
+        one.answer?.verdicts === null || one.answer === null ? [] : [one.answer.verdicts],
+      );
+      expect(report?.counts.verdicts).toEqual({
+        refused: answers.reduce((sum, one) => sum + one.refused, 0),
+        breaks: answers.reduce((sum, one) => sum + one.breaks, 0),
+        unknown: answers.reduce((sum, one) => sum + one.unknown, 0),
+        reached: answers.reduce((sum, one) => sum + one.reached, 0),
+      });
+    }
+    expect(wrong).toEqual([]);
+    // As asked about the change alone: all but the verdicts of permissions and of the one stretch reference.
+    expect(given).toBe(99);
+  });
+
   it('asks about a change in the snapshot of another source where that holds it', async () => {
     await workspace.snapshot('deployed');
     const report = await workspace.impactOfChanges('project', { base: 'main', head: 'add', in: 'deployed' });

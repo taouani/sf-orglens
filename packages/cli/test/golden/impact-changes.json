@@ -247,8 +247,15 @@
         "beyondDepth": true,
         "minConfidence": "possible",
         "limit": null,
-        "change": null,
-        "verdicts": null,
+        "change": {
+          "kind": "delete"
+        },
+        "verdicts": {
+          "refused": 12,
+          "breaks": 4,
+          "unknown": 0,
+          "reached": 0
+        },
         "results": [
           {
             "key": "ApexClass:invoiceaccess",
@@ -271,8 +278,8 @@
               "column": 28
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "Apex names it in code, and Salesforce does not delete what a class or a trigger names."
           },
           {
             "key": "ApexClass:invoiceaccess#method:checked()",
@@ -295,8 +302,8 @@
               "column": 28
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "Apex names it in code, and Salesforce does not delete what a class or a trigger names."
           },
           {
             "key": "ApexClass:invoicequeries",
@@ -319,8 +326,8 @@
               "column": 31
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "breaks",
+            "why": "Apex names it only in a text, which nothing checks before the code runs."
           },
           {
             "key": "ApexClass:invoicequeries#method:paidinvoices()",
@@ -343,8 +350,8 @@
               "column": 31
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "breaks",
+            "why": "Apex names it only in a text, which nothing checks before the code runs."
           },
           {
             "key": "ApexClass:invoiceselector",
@@ -367,8 +374,8 @@
               "column": 46
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "breaks",
+            "why": "Apex names it only in a text, which nothing checks before the code runs."
           },
           {
             "key": "ApexClass:invoiceselector#method:bystatus(string)",
@@ -391,8 +398,8 @@
               "column": 46
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "breaks",
+            "why": "Apex names it only in a text, which nothing checks before the code runs."
           },
           {
             "key": "ApexClass:invoiceservice",
@@ -415,8 +422,8 @@
               "column": 53
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "Apex names it in code, and Salesforce does not delete what a class or a trigger names."
           },
           {
             "key": "ApexClass:invoiceservice#method:markpaid(id)",
@@ -439,8 +446,8 @@
               "column": 53
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "Apex names it in code, and Salesforce does not delete what a class or a trigger names."
           },
           {
             "key": "ApexClass:invoiceservicetest",
@@ -463,8 +470,8 @@
               "column": 38
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "Apex names it in code, and Salesforce does not delete what a class or a trigger names."
           },
           {
             "key": "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()",
@@ -487,8 +494,8 @@
               "column": 38
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "Apex names it in code, and Salesforce does not delete what a class or a trigger names."
           },
           {
             "key": "ApexClass:invoicetriggerhandler",
@@ -511,8 +518,8 @@
               "column": 25
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "Apex names it in code, and Salesforce does not delete what a class or a trigger names."
           },
           {
             "key": "ApexClass:invoicetriggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)",
@@ -535,8 +542,8 @@
               "column": 25
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "Apex names it in code, and Salesforce does not delete what a class or a trigger names."
           },
           {
             "key": "Flow:invoice_purge_void",
@@ -559,8 +566,8 @@
               "column": 45
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "A flow names it, and Salesforce does not delete what a version of a flow names."
           },
           {
             "key": "Flow:invoice_purge_void#element:was_never_paid",
@@ -583,8 +590,8 @@
               "column": 45
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "A flow names it, and Salesforce does not delete what a version of a flow names."
           },
           {
             "key": "ValidationRule:invoice__c.paid_requires_paid_date",
@@ -607,8 +614,8 @@
               "column": 11
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "The formula of a validation rule names it, and Salesforce does not delete what a formula names."
           },
           {
             "key": "WorkflowRule:invoice__c.stamp_code_when_paid",
@@ -631,8 +638,8 @@
               "column": 15
             },
             "package": null,
-            "verdict": null,
-            "why": null
+            "verdict": "refused",
+            "why": "The criteria of a workflow rule name it, and Salesforce does not delete what they name."
           }
         ],
         "testClasses": 1,
@@ -756,8 +763,15 @@
         "beyondDepth": false,
         "minConfidence": "possible",
         "limit": null,
-        "change": null,
-        "verdicts": null,
+        "change": {
+          "kind": "delete"
+        },
+        "verdicts": {
+          "refused": 0,
+          "breaks": 0,
+          "unknown": 0,
+          "reached": 0
+        },
         "results": [],
         "testClasses": 0,
         "packagesLeftOut": 0,
@@ -854,7 +868,13 @@
     "changed": 1,
     "parts": 1,
     "asked": 3,
-    "results": 18
+    "results": 18,
+    "verdicts": {
+      "refused": 12,
+      "breaks": 4,
+      "unknown": 0,
+      "reached": 0
+    }
   },
   "notRead": [],
   "notCompared": [],

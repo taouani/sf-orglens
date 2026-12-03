@@ -502,6 +502,35 @@ export function strongest(judgements: readonly Judgement[]): Judgement | undefin
 }
 
 /**
+ * What the second commit does to the results of an answer about the changes between two commits, besides the change
+ * it is judged on (decision record 0123).
+ */
+export interface SecondCommit {
+  /** Whether the second commit takes the result away as well: the first commit holds it, and the second does not. */
+  readonly removes: (key: ComponentKey) => boolean;
+  /**
+   * Whether the result, or what it holds, may still name what the change takes away in the second commit. Only
+   * where it may not are its references to it not judged by the rules.
+   */
+  readonly mayName: (key: ComponentKey) => boolean;
+}
+
+/** A result that the second commit takes away as well: it goes with the change, and Salesforce deletes the two. */
+const REMOVED_AS_WELL: Judgement = { verdict: 'reached', why: 'The second commit removes it as well.' };
+
+/** A result that the second commit changes so that it no longer names what the change takes away. */
+const NO_LONGER_NAMES: Judgement = {
+  verdict: 'reached',
+  why: 'The second commit changes it so that it no longer names what the change takes away.',
+};
+
+/** A result found through one that the second commit takes away as well, which the answer about that one judges. */
+const BEHIND_REMOVED: Judgement = {
+  verdict: 'reached',
+  why: 'The second commit removes what it refers to as well, and the answer about that removal judges it.',
+};
+
+/**
  * The verdict of a component that is found through another one, which a reference of the kind `kind` names: a
  * component nearer to the change, with the verdict `nearer`. The reference of the result names that component, so the
  * sentence does not.
@@ -510,8 +539,11 @@ export function strongest(judgements: readonly Judgement[]): Judgement | undefin
  * - Where the nearer one still works, so does this one: `reached`.
  * - Where the nearer one breaks, this one breaks where it runs it (`calls`), and no rule says otherwise.
  * - Where no rule says for the nearer one, none says for this one.
+ * - Where the change set takes the nearer one away as well, this one is `reached`: the answer about that removal
+ *   judges it.
  */
 export function judgeChain(nearer: Judgement, kind: Reference['kind']): Judgement {
+  if (nearer === REMOVED_AS_WELL) return BEHIND_REMOVED;
   switch (nearer.verdict) {
     case 'refused':
       return { verdict: 'reached', why: 'Salesforce refuses the change because of what this refers to.' };
@@ -577,6 +609,10 @@ function holdersOf(key: ComponentKey): string[] {
  * A result gets the strongest of: the verdicts of its references to what the change takes away, by the rules; for each
  * way, the verdict behind the component it leads to (`judgeChain`); and the verdicts of the results it holds that are
  * found at its depth or nearer, such as the members of a class, and of the part it is listed with.
+ *
+ * `second` says what the second commit of an answer between two commits does to a result besides the change: a
+ * result it takes away as well is `reached` whatever else, and the references of one of which nothing may name what
+ * the change takes away in the second commit are not judged by the rules: they are `reached`.
  */
 export function judgeResults(
   change: ImpactChange,
@@ -585,6 +621,7 @@ export function judgeResults(
   around: {
     readonly brought?: readonly ComponentKey[];
     readonly ways?: ReadonlyMap<ComponentKey, readonly Way[]>;
+    readonly second?: SecondCommit;
   } = {},
 ): Map<ComponentKey, Judgement> {
   const judged = new Map<ComponentKey, Judgement>();
@@ -610,11 +647,18 @@ export function judgeResults(
     const own = level.filter((result) => result.reference.from === result.key).sort(order);
     const listed = level.filter((result) => result.reference.from !== result.key).sort(order);
     for (const result of [...own, ...listed]) {
+      if (around.second?.removes(result.key) === true) {
+        judge(result.key, REMOVED_AS_WELL);
+        continue;
+      }
       const isOwn = result.reference.from === result.key;
       const ways = around.ways?.get(result.key) ?? (isOwn ? [result.reference] : []);
       const part = isOwn ? undefined : judged.get(result.reference.from);
+      const references = direct.get(result.key) ?? [];
       const verdicts = [
-        ...(direct.get(result.key) ?? []).map((reference) => judgeReference(change, reference)),
+        ...(references.length > 0 && around.second?.mayName(result.key) === false
+          ? [NO_LONGER_NAMES]
+          : references.map((reference) => judgeReference(change, reference))),
         ...ways.flatMap((way) => {
           const nearer = judged.get(way.to) ?? (brought.has(way.to) ? RUNS_IT : undefined);
           return nearer === undefined ? [] : [judgeChain(nearer, way.kind)];

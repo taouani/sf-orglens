@@ -152,8 +152,12 @@ may then no longer be fetched.
 
 ## What it does not do
 
-- The answer says what refers to a change, not what breaks. Whether Salesforce refuses a change, and an option that
-  makes the job fail on it, are work package 5 of the [Phase 4 plan](plans/phase-4.md).
+- It does not fail on a verdict. The comment says of each result of a removed component, and of a field whose type
+  changes, whether Salesforce refuses the change because of it, whether it breaks, still works, or no rule says
+  ([`cli.md`](cli.md#the-gate-of-a-change), decision record
+  [0123](adr/0123-the-verdicts-of-the-changes-between-two-commits.md)). `--fail-on` on the line of `orglens impact`
+  would end the step with `3` where a result has that verdict, which the script takes as a failure, so that nothing is
+  posted then. A workflow that posts the answer and then stops on a gate is not written here.
 - It does not ask an org. `--in <source>` asks about a change in the latest snapshot of an org, which needs a login
   to the org, and a workflow of pull requests from forks gets no secret. This page does not cover that.
 - Each run takes two snapshots in a workspace that lives as long as the job. Nothing is kept between runs.

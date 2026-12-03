@@ -21,6 +21,7 @@ import {
   type ChangeImpact,
   type ChangesReport,
   type ImpactChange,
+  type Verdict,
   type ImpactGaps,
   type ImpactReport,
   type SnapshotProgress,
@@ -960,6 +961,8 @@ export interface ImpactCommandOptions {
   readonly markdown?: string | undefined;
   /** The change each result is judged on: `delete`, or `type:<type>` (decision record 0122). */
   readonly change?: string | undefined;
+  /** The verdict from which on the command ends with `3`: `refused`, `breaks` or `unknown` (decision record 0123). */
+  readonly failOn?: Exclude<Verdict, 'reached'> | undefined;
 }
 
 /** The value of `--change`: `delete`, or `type:` and the data type a field is to be changed to. */
@@ -981,6 +984,33 @@ function changeText(change: NonNullable<ImpactReport['change']>): string {
 }
 
 /**
+ * The sentence that counts verdicts: `first` for those Salesforce refuses the change because of, or `none` where there
+ * are none, and after it the others, of which `what` is the change.
+ */
+function verdictSentence(
+  verdicts: Readonly<Record<Verdict, number>>,
+  first: string,
+  none: string,
+  what: string,
+): string {
+  const parts = [
+    ...(verdicts.breaks > 0 ? [`${String(verdicts.breaks)} ${verdicts.breaks === 1 ? 'breaks' : 'break'}`] : []),
+    ...(verdicts.reached > 0 ? [`${String(verdicts.reached)} still ${verdicts.reached === 1 ? 'works' : 'work'}`] : []),
+    ...(verdicts.unknown > 0 ? [`of ${String(verdicts.unknown)} no rule says what ${what} does`] : []),
+  ];
+  const opening = verdicts.refused > 0 ? first : none;
+  const last = parts.pop();
+  if (last === undefined) return opening;
+  const rest =
+    parts.length === 0
+      ? last
+      : parts.length === 1
+        ? `${parts.join('')} and ${last}`
+        : `${parts.join(', ')}, and ${last}`;
+  return `${opening} ${rest.charAt(0).toUpperCase()}${rest.slice(1)}.`;
+}
+
+/**
  * The sentences that count the verdicts of an answer about a change (decision record 0122), or none for an answer
  * without a change or without results.
  */
@@ -989,24 +1019,49 @@ function verdictLines(report: ImpactReport): string[] {
   if (change === null || verdicts === null) return [];
   if (VERDICTS.every((verdict) => verdicts[verdict] === 0)) return [];
   const what = changeText(change);
-  const first =
-    verdicts.refused > 0
-      ? `Salesforce refuses ${what} because of ${String(verdicts.refused)} of them.`
-      : `No rule says that Salesforce refuses ${what} because of one of them.`;
-  const parts = [
-    ...(verdicts.breaks > 0 ? [`${String(verdicts.breaks)} ${verdicts.breaks === 1 ? 'breaks' : 'break'}`] : []),
-    ...(verdicts.reached > 0 ? [`${String(verdicts.reached)} still ${verdicts.reached === 1 ? 'works' : 'work'}`] : []),
-    ...(verdicts.unknown > 0 ? [`of ${String(verdicts.unknown)} no rule says what ${what} does`] : []),
+  return [
+    verdictSentence(
+      verdicts,
+      `Salesforce refuses ${what} because of ${String(verdicts.refused)} of them.`,
+      `No rule says that Salesforce refuses ${what} because of one of them.`,
+      what,
+    ),
   ];
-  const last = parts.pop();
-  if (last === undefined) return [first];
-  const rest =
-    parts.length === 0
-      ? last
-      : parts.length === 1
-        ? `${parts.join('')} and ${last}`
-        : `${parts.join(', ')}, and ${last}`;
-  return [`${first} ${rest.charAt(0).toUpperCase()}${rest.slice(1)}.`];
+}
+
+/** The verdicts of `--fail-on` and the stronger ones, which end a command with `3` (decision record 0123). */
+const failingVerdicts = (failOn: Exclude<Verdict, 'reached'>): Verdict[] =>
+  VERDICTS.slice(0, VERDICTS.indexOf(failOn) + 1);
+
+/** How many results have a verdict that `--fail-on` ends a command for. */
+const breaching = (verdicts: Readonly<Record<Verdict, number>> | null, failOn: Exclude<Verdict, 'reached'>): number =>
+  verdicts === null ? 0 : failingVerdicts(failOn).reduce((sum, verdict) => sum + verdicts[verdict], 0);
+
+/** The sentence that says whether the gate of `--fail-on` holds. */
+function gateLine(failOn: Exclude<Verdict, 'reached'>, breached: number): string {
+  const listed = failingVerdicts(failOn);
+  const last = listed.pop() ?? failOn;
+  const named = listed.length === 0 ? last : `${listed.join(', ')} or ${last}`;
+  return breached === 0
+    ? `--fail-on ${failOn}: no result has the verdict ${named}.`
+    : `--fail-on ${failOn}: ${count(breached, 'result has', 'results have')} the verdict ${named}, so the command ends with 3.`;
+}
+
+/** Results listed by their verdict, the strongest first, and otherwise in the order they come in (decision record 0122). */
+function byVerdict<T extends { readonly verdict: Verdict | null }>(results: readonly T[]): T[] {
+  const rank = (verdict: Verdict | null): number => (verdict === null ? VERDICTS.length : VERDICTS.indexOf(verdict));
+  return results
+    .map((result, at) => ({ result, at }))
+    .sort((a, b) => rank(a.result.verdict) - rank(b.result.verdict) || a.at - b.at)
+    .map(({ result }) => result);
+}
+
+/** The verdicts of an answer about a change in a cell of a table: each that a result has, with its number. */
+function verdictsCell(answer: ImpactReport | null): string {
+  const verdicts = answer?.verdicts ?? null;
+  if (verdicts === null) return '-';
+  const given = VERDICTS.filter((verdict) => verdicts[verdict] > 0);
+  return given.length === 0 ? 'none' : given.map((verdict) => `${String(verdicts[verdict])} ${verdict}`).join(', ');
 }
 
 /** The value of `--depth` or `--limit`: a whole number from 1. */
@@ -1128,7 +1183,7 @@ function resultsTable(shown: readonly ImpactReport['results'][number][], incomin
  * The text of an answer. Without `calls`, the table leaves out the results reached through a call, and a line says
  * how many (decision record 0111).
  */
-function impactLines(report: ImpactReport, calls = true): string[] {
+function impactLines(report: ImpactReport, calls = true, failOn?: Exclude<Verdict, 'reached'>): string[] {
   const { component, snapshot, results, notCovered } = report;
   const incoming = report.direction === 'incoming';
   const named = `${component.key}${component.name === null ? '' : ` (${component.name})`}`;
@@ -1255,6 +1310,7 @@ function impactLines(report: ImpactReport, calls = true): string[] {
   }
   // What the change does to them, of all the answer found (decision record 0122).
   lines.push(...verdictLines(report));
+  if (failOn !== undefined) lines.push(gateLine(failOn, breaching(report.verdicts, failOn)));
   // A class, a flow or a constructor is listed with the part it is found by, so a limit can list more, also where it
   // leaves nothing out (decision record 0111).
   if (beyond) {
@@ -1266,12 +1322,7 @@ function impactLines(report: ImpactReport, calls = true): string[] {
   // What the table shows: `--no-calls` leaves out the results reached through a call (decision record 0111). Where a
   // limit leaves results out, the counts below are of those the answer lists.
   // With a change, the table lists the results by their verdict, the strongest first, and then by depth and key.
-  const rank = (verdict: (typeof results)[number]['verdict']): number =>
-    verdict === null ? VERDICTS.length : VERDICTS.indexOf(verdict);
-  const shown = (calls ? results : results.filter((result) => !result.viaCalls))
-    .map((result, at) => ({ result, at }))
-    .sort((a, b) => rank(a.result.verdict) - rank(b.result.verdict) || a.at - b.at)
-    .map(({ result }) => result);
+  const shown = byVerdict(calls ? results : results.filter((result) => !result.viaCalls));
   const ofThem = (one: string, many: string, n: number): string =>
     !limited
       ? count(n, `of them ${one}`, `of them ${many}`)
@@ -1524,6 +1575,36 @@ function changedSentence({ counts }: ChangesReport): string {
 }
 
 /**
+ * The sentence that counts the verdicts of the answers about the changes (decision record 0123), or none where no answer
+ * is judged: a removed component on its delete, and a field whose type changed on that change.
+ */
+function changesVerdictLines({ changes, counts }: ChangesReport): string[] {
+  const judged = changes.filter((change) => change.answer !== null && change.answer.change !== null).length;
+  if (judged === 0) return [];
+  const { verdicts } = counts;
+  const results = VERDICTS.reduce((sum, verdict) => sum + verdicts[verdict], 0);
+  const one = judged === 1;
+  const answers = one ? 'The answer about 1 change is' : `The answers about ${String(judged)} changes are`;
+  if (results === 0) {
+    return [
+      `${answers} judged on a delete or a change of type, and nothing that was analysed refers to ${one ? 'it' : 'them'}.`,
+    ];
+  }
+  const change = one ? 'the change' : 'a change';
+  const theirs = one ? 'its' : 'their';
+  // The verdicts are counted of every result an answer found, as `--fail-on` counts them.
+  const limited = changes.some((listed) => (listed.answer?.beyondLimit ?? 0) > 0);
+  return [
+    `${answers} judged on a delete or a change of type. ${verdictSentence(
+      verdicts,
+      `Salesforce refuses ${change} because of ${String(verdicts.refused)} of ${theirs} results.`,
+      `No rule says that Salesforce refuses ${change} because of one of ${theirs} results.`,
+      change,
+    )}${limited ? ' These verdicts count the results --limit leaves out too.' : ''}`,
+  ];
+}
+
+/**
  * The sentence that says whether the answer about the changes is complete, and if not why, or none where nothing is
  * asked and nothing is missing. `compare` is the command that shows the comparison.
  */
@@ -1603,7 +1684,12 @@ function packagesNote(answer: ImpactReport): string[] {
  * The text of the answer about the changes between two commits (decision record 0120): the changes in a table, and
  * after it the results of each answer. Without `calls`, a table leaves out the results reached through a call.
  */
-function changesLines(report: ChangesReport, calls: boolean, asked: string): string[] {
+function changesLines(
+  report: ChangesReport,
+  calls: boolean,
+  asked: string,
+  failOn?: Exclude<Verdict, 'reached'>,
+): string[] {
   const { base, head, counts } = report;
   const commit = (snapshot: ComparedSnapshot): string =>
     snapshot.commit === null ? `snapshot #${String(snapshot.id)}` : `commit ${shortCommit(snapshot.commit)}`;
@@ -1619,13 +1705,19 @@ function changesLines(report: ChangesReport, calls: boolean, asked: string): str
     changedSentence(report),
     ...completeness(report, `orglens compare ${base.source}@${String(base.id)} ${head.source}@${String(head.id)}`),
   );
-  if (report.changes.length === 0) return lines;
+  if (report.changes.length === 0) {
+    if (failOn !== undefined) lines.push(gateLine(failOn, 0));
+    return lines;
+  }
   const answered = report.changes.filter((change) => change.answer !== null);
+  const judged = answered.some((change) => change.answer?.change !== null);
 
   lines.push(
     '',
     `${count(counts.asked, 'change is', 'changes are')} asked about, and ${count(counts.results, 'component refers', 'components refer')} to ${counts.asked === 1 ? 'it' : 'them'}${report.changes.some((change) => (change.answer?.beyondLimit ?? 0) > 0) ? ', not counting those --limit leaves out' : ''}.`,
+    ...changesVerdictLines(report),
   );
+  if (failOn !== undefined) lines.push(gateLine(failOn, breaching(counts.verdicts, failOn)));
   if (report.changes.some((change) => !change.itself)) {
     lines.push(
       'A component with - in ASKED IN differs only through its parts: its members or elements, which are listed after it, or the entries of its file, which are changes of their own. They are asked about, and it is not.',
@@ -1634,7 +1726,7 @@ function changesLines(report: ChangesReport, calls: boolean, asked: string): str
   lines.push(
     '',
     ...table(
-      ['CHANGE', 'COMPONENT', 'ASKED IN', 'FOUND', 'COMPLETE'],
+      ['CHANGE', 'COMPONENT', 'ASKED IN', 'FOUND', 'COMPLETE', ...(judged ? ['VERDICTS'] : [])],
       report.changes.map((change) => {
         const { answer } = change;
         return [
@@ -1643,6 +1735,7 @@ function changesLines(report: ChangesReport, calls: boolean, asked: string): str
           askedInName(change),
           answer === null ? '-' : String(answer.results.length + answer.beyondLimit),
           answer === null ? '-' : answer.complete ? 'yes' : 'no',
+          ...(judged ? [verdictsCell(answer)] : []),
         ];
       }),
     ),
@@ -1652,12 +1745,15 @@ function changesLines(report: ChangesReport, calls: boolean, asked: string): str
     const { answer } = change;
     if (answer === null) continue;
     const reasons = answerReasons(answer);
-    const shown = calls ? answer.results : answer.results.filter((result) => !result.viaCalls);
+    const shown = byVerdict(calls ? answer.results : answer.results.filter((result) => !result.viaCalls));
     const packages = packagesNote(answer);
     const notes = answerNotes(answer, (text) => text);
     // An answer that found nothing and misses nothing says all in the table. One whose results --no-calls hides says so.
     if (answer.results.length === 0 && reasons.length === 0 && packages.length === 0 && notes.length === 0) continue;
-    lines.push('', `What refers to ${change.key}, in snapshot ${askedInName(change)}:`);
+    lines.push(
+      '',
+      `What refers to ${change.key}, in snapshot ${askedInName(change)}${answer.change === null ? '' : `, judged on ${changeText(answer.change)}`}:`,
+    );
     if (answer.results.length === 0) lines.push('Nothing that was analysed refers to it.');
     if (shown.length < answer.results.length) {
       const hidden = answer.results.length - shown.length;
@@ -1667,28 +1763,36 @@ function changesLines(report: ChangesReport, calls: boolean, asked: string): str
     }
     lines.push(...packages);
     if (reasons.length > 0) lines.push(`The answer is not complete: ${reasons.join(', and ')}.`);
-    lines.push(...notes);
+    lines.push(...notes, ...verdictLines(answer));
     if (shown.length > 0) lines.push(...resultsTable(shown, true));
   }
 
-  // The command that shows an answer in full asks the same question: the options of the answers are in `asked`.
-  const ask = (change: ChangeImpact, snapshot: ImpactReport['snapshot']): string =>
-    `orglens impact "${change.key}" --source ${snapshot.source} --snapshot ${String(snapshot.id)}${asked === '' ? '' : ` ${asked}`}`;
+  // The command that shows an answer in full asks the same question: the options of the answers are in `asked`, and a
+  // removed component is judged on its delete there too. A field whose type changed has its new type in the snapshot of
+  // the second commit, so its answer there lists the results without verdicts.
+  const ask = (change: ChangeImpact, answer: ImpactReport): string =>
+    `orglens impact "${change.key}" --source ${answer.snapshot.source} --snapshot ${String(answer.snapshot.id)}${asked === '' ? '' : ` ${asked}`}${askedChange(answer)}${answer.change?.kind === 'type' ? ', which lists the results without verdicts' : ''}`;
   const first = answered.find((change) => change.answer?.complete === false);
   const named = answered.find((change) => (change.answer?.unresolved.length ?? 0) > 0);
   if (first !== undefined && first.answer !== null) {
     lines.push(
       '',
-      `What an answer does not cover${named === undefined ? '' : ', and what its references name that has no component,'} is shown in full where the change is asked about alone, as: ${ask(first, first.answer.snapshot)}`,
+      `What an answer does not cover${named === undefined ? '' : ', and what its references name that has no component,'} is shown in full where the change is asked about alone, as: ${ask(first, first.answer)}`,
     );
   } else if (named !== undefined && named.answer !== null) {
     lines.push(
       '',
-      `What the references of an answer name that has no component is shown in full where the change is asked about alone, as: ${ask(named, named.answer.snapshot)}`,
+      `What the references of an answer name that has no component is shown in full where the change is asked about alone, as: ${ask(named, named.answer)}`,
     );
   }
   return lines;
 }
+
+/**
+ * The option that asks about a change alone as its answer between two commits is judged: a removed component on its
+ * delete. A field whose type changed has its new type in the second commit, so no option judges it there.
+ */
+const askedChange = (answer: ImpactReport): string => (answer.change?.kind === 'delete' ? ' --change delete' : '');
 
 /** How many results of each answer the Markdown lists. */
 const MARKDOWN_RESULTS = 20;
@@ -1732,7 +1836,13 @@ const inHtml = (text: string): string =>
  * does not cover. Any tool can post it. `calls` and `asked` are as for the text: without `calls`, a table leaves out
  * the results reached through a call, and `asked` holds the options of the answers.
  */
-function changesMarkdown(report: ChangesReport, version: string, calls: boolean, asked: string): string {
+function changesMarkdown(
+  report: ChangesReport,
+  version: string,
+  calls: boolean,
+  asked: string,
+  failOn?: Exclude<Verdict, 'reached'>,
+): string {
   const { base, head } = report;
   const commit = (snapshot: ComparedSnapshot): string =>
     snapshot.commit === null ? `snapshot ${String(snapshot.id)}` : `commit ${codeSpan(shortCommit(snapshot.commit))}`;
@@ -1742,19 +1852,20 @@ function changesMarkdown(report: ChangesReport, version: string, calls: boolean,
   };
   // The command that lists an answer in full asks the same question, in a snapshot of what the change was asked in.
   // The snapshots of the job are gone once it ends, so a reader takes one of their own.
-  const listedBy = (change: ChangeImpact, more: number): string => {
+  const listedBy = (change: ChangeImpact, answer: ImpactReport, more: number): string => {
     const source = change.askedIn === 'in' ? (report.in?.source ?? '') : head.source;
     const snapshot = change.askedIn === 'base' ? base : head;
     // A side without a commit is asked by its snapshot, as the text does.
     const which = change.askedIn !== 'in' && snapshot.commit === null ? ` --snapshot ${String(snapshot.id)}` : '';
-    const command = `orglens impact "${change.key}" --source ${source}${which}${asked === '' ? '' : ` ${asked}`}${calls ? '' : ' --no-calls'}`;
+    const command = `orglens impact "${change.key}" --source ${source}${which}${asked === '' ? '' : ` ${asked}`}${calls ? '' : ' --no-calls'}${askedChange(answer)}`;
+    const how = answer.change?.kind === 'type' ? ', without verdicts,' : '';
     const of =
       change.askedIn === 'in'
         ? `a snapshot of ${codeSpan(source)}`
         : snapshot.commit === null
           ? `snapshot ${String(snapshot.id)}`
           : `a snapshot of commit ${codeSpan(shortCommit(snapshot.commit))}, such as ${codeSpan(`orglens snapshot ${source} --ref ${shortCommit(snapshot.commit)}`)} takes`;
-    return `${count(more, 'more is', 'more are')} not listed here. ${codeSpan(command)} lists ${more === 1 ? 'it' : 'them'} in ${of}.`;
+    return `${count(more, 'more is', 'more are')} not listed here. ${codeSpan(command)} lists ${more === 1 ? 'it' : 'them'}${how} in ${of}.`;
   };
   const top = [
     '## What refers to the changes',
@@ -1766,27 +1877,34 @@ function changesMarkdown(report: ChangesReport, version: string, calls: boolean,
     changedSentence(report),
     ...completeness(report, `orglens compare`),
   ];
-  if (report.changes.length === 0) return `${top.join('\n')}\n`;
+  if (report.changes.length === 0) {
+    return `${[...top, ...(failOn === undefined ? [] : ['', `**${gateLine(failOn, 0)}**`])].join('\n')}\n`;
+  }
 
   const answered = report.changes.filter((change) => change.answer !== null);
+  const judged = answered.some((change) => change.answer?.change !== null);
+  const verdictsSaid = changesVerdictLines(report);
   const changes = [
     '',
-    `${count(report.counts.asked, 'change is', 'changes are')} asked about, and ${count(report.counts.results, 'component refers', 'components refer')} to ${report.counts.asked === 1 ? 'it' : 'them'}${report.changes.some((change) => (change.answer?.beyondLimit ?? 0) > 0) ? ', not counting those --limit leaves out' : ''}.${report.changes.some((change) => !change.itself) ? ' A component without an answer differs only through its parts, which are asked about.' : ''}`,
+    `${count(report.counts.asked, 'change is', 'changes are')} asked about, and ${count(report.counts.results, 'component refers', 'components refer')} to ${report.counts.asked === 1 ? 'it' : 'them'}${report.changes.some((change) => (change.answer?.beyondLimit ?? 0) > 0) ? ', not counting those --limit leaves out' : ''}.${report.changes.some((change) => !change.itself) ? ' A component without an answer differs only through its parts, which are asked about.' : ''}${verdictsSaid.length === 0 ? '' : ` ${verdictsSaid.join(' ')}`}`,
+    ...(failOn === undefined ? [] : ['', `**${gateLine(failOn, breaching(report.counts.verdicts, failOn))}**`]),
     '',
-    '| Change | Component | Asked in | Found | Complete |',
-    '| --- | --- | --- | ---: | --- |',
+    `| Change | Component | Asked in | Found | Complete |${judged ? ' Verdicts |' : ''}`,
+    `| --- | --- | --- | ---: | --- |${judged ? ' --- |' : ''}`,
   ];
   const rows = report.changes.map((change) => {
     const { answer } = change;
-    return `| ${change.change} | ${change.partOf === null ? '' : '↳ '}${codeCell(change.key)} | ${where(change)} | ${answer === null ? '–' : String(answer.results.length + answer.beyondLimit)} | ${answer === null ? '–' : answer.complete ? 'yes' : 'no'} |`;
+    return `| ${change.change} | ${change.partOf === null ? '' : '↳ '}${codeCell(change.key)} | ${where(change)} | ${answer === null ? '–' : String(answer.results.length + answer.beyondLimit)} | ${answer === null ? '–' : answer.complete ? 'yes' : 'no'} |${judged ? ` ${verdictsCell(answer).replace(/^-$/, '–')} |` : ''}`;
   });
   // Each answer with results or with something to say, folded, so that a long list does not hide the table above it.
   const sections = answered.flatMap((change) => {
     const { answer } = change;
     if (answer === null) return [];
     const reasons = answerReasons(answer);
-    const shown = calls ? answer.results : answer.results.filter((result) => !result.viaCalls);
+    const shown = byVerdict(calls ? answer.results : answer.results.filter((result) => !result.viaCalls));
     const hidden = answer.results.length - shown.length;
+    const withVerdict = answer.change !== null;
+    const found = answer.results.length + answer.beyondLimit;
     // What the answer says beside its results, as one paragraph: the same lines as the text.
     const said = [
       ...(hidden === 0
@@ -1797,8 +1915,10 @@ function changesMarkdown(report: ChangesReport, version: string, calls: boolean,
       ...packagesNote(answer),
       ...(reasons.length === 0 ? [] : [`The answer is not complete: ${reasons.join(', and ')}.`]),
       ...answerNotes(answer, codeSpan),
+      ...(answer.change === null || found === 0
+        ? []
+        : [`Each component is judged on ${changeText(answer.change)}.`, ...verdictLines(answer)]),
     ];
-    const found = answer.results.length + answer.beyondLimit;
     if (found === 0 && said.length === 0) return [];
     const listed = shown.slice(0, MARKDOWN_RESULTS);
     const more = shown.length - listed.length;
@@ -1812,22 +1932,22 @@ function changesMarkdown(report: ChangesReport, version: string, calls: boolean,
         ...(listed.length === 0
           ? []
           : [
-              '| Depth | Component | Confidence | Kind | Refers to | Where |',
-              '| ---: | --- | --- | --- | --- | --- |',
+              `|${withVerdict ? ' Verdict |' : ''} Depth | Component | Confidence | Kind | Refers to | Where |`,
+              `|${withVerdict ? ' --- |' : ''} ---: | --- | --- | --- | --- | --- |`,
               ...listed.map(
-                ({ depth, key, test, confidence, reference }) =>
-                  `| ${String(depth)} | ${codeCell(key)}${test ? ' (test)' : ''} | ${confidence} | ${reference.kind} | ${codeCell(reference.to)} | ${codeCell(place(reference))} |`,
+                ({ depth, key, test, confidence, reference, verdict }) =>
+                  `|${withVerdict ? ` ${verdict ?? '–'} |` : ''} ${String(depth)} | ${codeCell(key)}${test ? ' (test)' : ''} | ${confidence} | ${reference.kind} | ${codeCell(reference.to)} | ${codeCell(place(reference))} |`,
               ),
               '',
             ]),
-        ...(more > 0 ? [listedBy(change, more), ''] : []),
+        ...(more > 0 ? [listedBy(change, answer, more), ''] : []),
         '</details>',
       ].join('\n'),
     ];
   });
   const foot = [
     '',
-    '<sub>OrgLens lists what refers to each change, not what breaks. What an answer does not cover is listed in full where its change is asked about alone with `orglens impact`, in a snapshot of the same commit or source.</sub>',
+    `<sub>OrgLens lists what refers to each change.${judged ? ' Of a removed component and of a field whose type changed, it judges each result by its rules, and says `unknown` where no rule covers it.' : ' It judges the results of a removed component and of a field whose type changed, and of no other change.'} What an answer does not cover is listed in full where its change is asked about alone with \`orglens impact\`, in a snapshot of the same commit or source.</sub>`,
   ];
   // What does not fit is left out from the last answer back, and where the table alone does not fit, every answer and
   // the rows of the table from the last back. The two lines that say so are counted with their longest numbers.
@@ -1980,13 +2100,20 @@ async function impactOfChanges(context: Context, options: ImpactCommandOptions):
     .filter((option) => option !== null)
     .join(' ');
   const calls = options.calls !== false;
+  const { failOn } = options;
   if (markdown !== undefined) {
-    writeMarkdown(markdown.target, markdown.file, changesMarkdown(report, cliVersion(), calls, asked));
+    writeMarkdown(markdown.target, markdown.file, changesMarkdown(report, cliVersion(), calls, asked, failOn));
   }
   return {
     data: report,
-    lines: changesLines(report, calls, asked),
-    exitCode: report.mayMiss ? EXIT.partial : EXIT.ok,
+    lines: changesLines(report, calls, asked, failOn),
+    // A gate that a verdict breaches says no, whatever else the answer may miss (decision record 0123).
+    exitCode:
+      failOn !== undefined && breaching(report.counts.verdicts, failOn) > 0
+        ? EXIT.gate
+        : report.mayMiss
+          ? EXIT.partial
+          : EXIT.ok,
   };
 }
 
@@ -2008,6 +2135,12 @@ export async function impact(
     throw new UsageError(
       'A component is asked about alone: --base, --head, --in and --markdown are for the changes between two commits, without one.',
       'Leave out the component, or --base, --head, --in and --markdown.',
+    );
+  }
+  if (component !== undefined && options.failOn !== undefined && options.change === undefined) {
+    throw new UsageError(
+      '--fail-on needs verdicts: it goes with --change, or with --base and --head, where a removed component is judged on its delete and a field whose type changes on that change.',
+      'Such as: orglens impact Invoice__c.Amount__c --change delete --fail-on refused',
     );
   }
   if (component === undefined && options.change !== undefined) {
@@ -2044,11 +2177,18 @@ export async function impact(
     limit,
     change,
   });
+  const { failOn } = options;
   return {
     data: report,
-    lines: impactLines(report, options.calls !== false),
-    // The answer is there. It may miss something of a type it covers, which a script must be able to tell.
-    exitCode: report.mayMiss ? EXIT.partial : EXIT.ok,
+    lines: impactLines(report, options.calls !== false, failOn),
+    // The answer is there. It may miss something of a type it covers, which a script must be able to tell. A gate that a
+    // verdict breaches says no, whatever else the answer may miss (decision record 0123).
+    exitCode:
+      failOn !== undefined && breaching(report.verdicts, failOn) > 0
+        ? EXIT.gate
+        : report.mayMiss
+          ? EXIT.partial
+          : EXIT.ok,
   };
 }
 
