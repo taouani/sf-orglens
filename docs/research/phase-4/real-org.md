@@ -271,14 +271,16 @@ record type `[my reading]`.
 
 **What the problems name.** For each validation Salesforce refused, the components of the fixture project that the
 step found in the whole text of its problems `[run 39]`. A name "by its name" is the name of the component, a name "in
-words" is its label, and "a name of more than one" fits several components. The count is how often the everyday words
-of the problem repeat. Record 0124 holds the rules against these names (`rules-validations.test.ts`).
+words" is the last part of its name without its suffix and with spaces for underscores, as a label often is, and "a
+name of more than one" fits several components. The log shows only the everyday words among the first 60 words of a
+problem, so the count of how often they repeat is a count within those 60 words: a problem may hold more. Record 0124
+holds the rules against these names (`rules-validations.test.ts`).
 
 | Validation                                       | Problems, and how often their words repeat                          | What the step found                                                                                                                       |
 | ------------------------------------------------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | 1, the type of `Invoice__c.Due_Date__c`          | one, once                                                           | nothing                                                                                                                                   |
 | 2, the field `Invoice__c.Amount__c`              | one, twice                                                          | nothing                                                                                                                                   |
-| 3, the object `Tax_Code__c`                      | one, three times, each with "Version"                               | the validation rule `Invoice__c.Tax_Rate_Matches_Code`, by its name                                                                       |
+| 3, the object `Tax_Code__c`                      | one, three times, each with "Version", and the start of a fourth    | the validation rule `Invoice__c.Tax_Rate_Matches_Code`, by its name                                                                       |
 | 4, the global value set `Billing_Region`         | one, twice                                                          | the value set and the fields `Account.Billing_Region__c` and `User.Billing_Region__c`, each in words and a name of more than one         |
 | 5, the class `InvoiceController`                 | one, twice, each with "Component"                                   | `invoiceSummary` and the Aura component `invoicePanel`, by their names                                                                    |
 | 8, the Lightning web component `invoiceBadge`    | one, twice, each with "Component"                                   | `invoiceSummary` and `invoicePanel`, by their names                                                                                       |
@@ -287,8 +289,8 @@ of the problem repeat. Record 0124 holds the rules against these names (`rules-v
 | 12, the record of custom metadata                | one, once                                                           | the type `Billing_Rule__mdt`, in words, and the validation rule `Invoice__c.Large_Amount_Needs_Permission`, by its name                   |
 | 15, the record type `Invoice__c.Credit_Note`     | one, once                                                           | nothing                                                                                                                                   |
 | 22, the email folder with the template           | two: of the template once, of the folder once                       | of the template the email alert, in words; of the folder the application and the folder `Billing`, each a name of more than one, and the template, in words |
-| 23, the custom label `Overdue_Notice`            | one, three times: once with "Component", twice with "Version"       | `invoiceSummary`, by its name                                                                                                             |
-| 27, the custom permission                        | one, three times: once with "Component", twice with "Version"       | `invoiceSummary`, by its name                                                                                                             |
+| 23, the custom label `Overdue_Notice`            | one, three times, the last cut: once with "Component", twice with "Version" | `invoiceSummary`, by its name                                                                                                             |
+| 27, the custom permission                        | one, three times, the last cut: once with "Component", twice with "Version" | `invoiceSummary`, by its name                                                                                                             |
 | 29, the email alert                              | one, twice, each with "Version"                                     | the flow `Invoice_After_Save`, by its name                                                                                                |
 | 31, the external credential                      | one, once                                                           | nothing                                                                                                                                   |
 

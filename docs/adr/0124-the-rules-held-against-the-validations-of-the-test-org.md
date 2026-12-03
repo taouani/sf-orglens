@@ -49,12 +49,11 @@ step found them.
    that a line judges `unknown`, as the line of a time does where a date becomes a date and time, holds nothing.
 
    **A component the rules judge `refused` and the problems do not name contradicts nothing.** The problems of
-   Salesforce do not name every component that refuses a change by a name the step reads. The one problem of
-   validation 2 repeats its words only twice and names none of the 31 components the rules judge `refused`. The
-   problem of validation 3 repeats its words three times, once for each of the three components the rules judge
-   `refused` `[my reading]`, and the step finds the name of one. The step looks for names in the whole text of a
-   problem, whatever its form, but a problem can name a component in a way the step does not read, such as a version
-   of a flow `[my reading]`. That leaves the question below open.
+   Salesforce do not name every component that refuses a change by a name the step reads. The step looks for names
+   in the whole text of each problem, whatever its form, and found none of the 31 components the rules judge
+   `refused` in validation 2, and one of the three in validation 3. A problem can also name a component in a way the
+   step does not read: it leaves out a name in words that a word with a capital follows, such as the label of a flow
+   just before the word "Version" `[my reading of the step]`. That leaves the question below open.
 
 3. **No line is contradicted**, so pass mark 7 is met by run 39. Of the 54 lines of `RULES`, 13 are held, 19 are held
    in part only, and 22 are held by no validation. The test pins all three lists, and fails where a change of a line
@@ -176,19 +175,22 @@ These are choices of the author, which the maintainer can strike:
 
 ## Open question
 
-The problems of validations 23 and 27 each repeat their words three times: once with the word "Component" and twice
-with the word "Version". The step finds `invoiceSummary` in each, and nothing else. The rules judge five components
-`refused` for 23 (`invoiceSummary`, the Aura component `invoicePanel`, the formula field `Invoice__c.Status_Notice__c`
-and two flows) and four for 27 (`invoiceSummary`, the validation rule `Invoice__c.Large_Amount_Needs_Permission` and
-two flows). The step found `invoicePanel` in validations 5 and 8 and the validation rule in 12, so it can read their
-names. I read the two sentences with "Version" as the two flows of each `[my reading]`. That reading is weak: the three repeats of validation 3 hold "Version" too, and the step found a validation rule there. Then Salesforce did not name
-`invoicePanel` or the formula field for the label, or the validation rule for the custom permission. Either it names
-only some of the components that refuse a delete, or it does not refuse these deletes for them, and the lines of a
-`merge-field` of an Aura component, of a `formula` of a field and of a `formula` of a validation rule say `refused`
-where Salesforce does not, for a label or a custom permission. The page "Deployment Status" of the test org shows the
-whole problems `[unverified]`. A validation of the delete of a label or a custom permission that only one of these
-components names would answer it, and would change the fixture project and key v4. Until the maintainer decides, the
-lines stay as record 0122 has them.
+The problems of validations 23 and 27 name `invoiceSummary`, and nothing else the step reads. The rules also judge
+`refused`, for the label of 23, the Aura component `invoicePanel`, the formula field `Invoice__c.Status_Notice__c` and
+two flows, and for the custom permission of 27 the validation rule `Invoice__c.Large_Amount_Needs_Permission` and two
+flows. The step read `invoicePanel` in the problems of validations 5 and 8 and the validation rule in 12, by their
+names, and it reads the whole text of a problem. So either Salesforce names only some of the components that refuse a
+delete, or it does not refuse these deletes for them, and the lines of a `merge-field` of an Aura component, of a
+`formula` of a field and of a `formula` of a validation rule say `refused` where Salesforce does not, for a label or a
+custom permission.
+
+The log does not settle it. It keeps only the first 60 words of a problem. In them the words of 23 and 27 repeat
+three times, once with "Component" and twice with "Version", and the last repeat is cut, so there may be more. If
+each repeat is one component, the two with "Version" may be the flows `[my reading]`, but the words of validation 3
+hold "Version" in each repeat too, and the step found a validation rule there. The page "Deployment Status" of the
+test org shows the whole problems `[unverified]`. A validation of the delete of a label or a custom permission that
+only one of these components names would answer it, and would change the fixture project and key v4. Until the
+maintainer decides, the lines stay as record 0122 has them.
 
 ## Consequences
 
