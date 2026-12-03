@@ -469,10 +469,14 @@ export function impactOf(
     [...countInventory(store, snapshot.id)].filter(([, count]) => count.unlisted > 0).map(([type]) => type),
   );
   // A warning of the analysis counts where the reference it says may be missing could be one of the answer
-  // (decision record 0074). A warning of the reading about a version of a flow counts as before.
-  const { read, analysis: analysisErrors, readWarnings } = countIssues(store, snapshot.id, covered);
-  const bearing = warningsThatBear(readAnalysisWarnings(store, snapshot.id), walk, direction).length;
-  const issues = { read, analysis: analysisErrors, analysisWarnings: readWarnings + bearing };
+  // (decision record 0074). A warning of the reading about a version of a flow or about the access a profile or a
+  // permission set holds counts for what refers to a component where it names a type the answer covers, and for what
+  // a component refers to only where the walk went through a component of such a type (decision record 0125).
+  const walked = new Set([...walk.startTypes, ...walk.results.map((result) => result.type)]);
+  const bearing = direction === 'incoming' ? covered : covered.filter((type) => walked.has(type));
+  const { read, analysis: analysisErrors, readWarnings } = countIssues(store, snapshot.id, covered, bearing);
+  const ofAnalysis = warningsThatBear(readAnalysisWarnings(store, snapshot.id), walk, direction).length;
+  const issues = { read, analysis: analysisErrors, analysisWarnings: readWarnings + ofAnalysis };
   // A component of a package that the org listed and did not hand out makes no type partial where no reference of
   // the snapshot names it: no chain of references goes through it. An answer that keeps the components of
   // packages as the thing that refers counts every one, as it can be a result (decision record 0076).
@@ -486,7 +490,6 @@ export function impactOf(
   // a component refers to that the snapshot does not hold is not known at all. For what refers to a component,
   // a type counts unless what its components can name is known and none of it is of the answer. Once one counts,
   // what is analysed and no result can refer to the component through it (decision record 0073).
-  const walked = new Set([...walk.startTypes, ...walk.results.map((result) => result.type)]);
   const notCovered =
     direction === 'incoming'
       ? { ...gaps, notAnalysed: namingTypes(gaps.notAnalysed, walked, covered) }

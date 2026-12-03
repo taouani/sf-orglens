@@ -11,14 +11,16 @@
  * `muted`. A permission set group refers to each permission set and muting permission set it holds.
  *
  * The user permissions that an entry turns on, such as `ViewAllData`, name no component: they are the attribute
- * `userPermissions` of the profile or the permission set, in the order of the file. A profile names a page layout for
- * the records of an object or of a record type, which is read as its name alone. A standard tab, such as
- * `standard-Account`, is no component of the Metadata API and gives nothing. The other entries, such as the hours and
- * the addresses a user can log in from, the external data sources and the principals of an external credential, are
- * not read.
+ * `userPermissions` of the profile or the permission set, in the order of the file, and `mutedUserPermissions` of a
+ * muting permission set. A profile names a page layout for the records of an object or of a record type, which is read
+ * as its name alone, the page or component that overrides an action for its users, as an object does, and the flow or
+ * the Visualforce page of a login flow. A standard tab, such as `standard-Account`, is no component of the Metadata
+ * API and gives nothing. The other entries, such as the hours and the addresses a user can log in from, the data
+ * categories, the external data sources, the principals of an external credential, the agents and the statuses of
+ * presence, are not read.
  */
 import type { JsonValue } from '../core/errors.ts';
-import { Reader, type ElementReading } from './objects.ts';
+import { Reader, readActionOverride, type ElementReading } from './objects.ts';
 import type { RawReference } from './raw-references.ts';
 import { textOf, valueOf, type NameAt } from './values.ts';
 import { childOf, childrenOf, type XmlDocument, type XmlElement } from './xml.ts';
@@ -82,6 +84,12 @@ const ENABLED: ReadonlyMap<string, { readonly local: string; readonly type: stri
   ['customMetadataTypeAccesses', { local: 'name', type: 'CustomObject' }],
   ['customSettingAccesses', { local: 'name', type: 'CustomObject' }],
 ]);
+
+/** What an entry of the login flows of a profile names, each with its type. */
+const LOGIN_FLOW: readonly (readonly [string, string])[] = [
+  ['flow', 'Flow'],
+  ['vfFlowPage', 'ApexPage'],
+];
 
 const isTrue = (entry: XmlElement, local: string): boolean => textOf(childOf(entry, local)) === 'true';
 
@@ -166,6 +174,11 @@ export function readPermissions(document: XmlDocument, element: XmlElement, mute
       reader.name(tab, (at) => ({ form: 'component', type: 'CustomTab', at, kind: 'grants', ...grant([shown]) }));
     } else if (local === 'layoutAssignments') {
       reader.wholeName(childOf(entry, 'layout'), (at) => ({ form: 'component', type: 'Layout', at, via: 'layout' }));
+    } else if (local === 'profileActionOverrides') readActionOverride(reader, entry);
+    else if (local === 'loginFlows') {
+      // The flow or the Visualforce page a user of the profile goes through when logging in.
+      for (const [named, type] of LOGIN_FLOW)
+        reader.name(childOf(entry, named), (at) => ({ form: 'component', type, at, via: 'login-flow' }));
     }
   }
 
@@ -175,8 +188,10 @@ export function readPermissions(document: XmlDocument, element: XmlElement, mute
       const name = valueOf(childOf(entry, 'name'))?.value;
       return name === undefined ? [] : [name];
     });
+  // A muting permission set takes them away, so they are kept under another name.
   return {
-    attrs: userPermissions.length === 0 ? {} : { userPermissions },
+    attrs:
+      userPermissions.length === 0 ? {} : { [muted ? 'mutedUserPermissions' : 'userPermissions']: userPermissions },
     facts: null,
     references: reader.references,
     unread: reader.unread,

@@ -191,7 +191,7 @@ describe('what refers to the changes of the history of the fixture project', () 
     }
     expect(wrong).toEqual([]);
     // The verdicts of the components the answers find: all but the one of the stretch reference. Those of the
-    // permission sets, the muting permission set and the group are 18 of them (decision record 0125).
+    // profile, the permission sets and the group are 18 of them, 5, 11 and 2 (decision record 0125).
     expect(given).toBe(117);
   });
 

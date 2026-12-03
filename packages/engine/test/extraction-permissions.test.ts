@@ -223,27 +223,73 @@ describe('a profile, a permission set, a muting permission set and a group', () 
       userPermissions: ['ViewAllData', 'ApiEnabled'],
     });
     // A name the snapshot does not hold is a reference all the same, which does not resolve: also the tab of an
-    // object, whose suffix is no prefix of a package. A tab of a package is external.
+    // object, whose suffix is no prefix of a package. A tab of a package is external, the tab of an object of a
+    // package as well as the tab of a page or of a web address, whose name has no suffix.
     const ofPackage = written([
       '<tabVisibilities><tab>ns__Other__c</tab><visibility>Visible</visibility></tabVisibilities>',
+      '<tabVisibilities><tab>ns__Settings</tab><visibility>Visible</visibility></tabVisibilities>',
+      '<tabVisibilities><tab>External__x</tab><visibility>Visible</visibility></tabVisibilities>',
     ]);
     expect(ofAccess(analyseSource(ofPackage.tree, ofPackage.listed)).map(said)).toEqual([
       'Profile:p P.profile-meta.xml:3:27:grants:CustomTab:ns__other__c permission [visible]',
+      'Profile:p P.profile-meta.xml:4:27:grants:CustomTab:ns__settings permission [visible]',
+      'Profile:p P.profile-meta.xml:5:27:grants:CustomTab:External__x (unresolved) permission [visible]',
     ]);
   });
 
-  it('reads a page layout as its name alone, and gives nothing for a standard tab', () => {
+  it('reads a page layout as its name alone, of a package where its object or its own name is, and gives nothing for a standard tab', () => {
     const source = written([
       '<layoutAssignments><layout>Invoice__c-Invoice Layout</layout></layoutAssignments>',
       '<layoutAssignments><layout>Invoice__c-Credit Layout</layout><recordType>Invoice__c.Credit</recordType></layoutAssignments>',
       '<tabVisibilities><tab>standard-Account</tab><visibility>DefaultOn</visibility></tabVisibilities>',
+      '<layoutAssignments><layout>ns__Order__c-Order Layout</layout></layoutAssignments>',
+      '<layoutAssignments><layout>Account-ns__Account Layout</layout></layoutAssignments>',
+    ]);
+    const analysis = analyseSource(source.tree, source.listed);
+    expect(
+      ofAccess(analysis).map((one) => `${one.kind} ${one.toType} ${one.toNameRaw} ${viaOf(one)} ${one.resolution}`),
+    ).toEqual([
+      'references Layout Invoice__c-Invoice Layout layout unresolved',
+      'references Layout Invoice__c-Credit Layout layout unresolved',
+      'references Layout ns__Order__c-Order Layout layout external',
+      'references Layout Account-ns__Account Layout layout external',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('reads what overrides an action for the users of a profile, and the flow and the page of a login flow', () => {
+    const source = written([
+      '<loginFlows><flow>Verify_Device</flow><flowType>UI</flowType><friendlyName>Verify</friendlyName><uiLoginFlowType>VisualWorkflow</uiLoginFlowType></loginFlows>',
+      '<loginFlows><flowType>UI</flowType><friendlyName>Terms</friendlyName><uiLoginFlowType>VisualForce</uiLoginFlowType><vfFlowPage>Terms</vfFlowPage></loginFlows>',
+      '<profileActionOverrides><actionName>View</actionName><content>Invoice_Record_Page</content><formFactor>Large</formFactor><pageOrSobjectType>Invoice__c</pageOrSobjectType><type>Flexipage</type></profileActionOverrides>',
+      '<profileActionOverrides><actionName>Tab</actionName><formFactor>Large</formFactor><pageOrSobjectType>standard-home</pageOrSobjectType><type>Default</type></profileActionOverrides>',
+      '<profileActionOverrides><actionName>View</actionName><content>X</content><formFactor>Large</formFactor><pageOrSobjectType>Account</pageOrSobjectType><type>Unknown</type></profileActionOverrides>',
     ]);
     const analysis = analyseSource(source.tree, source.listed);
     expect(ofAccess(analysis).map((one) => `${one.kind} ${one.toType} ${one.toNameRaw} ${viaOf(one)}`)).toEqual([
-      'references Layout Invoice__c-Invoice Layout layout',
-      'references Layout Invoice__c-Credit Layout layout',
+      'references Flow Verify_Device login-flow',
+      'references ApexPage Terms login-flow',
+      'references FlexiPage Invoice_Record_Page action-override',
     ]);
-    expect(analysis.issues).toEqual([]);
+    // An override of a type that is not known is not read, as of an object.
+    expect(analysis.issues.map((one) => `${one.severity} ${one.code} ${String(one.componentKey)}`)).toEqual([
+      'warning NAME_NOT_READ Profile:p',
+    ]);
+  });
+
+  it('keeps the user permissions a muting permission set takes away under a name of their own', () => {
+    const source = written(
+      [],
+      ['<userPermissions><enabled>true</enabled><name>ExportReport</name></userPermissions>'],
+      [
+        '<userPermissions><enabled>true</enabled><name>ExportReport</name></userPermissions>',
+        '<userPermissions><enabled>false</enabled><name>ViewSetup</name></userPermissions>',
+      ],
+    );
+    const attrs = (type: string, name: string): unknown =>
+      analyseSource(source.tree, source.listed).components.find((one) => one.key === key(type, name))?.attrs;
+    expect(attrs('PermissionSet', 'S')).toEqual({ userPermissions: ['ExportReport'] });
+    expect(attrs('MutingPermissionSet', 'M')).toEqual({ mutedUserPermissions: ['ExportReport'] });
   });
 
   it('says that a field or a record type without its object is not read', () => {

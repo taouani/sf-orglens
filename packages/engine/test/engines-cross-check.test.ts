@@ -784,6 +784,33 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     });
   });
 
+  it('counts every pair of a profile, a permission set, a muting permission set and a group with the reason permission', () => {
+    const PROFILE = key('Profile', 'Billing_Clerk');
+    const SET = key('PermissionSet', 'Invoice_Viewer');
+    const MUTING = key('MutingPermissionSet', 'Invoice_No_Create');
+    const GROUP = key('PermissionSetGroup', 'Billing_Team');
+    const grant = (from: ComponentKey, to: ComponentKey, more: Partial<Reference> = {}): Reference =>
+      reference(from, to, { kind: 'grants', origin: 'parser:xml', attrs: { via: 'permission' }, ...more });
+    const components = [
+      // A grant on a standard field and on a standard object counts as a grant, not as a standard field or object.
+      component(PROFILE, {}, [
+        grant(PROFILE, AMOUNT),
+        grant(PROFILE, ACCOUNT_NAME, { resolution: 'external' }),
+        grant(PROFILE, ACCOUNT, { resolution: 'external' }),
+      ]),
+      component(SET, {}, [grant(SET, INVOICE)]),
+      component(MUTING, {}, [grant(MUTING, INVOICE, { attrs: { via: 'permission', muted: true } })]),
+      component(GROUP, {}, [defined(GROUP, SET, 'group'), defined(GROUP, MUTING, 'group')]),
+    ];
+    const analysedTypes = [...TYPES, 'Profile', 'PermissionSet', 'MutingPermissionSet', 'PermissionSetGroup'];
+    expect(crossCheck({ ...input([], components), analysedTypes })).toMatchObject({
+      rowsCompared: 0,
+      missed: [],
+      onlyOrgLens: [],
+      notReported: [{ reason: 'permission', pairs: 7 }],
+    });
+  });
+
   it('compares the custom fields of an email template, and counts what a report type and a quick action name', () => {
     const TEMPLATE = key('EmailTemplate', 'Billing/Overdue');
     const REPORT_TYPE = key('ReportType', 'Invoices');

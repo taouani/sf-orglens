@@ -1235,7 +1235,7 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
     store.close();
   });
 
-  it('counts the issues that bear on an answer: errors but for those the coverage tells, and warnings about versions of flows', () => {
+  it('counts the issues that bear on an answer: errors but for those the coverage tells, and warnings about versions of flows and access', () => {
     const store = open();
     const id = snapshot(store);
     const other = snapshot(store, 'other');
@@ -1266,6 +1266,9 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
       read('warning', 'FLOW_VERSION_UNKNOWN', { flow: 'F', state: 'Draft', reason: 'no-definition', types: ['Flow'] });
       read('warning', 'FLOW_VERSION_UNKNOWN', { flow: 'G', state: 'Draft', reason: 'no-definition' });
       read('warning', 'FLOW_VERSION_UNKNOWN', { flow: 'H', types: 'Flow' });
+      // Profiles and permission sets that hold only the access of their chunk count in the same way (decision record
+      // 0125).
+      read('warning', 'ACCESS_INCOMPLETE', { types: ['PermissionSet', 'Profile'] });
       addIssue(store, other, {
         severity: 'error',
         code: 'FOLDER_MISSING',
@@ -1281,6 +1284,14 @@ describe.each(DRIVERS)('the analysis of a snapshot with $name', (driver) => {
     expect(countIssues(store, id, ['CustomTab', 'ListView', 'Report', 'WebLink'])).toMatchObject({ read: 7 });
     expect(countIssues(store, id, ['Flow'])).toEqual({ read: 4, analysis: 0, readWarnings: 1 });
     expect(countIssues(store, id, ['ApexClass', 'Flow'])).toEqual({ read: 4, analysis: 0, readWarnings: 1 });
+    expect(countIssues(store, id, ['Flow', 'Profile'])).toEqual({ read: 4, analysis: 0, readWarnings: 2 });
+    // The two count only for the types an answer says they bear on, while the errors count for every type covered.
+    expect(countIssues(store, id, ['Flow', 'ListView', 'Profile'], ['Profile'])).toEqual({
+      read: 5,
+      analysis: 0,
+      readWarnings: 1,
+    });
+    expect(countIssues(store, id, ['Flow', 'Profile'], [])).toEqual({ read: 4, analysis: 0, readWarnings: 0 });
     writeAnalysis(
       store,
       id,

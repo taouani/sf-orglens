@@ -83,7 +83,10 @@ export type Via =
    * object, of a field, or to another custom metadata type.
    */
   | 'value'
-  /** The page or component that overrides an action of an object, such as the Lightning page of its records. */
+  /**
+   * The page or component that overrides an action of an object, such as the Lightning page of its records, and that a
+   * profile sets for an action of its users.
+   */
   | 'action-override'
   /** A child relationship a report type joins: the reference is to the lookup field that defines it. */
   | 'join'
@@ -113,7 +116,9 @@ export type Via =
   /** A permission set or a muting permission set that a permission set group holds. */
   | 'group'
   /** The page layout a profile assigns to the records of an object, or of a record type of it. */
-  | 'layout';
+  | 'layout'
+  /** The flow or the Visualforce page that a login flow of a profile runs when its users log in. */
+  | 'login-flow';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';

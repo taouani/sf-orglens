@@ -356,22 +356,28 @@ const OVERRIDDEN_BY: ReadonlyMap<string, { readonly type: string; readonly orTyp
 const NOT_OVERRIDDEN: ReadonlySet<string> = new Set(['standard', 'default']);
 
 /**
+ * The page or component that an override of an action names, as an object writes it (`actionOverrides`) and a profile
+ * (`profileActionOverrides`, decision record 0125): a reference with the `via` `action-override`.
+ */
+export function readActionOverride(reader: Reader, override: XmlElement): void {
+  const type = childOf(override, 'type');
+  const kind = textOf(type);
+  // Salesforce writes the types in lowercase in its documentation, and files write them with capitals.
+  if (kind !== null && NOT_OVERRIDDEN.has(foldName(kind))) return;
+  const by = kind === null ? undefined : OVERRIDDEN_BY.get(foldName(kind));
+  // An override of a type that is not known here names nothing that could be found: it is not read, and a
+  // warning says so. So does one without a type, which Salesforce refuses.
+  if (by === undefined) reader.refuse(kind === null ? childOf(override, 'content') : type, 'override-type');
+  else reader.name(childOf(override, 'content'), (at) => ({ form: 'component', ...by, at, via: 'action-override' }));
+}
+
+/**
  * What the element of an object says. Its fields and rules are read on their own. An object refers to the page or
  * component that each override of one of its actions names, whatever the action and the form factor.
  */
 export function readObject(document: XmlDocument, element: XmlElement): ElementReading {
   const reader = new Reader(document);
-  for (const override of childrenOf(element, 'actionOverrides')) {
-    const type = childOf(override, 'type');
-    const kind = textOf(type);
-    // Salesforce writes the types in lowercase in its documentation, and files write them with capitals.
-    if (kind !== null && NOT_OVERRIDDEN.has(foldName(kind))) continue;
-    const by = kind === null ? undefined : OVERRIDDEN_BY.get(foldName(kind));
-    // An override of a type that is not known here names nothing that could be found: it is not read, and a
-    // warning says so. So does one without a type, which Salesforce refuses.
-    if (by === undefined) reader.refuse(kind === null ? childOf(override, 'content') : type, 'override-type');
-    else reader.name(childOf(override, 'content'), (at) => ({ form: 'component', ...by, at, via: 'action-override' }));
-  }
+  for (const override of childrenOf(element, 'actionOverrides')) readActionOverride(reader, override);
   const customSettingsType = textOf(childOf(element, 'customSettingsType'));
   return {
     attrs: customSettingsType === null ? {} : { customSettingsType },

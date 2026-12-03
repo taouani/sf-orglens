@@ -234,6 +234,27 @@ function keyOf(type: string, fullName: string): ComponentKey | null {
   }
 }
 
+/** The suffix of a custom object and of an external object, which a tab of the object has in its name. */
+const OBJECT_SUFFIX = /__[cx]$/i;
+
+/**
+ * The prefix of the package of a component a name of the snapshot does not define, or `null` where it is of none. A
+ * name with a parent, such as the alert `Invoice__c.Overdue`, says with its own part whether it is of a package: the
+ * suffix of the object is no prefix. The record of a custom metadata type is named with its type, which is written
+ * without a suffix, and is of a package when its type is. A tab of an object has the name of the object, with its
+ * suffix, and a page layout the name of its object before a hyphen: it is of a package where its object is, or where
+ * its own name has a prefix (decision record 0125).
+ */
+function packageOf(type: string, name: string): string | null {
+  if (type === 'CustomMetadata') return plainNamespaceOf(name);
+  if (type === 'Layout') {
+    const hyphen = name.indexOf('-');
+    if (hyphen > 0) return namespaceOf(name.slice(0, hyphen)) ?? plainNamespaceOf(name.slice(hyphen + 1));
+  }
+  const own = name.slice(name.lastIndexOf('.') + 1);
+  return type === 'CustomTab' && OBJECT_SUFFIX.test(own) ? namespaceOf(own) : plainNamespaceOf(own);
+}
+
 export function buildModel(input: ModelInput): ObjectModel {
   const { defined, fields } = input;
   /** The objects with a component, and the names used for objects, by folded name with the spelling of the source. */
@@ -291,13 +312,7 @@ export function buildModel(input: ModelInput): ObjectModel {
     const key = keyOf(type, name);
     if (key === null) return unresolved(type);
     if (defined.has(key)) return resolved(key, type);
-    // A name with a parent, such as the alert `Invoice__c.Overdue`, says with its own part whether it is of a
-    // package: the suffix of the object is no prefix. The record of a custom metadata type is named with its
-    // type, which is written without a suffix, and is of a package when its type is.
-    // A tab of an object has the name of the object, with its suffix (decision record 0125).
-    const own = type === 'CustomMetadata' ? name : name.slice(name.lastIndexOf('.') + 1);
-    const ofPackage = type === 'CustomTab' && isCustomName(own) ? namespaceOf(own) : plainNamespaceOf(own);
-    return ofPackage === null ? unresolved(type) : external(key, type);
+    return packageOf(type, name) === null ? unresolved(type) : external(key, type);
   };
 
   const relationship = (objectName: string, name: string): { field: Target; leadsTo: string | null } => {

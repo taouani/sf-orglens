@@ -890,6 +890,35 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(await workspace.impact('fixture', AMOUNT)).toMatchObject({ mayMiss: true, notCovered: { readErrors: 3 } });
     });
 
+    it('counts a warning about the access of profiles or a version of a flow for --outgoing only where it walked such a component', async () => {
+      const { database, workspace } = await setUp();
+      const warnings = async (component: string, outgoing = false): Promise<number> =>
+        (await workspace.impact('fixture', component, { outgoing })).notCovered.analysisWarnings;
+      const asked: readonly (readonly [string, boolean])[] = [
+        [AMOUNT, false],
+        [AMOUNT, true],
+        ['Profile:billing_clerk', true],
+        ['PermissionSetGroup:billing_team', true],
+        ['Flow:invoice_after_save', true],
+      ];
+      const before = await Promise.all(asked.map(([component, outgoing]) => warnings(component, outgoing)));
+      const warn = (code: string, types: string[]): void => {
+        inStore(database, (store) => {
+          addIssue(store, 1, { severity: 'warning', code, message: 'm', componentKey: null, details: { types } });
+        });
+      };
+      // A snapshot of an org whose profiles and permission sets hold only the access of their chunk (decision record
+      // 0125). What refers to a field can miss a grant. What the field refers to cannot, and what a group holds can.
+      warn('ACCESS_INCOMPLETE', ['PermissionSet', 'Profile']);
+      const access = await Promise.all(asked.map(([component, outgoing]) => warnings(component, outgoing)));
+      expect(access.map((count, at) => count - (before[at] ?? 0))).toEqual([1, 0, 1, 1, 0]);
+      // A flow analysed as a version that may not be the one that runs counts in the same way: what the group holds
+      // grants a flow.
+      warn('FLOW_VERSION_UNKNOWN', ['Flow']);
+      const flow = await Promise.all(asked.map(([component, outgoing]) => warnings(component, outgoing)));
+      expect(flow.map((count, at) => count - (access[at] ?? 0))).toEqual([1, 0, 0, 1, 1]);
+    });
+
     it('may miss something when the snapshot holds an analysed type in part', async () => {
       const { database, workspace } = await setUp();
       // What an org leaves behind when it lists six fields more than it hands out.

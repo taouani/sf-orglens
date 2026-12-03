@@ -230,7 +230,8 @@ they have below a package directory, such as `classes/Foo.cls`.
 - **Profiles and permission sets are incomplete.** Salesforce hands out a profile or a permission set with the
   access to the components of the same retrieve only. Because the org is retrieved in chunks, such a file holds a
   part of the access settings. The snapshot says so with the warning `ACCESS_INCOMPLETE` and a note on both
-  types, and an impact answer of the snapshot is not complete (decision record
+  types, and an impact answer of the snapshot is not complete, for `--outgoing` where it holds a profile or a
+  permission set (decision record
   [0125](adr/0125-what-profiles-and-permission-sets-grant.md)). Reading access completely is not built yet.
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
   came back although the org had not listed them, such as an object that came for the sake of its fields
@@ -771,12 +772,16 @@ type or an application that is not visible, a tab that is hidden, or a class tha
 org writes such entries into a profile for every component of a retrieve. A muting permission set `grants` what it
 takes away from the permission sets of its group, with `attrs.muted` true. A permission set group refers to each
 permission set and muting permission set it holds, with the `via` `group`. A profile refers to the page layout it
-assigns to the records of an object or of a record type, with the `via` `layout`, by the name of the layout alone. A
-standard tab, such as `standard-Account`, gives nothing, and a field or a record type written without its object is
-the warning `NAME_NOT_READ`. The user permissions that an entry turns on, such as `ViewAllData`, name no component:
-they are the attribute `userPermissions` of the profile or the set, in the order of the file. The hours and the
-addresses a user can log in from, external data sources and the principals of external credentials are not read. The
-four types are among the types an answer counts as read, and `MutingPermissionSet` is of the logic tier.
+assigns to the records of an object or of a record type, with the `via` `layout`, by the name of the layout alone, to
+the page or component that overrides an action for its users, with the `via` `action-override`, as an object does, and
+to the flow and the Visualforce page of a login flow, with the `via` `login-flow`. A standard tab, such as
+`standard-Account`, gives nothing, and a field or a record type written without its object is the warning
+`NAME_NOT_READ`. The user permissions that an entry turns on, such as `ViewAllData`, name no component: they are the
+attribute `userPermissions` of the profile or the set, in the order of the file, and `mutedUserPermissions` of a muting
+permission set. The hours and the addresses a user can log in from, the data categories, external data sources, the
+principals of external credentials, the addresses of email routing, agents, statuses of presence and any other entry
+are not read. The four types are among the types an answer counts as read, and `MutingPermissionSet` is of the logic
+tier.
 
 Where the code of the snapshot names something in a text, a line under the table counts those names by the step of
 decision record [0012](adr/0012-dynamic-references-and-confidence.md) that found them, and the places where a part of
@@ -1256,7 +1261,8 @@ the answer says whether it is complete, and if not, why. Below the results it na
   for each. For an answer that covers flows, the warnings `FLOW_VERSION_UNKNOWN` of the reading count with them:
   such a flow was analysed as a version that may not be the one that runs. For an answer that covers profiles and
   permission sets, which every answer does, the warning `ACCESS_INCOMPLETE` counts with them too: such a profile or
-  permission set may grant more than its file says (decision record
+  permission set may grant more than its file says. For `--outgoing`, both count only where the component asked about
+  or a result is of a type they name (decision record
   [0125](adr/0125-what-profiles-and-permission-sets-grant.md));
 - for `--outgoing`, how many components of the answer the snapshot does not hold, such as a standard field or a
   component of a package. What such a component refers to is not known.
@@ -1468,7 +1474,7 @@ What is not done, and what a user should know:
 
 - The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component, and
   two corrections the test org showed (run 39 of "Live org"). A test holds them against what the test org said of the
-  validations of the history of the fixture project in that run, and no line contradicts it, but 22 of the 54 lines
+  validations of the history of the fixture project in that run, and no line contradicts it, but 23 of the 55 lines
   are held by no validation (decision record [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md)).
 - The verdict is of what refers to the component, not of the component itself. Salesforce refuses some changes
   whatever refers to them, such as the delete of a record type through the Metadata API, or a change of type between

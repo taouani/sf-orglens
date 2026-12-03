@@ -729,7 +729,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // are defined in the snapshot of the org, and a reference to one of them is resolved there: the lookup of
       // a field, the record a flow updates, the 16 places where Apex uses `Account` as a type, the 3 where DML
       // writes accounts, the 3 where a query or a search reads them, the token of the object that a check of
-      // access names, and the profile that grants access to accounts.
+      // access names, and the permission set that grants access to accounts.
       const undefinedIn = (components: readonly StoredComponent[]): string[] =>
         components.filter((one) => one.path === null).map((one) => one.key);
       const lookupToAccount = (references: readonly StoredReference[]): string[] =>

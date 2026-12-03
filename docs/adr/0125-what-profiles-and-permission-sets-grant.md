@@ -19,9 +19,9 @@ Answer key v4 (`fixtures/expected/answer-key.v4.yaml`) holds 40 references of th
 the group and the muting permission set of the fixture project, written by hand from the files. Run 39 of "Live org"
 retrieved the four types of the test org with every component they can give access to (section 3 of
 [the note of the test org](../research/phase-4/real-org.md)): the five of the project came back with every entry of
-the repository, a profile holds an entry for every class, application and page of the retrieve and for hundreds of
-fields and tabs, most of which give nothing, a permission set holds only the entries that give something, and no row of the
-Dependency API has an end of the four types.
+the repository, a profile holds an entry for every class, application and page of the retrieve, also where it gives
+nothing, as 33 of its 34 entries for classes do, and 943 entries for fields, of which 832 give nothing, a permission
+set holds only the entries that give something, and no row of the Dependency API has an end of the four types.
 
 This record holds the readers. The retrieve of record 0105 comes in a pull request of its own, with a record of its
 own.
@@ -50,28 +50,39 @@ own.
    such an entry into a profile for every component of a retrieve, and the retrieve of record 0105 asks for every
    component.
 3. **A muting permission set** is read as a permission set, and each of its grants has `attrs.muted` true: it takes
-   away what it names from the permission sets of its group.
+   away what it names from the permission sets of its group. The lines of the rules that judge the grants of a
+   permission set judge its grants too: what it mutes goes with a component that is deleted, and stays when the type
+   of a field changes.
 4. **A permission set group refers to each permission set and muting permission set it holds**, `confirmed`, with the
    `via` `group`, in the order of the file.
 5. **A profile refers to the page layout it assigns** to the records of an object or of a record type
    (`layoutAssignments`), with the `via` `layout`, by the name of the layout as a whole. The record type of the
-   assignment is not read again: an entry of `recordTypeVisibilities` grants it where it is visible.
+   assignment is not read again: an entry of `recordTypeVisibilities` grants it where it is visible. A profile also
+   refers to the page or component that overrides an action for its users (`profileActionOverrides`), as an object
+   does with the `via` `action-override` (record [0070](0070-an-object-refers-to-what-overrides-its-actions.md)), and
+   to the flow and the Visualforce page of a login flow (`loginFlows`), with the `via` `login-flow`.
 6. **A standard tab, such as `standard-Account`, gives nothing.** It is no component of the Metadata API, and no key
    names it.
 7. **A field or a record type written without its object is not read**, and the warning `NAME_NOT_READ` says so, as
    any name the reader cannot read.
 8. **The user permissions that an entry turns on**, such as `ViewAllData`, are the attribute `userPermissions` of
-   the profile or the set, in the order of the file. One that is not enabled is not kept. A component without one has
-   the attributes `{}`. They name no component, and are no reference.
-9. **What is not read**: the hours and the addresses a user can log in from, the external data sources, the
-   principals of an external credential, the description and the label of each, and the license of a profile or a
-   permission set.
+   the profile or the set, in the order of the file, and `mutedUserPermissions` of a muting permission set, which takes
+   them away. One that is not enabled is not kept. A component without one has the attributes `{}`. They name no
+   component, and are no reference.
+9. **What is not read**: the hours and the addresses a user can log in from, the data categories a profile shows
+   (`categoryGroupVisibilities`), the external data sources, the principals of an external credential, the addresses
+   of email routing, the agents, the statuses of presence, the definitions of computed summaries, the description and
+   the label of each, the license of a profile or a permission set, and any other entry. Each names a component of a
+   type outside the logic tier, or none.
 10. **`MutingPermissionSet` joins the logic tier**, whose list then has 30 names. The four types are in
     `analysis.types`, and the table of `engines/can-name.ts` no longer has a line for `PermissionSetGroup`: no type it
     holds is left out of an answer.
-11. **The tab of an object has the name of the object, with its suffix**, so a tab whose name ends with `__c` is of a
-    package only where a prefix stands before the name of the object (`ns__Invoice__c`). A tab such as `Other__c`
-    that the snapshot does not hold is `unresolved`, and not of a package `Other`.
+11. **The tab of an object has the name of the object, with its suffix**, so a tab whose name ends with `__c` or
+    `__x` is of a package only where a prefix stands before the name of the object (`ns__Invoice__c`). A tab such as
+    `Other__c` that the snapshot does not hold is `unresolved`, and not of a package `Other`. Any other tab, such as
+    the tab `ns__Settings` of a page, is of the package its prefix names. A page layout has the name of its object
+    before a hyphen, and is of a package where its object is (`ns__Invoice__c-Invoice Layout`) or where its own name
+    has a prefix (`Account-ns__Account Layout`).
 12. **The Dependency API reports none of these pairs** on the test org (run 39): a pair of the four
     types that no row reports is counted in `notReported` with the reason `permission`, and is no issue. It is checked
     before the reasons of a standard field and a standard object, so a grant on `Account` counts as `permission`.
@@ -79,7 +90,11 @@ own.
     [0062](0062-the-active-version-of-a-flow-is-fetched-by-its-number.md)), where it names a type the answer covers. Record
     [0032](0032-reading-an-org.md) gives it to a snapshot of an org whose profiles and permission sets hold only the
     access to the components of their chunk. Before this version these types were not analysed, and an answer said
-    so. Now they are, and an answer of such a snapshot is not complete, while `mayMiss` does not change.
+    so. Now they are, and an answer of such a snapshot is not complete, while `mayMiss` does not change. For what a
+    component refers to, both warnings count only where the start or a result is of a type they name, as a warning of
+    the analysis bears there only where the walk went from its component (record
+    [0074](0074-a-warning-counts-where-it-can-bear-on-the-answer.md)): what a class refers to does not depend on what a
+    profile holds, nor on which version of a flow was read.
 
 ## Consequences
 
