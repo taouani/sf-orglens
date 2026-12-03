@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -46,27 +46,55 @@ describe('the folder of the compile cache', () => {
 });
 
 describe('the binary', () => {
-  it('keeps its compiled code in the folder of the user, and nowhere in the folder it runs in', () => {
-    const home = realpathSync(dirs.next());
-    const cwd = realpathSync(dirs.next());
+  const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url));
+
+  /** The environment of a start with its own home folder and none of the variables of the cache. */
+  function environment(home: string): Record<string, string | undefined> {
     const env: Record<string, string | undefined> = { ...process.env, HOME: home, USERPROFILE: home };
-    // The setup of the tests points every process at a cache of its own. This test asks for the folder of the user.
+    // The setup of the tests points every process at a cache of its own. These tests ask for the folder of the user.
     delete env['NODE_COMPILE_CACHE'];
     delete env['NODE_DISABLE_COMPILE_CACHE'];
     delete env['XDG_CACHE_HOME'];
     env['LOCALAPPDATA'] = join(home, 'AppData', 'Local');
-    const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url));
-    const result = spawnSync(process.execPath, ['--conditions=@sf-orglens/source', bin, '--version'], {
+    return env;
+  }
+
+  function version(cwd: string, env: Record<string, string | undefined>): { status: number | null; stderr: string } {
+    return spawnSync(process.execPath, ['--conditions=@sf-orglens/source', bin, '--version'], {
       cwd,
       env,
       encoding: 'utf8',
     });
+  }
+
+  it('keeps its compiled code in the folder of the user, and nowhere in the folder it runs in', () => {
+    const home = realpathSync(dirs.next());
+    const cwd = realpathSync(dirs.next());
+    const env = environment(home);
+    const result = version(cwd, env);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
     const folder = compileCacheFolder(env, process.platform, home);
     expect(folder).toBeDefined();
     expect(existsSync(folder ?? '')).toBe(true);
     expect(readdirSync(folder ?? '').length).toBeGreaterThan(0);
+    expect(readdirSync(cwd)).toEqual([]);
+  });
+
+  it('starts without the cache, and says nothing, where its folder cannot be made', () => {
+    const home = realpathSync(dirs.next());
+    const cwd = realpathSync(dirs.next());
+    const env = environment(home);
+    // A file where the folder of the caches would be: on Linux $XDG_CACHE_HOME, on Windows %LOCALAPPDATA% and on macOS
+    // ~/Library.
+    const blocked = join(home, 'Library');
+    writeFileSync(blocked, '');
+    env['XDG_CACHE_HOME'] = blocked;
+    env['LOCALAPPDATA'] = blocked;
+    const result = version(cwd, env);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(readdirSync(home)).toEqual(['Library']);
     expect(readdirSync(cwd)).toEqual([]);
   });
 });

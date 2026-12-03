@@ -18,12 +18,16 @@ the same job: most of a start is Node.js compiling the modules the command loads
 Node.js can keep the code it compiles of each module in a folder, and read it from there at the next start instead of
 compiling the module again (`module.enableCompileCache`). It checks each entry against the source of its module and
 compiles the module again where they differ. On a machine of the author (Linux x64, Node.js v24.22.3), `orglens status`
-took 94 to 116 ms with the cache and 120 to 126 ms without it, at the median of three runs of `pnpm run check:startup`. The first start, which writes the cache into an empty folder, took 137 to 172 ms: more than a start without the cache. The cache held 9.0 MB after them.
+took 94 to 116 ms with the cache and 120 to 126 ms without it, at the median of three runs of `pnpm run check:startup`.
+The first start, which writes the cache into an empty folder, took 137 to 172 ms: more than a start without the cache.
+The cache held 9.0 MB after them.
 
-Without a folder, Node.js takes one in the temporary folder of the system (`node-compile-cache`). On Linux every user
-of the machine can write in that folder, and one of them can create the folder of the cache before another user does,
-and put code into it that the OrgLens of the other would load. Whether Node.js refuses such a folder was not tested.
-`tsc` and `eslint` turn the cache on in that folder; they are tools of the repository and are not shipped.
+Without a folder, Node.js takes one in the temporary folder of the system (`node-compile-cache`). On Linux every user of
+the machine can write in that folder, and one of them can create the folder of the cache before another user does, and
+put code into it that the OrgLens of the other would load. The review of the pull request of this record showed that
+Node.js 24.22.3 does not check who owns the folder or an entry: it accepted an entry of a folder of another user that
+anyone could write. `tsc` and `eslint` turn the cache on in that folder; they are tools of the repository and are not
+shipped.
 
 ## Decision
 
@@ -46,7 +50,8 @@ and put code into it that the OrgLens of the other would load. Whether Node.js r
 5. **Tests write no cache outside their home.** Each test process points `NODE_COMPILE_CACHE` at a folder in its own
    home folder (`tools/vitest-setup.js`), which the processes it starts take over. One test starts the binary without
    the variable and with a home folder of its own, and finds the cache in the folder of the user and nothing in the
-   folder it ran in.
+   folder it ran in. Another puts a file where the folder of the caches would be, and the binary starts without the
+   cache and prints nothing.
 
 ## Consequences
 
