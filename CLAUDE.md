@@ -565,6 +565,7 @@ pnpm run bench:corpora      # the time and memory of the built commands on the p
 pnpm run corpora:fetch      # downloads the public test codebases of fixtures/corpora.toml into .corpora
 pnpm run corpora:listing    # their formulas, rules, flows and configuration, with what the analysis reports
 pnpm run corpora:proof      # the proof of Phase 3 on them: counts, the sample, missed names, calls against apex-ls
+pnpm run corpora:history    # the change sets of their last commits against the files Git names
 ```
 
 Run `pnpm run check` before every push.

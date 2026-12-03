@@ -5,9 +5,10 @@
  *   node scripts/fetch-corpora.mjs npsp       fetch the named ones
  *   node scripts/fetch-corpora.mjs --list     print the manifest and fetch nothing
  *
- * A corpus that is already at its commit, with no file changed, is left alone, so the script can run again at any
- * time. Any other content of its folder is deleted and fetched again. Only the one commit is downloaded, without
- * history. Git must be installed. The script needs the network; no test does.
+ * A corpus that is already at its commit, with no file changed and the history its `depth` asks for, is left alone,
+ * so the script can run again at any time. Any other content of its folder is deleted and fetched again. Only the one
+ * commit is downloaded, without history, unless the manifest gives the corpus a `depth`: then that many commits are,
+ * the pinned one and those before it. Git must be installed. The script needs the network; no test does.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -29,7 +30,7 @@ function readManifest(text) {
   if (!Array.isArray(corpora) || corpora.length === 0) throw new Error('corpora.toml lists no corpus.');
   const names = new Set();
   for (const corpus of corpora) {
-    const { name, url, commit, licence, paths, use } = corpus;
+    const { name, url, commit, licence, paths, use, depth = 1 } = corpus;
     const where = `corpus "${String(name)}"`;
     if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error(`${where}: bad name.`);
     if (names.has(name)) throw new Error(`${where}: listed twice.`);
@@ -48,8 +49,11 @@ function readManifest(text) {
     if (paths.some((path) => path.startsWith('/') || path.includes('\\') || path.split('/').includes('..'))) {
       throw new Error(`${where}: a path must stay inside the repository.`);
     }
+    if (!Number.isInteger(depth) || depth < 1 || depth > 1000) {
+      throw new Error(`${where}: the depth must be a whole number of commits from 1 to 1000.`);
+    }
     const unknown = Object.keys(corpus).filter(
-      (key) => !['name', 'url', 'commit', 'licence', 'paths', 'use'].includes(key),
+      (key) => !['name', 'url', 'commit', 'licence', 'paths', 'use', 'depth'].includes(key),
     );
     if (unknown.length > 0) throw new Error(`${where}: unknown key ${unknown.join(', ')}.`);
   }
@@ -80,15 +84,27 @@ function git(cwd, args) {
   return { ok: result.status === 0, out: result.stdout.trim(), err: result.stderr.trim() };
 }
 
+/**
+ * Whether a folder holds the history the manifest asks for: the commit `depth - 1` steps before the pinned one along
+ * the first parents. A fetch of that depth holds it, also where the history merges.
+ */
+const holdsHistory = (dir, depth) =>
+  depth === 1 || git(dir, ['rev-parse', '--verify', '--quiet', `HEAD~${String(depth - 1)}^{commit}`]).ok;
+
 function fetchCorpus(corpus) {
   const dir = join(target, corpus.name);
+  const depth = corpus.depth ?? 1;
   if (existsSync(join(dir, '.git')) && git(dir, ['rev-parse', 'HEAD']).out === corpus.commit) {
     const changed = git(dir, ['status', '--porcelain']);
-    if (changed.ok && changed.out === '') {
+    if (changed.ok && changed.out === '' && holdsHistory(dir, depth)) {
       console.log(`${corpus.name}: already at ${corpus.commit.slice(0, 12)}`);
       return;
     }
-    console.log(`${corpus.name}: files differ from the commit, fetching it again`);
+    console.log(
+      changed.ok && changed.out === ''
+        ? `${corpus.name}: fewer commits than its depth, fetching it again`
+        : `${corpus.name}: files differ from the commit, fetching it again`,
+    );
   }
   rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   mkdirSync(dir, { recursive: true });
@@ -100,7 +116,7 @@ function fetchCorpus(corpus) {
     ['config', 'core.autocrlf', 'false'],
     ['config', 'core.eol', 'lf'],
     ['config', 'core.symlinks', 'false'],
-    ['fetch', '--quiet', '--depth', '1', 'origin', corpus.commit],
+    ['fetch', '--quiet', '--depth', String(depth), 'origin', corpus.commit],
     ['checkout', '--quiet', '--detach', 'FETCH_HEAD'],
   ];
   for (const step of steps) {
@@ -109,9 +125,11 @@ function fetchCorpus(corpus) {
   }
   const head = git(dir, ['rev-parse', 'HEAD']).out;
   if (head !== corpus.commit) fail(`${corpus.name}: fetched ${head}, expected ${corpus.commit}.`);
+  if (!holdsHistory(dir, depth)) fail(`${corpus.name}: the fetch holds fewer than ${String(depth)} commits.`);
   const missing = corpus.paths.filter((path) => !existsSync(join(dir, path)));
   if (missing.length > 0) fail(`${corpus.name}: the commit has no folder ${missing.join(', ')}.`);
-  console.log(`${corpus.name}: fetched ${corpus.commit.slice(0, 12)} (${corpus.licence})`);
+  const history = depth === 1 ? '' : ` with ${String(depth - 1)} commits before it`;
+  console.log(`${corpus.name}: fetched ${corpus.commit.slice(0, 12)}${history} (${corpus.licence})`);
 }
 
 let corpora;
