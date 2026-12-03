@@ -701,8 +701,9 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
       const unchanged: readonly Unchanged[] =
         refreshes === null ? [] : await unchangedSince(store, refreshes, inventory.items);
       // The chunks are planned as for a whole snapshot, and only then lose what is taken over. What Salesforce hands
-      // out of a translation or of the settings of a profile depends on what else the same retrieve asks for, so a
-      // chunk that starts elsewhere gives other files of them: run 45 of "Live org" showed four such components.
+      // out of a translation can depend on what else the same retrieve asks for, so a chunk that starts elsewhere can
+      // give another file of it. In run 45 of "Live org", a refresh whose chunks started elsewhere held four
+      // translations and settings of profiles otherwise than a whole snapshot (decision record 0133).
       const takenOver = new Set(unchanged.map(({ member }) => `${member.type}\n${member.fullName}`));
       const chunks = planChunks(inventory, tuning.chunkWeight)
         .map((chunk) => chunk.filter((member) => !takenOver.has(`${member.type}\n${member.fullName}`)))

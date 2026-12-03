@@ -63,11 +63,12 @@ In short:
   nothing. The retrieve held the flows without their definitions. Record 0128 asks for those too, and with them the
   profile got its 8 entries back, and nothing else of the files, the components, the cross-check or the descriptions
   moved `[run 44]`, which I read as the effect of the definitions `[my reading]` (sections 11 and 12).
-- **A refresh of the test org held each of the five changes and the analysis of a whole snapshot, but 4 components
-  outside the fixture project differed** `[run 45]`: a translation of an object, the translations, and two settings
-  of the profiles, which the org had not changed. Its chunks were planned without what it took over, and so started
-  elsewhere, which I read as the cause `[my reading]`. A refresh now plans the chunks of a whole snapshot and leaves
-  out of them what it takes over. The refresh took 294.5 seconds, the whole snapshot 204.4 (section 13).
+- **A refresh of the test org held each of the five changes, and its analysis found as many components and
+  references as that of a whole snapshot, but 4 components outside the fixture project differed** `[run 45]`: a
+  translation of an object, the translations, and two settings of the profiles, which the org had not changed in what
+  they mean. Its chunks were planned without what it took over, and so started elsewhere, which I read as the cause of
+  at least the translations `[my reading]`. A refresh now plans the chunks of a whole snapshot and leaves out of them
+  what it takes over. The refresh took 294.5 seconds, the whole snapshot 204.4 (section 13).
 
 ## Conditions
 
@@ -570,47 +571,61 @@ and no warning says so: record 0128 left the warning until this run, and it is n
 ## 13. The refresh of run 45 (record 0133)
 
 Run 45 ran the steps "read and refresh" on 3 December 2026 from 20:33 UTC, at the commit of pull request 178, the first
-run with the step "refresh" of work package 8. The step "read" was as in run 44, apart from the times. The step
-"refresh" took a snapshot of the test org, deployed the five changes of the step "dates" (section 4), refreshed the
-snapshot, took a whole snapshot with `--full`, and deployed the five components back as the project holds them. Both
-deploys ended as `Succeeded`, with 5 components changed and no error `[run 45]`.
+run with the step "refresh" of work package 8. In the step "read", the snapshot took 324.2 seconds and was `partial`,
+the fixture project was whole in it (157 components, 188 files), its files and components were the same, the same but
+for defaults or different only by the user of the outbound message in the numbers of run 44 (110, 77 and 1 files; 76,
+79 and 2 components), and the cross-check compared 343 rows, which are 342 pairs, and missed 0. The largest memory of
+the process was 636 MB `[run 45]`. The step "refresh" took a snapshot of the test org, deployed the five changes of the
+step "dates" (section 4), refreshed the snapshot, took a whole snapshot with `--full`, and deployed the five components
+back as the project holds them. Both deploys ended as `Succeeded`, with 5 components changed and no error `[run 45]`.
 
 **What the refresh took over** `[run 45]`. The org listed 1,796 components each time. The refresh took over 30 of
-them, 29 classes and 1 Lightning web component, which are the 30 classes and bundles of the fixture project that did
-not change, and retrieved the rest in 2 chunks, as the two whole snapshots did. Each of the five changes was retrieved,
-and each of their files held the change and was the same as in the whole snapshot. The two snapshots held 5,174 files
-each, were both `partial`, as every snapshot of the test org is, listed, retrieved and analysed each type alike, and
-their analyses were the same in number: 5,315 components and 32,439 references each.
+them, 29 classes and 1 Lightning web component, and the step says that it took over each of the 30 classes and bundles
+of the fixture project that did not change, so the 30 are those. It retrieved the rest in 2 chunks, as the first and
+the whole snapshot did. Each of the five changes was retrieved, and each of their files held the change and was the
+same as in the whole snapshot. The refresh and the whole snapshot held 5,174 files each, were both `partial`, as every
+snapshot of the test org is, and listed, retrieved and analysed each type alike. Their analyses found as many
+components and references: 5,315 and 32,439 each. The step compares the analyses by their numbers.
 
-**What differed** `[run 45]`. 5 paths differed between the refresh and the whole snapshot. None is of a component the
-refresh took over. The org handed out 2 of them otherwise in the first and the whole snapshot too: besides the five
-changes, the comparison of those two found one component outside the fixture project changed, of the type
-`CleanDataService`. The other 3 paths the first and the whole snapshot held alike, all outside the fixture project.
-The comparison of the engine found 5 components that differ between the refresh and the whole snapshot: 1 that the
-org changed between the first and the whole snapshot, and 4 that it did not change, of the types
-`CustomObjectTranslation`, `Translations`, `ProfilePasswordPolicy` and `ProfileSessionSetting`, 1 each. The step
-failed on those 4, as pass mark 4 asks.
+**What differed** `[run 45]`. 5 paths differed between the refresh and the whole snapshot, none of them of a component
+the refresh took over, and the comparison of the engine found 5 components that differ between the two: 1 that the org
+changed between the first and the whole snapshot, and 4 that it did not change, of the types `CustomObjectTranslation`,
+`Translations`, `ProfilePasswordPolicy` and `ProfileSessionSetting`, 1 each. The step failed on those 4, as pass mark
+4 asks. Of the 5 paths, 3 the first and the whole snapshot held alike, and 2 the org handed out otherwise in those two
+as well. Besides the five changes, the comparison of the first and the whole snapshot found one component changed, of
+the type `CleanDataService`, which has one file. No type of the 5 components is analysed, so each of them differs by a
+file, and each holds one of the 5 paths. So one of the 2 paths is of the component of the type `CleanDataService`, and
+the other of one of the 4 components that the org did not change in what they mean: the org handed out that file with
+other bytes in the first and in the whole snapshot, though both were planned alike `[my reading]`. The public log names
+none of these paths.
 
-**Why** `[my reading]`. The first chunk of a snapshot of the test org holds 861 components of 54 types, and the second
-581 of 16 types, in the order of the types and the names (run 45, step "read"). The chunks of the refresh were planned
-of what it did not take over, so without 30 classes the first chunk reached further into the list, and took in
-components that a whole snapshot retrieves with the second. As far as I know, a retrieve hands out the translations only
-of the components it also asks for `[unverified]`, so a translation in either chunk held other entries. Whether the
-settings of a profile depend in the same way on what else their retrieve asks for, the log does not show
-`[unverified]`. Record 0133 now plans the chunks of a refresh as those of a whole snapshot, of everything the org lists,
-and leaves out of each what is taken over. A test with chunks of a small weight holds the retrieves of a refresh
+**Why** `[my reading]`. The first chunk of the snapshot of the step "read" held 861 components of 54 types, and the
+second 581 of 16 types, in the order of the types and the names, and a third retrieve held 4 more. The chunks of the
+refresh were planned of what it did not take over, so without 29 classes and 1 Lightning web component the first
+chunk reached further into the list, and took in components that a whole snapshot retrieves with the second. The log
+does not show the members of a chunk. As far as I know, a retrieve hands out the translations only of the components
+it also asks for `[unverified]`, so a translation in either chunk held other entries. Whether the settings of a profile
+depend in the same way on what else their retrieve asks for, the log does not show `[unverified]`, and one of the 4
+components came back with other bytes from two snapshots that were planned alike, so not every difference need come
+from the chunks. Record 0133 now plans the chunks of a refresh as those of a whole snapshot, of everything the org
+lists, and leaves out of each what is taken over. A test with chunks of a small weight holds the retrieves of a refresh
 against those of a whole snapshot. The next run of the step shows whether the 4 components are then the same.
 
 **The times** `[run 45]`. The first snapshot took 206.7 seconds, the refresh 294.5 and the whole snapshot 204.4. The
 snapshot of the step "read", just before, took 324.2 seconds, of which its first chunk took 171.7 and the retrieve of
-the access components 76.6. A refresh spares the retrieve of 30 of 1,796 components of the test org, and the time of a
-chunk of the same org moved by more than a minute between runs, so I read the 90 seconds as the time the org took, not
-as a cost of the refresh `[my reading]`. The target of 5 minutes for an org of 10,000 components (record 0037) is not
-shown by the test org either way.
+the access components 76.6. The log gives no time of a chunk of the step "refresh", so it does not show where the 90
+seconds more of the refresh went. A refresh asks the org for 30 components fewer than a whole snapshot and does
+nothing more with it, and the first chunk of a snapshot of the test org took 190.6, 143.8 and 171.7 seconds in runs 43,
+44 and 45, so I read the 90 seconds as the time the org took, not as a cost of the refresh `[my reading]`. The next
+run shows the times again. The target of 5 minutes for an org of 10,000 components (record 0037) is not shown by the
+test org either way.
 
-**What the run shows of every snapshot** `[my reading]`. What a chunk gives of a translation depends on what else it
-asks for, in a whole snapshot as in a refresh. A snapshot of an org holds a translation as its chunk gives it, which
-need not be every entry of the org. Two snapshots whose chunks differ, such as an org and its sandbox where one holds
-more, can differ in a translation only for that. The analysis reads no translation, and no type of the logic tier is
-known to behave so, so no impact answer is changed by it, but `orglens compare` can list such a component as changed.
-The plan of the correctness gate takes this up.
+**What the run shows of every snapshot** `[my reading]`. Where what a chunk gives of a translation depends on what else
+it asks for, it does so in a whole snapshot as in a refresh. A snapshot of an org then holds a translation as its chunk
+gives it, which need not be every entry of the org, and two snapshots whose chunks differ, such as an org and its
+sandbox where one holds more, can differ in a translation for that alone. The analysis reads no translation, so no
+impact answer is changed by it, but `orglens compare` can list such a component as changed. A profile, which is of the
+logic tier, depends on what else its retrieve asks for too, as section 3 showed. The retrieve of the access components
+replaces it with what it holds when it is asked for with every component it can give access to (records 0126 and
+0128), and only where that retrieve fails is it kept as its chunk gave it. The plan of the correctness gate takes this
+up.

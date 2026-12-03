@@ -93,24 +93,30 @@ A part, such as a field or a validation rule, comes with its object in a retriev
 
 ## What run 45 changed
 
-Run 45 of "Live org" refreshed a snapshot of the test org on 3 December 2026, after the five changes of the step "dates"
-(section 13 of the [note on the test org](../research/phase-4/real-org.md)). The refresh took over 30 components, 29
-classes and 1 Lightning web component, held each of the five changes, and its analysis was that of a whole snapshot
-taken right after it: 5,315 components and 32,439 references. But 4 components outside the fixture project differed
-between the two, of the types `CustomObjectTranslation`, `Translations`, `ProfilePasswordPolicy` and
-`ProfileSessionSetting`, which the org had not changed: the snapshot before the changes and the whole one held their
-files alike. The chunks of the refresh were planned of what it did not take over, so its first chunk took in components
-that a whole snapshot retrieves with the second. As far as the author knows, a retrieve hands out the translations only
-of the components it also asks for `[unverified]`, and the author reads the four as files whose content depends on what
-else their retrieve asks for, which the run does not show for the settings of a profile.
+Run 45 of "Live org" refreshed a snapshot of the test org on 3 December 2026, after the five changes of the step
+"dates" (section 13 of the [note on the test org](../research/phase-4/real-org.md)). The refresh took over 30
+components, 29 classes and 1 Lightning web component, held each of the five changes, and its analysis found as many
+components and references as that of a whole snapshot taken right after it: 5,315 and 32,439. But 4 components outside
+the fixture project differed between the two, of the types `CustomObjectTranslation`, `Translations`,
+`ProfilePasswordPolicy` and `ProfileSessionSetting`, which the org had not changed in what they mean: the snapshot
+before the changes and the whole one held three of their files alike, and the fourth with other bytes only. The chunks
+of the refresh were planned of what it did not take over, so, as the author reads it, its first chunk took in
+components that a whole snapshot retrieves with the second. The log does not show the members of a chunk. As far as
+the author knows, a retrieve hands out the translations only of the components it also asks for `[unverified]`, and
+the author reads the four as files whose content can depend on what else their retrieve asks for, which the run does
+not show for the settings of a profile.
 
-So the chunks of a refresh are now those of a whole snapshot, less what is taken over, and a chunk that holds only what
-is taken over is not retrieved. No translation and no setting of a profile names a class or a Lightning web component,
-as far as the author knows `[unverified]`, so each chunk of a refresh hands out what the chunk of a whole snapshot hands
-out. A test with chunks of a small weight holds the retrieves of a refresh against those of a whole snapshot. The next
-run of the step shows whether the four components are then the same.
+So the chunks of a refresh are now those of a whole snapshot, less what is taken over, and a chunk that holds only
+what is taken over is not retrieved. No translation and no setting of a profile names a class or a Lightning web
+component, as far as the author knows `[unverified]`, so each chunk of a refresh hands out what the chunk of a whole
+snapshot hands out, but for a profile in a chunk with a class that is taken over, which the retrieve of the access
+components replaces (record [0126](0126-the-access-components-are-retrieved-again-after-the-chunks.md)). A test with
+chunks of a small weight holds the retrieves of a refresh against those of a whole snapshot. The next run of the step
+shows whether the four components are then the same.
 
-The same holds between any two snapshots whose chunks differ, such as an org and its sandbox, where one holds more
-than the other: a translation can differ only because its chunk asked for other components. No type of the logic tier
-is known to behave so, and the analysis reads no translation, so no impact answer is changed by it; a comparison can
-list such a component as changed.
+The same can hold between any two snapshots whose chunks differ, such as an org and its sandbox, where one holds more
+than the other: a translation can differ for that alone. The analysis reads no translation, so no impact answer is
+changed by it, but a comparison can list such a component as changed. A profile, which is of the logic tier, depends on
+what else its retrieve asks for as well (record [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md)).
+The retrieve of the access components replaces it, and only where that retrieve fails is it kept as its chunk gave it,
+as the consequences above say.

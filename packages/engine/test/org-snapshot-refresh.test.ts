@@ -127,11 +127,15 @@ const OF_ACCESS = new Set([
   'RecordType',
   'FlowDefinition',
 ]);
-/** The members of each retrieve of the chunks: not of the retrieve of the access components, which holds a profile. */
+/**
+ * The members of each retrieve of the chunks: not of the retrieve of the access components, which holds a profile, a
+ * class and nothing else than its types. A chunk that holds a class and a profile holds the triggers too.
+ */
 const chunkRetrieves = (): string[][] =>
   metadata.retrieves.filter(
     (members) =>
       !members.some((member) => member.startsWith('Profile:')) ||
+      !members.some((member) => member.startsWith('ApexClass:')) ||
       !members.every((member) => OF_ACCESS.has(member.slice(0, member.indexOf(':')))),
   );
 
@@ -332,9 +336,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     });
 
     it('plans its chunks as a whole snapshot does, and only then leaves out what it takes over', async () => {
-      // What Salesforce hands out of a translation or of the settings of a profile depends on what else the same
-      // retrieve asks for (run 45 of "Live org"). So each chunk of a refresh asks for what the chunk of a whole snapshot
-      // asks for, without what is taken over, and a chunk that holds nothing else is no retrieve.
+      // What Salesforce hands out of a translation can depend on what else the same retrieve asks for (run 45 of "Live
+      // org", decision record 0133). So each chunk of a refresh asks for what the chunk of a whole snapshot asks for,
+      // without what is taken over, and a chunk that holds nothing else is no retrieve.
       const tuning = { chunkWeight: 40 };
       const dir = workspaceDir();
       await snap(dir, { tuning });
