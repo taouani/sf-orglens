@@ -3,14 +3,12 @@
 OrgLens tells you what a change to a Salesforce org will affect before you make it. It reads a live org, a sandbox
 or a Git repository, builds a dependency graph on your own machine, and answers impact questions from that graph.
 
-> **Pre-release.** The project is being built in the open. Phases 0 to 4 are built: the impact answers cover
-> objects, fields and validation rules, flows, workflow rules, Apex classes and triggers, profiles and permission
-> sets, and the other types named below, and two snapshots can be compared. The newest pre-release on npm is version
-> `0.1.0-next.3`, which holds what Phase 3 added ([release notes](docs/releases/v0.1.0-next.3.md)). Version
-> `0.1.0-next.4` holds what Phase 4 added and is published once the maintainer says so
-> ([release notes](docs/releases/v0.1.0-next.4.md)). No version without a pre-release part exists, and until there is
-> one the names, the JSON output and the exit codes can change from one pre-release to the next. Follow the
-> [roadmap](docs/plans/re-architecture-plan.md#roadmap) to see what comes when.
+> **Pre-release.** The project is being built in the open. Phases 0 to 4 are built: the impact answers cover objects,
+> fields and validation rules, flows, workflow rules, Apex classes and triggers, profiles and permission sets, and the
+> other types named below, and two snapshots can be compared. The newest pre-release on npm is version `0.1.0-next.4`,
+> which holds what Phase 4 added ([release notes](docs/releases/v0.1.0-next.4.md)). No version without a pre-release
+> part exists, and until there is one the names, the JSON output and the exit codes can change from one pre-release to
+> the next. Follow the [roadmap](docs/plans/re-architecture-plan.md#roadmap) to see what comes when.
 >
 > ```sh
 > npm install --global sf-orglens@next
