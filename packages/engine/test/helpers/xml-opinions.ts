@@ -49,7 +49,11 @@ const parser = new XMLParser({
   parseTagValue: false,
   parseAttributeValue: false,
   processEntities: true,
-  // Without this, a character reference such as `&#65;` is left as it is written.
+  // Without this, a character reference such as `&#65;` is left as it is written. fast-xml-parser 5.12.1 marks the
+  // option as deprecated and still builds its own decoder of entities from it. The option that replaces it takes a
+  // decoder the caller builds. The parser's own comes from `@nodable/entities`, which would become a dependency of the
+  // tests, and the test would then choose which entities the second opinion knows.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the decoder the parser builds is the one wanted here
   htmlEntities: true,
 });
 
