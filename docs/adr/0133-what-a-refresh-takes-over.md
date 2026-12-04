@@ -78,7 +78,7 @@ A part, such as a field or a validation rule, comes with its object in a retriev
   much shorter than a whole snapshot. The
   target of 5 minutes of record [0037](0037-performance-targets.md) stays open, as record
   0106 says. Part B of the work package measured a refresh of the test org in run 45: it took 294.5 seconds, and a
-  whole snapshot right after it 204.4 (below).
+  whole snapshot right after it 204.4 (below). In run 46 the refresh took 217.1 seconds and the whole snapshot 198.1.
 - A type joins `DATED_TYPES` only with a measure of the test org that shows its date to move, in the pull request that
   adds it, with a test.
 - The analysis, the cross-check, the descriptions and the versions of flows run over the whole new snapshot, as
@@ -120,3 +120,14 @@ changed by it, but a comparison can list such a component as changed. A profile,
 what else its retrieve asks for as well (record [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md)).
 The retrieve of the access components replaces it, and only where that retrieve fails is it kept as its chunk gave it,
 as the consequences above say.
+
+## What run 46 showed
+
+Run 46 of "Live org" ran the step "refresh" again on 3 December 2026, with the chunks of this record (section 14 of the
+note). The refresh took over the same 30 components, held each of the five changes, and held what the whole snapshot
+held: 5,174 files, 5,315 components and 32,439 references, and none of the 4 components of run 45 differed. One file
+differed, of a component of the type `CleanDataService` outside the fixture project, which the org handed out otherwise
+in the snapshot before the changes and in the whole snapshot as well, in run 45 and in run 46, though nothing deployed
+it. The author reads it as a file that the org hands out with other bytes from one retrieve to the next, not as one
+the refresh holds wrongly, and pass mark 4 as met. The report of Phase 4 asks the maintainer whether that one file
+leaves the mark met.

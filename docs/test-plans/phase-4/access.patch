@@ -1,0 +1,64 @@
+diff --git a/force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml b/force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml
+index fd0e3f2..7e54fb2 100644
+--- a/force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml
++++ b/force-app/main/default/mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml
+@@ -3,7 +3,7 @@
+     <label>Invoice No Create</label>
+     <objectPermissions>
+         <allowCreate>true</allowCreate>
+-        <allowDelete>false</allowDelete>
++        <allowDelete>true</allowDelete>
+         <allowEdit>false</allowEdit>
+         <allowRead>false</allowRead>
+         <modifyAllRecords>false</modifyAllRecords>
+diff --git a/force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml b/force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml
+index 2103346..7446f52 100644
+--- a/force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml
++++ b/force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml
+@@ -5,6 +5,5 @@
+     <label>Billing Team</label>
+     <mutingPermissionSets>Invoice_No_Create</mutingPermissionSets>
+     <permissionSets>Invoice_Manager</permissionSets>
+-    <permissionSets>Invoice_Viewer</permissionSets>
+     <status>Updated</status>
+ </PermissionSetGroup>
+diff --git a/force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml b/force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml
+index 9752b95..2a53f7c 100644
+--- a/force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml
++++ b/force-app/main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml
+@@ -13,6 +13,11 @@
+         <name>Approve_Large_Invoices</name>
+     </customPermissions>
+     <description>Reads invoices and the accounts they bill, and every field of a tax code.</description>
++    <fieldPermissions>
++        <editable>false</editable>
++        <field>Invoice__c.Due_Date__c</field>
++        <readable>true</readable>
++    </fieldPermissions>
+     <fieldPermissions>
+         <editable>false</editable>
+         <field>Account.Credit_Limit__c</field>
+diff --git a/force-app/main/default/profiles/Billing_Clerk.profile-meta.xml b/force-app/main/default/profiles/Billing_Clerk.profile-meta.xml
+index 6f5f994..6a65751 100644
+--- a/force-app/main/default/profiles/Billing_Clerk.profile-meta.xml
++++ b/force-app/main/default/profiles/Billing_Clerk.profile-meta.xml
+@@ -16,7 +16,7 @@
+     </customMetadataTypeAccesses>
+     <description>Enters invoices of the standard record type. Sees no credit note.</description>
+     <fieldPermissions>
+-        <editable>true</editable>
++        <editable>false</editable>
+         <field>Invoice__c.Amount__c</field>
+         <readable>true</readable>
+     </fieldPermissions>
+@@ -54,6 +54,10 @@
+         <visibility>DefaultOn</visibility>
+     </tabVisibilities>
+     <userLicense>Salesforce</userLicense>
++    <userPermissions>
++        <enabled>true</enabled>
++        <name>ViewAllData</name>
++    </userPermissions>
+     <userPermissions>
+         <enabled>true</enabled>
+         <name>ActivitiesAccess</name>

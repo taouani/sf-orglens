@@ -1,0 +1,57 @@
+diff --git a/force-app/main/default/classes/InvoiceService.cls b/force-app/main/default/classes/InvoiceService.cls
+index b8b5485..3832adc 100644
+--- a/force-app/main/default/classes/InvoiceService.cls
++++ b/force-app/main/default/classes/InvoiceService.cls
+@@ -6,7 +6,7 @@ public with sharing class InvoiceService {
+ 
+     public static List<Invoice__c> openInvoices(Id accountId) {
+         return [
+-            SELECT Id, Name, Amount__c, Due_Date__c,
++            SELECT Id, Name, Late_Fee__c, Due_Date__c,
+                 Account__r.Tier__c,
+                 (SELECT Quantity__c, Unit_Price__c FROM Lines__r WHERE Is_Billable__c = TRUE)
+             FROM Invoice__c
+diff --git a/force-app/main/default/objects/Invoice__c/fields/Amount__c.field-meta.xml b/force-app/main/default/objects/Invoice__c/fields/Amount__c.field-meta.xml
+index 5909340..87f66f9 100644
+--- a/force-app/main/default/objects/Invoice__c/fields/Amount__c.field-meta.xml
++++ b/force-app/main/default/objects/Invoice__c/fields/Amount__c.field-meta.xml
+@@ -1,7 +1,9 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+     <fullName>Amount__c</fullName>
+-    <label>Amount</label>
++    <label>Total amount</label>
++    <trackTrending>false</trackTrending>
++    <inlineHelpText>The amount.</inlineHelpText>
+     <precision>16</precision>
+     <scale>2</scale>
+     <required>false</required>
+diff --git a/force-app/main/default/objects/Invoice__c/fields/Discount__c.field-meta.xml b/force-app/main/default/objects/Invoice__c/fields/Discount__c.field-meta.xml
+new file mode 100644
+index 0000000..30b74b3
+--- /dev/null
++++ b/force-app/main/default/objects/Invoice__c/fields/Discount__c.field-meta.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
++    <fullName>Discount__c</fullName>
++    <label>Discount</label>
++    <type>Percent</type>
++    <precision>5</precision>
++    <scale>2</scale>
++</CustomField>
+diff --git a/force-app/main/default/objects/Invoice__c/fields/Unused_Field__c.field-meta.xml b/force-app/main/default/objects/Invoice__c/fields/Unused_Field__c.field-meta.xml
+deleted file mode 100644
+index 34077de..0000000
+--- a/force-app/main/default/objects/Invoice__c/fields/Unused_Field__c.field-meta.xml
++++ /dev/null
+@@ -1,9 +0,0 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+-    <fullName>Unused_Field__c</fullName>
+-    <description>Nothing refers to this field. It is the control case of the fixture.</description>
+-    <label>Unused Field</label>
+-    <length>50</length>
+-    <required>false</required>
+-    <type>Text</type>
+-</CustomField>

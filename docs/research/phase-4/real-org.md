@@ -2,7 +2,7 @@
 
 What the runs against the test org showed after the fixture project grew from 148 to 157 components with the
 profile, the permission sets, the group and the muting permission set of Phase 4, recorded on 2 and 3 December 2026.
-Eight runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all started by the maintainer on
+Nine runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are used, all started by the maintainer on
 `main`:
 
 - run 38, with the steps "deploy and read", at the commit of pull request 143;
@@ -19,14 +19,16 @@ Eight runs of the workflow "Live org" (`.github/workflows/live-org.yml`) are use
 - run 44, with the step "read", at the commit of pull request 167, which asks for the definitions of the flows in that
   retrieve (section 12);
 - run 45, with the steps "read and refresh", at the commit of pull request 178, the first run with the refresh of work
-  package 8 (section 13).
+  package 8 (section 13);
+- run 46, with the step "refresh", at the commit of pull request 180, which holds pull request 179, which changed the
+  refresh after run 45 (section 14).
 
 Their logs are public. Every number of the org here is taken from those logs, and the numbers of the project from its
 files. Nothing was read from the org in another way, and no file of the org was kept. The note of Phase 3,
 [`../phase-3/real-org.md`](../phase-3/real-org.md), describes the org and the steps "deploy" and "read". This note says
 what is new: the three steps of work package 2 that answer Q4, Q5 and Q6 of the plan (decision records 0105, 0106 and
 0107), sections 8 to 10 the comparison of work package 3, sections 11 and 12 the retrieve of the access components of
-work package 6, and section 13 the refresh of work package 8. Each claim is marked with the run that shows it, such as
+work package 6, and sections 13 and 14 the refresh of work package 8. Each claim is marked with the run that shows it, such as
 `[run 38]`, or with `[my reading]` where it rests on my reading of the code or the files, or with `[unverified]`.
 
 In short:
@@ -69,6 +71,11 @@ In short:
   they mean. Its chunks were planned without what it took over, and so started elsewhere, which I read as the cause of
   at least the translations `[my reading]`. A refresh now plans the chunks of a whole snapshot and leaves out of them
   what it takes over. The refresh took 294.5 seconds, the whole snapshot 204.4 (section 13).
+- **With the chunks of a whole snapshot, the refresh of the test org held what the whole snapshot held** `[run 46]`:
+  the five changes, the 30 classes and bundles it took over, 5,174 files, 5,315 components and 32,439 references. None
+  of the 4 components of run 45 differed. One file differed, of a component outside the fixture project that the org
+  handed out otherwise in the first and the whole snapshot as well, as in run 45. I read pass mark 4 as met `[my
+  reading]`. The refresh took 217.1 seconds, the whole snapshot 198.1 (section 14).
 
 ## Conditions
 
@@ -617,7 +624,7 @@ the access components 76.6. The log gives no time of a chunk of the step "refres
 seconds more of the refresh went. A refresh asks the org for 30 components fewer than a whole snapshot and does
 nothing more with it, and the first chunk of a snapshot of the test org took 190.6, 143.8 and 171.7 seconds in runs 43,
 44 and 45, so I read the 90 seconds as the time the org took, not as a cost of the refresh `[my reading]`. The next
-run shows the times again. The target of 5 minutes for an org of 10,000 components (record 0037) is not shown by the
+run shows the times again. The target of 5 minutes for an org of 100,000 components (record 0037) is not shown by the
 test org either way.
 
 **What the run shows of every snapshot** `[my reading]`. Where what a chunk gives of a translation depends on what else
@@ -629,3 +636,40 @@ logic tier, depends on what else its retrieve asks for too, as section 3 showed.
 replaces it with what it holds when it is asked for with every component it can give access to (records 0126 and
 0128), and only where that retrieve fails is it kept as its chunk gave it. The plan of the correctness gate takes this
 up.
+
+## 14. The refresh of run 46 (record 0133)
+
+Run 46 ran the step "refresh" alone on 3 December 2026 from 22:30 UTC, at the commit of pull request 180, which holds
+pull request 179: a refresh plans its chunks as a whole snapshot does, of everything the org lists, and leaves out of
+each what it takes over (section 13). The job took 13 minutes. Both deploys ended as `Succeeded`, after 7 and 10
+seconds, with 5 components changed and no error `[run 46]`.
+
+**What the refresh took over** `[run 46]`. The org listed 1,796 components each time, and each of the three snapshots
+was retrieved in 2 chunks. The refresh took over 30 components, 29 classes and 1 Lightning web component, and the step
+says that it took over each of the 30 classes and bundles of the fixture project that did not change, so the 30 are
+those, as in run 45. Each of the five changes was retrieved, and each of their files held the change and was the same
+as in the whole snapshot. The refresh and the whole snapshot held 5,174 files each, were both `partial`, and listed,
+retrieved and analysed each type alike. Their analyses found 5,315 components and 32,439 references each.
+
+**What differed** `[run 46]`. 1 path differed between the refresh and the whole snapshot. It is of no component the
+refresh took over, and the org handed it out otherwise in the first and the whole snapshot as well. The comparison of
+the engine found 1 component that differs between the refresh and the whole snapshot, which both retrieved and which the
+org changed between the first and the whole snapshot: of the type `CleanDataService`, outside the fixture project, which
+the comparison of the first and the whole snapshot found changed besides the five changes, as in run 45. None of the 4
+components of run 45 differed. The step ends with a warning and not with an error: where the org changed nothing between
+the first and the whole snapshot, the refresh holds what the whole snapshot holds, and for the one component the org
+did change, the run cannot show pass mark 4.
+
+**What this shows** `[my reading]`. The 4 components of run 45 came from the plan of the chunks, as section 13 read
+it: with the chunks of a whole snapshot, a refresh holds them as a whole snapshot does. The component of the type
+`CleanDataService` changed between the first and the whole snapshot in both runs, and nothing deployed it: I read that
+the org hands out its file with other bytes from one retrieve to the next, and not that the refresh holds it wrongly.
+The public log does not show what in the file differs, and the analysis reads no file of that type. I read pass mark 4
+as met. The report of the phase asks the maintainer whether that one file leaves it met.
+
+**The times** `[run 46]`. The first snapshot took 301.3 seconds, the refresh 217.1 and the whole snapshot 198.1. In run
+45 the refresh was the slowest of the three, and in run 46 the first snapshot. The refresh asks the org for 30
+components fewer than a whole snapshot and took 19 seconds more here, and 90 more in run 45 `[run 45]` `[run 46]`. I
+read the differences as the time the org took, as section 13 did, and the refresh as no faster than a whole snapshot of
+the test org, since it retrieves the permissions with every object each time (record 0106) `[my reading]`. The step
+prints no memory, so the memory of the refresh is not measured.
