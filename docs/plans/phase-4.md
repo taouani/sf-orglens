@@ -387,8 +387,8 @@ Updated overall plan, test plan with a run on an org of yours and a pull request
 pre-release `0.1.0-next.4` with its release notes, and the draft of the plan of the correctness gate, which comes
 after Phase 4 in the roadmap.
 
-Built on 4 December 2026. The version `0.1.0-next.4` is set, with its release notes, in pull request 185, and run 12
-of the workflow "Pre-release" rehearsed it. The [phase report](../reports/phase-4.md), the
+Built on 3 and 4 December 2026. The version `0.1.0-next.4` is set, with its release notes, in pull request 185, and run
+12 of the workflow "Pre-release" rehearsed it. The [phase report](../reports/phase-4.md), the
 [test plan](../test-plans/phase-4.md) and the updated overall plan are merged in pull request 186, and the draft of the
 plan of the correctness gate in pull request 183. On your word of 4 December 2026 and with your approval, run 13 of the
 workflow published `0.1.0-next.4` on npm and GitHub the same day.

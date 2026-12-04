@@ -43,9 +43,9 @@ Expected: `pnpm install` ends without an error and runs no install script of a d
 `$ tsc -b` and nothing else.
 
 The third line takes the repository to the tag of the pre-release `0.1.0-next.4`: the code of Phase 4 with the version
-number of the pre-release, and this plan with its patch files. The workflow "Pre-release" made the tag when it published
-the version on 4 December 2026. In a clone you made earlier, run `git fetch origin --tags` first. Git says that the
-clone is in "detached HEAD" state, which is expected.
+number of the pre-release, and this plan with its patch files as they were at the close of the phase. The workflow
+"Pre-release" made the tag when it published the version on 4 December 2026. In a clone you made earlier, run
+`git fetch origin --tags` first. Git says that the clone is in "detached HEAD" state, which is expected.
 
 The steps below write `orglens` for the command line of the build, and `check` for a line that holds an answer against
 its golden file. Make both work with the lines for your shell, in the root of the clone:

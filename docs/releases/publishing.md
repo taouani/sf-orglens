@@ -372,13 +372,13 @@ I asked for nothing to be set up on npm before the run. The times are in UTC.
   `npm-next` from 07:17:28 until you approved it, and started at 11:03:57.
 - **npm took both packages without a token, as at the three publishes before,** `@sf-orglens/engine` at 11:04:09 and
   `sf-orglens` at 11:04:14, each with its provenance, and the tag `latest` moved from `0.1.0-next.3` to `0.1.0-next.4`
-  for both. npm said this time, after each move of a tag, that the change "may take a few minutes to take effect".
+  for both. npm again said, after each move of a tag, that the change "may take a few minutes to take effect".
 - **Five of the six installs from npm passed at the fifth try,** between 5 minutes and 27 seconds (Linux) and 7 minutes
-  and 4 seconds (Windows) after the publish of the command line. Their first four tries failed with `ETARGET`.
+  and 3 seconds (Windows) after the publish of the command line. Their first four tries failed with `ETARGET`.
 - **The sixth, on Windows with the npm of Node.js, hung.** Its first four tries failed with `ETARGET` as the others did.
   Its fifth try started at about 11:10:47 and wrote nothing until the job reached its limit of 20 minutes and was
   cancelled at 11:24:35, so the job "Publish on GitHub" was skipped. Why the try hung, the log does not show. I ran the
-  failed jobs of the run again once: the install passed at its first try at 11:26:51, and the release followed. The
+  failed jobs of the run again once: the install passed at its first try at 11:26:50, and the release followed. The
   re-run asked for no approval, since the job in `npm-next` had passed and was not run again.
 - **The tags were right at the first look.** The check of the job "Publish on GitHub" found `next` and `latest` on
   `0.1.0-next.4` for both packages at 11:27:08.
@@ -402,6 +402,9 @@ I asked for nothing to be set up on npm before the run. The times are in UTC.
   the publish on Linux and under eight on Windows. On 4 December 2026 the fifth try passed, five and a half minutes
   after the publish on Linux and seven on Windows. Whether eight tries, which wait eleven minutes in all, are always
   enough is not known.
-- Why an install on Windows hung on 4 December 2026. A try has no limit of its own, so a try that hangs ends only
-  with the limit of its job, and the run needs a re-run of its failed jobs.
+- Why an install on Windows hung on 4 December 2026. A try has no limit of its own, so a try that hangs ends only with
+  the limit of its job, and the run needs a re-run of its failed jobs. In that job the first try printed the last error
+  of npm 49 seconds before the line that says it failed, where the other jobs took a few seconds at most. A try ends
+  when every stream of its process is closed, not when npm ends, so something npm left running may have held the try
+  open. The log does not show it.
 - Staged publishing, the other way for a first publish. Nobody tried it.
