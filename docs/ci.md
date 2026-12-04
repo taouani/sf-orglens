@@ -7,8 +7,8 @@ what the pull request adds, removes and changes, and posts the answer as a comme
 comment (decision record [0121](adr/0121-the-answer-about-the-changes-as-markdown.md)). It needs no secret and no
 org: it reads the repository only.
 
-OrgLens 0.1.0-next.4 is the first version that has `--base`, `--head` and `--markdown`. It is not published yet, and
-until it is, the step that installs it fails.
+OrgLens 0.1.0-next.4 is the first version that has `--base`, `--head` and `--markdown`. It is published on npm since 4
+December 2026.
 
 ## The workflow
 
@@ -174,4 +174,4 @@ that merges a branch, cloned with the depth of `fetch-depth`. It runs three time
 class that does not parse, so that OrgLens ends with `5` and the answer goes into the summary; and with a depth of 1,
 where the first parent is missing, OrgLens ends with `1`, and nothing is posted. It does so on Linux and macOS. On
 Windows it is not run, since the workflow runs on Linux. The first run on GitHub itself is a step of the test
-plan of Phase 4, once 0.1.0-next.4 is published.
+plan of Phase 4 (part K).

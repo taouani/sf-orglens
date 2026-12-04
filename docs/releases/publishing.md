@@ -18,11 +18,14 @@ was the first try of trusted publishing (decision record
 built, was published the same way on 26 November 2026**
 ([run 9](https://github.com/taouani/sf-orglens/actions/runs/45723426510)). **The fourth, `0.1.0-next.3`, with what
 Phase 3 built, was published the same way on 1 December 2026**
-([run 11](https://github.com/taouani/sf-orglens/actions/runs/46733551145)).
+([run 11](https://github.com/taouani/sf-orglens/actions/runs/46733551145)). **The fifth, `0.1.0-next.4`, with what
+Phase 4 built, was published the same way on 4 December 2026**
+([run 13](https://github.com/taouani/sf-orglens/actions/runs/47286549738)).
 [What the first publish showed](#what-the-first-publish-showed),
 [what the second publish showed](#what-the-second-publish-showed),
-[what the third publish showed](#what-the-third-publish-showed) and
-[what the fourth publish showed](#what-the-fourth-publish-showed) are at the end of this page. The steps follow the
+[what the third publish showed](#what-the-third-publish-showed),
+[what the fourth publish showed](#what-the-fourth-publish-showed) and
+[what the fifth publish showed](#what-the-fifth-publish-showed) are at the end of this page. The steps follow the
 pages of npm as I read them on 17 November 2026 and the workflow of your other project. Where a page of npm or GitHub
 reads differently today, the page is right.
 
@@ -30,8 +33,8 @@ reads differently today, the page is right.
 stay as they are: I prepare the version in a pull request and rehearse it, you give your word for that version, I start
 the run, and you approve its job "Publish on npm". Those are steps 1, 2 and 5 to 8 of
 [the first pre-release](#the-first-pre-release) below. That nothing has to be set up rests on the page of npm, which
-says that the first publish through a publisher validates it, and for the third and the fourth publish I asked for
-nothing to be set up. Nobody has looked yet whether the two publishers left "Pending validation".
+says that the first publish through a publisher validates it, and for the third, the fourth and the fifth publish I
+asked for nothing to be set up. Nobody has looked yet whether the two publishers left "Pending validation".
 
 ## Once, before the first pre-release
 
@@ -357,6 +360,34 @@ the tags. I asked for nothing to be set up on npm before the run. The times are 
 - **Not seen in this run either:** a publish that npm refuses, a tag that cannot be moved, and a version that npm says
   exists and does not show.
 
+## What the fifth publish showed
+
+[Run 13 of the workflow](https://github.com/taouani/sf-orglens/actions/runs/47286549738) published `0.1.0-next.4` on
+4 December 2026, from `main` at `3a2f9e4`, the commit that closed Phase 4, which
+[run 12](https://github.com/taouani/sf-orglens/actions/runs/47237545974) had rehearsed. You gave your word at 07:04,
+and I started the run two minutes later. I read its log and the answers of the API of GitHub, and did not look at npm.
+I asked for nothing to be set up on npm before the run. The times are in UTC.
+
+- **Every job before the publish passed at the first attempt,** macOS too. The job "Publish on npm" waited in
+  `npm-next` from 07:17:28 until you approved it, and started at 11:03:57.
+- **npm took both packages without a token, as at the three publishes before,** `@sf-orglens/engine` at 11:04:09 and
+  `sf-orglens` at 11:04:14, each with its provenance, and the tag `latest` moved from `0.1.0-next.3` to `0.1.0-next.4`
+  for both. npm said this time, after each move of a tag, that the change "may take a few minutes to take effect".
+- **Five of the six installs from npm passed at the fifth try,** between 5 minutes and 27 seconds (Linux) and 7 minutes
+  and 4 seconds (Windows) after the publish of the command line. Their first four tries failed with `ETARGET`.
+- **The sixth, on Windows with the npm of Node.js, hung.** Its first four tries failed with `ETARGET` as the others did.
+  Its fifth try started at about 11:10:47 and wrote nothing until the job reached its limit of 20 minutes and was
+  cancelled at 11:24:35, so the job "Publish on GitHub" was skipped. Why the try hung, the log does not show. I ran the
+  failed jobs of the run again once: the install passed at its first try at 11:26:51, and the release followed. The
+  re-run asked for no approval, since the job in `npm-next` had passed and was not run again.
+- **The tags were right at the first look.** The check of the job "Publish on GitHub" found `next` and `latest` on
+  `0.1.0-next.4` for both packages at 11:27:08.
+- **The pre-release on GitHub was created at 11:27,** with the two packages and the file of their checksums, and the
+  tag `v0.1.0-next.4` on `3a2f9e4`.
+- **npm still printed its warning about tokens that bypass the second factor,** which says nothing about this job.
+- **Not seen in this run either:** a publish that npm refuses, a tag that cannot be moved, and a version that npm says
+  exists and does not show.
+
 ## Not known
 
 - What npm answers when it refuses a workflow: which code and which words. The sentences of the job for that
@@ -364,10 +395,13 @@ the tags. I asked for nothing to be set up on npm before the run. The times are 
 - What the version `0.0.0-stage` holds, whether npm makes one for every new package or only for one that is
   published with such a token, and whether it can be removed. The job moves `latest` whether a first version
   has it or not.
-- How long npm takes to show a new version to an install. It was seen four times. On the evening of 17 November
+- How long npm takes to show a new version to an install. It was seen five times. On the evening of 17 November
   2026 the fourth try of an install failed twice, up to four minutes after the publish, and the fifth passed, five and
   a half minutes after it. On 26 November 2026 the sixth try passed, seven and a half minutes after the publish on
   Linux and up to eleven and a half on Windows. On 1 December 2026 the fifth try passed, five and a half minutes after
-  the publish on Linux and under eight on Windows. Whether eight tries, which wait eleven minutes in all, are always
+  the publish on Linux and under eight on Windows. On 4 December 2026 the fifth try passed, five and a half minutes
+  after the publish on Linux and seven on Windows. Whether eight tries, which wait eleven minutes in all, are always
   enough is not known.
+- Why an install on Windows hung on 4 December 2026. A try has no limit of its own, so a try that hangs ends only
+  with the limit of its job, and the run needs a re-run of its failed jobs.
 - Staged publishing, the other way for a first publish. Nobody tried it.

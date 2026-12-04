@@ -19,7 +19,7 @@ The plan is written by the AI assistant that built the phase, addressed to the m
   `orglens compare` and a refresh on an org you know (J), and `orglens impact --base --head` and the workflow of
   [docs/ci.md](../ci.md) on a pull request of yours (K). No command of Phases 2 to 4 has run against an org of yours
   that I know of.
-- Part L installs `0.1.0-next.4` from npm, once it is published.
+- Part L installs `0.1.0-next.4` from npm, where it is published since 4 December 2026.
 
 Every expected output of parts B to F was produced on Linux x64 with Node.js 24.22.3 on 3 December 2026, as the root
 user, with the code of the commit named below. Times, sizes and the ids of commits on your machine will differ.
@@ -43,9 +43,9 @@ Expected: `pnpm install` ends without an error and runs no install script of a d
 `$ tsc -b` and nothing else.
 
 The third line takes the repository to the tag of the pre-release `0.1.0-next.4`: the code of Phase 4 with the version
-number of the pre-release, and this plan with its patch files. The workflow "Pre-release" makes the tag when it
-publishes the version. Before that, use `git checkout main`, which holds the same code. In a clone you made earlier,
-run `git fetch origin --tags` first. Git says that the clone is in "detached HEAD" state, which is expected.
+number of the pre-release, and this plan with its patch files. The workflow "Pre-release" made the tag when it published
+the version on 4 December 2026. In a clone you made earlier, run `git fetch origin --tags` first. Git says that the
+clone is in "detached HEAD" state, which is expected.
 
 The steps below write `orglens` for the command line of the build, and `check` for a line that holds an answer against
 its golden file. Make both work with the lines for your shell, in the root of the clone:
@@ -488,7 +488,7 @@ request whose changes you know.
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | K1  | In a new folder beside a clone of the repository: `orglens init`, `orglens source add repo --kind git --repo <the clone>`, then `orglens impact --base <the base commit> --head <the head commit> --markdown impact.md` | The changes of the pull request: every component it adds, removes and changes, with each member or element that differs, and what refers to each. **Is every change there, and nothing it does not change?** A removed component and a field whose type changed are judged, and the access gained and lost is listed. The command takes two snapshots of the repository. |
 | K2  | Read the answer about each change, a colleague with Apex and administration or you                                                                                                                                      | **Does each answer hold what you know refers to the change, and nothing else?** A verdict you do not agree with is a finding. This is the reading of a person that Q9 asks for, of one pull request.                                                                                                                                                                     |
-| K3  | Copy the workflow of [docs/ci.md](../ci.md) into `.github/workflows/orglens.yml` of a repository of yours on GitHub, open a pull request, and look at the run of "OrgLens"                                              | Once `0.1.0-next.4` is published (part L): the job posts the answer as a comment on the pull request. Each push posts a new comment, and stops a run of the same pull request that is still in progress. From a fork, the job does not post, and the summary of the job holds the answer. Before the publish, the step that installs OrgLens fails, as the page says.    |
+| K3  | Copy the workflow of [docs/ci.md](../ci.md) into `.github/workflows/orglens.yml` of a repository of yours on GitHub, open a pull request, and look at the run of "OrgLens"                                              | The job posts the answer as a comment on the pull request. Each push posts a new comment, and stops a run of the same pull request that is still in progress. From a fork, the job does not post, and the summary of the job holds the answer.                                                                                                                           |
 
 The base commit of a pull request is the commit of its target branch that it starts from: `git merge-base main
 <branch>` gives it, with the name of your branch. The workflow has run only in the package smoke test of this
@@ -497,8 +497,8 @@ client's, its answer stays with you as in part J.
 
 ## L. The pre-release
 
-Version `0.1.0-next.4` is published only once you say so, by the workflow "Pre-release" and with your approval (records
-0050 and 0053). Until then, this part waits.
+Version `0.1.0-next.4` was published on 4 December 2026, on your word, by the workflow "Pre-release" and with your
+approval (records 0050 and 0053).
 
 | #   | Do                                                                                                                                        | Expect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -531,7 +531,7 @@ whatever package has that name.
 ## What I ask you to decide
 
 1. Whether the phase is accepted, after this plan.
-2. Whether `0.1.0-next.4` is published.
+2. Whether `0.1.0-next.4` is published. Done: you said so on 4 December 2026, and it is published.
 3. Who reads part G and the answer of part K: a colleague of yours with Apex and administration, or you (Q9).
 4. Pass mark 6. Done: you chose on 3 December 2026 to report the gap and make the comparison faster in the work of the
    correctness gate.

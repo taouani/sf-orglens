@@ -9,18 +9,18 @@ says for every pass mark and acceptance criterion whether it is met, and lists w
 The [test plan](../test-plans/phase-4.md) holds the checks you can run. Pass mark 6 is missed: on 3 December 2026 you
 chose to report the gap and make the comparison faster at the correctness gate.
 
-| Work package                    | Built                                                                                                                    | Decision records             | Pull requests        |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------- | -------------------- |
-| WP1 What Phase 3 left (Q8)      | 1 and 2 December 2026, in three parts                                                                                    | 0110 to 0112                 | 139, 140, 141        |
-| WP2 Fixture v4 and its key      | 2 December 2026, in four parts. Run 38 deployed the 157 components at the first attempt, and run 39 measured Q4 to Q6    | 0105 to 0107 (from the plan) | 142 to 146, 149      |
-| WP3 The comparison (Q2)         | 2 December 2026, in four parts and fixes after runs 40 and 41. Run 42 met pass mark 2                                    | 0113 to 0117                 | 150 to 155, 157, 159 |
-| WP4 Change sets (Q3)            | 2 December 2026, in three parts                                                                                          | 0118 to 0121                 | 156, 158, 160        |
-| WP5 What breaks (Q6)            | 3 December 2026, in three parts                                                                                          | 0122 to 0124                 | 161, 162, 163        |
-| WP6 Permissions read whole (Q4) | 3 December 2026, in three parts and two fixes after runs 43 and 44                                                       | 0125 to 0129                 | 164 to 169           |
-| WP7 Access (Q7)                 | 3 December 2026, in four parts                                                                                           | 0130 to 0132                 | 170, 171, 172, 174   |
-| WP8 Refresh (Q5)                | 3 December 2026, in two parts and a fix after run 45. Run 46 held the refresh against a whole snapshot (pass mark 4)     | 0133                         | 177, 178, 179        |
-| WP9 Proof and measurements      | 3 December 2026. Pass mark 6 is missed by 0.5 to 1.9 seconds                                                             |                              | 180, 181             |
-| WP10 Phase close                | 3 and 4 December 2026: the version `0.1.0-next.4` is set and is published on your word, and the plan of the gate drafted |                              | 183, 184, 185, 186   |
+| Work package                    | Built                                                                                                                 | Decision records             | Pull requests        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------- | -------------------- |
+| WP1 What Phase 3 left (Q8)      | 1 and 2 December 2026, in three parts                                                                                 | 0110 to 0112                 | 139, 140, 141        |
+| WP2 Fixture v4 and its key      | 2 December 2026, in four parts. Run 38 deployed the 157 components at the first attempt, and run 39 measured Q4 to Q6 | 0105 to 0107 (from the plan) | 142 to 146, 149      |
+| WP3 The comparison (Q2)         | 2 December 2026, in four parts and fixes after runs 40 and 41. Run 42 met pass mark 2                                 | 0113 to 0117                 | 150 to 155, 157, 159 |
+| WP4 Change sets (Q3)            | 2 December 2026, in three parts                                                                                       | 0118 to 0121                 | 156, 158, 160        |
+| WP5 What breaks (Q6)            | 3 December 2026, in three parts                                                                                       | 0122 to 0124                 | 161, 162, 163        |
+| WP6 Permissions read whole (Q4) | 3 December 2026, in three parts and two fixes after runs 43 and 44                                                    | 0125 to 0129                 | 164 to 169           |
+| WP7 Access (Q7)                 | 3 December 2026, in four parts                                                                                        | 0130 to 0132                 | 170, 171, 172, 174   |
+| WP8 Refresh (Q5)                | 3 December 2026, in two parts and a fix after run 45. Run 46 held the refresh against a whole snapshot (pass mark 4)  | 0133                         | 177, 178, 179        |
+| WP9 Proof and measurements      | 3 December 2026. Pass mark 6 is missed by 0.5 to 1.9 seconds                                                          |                              | 180, 181             |
+| WP10 Phase close                | 3 and 4 December 2026: the version `0.1.0-next.4` is set and published on your word, and the plan of the gate drafted |                              | 183 to 187           |
 
 Pull request 138 records your answers. Pull request 176 keeps the temporary files of CI on the disk of the workspace on
 Windows, and 182 keeps a compile cache so that the start-up check holds on slow runners of CI (record 0134, your choice
@@ -278,7 +278,8 @@ the JSON schema and `docs/cli.md` hold the new command. CI passes.
   code a stranger wrote. It needs no secret and no org.
 - **How the workflow is tested.** A test of this repository reads its file and checks its trigger and permissions,
   and runs its steps, the same commands, with the packed build on a repository made by the Git helper. The first run
-  on GitHub is a step of the test plan, on a repository of yours, once `0.1.0-next.4` is published.
+  on GitHub is a step of the test plan, on a repository of yours, with `0.1.0-next.4`, which is published since 4
+  December 2026.
 
 Accepted when each commit of the history of work package 2 gives exactly its changes, the answers of the changes
 have golden files in JSON and Markdown, and the test of the workflow passes. CI passes.
@@ -385,6 +386,12 @@ Accepted when a note in `docs/research/phase-4/` holds each number with how it w
 Updated overall plan, test plan with a run on an org of yours and a pull request of yours, phase report, the
 pre-release `0.1.0-next.4` with its release notes, and the draft of the plan of the correctness gate, which comes
 after Phase 4 in the roadmap.
+
+Built on 4 December 2026. The version `0.1.0-next.4` is set, with its release notes, in pull request 185, and run 12
+of the workflow "Pre-release" rehearsed it. The [phase report](../reports/phase-4.md), the
+[test plan](../test-plans/phase-4.md) and the updated overall plan are merged in pull request 186, and the draft of the
+plan of the correctness gate in pull request 183. On your word of 4 December 2026 and with your approval, run 13 of the
+workflow published `0.1.0-next.4` on npm and GitHub the same day.
 
 ## 6. How the results are proven
 
