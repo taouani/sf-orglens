@@ -6,9 +6,11 @@ impact questions from that graph.
 
 > **Pre-release.** The engine takes snapshots and analyses objects, fields, validation rules, formulas, flows,
 > workflow rules, record types, field sets, records of custom metadata types, email templates, report types, quick
-> actions, Apex classes and triggers and named credentials. It reads Lightning web components, Aura components and
-> Visualforce pages in part. It answers what refers to a component among those types, and names the types an answer
-> does not cover. Its API will change. See the
+> actions, Apex classes and triggers, named credentials, profiles, permission sets, permission set groups and muting
+> permission sets. It reads Lightning web components, Aura components and Visualforce pages in part. It answers what
+> refers to a component among those types, judges each result on a delete or a change of type, compares two
+> snapshots, says who is given access to a component, and names what an answer does not cover. Its API will change.
+> See the
 > [roadmap](https://github.com/taouani/sf-orglens/blob/main/docs/plans/re-architecture-plan.md#roadmap).
 
 Most people want the command line, [`sf-orglens`](https://github.com/taouani/sf-orglens/tree/main/packages/cli).
