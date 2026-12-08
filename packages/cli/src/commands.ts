@@ -27,6 +27,7 @@ import {
   type Verdict,
   type ImpactGaps,
   type ImpactReport,
+  type ListedSnapshot,
   type SnapshotProgress,
   type SourceDeclaration,
   type SourceInput,
@@ -323,6 +324,70 @@ export async function status(context: Context): Promise<Outcome> {
 
 /** The first characters of a commit id, as Git shows it. */
 const shortCommit = (commit: string): string => commit.slice(0, 10);
+
+/** What a listed snapshot was read from: the commit of a repository, the org of an org or a sandbox. */
+function readFrom(snapshot: ListedSnapshot): string {
+  if (snapshot.kind === 'git')
+    return snapshot.commit === null ? 'working tree' : `commit ${shortCommit(snapshot.commit)}`;
+  const parts = [
+    snapshot.orgId === null ? null : `org ${snapshot.orgId}`,
+    snapshot.refreshedFrom === null ? null : `refreshes #${String(snapshot.refreshedFrom)}`,
+  ];
+  return parts.filter((part) => part !== null).join(', ');
+}
+
+/** Whether a listed snapshot is analysed, and by which version of the engine. Empty for one that cannot be. */
+function listedAnalysis(snapshot: ListedSnapshot): string {
+  if (snapshot.status === 'running' || snapshot.status === 'failed') return '';
+  return snapshot.analysis === null ? 'no' : `by engine ${snapshot.analysis.engineVersion}`;
+}
+
+export async function snapshotsList(context: Context, source: string | undefined): Promise<Outcome> {
+  const workspace = await openWorkspace(locator(context));
+  const list = await workspace.snapshots.list({ source });
+  const { snapshots } = list;
+  if (snapshots.length === 0) {
+    return {
+      data: list,
+      lines: [
+        source === undefined
+          ? 'No snapshot has been taken yet. Take one with "orglens snapshot <source>".'
+          : `There is no snapshot of the source "${source}" yet. Take one with "orglens snapshot ${source}".`,
+      ],
+    };
+  }
+  const notDeclared = [...new Set(snapshots.filter((one) => !one.declared).map((one) => one.source))];
+  return {
+    data: list,
+    lines: [
+      ...table(
+        ['SNAPSHOT', 'SOURCE', 'KIND', 'STATUS', 'ENDED', 'ANALYSED', 'READ FROM'],
+        snapshots.map((snapshot) => [
+          `#${String(snapshot.id)}`,
+          snapshot.source,
+          snapshot.kind,
+          snapshot.latest ? `${snapshot.status}, latest` : snapshot.status,
+          snapshot.finishedAt ?? 'not yet',
+          listedAnalysis(snapshot),
+          readFrom(snapshot),
+        ]),
+      ),
+      '',
+      ...snapshots
+        .filter((snapshot) => snapshot.status === 'running')
+        .map(
+          (snapshot) =>
+            `Snapshot #${String(snapshot.id)} of "${snapshot.source}" was begun ${snapshot.startedAt} and has not ended.${
+              snapshot.declared ? ` "orglens snapshot ${snapshot.source}" continues it.` : ''
+            }`,
+        ),
+      ...notDeclared.map(
+        (name) => `The source "${name}" is no longer declared in orglens.toml. Its snapshots stay in the database.`,
+      ),
+      'A command reads the latest snapshot of a source where no number is given. --snapshot <number>, or <source>@<number> for compare, names another.',
+    ],
+  };
+}
 
 function count(number: number, one: string, many: string): string {
   return `${String(number)} ${number === 1 ? one : many}`;
@@ -870,13 +935,23 @@ export async function snapshot(
     );
   }
   const workspace = await openWorkspace(locator(context));
-  const report = await workspace.snapshot(source, {
-    restart: options.restart,
-    full: options.full,
-    crossCheck: options.crossCheck,
-    ref: options.ref,
-    onProgress: progressLines(source, context.progress),
-  });
+  const report = await workspace
+    .snapshot(source, {
+      restart: options.restart,
+      full: options.full,
+      crossCheck: options.crossCheck,
+      ref: options.ref,
+      onProgress: progressLines(source, context.progress),
+    })
+    .catch((error: unknown) => {
+      // `orglens snapshot list` is easily typed for `orglens snapshots list`.
+      if (source !== 'list' || !(error instanceof EngineError) || error.code !== 'SOURCE_NOT_FOUND') throw error;
+      throw new EngineError(error.code, error.message, {
+        hint: 'To list the snapshots that were taken, run: orglens snapshots list',
+        details: error.details ?? {},
+        cause: error,
+      });
+    });
   return {
     data: report,
     lines: coverageLines(report, `Snapshot #${String(report.snapshot.id)} of "${source}" ${verdictOf(report)}`),

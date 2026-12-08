@@ -1,5 +1,5 @@
 /**
- * What `status` and `coverage` say about a snapshot that has no analysis.
+ * What `status`, `coverage` and `snapshots list` say about a snapshot that has no analysis.
  *
  * A snapshot is without one when a version before the analysis took it, or when its analysis failed as a
  * whole. A test of the command line cannot make either happen: it reaches the database only through the
@@ -33,6 +33,12 @@ vi.mock('@sf-orglens/engine', async (original) => {
             analysis: null,
             issues: report.issues.filter((issue) => issue.stage === 'read'),
           };
+        },
+        snapshots: {
+          list: async (options) => {
+            const list = await workspace.snapshots.list(options);
+            return { snapshots: list.snapshots.map((snapshot) => ({ ...snapshot, analysis: null })) };
+          },
         },
         status: async () => {
           const status = await workspace.status();
@@ -96,6 +102,21 @@ describe('a snapshot that is not analysed', () => {
     expect(await orglensJson(dir, ['status'])).toMatchObject({
       code: 0,
       data: { sources: [{ name: 'work', latestSnapshot: { id: 1, analysis: null } }, { name: 'prod' }] },
+    });
+  });
+
+  it('is listed as not analysed', async () => {
+    const dir = projectWorkspace();
+    await orglens(dir, ['snapshot', 'work']);
+    engineState.analysed = false;
+    const run = await orglens(dir, ['snapshots', 'list']);
+    expect(run).toMatchObject({ code: 0, stderr: '' });
+    const lines = run.stdout.split('\n');
+    expect(lines[0]).toBe('SNAPSHOT  SOURCE  KIND  STATUS            ENDED                     ANALYSED  READ FROM');
+    expect(lines[1]).toMatch(/^#1 {8}work {4}git {3}complete, latest {2}\S{24} {2}no {8}working tree$/);
+    expect(await orglensJson(dir, ['snapshots', 'list'])).toMatchObject({
+      code: 0,
+      data: { snapshots: [{ id: 1, latest: true, analysis: null }] },
     });
   });
 

@@ -21,6 +21,7 @@
         "source check",
         "status",
         "snapshot",
+        "snapshots list",
         "analyse",
         "coverage",
         "impact",
@@ -131,6 +132,15 @@
         "ok": { "const": true },
         "command": { "const": "snapshot" },
         "data": { "$ref": "#/$defs/coverage" },
+        "error": { "type": "null" }
+      }
+    },
+    {
+      "title": "snapshots list",
+      "properties": {
+        "ok": { "const": true },
+        "command": { "const": "snapshots list" },
+        "data": { "$ref": "#/$defs/snapshotList" },
         "error": { "type": "null" }
       }
     },
@@ -412,6 +422,102 @@
         "configFiles": { "type": "array", "items": { "type": "string" } },
         "store": { "$ref": "#/$defs/store" },
         "sources": { "type": "array", "items": { "$ref": "#/$defs/sourceStatus" } }
+      }
+    },
+    "snapshotList": {
+      "description": "Every snapshot the workspace database holds, or every snapshot of the source the command names (decision record 0135).",
+      "type": "object",
+      "required": ["snapshots"],
+      "additionalProperties": false,
+      "properties": {
+        "snapshots": {
+          "description": "In the order of their numbers, which is the order they were begun in. Empty where no snapshot was taken, also where the workspace has no database yet.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "source",
+              "kind",
+              "declared",
+              "status",
+              "startedAt",
+              "finishedAt",
+              "engineVersion",
+              "apiVersion",
+              "orgId",
+              "commit",
+              "refreshedFrom",
+              "latest",
+              "analysis"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "description": "The number of the snapshot, which --snapshot and source@number take. The numbers are shared by every source and never used again.",
+                "type": "integer",
+                "minimum": 1
+              },
+              "source": { "description": "The name of the source.", "type": "string" },
+              "kind": { "enum": ["org", "sandbox", "git"] },
+              "declared": {
+                "description": "False where orglens.toml no longer declares the source. Its snapshots stay in the database. `snapshots list` takes the name of such a source, and every other command refuses it.",
+                "type": "boolean"
+              },
+              "status": {
+                "description": "As `status` of the snapshot in the output of `coverage`: `complete` and `partial` ended, `running` has not ended and is continued, or given up, by the next `snapshot` of the source, and `failed` was given up.",
+                "enum": ["running", "complete", "partial", "failed"]
+              },
+              "startedAt": { "description": "UTC, as in 2026-01-31T09:30:00.000Z.", "type": "string" },
+              "finishedAt": {
+                "description": "When the snapshot ended, or for one that was given up, when it was given up. Null for a snapshot that has not ended.",
+                "type": ["string", "null"]
+              },
+              "engineVersion": { "description": "The version of the engine that took it.", "type": "string" },
+              "apiVersion": {
+                "description": "The version of the Metadata API an org or a sandbox was read with. Null for a source of the kind git.",
+                "type": ["string", "null"]
+              },
+              "orgId": {
+                "description": "The id of the org an org or a sandbox was read from. Null for a source of the kind git, and for a snapshot of an org or a sandbox whose source named no org when the database was brought to schema 16 (decision record 0116).",
+                "type": ["string", "null"]
+              },
+              "commit": {
+                "description": "As `commit` of the snapshot in the output of `coverage`: the full id of the commit whose content the snapshot holds, or null.",
+                "type": ["string", "null"]
+              },
+              "refreshedFrom": {
+                "description": "As `refreshedFrom` of the snapshot in the output of `coverage`: the snapshot of the same source that a snapshot of an org or a sandbox refreshed, or null.",
+                "type": ["integer", "null"],
+                "minimum": 1
+              },
+              "latest": {
+                "description": "True for the latest snapshot of its source that ended complete or partial: the one coverage, impact, access, analyse and compare read where no number is given. A source has one at most.",
+                "type": "boolean"
+              },
+              "analysis": {
+                "description": "The analysis the snapshot has. Null for a snapshot that was not analysed, which `orglens analyse` analyses where it ended, and for one that has not ended or was given up.",
+                "anyOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "required": ["engineVersion", "analysedAt", "components", "references"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "engineVersion": {
+                        "description": "The version of the engine that analysed it.",
+                        "type": "string"
+                      },
+                      "analysedAt": { "type": "string" },
+                      "components": { "type": "integer", "minimum": 0 },
+                      "references": { "type": "integer", "minimum": 0 }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "coverage": {

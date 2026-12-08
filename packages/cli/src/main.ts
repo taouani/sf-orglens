@@ -9,6 +9,7 @@ import {
   impact,
   init,
   snapshot,
+  snapshotsList,
   sourceAdd,
   sourceCheck,
   sourceLink,
@@ -259,6 +260,27 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         options: { restart?: boolean; full?: boolean; crossCheck?: boolean; ref?: string },
         command: Command,
       ) => run('snapshot', (context) => snapshot(context, name, options))(command),
+    );
+
+  const snapshots = program
+    .command('snapshots')
+    .summary('list the snapshots that were taken')
+    .description('Lists the snapshots the workspace database holds.')
+    .helpCommand(false);
+
+  snapshots
+    .command('list')
+    .summary('list every snapshot, or every snapshot of one source')
+    .description(
+      'Lists every snapshot the workspace database holds, in the order of their numbers, with its source, its status, ' +
+        'when it ended, whether it is analysed, and the commit or the org it was read from. ' +
+        'The latest snapshot of each source, which a command reads where no number is given, is marked. ' +
+        'A snapshot that has not ended, one that was given up and one of a source that is no longer declared ' +
+        'are listed too. Reads only.',
+    )
+    .argument('[source]', 'list only the snapshots of this source')
+    .action((name: string | undefined, _options: unknown, command: Command) =>
+      run('snapshots list', (context) => snapshotsList(context, name))(command),
     );
 
   program

@@ -1,0 +1,20 @@
+Usage: orglens snapshots list [options] [source]
+
+Lists every snapshot the workspace database holds, in the order of their
+numbers, with its source, its status, when it ended, whether it is analysed, and
+the commit or the org it was read from. The latest snapshot of each source,
+which a command reads where no number is given, is marked. A snapshot that has
+not ended, one that was given up and one of a source that is no longer declared
+are listed too. Reads only.
+
+Arguments:
+  source                list only the snapshots of this source
+
+Options:
+  -h, --help            show help and exit
+
+Global Options:
+  -V, --version         print the version and exit
+  --json                write the result as one line of JSON
+  --workspace <folder>  the workspace folder (default: found from the current
+                        folder upwards)

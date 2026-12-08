@@ -34,7 +34,7 @@ or a Git repository, builds a dependency graph on your own machine, and answers 
 > the changes between two commits of a repository, and `--markdown` writes them as a comment for a pull request, which
 > the workflow of [docs/ci.md](docs/ci.md) posts. `orglens access` names the profiles, permission sets and groups that
 > give access to a component, and for an object or a field the Apex that reads or writes it. The commands are `init`,
-> `source`, `snapshot`, `analyse`, `coverage`, `impact`, `compare`, `access`, `status` and `doctor`. See
+> `source`, `snapshot`, `snapshots`, `analyse`, `coverage`, `impact`, `compare`, `access`, `status` and `doctor`. See
 > [docs/cli.md](docs/cli.md) and [docs/configuration.md](docs/configuration.md).
 
 ## What it will do

@@ -362,6 +362,76 @@ export function readRunningSnapshot(store: Store, source: string): SnapshotRecor
   return row === undefined ? undefined : record(row);
 }
 
+/** A snapshot as the list of every snapshot shows it (decision record 0135). */
+export interface ListedSnapshotRecord {
+  readonly id: number;
+  readonly source: string;
+  readonly kind: SourceKind;
+  readonly status: SnapshotStatus;
+  readonly startedAt: string;
+  readonly finishedAt: string | null;
+  readonly engineVersion: string;
+  readonly apiVersion: string | null;
+  readonly orgId: string | null;
+  readonly gitCommit: string | null;
+  readonly refreshedFrom: number | null;
+  /** True for the latest snapshot of its source that ended complete or partial, as `readSnapshot` finds it. */
+  readonly latest: boolean;
+  /** The analysis the snapshot has, or `null`. */
+  readonly analysis: {
+    readonly engineVersion: string;
+    readonly analysedAt: string;
+    readonly components: number;
+    readonly references: number;
+  } | null;
+}
+
+/**
+ * Every snapshot the database holds, of every source or of the source with the given name, in the order they were
+ * begun, which is the order of their numbers. It reads only columns of the snapshot, of its source and of its
+ * analysis: it counts no file, so that a database of many large snapshots is listed at once.
+ */
+export function listSnapshots(store: Store, source?: string): ListedSnapshotRecord[] {
+  const rows = store.all(
+    `SELECT n.id AS id, s.name AS source, s.kind AS kind, n.status AS status,
+            n.started_at AS started_at, n.finished_at AS finished_at, n.engine_version AS engine_version,
+            n.api_version AS api_version, n.org_id AS org_id, n.git_commit AS git_commit,
+            n.refreshed_from AS refreshed_from,
+            n.id = (SELECT MAX(m.id) FROM snapshot m
+                     WHERE m.source_id = n.source_id AND m.status IN ('complete', 'partial')) AS latest,
+            a.engine_version AS analysed_by, a.analysed_at AS analysed_at, a.components AS components,
+            a.refs AS refs
+       FROM snapshot n JOIN source s ON s.id = n.source_id
+       LEFT JOIN snapshot_analysis a ON a.snapshot_id = n.id
+      ${source === undefined ? '' : 'WHERE s.name = ?'}
+      ORDER BY n.id`,
+    ...(source === undefined ? [] : [source]),
+  );
+  return rows.map((row) => ({
+    id: Number(row['id']),
+    source: String(row['source']),
+    kind: String(row['kind']) as SourceKind,
+    status: String(row['status']) as SnapshotStatus,
+    startedAt: String(row['started_at']),
+    finishedAt: text(row['finished_at']),
+    engineVersion: String(row['engine_version']),
+    apiVersion: text(row['api_version']),
+    orgId: text(row['org_id']),
+    gitCommit: text(row['git_commit']),
+    refreshedFrom: row['refreshed_from'] === null ? null : Number(row['refreshed_from']),
+    latest: Number(row['latest']) === 1,
+    analysis:
+      row['analysed_at'] === null
+        ? null
+        : {
+            engineVersion: String(row['analysed_by']),
+            analysedAt: String(row['analysed_at']),
+            components: Number(row['components']),
+            references: Number(row['refs']),
+          },
+  }));
+}
+
 /** The coverage of a snapshot, sorted by type. */
 export function readCoverage(store: Store, snapshotId: number): TypeCoverage[] {
   return store

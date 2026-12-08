@@ -456,6 +456,62 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('snapshot
     expect((await workspace.coverage('main', { snapshot: 2 })).snapshot.source).toBe('main');
   });
 
+  it('lists every snapshot: none without a database, those of every source or of one, and of a source removed', async () => {
+    const { repo, commit, workspace, database } = await setUp();
+    expect(await workspace.snapshots.list()).toEqual({ snapshots: [] });
+    expect(await workspace.snapshots.list({ source: 'work' })).toEqual({ snapshots: [] });
+    // Asking does not create the database.
+    expect(existsSync(database)).toBe(false);
+    expect(await failure(() => workspace.snapshots.list({ source: 'nowhere' }))).toMatchObject({
+      code: 'SOURCE_NOT_FOUND',
+      details: { source: 'nowhere' },
+    });
+
+    await workspace.snapshot('work');
+    await workspace.snapshot('main');
+    repo.write(CLASS, 'public class Greeter {}\n');
+    await workspace.snapshot('work');
+    const { snapshots } = await workspace.snapshots.list();
+    expect(snapshots.map(({ id, source, latest, commit: of }) => ({ id, source, latest, commit: of }))).toEqual([
+      { id: 1, source: 'work', latest: false, commit },
+      { id: 2, source: 'main', latest: true, commit },
+      { id: 3, source: 'work', latest: true, commit: null },
+    ]);
+    expect(snapshots[0]).toMatchObject({
+      kind: 'git',
+      declared: true,
+      status: 'complete',
+      apiVersion: null,
+      orgId: null,
+      refreshedFrom: null,
+      analysis: { components: expect.any(Number) as number, references: expect.any(Number) as number },
+    });
+    expect((await workspace.snapshots.list({ source: 'work' })).snapshots.map(({ id }) => id)).toEqual([1, 3]);
+    // The hint of a number that is not one of the source names the list.
+    expect(await failure(() => workspace.coverage('work', { snapshot: 2 }))).toMatchObject({
+      hint: 'Every snapshot of the source is listed by: orglens snapshots list work',
+    });
+
+    // The snapshots of a source that is no longer declared stay, and are listed with the others.
+    await workspace.sources.remove('main');
+    const after = await openWorkspace({ root: workspace.root, env });
+    expect((await after.snapshots.list()).snapshots.map(({ id, declared }) => [id, declared])).toEqual([
+      [1, true],
+      [2, false],
+      [3, true],
+    ]);
+    // The list names it by its snapshots, which every other command refuses.
+    expect(
+      (await after.snapshots.list({ source: 'main' })).snapshots.map(({ id, declared }) => [id, declared]),
+    ).toEqual([[2, false]]);
+    expect((await failure(() => after.coverage('main'))).code).toBe('SOURCE_NOT_FOUND');
+    // A name that is neither declared nor known to the database.
+    expect(await failure(() => after.snapshots.list({ source: 'nowhere' }))).toMatchObject({
+      code: 'SOURCE_NOT_FOUND',
+      details: { source: 'nowhere' },
+    });
+  });
+
   it('never changes the source: not the working tree, not the repository', async () => {
     const { repo, workspace } = await setUp({ '.gitignore': '.orglens/\norglens.toml\n' });
     const before = folderFingerprint(join(repo.dir, '.git'));

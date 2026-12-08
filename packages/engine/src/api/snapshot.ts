@@ -25,6 +25,7 @@ import {
   ensureSource,
   finishSnapshot,
   insertSnapshot,
+  listSnapshots,
   readCoverage,
   readIssues,
   readSnapshot,
@@ -231,7 +232,7 @@ export function noSnapshot(source: string, id?: number): EngineError {
       hint:
         id === undefined
           ? `Take one with: orglens snapshot ${source}`
-          : 'The latest snapshot of each source is shown by: orglens status',
+          : `Every snapshot of the source is listed by: orglens snapshots list ${source}`,
       details: { source, snapshot: id ?? null },
     },
   );
@@ -242,6 +243,76 @@ export function coverageOf(store: Store, source: string, id?: number): CoverageR
   const found = snapshotReport(store, source, id);
   if (found === undefined) throw noSnapshot(source, id);
   return found;
+}
+
+/** One snapshot of the list of every snapshot the database holds (decision record 0135). */
+export interface ListedSnapshot {
+  /** The number of the snapshot, which `--snapshot` and `source@number` take. */
+  readonly id: number;
+  /** The name of the source. */
+  readonly source: string;
+  readonly kind: 'org' | 'sandbox' | 'git';
+  /** False where `orglens.toml` no longer declares the source. Its snapshots stay in the database. */
+  readonly declared: boolean;
+  /** As in `SnapshotInfo`: `running` has not ended, and `failed` was given up. */
+  readonly status: 'running' | 'complete' | 'partial' | 'failed';
+  readonly startedAt: string;
+  readonly finishedAt: string | null;
+  /** The version of the engine that took it. */
+  readonly engineVersion: string;
+  /** The version of the Metadata API an org was read with. `null` for a Git source. */
+  readonly apiVersion: string | null;
+  /**
+   * The id of the org it was read from. `null` for a Git source, and for a snapshot of an org whose source named no org
+   * when the database was brought to schema 16 (decision record 0116).
+   */
+  readonly orgId: string | null;
+  /** The commit whose content a snapshot of a Git source holds, if it holds exactly that. */
+  readonly commit: string | null;
+  /** The snapshot of the same source that this snapshot of an org refreshed, or `null` (decision record 0133). */
+  readonly refreshedFrom: number | null;
+  /**
+   * True for the latest snapshot of its source that ended complete or partial: the one `coverage`, `impact`, `access`,
+   * `analyse` and `compare` read where no number is given.
+   */
+  readonly latest: boolean;
+  /** The analysis the snapshot has, or `null` where it has none. */
+  readonly analysis: {
+    readonly engineVersion: string;
+    readonly analysedAt: string;
+    readonly components: number;
+    readonly references: number;
+  } | null;
+}
+
+export interface SnapshotList {
+  /** In the order of their numbers, which is the order they were begun in. */
+  readonly snapshots: readonly ListedSnapshot[];
+}
+
+/**
+ * Every snapshot the database holds, or every snapshot of one source, with whether `orglens.toml` still declares its
+ * source.
+ */
+export function snapshotList(store: Store, declared: ReadonlySet<string>, source?: string): SnapshotList {
+  return {
+    snapshots: listSnapshots(store, source).map((snapshot) => ({
+      id: snapshot.id,
+      source: snapshot.source,
+      kind: snapshot.kind,
+      declared: declared.has(snapshot.source),
+      status: snapshot.status,
+      startedAt: snapshot.startedAt,
+      finishedAt: snapshot.finishedAt,
+      engineVersion: snapshot.engineVersion,
+      apiVersion: snapshot.apiVersion,
+      orgId: snapshot.orgId,
+      commit: snapshot.gitCommit,
+      refreshedFrom: snapshot.refreshedFrom,
+      latest: snapshot.latest,
+      analysis: snapshot.analysis,
+    })),
+  };
 }
 
 const now = (): string => new Date().toISOString();
