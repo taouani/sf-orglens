@@ -54,14 +54,21 @@ The statements below are choices of the author of this record. The maintainer ca
 4. **`Label.get(...)` and `Label.translationExists(...)`** name a label by a text, which is not read. They give nothing,
    as before.
 5. **A variable or a constant that code reads or sets through a class whose code is not read** `reads` the class, and
-   `writes` it where the code assigns to it, `confirmed`, with the `via` `field`, as a value of an enum reads its enum
-   (record 0089, point 6). Nothing is known of what it holds, so its value has no known type. A class of a package
-   whose code is hidden is such a class too.
+   `writes` it where the code assigns to it, `confirmed`, as a value of an enum reads its enum (record 0089, point 6),
+   with the `via` of the place, `field`, or `soql` in a bind of a query, as a member of a class of the snapshot has it.
+   Nothing is known of what it holds, so its value has no known type. A class of a package whose code is hidden is
+   such a class too. A variable that a class of the snapshot has from a class it extends whose code is not read, named
+   without the name of that class (`flag`, `this.flag`, `Mine.flag`), still gives nothing: only `super.flag` and the
+   name of the class whose code is not read refer to it. That gap was there before, and is left for a later
+   correction.
 6. **The file of a lookup field comes first only where it says where the lookup leads**: it names the object it
    points at, or it is a hierarchy field, which points at its own object. Otherwise, where the org described the
    object, the description says where the relationship leads, and only where the description does not name the
    relationship does the resolver take the short lists. The field behind the relationship is still the one the file
-   defines, `resolved`. This narrows point 3 of record 0080 for relationships, in the resolver of Apex only.
+   defines, `resolved`. This narrows point 3 of record 0080 for relationships, in the resolver of Apex only. A
+   description that names several objects for a relationship, such as `Case.Owner`, which can be a user or a queue,
+   leads nowhere, as an owner that can be a group already did where no file defines the field (record 0087, point 7):
+   the short lists, which take an owner for a user, no longer decide it.
 7. **The verdicts follow the rules as they are.** The line `delete`, Apex, `token` of record
    [0122](0122-the-verdicts-of-a-change.md) makes a result that names a label or a page this way `refused`.
 8. **The fixture project and key v4.** The class `InvoiceArchive`, which only key v4 holds, gains `notice()`, which
@@ -77,6 +84,10 @@ The statements below are choices of the author of this record. The maintainer ca
   that names it, and the delete of such a label is `refused`.
 - A field read through a standard lookup whose file says nothing of its object is followed where the org described the
   object. A snapshot of a repository is read as before, since it has no description.
+- A field read through the owner of a record of an object whose records a queue can own, such as `Case.Owner.Email`,
+  was read as a field of the user where the org handed out the file of `OwnerId`, and is now a `PATH_NOT_FOLLOWED`, as
+  it already was where it did not. An answer about a field of the user can miss such a read and says so. A record of
+  that object can be owned by a queue, so the read was a guess.
 - The test org does not hold the two new methods until the step "deploy" of "Live org" sends the fixture project
   again. Until then its step "read" finds `InvoiceArchive` changed, and its cross-check has no row for the 2 pairs.
 - Formulas and flows still check a relationship against the short lists only, not against the descriptions. That is a

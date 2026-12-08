@@ -877,7 +877,19 @@ describe('the resolver of Apex', () => {
         fields: [field('Id', 'id'), field('ParentId', 'reference', ['Case'], 'Parent')],
         childRelationships: [],
       },
-      { name: 'Case', fields: [field('Id', 'id'), field('Reason__c', 'picklist')], childRelationships: [] },
+      // The owner of a case can be a queue: the description says so, and the path stops there, as for any owner that
+      // can be a group, though the short lists take an owner for a user.
+      {
+        name: 'Case',
+        fields: [
+          field('Id', 'id'),
+          field('OwnerId', 'reference', ['Group', 'User'], 'Owner'),
+          field('Reason__c', 'picklist'),
+        ],
+        childRelationships: [],
+      },
+      // A description that does not name the relationship leaves it to the short lists, after the file.
+      { name: 'Lead', fields: [field('Id', 'id')], childRelationships: [] },
     ];
     const analysis = analysed((source) => {
       // An org hands out the file of a standard lookup with its type and without the object it points at.
@@ -888,14 +900,20 @@ describe('the resolver of Apex', () => {
       // An object the org did not describe still takes the short lists.
       source.object('Contact', '<label>Contact</label>');
       source.field('Contact', 'AccountId', '<type>Lookup</type>');
+      source.object('Case', '<label>Case</label>');
+      source.field('Case', 'OwnerId', '<type>Lookup</type>');
+      source.object('Lead', '<label>Lead</label>');
+      source.field('Lead', 'OwnerId', '<type>Lookup</type>');
       source.apexClass(
         'Consents',
         code(
           'public class Consents {',
-          '    void m(Account acc, EmailMessage mail, Contact con) {',
+          '    void m(Account acc, EmailMessage mail, Contact con, Case cs, Lead ld) {',
           '        String c = acc.PersonIndividual.Consent__c;',
           '        String r = mail.Parent.Reason__c;',
           '        String n = con.Account.Name;',
+          '        String q = cs.Owner.Email;',
+          '        String u = ld.Owner.Email;',
           '    }',
           '}',
         ),
@@ -908,8 +926,13 @@ describe('the resolver of Apex', () => {
       '4:32 reads CustomField:case.reason__c [Reason__c] field confirmed external',
       '5:24 reads CustomField:contact.accountid [Account] field confirmed resolved',
       '5:32 reads CustomField:account.name [Name] field confirmed external',
+      '6:23 reads CustomField:case.ownerid [Owner] field confirmed resolved',
+      '7:23 reads CustomField:lead.ownerid [Owner] field confirmed resolved',
+      '7:29 reads CustomField:user.email [Email] field probable external',
     ]);
-    expect(warned(analysis.issues)).toEqual([]);
+    expect(warned(analysis.issues)).toEqual([
+      'PATH_NOT_FOLLOWED 6:23 {"relationship":"Owner","notFollowed":["Email"],"endsAt":"field","origin":"parser:apex"}',
+    ]);
   });
 
   /** The line `Line__c`, whose lookup `Invoice__c` gives the invoice the child relationship `Lines__r`. */
@@ -1648,6 +1671,39 @@ describe('the resolver of Apex', () => {
       '6:79 references CustomLabel:overdue_notice [Overdue_Notice] token confirmed resolved',
     ]);
     expect(analysis.issues).toEqual([]);
+
+    // A parameter `label` and a class `Label` hide the namespace, also before a second dot, and `Label.get` names a
+    // label by a text, which is not read.
+    const hidden = analysed((source) => {
+      source.labels('Overdue_Notice');
+      source.apexClass('Label', code('public class Label {', '    public static Invoice__c inv;', '}'));
+      source.apexClass(
+        'Hides',
+        code(
+          'public class Hides {',
+          '    static String m(Invoice__c label) {',
+          '        return label.Account__r.Name;',
+          '    }',
+          '    static String n() {',
+          '        return Label.inv.Amount__c + System.Label.Overdue_Notice;',
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Texts',
+        code('public class Texts {', "    static String m() { return Label.get('c', 'Overdue_Notice'); }", '}'),
+      );
+    });
+    expect(said(hidden)).toEqual([
+      '3:22 reads CustomField:invoice__c.account__c [Account__r] field confirmed resolved',
+      '3:33 reads CustomField:account.name [Name] field probable external',
+      '6:22 reads ApexClass:label#var:inv [inv] field confirmed resolved',
+      '6:26 reads CustomField:invoice__c.amount__c [Amount__c] field confirmed resolved',
+      // `System.Label` is the namespace whatever the snapshot holds.
+      '6:51 references CustomLabel:overdue_notice [Overdue_Notice] token confirmed resolved',
+    ]);
+    expect(hidden.issues).toEqual([]);
   });
 
   it('knows the types that choose an overload: of a class, an enum, a text, a date, a collection and an operation', () => {

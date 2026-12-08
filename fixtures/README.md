@@ -495,6 +495,8 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
   a query that is such a member is `via: soql`.
 - The object in front of a field token, of a describe and of a method of a custom setting or of a custom metadata
   type (`Billing_Settings__c.getInstance()`) is a `references`, `via: token`.
+- A custom label that Apex names, `Label.Overdue_Notice`, and a Visualforce page, `Page.InvoiceDetail`, are a
+  `references`, `via: token` (decision record 0136).
 - A text that begins with `callout:` in a method that sends a request is a `probable` `references` to the named
   credential, `via: credential`. The named credential refers to the external credential it signs in with,
   `confirmed`.

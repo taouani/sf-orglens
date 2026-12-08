@@ -153,8 +153,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   code names reads the enum (decision record 0089). A variable or a constant that code reads or sets through a class
   whose code is not read reads or writes the class, `Label.Name`, `Label.ns.Name` and `Page.Name` refer to the custom
   label and the Visualforce page, with the `via` `token`, unless code of the name `Label` or `Page` hides the namespace,
-  and the file of a lookup field says where it leads only where it names the object, otherwise the description does
-  (decision record 0136). A text that a query or a search of `Database` or `Search` runs,
+  and the file of a lookup field says where it leads only where it names the object or is a hierarchy field: otherwise
+  the description of the org does, and the short lists only where it does not name the relationship (decision record
+  0136). A text that a query or a search of `Database` or `Search` runs,
   that `get`, `put` or `getSObject` of a record, the map of fields of a describe, `Schema.getGlobalDescribe()` or
   `Type.forName` is given, names what it holds, with the `via` `text`, at `probable` at most (decision record 0090).
   The resolver follows how a member builds the text, with its constants and the texts that methods of the snapshot

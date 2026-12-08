@@ -1743,7 +1743,8 @@ class Resolver implements ApexResolver {
    * or writes the class.
    */
   private addOpaque(at: Name, to: Target, access: Access): void {
-    if (to.to === null || to.to === this.context.from) return;
+    // The code of the class is not read, so the reference never starts in it.
+    if (to.to === null) return;
     const target: Checked = {
       target: { to: to.to, toType: to.toType, resolution: 'resolved' },
       checked: true,

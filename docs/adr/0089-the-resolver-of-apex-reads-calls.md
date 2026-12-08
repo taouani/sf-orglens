@@ -4,6 +4,8 @@
 - Date: 2026-11-27
 - Decisions: none (builds part D of work package 4 of the Phase 3 plan, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0136](0136-apex-names-labels-pages-and-what-it-cannot-read.md), in points 5 and 7, as choices of its author: a
+  variable of a class whose code is not read refers to the class, and `Label.Name` refers to the custom label
 
 ## Context
 
