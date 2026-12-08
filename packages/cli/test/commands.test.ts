@@ -821,9 +821,27 @@ describe('orglens snapshots list', () => {
     expect(await orglensJson(dir, ['snapshots', 'list'])).toMatchObject({
       data: { snapshots: [{ id: 1, source: 'work', declared: false }] },
     });
-    expect(await orglensJson(dir, ['snapshots', 'list', 'work'])).toMatchObject({
+    expect((await orglens(dir, ['snapshots', 'list', 'work'])).stdout).toBe(run.stdout);
+    expect(await orglensJson(dir, ['coverage', 'work'])).toMatchObject({
       code: 2,
       error: { code: 'SOURCE_NOT_FOUND' },
+    });
+  });
+
+  it('names the list where `snapshot list` finds no source named "list"', async () => {
+    const dir = projectWorkspace();
+    expect(await orglensJson(dir, ['snapshot', 'list'])).toMatchObject({
+      code: 2,
+      error: {
+        code: 'SOURCE_NOT_FOUND',
+        message: 'No source "list" is declared in orglens.toml.',
+        hint: 'To list the snapshots that were taken, run: orglens snapshots list',
+        details: { source: 'list' },
+      },
+    });
+    // Any other name keeps its hint.
+    expect(await orglensJson(dir, ['snapshot', 'nowhere'])).toMatchObject({
+      error: { code: 'SOURCE_NOT_FOUND', hint: 'See the sources with: orglens source list' },
     });
   });
 });

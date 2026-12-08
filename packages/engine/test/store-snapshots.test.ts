@@ -166,6 +166,18 @@ describe.each(DRIVERS)('snapshots with $name', (driver) => {
     });
     const running = insertSnapshot(store, { ...ofOrg, sourceId: prod, status: 'running', finishedAt: null });
     const other = begin(store, 'other');
+    // A source whose latest snapshot ended partial, after one that ended complete.
+    const half = ensureSource(store, { name: 'half', kind: 'git', createdAt: T0 });
+    const ofHalf = {
+      sourceId: half,
+      startedAt: T0,
+      finishedAt: T1,
+      engineVersion: '1.2.3',
+      orgId: null,
+      gitCommit: null,
+    };
+    const halfComplete = insertSnapshot(store, { ...ofHalf, status: 'complete' });
+    const halfPartial = insertSnapshot(store, { ...ofHalf, status: 'partial' });
     const listed = listSnapshots(store);
     expect(listed.map(({ id, source, status, latest }) => [id, source, status, latest])).toEqual([
       [first, 'repo', 'complete', true],
@@ -174,7 +186,17 @@ describe.each(DRIVERS)('snapshots with $name', (driver) => {
       [refresh, 'prod', 'complete', true],
       [running, 'prod', 'running', false],
       [other, 'other', 'complete', true],
+      [halfComplete, 'half', 'complete', false],
+      [halfPartial, 'half', 'partial', true],
     ]);
+    // The latest of each source is the one a command reads where no number is given.
+    for (const name of ['repo', 'prod', 'other', 'half']) {
+      expect(
+        listSnapshots(store, name)
+          .filter(({ latest }) => latest)
+          .map(({ id }) => id),
+      ).toEqual([readSnapshot(store, name)?.id]);
+    }
     expect(listed[0]).toEqual({
       id: first,
       source: 'repo',

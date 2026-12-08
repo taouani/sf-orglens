@@ -116,16 +116,22 @@ A command reads the latest snapshot of a source where no number is given. --snap
   they name, and end with `SNAPSHOT_NOT_FOUND` otherwise.
 - `latest` marks the latest snapshot of each source that ended `complete` or `partial`: the one a command reads where
   no number is given, and the one `status` shows. A source has one at most.
-- `ENDED` is `not yet` for a snapshot of an org that has not ended, and a line below the table names it with the
-  command that continues it. Neither such a snapshot nor one that was given up (`failed`) has an analysis, and their
+- `ENDED` is `not yet` for a snapshot of an org that has not ended, and a line below the table names it, with the
+  command that continues it where the source is declared. The next `snapshot` of the source continues it, or gives it
+  up as [further down](#a-source-of-the-kind-org-or-sandbox) says. For a snapshot that was given up (`failed`),
+  `ENDED` is when it was given up, which can be long after it stopped. Neither of the two has an analysis, and their
   `ANALYSED` is empty. For any other snapshot it is `no` where it has no analysis, which
   `orglens analyse <source> --snapshot <number>` makes.
 - `READ FROM` names the commit a snapshot of a repository holds, or `working tree` where it does not hold exactly one
-  commit, and the org a snapshot of an org or a sandbox was read from, with the snapshot it refreshed. A snapshot that
-  a version before decision record [0116](adr/0116-the-org-of-each-snapshot.md) took names no org.
+  commit, and the org a snapshot of an org or a sandbox was read from, with the snapshot it refreshed. A snapshot of an
+  org names no org only where its source named none when the database was brought to schema 16 (decision record
+  [0116](adr/0116-the-org-of-each-snapshot.md)).
 - A snapshot of a source that `orglens.toml` no longer declares is listed too, since `source remove` leaves the
-  snapshots in the database, and a line below the table names the source. A command that names such a source refuses
-  it with `SOURCE_NOT_FOUND`, `snapshots list <source>` too.
+  snapshots in the database, and a line below the table names the source. `snapshots list <source>` takes the name of
+  such a source, and every other command refuses it with `SOURCE_NOT_FOUND`. A name that is not declared and of which
+  the database holds no snapshot ends with `SOURCE_NOT_FOUND` here too.
+- `orglens snapshot list`, without the `s`, takes a snapshot of a source named `list`. Where no such source is
+  declared, the hint of `SOURCE_NOT_FOUND` names `orglens snapshots list`.
 - A workspace without a database lists no snapshot, and the command does not create one. Like `coverage`, it ends with
   `STORE_OUTDATED` where an older version of OrgLens wrote the database: a command that writes brings it up to date.
 - The command reads the rows of the snapshots and of their analyses and counts no file, so that it answers at once

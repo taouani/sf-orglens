@@ -500,7 +500,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('snapshot
       [2, false],
       [3, true],
     ]);
-    expect((await failure(() => after.snapshots.list({ source: 'main' }))).code).toBe('SOURCE_NOT_FOUND');
+    // The list names it by its snapshots, which every other command refuses.
+    expect(
+      (await after.snapshots.list({ source: 'main' })).snapshots.map(({ id, declared }) => [id, declared]),
+    ).toEqual([[2, false]]);
+    expect((await failure(() => after.coverage('main'))).code).toBe('SOURCE_NOT_FOUND');
+    // A name that is neither declared nor known to the database.
+    expect(await failure(() => after.snapshots.list({ source: 'nowhere' }))).toMatchObject({
+      code: 'SOURCE_NOT_FOUND',
+      details: { source: 'nowhere' },
+    });
   });
 
   it('never changes the source: not the working tree, not the repository', async () => {

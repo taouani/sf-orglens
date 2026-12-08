@@ -214,8 +214,8 @@ export interface Workspace {
     /**
      * Every snapshot the database holds, or every snapshot of the source with the given name, in the order of their
      * numbers: also one that has not ended, one that was given up, and one of a source that `orglens.toml` no longer
-     * declares (decision record 0135). A workspace without a database holds none. A name that is not declared is
-     * refused with `SOURCE_NOT_FOUND`. Reads only.
+     * declares (decision record 0135). A workspace without a database holds none. A name that is not declared, and of
+     * which the database holds no snapshot, is refused with `SOURCE_NOT_FOUND`. Reads only.
      */
     list(options?: { readonly source?: string | undefined }): Promise<SnapshotList>;
   };
@@ -649,12 +649,18 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
         list: (options = {}) =>
           boundary(async () => {
             const { source } = options;
-            if (source !== undefined) declared(source);
-            if (!existsSync(paths.databaseFile)) return { snapshots: [] };
+            const names = new Set(config.sources.map((one) => one.name));
+            if (!existsSync(paths.databaseFile)) {
+              if (source !== undefined) declared(source);
+              return { snapshots: [] };
+            }
             const driver = await resolveDriver(config.store.driver);
             const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
             try {
-              return snapshotList(store, new Set(config.sources.map((one) => one.name)), source);
+              const list = snapshotList(store, names, source);
+              // A source that is no longer declared is named by its snapshots, which the database keeps.
+              if (source !== undefined && !names.has(source) && list.snapshots.length === 0) declared(source);
+              return list;
             } finally {
               store.close();
             }

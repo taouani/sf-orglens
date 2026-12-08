@@ -262,7 +262,10 @@ export interface ListedSnapshot {
   readonly engineVersion: string;
   /** The version of the Metadata API an org was read with. `null` for a Git source. */
   readonly apiVersion: string | null;
-  /** The id of the org it was read from. `null` for a Git source, and for a snapshot taken before record 0116. */
+  /**
+   * The id of the org it was read from. `null` for a Git source, and for a snapshot of an org whose source named no org
+   * when the database was brought to schema 16 (decision record 0116).
+   */
   readonly orgId: string | null;
   /** The commit whose content a snapshot of a Git source holds, if it holds exactly that. */
   readonly commit: string | null;

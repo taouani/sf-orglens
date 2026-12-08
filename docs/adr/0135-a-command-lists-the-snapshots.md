@@ -3,15 +3,15 @@
 - Status: Accepted
 - Date: 2026-12-08
 - Decisions: none (asked for by the maintainer on 2026-12-08, with the choices the author made in building it, which
-  the maintainer can strike)
+  the maintainer can strike. The command `snapshots list` extends record 0016)
 
 ## Context
 
 The maintainer began the test plan of Phase 4 on 2026-12-08 and asked how to list the snapshots that were taken. No
 command did. `orglens status` shows how many snapshots of each source ended and which is the latest, and
 `coverage --snapshot`, `analyse --snapshot`, `impact --snapshot`, `access --snapshot` and `compare source@number` take
-the number of an earlier one, but nothing said which numbers there are. The numbers are shared by every source (one
-`AUTOINCREMENT` column, [0040](0040-components-and-references-in-the-database.md)), so the snapshots of one source are
+the number of an earlier one, but nothing said which numbers there are. The numbers are shared by every source (the ids of the table
+`snapshot`, which only grow, [0026](0026-workspace-database.md)), so the snapshots of one source are
 not numbered one after another, and a number of another source ends with `SNAPSHOT_NOT_FOUND`. The only way was to read
 the database with SQLite. The maintainer asked for `orglens snapshots list` the same day.
 
@@ -33,8 +33,9 @@ Record [0016](0016-commands-config-and-json-contract.md) fixes the set of comman
    `complete` or `partial`, as `readSnapshot` and `status` find it. A source has one at most.
 4. **Everything the database holds is listed**: also a snapshot of an org that has not ended, one that was given up,
    and one of a source that `orglens.toml` no longer declares (`declared: false`), since `source remove` keeps the
-   snapshots of a source. A source that is named must be declared, as for every other command: otherwise
-   `SOURCE_NOT_FOUND`.
+   snapshots of a source. A source that is named is a source `orglens.toml` declares, or one of which the database
+   holds a snapshot: the command reads only the database. Every other command refuses a name that is not declared, as
+   before. A name that is neither ends with `SOURCE_NOT_FOUND`.
 5. **It counts no file.** It reads the rows of the snapshots, of their sources and of their analyses, so that it answers
    at once also where the database holds many large snapshots. How many files a snapshot holds and how large they are
    is shown by `coverage --snapshot`.
@@ -42,8 +43,11 @@ Record [0016](0016-commands-config-and-json-contract.md) fixes the set of comman
    wrote is refused as `coverage` refuses it.
 7. **The hint of `SNAPSHOT_NOT_FOUND`** for a number that is not one of the source, or a snapshot that was given up,
    names `orglens snapshots list <source>` in the place of `orglens status`, which shows only the latest.
+8. **`orglens snapshot list`**, with `snapshot` for `snapshots`, takes a snapshot of a source named `list`, which a
+   name can be. Where no such source is declared, the hint of `SOURCE_NOT_FOUND` names `orglens snapshots list`.
 
-Choices of the author that the maintainer can strike: the optional argument `[source]`, the field `declared`, the
+Choices of the author that the maintainer can strike: the optional argument `[source]`, which also takes a source
+that is no longer declared, the field `declared`, the
 fields of the analysis (`components` and `references`, and no number of files), the order by number, and the text
 marking the latest snapshot in the column `STATUS` (`complete, latest`).
 

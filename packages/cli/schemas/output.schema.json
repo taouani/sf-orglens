@@ -461,22 +461,25 @@
               "source": { "description": "The name of the source.", "type": "string" },
               "kind": { "enum": ["org", "sandbox", "git"] },
               "declared": {
-                "description": "False where orglens.toml no longer declares the source. Its snapshots stay in the database, and a command that names the source refuses it.",
+                "description": "False where orglens.toml no longer declares the source. Its snapshots stay in the database. `snapshots list` takes the name of such a source, and every other command refuses it.",
                 "type": "boolean"
               },
               "status": {
-                "description": "As `status` of the snapshot in the output of `coverage`: `complete` and `partial` ended, `running` has not ended and is continued by the next `snapshot` of the source, and `failed` was given up.",
+                "description": "As `status` of the snapshot in the output of `coverage`: `complete` and `partial` ended, `running` has not ended and is continued, or given up, by the next `snapshot` of the source, and `failed` was given up.",
                 "enum": ["running", "complete", "partial", "failed"]
               },
               "startedAt": { "description": "UTC, as in 2026-01-31T09:30:00.000Z.", "type": "string" },
-              "finishedAt": { "description": "Null for a snapshot that has not ended.", "type": ["string", "null"] },
+              "finishedAt": {
+                "description": "When the snapshot ended, or for one that was given up, when it was given up. Null for a snapshot that has not ended.",
+                "type": ["string", "null"]
+              },
               "engineVersion": { "description": "The version of the engine that took it.", "type": "string" },
               "apiVersion": {
                 "description": "The version of the Metadata API an org or a sandbox was read with. Null for a source of the kind git.",
                 "type": ["string", "null"]
               },
               "orgId": {
-                "description": "The id of the org an org or a sandbox was read from. Null for a source of the kind git, and for a snapshot that a version before decision record 0116 took.",
+                "description": "The id of the org an org or a sandbox was read from. Null for a source of the kind git, and for a snapshot of an org or a sandbox whose source named no org when the database was brought to schema 16 (decision record 0116).",
                 "type": ["string", "null"]
               },
               "commit": {

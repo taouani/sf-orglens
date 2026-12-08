@@ -750,6 +750,9 @@ describe('orglens snapshot of an org', () => {
       [latestLine],
       [''],
     ]);
+    // The org of the snapshot that has not ended stands in its column, after the empty cell of its analysis.
+    const lines = (await orglens(dir, ['snapshots', 'list'])).stdout.split('\n');
+    expect(lines[3]?.indexOf(`org ${ORG_ID}`)).toBe(lines[0]?.indexOf('READ FROM'));
     expect(await orglensJson(dir, ['snapshots', 'list', 'prod'])).toMatchObject({
       code: 0,
       data: {
@@ -770,6 +773,9 @@ describe('orglens snapshot of an org', () => {
       [latestLine],
       [''],
     ]);
+    expect(await orglensJson(dir, ['snapshots', 'list', 'prod'])).toMatchObject({
+      data: { snapshots: [{ id: 1, declared: false }, { id: 2 }, { id: 3 }] },
+    });
 
     // Declared again, the snapshot that has not ended is given up, and a new one is taken.
     expect((await orglens(dir, ['source', 'add', 'prod', '--kind', 'org', '--org-id', ORG_ID])).code).toBe(0);

@@ -935,13 +935,23 @@ export async function snapshot(
     );
   }
   const workspace = await openWorkspace(locator(context));
-  const report = await workspace.snapshot(source, {
-    restart: options.restart,
-    full: options.full,
-    crossCheck: options.crossCheck,
-    ref: options.ref,
-    onProgress: progressLines(source, context.progress),
-  });
+  const report = await workspace
+    .snapshot(source, {
+      restart: options.restart,
+      full: options.full,
+      crossCheck: options.crossCheck,
+      ref: options.ref,
+      onProgress: progressLines(source, context.progress),
+    })
+    .catch((error: unknown) => {
+      // `orglens snapshot list` is easily typed for `orglens snapshots list`.
+      if (source !== 'list' || !(error instanceof EngineError) || error.code !== 'SOURCE_NOT_FOUND') throw error;
+      throw new EngineError(error.code, error.message, {
+        hint: 'To list the snapshots that were taken, run: orglens snapshots list',
+        details: error.details ?? {},
+        cause: error,
+      });
+    });
   return {
     data: report,
     lines: coverageLines(report, `Snapshot #${String(report.snapshot.id)} of "${source}" ${verdictOf(report)}`),
