@@ -724,6 +724,65 @@ describe('orglens snapshot of an org', () => {
     ]);
   });
 
+  it('lists the snapshots of an org: a refresh, one that has not ended, one that was given up', async () => {
+    const { dir, env } = setUp();
+    expect((await orglens(dir, ['snapshot', 'prod'], env)).code).toBe(0);
+    expect((await orglens(dir, ['snapshot', 'prod'], env)).code).toBe(0);
+    mock.retrieveFault = 'REQUEST_LIMIT_EXCEEDED';
+    expect((await orglens(dir, ['snapshot', 'prod', '--full'], env)).code).toBe(1);
+    mock.retrieveFault = null;
+    /** The cells of each line of the list, with each time written as `TIME`. */
+    const listed = async (): Promise<string[][]> =>
+      (await orglens(dir, ['snapshots', 'list'])).stdout
+        .replace(TIME, 'TIME')
+        .split('\n')
+        .map((line) => line.split(/ {2,}/));
+    const analysed = `by engine ${engineVersion()}`;
+    const latestLine =
+      'A command reads the latest snapshot of a source where no number is given. --snapshot <number>, or <source>@<number> for compare, names another.';
+    expect(await listed()).toEqual([
+      ['SNAPSHOT', 'SOURCE', 'KIND', 'STATUS', 'ENDED', 'ANALYSED', 'READ FROM'],
+      ['#1', 'prod', 'org', 'complete', 'TIME', analysed, `org ${ORG_ID}`],
+      ['#2', 'prod', 'org', 'complete, latest', 'TIME', analysed, `org ${ORG_ID}, refreshes #1`],
+      ['#3', 'prod', 'org', 'running', 'not yet', `org ${ORG_ID}`],
+      [''],
+      ['Snapshot #3 of "prod" was begun TIME and has not ended. "orglens snapshot prod" continues it.'],
+      [latestLine],
+      [''],
+    ]);
+    expect(await orglensJson(dir, ['snapshots', 'list', 'prod'])).toMatchObject({
+      code: 0,
+      data: {
+        snapshots: [
+          { id: 1, kind: 'org', apiVersion: '66.0', orgId: ORG_ID, refreshedFrom: null, latest: false },
+          { id: 2, refreshedFrom: 1, latest: true, analysis: { components: 3 } },
+          { id: 3, status: 'running', finishedAt: null, analysis: null, latest: false },
+        ],
+      },
+    });
+
+    // A snapshot of a source that is no longer declared is not continued by a command that names the source.
+    expect((await orglens(dir, ['source', 'remove', 'prod'])).code).toBe(0);
+    expect((await listed()).slice(-5)).toEqual([
+      [''],
+      ['Snapshot #3 of "prod" was begun TIME and has not ended.'],
+      ['The source "prod" is no longer declared in orglens.toml. Its snapshots stay in the database.'],
+      [latestLine],
+      [''],
+    ]);
+
+    // Declared again, the snapshot that has not ended is given up, and a new one is taken.
+    expect((await orglens(dir, ['source', 'add', 'prod', '--kind', 'org', '--org-id', ORG_ID])).code).toBe(0);
+    expect((await orglens(dir, ['snapshot', 'prod', '--restart', '--full'], env)).code).toBe(0);
+    expect((await listed()).slice(1, 6)).toEqual([
+      ['#1', 'prod', 'org', 'complete', 'TIME', analysed, `org ${ORG_ID}`],
+      ['#2', 'prod', 'org', 'complete', 'TIME', analysed, `org ${ORG_ID}, refreshes #1`],
+      ['#3', 'prod', 'org', 'failed', 'TIME', `org ${ORG_ID}`],
+      ['#4', 'prod', 'org', 'complete, latest', 'TIME', analysed, `org ${ORG_ID}`],
+      [''],
+    ]);
+  });
+
   it('ends with 4 and stores nothing when the login does not work', async () => {
     const { dir, env } = setUp();
     mock.refusal = "user hasn't approved this consumer";

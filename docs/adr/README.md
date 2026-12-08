@@ -147,6 +147,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0132](0132-access-gained-and-lost.md)                                     | Access gained and lost                                                                                                   | Accepted                                                               |            |
 | [0133](0133-what-a-refresh-takes-over.md)                                  | What a refresh takes over                                                                                                | Accepted                                                               |            |
 | [0134](0134-a-compile-cache-in-a-folder-of-the-user.md)                    | A compile cache in a folder of the user                                                                                  | Accepted                                                               |            |
+| [0135](0135-a-command-lists-the-snapshots.md)                              | A command lists the snapshots                                                                                            | Accepted                                                               |            |
 
 ## Writing a record
 

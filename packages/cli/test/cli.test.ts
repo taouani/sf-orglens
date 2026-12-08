@@ -69,6 +69,7 @@ describe('orglens binary', () => {
       'source',
       'status',
       'snapshot',
+      'snapshots',
       'analyse',
       'coverage',
       'impact',
@@ -77,6 +78,7 @@ describe('orglens binary', () => {
       'doctor',
     ]);
     expect(names(program.commands[1] ?? program)).toEqual(['add', 'list', 'remove', 'link', 'check']);
+    expect(names(program.commands[4] ?? program)).toEqual(['list']);
   });
 
   it.each([
@@ -89,6 +91,8 @@ describe('orglens binary', () => {
     ['source check', 'help-source-check.txt'],
     ['status', 'help-status.txt'],
     ['snapshot', 'help-snapshot.txt'],
+    ['snapshots', 'help-snapshots.txt'],
+    ['snapshots list', 'help-snapshots-list.txt'],
     ['analyse', 'help-analyse.txt'],
     ['coverage', 'help-coverage.txt'],
     ['impact', 'help-impact.txt'],

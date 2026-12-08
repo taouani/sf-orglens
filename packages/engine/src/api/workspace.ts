@@ -45,7 +45,14 @@ import {
   type ImpactReport,
 } from './impact.ts';
 import { takeOrgSnapshot, type SnapshotProgress } from './org-snapshot.ts';
-import { coverageOf, noSnapshot, takeSnapshot, type CoverageReport } from './snapshot.ts';
+import {
+  coverageOf,
+  noSnapshot,
+  snapshotList,
+  takeSnapshot,
+  type CoverageReport,
+  type SnapshotList,
+} from './snapshot.ts';
 import {
   DATABASE_FILE,
   IGNORE_FILE,
@@ -203,6 +210,15 @@ export interface Workspace {
    * new one.
    */
   snapshot(source: string, options?: SnapshotOptions): Promise<CoverageReport>;
+  readonly snapshots: {
+    /**
+     * Every snapshot the database holds, or every snapshot of the source with the given name, in the order of their
+     * numbers: also one that has not ended, one that was given up, and one of a source that `orglens.toml` no longer
+     * declares (decision record 0135). A workspace without a database holds none. A name that is not declared is
+     * refused with `SOURCE_NOT_FOUND`. Reads only.
+     */
+    list(options?: { readonly source?: string | undefined }): Promise<SnapshotList>;
+  };
   /** What the latest snapshot of a source holds, or the snapshot with the given id. Reads only. */
   coverage(source: string, options?: { readonly snapshot?: number | undefined }): Promise<CoverageReport>;
   /**
@@ -629,6 +645,21 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
       root: paths.root,
       name: config.name,
       snapshot: (name, options = {}) => boundary(() => takeOne(name, options)),
+      snapshots: {
+        list: (options = {}) =>
+          boundary(async () => {
+            const { source } = options;
+            if (source !== undefined) declared(source);
+            if (!existsSync(paths.databaseFile)) return { snapshots: [] };
+            const driver = await resolveDriver(config.store.driver);
+            const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+            try {
+              return snapshotList(store, new Set(config.sources.map((one) => one.name)), source);
+            } finally {
+              store.close();
+            }
+          }),
+      },
       coverage: (name, options = {}) =>
         boundary(async () => {
           declared(name);

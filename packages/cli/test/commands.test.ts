@@ -722,6 +722,112 @@ const PARCEL: Readonly<Record<string, string>> = {
 };
 const NOT_FOLLOWED = `warning   PATH_NOT_FOLLOWED  1      ${OBJECTS}/fields/Heavy__c.field-meta.xml, line 4: it is not known which object "Sender__r" leads to, so "Name" after it was not followed.`;
 
+describe('orglens snapshots list', () => {
+  /** The cells of each line of a table, with each time written as `TIME`. */
+  const cells = (text: string): string[][] =>
+    text
+      .replaceAll(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, 'TIME')
+      .split('\n')
+      .map((line) => line.split(/ {2,}/));
+
+  const LATEST_LINE =
+    'A command reads the latest snapshot of a source where no number is given. --snapshot <number>, or <source>@<number> for compare, names another.';
+
+  it('says that no snapshot was taken, also where the workspace has no database', async () => {
+    const dir = projectWorkspace();
+    expect(await orglens(dir, ['snapshots', 'list'])).toEqual({
+      code: 0,
+      stderr: '',
+      stdout: 'No snapshot has been taken yet. Take one with "orglens snapshot <source>".\n',
+    });
+    expect(existsSync(join(dir, '.orglens', 'orglens.db'))).toBe(false);
+    expect((await orglens(dir, ['snapshots', 'list', 'work'])).stdout).toBe(
+      'There is no snapshot of the source "work" yet. Take one with "orglens snapshot work".\n',
+    );
+    expect(await orglensJson(dir, ['snapshots', 'list'])).toMatchObject({
+      code: 0,
+      command: 'snapshots list',
+      data: { snapshots: [] },
+    });
+    expect(await orglensJson(dir, ['snapshots', 'list', 'nowhere'])).toMatchObject({
+      code: 2,
+      error: { code: 'SOURCE_NOT_FOUND' },
+    });
+  });
+
+  it('lists every snapshot with its source, its status, its analysis and its commit, and marks the latest', async () => {
+    const dir = projectWorkspace({ '.gitignore': '.orglens/\n' });
+    const commit = commitAll(dir);
+    expect((await orglens(dir, ['snapshot', 'work'])).code).toBe(0);
+    writeFileSync(join(dir, 'force-app/main/default/classes/Greeter.cls'), 'public class Greeter { Integer count; }\n');
+    expect((await orglens(dir, ['snapshot', 'work'])).code).toBe(0);
+
+    const run = await orglens(dir, ['snapshots', 'list']);
+    expect(run).toMatchObject({ code: 0, stderr: '' });
+    const analysed = `by engine ${engineVersion()}`;
+    expect(cells(run.stdout)).toEqual([
+      ['SNAPSHOT', 'SOURCE', 'KIND', 'STATUS', 'ENDED', 'ANALYSED', 'READ FROM'],
+      ['#1', 'work', 'git', 'complete', 'TIME', analysed, `commit ${commit.slice(0, 10)}`],
+      ['#2', 'work', 'git', 'complete, latest', 'TIME', analysed, 'working tree'],
+      [''],
+      [LATEST_LINE],
+      [''],
+    ]);
+    // The columns line up: the last cell of each row starts where its heading does.
+    const lines = run.stdout.split('\n');
+    const column = lines[0]?.indexOf('READ FROM');
+    for (const line of lines.slice(1, 3)) expect(line.lastIndexOf(line.split(/ {2,}/).at(-1) ?? '')).toBe(column);
+    expect((await orglens(dir, ['snapshots', 'list', 'work'])).stdout).toBe(run.stdout);
+
+    const json = await orglensJson(dir, ['snapshots', 'list']);
+    expect(json).toMatchObject({ code: 0, command: 'snapshots list', ok: true, error: null });
+    const { snapshots } = json.data as { snapshots: Record<string, unknown>[] };
+    expect(snapshots[0]).toEqual({
+      id: 1,
+      source: 'work',
+      kind: 'git',
+      declared: true,
+      status: 'complete',
+      startedAt: expect.any(String) as string,
+      finishedAt: expect.any(String) as string,
+      engineVersion: engineVersion(),
+      apiVersion: null,
+      orgId: null,
+      commit,
+      refreshedFrom: null,
+      latest: false,
+      analysis: {
+        engineVersion: engineVersion(),
+        analysedAt: expect.any(String) as string,
+        components: 1,
+        references: 0,
+      },
+    });
+    expect(snapshots[1]).toMatchObject({ id: 2, commit: null, latest: true });
+  });
+
+  it('lists the snapshots of a source that is no longer declared, and says so', async () => {
+    const dir = projectWorkspace();
+    expect((await orglens(dir, ['snapshot', 'work'])).code).toBe(0);
+    expect((await orglens(dir, ['source', 'remove', 'work'])).code).toBe(0);
+    const run = await orglens(dir, ['snapshots', 'list']);
+    expect(cells(run.stdout).slice(1)).toEqual([
+      ['#1', 'work', 'git', 'complete, latest', 'TIME', `by engine ${engineVersion()}`, 'working tree'],
+      [''],
+      ['The source "work" is no longer declared in orglens.toml. Its snapshots stay in the database.'],
+      [LATEST_LINE],
+      [''],
+    ]);
+    expect(await orglensJson(dir, ['snapshots', 'list'])).toMatchObject({
+      data: { snapshots: [{ id: 1, source: 'work', declared: false }] },
+    });
+    expect(await orglensJson(dir, ['snapshots', 'list', 'work'])).toMatchObject({
+      code: 2,
+      error: { code: 'SOURCE_NOT_FOUND' },
+    });
+  });
+});
+
 describe('orglens analyse', () => {
   it('shows what the analysis of a snapshot found, and analyses the snapshot again from its files', async () => {
     const dir = projectWorkspace(PARCEL);

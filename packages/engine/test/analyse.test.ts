@@ -372,7 +372,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(await failure(() => workspace.analyse('prod', { snapshot: givenUp }))).toEqual({
         code: 'SNAPSHOT_NOT_FOUND',
         message: `Snapshot ${String(givenUp)} of the source "prod" was given up. It holds a part of the source at most and is not analysed.`,
-        hint: 'The latest snapshot of each source is shown by: orglens status',
+        hint: 'Every snapshot of the source is listed by: orglens snapshots list prod',
         details: { source: 'prod', snapshot: givenUp, status: 'failed' },
       });
       expect(analysisOf(database, running ?? 0)).toEqual({ components: [], references: [] });

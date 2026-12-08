@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { writeAnalysis } from '../src/store/analysis.ts';
 import { openStore } from '../src/store/open.ts';
 import {
   addCoverage,
@@ -9,6 +10,7 @@ import {
   ensureSource,
   finishSnapshot,
   insertSnapshot,
+  listSnapshots,
   putSnapshotFile,
   readCoverage,
   readIssues,
@@ -135,6 +137,84 @@ describe.each(DRIVERS)('snapshots with $name', (driver) => {
     finishSnapshot(store, running, { status: 'complete', finishedAt: T1, gitCommit: null });
     expect(readSnapshot(store, 'repo')?.id).toBe(running);
     begin(store, 'repo', 'running');
+    store.close();
+  });
+
+  it('lists every snapshot in the order of its number, with the latest of each source, its analysis and its org', () => {
+    const store = open();
+    const prod = ensureSource(store, { name: 'prod', kind: 'org', createdAt: T0, orgId: ORG });
+    const ofOrg = { startedAt: T0, engineVersion: '1.2.3', apiVersion: '66.0', orgId: ORG, gitCommit: null };
+    const first = begin(store);
+    finishSnapshot(store, first, { status: 'complete', finishedAt: T1, gitCommit: 'a'.repeat(40) });
+    writeAnalysis(store, first, {
+      engineVersion: '1.2.4',
+      analysedAt: T1,
+      types: [],
+      components: [],
+      work: [],
+      issues: [],
+    });
+    const whole = insertSnapshot(store, { ...ofOrg, sourceId: prod, status: 'partial', finishedAt: T1 });
+    const givenUp = begin(store, 'repo', 'running');
+    finishSnapshot(store, givenUp, { status: 'failed', finishedAt: T1, gitCommit: null });
+    const refresh = insertSnapshot(store, {
+      ...ofOrg,
+      sourceId: prod,
+      status: 'complete',
+      finishedAt: T1,
+      refreshedFrom: whole,
+    });
+    const running = insertSnapshot(store, { ...ofOrg, sourceId: prod, status: 'running', finishedAt: null });
+    const other = begin(store, 'other');
+    const listed = listSnapshots(store);
+    expect(listed.map(({ id, source, status, latest }) => [id, source, status, latest])).toEqual([
+      [first, 'repo', 'complete', true],
+      [whole, 'prod', 'partial', false],
+      [givenUp, 'repo', 'failed', false],
+      [refresh, 'prod', 'complete', true],
+      [running, 'prod', 'running', false],
+      [other, 'other', 'complete', true],
+    ]);
+    expect(listed[0]).toEqual({
+      id: first,
+      source: 'repo',
+      kind: 'git',
+      status: 'complete',
+      startedAt: T0,
+      finishedAt: T1,
+      engineVersion: '1.2.3',
+      apiVersion: null,
+      orgId: null,
+      gitCommit: 'a'.repeat(40),
+      refreshedFrom: null,
+      latest: true,
+      analysis: { engineVersion: '1.2.4', analysedAt: T1, components: 0, references: 0 },
+    });
+    expect(listed[3]).toEqual({
+      id: refresh,
+      source: 'prod',
+      kind: 'org',
+      status: 'complete',
+      startedAt: T0,
+      finishedAt: T1,
+      engineVersion: '1.2.3',
+      apiVersion: '66.0',
+      orgId: ORG,
+      gitCommit: null,
+      refreshedFrom: whole,
+      latest: true,
+      analysis: null,
+    });
+    // One source alone, and a name the database does not know.
+    expect(listSnapshots(store, 'prod').map(({ id }) => id)).toEqual([whole, refresh, running]);
+    expect(listSnapshots(store, 'unknown')).toEqual([]);
+    store.close();
+  });
+
+  it('lists no snapshot of a database that holds none', () => {
+    const store = open();
+    ensureSource(store, { name: 'repo', kind: 'git', createdAt: T0 });
+    expect(listSnapshots(store)).toEqual([]);
     store.close();
   });
 

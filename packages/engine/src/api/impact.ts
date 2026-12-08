@@ -306,7 +306,7 @@ export function finishedSnapshot(
     {
       hint: running
         ? `It is continued and then analysed by: orglens snapshot ${source}`
-        : 'The latest snapshot of each source is shown by: orglens status',
+        : `Every snapshot of the source is listed by: orglens snapshots list ${source}`,
       details: { source, snapshot: snapshot.id, status },
     },
   );

@@ -29,6 +29,7 @@ orglens source add repo --kind git --path force-app --tracks prod
 orglens source list
 orglens status                            # the workspace, its database and its sources
 orglens snapshot repo                     # read the folders now and store their metadata files
+orglens snapshots list                    # every snapshot taken, with the latest of each source marked
 orglens coverage repo                     # what the latest snapshot holds, what it is missing, what was analysed
 orglens analyse repo                      # analyse the latest snapshot again, from the files it holds
 orglens impact Account.Industry           # what refers to a component, directly or through other components
