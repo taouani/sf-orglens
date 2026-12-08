@@ -3,7 +3,7 @@ The name also fits CustomTab:invoice__c, Workflow:invoice__c. The answer is abou
 It contains 44 components of the snapshot. The answer is about them too.
 The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 8 warnings of the analysis bear on the answer. The details are below the answer.
 
-184 components refer to it, 168 of them directly.
+185 components refer to it, 168 of them directly.
 6 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -178,6 +178,7 @@ DEPTH  COMPONENT                                                                
 1      WorkflowRule:invoice_line__c.stamp_when_billed                                      no    confirmed   reads        CustomField:invoice__c.amount__c                                                   force-app/main/default/workflows/Invoice_Line__c.workflow-meta.xml:21
 1      WorkflowTask:invoice__c.follow_up_on_void                                           no    confirmed   reads        CustomField:invoice__c.due_date__c                                                 force-app/main/default/workflows/Invoice__c.workflow-meta.xml:125
 2      ApexClass:invoiceaccess#method:archive(set<id>)                                     no    confirmed   calls        ApexClass:invoicearchive#method:archive(set<id>)                                   force-app/main/default/classes/InvoiceAccess.cls:59
+2      ApexClass:invoicearchive#method:detail(id)                                          no    confirmed   references   ApexPage:invoicedetail                                                             force-app/main/default/classes/InvoiceArchive.cls:31
 2      ApexClass:invoicecontroller#method:pay(id)                                          no    confirmed   calls        ApexClass:invoiceservice#method:markpaid(id)                                       force-app/main/default/classes/InvoiceController.cls:20
 2      ApexClass:invoicepagecontroller#method:total()                                      no    confirmed   reads        ApexClass:invoicepagecontroller#prop:invoices                                      force-app/main/default/classes/InvoicePageController.cls:12
 2      ApexClass:invoicepaidaction                                                         no    confirmed   calls        ApexClass:invoiceservice#method:markpaid(id)                                       force-app/main/default/classes/InvoicePaidAction.cls:8

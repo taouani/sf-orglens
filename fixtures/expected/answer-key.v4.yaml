@@ -2121,6 +2121,12 @@ references:
           - { line: 18, match: invoiceId, kind: writes, to: "ApexClass:invoicearchive#inner:entry/var:invoiceid", via: field }
           - { line: 19, match: amount, kind: writes, to: "ApexClass:invoicearchive#inner:entry/var:amount", via: field }
           - { line: 19, match: Amount__c, kind: reads, to: CustomField:invoice__c.amount__c, via: field }
+      - from: ApexClass:invoicearchive#method:notice()
+        refs:
+          - { line: 27, match: Overdue_Notice, kind: references, to: CustomLabel:overdue_notice, via: token, note: "A custom label that Apex names (record 0136)." }
+      - from: ApexClass:invoicearchive#method:detail(id)
+        refs:
+          - { line: 31, match: InvoiceDetail, kind: references, to: ApexPage:invoicedetail, via: token, note: "A Visualforce page that Apex names (record 0136)." }
 
   # ------------------------------------------------------------------ Phase 4: permissions
   - file: force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml
@@ -2614,6 +2620,7 @@ changes:
     changed:
       - { component: Workflow:invoice__c, what: "The file loses a field update, the outbound message and the task." }
     verdicts:
+      - { of: CustomLabel:overdue_notice, from: "ApexClass:invoicearchive#method:notice()", verdict: refused, why: "Apex names it in code, and Salesforce does not delete what a class or a trigger names." }
       - { of: CustomLabel:overdue_notice, from: AuraDefinitionBundle:invoicepanel, verdict: refused, why: "The markup names it in an expression, and Salesforce does not delete a label the markup of a component names." }
       - { of: CustomLabel:overdue_notice, from: CustomField:invoice__c.status_notice__c, verdict: refused, why: "The formula of a field names it, and Salesforce does not delete what a formula names." }
       - { of: CustomLabel:overdue_notice, from: "Flow:invoice_review_screen#element:confirmation", verdict: refused, why: "A flow names it, and Salesforce does not delete what a version of a flow names." }

@@ -117,7 +117,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     it('analyses the latest snapshot again, or the one that is named, and replaces only the analysis', async () => {
       const { root, database, workspace } = await setUp();
       const taken = await workspace.snapshot('fixture');
-      expect(taken.analysis).toMatchObject({ components: 370, references: 967, complete: true });
+      expect(taken.analysis).toMatchObject({ components: 372, references: 969, complete: true });
       const stored = analysisOf(database, 1);
       const rows = shared(database);
 
@@ -135,7 +135,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // A second snapshot with one rule less. The latest is analysed, or the one that is named.
       rmSync(join(root, OBJECTS, 'Invoice__c', 'validationRules', 'Void_Needs_Admin.validationRule-meta.xml'));
       const second = await workspace.snapshot('fixture');
-      expect(second).toMatchObject({ snapshot: { id: 2 }, analysis: { components: 369, complete: true } });
+      expect(second).toMatchObject({ snapshot: { id: 2 }, analysis: { components: 371, complete: true } });
       expect(timeless(await workspace.analyse('fixture'))).toEqual(timeless(second));
       expect(timeless(await workspace.analyse('fixture', { snapshot: 1 }))).toEqual(timeless(taken));
       expect(analysisOf(database, 1)).toEqual(stored);
@@ -203,7 +203,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(analysed.analysis).toEqual({ ...fresh.analysis, analysedAt: expect.stringMatching(UTC) as string });
       expect(analysed.types).toEqual(fresh.types);
       expect(analysed.issues).toEqual(fresh.issues);
-      expect(analysed.analysis).toMatchObject({ components: 370, references: 967, complete: true });
+      expect(analysed.analysis).toMatchObject({ components: 372, references: 969, complete: true });
     });
 
     it('keeps a snapshot whose analysis fails as a whole, says how it is analysed, and keeps an analysis it had', async () => {
@@ -386,7 +386,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       // Everything the source holds was read. What one file says was not understood.
       expect(report.snapshot.status).toBe('complete');
-      expect(report.analysis).toMatchObject({ components: 370, complete: false });
+      expect(report.analysis).toMatchObject({ components: 372, complete: false });
       expect(report.analysis?.origins[0]).toMatchObject({ origin: 'parser:xml', failedFiles: 1 });
       const errors = report.issues.filter((issue) => issue.severity === 'error');
       expect(errors).toHaveLength(1);
@@ -412,7 +412,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       const report = await workspace.analyse('fixture');
       expect(report.snapshot.status).toBe('complete');
-      expect(report.analysis).toMatchObject({ components: 370, references: 967, complete: false });
+      expect(report.analysis).toMatchObject({ components: 372, references: 969, complete: false });
       expect(besidesKnownGap(report.issues.filter((issue) => issue.stage === 'analysis'))).toEqual([
         {
           stage: 'analysis',
@@ -442,7 +442,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       const report = await workspace.analyse('fixture');
       expect(report.snapshot).toEqual(taken.snapshot);
-      expect(report.analysis).toMatchObject({ components: 370, complete: false });
+      expect(report.analysis).toMatchObject({ components: 372, complete: false });
       expect(besidesKnownGap(report.issues.filter((issue) => issue.stage === 'analysis'))).toEqual([
         {
           stage: 'analysis',

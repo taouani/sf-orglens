@@ -273,8 +273,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         },
       });
       // The fixture project is made to have something of every kind. The pairs of Phase 3 are those the test org
-      // reported in run 31 of "Live org" (`docs/research/phase-3/real-org.md`, section 3), and 12 from the two
-      // classes of Phase 4, which the rules of `fixture-dependencies.ts` give and no run has measured yet.
+      // reported in run 31 of "Live org" (`docs/research/phase-3/real-org.md`, section 3), and 14 from the two
+      // classes of Phase 4, which the rules of `fixture-dependencies.ts` give and no run has measured yet, 2 of them to
+      // the custom label and the page a class names (decision record 0136).
       const from = (type: string): number => ofPhase3.filter((pair) => pair.from[0] === type).length;
       expect([
         from('ApexClass'),
@@ -282,7 +283,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         from('LightningComponentBundle'),
         from('AuraDefinitionBundle'),
         from('ApexPage'),
-      ]).toEqual([173, 6, 8, 4, 4]);
+      ]).toEqual([175, 6, 8, 4, 4]);
       expect(pairs.length - ofPhase3.length).toBeGreaterThan(40);
       expect(pairs.filter((pair) => pair.from[0] === 'Flow').length).toBeGreaterThan(40);
       // What the analysis has and the API never reports is counted by its reason, and is no issue. The mock org

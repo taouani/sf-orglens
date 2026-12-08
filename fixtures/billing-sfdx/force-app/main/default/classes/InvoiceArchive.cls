@@ -21,4 +21,15 @@ public without sharing class InvoiceArchive {
         }
         return entries;
     }
+
+    // The notice of an archive is a custom label, and the page of an invoice a Visualforce page.
+    public static String notice() {
+        return Label.Overdue_Notice;
+    }
+
+    public static PageReference detail(Id invoiceId) {
+        PageReference link = Page.InvoiceDetail;
+        link.getParameters().put('id', invoiceId);
+        return link;
+    }
 }

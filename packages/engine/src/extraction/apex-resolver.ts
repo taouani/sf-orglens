@@ -282,7 +282,7 @@ interface TextRead {
 const NO_TEXT_READ: TextRead = { step: 'built', held: new Map() };
 
 type Namespace =
-  'schema' | 'sobjecttype' | 'trigger' | 'database' | 'eventbus' | 'label' | 'system' | 'search' | 'type';
+  'schema' | 'sobjecttype' | 'trigger' | 'database' | 'eventbus' | 'label' | 'page' | 'system' | 'search' | 'type';
 const NAMESPACES: ReadonlySet<string> = new Set<Namespace>([
   'schema',
   // `SObjectType.Invoice__c` is `Schema.SObjectType.Invoice__c`: Apex finds a name of `Schema` without it.
@@ -291,6 +291,7 @@ const NAMESPACES: ReadonlySet<string> = new Set<Namespace>([
   'database',
   'eventbus',
   'label',
+  'page',
   'system',
   'search',
   'type',
@@ -1738,6 +1739,22 @@ class Resolver implements ApexResolver {
   }
 
   /**
+   * Reports a variable, a property, an inner type or a value of an enum of a class whose code is not read, which reads
+   * or writes the class.
+   */
+  private addOpaque(at: Name, to: Target, access: Access): void {
+    if (to.to === null || to.to === this.context.from) return;
+    const target: Checked = {
+      target: { to: to.to, toType: to.toType, resolution: 'resolved' },
+      checked: true,
+      known: true,
+      notDescribed: false,
+    };
+    if (access !== 'write') this.add(at, 'reads', target, this.named);
+    if (access !== 'read') this.add(at, 'writes', target, this.named);
+  }
+
+  /**
    * Reports a call of a method or a constructor, of a class that declares no constructor, or of a class whose code is
    * not read, with the method it names. A member that calls itself has no reference to itself.
    */
@@ -2331,6 +2348,8 @@ class Resolver implements ApexResolver {
         return hidden === undefined ? VALUE : { type: { k: 'opaque', target: hidden } };
       }
       case 'dot': {
+        const label = this.packagedLabel(expr);
+        if (label !== undefined) return label;
         const named = this.namespaced(expr);
         if (named !== undefined) return named;
         const target = this.ev(expr.target, 'read', true);
@@ -2440,17 +2459,50 @@ class Resolver implements ApexResolver {
   private namespaced(expr: Extract<Expr, { kind: 'dot' }>): Value | undefined {
     if (expr.target.kind !== 'name') return undefined;
     const first = expr.target.name.text;
-    const folded = foldName(first);
-    const { cls } = this.context;
-    const standsFor =
-      this.lookup(folded) !== undefined ||
-      this.findVar(cls, folded) !== undefined ||
-      this.findClass([first], cls) !== undefined ||
-      this.schema.isObject(first) ||
-      NAMESPACES.has(folded);
-    const found = standsFor ? undefined : this.findClass([first, expr.name.text], cls);
+    const standsFor = this.standsForCode(first) || NAMESPACES.has(foldName(first));
+    const found = standsFor ? undefined : this.findClass([first, expr.name.text], this.context.cls);
     if (found === undefined) return undefined;
     return isOpaque(found) ? { type: { k: 'opaque', target: found.opaque } } : { type: { k: 'static', cls: found } };
+  }
+
+  /** Whether a name alone is a local, a parameter, a member, a class or an object, which Apex finds before a namespace. */
+  private standsForCode(name: string): boolean {
+    const folded = foldName(name);
+    const { cls } = this.context;
+    return (
+      this.lookup(folded) !== undefined ||
+      this.findVar(cls, folded) !== undefined ||
+      this.findClass([name], cls) !== undefined ||
+      this.schema.isObject(name)
+    );
+  }
+
+  /** The namespace of Salesforce that a name, or `System.` and a name, stands for, where no name of the code hides it. */
+  private namespaceOf(expr: Expr): Namespace | undefined {
+    if (expr.kind === 'name') {
+      const folded = foldName(expr.name.text);
+      return NAMESPACES.has(folded) && !this.standsForCode(expr.name.text) ? (folded as Namespace) : undefined;
+    }
+    if (expr.kind !== 'dot' || this.namespaceOf(expr.target) !== 'system') return undefined;
+    const folded = foldName(expr.name.text);
+    return NAMESPACES.has(folded) ? (folded as Namespace) : undefined;
+  }
+
+  /**
+   * `Label.ns.Name` and `System.Label.ns.Name`, as code names a custom label of a managed package: the label `ns__Name`.
+   * A label is a text, which has no field, so a name after the name of a label is the label in a package.
+   */
+  private packagedLabel(expr: Extract<Expr, { kind: 'dot' }>): Value | undefined {
+    const { target } = expr;
+    if (target.kind !== 'dot' || this.namespaceOf(target.target) !== 'label') return undefined;
+    const prefix = target.name.text;
+    const name = expr.name.text;
+    // `c` is the namespace of the org itself, as in `$Label.c.Name` of a Lightning component.
+    const fullName = foldName(prefix) === 'c' ? name : `${prefix}__${name}`;
+    this.add({ text: fullName, at: target.name.at }, 'references', this.schema.label(fullName), 'token', {
+      raw: `${prefix}.${name}`,
+    });
+    return { type: prim('string') };
   }
 
   /** A variable or a property of a class, read or written at `name`. A constant has the type of its value. */
@@ -2516,6 +2568,11 @@ class Resolver implements ApexResolver {
         const member = this.findVar(type.cls, folded, false);
         return member === undefined ? VALUE : this.member(member, name, access);
       }
+      case 'opaque':
+        // `Handler.bypass = true` of a class whose code is not read: what it holds is not known, so the code reads
+        // or writes the class, as a value of an enum reads its enum (decision record 0136).
+        this.addOpaque(name, type.target, access);
+        return VALUE;
       case 'object': {
         // A token: `Invoice__c.SObjectType` names the object, and `Invoice__c.Amount__c` the object and the field.
         // `Invoice__c.fields.Amount__c` names the field as `Schema.SObjectType.Invoice__c.fields.Amount__c` does.
@@ -2574,8 +2631,16 @@ class Resolver implements ApexResolver {
       this.add(name, 'references', this.schema.object(name.text), 'token');
       return { type: { k: 'describe', object: name.text } };
     }
-    // A custom label is a text. It is no reference here.
-    if (namespace === 'label') return { type: prim('string') };
+    // `Label.Overdue_Notice` is the text of the custom label, and refers to it.
+    if (namespace === 'label') {
+      this.add(name, 'references', this.schema.label(name.text), 'token');
+      return { type: prim('string') };
+    }
+    // `Page.InvoiceDetail` is a `PageReference` to the Visualforce page, and refers to it.
+    if (namespace === 'page') {
+      this.add(name, 'references', this.schema.page(name.text), 'token');
+      return { type: { k: 'named', name: 'PageReference' } };
+    }
     // `System.Label.Name` and `System.Database.insert(...)`.
     if (namespace === 'system')
       return NAMESPACES.has(folded) ? { type: { k: 'ns', name: folded as Namespace } } : VALUE;

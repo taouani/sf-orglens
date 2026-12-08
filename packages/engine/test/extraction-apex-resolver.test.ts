@@ -56,7 +56,7 @@ describe('the code of the Apex of the fixture project', () => {
   });
 
   it('gives every reference of the key of a field, a variable, a token, DML, a query and a call, at its place, and no other', () => {
-    expect(keyed).toHaveLength(365);
+    expect(keyed).toHaveLength(367);
     expect(keyed.filter((one) => one.stretch)).toEqual([]);
     const found = references.map(idOf).sort();
     expect(keyed.map(idOfKeyed).filter((id) => !found.includes(id))).toEqual([]);
@@ -853,6 +853,65 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('takes the description where the file of a standard lookup does not say where it leads', () => {
+    const field = (
+      name: string,
+      type = 'string',
+      referenceTo: readonly string[] = [],
+      relationshipName: string | null = null,
+    ): ObjectDescription['fields'][number] => ({ name, type, referenceTo, relationshipName });
+    const descriptions: ObjectDescription[] = [
+      {
+        name: 'Account',
+        fields: [
+          field('Id', 'id'),
+          field('Name'),
+          field('PersonIndividualId', 'reference', ['Individual'], 'PersonIndividual'),
+        ],
+        childRelationships: [],
+      },
+      { name: 'Individual', fields: [field('Id', 'id'), field('Consent__c', 'picklist')], childRelationships: [] },
+      // The short lists take `Parent` for the object itself, which is wrong for a message: its parent is a case.
+      {
+        name: 'EmailMessage',
+        fields: [field('Id', 'id'), field('ParentId', 'reference', ['Case'], 'Parent')],
+        childRelationships: [],
+      },
+      { name: 'Case', fields: [field('Id', 'id'), field('Reason__c', 'picklist')], childRelationships: [] },
+    ];
+    const analysis = analysed((source) => {
+      // An org hands out the file of a standard lookup with its type and without the object it points at.
+      source.object('Account', '<label>Account</label>');
+      source.field('Account', 'PersonIndividualId', '<type>Lookup</type>');
+      source.object('EmailMessage', '<label>Email Message</label>');
+      source.field('EmailMessage', 'ParentId', '<type>Lookup</type>');
+      // An object the org did not describe still takes the short lists.
+      source.object('Contact', '<label>Contact</label>');
+      source.field('Contact', 'AccountId', '<type>Lookup</type>');
+      source.apexClass(
+        'Consents',
+        code(
+          'public class Consents {',
+          '    void m(Account acc, EmailMessage mail, Contact con) {',
+          '        String c = acc.PersonIndividual.Consent__c;',
+          '        String r = mail.Parent.Reason__c;',
+          '        String n = con.Account.Name;',
+          '    }',
+          '}',
+        ),
+      );
+    }, descriptions);
+    expect(said(analysis)).toEqual([
+      '3:24 reads CustomField:account.personindividualid [PersonIndividual] field confirmed resolved',
+      '3:41 reads CustomField:individual.consent__c [Consent__c] field confirmed external',
+      '4:25 reads CustomField:emailmessage.parentid [Parent] field confirmed resolved',
+      '4:32 reads CustomField:case.reason__c [Reason__c] field confirmed external',
+      '5:24 reads CustomField:contact.accountid [Account] field confirmed resolved',
+      '5:32 reads CustomField:account.name [Name] field confirmed external',
+    ]);
+    expect(warned(analysis.issues)).toEqual([]);
+  });
+
   /** The line `Line__c`, whose lookup `Invoice__c` gives the invoice the child relationship `Lines__r`. */
   const withLines = (source: ApexSource): void => {
     source.object('Line__c', '<label>Line</label>');
@@ -1543,6 +1602,54 @@ describe('the resolver of Apex', () => {
     expect(analysis.issues).toEqual([]);
   });
 
+  it('refers to a custom label and a Visualforce page the code names, also of a package, unless the code hides them', () => {
+    const analysis = analysed((source) => {
+      source.labels('Overdue_Notice');
+      source.page('InvoiceDetail', '<apex:page standardController="Invoice__c"></apex:page>');
+      source.apexClass(
+        'Links',
+        code(
+          'public class Links {',
+          '    public static String notice() {',
+          '        return Label.Overdue_Notice + System.Label.overdue_notice + Label.Missing_Notice;',
+          '    }',
+          '    public static String packaged() {',
+          '        return Label.billing.Reminder + System.Label.c.Overdue_Notice + LABEL.Overdue_Notice.toUpperCase();',
+          '    }',
+          '    public static PageReference detail() {',
+          '        PageReference link = Page.InvoiceDetail;',
+          "        link.getParameters().put('id', '001');",
+          '        return link == null ? Page.Missing : System.Page.billing__Statement;',
+          '    }',
+          '    public static void hidden(Invoice__c page) {',
+          "        String label = 'x';",
+          '        Integer n = label.length();',
+          '        Object status = Page.Status__c;',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(said(analysis)).toEqual([
+      // A page is a `PageReference` to it, which the code names as it is, also with the prefix of a package.
+      '9:35 references ApexPage:invoicedetail [InvoiceDetail] token confirmed resolved',
+      '11:36 references null [Missing] token probable unresolved',
+      '11:58 references ApexPage:billing__statement [billing__Statement] token probable external',
+      // A parameter that has the name of a namespace hides it, as a local does: `Page.Status__c` is a field of it.
+      '16:30 reads CustomField:invoice__c.status__c [Status__c] field confirmed resolved',
+      // A label is a token of its text: the code names the label itself, and Salesforce keeps it while code names it.
+      '3:22 references CustomLabel:overdue_notice [Overdue_Notice] token confirmed resolved',
+      '3:52 references CustomLabel:overdue_notice [overdue_notice] token confirmed resolved',
+      // A label the snapshot does not define is not checked by anything.
+      '3:75 references null [Missing_Notice] token probable unresolved',
+      // `Label.ns.Name` is the label `ns__Name` of a package, and `c` the namespace of the org.
+      '6:22 references CustomLabel:billing__reminder [billing.Reminder] token probable external',
+      '6:54 references CustomLabel:overdue_notice [c.Overdue_Notice] token confirmed resolved',
+      '6:79 references CustomLabel:overdue_notice [Overdue_Notice] token confirmed resolved',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
   it('knows the types that choose an overload: of a class, an enum, a text, a date, a collection and an operation', () => {
     const analysis = analysed((source) => {
       source.apexClass('Level', code('public enum Level { LOW, HIGH }'));
@@ -1806,6 +1913,38 @@ describe('the resolver of Apex', () => {
       .map((one) => `${String(one.location?.line)}:${String(one.location?.column)} ${String(one.to)}`);
     expect(uses).toEqual(['3:23 ApexClass:hidden', '4:30 ApexClass:ns__packaged']);
     expect(analysis.issues.map((one) => one.code).sort()).toEqual(['APEX_MALFORMED', 'APEX_NO_CODE', 'APEX_NO_CODE']);
+  });
+
+  it('reads and writes a class whose code is not there where the code names a variable of it', () => {
+    const analysis = analysed((source) => {
+      source.apexClass('Hidden', '(hidden)');
+      source.apexClass('ns__Packaged', '(hidden)');
+      source.apexClass(
+        'Broken',
+        code('public class Broken {', '    public static Boolean bypass;', '    void x( {', '}'),
+      );
+      source.apexClass(
+        'UsesHidden',
+        code(
+          'public class UsesHidden {',
+          '    void m(Hidden h) {',
+          '        Broken.bypass = true; Broken.count++;',
+          '        Object one = ns.Packaged.LIMIT; Object two = h.size; Object three = Hidden.Kind.A;',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    // What a variable of such a class holds is not known: the code reads or writes the class, as a value of an enum
+    // reads its enum (decision record 0136).
+    expect(said(analysis)).toEqual([
+      '3:16 writes ApexClass:broken [bypass] field confirmed resolved',
+      '3:38 reads ApexClass:broken [count] field confirmed resolved',
+      '3:38 writes ApexClass:broken [count] field confirmed resolved',
+      '4:34 reads ApexClass:ns__packaged [LIMIT] field confirmed resolved',
+      '4:56 reads ApexClass:hidden [size] field confirmed resolved',
+      '4:84 reads ApexClass:hidden [Kind] field confirmed resolved',
+    ]);
   });
 
   it('reads an enum where code names a value of it, also in a switch on it', () => {

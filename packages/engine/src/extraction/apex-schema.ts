@@ -18,7 +18,14 @@
  */
 import { buildKey, foldName } from '../core/keys.ts';
 import type { ObjectDescription } from '../sources/describe.ts';
-import { holdsText, isListedField, standardLookupField, type ObjectModel, type Target } from './model.ts';
+import {
+  holdsText,
+  isListedField,
+  standardLookupField,
+  type FieldFacts,
+  type ObjectModel,
+  type Target,
+} from './model.ts';
 
 /** A name as the check found it. */
 export interface Checked {
@@ -97,6 +104,10 @@ export interface ApexSchema {
   record(type: string, name: string): Checked;
   /** The named credential `name`. */
   credential(name: string): Checked;
+  /** The custom label `name`, which has the prefix of its package where it is of one: `ns__Name`. */
+  label(name: string): Checked;
+  /** The Visualforce page `name`, which has the prefix of its package where it is of one. */
+  page(name: string): Checked;
   /**
    * The texts that the field `field` of records of the custom metadata type `type` holds: of the records named
    * `names`, which can be none, or of every record of the type that the snapshot holds. `null` among the names is a
@@ -213,12 +224,17 @@ export function buildApexSchema(
   const relationship = (objectName: string, name: string): Relationship => {
     const fromFiles = model.relationship(objectName, name);
     const described = describedOf(objectName);
-    // The files come first: a lookup field that a file defines says where it leads.
-    if (fromFiles.field.resolution === 'resolved' || described === undefined) {
+    const inFile = fromFiles.field.resolution === 'resolved';
+    // The files come first where a file says where the lookup leads. The file of a standard lookup, such as
+    // `Account.PersonIndividualId`, names no object: there the description says it, and the short lists only after it
+    // (decision record 0136).
+    if (described === undefined || (inFile && saysWhereItLeads(model.facts(objectName, fieldNameOf(name))))) {
       return { field: field(objectName, fieldNameOf(name)), leadsTo: fromFiles.leadsTo };
     }
     const one = described.relationships.get(foldName(name));
-    if (one === undefined) return { field: field(objectName, fieldNameOf(name)), leadsTo: null };
+    if (one === undefined) {
+      return { field: field(objectName, fieldNameOf(name)), leadsTo: inFile ? fromFiles.leadsTo : null };
+    }
     const [only, ...others] = one.referenceTo;
     return { field: field(objectName, one.name), leadsTo: only !== undefined && others.length === 0 ? only : null };
   };
@@ -279,6 +295,8 @@ export function buildApexSchema(
       return suffixed.checked ? suffixed : plain;
     },
     credential: (name) => componentOf(model, 'NamedCredential', name),
+    label: (name) => componentOf(model, 'CustomLabel', name),
+    page: (name) => componentOf(model, 'ApexPage', name),
     held: (type, field, names) => {
       const records = held.records.get(foldName(type));
       if (records === undefined || !holdsText(model.facts(type, field))) return undefined;
@@ -303,6 +321,11 @@ export function buildApexSchema(
       return members === undefined ? { checked } : { checked, members };
     },
   };
+}
+
+/** Whether the file of a lookup field says where it leads: it names the objects, or it is a hierarchy field. */
+function saysWhereItLeads(facts: FieldFacts | undefined): boolean {
+  return facts !== undefined && (facts.referenceTo.length > 0 || facts.type === 'Hierarchy');
 }
 
 /** The field behind a relationship by the rule: `Account__r` is `Account__c`, `Owner` is `OwnerId`. */
