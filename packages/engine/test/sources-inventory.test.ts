@@ -484,6 +484,75 @@ describe('the plan of a retrieve', () => {
     expect(names(planChunks(listed, 10)).map((chunk) => chunk.length)).toEqual([1, 1, 1, 2, 1, 2, 1]);
   });
 
+  it('takes two names that differ only in case for one name, as Salesforce does', () => {
+    const of = (fullName: string, prefix: string | null = null): ListedComponent => ({
+      ...item('AuraDefinitionBundle', fullName),
+      namespacePrefix: prefix,
+    });
+    const listed: Inventory = {
+      types: [{ type: 'AuraDefinitionBundle', role: 'top', of: null, listing: 'ok', reason: null, code: null }],
+      notExcluded: [],
+      // The org's own Chip and two of packages that come back as chip and CHIP.
+      items: [of('Chip'), of('Other'), of('alpha__chip', 'alpha'), of('beta__CHIP', 'beta')],
+      requests: 0,
+    };
+    expect(planChunks(listed).map((chunk) => chunk.map((member) => member.fullName))).toEqual([
+      ['Other', 'alpha__chip'],
+      ['beta__CHIP'],
+      ['Chip'],
+    ]);
+  });
+
+  it('keeps the case where a component of a package is not held under its listed name', () => {
+    const type = (name: string, role: 'top' | 'part', of: string | null = null): Inventory['types'][number] => ({
+      type: name,
+      role,
+      of,
+      listing: 'ok',
+      reason: null,
+      code: null,
+    });
+    const of = (ofType: string, fullName: string, prefix: string | null = null): ListedComponent => ({
+      ...item(ofType, fullName),
+      namespacePrefix: prefix,
+    });
+    const listed: Inventory = {
+      types: [
+        type('CustomObject', 'top'),
+        type('CustomField', 'part', 'CustomObject'),
+        type('Flow', 'top'),
+        type('QuickAction', 'top'),
+      ],
+      notExcluded: [],
+      items: [
+        // An object has parts, a flow is never held, and a name with a dot keeps its name: their names differ only in
+        // case, so they stay in one chunk.
+        of('CustomObject', 'Pebble__c'),
+        of('CustomObject', 'alpha__pebble__c', 'alpha'),
+        of('Flow', 'Route'),
+        of('Flow', 'alpha__route', 'alpha'),
+        of('QuickAction', 'Case.Knob'),
+        of('QuickAction', 'alpha__case.knob', 'alpha'),
+        // Where the names are the same, they are retrieved apart, as before.
+        of('Flow', 'Sprocket'),
+        of('Flow', 'alpha__Sprocket', 'alpha'),
+      ],
+      requests: 0,
+    };
+    expect(planChunks(listed).map((chunk) => chunk.map((member) => `${member.type} ${member.fullName}`))).toEqual([
+      [
+        'CustomObject Pebble__c',
+        'CustomObject alpha__pebble__c',
+        'Flow Route',
+        'Flow alpha__Sprocket',
+        'Flow alpha__route',
+        'QuickAction Case.Knob',
+        'QuickAction alpha__case.knob',
+      ],
+      ['Flow Sprocket'],
+    ]);
+  });
+
   it('splits the members of a chunk in two halves', () => {
     const members = ['A', 'B', 'C'].map((fullName) => ({ type: 'ApexClass', fullName }));
     expect(splitMembers(members).map((half) => half.map((member) => member.fullName))).toEqual([['A', 'B'], ['C']]);
