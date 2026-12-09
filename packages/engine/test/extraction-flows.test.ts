@@ -13,6 +13,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { parentKey } from '../src/core/keys.ts';
 import type { Reference } from '../src/core/references.ts';
+import { crossCheck } from '../src/engines/cross-check.ts';
 import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
 import type { AnalysedComponent } from '../src/extraction/analysed.ts';
 import { KINDS, NO_ELEMENTS, ON_RECORDS, ON_SCHEDULE, PROCESS_ON_RECORDS, STARTS } from '../src/extraction/flows.ts';
@@ -1568,10 +1569,10 @@ describe('small flows that are written here', () => {
       '<start><object>Invoice__c</object><triggerType>RecordAfterSave</triggerType></start>',
     );
     const analysis = source.analyse();
-    expect(analysis.components.find((one) => one.key === key('Flow', 'alpha__Knob_Flow'))).toMatchObject({
-      attrs: null,
-      references: [],
-    });
+    const knob = analysis.components.find((one) => one.key === key('Flow', 'alpha__Knob_Flow'));
+    expect(knob).toMatchObject({ attrs: null, references: [] });
+    // It keeps its component, of which only the analysis is missing.
+    expect(knob?.definition).not.toBeNull();
     expect(analysis.components.filter((one) => one.key.startsWith(`${key('Flow', 'alpha__Knob_Flow')}#`))).toEqual([]);
     expect(analysis.components.find((one) => one.key === key('Flow', 'Empty_Draft'))?.attrs).not.toBeNull();
     expect(analysis.components.find((one) => one.key === key('Flow', 'No_Status'))?.attrs).not.toBeNull();
@@ -1586,6 +1587,22 @@ describe('small flows that are written here', () => {
     ]);
     // It is no file that failed, and it does not count as analysed.
     expect(analysis.work[2]).toEqual({ origin: 'parser:flow', components: 3, failedFiles: 0 });
+    // The cross-check counts a row from it as a row of a component that was not analysed, and misses nothing.
+    const id = '301xx0000000009AAA';
+    const result = crossCheck({
+      rows: [
+        {
+          from: { type: 'Flow', id, name: 'Knob_Flow', namespace: 'alpha' },
+          to: { type: 'StandardEntity', id: 'Account', name: 'Account', namespace: null },
+        },
+      ],
+      listed: [{ type: 'Flow', fullName: 'alpha__Knob_Flow', id }],
+      components: analysis.components,
+      analysedTypes: ['Flow'],
+      flowVersions: [],
+      newerVersions: [],
+    });
+    expect(result).toMatchObject({ rowsNotHeld: 1, rowsCompared: 0, missed: [] });
   });
 });
 
