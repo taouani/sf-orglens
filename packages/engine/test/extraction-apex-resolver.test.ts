@@ -853,6 +853,52 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('reads no field for an alias of a query that a row is read by, unless the object has a field of that name', () => {
+    const field = (name: string, type = 'string'): ObjectDescription['fields'][number] => ({
+      name,
+      type,
+      referenceTo: [],
+      relationshipName: null,
+    });
+    const descriptions: ObjectDescription[] = [
+      { name: 'Account', fields: [field('Id', 'id'), field('Name'), field('Industry')], childRelationships: [] },
+      { name: 'Contact', fields: [field('Id', 'id'), field('AccountId', 'reference')], childRelationships: [] },
+    ];
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Labels',
+        code(
+          'public class Labels {',
+          '    void m() {',
+          '        for (Account a : [SELECT toLabel(Industry) IndustryLabel, Name n FROM Account]) {',
+          "            Object l = a.get('IndustryLabel');",
+          "            Object k = a.get('n');",
+          "            Object r = a.get('Rating');",
+          "            Object m = a.get('Name');",
+          '        }',
+          '        Contact c = [SELECT Id FROM Contact WHERE AccountId IN (SELECT Id FROM Account) LIMIT 1];',
+          "            Object x = c.get('IndustryLabel');",
+          '    }',
+          "    void n(Account b) { Object y = b.get('industrylabel'); }",
+          "    void p(Account d) { Object z = d.get('Industry'); List<Account> q = [SELECT toLabel(Name) Industry FROM Account]; }",
+          '}',
+        ),
+      );
+    }, descriptions);
+    // `IndustryLabel` and `n` are keys of the rows of a query of the account, in any member, and no field of it. A
+    // name that is no alias of a query of the object is a field, as before, also where the description lacks it.
+    expect(said(analysis, TEXT)).toEqual([
+      '6:31 reads null [Rating] text probable unresolved of Account',
+      '7:31 reads CustomField:account.name [Name] text probable external',
+      '10:31 reads null [IndustryLabel] text probable unresolved of Contact',
+      '13:43 reads CustomField:account.industry [Industry] text probable external',
+    ]);
+    expect(warned(analysis.issues)).toEqual([
+      'FIELD_NOT_DESCRIBED 6:31 {"object":"Account","name":"Rating"}',
+      'FIELD_NOT_DESCRIBED 10:31 {"object":"Contact","name":"IndustryLabel"}',
+    ]);
+  });
+
   it('takes the description where the file of a standard lookup does not say where it leads', () => {
     const field = (
       name: string,

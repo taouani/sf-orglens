@@ -158,6 +158,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   0136). A text that a query or a search of `Database` or `Search` runs,
   that `get`, `put` or `getSObject` of a record, the map of fields of a describe, `Schema.getGlobalDescribe()` or
   `Type.forName` is given, names what it holds, with the `via` `text`, at `probable` at most (decision record 0090).
+  A name that `get` of a record reads is no field where it is an alias of the select list of a query in brackets of
+  the object in the code of the snapshot and no file, description or short list knows a field of that name: it gives
+  nothing (`isAlias`, decision record 0140).
   The resolver follows how a member builds the text, with its constants and the texts that methods of the snapshot
   give back, and puts each name where its characters stand in the code. A part that is not known is a `possible`
   reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the snapshot does

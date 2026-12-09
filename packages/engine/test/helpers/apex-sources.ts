@@ -147,6 +147,11 @@ export const PROBES: readonly Probe[] = [
     code: "List<SObject> l = [SELECT Title FROM KnowledgeArticleVersion WHERE PublishStatus = 'Online' WITH DATA CATEGORY Geography__c ABOVE usa__c];",
   },
   {
+    name: 'aliases of the select list',
+    where: 'statement',
+    code: 'List<Account> l = [SELECT toLabel(Zone__c) ZoneLabel, Name n, (SELECT Id i, toLabel(Status__c) s FROM Contacts) FROM Account a]; List<AggregateResult> r = [SELECT COUNT(Id) total, MAX(Amount__c) top, Account__c FROM Invoice__c GROUP BY Account__c];',
+  },
+  {
     name: 'search',
     where: 'statement',
     code: "List<List<SObject>> l = [FIND 'acme*' IN NAME FIELDS RETURNING Account(Id, Name WHERE Industry = 'x' ORDER BY Name LIMIT 5), Contact];",

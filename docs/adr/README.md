@@ -150,6 +150,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0135](0135-a-command-lists-the-snapshots.md)                              | A command lists the snapshots                                                                                            | Accepted                                                               |            |
 | [0136](0136-apex-names-labels-pages-and-what-it-cannot-read.md)            | Apex names labels and pages, the variables of a class it cannot read, and where a standard lookup leads                  | Accepted                                                               |            |
 | [0137](0137-a-zip-file-too-large-to-read-splits-its-retrieve.md)           | A zip file too large to be read splits its retrieve                                                                      | Accepted                                                               |            |
+| [0140](0140-an-alias-of-a-query-is-no-field.md)                            | An alias of a query is no field                                                                                          | Accepted                                                               |            |
 
 ## Writing a record
 

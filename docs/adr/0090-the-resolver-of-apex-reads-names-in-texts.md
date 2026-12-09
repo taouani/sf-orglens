@@ -4,6 +4,8 @@
 - Date: 2026-11-27
 - Decisions: none (builds part A of work package 5 of the Phase 3 plan, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0140](0140-an-alias-of-a-query-is-no-field.md): a name that `get` of a record reads is no field where it
+  is an alias of a query of the object and the object has no field of that name
 
 ## Context
 
