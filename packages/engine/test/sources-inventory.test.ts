@@ -449,7 +449,8 @@ describe('the plan of a retrieve', () => {
       types: [top('AuraDefinitionBundle'), top('CustomObject')],
       notExcluded: [],
       items: [
-        // One of the org's own and two of packages come back as Grid.
+        // One of the org's own and two of packages come back as Grid. Those of packages go first, and the org's own
+        // last, so that it comes back alone in its turn.
         of('AuraDefinitionBundle', 'Grid'),
         of('AuraDefinitionBundle', 'Other'),
         // The org states no package for the first, so its name stays as it is.
@@ -468,15 +469,15 @@ describe('the plan of a retrieve', () => {
       plan.map((chunk) => chunk.map((member) => `${member.type} ${member.fullName}`));
     expect(names(planChunks(listed))).toEqual([
       [
-        'AuraDefinitionBundle Grid',
         'AuraDefinitionBundle Other',
         'AuraDefinitionBundle alpha__Config',
+        'AuraDefinitionBundle alpha__Grid',
         'AuraDefinitionBundle beta__Config',
         'CustomObject Grid',
-        'CustomObject Thing__c',
+        'CustomObject gamma__Thing__c',
       ],
-      ['AuraDefinitionBundle alpha__Grid', 'CustomObject gamma__Thing__c'],
-      ['AuraDefinitionBundle beta__Grid'],
+      ['AuraDefinitionBundle beta__Grid', 'CustomObject Thing__c'],
+      ['AuraDefinitionBundle Grid'],
     ]);
     // Each turn fills its chunks up to the weight, a bundle weighing 8 and an object 2, and none takes a member of
     // another.

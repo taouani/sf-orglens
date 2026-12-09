@@ -5,7 +5,7 @@ import JSZip from 'jszip';
 import { afterAll, describe, expect, it } from 'vitest';
 import { readFolders } from '../src/sources/folder.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
-import { pathUnderName, unpackRetrieve } from '../src/sources/retrieved.ts';
+import { foldersUnderName, pathUnderName, unpackRetrieve } from '../src/sources/retrieved.ts';
 import { metadataFromSource } from './helpers/mock-metadata.ts';
 import { tempDirs } from './helpers/store.ts';
 
@@ -367,6 +367,15 @@ describe('pathUnderName', () => {
     // A name that only starts with the old one is another name.
     expect(under('classes/Things.cls', 'Thing')).toBe('classes/Things.cls');
     expect(under('classes/ThingController.cls', 'Thing')).toBe('classes/ThingController.cls');
+    // Only right below the folder of the type, and right in the folder that takes the new name.
+    expect(under('classes/classes.cls', 'classes')).toBe('classes/alpha__classes.cls');
+    expect(under('staticresources/Banner/img/Banner/Banner.png', 'Banner')).toBe(
+      'staticresources/alpha__Banner/img/Banner/Banner.png',
+    );
+    expect(under('lwc/grid/__tests__/grid.test.js', 'grid')).toBe('lwc/alpha__grid/__tests__/grid.test.js');
+    expect(under('email/Mail/Welcome.email', 'Mail/Welcome')).toBe('email/Mail/Welcome.email');
+    expect(foldersUnderName(['aura/Grid/Grid.cmp', 'aura/Grid/GridController.js'], 'Grid')).toEqual(['aura/Grid/']);
+    expect(foldersUnderName(['classes/Grid.cls', 'classes/Grid.cls-meta.xml'], 'Grid')).toEqual([]);
   });
 
   it('gives files that the Salesforce library reads as the component of the new name', async () => {

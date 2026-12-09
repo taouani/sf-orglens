@@ -45,7 +45,7 @@ import { sameOrg } from '../sources/logins.ts';
 import { loginFailed, saidBy, unreachable } from '../sources/org-errors.ts';
 import { describeObjects, type DescribeLimits } from '../sources/describe.ts';
 import { connectToOrg, type OrgSession } from '../sources/org.ts';
-import { pathUnderName, unpackRetrieve, type Unpacked } from '../sources/retrieved.ts';
+import { foldersUnderName, pathUnderName, unpackRetrieve, type Unpacked } from '../sources/retrieved.ts';
 import { byCodeUnit, systemCode } from '../sources/tree.ts';
 import { readListedIds, writeDependencies, writeFlowVersions } from '../store/dependencies.ts';
 import { objectsWithFiles, writeDescriptions } from '../store/descriptions.ts';
@@ -1026,12 +1026,16 @@ async function retrieveChunk(
     const components = unpacked.components.map((component) => {
       const listed = held.get(`${component.type}\n${component.fullName}`);
       if (listed === undefined) return component;
+      const files = component.files.map((path) => pathUnderName(path, component.fullName, listed));
+      // Only where its files take the listed name, and no other component has files in a folder that does, such as
+      // the parts of an object: their names would have to change too.
+      const folders = foldersUnderName(component.files, component.fullName);
+      const parts = unpacked.components.some(
+        (other) => other !== component && other.files.some((path) => folders.some((folder) => path.startsWith(folder))),
+      );
+      if (parts || files.every((path, at) => path === component.files[at])) return component;
+      component.files.forEach((path, at) => moved.set(path, files[at] ?? path));
       underListed.push({ type: component.type, fullName: listed });
-      const files = component.files.map((path) => {
-        const to = pathUnderName(path, component.fullName, listed);
-        moved.set(path, to);
-        return to;
-      });
       return { ...component, fullName: listed, files };
     });
     const twice: string[] = [];

@@ -2781,12 +2781,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         const dir = workspaceDir();
         const report = await snap(dir);
 
-        // Each in a retrieve of its own, the copies after every other chunk.
-        expect(metadata.retrieves.slice(-2)).toEqual([
-          ['ApexClass:alpha__DynamicAccess'],
-          ['ApexClass:beta__DynamicAccess'],
-        ]);
-        expect(metadata.retrieves.slice(0, -2).flat()).toContain('ApexClass:DynamicAccess');
+        // Each in a retrieve of its own: the first copy with every other component, the second after them, and the
+        // org's own class last.
+        expect(metadata.retrieves.slice(-2)).toEqual([['ApexClass:beta__DynamicAccess'], ['ApexClass:DynamicAccess']]);
+        expect(metadata.retrieves.slice(0, -2).flat()).toContain('ApexClass:alpha__DynamicAccess');
+        expect(metadata.retrieves.slice(0, -2).flat()).not.toContain('ApexClass:DynamicAccess');
         expect(report.snapshot.status).toBe('complete');
         const copies = ['alpha', 'beta'].flatMap((prefix) => [
           `classes/${prefix}__DynamicAccess.cls`,
@@ -2807,6 +2806,27 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             details: { type: 'ApexClass', heldAs: 'listed', count: 1, components: [`${prefix}__DynamicAccess`] },
           })),
         );
+      });
+
+      it('does not hold a copy under its listed name where parts come back with it', async () => {
+        // An object comes back with its fields, whose names hold the name of the object.
+        metadata.copies.set('CustomObject:alpha__Invoice_Line__c', 'alpha');
+        const dir = workspaceDir();
+        const report = await snap(dir);
+
+        expect(metadata.retrieves.slice(-1)).toEqual([['CustomObject:Invoice_Line__c']]);
+        expect(metadata.retrieves.slice(0, -1).flat()).toContain('CustomObject:alpha__Invoice_Line__c');
+        // The org's own object comes last, and the snapshot holds its files, which the copy's came under too. The copy
+        // stays not retrieved, a warning of a package.
+        expect(stored(dir, 1)).toEqual(expectedFiles());
+        expect(report.snapshot.status).toBe('complete');
+        expect(ofReading(report).map((issue) => issue.code)).toEqual(['FILE_RETRIEVED_TWICE', 'NOT_RETRIEVED']);
+        const [twice, notRetrieved] = ofReading(report);
+        expect(twice?.details['paths']).toContain('objects/Invoice_Line__c/Invoice_Line__c.object-meta.xml');
+        expect(notRetrieved).toMatchObject({
+          severity: 'warning',
+          details: { type: 'CustomObject', components: ['alpha__Invoice_Line__c'], ofPackages: true },
+        });
       });
 
       it('does not take it when the retrieve asked for the name without the prefix as well', async () => {

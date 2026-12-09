@@ -69,6 +69,8 @@ export interface FoundUnderAnotherName extends ChunkMember {
   readonly rule: OtherNameRule;
 }
 
+/** The types whose components are not held under their listed name (`heldUnderListedName`). */
+const NOT_HELD_TYPES: ReadonlySet<string> = new Set(['Flow', 'FlowDefinition']);
 /** What stands between the prefix of a package and the name of a component. */
 const AFTER_PREFIX = '__';
 /** The one type whose components the org lists with the ending of their file. */
@@ -127,8 +129,12 @@ function withoutFileEnding(fullName: string): string {
  * - that listed name did not come back itself, and Salesforce did not remark that it cannot find it;
  * - the org lists another component of the type that comes back under the same name: one of another package, or one
  *   of its own under that very name;
- * - no part of it came back in the retrieve: the name of a part starts with the name of its parent, and would have
- *   to change with it. No component with parts, such as an object, was seen to come back without its prefix.
+ * - the name holds no slash and no dot, which a component in a folder and a part have;
+ * - it is no flow and no definition of one: the active version of a flow is asked for by its listed name and a
+ *   number, which no org was seen to answer for a name with a prefix, and its definition comes back in the retrieve
+ *   of the access components under the short name (decision records 0062 and 0128).
+ *
+ * Whether its files can take the listed name is for the caller to say (`pathUnderName`).
  *
  * Returned by type and name of the component that came back, as `Type\nName`.
  */
@@ -150,9 +156,10 @@ export function heldUnderListedName(
   }
   const held = new Map<string, string>();
   for (const component of components) {
-    if (asked.has(idOf(component))) continue;
-    if (components.some((other) => other.fullName.startsWith(`${component.fullName}.`))) continue;
-    const listed = (byShortName.get(idOf(component)) ?? []).filter((member) => {
+    const candidates = byShortName.get(idOf(component));
+    if (candidates === undefined || asked.has(idOf(component)) || NOT_HELD_TYPES.has(component.type)) continue;
+    if (/[./]/.test(component.fullName)) continue;
+    const listed = candidates.filter((member) => {
       const row = store.get(
         'SELECT namespace_prefix FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ? AND listed = 1',
         snapshotId,
