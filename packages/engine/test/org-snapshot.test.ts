@@ -2774,6 +2774,61 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ]);
       });
 
+      it('retrieves components that come back under one name apart, and holds those of packages under their listed names', async () => {
+        // The org's own class, and a copy of it in each of two packages: all three come back as DynamicAccess.
+        metadata.copies.set('ApexClass:alpha__DynamicAccess', 'alpha');
+        metadata.copies.set('ApexClass:beta__DynamicAccess', 'beta');
+        const dir = workspaceDir();
+        const report = await snap(dir);
+
+        // Each in a retrieve of its own: the first copy with every other component, the second after them, and the
+        // org's own class last.
+        expect(metadata.retrieves.slice(-2)).toEqual([['ApexClass:beta__DynamicAccess'], ['ApexClass:DynamicAccess']]);
+        expect(metadata.retrieves.slice(0, -2).flat()).toContain('ApexClass:alpha__DynamicAccess');
+        expect(metadata.retrieves.slice(0, -2).flat()).not.toContain('ApexClass:DynamicAccess');
+        expect(report.snapshot.status).toBe('complete');
+        const copies = ['alpha', 'beta'].flatMap((prefix) => [
+          `classes/${prefix}__DynamicAccess.cls`,
+          `classes/${prefix}__DynamicAccess.cls-meta.xml`,
+        ]);
+        expect(stored(dir, 1)).toEqual([...expectedFiles(), ...copies].sort());
+        // Each holds its own files.
+        expect(content(dir, 1, 'classes/DynamicAccess.cls').toString('utf8')).not.toContain('// of ');
+        expect(content(dir, 1, 'classes/alpha__DynamicAccess.cls').toString('utf8')).toMatch(/\/\/ of alpha\n$/u);
+        expect(content(dir, 1, 'classes/beta__DynamicAccess.cls').toString('utf8')).toMatch(/\/\/ of beta\n$/u);
+        const classes = typeOf(report, 'ApexClass');
+        expect(classes?.retrieved).toBe(classes?.listed);
+        expect(ofReading(report)).toEqual(
+          ['alpha', 'beta'].map((prefix) => ({
+            severity: 'info',
+            code: 'RETRIEVED_WITHOUT_PREFIX',
+            message: `1 component of the type ApexClass came back under its name without the prefix of its package, which another component of the type comes back under too. The snapshot holds it under the name the org lists it with, with the prefix. The first: ${prefix}__DynamicAccess`,
+            details: { type: 'ApexClass', heldAs: 'listed', count: 1, components: [`${prefix}__DynamicAccess`] },
+          })),
+        );
+      });
+
+      it('does not hold a copy under its listed name where parts come back with it', async () => {
+        // An object comes back with its fields, whose names hold the name of the object.
+        metadata.copies.set('CustomObject:alpha__Invoice_Line__c', 'alpha');
+        const dir = workspaceDir();
+        const report = await snap(dir);
+
+        expect(metadata.retrieves.slice(-1)).toEqual([['CustomObject:Invoice_Line__c']]);
+        expect(metadata.retrieves.slice(0, -1).flat()).toContain('CustomObject:alpha__Invoice_Line__c');
+        // The org's own object comes last, and the snapshot holds its files, which the copy's came under too. The copy
+        // stays not retrieved, a warning of a package.
+        expect(stored(dir, 1)).toEqual(expectedFiles());
+        expect(report.snapshot.status).toBe('complete');
+        expect(ofReading(report).map((issue) => issue.code)).toEqual(['FILE_RETRIEVED_TWICE', 'NOT_RETRIEVED']);
+        const [twice, notRetrieved] = ofReading(report);
+        expect(twice?.details['paths']).toContain('objects/Invoice_Line__c/Invoice_Line__c.object-meta.xml');
+        expect(notRetrieved).toMatchObject({
+          severity: 'warning',
+          details: { type: 'CustomObject', components: ['alpha__Invoice_Line__c'], ofPackages: true },
+        });
+      });
+
       it('does not take it when the retrieve asked for the name without the prefix as well', async () => {
         // The org lists the fields of the object under its name without the prefix, and no object of that name.
         // So the object is asked for under both names, and nothing says which of the two came back.

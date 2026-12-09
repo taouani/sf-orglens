@@ -69,6 +69,8 @@ export interface FoundUnderAnotherName extends ChunkMember {
   readonly rule: OtherNameRule;
 }
 
+/** The types whose components are not held under their listed name (`heldUnderListedName`). */
+const NOT_HELD_TYPES: ReadonlySet<string> = new Set(['Flow', 'FlowDefinition']);
 /** What stands between the prefix of a package and the name of a component. */
 const AFTER_PREFIX = '__';
 /** The one type whose components the org lists with the ending of their file. */
@@ -113,6 +115,75 @@ function withoutFileEnding(fullName: string): string {
   const file = fullName.lastIndexOf('/') + 1;
   const dot = fullName.indexOf('.', file);
   return dot > file ? fullName.slice(0, dot) : fullName;
+}
+
+/**
+ * The components of a retrieve that came back without the prefix of their package under a name that another component
+ * the org lists of the type comes back under too, each with the name the org lists it with, which the snapshot holds
+ * it under (decision record 0138). Such components are retrieved apart, as `planChunks` plans them, so it is known
+ * which one came back. A component is taken this way where all of this holds:
+ *
+ * - the retrieve did not ask for the name that came back;
+ * - it asked for exactly one name of the type that is the name that came back behind a prefix and two underscores,
+ *   and the org states that prefix as the package of that listed component;
+ * - that listed name did not come back itself, and Salesforce did not remark that it cannot find it;
+ * - the org lists another component of the type that comes back under the same name: one of another package, or one
+ *   of its own under that very name;
+ * - the name holds no slash and no dot, which a component in a folder and a part have;
+ * - it is no flow and no definition of one: the active version of a flow is asked for by its listed name and a
+ *   number, which no org was seen to answer for a name with a prefix, and its definition comes back in the retrieve
+ *   of the access components under the short name (decision records 0062 and 0128).
+ *
+ * Whether its files can take the listed name is for the caller to say (`pathUnderName`).
+ *
+ * Returned by type and name of the component that came back, as `Type\nName`.
+ */
+export function heldUnderListedName(
+  store: Store,
+  snapshotId: number,
+  components: readonly ChunkMember[],
+  retrieve: RetrieveAsked,
+): Map<string, string> {
+  const asked = new Set(retrieve.asked.map(idOf));
+  const notFound = new Set(retrieve.notFound.map(idOf));
+  const cameBack = new Set(components.map(idOf));
+  const byShortName = new Map<string, ChunkMember[]>();
+  for (const member of retrieve.asked) {
+    const at = member.fullName.indexOf(AFTER_PREFIX);
+    if (at <= 0) continue;
+    const short = idOf({ type: member.type, fullName: member.fullName.slice(at + AFTER_PREFIX.length) });
+    byShortName.set(short, [...(byShortName.get(short) ?? []), member]);
+  }
+  const held = new Map<string, string>();
+  for (const component of components) {
+    const candidates = byShortName.get(idOf(component));
+    if (candidates === undefined || asked.has(idOf(component)) || NOT_HELD_TYPES.has(component.type)) continue;
+    if (/[./]/.test(component.fullName)) continue;
+    const listed = candidates.filter((member) => {
+      const row = store.get(
+        'SELECT namespace_prefix FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ? AND listed = 1',
+        snapshotId,
+        member.type,
+        member.fullName,
+      );
+      return row?.['namespace_prefix'] === member.fullName.slice(0, member.fullName.indexOf(AFTER_PREFIX));
+    });
+    const [only] = listed.length === 1 ? listed : [];
+    if (only === undefined || cameBack.has(idOf(only)) || notFound.has(idOf(only))) continue;
+    const others = store.get(
+      `SELECT COUNT(*) AS count FROM inventory_item
+        WHERE snapshot_id = ? AND type = ? AND listed = 1 AND full_name <> ?
+          AND (full_name = ? OR (namespace_prefix IS NOT NULL AND namespace_prefix <> ''
+            AND full_name = namespace_prefix || '${AFTER_PREFIX}' || ?))`,
+      snapshotId,
+      component.type,
+      only.fullName,
+      component.fullName,
+      component.fullName,
+    );
+    if (Number(others?.['count'] ?? 0) > 0) held.set(idOf(component), only.fullName);
+  }
+  return held;
 }
 
 /**

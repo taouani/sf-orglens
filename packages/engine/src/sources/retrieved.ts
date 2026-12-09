@@ -277,3 +277,39 @@ export async function unpackRetrieve(zip: Uint8Array, workDir: string): Promise<
     unresolved: resolution.unresolved,
   };
 }
+
+/**
+ * The path a file of a component takes when the component is held under another name (decision record 0138). A path
+ * of a retrieve starts with the folder of its type. A folder of the old name right below it, such as that of a bundle,
+ * takes the new name. A file right below the folder of the type takes it where its name is the old one followed by a
+ * dot, as in `classes/Name.cls` and `classes/Name.cls-meta.xml`, and a file right in the folder that took the new name
+ * where its name is the old one followed by a dot or by the word an Aura bundle names its code with, as in
+ * `aura/Name/NameController.js`. Any other file keeps its name, also deeper in the folder, such as the files inside a
+ * static resource, so that what imports or holds it still finds it.
+ */
+export function pathUnderName(path: string, from: string, to: string): string {
+  const parts = path.split('/');
+  const renamed = (name: string, words: RegExp): string => {
+    if (!name.startsWith(from)) return name;
+    const rest = name.slice(from.length);
+    return words.test(rest) ? `${to}${rest}` : name;
+  };
+  if (parts.length === 2) return [parts[0], renamed(parts[1] ?? '', /^\./)].join('/');
+  if (parts.length < 3 || parts[1] !== from) return path;
+  parts[1] = to;
+  if (parts.length === 3) parts[2] = renamed(parts[2] ?? '', /^(?:\.|(?:Controller|Helper|Renderer)\.)/);
+  return parts.join('/');
+}
+
+/**
+ * The folders that `pathUnderName` gives the new name, of the files of a component: the folder of its type and its
+ * old name, with a slash at the end.
+ */
+export function foldersUnderName(files: readonly string[], from: string): string[] {
+  const folders = new Set<string>();
+  for (const path of files) {
+    const parts = path.split('/');
+    if (parts.length >= 3 && parts[1] === from) folders.add(`${parts[0] ?? ''}/${from}/`);
+  }
+  return [...folders];
+}
