@@ -284,6 +284,49 @@ describe('a name in a formula', () => {
     ]);
   });
 
+  it('walks such a relationship in a flow too (record 0141)', () => {
+    const descriptions: ObjectDescription[] = [
+      {
+        name: 'EmailMessage',
+        fields: [{ name: 'ParentId', type: 'reference', referenceTo: ['Case'], relationshipName: 'Parent' }],
+        childRelationships: [],
+      },
+    ];
+    const source = billing();
+    source.field('Case', 'Escalation_Note__c', '<type>Text</type>');
+    source.flow(
+      'Escalated',
+      '<status>Active</status>',
+      '<start>',
+      '    <object>EmailMessage</object>',
+      '    <triggerType>RecordAfterSave</triggerType>',
+      '</start>',
+      '<decisions>',
+      '    <name>Check</name>',
+      '    <rules>',
+      '        <name>Noted</name>',
+      '        <conditions>',
+      '            <leftValueReference>$Record.Parent.Escalation_Note__c</leftValueReference>',
+      '            <operator>IsNull</operator>',
+      '        </conditions>',
+      '    </rules>',
+      '</decisions>',
+    );
+    const reads = (analysis: SourceAnalysis): string[] =>
+      (analysis.components.find((one) => one.key === 'Flow:escalated#element:check')?.references ?? []).map(
+        (one) => `${one.kind} ${String(one.to)} [${one.toNameRaw}] ${one.resolution}`,
+      );
+    expect(reads(analyseSource(source.tree, source.listed, { descriptions }))).toEqual([
+      'reads CustomField:emailmessage.parentid [Parent] external',
+      'reads CustomField:case.escalation_note__c [Escalation_Note__c] resolved',
+    ]);
+    // Without the description the parent is taken for the message, which defines no such field.
+    expect(reads(analyseSource(source.tree, source.listed))).toEqual([
+      'reads CustomField:emailmessage.parentid [Parent] external',
+      'reads null [Escalation_Note__c] unresolved',
+    ]);
+  });
+
   it('walks a relationship where the description of the org says it leads, where no file says it (record 0141)', () => {
     const field = (
       name: string,
@@ -297,6 +340,8 @@ describe('a name in a formula', () => {
     });
     const descriptions: ObjectDescription[] = [
       { name: 'Account', fields: [field('PersonContactId', ['Contact'], 'PersonContact')], childRelationships: [] },
+      // The file of the lookup of the invoice says that it leads to accounts, and comes first.
+      { name: 'Invoice__c', fields: [field('Account__c', ['Lead'], 'Account__r')], childRelationships: [] },
       {
         name: 'EmailMessage',
         fields: [field('ParentId', ['Case'], 'Parent'), field('OwnerId', ['Group', 'User'], 'Owner')],

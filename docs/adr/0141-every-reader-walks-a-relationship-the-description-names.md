@@ -35,21 +35,23 @@ object, where no file says where it leads.**
 
 The statements below are choices of the author of this record. The maintainer can strike any of them.
 
-1. **One model for every reader.** `analyseSource` builds the model of objects from the files, hands it to the schema
-   of Apex as before, and hands every other reader the model with the descriptions, `describedModel` of
-   `extraction/apex-schema.ts`. Only where a relationship leads changes. The field behind it, the fields at the end of
-   a path, child relationships and every other answer are those of the model.
+1. **One model for every reader.** `analyseSource` builds the model of objects from the files, hands it to the schema of
+   Apex and to the reading of the types of Apex as before, and hands every other reader the model with the descriptions,
+   `describedModel` of `extraction/apex-schema.ts`. Only where a relationship leads changes. The field behind it, the
+   fields at the end of a path, child relationships and every other answer are those of the model. The analysis of a
+   stored snapshot reads its descriptions whether or not it holds Apex (`api/analysis.ts`); before, it read them only
+   for the resolver of Apex.
 2. **Where a relationship leads.** The file of the lookup field comes first where it says where the lookup leads, as
    in Apex (record 0136, point 6). Otherwise, where the org described the object and the description names the
    relationship with one object, the relationship leads there.
 3. **Otherwise, as before.** Where the org did not describe the object, where its description does not name the
-   relationship, or where it names several objects, such as `Owner` of a case, which can be a user or a queue, the
-   model answers by its files and its short lists. This differs from Apex, where such a relationship of a described
-   object leads nowhere. A formula and a flow name the object of a relationship of several objects themselves, as in
-   `Owner:User.Email`, which the walk believes first, so the short lists decide only where nothing says it. And the
-   description lacks a field the user who took the snapshot cannot see: Apex reports such a name with
-   `FIELD_NOT_DESCRIBED`, while the other readers do not check a name against the descriptions, so a walk that stopped
-   there would lose the reference and say nothing of why.
+   relationship, or where it names several objects, such as `Owner` of a case, which can be a user or a queue, the model
+   answers by its files and its short lists. This differs from Apex, where such a relationship of a described object
+   leads nowhere unless a file of its field exists. A formula and a flow name the object of a relationship of several
+   objects themselves, as in `Owner:User.Email`, which the walk believes first, so the short lists decide only where
+   nothing says it. And the description lacks a field the user who took the snapshot cannot see: Apex reports such a
+   name with `FIELD_NOT_DESCRIBED`, while the other readers do not check a name against the descriptions, so a walk that
+   stopped there would lose the reference, with a warning that does not say why.
 4. **Child relationships are not changed.** A report type joins child relationships that a file or the short lists
    name, as before. The descriptions name every child relationship of an object, so they could add the others; that
    was not seen in an org, and is left for a later change.
@@ -58,7 +60,13 @@ The statements below are choices of the author of this record. The maintainer ca
 ## Consequences
 
 - The pairs of both kinds from formulas are found where the org described the object. The same holds for a path of a
-  flow, a Lightning component or another file, since every reader resolves a path through the same model.
+  flow, a Lightning component or another file, since every reader resolves a path through the same model. A field
+  update of a workflow rule whose target is `ParentId` of an email message or a comment of a case writes the field of
+  the case, where before the path was not followed.
+- A custom relationship that the description names and no file defines leads to its object, but its field stays the
+  model's: the step is `unresolved` and the walk goes on, where before it stopped with `PATH_NOT_FOLLOWED`. Apex takes
+  the field from the description. A whole snapshot of an org holds a file of every custom field, so this shows only in
+  a partial one.
 - No test of the fixture project moves: the mock org of the tests describes the objects of the project, and no path
   of the project walks a relationship its files or the short lists do not know.
 - Not verified on the large org: a snapshot of it analysed with this change will show which pairs from formulas are

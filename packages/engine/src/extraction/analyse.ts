@@ -948,7 +948,8 @@ export function analyseSource(
   }
   const schema = buildApexSchema(fromFiles, options.descriptions, { records, fieldSets });
   const apexResolver = buildApexResolver(apexUnits, schema, apexTypes, options.apex);
-  // The other readers walk the relationships of an object the org described as Apex does (decision record 0141).
+  // The other readers walk a relationship that the description of its object names with one object to that object,
+  // where no file says where it leads (decision record 0141). Apex reads the descriptions through its schema.
   const model = describedModel(fromFiles, schema);
 
   // The methods of the classes of the snapshot, which a Lightning web component imports by their names, and those
@@ -1032,7 +1033,7 @@ export function analyseSource(
       try {
         const events = attrs['events'];
         const types = resolveApex(
-          model,
+          fromFiles,
           apexTypes,
           { key, unit, file },
           uses,
