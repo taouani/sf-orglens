@@ -51,7 +51,7 @@ import {
   type AuraFileReading,
   type AuraRoot,
 } from './aura.ts';
-import { buildApexSchema, type MetadataRecord } from './apex-schema.ts';
+import { buildApexSchema, describedModel, type MetadataRecord } from './apex-schema.ts';
 import type { ApexReader, Problem, Span, Unit } from './apex-syntax.ts';
 import { readRecord } from './custom-metadata.ts';
 import { readEmailTemplate } from './email-templates.ts';
@@ -919,7 +919,7 @@ export function analyseSource(
       for (const name of reading.facts.referenceTo) namedObjects.add(name);
     }
   }
-  const model = buildModel({
+  const fromFiles = buildModel({
     defined: new Set(entries.filter((entry) => entry.definition !== null).map((entry) => entry.key)),
     objects: entries.filter((entry) => entry.type === 'CustomObject').map((entry) => entry.name),
     namedObjects,
@@ -946,12 +946,10 @@ export function analyseSource(
       if (type === 'FieldSet' && reading.members !== undefined) fieldSets.set(foldName(name), reading.members);
     }
   }
-  const apexResolver = buildApexResolver(
-    apexUnits,
-    buildApexSchema(model, options.descriptions, { records, fieldSets }),
-    apexTypes,
-    options.apex,
-  );
+  const schema = buildApexSchema(fromFiles, options.descriptions, { records, fieldSets });
+  const apexResolver = buildApexResolver(apexUnits, schema, apexTypes, options.apex);
+  // The other readers walk the relationships of an object the org described as Apex does (decision record 0141).
+  const model = describedModel(fromFiles, schema);
 
   // The methods of the classes of the snapshot, which a Lightning web component imports by their names, and those
   // of them that are `@AuraEnabled`, which the JavaScript of an Aura component names in a string.

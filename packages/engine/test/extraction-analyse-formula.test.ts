@@ -14,6 +14,7 @@ import { parse } from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Reference } from '../src/core/references.ts';
 import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
+import type { ObjectDescription } from '../src/sources/describe.ts';
 import { readFolders } from '../src/sources/folder.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
 import type { SourceTree } from '../src/sources/tree.ts';
@@ -281,6 +282,66 @@ describe('a name in a formula', () => {
       `${placeIn(text, 'Owner', 3)} reads CustomField:invoice__c.ownerid [Owner] external confirmed`,
       `${placeIn(text, 'Email', 2)} reads CustomField:group.email [Email] external confirmed`,
     ]);
+  });
+
+  it('walks a relationship where the description of the org says it leads, where no file says it (record 0141)', () => {
+    const field = (
+      name: string,
+      referenceTo: string[],
+      relationshipName: string,
+    ): ObjectDescription['fields'][number] => ({
+      name,
+      type: 'reference',
+      referenceTo,
+      relationshipName,
+    });
+    const descriptions: ObjectDescription[] = [
+      { name: 'Account', fields: [field('PersonContactId', ['Contact'], 'PersonContact')], childRelationships: [] },
+      {
+        name: 'EmailMessage',
+        fields: [field('ParentId', ['Case'], 'Parent'), field('OwnerId', ['Group', 'User'], 'Owner')],
+        childRelationships: [],
+      },
+    ];
+    const source = billing();
+    source.field('Contact', 'Loyalty_Level__c', '<type>Picklist</type>');
+    source.field('Case', 'Escalation_Note__c', '<type>Text</type>');
+    const formula = 'TEXT(Account__r.PersonContact.Loyalty_Level__c)';
+    const onInvoice = source.field('Invoice__c', 'Probe__c', `<formula>${formula}</formula>`, '<type>Text</type>');
+    // `Parent` of an email message is its case. The short lists take a parent for the object itself.
+    const onMessage = source.field(
+      'EmailMessage',
+      'Probe__c',
+      '<formula>Parent.Escalation_Note__c &amp; Owner.Email &amp; Account.Name</formula>',
+      '<type>Text</type>',
+    );
+    const textOf = (file: string): string => Buffer.from(source.files.get(file) ?? []).toString('utf8');
+    const invoice = textOf(onInvoice);
+    const message = textOf(onMessage);
+    const described = analyseSource(source.tree, source.listed, { descriptions });
+    expect(referencesOf(described).map(line)).toEqual([
+      `${placeIn(invoice, 'Account__r')} reads CustomField:invoice__c.account__c [Account__r] resolved confirmed`,
+      `${placeIn(invoice, 'PersonContact')} reads CustomField:account.personcontactid [PersonContact] external confirmed`,
+      `${placeIn(invoice, 'Loyalty_Level__c')} reads CustomField:contact.loyalty_level__c [Loyalty_Level__c] resolved confirmed`,
+    ]);
+    // A relationship of several objects, and one the description does not name, lead where the short lists say.
+    expect(referencesOf(described, key('CustomField', 'EmailMessage.Probe__c')).map(line)).toEqual([
+      `${placeIn(message, 'Parent')} reads CustomField:emailmessage.parentid [Parent] external confirmed`,
+      `${placeIn(message, 'Escalation_Note__c')} reads CustomField:case.escalation_note__c [Escalation_Note__c] resolved confirmed`,
+      `${placeIn(message, 'Owner')} reads CustomField:emailmessage.ownerid [Owner] external confirmed`,
+      `${placeIn(message, 'Email')} reads CustomField:user.email [Email] external confirmed`,
+      `${placeIn(message, 'Account')} reads CustomField:emailmessage.accountid [Account] external confirmed`,
+      `${placeIn(message, 'Name')} reads CustomField:account.name [Name] external confirmed`,
+    ]);
+    expect(described.issues).toEqual([]);
+    // Without the descriptions, as in a repository, the person contact is not followed, and the parent is taken for
+    // the message, which defines no such field.
+    const alone = analyseSource(source.tree, source.listed);
+    expect(referencesOf(alone).map(line)).toEqual(referencesOf(described).map(line).slice(0, 2));
+    expect(codes(alone.issues)).toEqual(['warning PATH_NOT_FOLLOWED']);
+    expect(referencesOf(alone, key('CustomField', 'EmailMessage.Probe__c')).map(line)[1]).toBe(
+      `${placeIn(message, 'Escalation_Note__c')} reads null [Escalation_Note__c] unresolved confirmed`,
+    );
   });
 
   it('gives no reference for the field Id, and reads the relationships before it', () => {

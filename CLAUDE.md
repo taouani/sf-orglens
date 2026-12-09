@@ -500,7 +500,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   snapshot (`store/descriptions.ts`), so that an analysis can check a name against the org without the org. An object
   the org does not know, or does not describe, leaves the warning `DESCRIPTIONS_PARTIAL`, and never fails the snapshot
   or makes it partial. The resolver of Apex reads the descriptions (decision record 0087). An object the org did not
-  describe is checked as in a repository.
+  describe is checked as in a repository. The other readers walk a relationship that the description of its object
+  names with one object to that object, where no file says where it leads, and by the files and the short lists
+  otherwise (`describedModel`, decision record 0141).
 - A snapshot of an org reads every type and is judged over the logic tier (decision records 0038, 0046 and 0068).
   The tier is a list of names of the Metadata API in `core/tiers.ts`, and a type is of it by its own name. Every
   type an analyser reads is on it: a type joins in the pull request that analyses it, and a test fails until it
