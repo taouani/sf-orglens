@@ -484,6 +484,25 @@ describe('the plan of a retrieve', () => {
     expect(names(planChunks(listed, 10)).map((chunk) => chunk.length)).toEqual([1, 1, 1, 2, 1, 2, 1]);
   });
 
+  it('takes two names that differ only in case for one name, as Salesforce does', () => {
+    const of = (fullName: string, prefix: string | null = null): ListedComponent => ({
+      ...item('AuraDefinitionBundle', fullName),
+      namespacePrefix: prefix,
+    });
+    const listed: Inventory = {
+      types: [{ type: 'AuraDefinitionBundle', role: 'top', of: null, listing: 'ok', reason: null, code: null }],
+      notExcluded: [],
+      // The org's own Chip and two of packages that come back as chip and CHIP.
+      items: [of('Chip'), of('Other'), of('alpha__chip', 'alpha'), of('beta__CHIP', 'beta')],
+      requests: 0,
+    };
+    expect(planChunks(listed).map((chunk) => chunk.map((member) => member.fullName))).toEqual([
+      ['Other', 'alpha__chip'],
+      ['beta__CHIP'],
+      ['Chip'],
+    ]);
+  });
+
   it('splits the members of a chunk in two halves', () => {
     const members = ['A', 'B', 'C'].map((fullName) => ({ type: 'ApexClass', fullName }));
     expect(splitMembers(members).map((half) => half.map((member) => member.fullName))).toEqual([['A', 'B'], ['C']]);

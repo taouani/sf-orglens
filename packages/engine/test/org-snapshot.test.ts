@@ -2808,6 +2808,33 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         );
       });
 
+      it('takes names that differ only in case for one name, as Salesforce does', async () => {
+        // A copy in a package whose name differs from the org's own class only in case: Salesforce hands out one of
+        // the two where a retrieve asks for both.
+        metadata.copies.set('ApexClass:alpha__dynamicaccess', 'alpha');
+        const dir = workspaceDir();
+        const report = await snap(dir);
+
+        expect(metadata.retrieves.slice(-1)).toEqual([['ApexClass:DynamicAccess']]);
+        expect(metadata.retrieves.slice(0, -1).flat()).toContain('ApexClass:alpha__dynamicaccess');
+        expect(report.snapshot.status).toBe('complete');
+        const copy = ['classes/alpha__dynamicaccess.cls', 'classes/alpha__dynamicaccess.cls-meta.xml'];
+        expect(stored(dir, 1)).toEqual([...expectedFiles(), ...copy].sort());
+        expect(content(dir, 1, 'classes/DynamicAccess.cls').toString('utf8')).not.toContain('// of ');
+        expect(content(dir, 1, 'classes/alpha__dynamicaccess.cls').toString('utf8')).toMatch(/\/\/ of alpha\n$/u);
+        const classes = typeOf(report, 'ApexClass');
+        expect(classes?.retrieved).toBe(classes?.listed);
+        expect(ofReading(report)).toEqual([
+          {
+            severity: 'info',
+            code: 'RETRIEVED_WITHOUT_PREFIX',
+            message:
+              '1 component of the type ApexClass came back under its name without the prefix of its package, which another component of the type comes back under too. The snapshot holds it under the name the org lists it with, with the prefix. The first: alpha__dynamicaccess',
+            details: { type: 'ApexClass', heldAs: 'listed', count: 1, components: ['alpha__dynamicaccess'] },
+          },
+        ]);
+      });
+
       it('does not hold a copy under its listed name where parts come back with it', async () => {
         // An object comes back with its fields, whose names hold the name of the object.
         metadata.copies.set('CustomObject:alpha__Invoice_Line__c', 'alpha');

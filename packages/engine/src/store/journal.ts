@@ -6,7 +6,7 @@
  * After each of them the database says exactly how far the snapshot is, so
  * that a process that was stopped anywhere is picked up by the next one.
  */
-import { buildKey, type ComponentKey } from '../core/keys.ts';
+import { buildKey, foldName, type ComponentKey } from '../core/keys.ts';
 import type { Store } from './open.ts';
 
 /** A component to retrieve. */
@@ -93,6 +93,8 @@ const FOLDER_ASKED_AS: ReadonlyMap<string, string> = new Map([
 ]);
 
 const idOf = (member: ChunkMember): string => `${member.type}\n${member.fullName}`;
+/** The type and the name of a component, with the name folded as Salesforce compares names. */
+const foldedIdOf = (member: ChunkMember): string => `${member.type}\n${foldName(member.fullName)}`;
 
 /** A member of a retrieve that can be the listed name of a component that came back, with the rule that says so. */
 interface Candidate {
@@ -134,6 +136,9 @@ function withoutFileEnding(fullName: string): string {
  *   number, which no org was seen to answer for a name with a prefix, and its definition comes back in the retrieve
  *   of the access components under the short name (decision records 0062 and 0128).
  *
+ * Names are compared without case, as Salesforce compares them: a package's `alpha__chip` comes back under the name
+ * of an own `Chip` too (decision record 0142).
+ *
  * Whether its files can take the listed name is for the caller to say (`pathUnderName`).
  *
  * Returned by type and name of the component that came back, as `Type\nName`.
@@ -144,22 +149,42 @@ export function heldUnderListedName(
   components: readonly ChunkMember[],
   retrieve: RetrieveAsked,
 ): Map<string, string> {
-  const asked = new Set(retrieve.asked.map(idOf));
-  const notFound = new Set(retrieve.notFound.map(idOf));
-  const cameBack = new Set(components.map(idOf));
+  const asked = new Set(retrieve.asked.map(foldedIdOf));
+  const notFound = new Set(retrieve.notFound.map(foldedIdOf));
+  const cameBack = new Set(components.map(foldedIdOf));
   const byShortName = new Map<string, ChunkMember[]>();
   for (const member of retrieve.asked) {
     const at = member.fullName.indexOf(AFTER_PREFIX);
     if (at <= 0) continue;
-    const short = idOf({ type: member.type, fullName: member.fullName.slice(at + AFTER_PREFIX.length) });
+    const short = foldedIdOf({ type: member.type, fullName: member.fullName.slice(at + AFTER_PREFIX.length) });
     byShortName.set(short, [...(byShortName.get(short) ?? []), member]);
   }
+  // The components the org lists of a type, with the name folded and the prefix of the package, read once per type.
+  const listedOf = new Map<string, { fullName: string; folded: string; prefix: string }[]>();
+  const listed = (type: string): { fullName: string; folded: string; prefix: string }[] => {
+    let rows = listedOf.get(type);
+    if (rows === undefined) {
+      rows = store
+        .all(
+          'SELECT full_name, namespace_prefix FROM inventory_item WHERE snapshot_id = ? AND type = ? AND listed = 1',
+          snapshotId,
+          type,
+        )
+        .map((row) => {
+          const fullName = String(row['full_name']);
+          const prefix = row['namespace_prefix'];
+          return { fullName, folded: foldName(fullName), prefix: typeof prefix === 'string' ? prefix : '' };
+        });
+      listedOf.set(type, rows);
+    }
+    return rows;
+  };
   const held = new Map<string, string>();
   for (const component of components) {
-    const candidates = byShortName.get(idOf(component));
-    if (candidates === undefined || asked.has(idOf(component)) || NOT_HELD_TYPES.has(component.type)) continue;
+    const candidates = byShortName.get(foldedIdOf(component));
+    if (candidates === undefined || asked.has(foldedIdOf(component)) || NOT_HELD_TYPES.has(component.type)) continue;
     if (/[./]/.test(component.fullName)) continue;
-    const listed = candidates.filter((member) => {
+    const ofPackage = candidates.filter((member) => {
       const row = store.get(
         'SELECT namespace_prefix FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ? AND listed = 1',
         snapshotId,
@@ -168,20 +193,17 @@ export function heldUnderListedName(
       );
       return row?.['namespace_prefix'] === member.fullName.slice(0, member.fullName.indexOf(AFTER_PREFIX));
     });
-    const [only] = listed.length === 1 ? listed : [];
-    if (only === undefined || cameBack.has(idOf(only)) || notFound.has(idOf(only))) continue;
-    const others = store.get(
-      `SELECT COUNT(*) AS count FROM inventory_item
-        WHERE snapshot_id = ? AND type = ? AND listed = 1 AND full_name <> ?
-          AND (full_name = ? OR (namespace_prefix IS NOT NULL AND namespace_prefix <> ''
-            AND full_name = namespace_prefix || '${AFTER_PREFIX}' || ?))`,
-      snapshotId,
-      component.type,
-      only.fullName,
-      component.fullName,
-      component.fullName,
+    const [only] = ofPackage.length === 1 ? ofPackage : [];
+    if (only === undefined || cameBack.has(foldedIdOf(only)) || notFound.has(foldedIdOf(only))) continue;
+    // Another component of the type that comes back under the same name: one of the org's own of that name, or one of
+    // another package.
+    const name = foldName(component.fullName);
+    const others = listed(component.type).some(
+      (row) =>
+        row.fullName !== only.fullName &&
+        (row.folded === name || (row.prefix !== '' && row.folded === foldName(`${row.prefix}${AFTER_PREFIX}${name}`))),
     );
-    if (Number(others?.['count'] ?? 0) > 0) held.set(idOf(component), only.fullName);
+    if (others) held.set(idOf(component), only.fullName);
   }
   return held;
 }

@@ -531,7 +531,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   components the org lists that come back under one name, of two packages or of a package and the org's own, are
   never in one chunk (`planChunks`, the org's own one last), and one of a package that comes back so is held under its
   listed name, with its files, where it came back without parts and is no flow and its name holds no dot or slash
-  (`heldUnderListedName`, decision record 0138). A
+  (`heldUnderListedName`, decision record 0138). Names are compared without case there, as Salesforce compares them
+  (decision record 0142). A
   part comes with its parent and is not named in a retrieve, with one exception (decision record 0049): when
   Salesforce cannot find a parent the org does not list, its listed parts are asked for by their own names in one
   more retrieve. That is done only for a parent the Salesforce library keeps with a file

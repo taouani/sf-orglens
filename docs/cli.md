@@ -316,7 +316,9 @@ they have below a package directory, such as `classes/Foo.cls`.
   org's own one last, the first is where its name puts it, and each further one in a chunk after all the others. A
   component of a package that comes back alone under such a name, as the listed component, is held under the name the
   org lists it with, with the prefix, and its files with it, so that it does not take the place of the other (decision
-  record 0138). The note `RETRIEVED_WITHOUT_PREFIX` says so with `details.heldAs` `listed`. A component that came back
+  record 0138). Names are compared without case, as Salesforce compares them, so a component of a package whose name
+  differs from another only in case is retrieved apart too (decision record 0142). The note `RETRIEVED_WITHOUT_PREFIX`
+  says so with `details.heldAs` `listed`. A component that came back
   with parts, such as an object, keeps the short name, as a part would have to change its name too, and so do a flow,
   the definition of a flow and a component whose name holds a dot or a slash. Where such a component and the org's own
   one come back under one name, the files of the org's own one are stored last, with `FILE_RETRIEVED_TWICE`, and the

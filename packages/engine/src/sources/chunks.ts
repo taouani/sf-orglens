@@ -10,6 +10,7 @@
  * Every member is named. A wildcard leaves out standard objects and
  * components of installed packages, and nothing would say so.
  */
+import { foldName } from '../core/keys.ts';
 import type { Inventory } from './inventory.ts';
 import { loadSourceLibrary } from './library.ts';
 import type { ListedComponent, Member } from './metadata-api.ts';
@@ -97,7 +98,8 @@ function shortNameOf(item: Pick<ListedComponent, 'fullName' | 'namespacePrefix'>
  * with a component of the same name, or a package and a component of the org's own of that name. The components of
  * packages come first, by name, and the org's own one last: where both come back under the same name and their files
  * are stored over each other, those of the org's own are kept. The first has the turn 0, as every other member, the
- * second 1, and so on (decision record 0138).
+ * second 1, and so on (decision record 0138). Names are compared without case, as Salesforce compares them: an
+ * own `Chip` and a package's `alpha__chip` come back under one name too (decision record 0142).
  */
 function turnsOf(inventory: Inventory): Map<string, number> {
   const top = new Set(inventory.types.filter((type) => type.role === 'top').map((type) => type.type));
@@ -105,7 +107,7 @@ function turnsOf(inventory: Inventory): Map<string, number> {
   for (const item of inventory.items) {
     if (!top.has(item.type)) continue;
     const short = shortNameOf(item);
-    const key = idOf({ type: item.type, fullName: short });
+    const key = `${item.type}\n${foldName(short)}`;
     byShortName.set(key, [...(byShortName.get(key) ?? []), { id: idOf(item), own: short === item.fullName }]);
   }
   const turns = new Map<string, number>();

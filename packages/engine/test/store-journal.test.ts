@@ -138,6 +138,11 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       own(listed('AuraDefinitionBundle', 'card'), ''),
       // A package whose short name nothing else has.
       of('one', listed('AuraDefinitionBundle', 'one__tile')),
+      // A package and the org's own whose names differ only in case, and two packages so.
+      of('one', listed('AuraDefinitionBundle', 'one__chip')),
+      own(listed('AuraDefinitionBundle', 'Chip'), null),
+      of('one', listed('AuraDefinitionBundle', 'one__Pebble')),
+      of('two', listed('AuraDefinitionBundle', 'two__PEBBLE')),
       // The prefix of another package than the name starts with.
       of('other', listed('AuraDefinitionBundle', 'one__odd')),
       listed('AuraDefinitionBundle', 'odd'),
@@ -162,8 +167,16 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
     expect(held([bundle('grid')], [bundle('one__grid')])).toEqual([['AuraDefinitionBundle grid', 'one__grid']]);
     expect(held([bundle('grid')], [bundle('two__grid')])).toEqual([['AuraDefinitionBundle grid', 'two__grid']]);
     expect(held([bundle('card')], [bundle('one__card')])).toEqual([['AuraDefinitionBundle card', 'one__card']]);
-    // The org's own, asked for by its name, is itself.
+    // Salesforce compares names without case, whichever case comes back.
+    expect(held([bundle('chip')], [bundle('one__chip')])).toEqual([['AuraDefinitionBundle chip', 'one__chip']]);
+    expect(held([bundle('CHIP')], [bundle('one__chip')])).toEqual([['AuraDefinitionBundle CHIP', 'one__chip']]);
+    expect(held([bundle('Pebble')], [bundle('one__Pebble')])).toEqual([['AuraDefinitionBundle Pebble', 'one__Pebble']]);
+    expect(held([bundle('PEBBLE')], [bundle('two__PEBBLE')])).toEqual([['AuraDefinitionBundle PEBBLE', 'two__PEBBLE']]);
+    // The org's own, asked for by its name, is itself, also where it came back in another case.
     expect(held([bundle('grid')], [bundle('grid')])).toEqual([]);
+    expect(held([bundle('chip')], [bundle('Chip')])).toEqual([]);
+    // The listed name came back itself in another case.
+    expect(held([bundle('chip'), bundle('ONE__CHIP')], [bundle('one__chip')])).toEqual([]);
     // Two listed names that can stand for it: nothing says which one came back.
     expect(held([bundle('grid')], [bundle('one__grid'), bundle('two__grid')])).toEqual([]);
     // The listed name came back itself, or Salesforce cannot find it.
