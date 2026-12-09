@@ -875,6 +875,7 @@ describe('the resolver of Apex', () => {
           "            Object k = a.get('n');",
           "            Object r = a.get('Rating');",
           "            Object m = a.get('Name');",
+          "            a.put('n', 'x');",
           '        }',
           '        Contact c = [SELECT Id FROM Contact WHERE AccountId IN (SELECT Id FROM Account) LIMIT 1];',
           "            Object x = c.get('IndustryLabel');",
@@ -886,16 +887,19 @@ describe('the resolver of Apex', () => {
       );
     }, descriptions);
     // `IndustryLabel` and `n` are keys of the rows of a query of the account, in any member, and no field of it. A
-    // name that is no alias of a query of the object is a field, as before, also where the description lacks it.
+    // name that is no alias of a query of the object is a field, as before, also where the description lacks it, and
+    // so is a name `put` writes, which a row does not gain as an alias.
     expect(said(analysis, TEXT)).toEqual([
       '6:31 reads null [Rating] text probable unresolved of Account',
       '7:31 reads CustomField:account.name [Name] text probable external',
-      '10:31 reads null [IndustryLabel] text probable unresolved of Contact',
-      '13:43 reads CustomField:account.industry [Industry] text probable external',
+      '8:20 writes null [n] text probable unresolved of Account',
+      '11:31 reads null [IndustryLabel] text probable unresolved of Contact',
+      '14:43 reads CustomField:account.industry [Industry] text probable external',
     ]);
     expect(warned(analysis.issues)).toEqual([
       'FIELD_NOT_DESCRIBED 6:31 {"object":"Account","name":"Rating"}',
-      'FIELD_NOT_DESCRIBED 10:31 {"object":"Contact","name":"IndustryLabel"}',
+      'FIELD_NOT_DESCRIBED 8:20 {"object":"Account","name":"n"}',
+      'FIELD_NOT_DESCRIBED 11:31 {"object":"Contact","name":"IndustryLabel"}',
     ]);
   });
 
