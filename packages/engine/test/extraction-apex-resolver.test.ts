@@ -1737,6 +1737,10 @@ describe('the resolver of Apex', () => {
           '}',
         ),
       );
+      source.apexClass(
+        'Texts',
+        code('public class Texts {', "    static String m() { return Label.get('c', 'Overdue_Notice'); }", '}'),
+      );
     });
     expect(said(analysis)).toEqual([
       // A page is a `PageReference` to it, which the code names as it is, also with the prefix of a package.
@@ -1755,10 +1759,12 @@ describe('the resolver of Apex', () => {
       '6:54 references CustomLabel:overdue_notice [c.Overdue_Notice] token confirmed resolved',
       '6:79 references CustomLabel:overdue_notice [Overdue_Notice] token confirmed resolved',
     ]);
+    // `Label.get(...)` names a label by a text, which is not read, where the namespace is not hidden (record 0136).
+    expect(called(analysis)).toEqual([]);
     expect(analysis.issues).toEqual([]);
 
-    // A parameter `label` and a class `Label` hide the namespace, also before a second dot, and `Label.get` names a
-    // label by a text, which is not read.
+    // A parameter `label` and a class `Label` hide the namespace, also before a second dot. So `Label.get` is a method
+    // the class does not declare: the call refers to the class (decision record 0143).
     const hidden = analysed((source) => {
       source.labels('Overdue_Notice');
       source.apexClass('Label', code('public class Label {', '    public static Invoice__c inv;', '}'));
@@ -1787,6 +1793,7 @@ describe('the resolver of Apex', () => {
       '6:26 reads CustomField:invoice__c.amount__c [Amount__c] field confirmed resolved',
       // `System.Label` is the namespace whatever the snapshot holds.
       '6:51 references CustomLabel:overdue_notice [Overdue_Notice] token confirmed resolved',
+      '2:38 calls ApexClass:label [get] call confirmed resolved',
     ]);
     expect(hidden.issues).toEqual([]);
   });
@@ -2054,6 +2061,98 @@ describe('the resolver of Apex', () => {
       .map((one) => `${String(one.location?.line)}:${String(one.location?.column)} ${String(one.to)}`);
     expect(uses).toEqual(['3:23 ApexClass:hidden', '4:30 ApexClass:ns__packaged']);
     expect(analysis.issues.map((one) => one.code).sort()).toEqual(['APEX_MALFORMED', 'APEX_NO_CODE', 'APEX_NO_CODE']);
+  });
+
+  it('calls a class by its name where it declares no method of the name and the number of arguments', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Pebble',
+        code(
+          'public class Pebble extends Exception {',
+          '    public static void polish(Integer times) {}',
+          '    void x() { Pebble.wobble(); }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Caller',
+        code(
+          'public class Caller {',
+          '    void m(Pebble p) {',
+          '        Pebble.polish(1); Pebble.polish(); Pebble.wobble(1, 2);',
+          '        p.wobble(); p.getMessage();',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const from = 'ApexClass:caller#method:m(pebble)';
+    expect(called(analysis)).toEqual([
+      `${from} 3:16 ApexClass:pebble#method:polish(integer) call confirmed`,
+      // The code of the class changed after the code that calls it, which does not compile: the call refers to the
+      // class and names the method.
+      `${from} 3:34 ApexClass:pebble call confirmed polish`,
+      `${from} 3:51 ApexClass:pebble call confirmed wobble`,
+      // A call on a value can run a method of Salesforce, such as `getMessage` of an exception, and the class's own
+      // call is no reference: neither gives anything.
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('calls a class that does not declare the method only where the code can name the class so', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Lantern',
+        code(
+          'public class Lantern {',
+          '    public static void glow() {}',
+          '    public class Wick { public static void stitch() {} }',
+          '    public class Glass { void m() { Lantern.shine(); Lantern.Wick.snuff(); } }',
+          '}',
+        ),
+      );
+      source.apexClass('Quill', code('public virtual class Quill {', '    public static void dip(Integer n) {}', '}'));
+      source.apexClass('Nib', code('public class Nib extends Quill {', '}'));
+      source.apexClass('alpha__Thimble', code('global class Thimble {', '    void m() { Thimble.prick(); }', '}'));
+      source.apexClass(
+        'alpha__Needle',
+        code('global class Needle {', '    void m() { Thimble.prick(); alpha.Thimble.prick(); Nib.dip(); }', '}'),
+      );
+      source.apexClass(
+        'Sewing',
+        code(
+          'public class Sewing {',
+          '    void m() {',
+          '        Lantern.Wick.stitch(); Lantern.Wick.snuff(); Nib.dip(1); Nib.dip();',
+          '        Thimble.prick(); alpha.Thimble.prick(); alpha__Thimble.prick();',
+          '    }',
+          '}',
+        ),
+      );
+      source.apexTrigger(
+        'SewingTrigger',
+        code('trigger SewingTrigger on Invoice__c (before insert) {', '    Quill.dip(); Quill.dip(1);', '}'),
+      );
+    });
+    expect(called(analysis)).toEqual([
+      // Code of a package names a class of its own package by the name its code declares, also with the prefix, and
+      // names no class of the org's own: `Nib.dip()` gives nothing.
+      'ApexClass:alpha__needle#method:m() 2:24 ApexClass:alpha__thimble call confirmed prick',
+      'ApexClass:alpha__needle#method:m() 2:47 ApexClass:alpha__thimble call confirmed prick',
+      // A class around the code is no reference, an inner class beside it is.
+      'ApexClass:lantern#inner:glass/method:m() 4:67 ApexClass:lantern#inner:wick call confirmed snuff',
+      'ApexClass:sewing#method:m() 3:22 ApexClass:lantern#inner:wick/method:stitch() call confirmed',
+      'ApexClass:sewing#method:m() 3:45 ApexClass:lantern#inner:wick call confirmed snuff',
+      // A static method of the class it extends is the method where the number of arguments fits, else the class.
+      'ApexClass:sewing#method:m() 3:58 ApexClass:quill#method:dip(integer) call confirmed',
+      'ApexClass:sewing#method:m() 3:70 ApexClass:nib call confirmed dip',
+      // Code of the org's own names a class of a package only with its prefix: `Thimble.prick()` gives nothing.
+      'ApexClass:sewing#method:m() 4:40 ApexClass:alpha__thimble call confirmed prick',
+      'ApexClass:sewing#method:m() 4:64 ApexClass:alpha__thimble call confirmed prick',
+      'ApexTrigger:sewingtrigger 2:11 ApexClass:quill call confirmed dip',
+      'ApexTrigger:sewingtrigger 2:24 ApexClass:quill#method:dip(integer) call confirmed',
+    ]);
+    expect(analysis.issues).toEqual([]);
   });
 
   it('reads and writes a class whose code is not there where the code names a variable of it', () => {

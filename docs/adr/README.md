@@ -154,6 +154,8 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0139](0139-the-reader-repairs-three-forms-of-apex-its-grammar-does-not-read.md) | The reader repairs three forms of Apex its grammar does not read                                                         | Accepted                                                               |            |
 | [0140](0140-an-alias-of-a-query-is-no-field.md)                                  | An alias of a query is no field                                                                                          | Accepted                                                               |            |
 | [0141](0141-every-reader-walks-a-relationship-the-description-names.md)          | Every reader walks a relationship where the description of the org says it leads                                         | Accepted                                                               |            |
+| [0142](0142-names-that-differ-only-in-case-come-back-under-one-name.md)          | Names that differ only in case come back under one name                                                                  | Accepted                                                               |            |
+| [0143](0143-a-call-of-a-method-a-class-does-not-declare-refers-to-the-class.md)  | A call of a method a class does not declare refers to the class                                                          | Accepted                                                               |            |
 
 ## Writing a record
 
