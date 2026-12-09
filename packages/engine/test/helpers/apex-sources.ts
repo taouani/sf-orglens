@@ -149,7 +149,7 @@ export const PROBES: readonly Probe[] = [
   {
     name: 'aliases of the select list',
     where: 'statement',
-    code: 'List<Account> l = [SELECT toLabel(Zone__c) ZoneLabel, Name n, (SELECT Id i, toLabel(Status__c) s FROM Contacts) FROM Account a]; List<AggregateResult> r = [SELECT COUNT(Id) total, MAX(Amount__c) top, Account__c FROM Invoice__c GROUP BY Account__c];',
+    code: 'List<Account> l = [SELECT toLabel(Rating) RatingLabel, Name n, (SELECT Id i, toLabel(Status__c) s FROM Contacts) FROM Account a]; List<AggregateResult> r = [SELECT COUNT(Id) total, MAX(Amount__c) top, Account__c FROM Invoice__c GROUP BY Account__c];',
   },
   {
     name: 'search',

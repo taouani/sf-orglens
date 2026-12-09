@@ -1165,10 +1165,10 @@ class Resolver implements ApexResolver {
 
   /**
    * Whether a name that `get` of a record of `object` reads is an alias of the select list of a query of that object
-   * in the code of the snapshot, such as `ZoneLabel` of `toLabel(Zone__c) ZoneLabel`, and no field of the object that
-   * the files, the description or the short lists know (decision record 0140). Such a name is a key of the row, not
-   * a field. A query in brackets counts, also one in a subquery of a filter, and the queries are found at the first
-   * question.
+   * in the code of the snapshot, such as `StatusLabel` of `toLabel(Status__c) StatusLabel`, and no field of the object
+   * that the files, the description or the short lists know (decision record 0140). Such a name is a key of the row,
+   * not a field. A query in brackets counts, also one in a subquery of a filter, and the queries are found at the
+   * first question.
    */
   private isAlias(object: string, name: string): boolean {
     if (this.aliases === undefined) {

@@ -226,7 +226,7 @@ export interface Query {
   /** Every field the query names, in any clause, also inside a function. An alias of a field is not a field. */
   readonly fields: readonly FieldPath[];
   /**
-   * The aliases of the `SELECT` list, as in `toLabel(Zone__c) ZoneLabel` or `COUNT(Id) total`, which `get` of a row
+   * The aliases of the `SELECT` list, as in `toLabel(Status__c) StatusLabel` or `COUNT(Id) total`, which `get` of a row
    * reads (decision record 0140).
    */
   readonly aliases: readonly Name[];

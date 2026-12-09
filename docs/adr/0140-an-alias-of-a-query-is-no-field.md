@@ -12,9 +12,9 @@ the name of a field of the object of the record. Record [0088](0088-the-resolver
 reads a query in brackets, and an alias of its select list is no field there.
 
 Apex reads an entry of the select list that has an alias by that alias: after
-`[SELECT toLabel(Zone__c) ZoneLabel FROM Store__c]`, the label of the zone is `store.get('ZoneLabel')`, and after
-`COUNT(Id) total` the number is `row.get('total')`. On 2026-12-08 a snapshot of a large org of the maintainer's own
-choosing read six such names as fields of the object of the record. The org's description of the object lacks them,
+`[SELECT toLabel(Status__c) StatusLabel FROM Invoice__c]`, the label of the status is `invoice.get('StatusLabel')`,
+and after `COUNT(Id) total` the number is `row.get('total')`. On 2026-12-08 a snapshot of a large org of the
+maintainer's own choosing read such names as fields of the object of the record. The org's description of the object lacks them,
 so each was a reference to nothing and the warning `FIELD_NOT_DESCRIBED`.
 
 ## Decision
@@ -39,7 +39,7 @@ The statements below are choices of the author of this record. The maintainer ca
 
 ## Consequences
 
-- The six names of the large org that are aliases no longer refer to nothing and no longer warn. That is what the
+- The names of the large org that are aliases no longer refer to nothing and no longer warn. That is what the
   tests show. It is not verified on the large org yet.
 - A subquery of the select list reads records of a child relationship, whose object is not known without the schema:
   its aliases count for no object.
