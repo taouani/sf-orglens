@@ -138,7 +138,10 @@ a repository in the source format holds of its type, as text a person would reco
 element of the generator in them. A report and an email template lie in a folder, and a record of custom metadata needs
 its type, so the script writes a folder of reports, a folder of templates and a type of custom metadata with one field
 beside them. The labels are one file. It writes three snapshots into the database of a workspace of the built command
-line, each with an analysis made as `store.mjs` makes it, by one version of the engine:
+line, each with an analysis made as `store.mjs` makes it, by the version of the engine that compares them. Each analysis
+keeps the components the files of its snapshot resolve into, as an analysis of that version does (decision record
+[0151](../docs/adr/0151-an-analysis-keeps-what-it-resolved-the-files-into.md)): the script resolves them with the engine,
+and prints how long that took for each snapshot (`resolve_s`).
 
 - `a`, the first org;
 - `b@2`, the second org: the first with 0.8 percent of its files changed in what they mean, a sentence of a
@@ -173,7 +176,8 @@ other types and more references.
 The numbers of `bench.mjs` are in
 [docs/research/phase-0/store-benchmark.md](../docs/research/phase-0/store-benchmark.md), those of `store.mjs` in
 [docs/research/phase-1/store-benchmark.md](../docs/research/phase-1/store-benchmark.md), those of `compare.mjs` in
-[docs/research/phase-4/compare-benchmark.md](../docs/research/phase-4/compare-benchmark.md), and those of
+[docs/research/phase-4/compare-benchmark.md](../docs/research/phase-4/compare-benchmark.md) and, with what the
+analysis keeps, in [docs/research/gate/compare-benchmark.md](../docs/research/gate/compare-benchmark.md), and those of
 `corpora.mjs` in [docs/research/phase-1/public-codebases.md](../docs/research/phase-1/public-codebases.md),
 [docs/research/phase-2/public-codebases.md](../docs/research/phase-2/public-codebases.md) and
 [docs/research/phase-3/public-codebases.md](../docs/research/phase-3/public-codebases.md).

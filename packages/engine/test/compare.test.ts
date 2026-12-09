@@ -11,14 +11,20 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ComparisonReport } from '../src/api/compare.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
+import { engineVersion } from '../src/core/version.ts';
+import { resolveComponents } from '../src/sources/resolve.ts';
+import { getBlob, putBlob } from '../src/store/blobs.ts';
 import { openStore, type Store } from '../src/store/open.ts';
 import { addInventory } from '../src/store/journal.ts';
+import { readResolution } from '../src/store/resolution.ts';
 import {
   addCoverage,
   addIssue,
   addSnapshotFile,
   ensureSource,
   insertSnapshot,
+  readSnapshot,
+  snapshotTree,
   type SnapshotIssue,
 } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
@@ -454,6 +460,53 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
     expect(outline(other)).toMatchObject({ complete: true, analysis: 'otherEngines' });
     // The files are compared as before: the same components differ.
     expect(other.components).toEqual(files.components);
+  });
+
+  it('reads the components the analysis of this version resolved, and resolves the files of a side otherwise', async () => {
+    const { database, workspace } = await setUp();
+    const org = orgSnapshot(database);
+    await workspace.analyse('prod', { snapshot: org });
+    const before = await workspace.compare({ source: 'prod' }, { source: 'repo' });
+    // Each analysis kept what it resolved the files of its snapshot into: what the files resolve into now.
+    const reader = openStore({ path: database, driver, readOnly: true });
+    try {
+      for (const [source, id] of [
+        ['repo', 1],
+        ['prod', org],
+      ] as const) {
+        const record = readSnapshot(reader, source, id);
+        expect(readResolution(reader, id, engineVersion())).toEqual(
+          await resolveComponents(snapshotTree(reader, id), [''], record?.layout ?? null),
+        );
+      }
+    } finally {
+      reader.close();
+    }
+    // The comparison reads them: a class taken out of what the org side kept is gone from the comparison.
+    inStore(database, (store) => {
+      const blob = Number(store.get('SELECT blob_id FROM snapshot_resolution WHERE snapshot_id = ?', org)?.['blob_id']);
+      const kept = JSON.parse(new TextDecoder().decode(getBlob(store, blob))) as { components: { fullName: string }[] };
+      kept.components = kept.components.filter((component) => component.fullName !== 'OrgOnly');
+      const changed = putBlob(store, new TextEncoder().encode(JSON.stringify(kept)));
+      store.run('UPDATE snapshot_resolution SET blob_id = ? WHERE snapshot_id = ?', changed.id, org);
+    });
+    const kept = await workspace.compare({ source: 'prod' }, { source: 'repo' });
+    expect(kept.components.map((one) => one.key)).toEqual(
+      before.components.map((one) => one.key).filter((key) => key !== 'ApexClass:orgonly'),
+    );
+    // What another version analysed is resolved again: the same components differ as before.
+    const version = (engine: string): unknown =>
+      inStore(database, (store) =>
+        store.run('UPDATE snapshot_analysis SET engine_version = ? WHERE snapshot_id = ?', engine, org),
+      );
+    version('0.0.0-older');
+    const older = await workspace.compare({ source: 'prod' }, { source: 'repo' });
+    expect(older.analysis).toBe('otherEngines');
+    expect(older.components).toEqual(before.components);
+    version(engineVersion());
+    // Without what the analysis kept, the files are resolved again, and the comparison is the one before.
+    inStore(database, (store) => store.run('DELETE FROM snapshot_resolution WHERE snapshot_id = ?', org));
+    expect(await workspace.compare({ source: 'prod' }, { source: 'repo' })).toEqual(before);
   });
 
   it('is not complete where a snapshot is partial, and keeps apart all it may lack for errors that name no type', async () => {
