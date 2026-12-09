@@ -474,4 +474,24 @@ describe('how a statement of Apex runs', () => {
       '7:59 reads CustomObject:tax_code__c null',
     ]);
   });
+
+  it('takes the mode a search names after WITH, in brackets and in a text, before a check (decision record 0139)', () => {
+    expect(
+      modes(
+        '    List<List<SObject>> a() {',
+        '        Boolean can = Schema.sObjectType.Invoice__c.isAccessible();',
+        "        return [FIND 'x' RETURNING Invoice__c(Amount__c), Tax_Code__c WITH /* how */ USER_MODE];",
+        '    }',
+        '    List<List<SObject>> b() {',
+        "        return Search.query('FIND \\'x\\' RETURNING Invoice__c(Amount__c) WITH SYSTEM_MODE');",
+        '    }',
+      ),
+    ).toEqual([
+      '4:36 reads CustomObject:invoice__c user user-mode 4:86',
+      '4:47 reads CustomField:invoice__c.amount__c user user-mode 4:86',
+      '4:59 reads CustomObject:tax_code__c user user-mode 4:86',
+      '7:51 reads CustomObject:invoice__c system system-mode 7:78',
+      '7:62 reads CustomField:invoice__c.amount__c system system-mode 7:78',
+    ]);
+  });
 });

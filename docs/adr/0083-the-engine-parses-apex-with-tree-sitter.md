@@ -4,7 +4,7 @@
 - Date: 2026-11-26
 - Decisions: none (it builds record 0018 in work package 2 of the Phase 3 plan, with the choices of the author,
   which the maintainer can strike)
-- Changed by: [0084](0084-the-members-of-a-class-are-components.md), in points 6 and 7: a class whose code is `(hidden)` has the warning `APEX_NO_CODE`, and the analysis has the row `parser:apex` but does not list `ApexClass` and `ApexTrigger` as read while it reads them in part
+- Changed by: [0084](0084-the-members-of-a-class-are-components.md), in points 6 and 7: a class whose code is `(hidden)` has the warning `APEX_NO_CODE`, and the analysis has the row `parser:apex` but does not list `ApexClass` and `ApexTrigger` as read while it reads them in part; [0139](0139-the-reader-repairs-three-forms-of-apex-its-grammar-does-not-read.md), in points 3 and 5: the reader repairs three forms of Apex the grammar does not read, at the places of errors, and parses the text again
 
 ## Context
 

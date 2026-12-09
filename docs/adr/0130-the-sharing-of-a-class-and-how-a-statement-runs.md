@@ -4,6 +4,7 @@
 - Date: 2026-12-03
 - Decisions: none (part A of work package 7 of the Phase 4 plan, which builds points 1 and 2 of record
   [0108](0108-sharing-and-checks-of-access-are-recorded-not-judged.md), with the choices the author made in it, which the maintainer can strike)
+- Changed by: [0139](0139-the-reader-repairs-three-forms-of-apex-its-grammar-does-not-read.md), in the point on a mode in a search: the reader repairs `WITH USER_MODE` and `WITH SYSTEM_MODE` in a search, which Salesforce compiles, and the search runs as its mode says
 - Corrected by: part D of work package 7 of the [Phase 4 plan](../plans/phase-4.md), in point 5: the records that `getRecords()` gives are of the object of the records the call was handed, also without a cast. The record had left it out, and the count of the public codebases found DML on such records that wrote no object
 
 ## Context
