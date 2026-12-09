@@ -1872,13 +1872,51 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(metadata.retrieves.map((members) => members.length)).toEqual([16, 8, 8]);
       expect(zips).toBe(3);
       const said =
-        'ANSWER_TOO_LARGE: The answer of the org holds 1,000,001 characters, more than the 1,000,000 characters that can be read as one text.';
+        'ANSWER_TOO_LARGE: The answer of the org holds more than the 1,000,000 characters that can be read as one text.';
       expect(ofReading(report)).toEqual([
         {
           severity: 'info',
           code: 'CHUNK_SPLIT',
           message: `A retrieve of 16 components failed and was tried again in two halves. ${said}`,
           details: { members: 16, said, code: 'ANSWER_TOO_LARGE' },
+        },
+      ]);
+    });
+
+    it('names a component whose zip file alone is too large to be read, and stores everything else', async () => {
+      const dir = workspaceDir();
+      const answerChars = 1_000_000;
+      // Every zip file of a retrieve that asks for this class is too long.
+      mock.intercept = (request) =>
+        request.body.includes('<includeZip>true</includeZip>') &&
+        (metadata.retrieves.at(-1) ?? []).includes('ApexClass:DynamicAccess')
+          ? { status: 200, type: 'text/xml', body: ' '.repeat(answerChars + 1) }
+          : undefined;
+      const requests = { requestMs: 5_000, zipMs: 5_000, repeats: 1, repeatAfterMs: 5, answerChars };
+      const report = await snap(dir, { tuning: { requests } });
+      expect(report.snapshot.status).toBe('partial');
+      expect(stored(dir, 1)).toEqual(expectedFiles().filter((path) => !path.startsWith('classes/DynamicAccess.')));
+      // Halved down to the class, each retrieve once.
+      expect(metadata.retrieves.map((members) => members.length).sort((a, b) => b - a)).toEqual([
+        16, 8, 8, 4, 4, 2, 2, 1, 1,
+      ]);
+      expect(metadata.retrieves).toContainEqual(['ApexClass:DynamicAccess']);
+      const said =
+        'ANSWER_TOO_LARGE: The answer of the org holds more than the 1,000,000 characters that can be read as one text.';
+      expect(ofReading(report).filter((one) => one.code === 'CHUNK_SPLIT')).toHaveLength(4);
+      expect(ofReading(report).filter((one) => one.code === 'RETRIEVE_FAILED')).toEqual([
+        {
+          severity: 'error',
+          code: 'RETRIEVE_FAILED',
+          message: `OrgLens could not read the zip file of ApexClass DynamicAccess. ${said}`,
+          details: {
+            count: 1,
+            components: ['ApexClass DynamicAccess'],
+            types: ['ApexClass'],
+            said,
+            code: 'ANSWER_TOO_LARGE',
+            tier: 'logic',
+          },
         },
       ]);
     });
@@ -2328,7 +2366,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ]);
         expect(ofReading(report).find((one) => one.code === 'CHUNK_SPLIT')).toMatchObject({
           message:
-            'A retrieve of 2 profiles, permission sets and groups with the components they can give access to failed and was tried again in two halves, each with all those components. ANSWER_TOO_LARGE: The answer of the org holds 1,000,001 characters, more than the 1,000,000 characters that can be read as one text.',
+            'A retrieve of 2 profiles, permission sets and groups with the components they can give access to failed and was tried again in two halves, each with all those components. ANSWER_TOO_LARGE: The answer of the org holds more than the 1,000,000 characters that can be read as one text.',
           details: { members: 2, code: 'ANSWER_TOO_LARGE' },
         });
         expect(content(dir, 1, PROFILE).toString('utf8')).toBe(ACCESS_PROJECT[PROFILE]);
@@ -2393,6 +2431,31 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           '2 components of the types PermissionSet and Profile did not come back in the retrieve of the access components, so they may hold only the part of the access settings that their chunk let through. The last retrieve that failed: LIMIT_EXCEEDED: Too many files in retrieve call, limit is 5. After it, the rest was not asked for. The first: PermissionSet Billing',
         );
         expect(warning?.details).toMatchObject({ count: 2, givenUp: true, code: 'LIMIT_EXCEEDED' });
+      });
+
+      it('gives the retrieve up after as many zip files in a row too large to be read as a retrieve is started', async () => {
+        const dir = await accessOrg();
+        const answerChars = 1_000_000;
+        let zips = 0;
+        // Every zip file of a retrieve of their own, after the three of the chunks, is too long.
+        mock.intercept = (request) => {
+          if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+          zips += 1;
+          return zips > 3 ? { status: 200, type: 'text/xml', body: ' '.repeat(answerChars + 1) } : undefined;
+        };
+        const requests = { requestMs: 5_000, zipMs: 5_000, repeats: 1, repeatAfterMs: 5, answerChars };
+        const report = await snap(dir, { tuning: { ...CHUNKED, startsPerChunk: 2, requests } });
+        expect(report.snapshot.status).toBe('complete');
+        // The retrieve of both and that of the permission set, and not that of the profile.
+        expect(metadata.retrieves.slice(3)).toEqual([
+          ACCESS_MEMBERS,
+          ACCESS_MEMBERS.filter((member) => member !== 'Profile:Clerk'),
+        ]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_INCOMPLETE')?.details).toMatchObject({
+          count: 2,
+          givenUp: true,
+          code: 'ANSWER_TOO_LARGE',
+        });
       });
 
       it('retrieves them again when a snapshot is continued that was interrupted before the note, and not after', async () => {

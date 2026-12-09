@@ -15,7 +15,7 @@ import {
 } from '../src/sources/jwt.ts';
 import { chooseCliLogin, cliStateDir, listCliLogins, sameOrg, type CliLogin } from '../src/sources/logins.ts';
 import { connectToOrg, planLogin } from '../src/sources/org.ts';
-import { isFailedRenewal, isTextTooLong, networkCode, saidBy } from '../src/sources/org-errors.ts';
+import { isFailedRenewal, networkCode, saidBy } from '../src/sources/org-errors.ts';
 import { forgetCliLogins, homeFiles, loginsOfLibrary, seedCliLogin } from './helpers/cli-logins.ts';
 import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
 import { tempDirs } from './helpers/store.ts';
@@ -475,22 +475,6 @@ describe('loginWithKey', () => {
     const error = await failure(() => loginWithKey(settings({ loginUrl: gone.url }), [gone.url]));
     expect(error).toMatchObject({ code: 'LOGIN_FAILED', details: { reason: 'ORG_UNREACHABLE', source: 'prod' } });
     expect(error.message).not.toContain('127.0.0.1');
-  });
-});
-
-describe('isTextTooLong', () => {
-  it('knows the failure of a text longer than Node.js allows, also as a cause, and nothing else', () => {
-    // As Node.js and V8 write them; making a real one takes half a gigabyte.
-    const node = Object.assign(new Error('Cannot create a string longer than 0x1fffffe8 characters'), {
-      code: 'ERR_STRING_TOO_LONG',
-    });
-    expect(isTextTooLong(node)).toBe(true);
-    expect(isTextTooLong(new TypeError('terminated', { cause: node }))).toBe(true);
-    expect(isTextTooLong(new RangeError('Invalid string length'))).toBe(true);
-    expect(isTextTooLong(new RangeError('Invalid array length'))).toBe(false);
-    expect(isTextTooLong(new Error('Invalid string length'))).toBe(false);
-    expect(isTextTooLong(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }))).toBe(false);
-    expect(isTextTooLong('text')).toBe(false);
   });
 });
 

@@ -16,7 +16,7 @@
 import { constants } from 'node:buffer';
 import { PassThrough } from 'node:stream';
 import { loadUndici } from './library.ts';
-import { isFailedRenewal, isTextTooLong, networkCode, saidBy } from './org-errors.ts';
+import { isFailedRenewal, networkCode, saidBy } from './org-errors.ts';
 
 /**
  * Why a request to an API of the org failed.
@@ -102,18 +102,48 @@ function proxyOfProcess(): string | undefined {
 const ANSWER_CHARS = constants.MAX_STRING_LENGTH;
 
 /** The failure of an answer that is longer than the `most` characters it can have to be read. */
-function tooLarge(holds: string, most: number): MetadataRequestError {
+function tooLarge(most: number): MetadataRequestError {
   return new MetadataRequestError(
     'refused',
     'ANSWER_TOO_LARGE',
-    `The answer of the org holds ${holds}, more than the ${most.toLocaleString('en-US')} characters that can be read as one text.`,
+    `The answer of the org holds more than the ${most.toLocaleString('en-US')} characters that can be read as one text.`,
   );
 }
 
 /**
+ * Reads the body of an answer as one text, as `text()` of the answer does: as UTF-8, without a mark of the order of
+ * its bytes at the start. The characters are counted as they come, after the body was unpacked where the org packed
+ * it, and once there are more than `most`, nothing more is fetched and the answer is refused with
+ * `ANSWER_TOO_LARGE`. So no answer is held in full before it is found too long, also where its header gives no length
+ * or the length of the packed body.
+ */
+export async function readText(body: ReadableStream<Uint8Array> | null, most: number): Promise<string> {
+  if (body === null) return '';
+  const decoder = new TextDecoder('utf-8');
+  const parts: string[] = [];
+  let length = 0;
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      const part = done ? decoder.decode() : decoder.decode(value, { stream: true });
+      length += part.length;
+      if (length > most) {
+        await reader.cancel();
+        throw tooLarge(most);
+      }
+      parts.push(part);
+      if (done) return parts.join('');
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/**
  * Opens the connections that requests to one org are sent over. They go the way those of the Salesforce libraries go.
- * An answer of more than `answerChars` characters is not read: its request fails with `ANSWER_TOO_LARGE`, before the
- * answer is fetched where its length is given in bytes.
+ * An answer of more than `answerChars` characters is not read to its end: its request fails with `ANSWER_TOO_LARGE`
+ * (`readText`).
  */
 export async function openOrgHttp(answerChars: number = ANSWER_CHARS): Promise<OrgHttp> {
   const { fetch, Agent, ProxyAgent } = await loadUndici();
@@ -148,22 +178,7 @@ export async function openOrgHttp(answerChars: number = ANSWER_CHARS): Promise<O
           response.headers.forEach((value, name) => {
             headers[name.toLowerCase()] = value;
           });
-          // A byte is at most one character, and an answer of the APIs is of letters of ASCII but for a few
-          // characters: a length in bytes over the limit is taken for one in characters, and nothing is fetched.
-          const bytes = Number(headers['content-length'] ?? '');
-          if (Number.isSafeInteger(bytes) && bytes > answerChars) {
-            await response.body?.cancel();
-            throw tooLarge(`${bytes.toLocaleString('en-US')} bytes`, answerChars);
-          }
-          let body: string;
-          try {
-            body = await response.text();
-          } catch (error) {
-            if (isTextTooLong(error)) throw tooLarge('more characters', answerChars);
-            throw error;
-          }
-          if (body.length > answerChars)
-            throw tooLarge(`${body.length.toLocaleString('en-US')} characters`, answerChars);
+          const body = await readText(response.body, answerChars);
           return { statusCode: response.status, headers, body };
         })();
         // The client asks for a stream beside the answer, and reads nothing from it.
