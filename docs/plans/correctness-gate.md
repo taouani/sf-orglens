@@ -1,11 +1,15 @@
 # Plan of the correctness gate
 
-Status: **draft**, for your approval. Nothing of it is built.
+Status: **approved** on 9 December 2026. You took the recommended answer to each of the seven questions of section 4
+and approved the plan, with the request for the list of the objects of an org that work package 2 asks you for. The
+answers are written in below section 4, and five of them have decision records (0146 to 0150). The plan was written for
+the recommended answers, so its work packages stand as they were drafted. Nothing of it is built yet.
 
 Date: 2026-12-03, updated 2026-12-09 after your test of Phase 4 on a large org (outcomes 4 and 5, findings 1, 7, 10
 and 11, the scope, Q1, Q6 and Q7, work packages 1, 2 and 5, and sections 7 to 9), and again the same day after the
 second snapshot and script of that test (findings 1, 10 and 11, outcome 5, the scope, Q1, work packages 1, 2 and 5,
-and sections 7 to 9)
+and sections 7 to 9), and after the third snapshot of that test (work package 2), with the answers and the approval
+written in on the same day
 Parent document: [OrgLens re-architecture plan](re-architecture-plan.md)
 Before it: [Phase 4 plan](phase-4.md), and the Phase 4 report and test plan, which are written at the close of Phase 4
 
@@ -102,6 +106,35 @@ Seven questions. Each has my recommendation, and the plan below is written for i
 | Q6  | **Is the refresh made faster at the gate?** Finding 7.                       | (a) No: the gate measures a refresh and a whole snapshot on the test org, and publishes both, and on your org, where the numbers stay with you. Since your refresh of 8 December 2026 was little faster than a whole snapshot, the release takes a whole snapshot by default and keeps the refresh as an option. (b) Yes, in four steps, each proven on the test org before the next. (1) The chunks are planned by the sizes of the components in the snapshot before, so that fewer and fuller retrieves ask for what is not taken over, and a whole snapshot plans its chunks the same way. Run 45 showed that what the org hands out of a translation can depend on what else its retrieve asks for, which is why a refresh plans the chunks of a whole snapshot since record 0133: this step comes after the bullet "What a chunk changes" of work package 1 makes the translations independent of the chunks, or it is dropped. (2) More types are taken over: each type whose date of change the test org shows to move, measured as run 39 measured classes and Lightning web components. That measure changes components of the new types in the test org, so the data rule of `CLAUDE.md` that holds `measure-dates.ts` to five components changes, with a record. Objects stay out, since the date of an object does not follow its parts and a standard object has none (run 39): every refresh retrieves them, which limits the gain on an org where they are most of what is listed. (3) The retrieve of the four types that give access is made only where one of them was added, removed or changed, or a component they can give access to was added or removed; otherwise the snapshot before lends its files, where it holds `ACCESS_RETRIEVED` and no `ACCESS_INCOMPLETE`. No run measured whether the date of a profile or a permission set moves `[unverified]`, so the step starts with that measure, under the same change of the data rule. (4) The cross-check asks the Dependency API only for the rows of components that changed, and keeps the rows of the others from the snapshot before, where that reading was `whole` (record 0069). That a component the org did not change keeps its rows is not verified `[unverified]`, and how record 0069 tells an answer that was cut off holds for queries by id is part of the step. Issue 79 changes the same queries, and the two are done together. Each step trusts the org a little more, and each says in a note what it took over. About 8 days more, a guess that counts a run of "Live org" and a record for each step. (c) Make the whole snapshot the default now, without measuring. | (b). Your refresh of 8 December 2026 showed that a refresh which takes over only classes and Lightning web components saves little on a large org, and you said that a faster refresh waits for this plan. Step (1) changes no impact answer, so it comes first, once the translations no longer depend on the chunks. Steps (2) to (4) are measured against a whole snapshot of the test org, as run 46 was, and for step (4) the step "refresh" of "Live org" asks the Dependency API in both, which it does not do today. |
 | Q7  | **Pass marks, and who reads.**                                               | Proposed: (1) On your org, every pair the Dependency API reports and the analysis lacks is found after the corrections of the gate or named by a reason of the cross-check, and every component of the logic tier the org lists is in the snapshot or named with its cause. (2) With (a) of Q3, the same for the components of the two codebases. (3) Every entry of key v5 that is not stretch is found and nothing else, and every entry of the kinds of record 0035, the 14 now marked as a stretch among them; of the sample, no reference is wrong, and every miss is published with its cause. (4) A comparison of the two synthetic orgs of pass mark 6 of Phase 4 takes less than 10 seconds in each of nine runs on the machine of the benchmark; the other three targets of record 0037 are measured at the size of Q2 on the synthetic org and published, and on your org, where they stay with you. (5) None of the 40 verdicts `refused` of nebula-logger is given where the second commit no longer names the member, and the history of the fixture still gives exactly its changes and verdicts. (6) A refresh of the test org with the version of the gate holds what a whole snapshot holds, as in run 46; with (b) of Q6, its cross-check finds what that of the whole snapshot finds, a refresh in which nothing changed takes less time than the whole snapshot after it, and the time of each step is published. The reading: you or a colleague read 30 references of the sample and the answers on your org.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Accept as proposed. As in Phase 4, a missed mark is reported and decided with you. To ask less than every entry of the kinds of record 0035 is a new record that changes it.                                                                                                                                                                                                                                                                                                                                                 |
 
+### Your answers, 9 December 2026
+
+You chose one option on a card, "Approve as recommended", which took the recommended answer to each question: "Q1 a,
+Q2 a, Q3 a, Q4 a, Q5 a, Q6 b, Q7 as proposed". The recommendations are those of the last column of the table above.
+
+| #   | Your answer | What it means                                                                                                                                                                                                                                           | Where it is recorded                                                                          |
+| --- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Q1  | (a)         | Level 3 is read on the large org of your snapshots of 8 and 9 December 2026, with the permission of its owner. You run the test plans of Phases 2 to 4 and the steps of the gate there, and tell me codes, counts and the forms of names, never a name. | Here                                                                                          |
+| Q2  | (a)         | The 100,000 components of record 0037, and the "10,000 or more" of level 3, are counted as the org lists them, the column `LISTED` of `orglens coverage`.                                                                                               | Record [0146](../adr/0146-the-components-of-the-targets-are-counted-as-the-org-lists-them.md) |
+| Q3  | (a)         | apex-recipes and nebula-logger are deployed to scratch orgs from a Dev Hub in an org you own, not the test org, read, cross-checked and deleted. Four data rules change in the pull request that builds the step.                                       | Record [0147](../adr/0147-two-public-codebases-are-cross-checked-on-scratch-orgs.md)          |
+| Q4  | (a)         | 300 references of seven kinds, read by me, and 30 of them by you or a colleague, with a search for missed names over NPSP and EDA.                                                                                                                      | Record [0148](../adr/0148-the-second-half-is-a-sample-read-by-two-readers.md)                 |
+| Q5  | (a)         | The gate ends with `0.1.0`, on your word, after you check the names for trademarks, and with an announcement I write and you publish.                                                                                                                   | Record [0149](../adr/0149-the-gate-ends-with-the-first-release.md)                            |
+| Q6  | (b)         | The refresh is made faster in four steps, each proven on the test org before the next. Steps (2) and (3) change the data rule of `measure-dates.ts`.                                                                                                    | Record [0150](../adr/0150-the-refresh-is-made-faster-in-four-steps.md)                        |
+| Q7  | As proposed | The six pass marks as proposed. A missed mark is reported and decided with you.                                                                                                                                                                         | Here                                                                                          |
+
+The request for the list of the objects of an org (`GET /services/data/v<version>/sobjects`, work package 2) is
+approved with the plan. It changes the data rule that names the requests to an org, and records 0080 and 0085, in the
+pull request that builds it, with a record of its own.
+
+Three things I read into the answers, for you to strike:
+
+- **The order.** Work packages 1 and 2 start now. Work package 3 waits for the Dev Hub and its secrets, and work package
+  5 for the permission of the owner of your org and your runs of the test plans. Each tells you what it needs when it
+  gets there.
+- **Q3: a codebase that does not deploy as it is pinned** comes back to you with what Salesforce says, before anything
+  of it is changed.
+- **Q4: where the two readers differ** on a reference, the note gives both readings, and we decide the verdict
+  together.
+
 ## 5. Work packages
 
 ### WP1 What Phase 4 left
@@ -159,11 +192,13 @@ Seven questions. Each has my recommendation, and the plan below is written for i
   type an analyser reads does, with a record. The pairs of a screen action, the object `Name` and the icon of a quick
   action are named with a reason of the cross-check where they are of no answer, or read where that costs little. The
   name of a screen action is read as a resource of its flow in any case, so that another element that names it leaves
-  no `RESOURCE_NOT_FOUND`. A merge field of the recipient in a Lightning email template, who can be a contact, a lead
-  or a user, refers at `possible` to the field of each of the three objects that defines it; where none does, the
+  no `RESOURCE_NOT_FOUND`. In the third snapshot of your org, the element that names the screen action seems to hold its
+  name cut to its first 60 characters, where the screen action's own name is longer `[my reading]`: the reading matches
+  such a name as Salesforce cuts it. A merge field of the recipient in a Lightning email template, who can be a contact,
+  a lead or a user, refers at `possible` to the field of each of the three objects that defines it; where none does, the
   warning stays. A pair from Apex to a field of the object of an aggregate query, which the code reads only through a
-  relationship, gets a reason of the cross-check once a case of the fixture shows that the test org reports such a
-  pair, as record 0110 did for `AggregateResult`.
+  relationship, gets a reason of the cross-check once a case of the fixture shows that the test org reports such a pair,
+  as record 0110 did for `AggregateResult`.
 - **The list of the objects of an org** (finding 11). A snapshot of an org asks the org once for the list of its
   objects (`GET /services/data/v<version>/sobjects`) beside their descriptions, so that a standard object is known
   whether or not the snapshot holds a file of it and the short lists of the model name it. Record 0080 (point 5) keeps

@@ -7,6 +7,7 @@
 - Changed by: [0107](0107-the-rules-of-what-breaks-come-from-the-documentation.md), which adds requests of a new kind, in the pull request that builds them: validations of a delete or a change of type that are not made (`checkOnly`) and change no metadata
 - Changed by: [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md), whose measure on the test org adds retrieves of profiles and permission sets, alone and with every component they can give access to, in the pull request that builds it
 - Changed by: [0117](0117-what-run-40-changes-in-the-comparison.md), which lets the step "read" name the user permissions of Salesforce that an entry of a profile, a permission set or a muting permission set names, as the maintainer answered on 2 December 2026
+- Changed by: [0147](0147-two-public-codebases-are-cross-checked-on-scratch-orgs.md), which adds a step that deploys two public codebases to scratch orgs and prints names of their components, in the pull request that builds it
 
 ## Context
 
