@@ -4,6 +4,7 @@
 - Date: 2026-12-09
 - Decisions: none (a correction made after a snapshot of a large org, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0145](0145-own-components-whose-names-differ-only-in-case-share-a-retrieve.md), in point 1, as a choice of its author: the org's own components whose names differ only in case are asked for in one retrieve
 
 ## Context
 
