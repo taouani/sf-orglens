@@ -32,11 +32,20 @@ The statements below are choices of the author of this record. The maintainer ca
    `getMessage` or `equals`, which the resolver does not know: it gives nothing, as before.
 2. **The methods of the class and of the classes of the snapshot it extends count**, as for any call (`methodsOf`). A
    method of the name with another number of parameters is not chosen: the call refers to the class.
-3. **A call of its own class gives nothing**: the reference would be from a member to the class it is of.
-4. **No issue is written.** The Dependency API reports the pair where the calling class was saved while the call
+3. **A call of its own class, or of a class around it, gives nothing**: the reference would be from a member to a class
+   it is part of. A member of an inner class that calls the class around it by its name refers to nothing, and one
+   that calls an inner class beside its own refers to that class.
+4. **Only where the code can name the class so.** The resolver knows a class of a package by its name with the prefix
+   and by the name its code declares (`alpha__Thimble` and `Thimble`), for every class and trigger, so a name without
+   the prefix can stand for a class of a package where Apex means another class or a class of Salesforce. Code of the
+   org's own names a class of a package only with the prefix of its namespace, `alpha.Thimble` or `alpha__Thimble`,
+   and code of a package names no class of the org's own. So the call refers to the class only where the code is of
+   the namespace of the class, or the name the code writes starts with that prefix. The namespace of a class or a
+   trigger is the prefix of its name in the snapshot.
+5. **No issue is written.** The Dependency API reports the pair where the calling class was saved while the call
    compiled, and the cross-check compares it. That the code does not compile is not said: the compiler of Salesforce
    says so when the class is saved.
-5. **An enum keeps its methods of Salesforce**, `values()` and `valueOf(name)`, as before.
+6. **An enum keeps its methods of Salesforce**, `values()` and `valueOf(name)`, as before.
 
 ## Consequences
 
@@ -49,4 +58,8 @@ The statements below are choices of the author of this record. The maintainer ca
   [0136](0136-apex-names-labels-pages-and-what-it-cannot-read.md) reads `Label.Name` there. Before, the call gave
   nothing.
 - A static method that a class has from a class whose code is not read is not found (record 0089, point 8): a call of
-  it by the name of the class that extends it now refers to that class, where before it gave nothing.
+  it by the name of the class that extends it now refers to that class, where before it gave nothing. It does not
+  refer to the class whose code is not read.
+- Not done: the resolver still knows a class of a package by the name its code declares for code of any namespace,
+  and a call of a method the class declares, a type and a `new` take it so, as before. Only the reference of this
+  record is held to what the code can name.

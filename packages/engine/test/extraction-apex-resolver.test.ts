@@ -1737,6 +1737,10 @@ describe('the resolver of Apex', () => {
           '}',
         ),
       );
+      source.apexClass(
+        'Texts',
+        code('public class Texts {', "    static String m() { return Label.get('c', 'Overdue_Notice'); }", '}'),
+      );
     });
     expect(said(analysis)).toEqual([
       // A page is a `PageReference` to it, which the code names as it is, also with the prefix of a package.
@@ -1755,6 +1759,8 @@ describe('the resolver of Apex', () => {
       '6:54 references CustomLabel:overdue_notice [c.Overdue_Notice] token confirmed resolved',
       '6:79 references CustomLabel:overdue_notice [Overdue_Notice] token confirmed resolved',
     ]);
+    // `Label.get(...)` names a label by a text, which is not read, where the namespace is not hidden (record 0136).
+    expect(called(analysis)).toEqual([]);
     expect(analysis.issues).toEqual([]);
 
     // A parameter `label` and a class `Label` hide the namespace, also before a second dot. So `Label.get` is a method
@@ -2089,6 +2095,62 @@ describe('the resolver of Apex', () => {
       `${from} 3:51 ApexClass:pebble call confirmed wobble`,
       // A call on a value can run a method of Salesforce, such as `getMessage` of an exception, and the class's own
       // call is no reference: neither gives anything.
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('calls a class that does not declare the method only where the code can name the class so', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Lantern',
+        code(
+          'public class Lantern {',
+          '    public static void glow() {}',
+          '    public class Wick { public static void stitch() {} }',
+          '    public class Glass { void m() { Lantern.shine(); Lantern.Wick.snuff(); } }',
+          '}',
+        ),
+      );
+      source.apexClass('Quill', code('public virtual class Quill {', '    public static void dip(Integer n) {}', '}'));
+      source.apexClass('Nib', code('public class Nib extends Quill {', '}'));
+      source.apexClass('alpha__Thimble', code('global class Thimble {', '    void m() { Thimble.prick(); }', '}'));
+      source.apexClass(
+        'alpha__Needle',
+        code('global class Needle {', '    void m() { Thimble.prick(); alpha.Thimble.prick(); Nib.dip(); }', '}'),
+      );
+      source.apexClass(
+        'Sewing',
+        code(
+          'public class Sewing {',
+          '    void m() {',
+          '        Lantern.Wick.stitch(); Lantern.Wick.snuff(); Nib.dip(1); Nib.dip();',
+          '        Thimble.prick(); alpha.Thimble.prick(); alpha__Thimble.prick();',
+          '    }',
+          '}',
+        ),
+      );
+      source.apexTrigger(
+        'SewingTrigger',
+        code('trigger SewingTrigger on Invoice__c (before insert) {', '    Quill.dip(); Quill.dip(1);', '}'),
+      );
+    });
+    expect(called(analysis)).toEqual([
+      // Code of a package names a class of its own package by the name its code declares, also with the prefix, and
+      // names no class of the org's own: `Nib.dip()` gives nothing.
+      'ApexClass:alpha__needle#method:m() 2:24 ApexClass:alpha__thimble call confirmed prick',
+      'ApexClass:alpha__needle#method:m() 2:47 ApexClass:alpha__thimble call confirmed prick',
+      // A class around the code is no reference, an inner class beside it is.
+      'ApexClass:lantern#inner:glass/method:m() 4:67 ApexClass:lantern#inner:wick call confirmed snuff',
+      'ApexClass:sewing#method:m() 3:22 ApexClass:lantern#inner:wick/method:stitch() call confirmed',
+      'ApexClass:sewing#method:m() 3:45 ApexClass:lantern#inner:wick call confirmed snuff',
+      // A static method of the class it extends is the method where the number of arguments fits, else the class.
+      'ApexClass:sewing#method:m() 3:58 ApexClass:quill#method:dip(integer) call confirmed',
+      'ApexClass:sewing#method:m() 3:70 ApexClass:nib call confirmed dip',
+      // Code of the org's own names a class of a package only with its prefix: `Thimble.prick()` gives nothing.
+      'ApexClass:sewing#method:m() 4:40 ApexClass:alpha__thimble call confirmed prick',
+      'ApexClass:sewing#method:m() 4:64 ApexClass:alpha__thimble call confirmed prick',
+      'ApexTrigger:sewingtrigger 2:11 ApexClass:quill call confirmed dip',
+      'ApexTrigger:sewingtrigger 2:24 ApexClass:quill#method:dip(integer) call confirmed',
     ]);
     expect(analysis.issues).toEqual([]);
   });

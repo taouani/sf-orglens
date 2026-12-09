@@ -778,15 +778,15 @@ record 0087), and the object and the fields of every query and search in bracket
 it binds (decision record 0088), and the methods and constructors it calls, with the overrides a call can reach, and
 the values of enums it names (decision record 0089). A call by the name of a class of the project of a method the
 class does not declare with that name and number of arguments, as in code that no longer compiles, refers to the
-class and names the method (decision record 0143). It reads the names in the texts a member builds itself, with
-its constants and the texts that methods of the project give back, where a query or a search of `Database` or
-`Search`, `get`, `put` or `getSObject` of a record, the map of fields of a describe, `Schema.getGlobalDescribe()` or
-`Type.forName` takes them, with the `via` `text` (decision record 0090). It reads again, at each call of a method of
-the project, what the method does with a text it is handed as a `String`, and the call reports the names its text
-makes (decision record 0091). Where a method takes a text it is handed, or builds, out of a map that a variable of a
-class keeps, and that code fills with `Schema.getGlobalDescribe()`, as the describe helpers of NPSP and EDA do, the
-object the text names is not followed: the warning `PATH_NOT_FOLLOWED` stands where the text stands, with
-`details.keptIn`, the key of the variable (decision record
+class and names the method, where the code can name the class so (decision record 0143). It reads the names in the texts
+a member builds itself, with its constants and the texts that methods of the project give back, where a query or a
+search of `Database` or `Search`, `get`, `put` or `getSObject` of a record, the map of fields of a describe,
+`Schema.getGlobalDescribe()` or `Type.forName` takes them, with the `via` `text` (decision record 0090). It reads again,
+at each call of a method of the project, what the method does with a text it is handed as a `String`, and the call
+reports the names its text makes (decision record 0091). Where a method takes a text it is handed, or builds, out of a
+map that a variable of a class keeps, and that code fills with `Schema.getGlobalDescribe()`, as the describe helpers of
+NPSP and EDA do, the object the text names is not followed: the warning `PATH_NOT_FOLLOWED` stands where the text
+stands, with `details.keptIn`, the key of the variable (decision record
 [0112](adr/0112-a-name-from-the-describe-a-class-keeps-is-not-followed.md)). A field the method takes out of a
 map of fields that its class keeps is not read. A field of a record of a custom metadata type that holds a text gives
 the texts that the records of the snapshot hold, and a field set that the code names reads the fields it shows

@@ -154,8 +154,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and is `probable` to each override that the class of the value can reach and wherever the types do not tell the
   methods apart. A `new` of a class calls the constructor its arguments choose, or the class where it declares none,
   a call into a class whose code is not read refers to the class with `attrs.method`, and a value of an enum that the
-  code names reads the enum (decision record 0089). So does a call by the name of a class of the snapshot of a method
-  it does not declare with that name and number of arguments (decision record 0143). A variable or a constant that code reads or sets through a class
+  code names reads the enum (decision record 0089). A call by the name of a class of the snapshot of a method it does
+  not declare with that name and number of arguments refers to the class with `attrs.method` too, where the code can
+  name it so and is not of it (decision record 0143). A variable or a constant that code reads or sets through a class
   whose code is not read reads or writes the class, `Label.Name`, `Label.ns.Name` and `Page.Name` refer to the custom
   label and the Visualforce page, with the `via` `token`, unless code of the name `Label` or `Page` hides the namespace,
   and the file of a lookup field says where it leads only where it names the object or is a hierarchy field: otherwise

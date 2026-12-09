@@ -93,6 +93,7 @@ import {
   type Texts,
 } from './apex-texts.ts';
 import type { Target } from './model.ts';
+import { plainNamespaceOf } from './names.ts';
 
 /** A class or a trigger of the snapshot, with the parts of it that are components. */
 export interface ApexUnitInput {
@@ -1288,6 +1289,33 @@ class Resolver implements ApexResolver {
     return start;
   }
 
+  /** Whether `cls` is the class the code being read is of, or a class around it. */
+  private isAround(cls: ClassInfo): boolean {
+    for (let at: ClassInfo | undefined = this.context.cls; at !== undefined; at = at.outer) if (at === cls) return true;
+    return false;
+  }
+
+  /**
+   * Whether the code being read can name the class `cls` as `written` names it. Code of the org's own names a class of
+   * a package only with the prefix of its namespace, `ns.Name` or `ns__Name`, and code of a package names no class of
+   * the org's own. The resolver also knows a class of a package by the name its code declares, which code of the same
+   * package can write, so a name without the prefix can stand for it where Apex means another class or a class of
+   * Salesforce.
+   */
+  private canName(written: Expr | undefined, cls: ClassInfo): boolean {
+    const namespace = (key: ComponentKey): string | undefined => {
+      const prefix = plainNamespaceOf(nameOfKey(key));
+      return prefix === null ? undefined : foldName(prefix);
+    };
+    const of = namespace(cls.unit.key);
+    if (of === namespace(this.context.cls.unit.key)) return true;
+    if (of === undefined) return false;
+    let first = written;
+    while (first?.kind === 'dot') first = first.target;
+    const word = first?.kind === 'name' ? foldName(first.name.text) : undefined;
+    return word === of || word?.startsWith(`${of}__`) === true;
+  }
+
   /** The class or interface of the snapshot that `cls` names as a supertype, as `extends` and `implements` do. */
   private supertypeOf(ref: TypeRef, cls: ClassInfo): ClassInfo | undefined {
     const found = this.findClass(wordsOf(ref.name), cls.outer ?? cls);
@@ -1539,7 +1567,7 @@ class Resolver implements ApexResolver {
       readonly op?: string;
       readonly object?: string;
       readonly raw?: string;
-      /** The method a call names in a class whose code is not read. */
+      /** The method a call names in a class whose code is not read, or that the class does not declare. */
       readonly method?: string;
     } = {},
   ): string | undefined {
@@ -1805,7 +1833,8 @@ class Resolver implements ApexResolver {
 
   /**
    * Reports a call of a method or a constructor, of a class that declares no constructor, or of a class whose code is
-   * not read, with the method it names. A member that calls itself has no reference to itself.
+   * not read or that does not declare the method, with the method it names. A member that calls itself has no reference
+   * to itself.
    */
   private addCall(
     at: Name,
@@ -2972,10 +3001,10 @@ class Resolver implements ApexResolver {
         // A class of the snapshot that declares no method of the name and the number of arguments a call of it names
         // does not compile with the call, as when the code of the class changed after the code that calls it. The call
         // refers to the class and names the method, as a call into a class whose code is not read (decision record
-        // 0143). A call on a value is left as it is: it can run a method of Salesforce, such as `getMessage` of an
-        // exception.
+        // 0143), unless the class is the one the code is of or one around it, or the code cannot name it so. A call on
+        // a value is left as it is: it can run a method of Salesforce, such as `getMessage` of an exception.
         if (type.k === 'static' && !methods.some((one) => one.params.length === values.length)) {
-          if (type.cls !== this.context.cls) {
+          if (!this.isAround(type.cls) && this.canName(expr.target, type.cls)) {
             this.addCall(expr.name, Resolver.targetOf(type.cls), 'confirmed', 'call', expr.name.text);
           }
           return VALUE;
