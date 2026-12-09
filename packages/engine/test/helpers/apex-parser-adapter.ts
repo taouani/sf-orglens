@@ -111,6 +111,7 @@ import {
   SoslLiteralAltContext,
   SoslLiteralContext,
   SoslPrimaryContext,
+  SoslWithClauseContext,
   StatementContext,
   SubExpressionContext,
   SubFieldEntryContext,
@@ -404,6 +405,7 @@ function path(node: Tree | undefined): FieldPath {
 
 interface QueryParts {
   fields: FieldPath[];
+  aliases: Name[];
   children: Query[];
   nested: Query[];
   typeOfs: TypeOf[];
@@ -413,6 +415,7 @@ interface QueryParts {
 
 const emptyParts = (): QueryParts => ({
   fields: [],
+  aliases: [],
   children: [],
   nested: [],
   typeOfs: [],
@@ -445,8 +448,14 @@ function collect(node: Tree, into: QueryParts): void {
       });
     } else if (kid instanceof FieldNameContext) {
       into.fields.push(path(kid));
+    } else if (
+      kid instanceof SoqlIdContext &&
+      (node instanceof SelectEntryContext || node instanceof SubFieldEntryContext)
+    ) {
+      // The alias of an entry of the select list, which is no field.
+      into.aliases.push(nameOf(one(kid, IdContext)));
     } else if (kid instanceof SoqlIdContext || kid instanceof SoslIdContext) {
-      // An alias, the name of a scope or of a list view. Not a field.
+      // The name of a scope or of a list view. Not a field.
     } else {
       collect(kid, into);
     }
@@ -498,11 +507,19 @@ function search(primary: SoslPrimaryContext): Search {
   return searchOf(one(primary, SoslLiteralContext) ?? one(primary, SoslLiteralAltContext));
 }
 
+/** The modes of `WITH` that say how a search runs, folded. */
+const SEARCH_MODES: ReadonlySet<string> = new Set(['user_mode', 'system_mode']);
+
 function searchOf(literalCtx: SoslLiteralContext | SoslLiteralAltContext | undefined): Search {
   const binds: Expr[] = [];
   const returning: { object: Name; fields: FieldPath[] }[] = [];
+  let mode: Name | undefined;
   const walk = (node: Tree): void => {
     for (const kid of kids(node)) {
+      if (kid instanceof SoslWithClauseContext) {
+        const word = terminals(kid).find((token) => SEARCH_MODES.has(token.symbol.text.toLowerCase()));
+        if (word !== undefined) mode ??= { text: word.symbol.text, at: posOf(word) };
+      }
       if (kid instanceof BoundExpressionContext) {
         binds.push(expression(one(kid, ExpressionContext)));
       } else if (kid instanceof FieldSpecContext) {
@@ -528,7 +545,7 @@ function searchOf(literalCtx: SoslLiteralContext | SoslLiteralAltContext | undef
     }
   };
   if (literalCtx !== undefined) walk(literalCtx);
-  return { returning, binds };
+  return { returning, binds, mode };
 }
 
 function declarators(ctx: VariableDeclaratorsContext | undefined): Declarator[] {

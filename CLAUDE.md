@@ -120,9 +120,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   knows nothing of a parser, and frees the tree. Its grammar is loaded once in a process, by the analysis of a
   snapshot that holds a class or a trigger, and by nothing else. A class or a trigger that does not parse, or whose
   file holds more than the one it declares, is the error `APEX_MALFORMED` of its component, at the first place the
-  parser cannot read. A fault of the reader is `ANALYSIS_FAILED`. The tests hold the reader against a second parser,
-  `@apexdevtools/apex-parser`, ported to the same model (`test/helpers/apex-parser-adapter.ts`). No code of the
-  engine imports it, and the tools of the layer rules refuse it there.
+  parser cannot read. Before that, three forms of Apex the grammar does not read are repaired where the parser fails,
+  `boolean.` in small letters, `WITH USER_MODE` or `SYSTEM_MODE` in a search, which the search keeps as its `mode`,
+  and brackets around the target of an assignment, without moving a character, and the text is parsed again; the
+  text of a node is read as written (`repaired` and `textOf`, decision record 0139). A fault of the reader is
+  `ANALYSIS_FAILED`. The tests hold the reader against a second parser, `@apexdevtools/apex-parser`, ported to the
+  same model (`test/helpers/apex-parser-adapter.ts`). No code of the engine imports it, and the tools of the layer
+  rules refuse it there.
 - A class or a trigger is a component, and each of its members is a component below it: a method, a constructor, a
   property, a member variable, the static and the instance initialisers, and an inner class with its own members
   (`extraction/apex.ts`, decision record 0084). The key of a method holds its signature, with each type as written,
@@ -174,6 +178,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   text or a token, reads the fields it shows there (decision record 0092). Each name in a text says in `attrs.step`
   which step of decision record 0012 found it, `written`, `metadata` or `built`, a `PATH_NOT_FOLLOWED` that a text
   leads to has `details.via` `text`, and the coverage of `parser:apex` counts both (`texts`, decision record 0093).
+  A name that `get` of a record reads is no field where it is an alias of the select list of a query in brackets that
+  gives records of the object, in the code of the snapshot, and no file, description or short list knows a field of
+  that name: it gives nothing (`isAlias`, decision record 0140).
   `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check misses from them is an error
   (decision record 0101).
 - A class keeps the keyword of sharing it declares, or `none`, as `attrs.sharing`, also an inner class, which does not

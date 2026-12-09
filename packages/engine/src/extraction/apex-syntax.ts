@@ -225,6 +225,11 @@ export interface Query {
   readonly alias: string | undefined;
   /** Every field the query names, in any clause, also inside a function. An alias of a field is not a field. */
   readonly fields: readonly FieldPath[];
+  /**
+   * The aliases of the `SELECT` list, as in `toLabel(Status__c) StatusLabel` or `COUNT(Id) total`, which `get` of a row
+   * reads (decision record 0140).
+   */
+  readonly aliases: readonly Name[];
   /** The sub-queries of the `SELECT` list. Their `from` is a child relationship. */
   readonly children: readonly Query[];
   /** The sub-queries of the `WHERE` clause. Their `from` is an object. */
@@ -259,6 +264,11 @@ export interface TypeOf {
 export interface Search {
   readonly returning: readonly { readonly object: Name; readonly fields: readonly FieldPath[] }[];
   readonly binds: readonly Expr[];
+  /**
+   * The mode of `WITH`, as written: `USER_MODE` or `SYSTEM_MODE` (decision records 0130 and 0139). Any other `WITH`,
+   * such as one of a division or of data categories, is none.
+   */
+  readonly mode: Name | undefined;
 }
 
 /**

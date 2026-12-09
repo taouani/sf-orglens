@@ -156,6 +156,23 @@ export const PROBES: readonly Probe[] = [
     where: 'statement',
     code: 'List<List<SObject>> l = [FIND :term IN ALL FIELDS RETURNING Account(Name) WITH SNIPPET LIMIT 10];',
   },
+  // The grammar of web-tree-sitter-sfapex does not read the next three, and the reader repairs them (decision record
+  // 0139).
+  {
+    name: 'search in user mode',
+    where: 'statement',
+    code: "List<List<SObject>> l = [FIND :term RETURNING Account(Name), Contact WITH USER_MODE LIMIT 5]; l = [FIND 'x' RETURNING Lead\n  with system_mode\n  LIMIT :most]; l = [FIND 'y' RETURNING Lead WITH /* c */ USER_MODE];",
+  },
+  {
+    name: 'a method of boolean in lower case',
+    where: 'statement',
+    code: "Boolean b = boolean.valueOf('true'); if (boolean .valueOf(a.get('F'))) { b = false; }",
+  },
+  {
+    name: 'a target of an assignment in brackets',
+    where: 'statement',
+    code: "(n) = 1; (this.count) += 2; ((a.Name)) = 'x'; Integer m = (n) = 3; if (n > 0) (n) /* c */ -= 1; (byId.get(a.Id).Name)=a.Name; if (n > 9) n = 0; else (n) = 2; do { (n) += 1; } while (n < 3);",
+  },
   {
     name: 'for over a query',
     where: 'statement',
@@ -247,6 +264,12 @@ export const PROBES: readonly Probe[] = [
     name: 'test class',
     where: 'file',
     code: "@IsTest private class P { @IsTest static void t() { Test.startTest(); System.assertEquals(1, 1, 'm'); Assert.areEqual(1, 1); Test.stopTest(); } @TestSetup static void s() { } static testMethod void old() { } }",
+  },
+  // An entry of the select list can have an alias, which is no field (decision record 0140).
+  {
+    name: 'aliases of the select list',
+    where: 'statement',
+    code: 'List<Account> l = [SELECT toLabel(Rating) RatingLabel, FORMAT(CreatedDate) created, (SELECT Id, toLabel(Status__c) s FROM Contacts) FROM Account a]; List<AggregateResult> r = [SELECT COUNT(Id) total, MAX(Amount__c) top, Account__c FROM Invoice__c GROUP BY Account__c];',
   },
 ];
 

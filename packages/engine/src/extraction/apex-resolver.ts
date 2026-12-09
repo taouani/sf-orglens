@@ -755,6 +755,8 @@ class Resolver implements ApexResolver {
   private readonly callsItself = new Set<ComponentKey>();
   /** The members whose code makes a call of a name, by the folded name: `<init>` for a constructor. */
   private callers: Map<string, ComponentKey[]> | undefined;
+  /** The aliases of the select lists of the queries of the code, by the folded object they read, folded (`isAlias`). */
+  private aliases: Map<string, Set<string>> | undefined;
   /** Whether the calls of the snapshot give each method all it is given (`covered`). */
   private readonly coverage = new Map<MethodInfo, boolean>();
   /**
@@ -1159,6 +1161,52 @@ class Resolver implements ApexResolver {
       if (key !== method.key && worked.calls.has(method)) called = true;
     }
     return called;
+  }
+
+  /**
+   * Whether a name that `get` of a record of `object` reads is an alias of the select list of a query of that object
+   * in the code of the snapshot, such as `StatusLabel` of `toLabel(Status__c) StatusLabel`, and no field of the object
+   * that the files, the description or the short lists know (decision record 0140). Such a name is a key of the row,
+   * not a field. A query in brackets that gives records counts, also one that a query or a search binds, and a
+   * subquery of its select list, at any level, counts for the object its child relationship leads to. The queries are
+   * found at the first question. A query that gives rows of `AggregateResult` does not count: its rows are no records
+   * of its object, and the alias in the list of a search that `RETURNING` names does not count either.
+   */
+  private isAlias(object: string, name: string): boolean {
+    if (this.aliases === undefined) {
+      const aliases = new Map<string, Set<string>>();
+      const keep = (of: string, query: Query): void => {
+        if (query.aliases.length === 0) return;
+        const folded = foldName(of);
+        const known = aliases.get(folded) ?? new Set<string>();
+        for (const alias of query.aliases) known.add(foldName(alias.text));
+        aliases.set(folded, known);
+      };
+      const ofRecords = (object: string, query: Query): void => {
+        keep(object, query);
+        for (const child of query.children) {
+          const path = Resolver.unprefixed(child.from, [query.alias, foldName(object)]);
+          const [relationship] = path;
+          const found =
+            relationship === undefined || path.length > 1 ? null : this.schema.child(object, relationship.text);
+          if (found !== null) ofRecords(found.object, child);
+        }
+      };
+      const ofQuery = (query: Query): void => {
+        const [from] = query.from;
+        if (from !== undefined && query.from.length === 1 && query.gives === 'records') ofRecords(from.text, query);
+      };
+      const visit = (expr: Expr): void => {
+        if (expr.kind === 'soql') {
+          ofQuery(expr.query);
+          for (const bind of bindsOf(expr.query)) eachExpr(bind, visit);
+        } else if (expr.kind === 'sosl') for (const bind of expr.search.binds) eachExpr(bind, visit);
+      };
+      for (const member of this.members.values())
+        for (const body of bodiesOf(member.part.syntax)) eachExpr(body, visit);
+      this.aliases = aliases;
+    }
+    return this.aliases.get(foldName(object))?.has(foldName(name)) === true && !this.schema.field(object, name).known;
   }
 
   /** The members whose code makes a call of a name, also in what a query binds. */
@@ -3605,6 +3653,7 @@ class Resolver implements ApexResolver {
       if ('name' in found) {
         const name = Resolver.named(found.name, sink);
         if (object === undefined) this.fieldNotKnown(name, record);
+        else if (kind === 'reads' && this.isAlias(object, name.text)) continue;
         else this.naming('text', () => this.field(object, name, kind === 'reads' ? 'read' : 'write', false));
       } else if (object !== undefined) this.possible(found.unknown ?? sink.at, kind, object);
       else this.nameNotKnown(found.unknown, sink, 'field');
@@ -4631,9 +4680,12 @@ class Resolver implements ApexResolver {
         });
       });
     }
-    // What the search reads of each object runs as the call it is given to says, or after a check of that object.
+    // What the search reads of each object runs as its `WITH` says, as the call it is given to says, or after a check
+    // of that object.
+    const written = this.withMode(search.mode);
     for (const { object, fields } of search.returning) {
-      const mode = this.givenMode ?? this.checkedMode(this.holes.has(object.at) ? undefined : object.text, object.at);
+      const mode =
+        written ?? this.givenMode ?? this.checkedMode(this.holes.has(object.at) ? undefined : object.text, object.at);
       this.running(mode, () => {
         this.owning(object, () => {
           if (this.isHole(object)) {
