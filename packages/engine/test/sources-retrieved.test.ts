@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import JSZip from 'jszip';
 import { afterAll, describe, expect, it } from 'vitest';
 import { readFolders } from '../src/sources/folder.ts';
-import { unpackRetrieve } from '../src/sources/retrieved.ts';
+import { resolveComponents } from '../src/sources/resolve.ts';
+import { pathUnderName, unpackRetrieve } from '../src/sources/retrieved.ts';
 import { metadataFromSource } from './helpers/mock-metadata.ts';
 import { tempDirs } from './helpers/store.ts';
 
@@ -348,5 +349,54 @@ describe('the files of a retrieve', () => {
     // A failure of the file system, which the engine reports as one of the workspace.
     expect(typeof failed?.code).toBe('string');
     expect(typeof failed?.syscall).toBe('string');
+  });
+});
+
+describe('pathUnderName', () => {
+  it('names the files of a component after its new name, and leaves every other part of the path', () => {
+    const under = (path: string, from: string): string => pathUnderName(path, from, `alpha__${from}`);
+    expect(under('classes/Thing.cls', 'Thing')).toBe('classes/alpha__Thing.cls');
+    expect(under('classes/Thing.cls-meta.xml', 'Thing')).toBe('classes/alpha__Thing.cls-meta.xml');
+    expect(under('aura/Grid/Grid.cmp', 'Grid')).toBe('aura/alpha__Grid/alpha__Grid.cmp');
+    expect(under('aura/Grid/GridController.js', 'Grid')).toBe('aura/alpha__Grid/alpha__GridController.js');
+    expect(under('aura/Grid/GridHelper.js', 'Grid')).toBe('aura/alpha__Grid/alpha__GridHelper.js');
+    expect(under('lwc/grid/grid.js-meta.xml', 'grid')).toBe('lwc/alpha__grid/alpha__grid.js-meta.xml');
+    // A file of a bundle that is not named after it keeps its name, so that what imports it still finds it.
+    expect(under('lwc/grid/gridUtils.js', 'grid')).toBe('lwc/alpha__grid/gridUtils.js');
+    expect(under('aura/Grid/styles.css', 'Grid')).toBe('aura/alpha__Grid/styles.css');
+    // A name that only starts with the old one is another name.
+    expect(under('classes/Things.cls', 'Thing')).toBe('classes/Things.cls');
+    expect(under('classes/ThingController.cls', 'Thing')).toBe('classes/ThingController.cls');
+  });
+
+  it('gives files that the Salesforce library reads as the component of the new name', async () => {
+    const bundles = ['main/default/aura/invoicePanel', 'main/default/lwc/invoiceBadge', 'main/default/classes'];
+    const fixture = readFolders(FIXTURE, bundles).tree;
+    const names: Readonly<Record<string, string>> = {
+      aura: 'invoicePanel',
+      lwc: 'invoiceBadge',
+      classes: 'InvoiceService',
+    };
+    const dir = dirs.next();
+    for (const path of fixture.files) {
+      const folder = path.split('/')[2] ?? '';
+      const from = names[folder] ?? '';
+      if (folder === 'classes' && !path.includes(`/${from}.`)) continue;
+      const to = join(dir, 'src', pathUnderName(path.slice('main/default/'.length), from, `alpha__${from}`));
+      mkdirSync(join(to, '..'), { recursive: true });
+      writeFileSync(to, fixture.read(path));
+    }
+    const resolved = await resolveComponents(readFolders(dir, ['src']).tree, ['src']);
+    expect(resolved.components.map((one) => [one.type, one.fullName, one.files.length])).toEqual([
+      ['ApexClass', 'alpha__InvoiceService', 2],
+      ['AuraDefinitionBundle', 'alpha__invoicePanel', 4],
+      ['LightningComponentBundle', 'alpha__invoiceBadge', 3],
+    ]);
+    expect(resolved.components.find((one) => one.type === 'AuraDefinitionBundle')?.files).toEqual([
+      'src/aura/alpha__invoicePanel/alpha__invoicePanel.cmp',
+      'src/aura/alpha__invoicePanel/alpha__invoicePanel.cmp-meta.xml',
+      'src/aura/alpha__invoicePanel/alpha__invoicePanelController.js',
+      'src/aura/alpha__invoicePanel/alpha__invoicePanelHelper.js',
+    ]);
   });
 });

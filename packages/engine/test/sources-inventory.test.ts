@@ -432,6 +432,57 @@ describe('the plan of a retrieve', () => {
     expect(planChunks(await inventory([], {}))).toEqual([]);
   });
 
+  it('never puts two components that come back under the same name into one chunk', () => {
+    const top = (name: string): Inventory['types'][number] => ({
+      type: name,
+      role: 'top',
+      of: null,
+      listing: 'ok',
+      reason: null,
+      code: null,
+    });
+    const of = (ofType: string, fullName: string, prefix: string | null = null): ListedComponent => ({
+      ...item(ofType, fullName),
+      namespacePrefix: prefix,
+    });
+    const listed: Inventory = {
+      types: [top('AuraDefinitionBundle'), top('CustomObject')],
+      notExcluded: [],
+      items: [
+        // One of the org's own and two of packages come back as Grid.
+        of('AuraDefinitionBundle', 'Grid'),
+        of('AuraDefinitionBundle', 'Other'),
+        // The org states no package for the first, so its name stays as it is.
+        of('AuraDefinitionBundle', 'alpha__Config'),
+        of('AuraDefinitionBundle', 'alpha__Grid', 'alpha'),
+        of('AuraDefinitionBundle', 'beta__Config', 'beta'),
+        of('AuraDefinitionBundle', 'beta__Grid', 'beta'),
+        // A name is shared only within a type.
+        of('CustomObject', 'Grid'),
+        of('CustomObject', 'Thing__c'),
+        of('CustomObject', 'gamma__Thing__c', 'gamma'),
+      ],
+      requests: 0,
+    };
+    const names = (plan: readonly (readonly { type: string; fullName: string }[])[]): string[][] =>
+      plan.map((chunk) => chunk.map((member) => `${member.type} ${member.fullName}`));
+    expect(names(planChunks(listed))).toEqual([
+      [
+        'AuraDefinitionBundle Grid',
+        'AuraDefinitionBundle Other',
+        'AuraDefinitionBundle alpha__Config',
+        'AuraDefinitionBundle beta__Config',
+        'CustomObject Grid',
+        'CustomObject Thing__c',
+      ],
+      ['AuraDefinitionBundle alpha__Grid', 'CustomObject gamma__Thing__c'],
+      ['AuraDefinitionBundle beta__Grid'],
+    ]);
+    // Each turn fills its chunks up to the weight, a bundle weighing 8 and an object 2, and none takes a member of
+    // another.
+    expect(names(planChunks(listed, 10)).map((chunk) => chunk.length)).toEqual([1, 1, 1, 2, 1, 2, 1]);
+  });
+
   it('splits the members of a chunk in two halves', () => {
     const members = ['A', 'B', 'C'].map((fullName) => ({ type: 'ApexClass', fullName }));
     expect(splitMembers(members).map((half) => half.map((member) => member.fullName))).toEqual([['A', 'B'], ['C']]);

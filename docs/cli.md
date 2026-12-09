@@ -310,6 +310,14 @@ they have below a package directory, such as `classes/Foo.cls`.
   a folder are never taken this way. The files of the snapshot keep the short name. The note
   `RETRIEVED_WITHOUT_PREFIX` says how many components of a type came back that way in one retrieve, so a
   snapshot of many retrieves can hold several for a type.
+- **Components that come back under the same name are retrieved apart.** Two packages can each hold a component of
+  one name, and a package can hold a copy of a component of the org's own. Salesforce hands out the files of such
+  components only once in a retrieve, so they are never in one chunk: the first of them by name is where its name
+  puts it, and each further one in a chunk after all the others. A component of a package that comes back alone
+  under such a name, as the listed component, is held under the name the org lists it with, with the prefix, and
+  its files with it, so that it does not take the place of the other (decision record 0138). The note
+  `RETRIEVED_WITHOUT_PREFIX` says so with `details.heldAs` `listed`. A component that came back with parts, such as
+  an object, keeps the short name, as a part would have to change its name too.
 - **A document and what belongs to person accounts come back under another name than the org lists.** An org
   lists a document with the ending of its file, as `Assets/Logo.png`, and the snapshot names it `Assets/Logo`,
   as the Salesforce library does. An org lists what belongs to person accounts under the object `Account`, as
@@ -1038,7 +1046,8 @@ The issue codes of the reading (`stage` is `read`):
 An issue about several components of an org carries their number in `details.count` and at most the first 50
 names in `details.components`. `LISTING_FAILED`, `TYPE_NOT_READ`, `NOT_RETRIEVED`, `UNLISTED_COMPONENTS`,
 `RETRIEVED_WITHOUT_PREFIX` and `RETRIEVED_UNDER_ANOTHER_NAME` name the type in `details.type`. The names of
-`RETRIEVED_WITHOUT_PREFIX` are the ones the org lists, with the prefix, and the names of
+`RETRIEVED_WITHOUT_PREFIX` are the ones the org lists, with the prefix, where `details.heldAs` is `listed` the names
+the snapshot holds them under too, and the names of
 `RETRIEVED_UNDER_ANOTHER_NAME` are the ones the org lists too: with the ending of the file where `details.reason`
 is `file-ending`, under the object `Account` where it is `person-account`, and without the outer folders where it
 is `folder-path`. Both notes name them in the order of the listed names. `PARTS_ASKED_BY_NAME` counts and names

@@ -277,3 +277,29 @@ export async function unpackRetrieve(zip: Uint8Array, workDir: string): Promise<
     unresolved: resolution.unresolved,
   };
 }
+
+/**
+ * The path a file of a component takes when the component is held under another name (decision record 0138): a folder
+ * of the old name, such as that of a bundle, takes the new name, and so does the start of the name of a file where the
+ * old name is followed by a dot, as in `Name.cls` and `Name.cls-meta.xml`, or, in a folder that took the new name, by
+ * the word an Aura bundle names its code with, as in `aura/Name/NameController.js`. Any other file keeps its name.
+ */
+export function pathUnderName(path: string, from: string, to: string): string {
+  const parts = path.split('/');
+  const last = parts.length - 1;
+  let inRenamed = false;
+  return parts
+    .map((part, index) => {
+      if (index < last) {
+        if (part !== from) return part;
+        inRenamed = true;
+        return to;
+      }
+      if (!part.startsWith(from)) return part;
+      const rest = part.slice(from.length);
+      return rest.startsWith('.') || (inRenamed && /^(?:Controller|Helper|Renderer)\./.test(rest))
+        ? `${to}${rest}`
+        : part;
+    })
+    .join('/');
+}

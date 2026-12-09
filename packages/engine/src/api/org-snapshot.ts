@@ -45,7 +45,7 @@ import { sameOrg } from '../sources/logins.ts';
 import { loginFailed, saidBy, unreachable } from '../sources/org-errors.ts';
 import { describeObjects, type DescribeLimits } from '../sources/describe.ts';
 import { connectToOrg, type OrgSession } from '../sources/org.ts';
-import { unpackRetrieve, type Unpacked } from '../sources/retrieved.ts';
+import { pathUnderName, unpackRetrieve, type Unpacked } from '../sources/retrieved.ts';
 import { byCodeUnit, systemCode } from '../sources/tree.ts';
 import { readListedIds, writeDependencies, writeFlowVersions } from '../store/dependencies.ts';
 import { objectsWithFiles, writeDescriptions } from '../store/descriptions.ts';
@@ -60,6 +60,7 @@ import {
   countInventory,
   countTakenOver,
   heldComponents,
+  heldUnderListedName,
   heldNames,
   isListed,
   isRetrieved,
@@ -543,6 +544,28 @@ function noteOtherNames(store: Store, snapshotId: number, otherNames: readonly F
   }
 }
 
+/**
+ * Writes a note for the components of a retrieve that came back without the prefix of their package and are held
+ * under the name the org lists them with, per type (decision record 0138).
+ */
+function noteHeldUnderListedName(store: Store, snapshotId: number, held: readonly ChunkMember[]): void {
+  for (const type of [...new Set(held.map((component) => component.type))].sort(byCodeUnit)) {
+    const names = held
+      .filter((component) => component.type === type)
+      .map((one) => one.fullName)
+      .sort(byCodeUnit);
+    const one = names.length === 1;
+    issue(
+      store,
+      snapshotId,
+      'info',
+      'RETRIEVED_WITHOUT_PREFIX',
+      `${plural(names.length, 'component', 'components')} of the type ${type} came back under ${one ? 'its' : 'their'} name without the prefix of ${one ? 'its' : 'their'} package, which another component of the type comes back under too. The snapshot holds ${one ? 'it' : 'them'} under the name the org lists ${one ? 'it' : 'them'} with, with the prefix. The first: ${names[0] ?? ''}`,
+      { type, heldAs: 'listed', ...named(names) },
+    );
+  }
+}
+
 /** What the message of a file says that is counted by the word of the org. */
 const DESCRIBED_BY_ORG =
   'The org describes a type that keeps its files in this folder, and the Salesforce library OrgLens reads with does not know it.';
@@ -994,15 +1017,30 @@ async function retrieveChunk(
     } else problems.push({ ...problem, byOrg: false });
   }
   store.write(() => {
+    // A component that came back without the prefix of its package under a name another component comes back under
+    // too is held under the name the org lists it with, and its files with it (decision record 0138).
+    const retrieved = { asked: members, notFound };
+    const held = heldUnderListedName(store, snapshotId, unpacked.components, retrieved);
+    const moved = new Map<string, string>();
+    const underListed: ChunkMember[] = [];
+    const components = unpacked.components.map((component) => {
+      const listed = held.get(`${component.type}\n${component.fullName}`);
+      if (listed === undefined) return component;
+      underListed.push({ type: component.type, fullName: listed });
+      const files = component.files.map((path) => {
+        const to = pathUnderName(path, component.fullName, listed);
+        moved.set(path, to);
+        return to;
+      });
+      return { ...component, fullName: listed, files };
+    });
     const twice: string[] = [];
     for (const path of unpacked.tree.files) {
-      if (owned.has(path) && putSnapshotFile(store, snapshotId, path, unpacked.tree.read(path))) twice.push(path);
+      const to = moved.get(path) ?? path;
+      if (owned.has(path) && putSnapshotFile(store, snapshotId, to, unpacked.tree.read(path))) twice.push(to);
     }
-    noteOtherNames(
-      store,
-      snapshotId,
-      markRetrieved(store, snapshotId, unpacked.components, { asked: members, notFound }),
-    );
+    noteOtherNames(store, snapshotId, markRetrieved(store, snapshotId, components, retrieved));
+    noteHeldUnderListedName(store, snapshotId, underListed);
     for (const problem of problems) {
       // What nothing tells the type of counts against the logic tier.
       const tier = tierOfAny(problem.types);

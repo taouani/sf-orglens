@@ -116,6 +116,70 @@ function withoutFileEnding(fullName: string): string {
 }
 
 /**
+ * The components of a retrieve that came back without the prefix of their package under a name that another component
+ * the org lists of the type comes back under too, each with the name the org lists it with, which the snapshot holds
+ * it under (decision record 0138). Such components are retrieved apart, as `planChunks` plans them, so it is known
+ * which one came back. A component is taken this way where all of this holds:
+ *
+ * - the retrieve did not ask for the name that came back;
+ * - it asked for exactly one name of the type that is the name that came back behind a prefix and two underscores,
+ *   and the org states that prefix as the package of that listed component;
+ * - that listed name did not come back itself, and Salesforce did not remark that it cannot find it;
+ * - the org lists another component of the type that comes back under the same name: one of another package, or one
+ *   of its own under that very name;
+ * - no part of it came back in the retrieve: the name of a part starts with the name of its parent, and would have
+ *   to change with it. No component with parts, such as an object, was seen to come back without its prefix.
+ *
+ * Returned by type and name of the component that came back, as `Type\nName`.
+ */
+export function heldUnderListedName(
+  store: Store,
+  snapshotId: number,
+  components: readonly ChunkMember[],
+  retrieve: RetrieveAsked,
+): Map<string, string> {
+  const asked = new Set(retrieve.asked.map(idOf));
+  const notFound = new Set(retrieve.notFound.map(idOf));
+  const cameBack = new Set(components.map(idOf));
+  const byShortName = new Map<string, ChunkMember[]>();
+  for (const member of retrieve.asked) {
+    const at = member.fullName.indexOf(AFTER_PREFIX);
+    if (at <= 0) continue;
+    const short = idOf({ type: member.type, fullName: member.fullName.slice(at + AFTER_PREFIX.length) });
+    byShortName.set(short, [...(byShortName.get(short) ?? []), member]);
+  }
+  const held = new Map<string, string>();
+  for (const component of components) {
+    if (asked.has(idOf(component))) continue;
+    if (components.some((other) => other.fullName.startsWith(`${component.fullName}.`))) continue;
+    const listed = (byShortName.get(idOf(component)) ?? []).filter((member) => {
+      const row = store.get(
+        'SELECT namespace_prefix FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ? AND listed = 1',
+        snapshotId,
+        member.type,
+        member.fullName,
+      );
+      return row?.['namespace_prefix'] === member.fullName.slice(0, member.fullName.indexOf(AFTER_PREFIX));
+    });
+    const [only] = listed.length === 1 ? listed : [];
+    if (only === undefined || cameBack.has(idOf(only)) || notFound.has(idOf(only))) continue;
+    const others = store.get(
+      `SELECT COUNT(*) AS count FROM inventory_item
+        WHERE snapshot_id = ? AND type = ? AND listed = 1 AND full_name <> ?
+          AND (full_name = ? OR (namespace_prefix IS NOT NULL AND namespace_prefix <> ''
+            AND full_name = namespace_prefix || '${AFTER_PREFIX}' || ?))`,
+      snapshotId,
+      component.type,
+      only.fullName,
+      component.fullName,
+      component.fullName,
+    );
+    if (Number(others?.['count'] ?? 0) > 0) held.set(idOf(component), only.fullName);
+  }
+  return held;
+}
+
+/**
  * Notes the components that came back in a retrieve. One that the org had not listed gets a row of its own,
  * marked as not listed.
  *

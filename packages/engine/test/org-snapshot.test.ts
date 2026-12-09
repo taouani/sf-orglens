@@ -2774,6 +2774,41 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ]);
       });
 
+      it('retrieves components that come back under one name apart, and holds those of packages under their listed names', async () => {
+        // The org's own class, and a copy of it in each of two packages: all three come back as DynamicAccess.
+        metadata.copies.set('ApexClass:alpha__DynamicAccess', 'alpha');
+        metadata.copies.set('ApexClass:beta__DynamicAccess', 'beta');
+        const dir = workspaceDir();
+        const report = await snap(dir);
+
+        // Each in a retrieve of its own, the copies after every other chunk.
+        expect(metadata.retrieves.slice(-2)).toEqual([
+          ['ApexClass:alpha__DynamicAccess'],
+          ['ApexClass:beta__DynamicAccess'],
+        ]);
+        expect(metadata.retrieves.slice(0, -2).flat()).toContain('ApexClass:DynamicAccess');
+        expect(report.snapshot.status).toBe('complete');
+        const copies = ['alpha', 'beta'].flatMap((prefix) => [
+          `classes/${prefix}__DynamicAccess.cls`,
+          `classes/${prefix}__DynamicAccess.cls-meta.xml`,
+        ]);
+        expect(stored(dir, 1)).toEqual([...expectedFiles(), ...copies].sort());
+        // Each holds its own files.
+        expect(content(dir, 1, 'classes/DynamicAccess.cls').toString('utf8')).not.toContain('// of ');
+        expect(content(dir, 1, 'classes/alpha__DynamicAccess.cls').toString('utf8')).toMatch(/\/\/ of alpha\n$/u);
+        expect(content(dir, 1, 'classes/beta__DynamicAccess.cls').toString('utf8')).toMatch(/\/\/ of beta\n$/u);
+        const classes = typeOf(report, 'ApexClass');
+        expect(classes?.retrieved).toBe(classes?.listed);
+        expect(ofReading(report)).toEqual(
+          ['alpha', 'beta'].map((prefix) => ({
+            severity: 'info',
+            code: 'RETRIEVED_WITHOUT_PREFIX',
+            message: `1 component of the type ApexClass came back under its name without the prefix of its package, which another component of the type comes back under too. The snapshot holds it under the name the org lists it with, with the prefix. The first: ${prefix}__DynamicAccess`,
+            details: { type: 'ApexClass', heldAs: 'listed', count: 1, components: [`${prefix}__DynamicAccess`] },
+          })),
+        );
+      });
+
       it('does not take it when the retrieve asked for the name without the prefix as well', async () => {
         // The org lists the fields of the object under its name without the prefix, and no object of that name.
         // So the object is asked for under both names, and nothing says which of the two came back.
