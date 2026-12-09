@@ -59,10 +59,19 @@ const spanOf = (node: Node): Span => ({
   start: posOf(node),
   end: { line: node.endPosition.row + 1 - linesBefore, column: node.endPosition.column + 1 },
 });
+/**
+ * The text as it was written, where the parser was handed a repaired one (`repaired`), and `undefined` otherwise. A
+ * repair keeps every character in its place, so the text of a node is read from here. The reading is synchronous, so
+ * no other reading sees it.
+ */
+let written: string | undefined;
+/** The text of a node as it was written. */
+const textOf = (node: Node): string => written?.slice(node.startIndex, node.endIndex) ?? node.text;
+const textOrEmpty = (node: Node | undefined): string => (node === undefined ? '' : textOf(node));
 const nameOf = (node: Node | null | undefined, fallback?: Node): Name =>
   node === null || node === undefined
     ? { text: '', at: fallback === undefined ? START : posOf(fallback) }
-    : { text: node.text, at: posOf(node) };
+    : { text: textOf(node), at: posOf(node) };
 
 /** The named children of a node, without comments. */
 const kids = (node: Node | null | undefined): Node[] =>
@@ -76,7 +85,10 @@ const field = (node: Node | null | undefined, name: string): Node | undefined =>
  * character each, so that `List<List<Id>>` can close, and so `a > = 0`, as a class of a public codebase writes it,
  * is `a >= 0`.
  */
-const operator = (node: Node): string | undefined => field(node, 'operator')?.text.replace(/\s+/g, '');
+const operator = (node: Node): string | undefined => {
+  const word = field(node, 'operator');
+  return word === undefined ? undefined : textOf(word).replace(/\s+/g, '');
+};
 /** The named children that stand in a field. A comma between them carries the name of the field too. */
 const fields = (node: Node, name: string): Node[] =>
   node.childrenForFieldName(name).filter((kid) => kid.isNamed && !COMMENTS.has(kid.type));
@@ -102,11 +114,11 @@ function typeRef(node: Node | undefined): TypeRef {
   }
   const words: Node[] = [];
   typeWords(node, words);
-  if (words.length === 0) return { name: node.text, args: [], array: 0, at: posOf(node) };
+  if (words.length === 0) return { name: textOf(node), args: [], array: 0, at: posOf(node) };
   // The arguments of a generic type stand after its last word.
   const generic = node.type === 'generic_type' ? node : kids(node).findLast((kid) => kid.type === 'generic_type');
   const args = kids(one(generic, 'type_arguments')).map(typeRef);
-  return { name: words.map((word) => word.text).join('.'), args, array: 0, at: posOf(node) };
+  return { name: words.map(textOf).join('.'), args, array: 0, at: posOf(node) };
 }
 
 /** The type that an expression such as `Schema.Account` names in front of `.class`. */
@@ -114,14 +126,14 @@ function typeOfExpression(node: Node): TypeRef | undefined {
   const words: string[] = [];
   const walk = (at: Node): boolean => {
     if (at.type === 'identifier') {
-      words.push(at.text);
+      words.push(textOf(at));
       return true;
     }
     if (at.type !== 'field_access') return false;
     const object = field(at, 'object');
     const name = field(at, 'field');
     if (object === undefined || name === undefined || !walk(object)) return false;
-    words.push(name.text);
+    words.push(textOf(name));
     return true;
   };
   return walk(node) ? { name: words.join('.'), args: [], array: 0, at: posOf(node) } : undefined;
@@ -137,7 +149,7 @@ function expression(node: Node | undefined): Expr {
     case 'identifier':
       return { kind: 'name', name: nameOf(node) };
     case 'string_literal': {
-      const text = node.text;
+      const text = textOf(node);
       if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) {
         return { kind: 'string', at: posOf(node), raw: text.slice(1, -1) };
       }
@@ -148,7 +160,7 @@ function expression(node: Node | undefined): Expr {
     case 'decimal_floating_point_literal':
     case 'boolean':
     case 'null_literal':
-      return { kind: 'literal', at: posOf(node), text: node.text };
+      return { kind: 'literal', at: posOf(node), text: textOf(node) };
     case 'this':
       return { kind: 'this' };
     case 'super':
@@ -158,7 +170,7 @@ function expression(node: Node | undefined): Expr {
     case 'field_access': {
       const object = field(node, 'object');
       const name = field(node, 'field');
-      if (name?.text.toLowerCase() === 'class' && object !== undefined) {
+      if (name !== undefined && textOf(name).toLowerCase() === 'class' && object !== undefined) {
         const type = typeOfExpression(object);
         if (type !== undefined) return { kind: 'class', type };
       }
@@ -298,7 +310,7 @@ function collect(node: Node, into: QueryParts, inSelect: boolean): void {
         into.binds.push(expression(kids(kid)[0]));
         break;
       case 'fields_expression':
-        into.everyField.push({ text: (one(kid, 'fields_type')?.text ?? '').toUpperCase(), at: posOf(kid) });
+        into.everyField.push({ text: textOrEmpty(one(kid, 'fields_type')).toUpperCase(), at: posOf(kid) });
         break;
       case 'field_identifier':
         into.fields.push(path(kid));
@@ -318,7 +330,7 @@ const AGGREGATES: ReadonlySet<string> = new Set(['avg', 'count', 'count_distinct
 /** Whether an entry of the select list is an aggregate function, also inside another function. */
 const aggregates = (node: Node | undefined): boolean =>
   node?.type === 'function_expression' &&
-  (AGGREGATES.has(kids(node)[0]?.text.toLowerCase() ?? '') || kids(node).some(aggregates));
+  (AGGREGATES.has(textOrEmpty(kids(node)[0]).toLowerCase()) || kids(node).some(aggregates));
 
 function givesOf(body: Node): Query['gives'] {
   const entries = kids(one(body, 'select_clause')).map((kid) => (kid.type === 'alias_expression' ? kids(kid)[0] : kid));
@@ -333,7 +345,7 @@ const WITH_MODES: ReadonlySet<string> = new Set(['user_mode', 'system_mode', 'se
 function modeOf(body: Node): Name | undefined {
   // The word is a token of its own, which is not a named node.
   const word = one(one(body, 'with_clause'), 'with_type')?.child(0) ?? undefined;
-  return word !== undefined && WITH_MODES.has(word.text.toLowerCase()) ? nameOf(word) : undefined;
+  return word !== undefined && WITH_MODES.has(textOf(word).toLowerCase()) ? nameOf(word) : undefined;
 }
 
 function query(body: Node | undefined): Query {
@@ -341,10 +353,11 @@ function query(body: Node | undefined): Query {
   if (body === undefined) return { from: [], alias: undefined, ...parts, gives: 'records', mode: undefined };
   const from = kids(field(body, 'from_clause') ?? one(body, 'from_clause'))[0];
   const aliased = from?.type === 'storage_alias';
+  const alias = aliased ? one(from, 'identifier') : undefined;
   collect(body, parts, false);
   return {
     from: path(aliased ? one(from, 'storage_identifier') : from),
-    alias: aliased ? one(from, 'identifier')?.text.toLowerCase() : undefined,
+    alias: alias === undefined ? undefined : textOf(alias).toLowerCase(),
     ...parts,
     gives: givesOf(body),
     mode: modeOf(body),
@@ -530,7 +543,7 @@ function modifiers(node: Node): string[] {
 function declared(node: Node): Declared {
   return {
     annotations: all(one(node, 'modifiers'), 'annotation').map((annotation) =>
-      (field(annotation, 'name')?.text ?? '').replace(/\s+/g, '').toLowerCase(),
+      textOrEmpty(field(annotation, 'name')).replace(/\s+/g, '').toLowerCase(),
     ),
     modifiers: modifiers(node),
     span: spanOf(node),
@@ -712,15 +725,168 @@ function problemsOf(root: Node): Problem[] {
 const inOrder = (problems: Problem[]): Problem[] =>
   problems.sort((a, b) => a.at.line - b.at.line || a.at.column - b.at.column);
 
+// ---------------------------------------------------------------- repairs
+
 /**
- * Parses a text and hands the root of the tree to `read`. The tree lives in the memory of the WebAssembly module,
- * which no garbage collector frees, so it is deleted as soon as it is lowered.
+ * The most times a text is repaired and parsed again. A repair can bring to light a place that the error of another
+ * hid.
+ */
+const REPAIR_ROUNDS = 4;
+
+/** The places where the parser gave up or made something up, as spans of the text. */
+function errorSpans(root: Node): { start: number; end: number }[] {
+  const found: { start: number; end: number }[] = [];
+  const walk = (node: Node): void => {
+    if (!node.hasError) return;
+    if (node.isError || node.isMissing) {
+      found.push({ start: node.startIndex, end: node.endIndex });
+      return;
+    }
+    for (const kid of node.children) walk(kid);
+  };
+  walk(root);
+  return found;
+}
+
+/** `WITH` and a mode that says how a search runs, which the grammar reads in a query only. */
+const SEARCH_MODE = /^with\s+(?:user_mode|system_mode)\b/i;
+
+/** The operators that assign, longest first. `=` is one where `=` or `>` does not follow it. */
+const ASSIGNING = ['>>>=', '>>=', '<<=', '+=', '-=', '*=', '/=', '|=', '&=', '^='];
+
+/**
+ * The index of the first character at or after `from` that is not white space or in a comment, or the length of the
+ * text.
+ */
+function skipBlank(text: string, from: number): number {
+  let at = from;
+  while (at < text.length) {
+    if (/\s/.test(text[at] ?? '')) {
+      at += 1;
+    } else if (text.startsWith('//', at)) {
+      const end = text.indexOf('\n', at);
+      at = end === -1 ? text.length : end;
+    } else if (text.startsWith('/*', at)) {
+      const end = text.indexOf('*/', at + 2);
+      at = end === -1 ? text.length : end + 2;
+    } else {
+      return at;
+    }
+  }
+  return at;
+}
+
+/**
+ * The places of `(` and `)` around the target of an assignment, as in `(x) = 5;` or `(this.count) += 1;`, which the
+ * grammar does not read. A bracket after a word or a name opens the arguments of a call or of a keyword such as `if`,
+ * and is not one. Comments and strings are stepped over.
+ */
+function bracketsAroundTargets(text: string): { open: number; close: number; end: number }[] {
+  const found: { open: number; close: number; end: number }[] = [];
+  const opened: number[] = [];
+  let before = '';
+  let at = 0;
+  while (at < text.length) {
+    const next = skipBlank(text, at);
+    if (next > at) {
+      at = next;
+      continue;
+    }
+    const char = text[at] ?? '';
+    if (char === "'") {
+      at += 1;
+      while (at < text.length && text[at] !== "'") at += text[at] === '\\' ? 2 : 1;
+      at += 1;
+      before = "'";
+      continue;
+    }
+    if (char === '(') opened.push(/[\w$]/.test(before) ? -1 : at);
+    if (char === ')') {
+      const open = opened.pop();
+      const after = skipBlank(text, at + 1);
+      const sign = ASSIGNING.find((candidate) => text.startsWith(candidate, after));
+      const assigns = sign !== undefined || (text[after] === '=' && !/[=>]/.test(text[after + 1] ?? ''));
+      if (open !== undefined && open >= 0 && assigns) found.push({ open, close: at, end: after + (sign?.length ?? 1) });
+    }
+    before = char;
+    at += 1;
+  }
+  return found;
+}
+
+/**
+ * The text with each place repaired that the grammar of `web-tree-sitter-sfapex` does not read although Apex does
+ * (decision record 0139), or `undefined` where no place of an error is one. A repair keeps every character in its
+ * place and every line end: so the places of the tree are those of the text as it was written.
+ *
+ * - `boolean` in front of a dot, as in `boolean.valueOf(s)`, is a keyword of the grammar for a type, and only `Boolean`
+ *   is read as a name there: its first letter is made a capital.
+ * - `WITH USER_MODE` and `WITH SYSTEM_MODE` in a search: the grammar reads them in a query only. The clause is made
+ *   white space. The model of a search has no mode.
+ * - A target of an assignment in brackets, as in `(x) = 5;`: the brackets are made white space.
+ */
+function repaired(root: Node, text: string): string | undefined {
+  const spans = errorSpans(root);
+  const near = (start: number, end: number): boolean => spans.some((span) => span.start <= end && start <= span.end);
+  // The indices of the tree count UTF-16 code units, as those of a string do.
+  const chars = text.split('');
+  let changed = false;
+  const blank = (start: number, end: number): void => {
+    for (let at = start; at < end; at += 1) {
+      if (chars[at] !== '\n' && chars[at] !== '\r') chars[at] = ' ';
+    }
+    changed = true;
+  };
+  for (const type of root.descendantsOfType('boolean_type')) {
+    if (text.slice(type.startIndex, type.endIndex) !== 'boolean') continue;
+    if (text[skipBlank(text, type.endIndex)] !== '.' || !near(type.startIndex, type.endIndex)) continue;
+    chars[type.startIndex] = 'B';
+    changed = true;
+  }
+  const walk = (node: Node, inQuery: boolean): void => {
+    if (!node.hasError) return;
+    const query = inQuery || node.type === 'query_expression';
+    if (node.isError && query) {
+      const mode = SEARCH_MODE.exec(text.slice(node.startIndex, node.endIndex));
+      if (mode !== null) blank(node.startIndex, node.startIndex + mode[0].length);
+    }
+    for (const kid of node.children) walk(kid, query);
+  };
+  walk(root, false);
+  for (const site of bracketsAroundTargets(text)) {
+    if (!near(site.open, site.end)) continue;
+    blank(site.open, site.open + 1);
+    blank(site.close, site.close + 1);
+  }
+  return changed ? chars.join('') : undefined;
+}
+
+/**
+ * Parses a text and hands the root of the tree to `read`. Where the tree holds an error, the text is repaired where
+ * the grammar falls short of Apex (`repaired`) and parsed again, and the tree of the repaired text is read where it
+ * holds no more errors than the one before. The tree lives in the memory of the WebAssembly module, which no garbage
+ * collector frees, so each is deleted as soon as it is lowered or replaced.
  */
 function withTree<T>(parser: Parser, source: string, read: (root: Node | undefined) => T): T {
-  const tree = parser.parse(source);
+  let text = source;
+  let tree = parser.parse(text);
   try {
+    for (let round = 0; round < REPAIR_ROUNDS && tree?.rootNode.hasError === true; round += 1) {
+      const better = repaired(tree.rootNode, text);
+      if (better === undefined) break;
+      const again = parser.parse(better);
+      if (again === null || errorSpans(again.rootNode).length > errorSpans(tree.rootNode).length) {
+        again?.delete();
+        break;
+      }
+      tree.delete();
+      tree = again;
+      text = better;
+    }
+    written = text === source ? undefined : source;
     return read(tree?.rootNode);
   } finally {
+    written = undefined;
     tree?.delete();
   }
 }

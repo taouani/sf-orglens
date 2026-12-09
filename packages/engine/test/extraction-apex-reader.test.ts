@@ -181,6 +181,47 @@ describe('the reader of Apex', () => {
     expect(local.vars[0].init.op).toBe('>=');
   });
 
+  it('repairs the forms of Apex its grammar does not read, and keeps the text and the places as written', () => {
+    const source =
+      "public class C { Integer n; void m() { (n) = 1; Boolean b = boolean.valueOf('true'); List<List<SObject>> l = [FIND 'x' RETURNING Account(Name) WITH USER_MODE]; } }";
+    const unit = reader.parseUnit(source, 'class');
+    const [assign, local, search] = methodBody(onlyType(unit).members[1]);
+    expect(assign).toEqual({
+      kind: 'expr',
+      expr: {
+        kind: 'assign',
+        op: '=',
+        left: { kind: 'name', name: { text: 'n', at: at(source, 'n)') } },
+        right: { kind: 'literal', at: at(source, '1;'), text: '1' },
+      },
+    });
+    // The name keeps the small letter it was written with, though the parser read a capital.
+    if (local?.kind !== 'local' || local.vars[0]?.init?.kind !== 'call') throw new Error('No call.');
+    expect(local.vars[0].init.target).toEqual({ kind: 'name', name: { text: 'boolean', at: at(source, 'boolean') } });
+    expect(local.vars[0].init.name).toEqual({ text: 'valueOf', at: at(source, 'valueOf') });
+    if (search?.kind !== 'local' || search.vars[0]?.init?.kind !== 'sosl') throw new Error('No search.');
+    expect(search.vars[0].init.search.returning).toEqual([
+      { object: { text: 'Account', at: at(source, 'Account') }, fields: [[{ text: 'Name', at: at(source, 'Name)') }]] },
+    ]);
+    // A search that is built as text is repaired too.
+    const text = "FIND 'x' RETURNING Account(Name) WITH USER_MODE";
+    expect(reader.parseSearch(text)).toEqual(reader.parseSearch(text.replace('WITH USER_MODE', '')));
+  });
+
+  it('repairs nothing in a string or a comment, and leaves an error beside a repair a problem', () => {
+    // The same text with the brackets as spaces says where the parser cannot read the other.
+    const broken =
+      "public class C { Integer n; void m() { String s = '(n) = 1'; /* (n) = 1 */ (n) = 1; Integer y = ; } }";
+    const plain =
+      "public class C { Integer n; void m() { String s = '(n) = 1'; /* (n) = 1 */  n  = 1; Integer y = ; } }";
+    const unit = reader.parseUnit(broken, 'class');
+    expect(unit.problems).toHaveLength(1);
+    expect(unit.problems).toEqual(reader.parseUnit(plain, 'class').problems);
+    const [local] = methodBody(unit.types[0]?.members[1]);
+    if (local?.kind !== 'local' || local.vars[0]?.init?.kind !== 'string') throw new Error('No string.');
+    expect(local.vars[0].init.raw).toBe('(n) = 1');
+  });
+
   it('says that a file declares nothing', () => {
     expect(reader.parseUnit('', 'class').problems).toEqual([
       { at: { line: 1, column: 1 }, message: 'The file declares no type.' },
