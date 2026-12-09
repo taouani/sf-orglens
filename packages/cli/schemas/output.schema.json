@@ -2516,7 +2516,7 @@
               "side": { "enum": ["first", "second"] },
               "from": { "description": "The key of the component the reference stands in.", "type": "string" },
               "to": {
-                "description": "The key of the target. Where the analysis found none, the key a component of its type and name would have, or where the name cannot have a key, its type and its name with a space between.",
+                "description": "The key of the target. Where the analysis found none, the key a component of its type and name would have, or where the name cannot have a key, its type and its name with a space between. A call of a method or a constructor that a class does not declare (decision record 0152): the key of the class, a space, the method in small letters or `new`, a slash and the number of arguments.",
                 "type": "string"
               },
               "kind": {

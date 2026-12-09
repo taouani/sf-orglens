@@ -164,6 +164,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0149](0149-the-gate-ends-with-the-first-release.md)                             | The gate ends with the first release, 0.1.0, and an announcement                                                         | Accepted                                                               |            |
 | [0150](0150-the-refresh-is-made-faster-in-four-steps.md)                         | The refresh is made faster in four steps                                                                                 | Accepted                                                               |            |
 | [0151](0151-an-analysis-keeps-what-it-resolved-the-files-into.md)                | An analysis keeps what it resolved the files into                                                                        | Accepted                                                               |            |
+| [0152](0152-a-call-of-a-member-a-class-does-not-declare-is-kept-unresolved.md)   | A call of a member a class does not declare is kept unresolved                                                           | Accepted                                                               |            |
 
 ## Writing a record
 
