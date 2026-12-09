@@ -203,9 +203,31 @@ describe('the reader of Apex', () => {
     expect(search.vars[0].init.search.returning).toEqual([
       { object: { text: 'Account', at: at(source, 'Account') }, fields: [[{ text: 'Name', at: at(source, 'Name)') }]] },
     ]);
-    // A search that is built as text is repaired too.
-    const text = "FIND 'x' RETURNING Account(Name) WITH USER_MODE";
-    expect(reader.parseSearch(text)).toEqual(reader.parseSearch(text.replace('WITH USER_MODE', '')));
+    // The mode the repair took out of the text is the mode of the search, where it was written.
+    expect(search.vars[0].init.search.mode).toEqual({ text: 'USER_MODE', at: at(source, 'USER_MODE') });
+    // A search that is built as text is repaired too, and the place is one in the text.
+    const text = "FIND 'x' RETURNING Account(Name) WITH /* how */ user_mode";
+    const { mode, ...rest } = reader.parseSearch(text) ?? { mode: undefined };
+    expect(mode).toEqual({ text: 'user_mode', at: { line: 1, column: 49 } });
+    expect({ ...rest, mode: undefined }).toEqual(reader.parseSearch("FIND 'x' RETURNING Account(Name)"));
+  });
+
+  it('repairs a mode of WITH in a search only, and brackets only where a statement or an expression can start', () => {
+    // A query reads its mode before ORDER BY: one after it is not Apex, and is left a problem.
+    const query =
+      'public class C { List<Account> m() { return [SELECT Id FROM Account ORDER BY Name WITH USER_MODE]; } }';
+    expect(reader.parseUnit(query, 'class').problems.map((problem) => problem.at)).toEqual([at(query, 'WITH')]);
+    // A bracket after an operator does not hold the target of an assignment.
+    const operator = 'public class C { Integer n; void m() { Integer y = 1 + (n) = 2; } }';
+    expect(reader.parseUnit(operator, 'class').problems).not.toEqual([]);
+  });
+
+  it('says where an error is that the repairs leave, and not where a form they repaired stands', () => {
+    // The parser of the text as written gives up at the first target in brackets. The class lacks its last brace.
+    const source = 'public class C { Integer n; void m() { (n) = 1; { (n) = 1; } }';
+    expect(reader.parseUnit(source, 'class').problems).toEqual([
+      { at: { line: 1, column: 63 }, message: 'The parser expected "}" here.' },
+    ]);
   });
 
   it('repairs nothing in a string or a comment, and leaves an error beside a repair a problem', () => {

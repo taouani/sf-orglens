@@ -65,6 +65,11 @@ const spanOf = (node: Node): Span => ({
  * no other reading sees it.
  */
 let written: string | undefined;
+/**
+ * Each mode of `WITH` that a repair took out of a search, as written, with its index in the text (`repaired`). The
+ * reading is synchronous, so no other reading sees it.
+ */
+let takenModes: readonly TakenMode[] = [];
 /** The text of a node as it was written. */
 const textOf = (node: Node): string => written?.slice(node.startIndex, node.endIndex) ?? node.text;
 const textOrEmpty = (node: Node | undefined): string => (node === undefined ? '' : textOf(node));
@@ -365,6 +370,10 @@ function query(body: Node | undefined): Query {
 }
 
 function search(body: Node): Search {
+  // The grammar does not read the mode of a search, so the repair took it out of the text, and it stands inside the
+  // brackets of the search (decision record 0139).
+  const around = body.parent ?? body;
+  const mode = takenModes.find((one) => around.startIndex <= one.index && one.index < around.endIndex)?.word;
   const binds: Expr[] = [];
   const returning: { object: Name; fields: FieldPath[] }[] = [];
   const walk = (node: Node): void => {
@@ -383,7 +392,7 @@ function search(body: Node): Search {
     }
   };
   walk(body);
-  return { returning, binds };
+  return { returning, binds, mode };
 }
 
 // ---------------------------------------------------------------- statements
@@ -733,9 +742,15 @@ const inOrder = (problems: Problem[]): Problem[] =>
  */
 const REPAIR_ROUNDS = 4;
 
-/** The places where the parser gave up or made something up, as spans of the text. */
-function errorSpans(root: Node): { start: number; end: number }[] {
-  const found: { start: number; end: number }[] = [];
+/** From the index of the first character of a part of a text to the index after its last one. */
+interface Indices {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** The places where the parser gave up or made something up, in the text. */
+function errorSpans(root: Node): Indices[] {
+  const found: Indices[] = [];
   const walk = (node: Node): void => {
     if (!node.hasError) return;
     if (node.isError || node.isMissing) {
@@ -748,8 +763,26 @@ function errorSpans(root: Node): { start: number; end: number }[] {
   return found;
 }
 
-/** `WITH` and a mode that says how a search runs, which the grammar reads in a query only. */
-const SEARCH_MODE = /^with\s+(?:user_mode|system_mode)\b/i;
+/** The modes that say how a search runs, after `WITH`, which the grammar reads in a query only. */
+const SEARCH_MODE = /^(?:user_mode|system_mode)\b/i;
+
+/** A mode of `WITH` that a repair took out of a search: the word as written, and its index in the text. */
+interface TakenMode {
+  readonly index: number;
+  readonly word: Name;
+}
+
+/** A text after a repair, and the modes it took out of searches. */
+interface Repair {
+  readonly text: string;
+  readonly modes: readonly TakenMode[];
+}
+
+/** The place of the character at `index` of a text that was handed to the parser. */
+function placeAt(text: string, index: number): Pos {
+  const lineStart = text.lastIndexOf('\n', index - 1) + 1;
+  return { line: text.slice(0, index).split('\n').length - linesBefore, column: index - lineStart + 1 };
+}
 
 /** The operators that assign, longest first. `=` is one where `=` or `>` does not follow it. */
 const ASSIGNING = ['>>>=', '>>=', '<<=', '+=', '-=', '*=', '/=', '|=', '&=', '^='];
@@ -777,13 +810,24 @@ function skipBlank(text: string, from: number): number {
 }
 
 /**
+ * What can stand before a target of an assignment in brackets: the start of the text, the end of a statement or of
+ * a block, the start of a block, `)` of a condition, `else`, `do`, and what can stand before an expression inside
+ * another (`=`, `(`, `,`, `?`, `:`). A bracket after anything else, such as a name, a word like `if` or another
+ * operator, is not one.
+ */
+const BEFORE_TARGET: ReadonlySet<string> = new Set(['', ';', '{', '}', ')', '=', '(', ',', '?', ':', 'else']);
+
+/** A word or a name, from where it is looked for. */
+const WORD = /[\w$]+/y;
+
+/**
  * The places of `(` and `)` around the target of an assignment, as in `(x) = 5;` or `(this.count) += 1;`, which the
- * grammar does not read. A bracket after a word or a name opens the arguments of a call or of a keyword such as `if`,
- * and is not one. Comments and strings are stepped over.
+ * grammar does not read, where `BEFORE_TARGET` holds what stands before it. Comments and strings are stepped over.
  */
 function bracketsAroundTargets(text: string): { open: number; close: number; end: number }[] {
   const found: { open: number; close: number; end: number }[] = [];
   const opened: number[] = [];
+  // The last character, or the last word, that is not white space or in a comment.
   let before = '';
   let at = 0;
   while (at < text.length) {
@@ -800,7 +844,14 @@ function bracketsAroundTargets(text: string): { open: number; close: number; end
       before = "'";
       continue;
     }
-    if (char === '(') opened.push(/[\w$]/.test(before) ? -1 : at);
+    WORD.lastIndex = at;
+    const word = WORD.exec(text)?.[0];
+    if (word !== undefined) {
+      before = word.toLowerCase();
+      at += word.length;
+      continue;
+    }
+    if (char === '(') opened.push(BEFORE_TARGET.has(before) ? at : -1);
     if (char === ')') {
       const open = opened.pop();
       const after = skipBlank(text, at + 1);
@@ -822,10 +873,10 @@ function bracketsAroundTargets(text: string): { open: number; close: number; end
  * - `boolean` in front of a dot, as in `boolean.valueOf(s)`, is a keyword of the grammar for a type, and only `Boolean`
  *   is read as a name there: its first letter is made a capital.
  * - `WITH USER_MODE` and `WITH SYSTEM_MODE` in a search: the grammar reads them in a query only. The clause is made
- *   white space. The model of a search has no mode.
+ *   white space, and the mode is kept apart (`TakenMode`), for the search to take.
  * - A target of an assignment in brackets, as in `(x) = 5;`: the brackets are made white space.
  */
-function repaired(root: Node, text: string): string | undefined {
+function repaired(root: Node, text: string): Repair | undefined {
   const spans = errorSpans(root);
   const near = (start: number, end: number): boolean => spans.some((span) => span.start <= end && start <= span.end);
   // The indices of the tree count UTF-16 code units, as those of a string do.
@@ -843,50 +894,61 @@ function repaired(root: Node, text: string): string | undefined {
     chars[type.startIndex] = 'B';
     changed = true;
   }
-  const walk = (node: Node, inQuery: boolean): void => {
+  const modes: TakenMode[] = [];
+  const walk = (node: Node): void => {
     if (!node.hasError) return;
-    const query = inQuery || node.type === 'query_expression';
-    if (node.isError && query) {
-      const mode = SEARCH_MODE.exec(text.slice(node.startIndex, node.endIndex));
-      if (mode !== null) blank(node.startIndex, node.startIndex + mode[0].length);
+    // In a search only: the error stands in its body, or after it where it follows `LIMIT`.
+    const inSearch = node.parent?.type === 'sosl_query_body' || node.previousSibling?.type === 'sosl_query_body';
+    if (node.isError && inSearch && /^with\b/i.test(text.slice(node.startIndex, node.endIndex))) {
+      const index = skipBlank(text, node.startIndex + 4);
+      const mode = index < node.endIndex ? SEARCH_MODE.exec(text.slice(index, node.endIndex)) : null;
+      if (mode !== null) {
+        modes.push({ index, word: { text: mode[0], at: placeAt(text, index) } });
+        blank(node.startIndex, index + mode[0].length);
+      }
     }
-    for (const kid of node.children) walk(kid, query);
+    for (const kid of node.children) walk(kid);
   };
-  walk(root, false);
+  walk(root);
   for (const site of bracketsAroundTargets(text)) {
     if (!near(site.open, site.end)) continue;
     blank(site.open, site.open + 1);
     blank(site.close, site.close + 1);
   }
-  return changed ? chars.join('') : undefined;
+  return changed ? { text: chars.join(''), modes } : undefined;
 }
 
 /**
  * Parses a text and hands the root of the tree to `read`. Where the tree holds an error, the text is repaired where
  * the grammar falls short of Apex (`repaired`) and parsed again, and the tree of the repaired text is read where it
- * holds no more errors than the one before. The tree lives in the memory of the WebAssembly module, which no garbage
+ * holds no more errors than the one before. So where an error is left, a problem is at what the repairs did not make
+ * Apex, and not at a form that Apex reads. A tree lives in the memory of the WebAssembly module, which no garbage
  * collector frees, so each is deleted as soon as it is lowered or replaced.
  */
 function withTree<T>(parser: Parser, source: string, read: (root: Node | undefined) => T): T {
   let text = source;
   let tree = parser.parse(text);
+  const modes: TakenMode[] = [];
   try {
     for (let round = 0; round < REPAIR_ROUNDS && tree?.rootNode.hasError === true; round += 1) {
       const better = repaired(tree.rootNode, text);
       if (better === undefined) break;
-      const again = parser.parse(better);
+      const again = parser.parse(better.text);
       if (again === null || errorSpans(again.rootNode).length > errorSpans(tree.rootNode).length) {
         again?.delete();
         break;
       }
       tree.delete();
       tree = again;
-      text = better;
+      text = better.text;
+      modes.push(...better.modes);
     }
     written = text === source ? undefined : source;
+    takenModes = modes;
     return read(tree?.rootNode);
   } finally {
     written = undefined;
+    takenModes = [];
     tree?.delete();
   }
 }
