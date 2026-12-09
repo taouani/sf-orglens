@@ -13,6 +13,7 @@ import type { ComparisonReport } from '../src/api/compare.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
 import { engineVersion } from '../src/core/version.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
+import { getBlob, putBlob } from '../src/store/blobs.ts';
 import { openStore, type Store } from '../src/store/open.ts';
 import { addInventory } from '../src/store/journal.ts';
 import { readResolution } from '../src/store/resolution.ts';
@@ -483,16 +484,26 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
     }
     // The comparison reads them: a class taken out of what the org side kept is gone from the comparison.
     inStore(database, (store) => {
-      const kept = JSON.parse(
-        String(store.get('SELECT resolution FROM snapshot_resolution WHERE snapshot_id = ?', org)?.['resolution']),
-      ) as { components: { fullName: string }[] };
+      const blob = Number(store.get('SELECT blob_id FROM snapshot_resolution WHERE snapshot_id = ?', org)?.['blob_id']);
+      const kept = JSON.parse(new TextDecoder().decode(getBlob(store, blob))) as { components: { fullName: string }[] };
       kept.components = kept.components.filter((component) => component.fullName !== 'OrgOnly');
-      store.run('UPDATE snapshot_resolution SET resolution = ? WHERE snapshot_id = ?', JSON.stringify(kept), org);
+      const changed = putBlob(store, new TextEncoder().encode(JSON.stringify(kept)));
+      store.run('UPDATE snapshot_resolution SET blob_id = ? WHERE snapshot_id = ?', changed.id, org);
     });
     const kept = await workspace.compare({ source: 'prod' }, { source: 'repo' });
     expect(kept.components.map((one) => one.key)).toEqual(
       before.components.map((one) => one.key).filter((key) => key !== 'ApexClass:orgonly'),
     );
+    // What another version analysed is resolved again: the same components differ as before.
+    const version = (engine: string): unknown =>
+      inStore(database, (store) =>
+        store.run('UPDATE snapshot_analysis SET engine_version = ? WHERE snapshot_id = ?', engine, org),
+      );
+    version('0.0.0-older');
+    const older = await workspace.compare({ source: 'prod' }, { source: 'repo' });
+    expect(older.analysis).toBe('otherEngines');
+    expect(older.components).toEqual(before.components);
+    version(engineVersion());
     // Without what the analysis kept, the files are resolved again, and the comparison is the one before.
     inStore(database, (store) => store.run('DELETE FROM snapshot_resolution WHERE snapshot_id = ?', org));
     expect(await workspace.compare({ source: 'prod' }, { source: 'repo' })).toEqual(before);

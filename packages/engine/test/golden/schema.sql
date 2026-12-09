@@ -281,5 +281,5 @@ CREATE TABLE snapshot_object_description (
 
 CREATE TABLE snapshot_resolution (
   snapshot_id INTEGER PRIMARY KEY REFERENCES snapshot_analysis (snapshot_id) ON DELETE CASCADE,
-  resolution  TEXT NOT NULL CHECK (json_valid(resolution) AND json_type(resolution) = 'object')
+  blob_id     INTEGER NOT NULL REFERENCES blob (id)
 ) STRICT;

@@ -3,10 +3,12 @@
  *
  * An analysis turns the files of a snapshot into components with the Salesforce library, and a comparison needs the
  * same components. The analysis keeps them beside itself, so that a comparison of snapshots that this version of
- * OrgLens analysed reads them instead of resolving the files again. They are kept with the analysis and go with it.
- * Nothing but the comparison reads them, and a comparison that finds none resolves the files itself.
+ * OrgLens analysed reads them instead of resolving the files again. They are kept with the analysis and go with it, as
+ * a blob, as the content of a file is: compressed, and once for snapshots whose files resolve alike. Nothing but the
+ * comparison reads them, and a comparison that finds none resolves the files itself.
  */
 import type { Resolution, ResolvedComponent } from '../sources/resolve.ts';
+import { getBlob, putBlob } from './blobs.ts';
 import type { Store } from './open.ts';
 
 /**
@@ -42,11 +44,10 @@ export function writeResolution(store: Store, snapshotId: number, resolution: Re
       paths: duplicate.paths,
     })),
   };
-  store.run(
-    'INSERT INTO snapshot_resolution (snapshot_id, resolution) VALUES (?, ?)',
-    snapshotId,
-    JSON.stringify(kept),
-  );
+  // As a blob, as the files are: compressed, and once for snapshots whose files resolve alike, such as two snapshots
+  // of a source in which no file was added or removed.
+  const blob = putBlob(store, new TextEncoder().encode(JSON.stringify(kept)));
+  store.run('INSERT INTO snapshot_resolution (snapshot_id, blob_id) VALUES (?, ?)', snapshotId, blob.id);
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string';
@@ -73,7 +74,12 @@ function componentOf(value: unknown): ResolvedComponent | undefined {
 
 /** The resolution a stored text holds, or `undefined` where it is not one as `writeResolution` writes it. */
 function resolutionOf(json: string): Resolution | undefined {
-  const stored: unknown = JSON.parse(json);
+  let stored: unknown;
+  try {
+    stored = JSON.parse(json);
+  } catch {
+    return undefined;
+  }
   if (!isRecord(stored)) return undefined;
   const { components, unresolved, problems, duplicates } = stored;
   if (!Array.isArray(components) || !isTexts(unresolved) || !Array.isArray(problems) || !Array.isArray(duplicates)) {
@@ -102,14 +108,16 @@ function resolutionOf(json: string): Resolution | undefined {
 
 /**
  * What the analysis of a snapshot resolved its files into, where the given version of OrgLens analysed it and kept it,
- * and `undefined` otherwise: the snapshot has no analysis, another version wrote it, or it kept none.
+ * and `undefined` otherwise: the snapshot has no analysis, another version wrote it, it kept none, or what it kept is
+ * not what `writeResolution` writes. A blob that is damaged is `STORE_FAILED`, as for a file.
  */
 export function readResolution(store: Store, snapshotId: number, engineVersion: string): Resolution | undefined {
   const row = store.get(
-    `SELECT r.resolution FROM snapshot_resolution r JOIN snapshot_analysis a ON a.snapshot_id = r.snapshot_id
+    `SELECT r.blob_id FROM snapshot_resolution r JOIN snapshot_analysis a ON a.snapshot_id = r.snapshot_id
       WHERE r.snapshot_id = ? AND a.engine_version = ?`,
     snapshotId,
     engineVersion,
   );
-  return row === undefined ? undefined : resolutionOf(String(row['resolution']));
+  if (row === undefined) return undefined;
+  return resolutionOf(new TextDecoder().decode(getBlob(store, Number(row['blob_id']))));
 }

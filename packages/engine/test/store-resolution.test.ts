@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Resolution } from '../src/sources/resolve.ts';
 import { writeAnalysis, type Analysis } from '../src/store/analysis.ts';
+import { putBlob } from '../src/store/blobs.ts';
 import { openStore, type Store } from '../src/store/open.ts';
 import { readResolution } from '../src/store/resolution.ts';
 import { ensureSource, insertSnapshot } from '../src/store/snapshots.ts';
@@ -109,13 +110,21 @@ describe.each(DRIVERS)('what an analysis resolved the files of a snapshot into, 
     store.close();
   });
 
-  it('reads a stored text that is no resolution as none, and the table refuses what is no JSON object', () => {
+  it('reads a stored text that is no resolution as none, and refuses a blob that is not there', () => {
     const store = open();
     const id = snapshot(store);
     writeAnalysis(store, id, analysis({ resolution: RESOLUTION }));
     const set = (text: string): unknown =>
-      store.write(() => store.run('UPDATE snapshot_resolution SET resolution = ? WHERE snapshot_id = ?', text, id));
+      store.write(() =>
+        store.run(
+          'UPDATE snapshot_resolution SET blob_id = ? WHERE snapshot_id = ?',
+          putBlob(store, new TextEncoder().encode(text)).id,
+          id,
+        ),
+      );
     for (const text of [
+      'not json',
+      '[1]',
       '{}',
       '{"components":[{"type":"ApexClass","fullName":"Ledger"}],"unresolved":[],"problems":[],"duplicates":[]}',
       '{"components":[],"unresolved":[1],"problems":[],"duplicates":[]}',
@@ -133,18 +142,46 @@ describe.each(DRIVERS)('what an analysis resolved the files of a snapshot into, 
       problems: [],
       duplicates: [],
     });
-    expect(codeOf(() => set('[1]'))).toBe('STORE_FAILED');
-    expect(codeOf(() => set('not json'))).toBe('STORE_FAILED');
+    expect(
+      codeOf(() =>
+        store.write(() => store.run('UPDATE snapshot_resolution SET blob_id = 9999 WHERE snapshot_id = ?', id)),
+      ),
+    ).toBe('STORE_FAILED');
     store.close();
   });
 
-  it('is written with the analysis: one the tables refuse leaves none, and one without its snapshot is refused', () => {
+  it('is kept as a blob, once for snapshots whose files resolve alike', () => {
     const store = open();
     const id = snapshot(store);
+    const other = snapshot(store, 'sandbox');
+    const blobs = (): number => Number(store.get('SELECT count(*) AS n FROM blob')?.['n']);
+    writeAnalysis(store, id, analysis({ resolution: RESOLUTION }));
+    expect(blobs()).toBe(1);
+    writeAnalysis(store, other, analysis({ resolution: RESOLUTION }));
+    expect(blobs()).toBe(1);
+    expect(count(store)).toBe(2);
+    writeAnalysis(store, other, analysis({ resolution: OTHER }));
+    expect(blobs()).toBe(2);
+    expect(readResolution(store, id, VERSION)).toEqual(RESOLUTION);
+    expect(readResolution(store, other, VERSION)).toEqual(OTHER);
+    store.close();
+  });
+
+  it('is written in the write of the analysis: an analysis is kept with it or not at all', () => {
+    const store = open();
+    const id = snapshot(store);
+    // What cannot be written as JSON fails the write of the resolution, after the analysis was written.
+    const unwritable = {
+      ...RESOLUTION,
+      components: [{ ...LEDGER, files: [1n] }],
+    } as unknown as Resolution;
+    expect(() => writeAnalysis(store, id, analysis({ resolution: unwritable }))).toThrow(TypeError);
+    expect(store.get('SELECT count(*) AS n FROM snapshot_analysis')).toEqual({ n: 0 });
+    expect(count(store)).toBe(0);
+    // An analysis the tables refuse, or one of a snapshot that is not there, keeps none either.
     expect(codeOf(() => writeAnalysis(store, id, analysis({ resolution: RESOLUTION, analysedAt: 'yesterday' })))).toBe(
       'STORE_FAILED',
     );
-    expect(count(store)).toBe(0);
     expect(codeOf(() => writeAnalysis(store, id + 1, analysis({ resolution: RESOLUTION })))).toBe('INTERNAL');
     expect(count(store)).toBe(0);
     store.close();
