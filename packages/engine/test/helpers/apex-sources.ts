@@ -161,7 +161,7 @@ export const PROBES: readonly Probe[] = [
   {
     name: 'search in user mode',
     where: 'statement',
-    code: "List<List<SObject>> l = [FIND :term RETURNING Account(Name), Contact WITH USER_MODE LIMIT 5]; l = [FIND 'x' RETURNING Lead\n  with system_mode];",
+    code: "List<List<SObject>> l = [FIND :term RETURNING Account(Name), Contact WITH USER_MODE LIMIT 5]; l = [FIND 'x' RETURNING Lead\n  with system_mode\n  LIMIT :most];",
   },
   {
     name: 'a method of boolean in lower case',
@@ -171,7 +171,7 @@ export const PROBES: readonly Probe[] = [
   {
     name: 'a target of an assignment in brackets',
     where: 'statement',
-    code: "(n) = 1; (this.count) += 2; ((a.Name)) = 'x'; Integer m = (n) = 3; if (n > 0) (n) /* c */ -= 1;",
+    code: "(n) = 1; (this.count) += 2; ((a.Name)) = 'x'; Integer m = (n) = 3; if (n > 0) (n) /* c */ -= 1; (byId.get(a.Id).Name)=a.Name;",
   },
   {
     name: 'for over a query',
