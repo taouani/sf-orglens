@@ -853,6 +853,86 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('reads no field for an alias of a query that a row is read by, unless the object has a field of that name', () => {
+    const field = (name: string, type = 'string'): ObjectDescription['fields'][number] => ({
+      name,
+      type,
+      referenceTo: [],
+      relationshipName: null,
+    });
+    const descriptions: ObjectDescription[] = [
+      {
+        name: 'Account',
+        fields: [field('Id', 'id'), field('Name'), field('Industry'), field('Type'), field('CreatedDate', 'datetime')],
+        childRelationships: [],
+      },
+      { name: 'Contact', fields: [field('Id', 'id'), field('AccountId', 'reference')], childRelationships: [] },
+    ];
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Labels',
+        code(
+          'public class Labels {',
+          '    void m() {',
+          '        for (Account a : [SELECT toLabel(Industry) IndustryLabel, FORMAT(CreatedDate) n FROM Account]) {',
+          "            Object l = a.get('IndustryLabel');",
+          "            Object k = a.get('n');",
+          "            Object r = a.get('Rating');",
+          "            Object m = a.get('Name');",
+          "            a.put('n', 'x');",
+          '        }',
+          '        Contact c = [SELECT Id FROM Contact WHERE AccountId IN (SELECT Id FROM Account) LIMIT 1];',
+          "            Object x = c.get('IndustryLabel');",
+          '    }',
+          "    void n(Account b) { Object y = b.get('industrylabel'); }",
+          "    void p(Account d) { Object z = d.get('Industry'); List<Account> q = [SELECT toLabel(Type) Industry FROM Account]; }",
+          '}',
+        ),
+      );
+    }, descriptions);
+    // `IndustryLabel` and `n` are keys of the rows of a query of the account, in any member, and no field of it. A
+    // name that is no alias of a query of the object is a field, as before, also where the description lacks it, and
+    // so is a name `put` writes, which a row does not gain as an alias.
+    expect(said(analysis, TEXT)).toEqual([
+      '6:31 reads null [Rating] text probable unresolved of Account',
+      '7:31 reads CustomField:account.name [Name] text probable external',
+      '8:20 writes null [n] text probable unresolved of Account',
+      '11:31 reads null [IndustryLabel] text probable unresolved of Contact',
+      '14:43 reads CustomField:account.industry [Industry] text probable external',
+    ]);
+    expect(warned(analysis.issues)).toEqual([
+      'FIELD_NOT_DESCRIBED 6:31 {"object":"Account","name":"Rating"}',
+      'FIELD_NOT_DESCRIBED 8:20 {"object":"Account","name":"n"}',
+      'FIELD_NOT_DESCRIBED 11:31 {"object":"Contact","name":"IndustryLabel"}',
+    ]);
+  });
+
+  it('takes the aliases of a subquery of the select list and of a query a search binds, and not those of aggregate rows', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Rows',
+        code(
+          'public class Rows {',
+          '    void m(Account a, Contact c, Account b) {',
+          '        List<AggregateResult> rows = [SELECT MAX(AnnualRevenue) AnnualRevenue FROM Account];',
+          "        Object r = a.get('AnnualRevenue');",
+          '        List<Account> l = [SELECT Id, (SELECT toLabel(LeadSource) SourceLabel FROM Contacts) FROM Account];',
+          "        Object s = c.get('SourceLabel');",
+          "        List<List<SObject>> f = [FIND 'x' RETURNING Contact(Id WHERE AccountId = :[SELECT Id, toLabel(Rating) RatingLabel FROM Account LIMIT 1].Id)];",
+          "        Object t = b.get('RatingLabel');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    // A row of a query with an aggregate function is no record of its object, so its alias does not hide the field
+    // that `get` of an account reads, which nothing here knows. The alias of the subquery counts for the contact, the
+    // object its child relationship leads to, and that of the query in the search for the account.
+    expect(said(analysis, TEXT)).toEqual([
+      '4:27 reads CustomField:account.annualrevenue [AnnualRevenue] text probable external',
+    ]);
+  });
+
   it('takes the description where the file of a standard lookup does not say where it leads', () => {
     const field = (
       name: string,

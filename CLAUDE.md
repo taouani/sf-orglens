@@ -178,6 +178,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   text or a token, reads the fields it shows there (decision record 0092). Each name in a text says in `attrs.step`
   which step of decision record 0012 found it, `written`, `metadata` or `built`, a `PATH_NOT_FOLLOWED` that a text
   leads to has `details.via` `text`, and the coverage of `parser:apex` counts both (`texts`, decision record 0093).
+  A name that `get` of a record reads is no field where it is an alias of the select list of a query in brackets that
+  gives records of the object, in the code of the snapshot, and no file, description or short list knows a field of
+  that name: it gives nothing (`isAlias`, decision record 0140).
   `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check misses from them is an error
   (decision record 0101).
 - A class keeps the keyword of sharing it declares, or `none`, as `attrs.sharing`, also an inner class, which does not

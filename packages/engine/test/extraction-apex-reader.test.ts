@@ -311,6 +311,13 @@ describe('the reader of Apex', () => {
       'aggregates',
       ['Account__c', 'Account__c'],
     ]);
+    // The aliases are kept apart, as written, with their places.
+    expect(
+      reader.parseQuery('SELECT toLabel(Status__c) StatusLabel, FORMAT(Amount__c) amount FROM Invoice__c')?.aliases,
+    ).toEqual([
+      { text: 'StatusLabel', at: { line: 1, column: 27 } },
+      { text: 'amount', at: { line: 1, column: 58 } },
+    ]);
     // `FIELDS()` names no field: it is kept apart, with its parameter in upper case.
     const every = reader.parseQuery('SELECT Name, FIELDS(custom) FROM Invoice__c LIMIT 200');
     expect([every?.fields.length, every?.everyField]).toEqual([1, [{ text: 'CUSTOM', at: { line: 1, column: 14 } }]]);

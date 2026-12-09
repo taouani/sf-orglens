@@ -405,6 +405,7 @@ function path(node: Tree | undefined): FieldPath {
 
 interface QueryParts {
   fields: FieldPath[];
+  aliases: Name[];
   children: Query[];
   nested: Query[];
   typeOfs: TypeOf[];
@@ -414,6 +415,7 @@ interface QueryParts {
 
 const emptyParts = (): QueryParts => ({
   fields: [],
+  aliases: [],
   children: [],
   nested: [],
   typeOfs: [],
@@ -446,8 +448,14 @@ function collect(node: Tree, into: QueryParts): void {
       });
     } else if (kid instanceof FieldNameContext) {
       into.fields.push(path(kid));
+    } else if (
+      kid instanceof SoqlIdContext &&
+      (node instanceof SelectEntryContext || node instanceof SubFieldEntryContext)
+    ) {
+      // The alias of an entry of the select list, which is no field.
+      into.aliases.push(nameOf(one(kid, IdContext)));
     } else if (kid instanceof SoqlIdContext || kid instanceof SoslIdContext) {
-      // An alias, the name of a scope or of a list view. Not a field.
+      // The name of a scope or of a list view. Not a field.
     } else {
       collect(kid, into);
     }
