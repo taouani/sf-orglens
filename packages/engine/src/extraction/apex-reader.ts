@@ -276,6 +276,7 @@ function path(node: Node | undefined): FieldPath {
 
 interface QueryParts {
   fields: FieldPath[];
+  aliases: Name[];
   children: Query[];
   nested: Query[];
   typeOfs: TypeOf[];
@@ -285,6 +286,7 @@ interface QueryParts {
 
 const emptyParts = (): QueryParts => ({
   fields: [],
+  aliases: [],
   children: [],
   nested: [],
   typeOfs: [],
@@ -320,6 +322,13 @@ function collect(node: Node, into: QueryParts, inSelect: boolean): void {
       case 'field_identifier':
         into.fields.push(path(kid));
         break;
+      case 'alias_expression': {
+        // An entry of the select list with its alias: the alias is no field, and the entry is read as any.
+        const alias = kids(kid).at(-1);
+        if (inSelect && alias?.type === 'identifier') into.aliases.push(nameOf(alias));
+        collect(kid, into, inSelect);
+        break;
+      }
       case 'identifier':
         // An alias, the name of a function, of a scope or of a list view. Not a field.
         break;

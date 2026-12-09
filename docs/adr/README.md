@@ -152,6 +152,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0137](0137-a-zip-file-too-large-to-read-splits-its-retrieve.md)                 | A zip file too large to be read splits its retrieve                                                                      | Accepted                                                               |            |
 | [0138](0138-components-that-come-back-under-one-name-are-retrieved-apart.md)     | Components that come back under one name are retrieved apart                                                             | Accepted                                                               |            |
 | [0139](0139-the-reader-repairs-three-forms-of-apex-its-grammar-does-not-read.md) | The reader repairs three forms of Apex its grammar does not read                                                         | Accepted                                                               |            |
+| [0140](0140-an-alias-of-a-query-is-no-field.md)                                  | An alias of a query is no field                                                                                          | Accepted                                                               |            |
 
 ## Writing a record
 
