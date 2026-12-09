@@ -150,6 +150,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0135](0135-a-command-lists-the-snapshots.md)                                    | A command lists the snapshots                                                                                            | Accepted                                                               |            |
 | [0136](0136-apex-names-labels-pages-and-what-it-cannot-read.md)                  | Apex names labels and pages, the variables of a class it cannot read, and where a standard lookup leads                  | Accepted                                                               |            |
 | [0137](0137-a-zip-file-too-large-to-read-splits-its-retrieve.md)                 | A zip file too large to be read splits its retrieve                                                                      | Accepted                                                               |            |
+| [0138](0138-components-that-come-back-under-one-name-are-retrieved-apart.md)     | Components that come back under one name are retrieved apart                                                             | Accepted                                                               |            |
 | [0139](0139-the-reader-repairs-three-forms-of-apex-its-grammar-does-not-read.md) | The reader repairs three forms of Apex its grammar does not read                                                         | Accepted                                                               |            |
 
 ## Writing a record

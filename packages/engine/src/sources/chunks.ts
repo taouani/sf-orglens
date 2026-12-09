@@ -12,7 +12,7 @@
  */
 import type { Inventory } from './inventory.ts';
 import { loadSourceLibrary } from './library.ts';
-import type { Member } from './metadata-api.ts';
+import type { ListedComponent, Member } from './metadata-api.ts';
 import { byCodeUnit } from './tree.ts';
 
 /** The weight a chunk is filled up to. One unit is about one file. */
@@ -82,23 +82,69 @@ export function membersOf(inventory: Inventory): { member: Member; weight: numbe
 }
 
 /**
- * The chunks of a retrieve: the members in order, each chunk filled up to
- * the weight. A member that weighs more than a whole chunk is one alone.
+ * The name a component of a package comes back under: without the prefix of the package, where the org states that
+ * prefix and the name starts with it (decision record 0047). Any other component keeps its name.
+ */
+function shortNameOf(item: Pick<ListedComponent, 'fullName' | 'namespacePrefix'>): string {
+  const prefix = item.namespacePrefix;
+  return prefix !== null && prefix !== '' && item.fullName.startsWith(`${prefix}__`)
+    ? item.fullName.slice(prefix.length + 2)
+    : item.fullName;
+}
+
+/**
+ * The turn of each member that shares the name it comes back under with another component of its type: two packages
+ * with a component of the same name, or a package and a component of the org's own of that name. The components of
+ * packages come first, by name, and the org's own one last: where both come back under the same name and their files
+ * are stored over each other, those of the org's own are kept. The first has the turn 0, as every other member, the
+ * second 1, and so on (decision record 0138).
+ */
+function turnsOf(inventory: Inventory): Map<string, number> {
+  const top = new Set(inventory.types.filter((type) => type.role === 'top').map((type) => type.type));
+  const byShortName = new Map<string, { id: string; own: boolean }[]>();
+  for (const item of inventory.items) {
+    if (!top.has(item.type)) continue;
+    const short = shortNameOf(item);
+    const key = idOf({ type: item.type, fullName: short });
+    byShortName.set(key, [...(byShortName.get(key) ?? []), { id: idOf(item), own: short === item.fullName }]);
+  }
+  const turns = new Map<string, number>();
+  for (const group of byShortName.values()) {
+    if (group.length < 2) continue;
+    group
+      .sort((a, b) => Number(a.own) - Number(b.own) || byCodeUnit(a.id, b.id))
+      .forEach(({ id }, turn) => turns.set(id, turn));
+  }
+  return turns;
+}
+
+/**
+ * The chunks of a retrieve: the members in order, each chunk filled up to the weight. A member that weighs more than a
+ * whole chunk is one alone. Salesforce hands out the files of two components that come back under the same name only
+ * once, so such components are never in one chunk: the first of them is where its name puts it, the second in a
+ * chunk after all those, and so on (`turnsOf`, decision record 0138).
  */
 export function planChunks(inventory: Inventory, chunkWeight = DEFAULT_CHUNK_WEIGHT): Member[][] {
+  const turns = turnsOf(inventory);
+  const members = membersOf(inventory);
+  let last = 0;
+  for (const turn of turns.values()) last = Math.max(last, turn);
   const chunks: Member[][] = [];
-  let current: Member[] = [];
-  let filled = 0;
-  for (const { member, weight } of membersOf(inventory)) {
-    if (current.length > 0 && filled + weight > chunkWeight) {
-      chunks.push(current);
-      current = [];
-      filled = 0;
+  for (let turn = 0; turn <= last; turn += 1) {
+    let current: Member[] = [];
+    let filled = 0;
+    for (const { member, weight } of members) {
+      if ((turns.get(idOf(member)) ?? 0) !== turn) continue;
+      if (current.length > 0 && filled + weight > chunkWeight) {
+        chunks.push(current);
+        current = [];
+        filled = 0;
+      }
+      current.push(member);
+      filled += weight;
     }
-    current.push(member);
-    filled += weight;
+    if (current.length > 0) chunks.push(current);
   }
-  if (current.length > 0) chunks.push(current);
   return chunks;
 }
 
