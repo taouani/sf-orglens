@@ -7,6 +7,7 @@
  * that a process that was stopped anywhere is picked up by the next one.
  */
 import { buildKey, foldName, type ComponentKey } from '../core/keys.ts';
+import { NOT_HELD_TYPES } from '../sources/chunks.ts';
 import type { Store } from './open.ts';
 
 /** A component to retrieve. */
@@ -69,8 +70,6 @@ export interface FoundUnderAnotherName extends ChunkMember {
   readonly rule: OtherNameRule;
 }
 
-/** The types whose components are not held under their listed name (`heldUnderListedName`). */
-const NOT_HELD_TYPES: ReadonlySet<string> = new Set(['Flow', 'FlowDefinition']);
 /** What stands between the prefix of a package and the name of a component. */
 const AFTER_PREFIX = '__';
 /** The one type whose components the org lists with the ending of their file. */
@@ -159,25 +158,34 @@ export function heldUnderListedName(
     const short = foldedIdOf({ type: member.type, fullName: member.fullName.slice(at + AFTER_PREFIX.length) });
     byShortName.set(short, [...(byShortName.get(short) ?? []), member]);
   }
-  // The components the org lists of a type, with the name folded and the prefix of the package, read once per type.
-  const listedOf = new Map<string, { fullName: string; folded: string; prefix: string }[]>();
-  const listed = (type: string): { fullName: string; folded: string; prefix: string }[] => {
-    let rows = listedOf.get(type);
-    if (rows === undefined) {
-      rows = store
-        .all(
-          'SELECT full_name, namespace_prefix FROM inventory_item WHERE snapshot_id = ? AND type = ? AND listed = 1',
-          snapshotId,
-          type,
-        )
-        .map((row) => {
-          const fullName = String(row['full_name']);
-          const prefix = row['namespace_prefix'];
-          return { fullName, folded: foldName(fullName), prefix: typeof prefix === 'string' ? prefix : '' };
-        });
-      listedOf.set(type, rows);
+  // The listed names of each type by the names they come back under, folded: the listed name itself, and for one of a
+  // package also the name without its prefix. Read once per type, and only for a type that needs it.
+  const byNameOf = new Map<string, Map<string, string[]>>();
+  const listedUnder = (type: string, name: string): readonly string[] => {
+    let byName = byNameOf.get(type);
+    if (byName === undefined) {
+      const names = new Map<string, string[]>();
+      const add = (under: string, fullName: string): void => {
+        names.set(under, [...(names.get(under) ?? []), fullName]);
+      };
+      const rows = store.all(
+        'SELECT full_name, namespace_prefix FROM inventory_item WHERE snapshot_id = ? AND type = ? AND listed = 1',
+        snapshotId,
+        type,
+      );
+      for (const row of rows) {
+        const fullName = String(row['full_name']);
+        const folded = foldName(fullName);
+        add(folded, fullName);
+        const prefix = row['namespace_prefix'];
+        if (typeof prefix !== 'string' || prefix === '') continue;
+        const start = foldName(`${prefix}${AFTER_PREFIX}`);
+        if (folded.startsWith(start) && folded.length > start.length) add(folded.slice(start.length), fullName);
+      }
+      byName = names;
+      byNameOf.set(type, byName);
     }
-    return rows;
+    return byName.get(name) ?? [];
   };
   const held = new Map<string, string>();
   for (const component of components) {
@@ -197,12 +205,7 @@ export function heldUnderListedName(
     if (only === undefined || cameBack.has(foldedIdOf(only)) || notFound.has(foldedIdOf(only))) continue;
     // Another component of the type that comes back under the same name: one of the org's own of that name, or one of
     // another package.
-    const name = foldName(component.fullName);
-    const others = listed(component.type).some(
-      (row) =>
-        row.fullName !== only.fullName &&
-        (row.folded === name || (row.prefix !== '' && row.folded === foldName(`${row.prefix}${AFTER_PREFIX}${name}`))),
-    );
+    const others = listedUnder(component.type, foldName(component.fullName)).some((name) => name !== only.fullName);
     if (others) held.set(idOf(component), only.fullName);
   }
   return held;

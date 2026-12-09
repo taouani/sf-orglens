@@ -42,6 +42,12 @@ const DEFAULT_WEIGHT = 2;
 const idOf = (member: Member): string => `${member.type}\n${member.fullName}`;
 
 /**
+ * The types whose components are never held under their listed name where they come back without the prefix of their
+ * package (`heldUnderListedName` of `store/journal.ts`, decision record 0138).
+ */
+export const NOT_HELD_TYPES: ReadonlySet<string> = new Set(['Flow', 'FlowDefinition']);
+
+/**
  * The members to retrieve, sorted by type and name, each with its weight.
  *
  * - A component of a `top` type is a member.
@@ -98,16 +104,23 @@ function shortNameOf(item: Pick<ListedComponent, 'fullName' | 'namespacePrefix'>
  * with a component of the same name, or a package and a component of the org's own of that name. The components of
  * packages come first, by name, and the org's own one last: where both come back under the same name and their files
  * are stored over each other, those of the org's own are kept. The first has the turn 0, as every other member, the
- * second 1, and so on (decision record 0138). Names are compared without case, as Salesforce compares them: an
- * own `Chip` and a package's `alpha__chip` come back under one name too (decision record 0142).
+ * second 1, and so on (decision record 0138).
+ *
+ * Where the component of a package can be held under its listed name, names are compared without case, as Salesforce
+ * compares them: an own `Chip` and a package's `alpha__chip` come back under one name too. Not so for a type with
+ * parts, a type of `NOT_HELD_TYPES` and a name with a dot or a slash, which keep the name they come back under: two of
+ * them that differ only in case are asked for in one retrieve, as before, since apart their files would be stored under
+ * two paths for one key (decision record 0142).
  */
 function turnsOf(inventory: Inventory): Map<string, number> {
   const top = new Set(inventory.types.filter((type) => type.role === 'top').map((type) => type.type));
+  const withParts = new Set(inventory.types.filter((type) => type.role === 'part').map((type) => type.of));
   const byShortName = new Map<string, { id: string; own: boolean }[]>();
   for (const item of inventory.items) {
     if (!top.has(item.type)) continue;
     const short = shortNameOf(item);
-    const key = `${item.type}\n${foldName(short)}`;
+    const folds = !withParts.has(item.type) && !NOT_HELD_TYPES.has(item.type) && !/[./]/.test(short);
+    const key = `${item.type}\n${folds ? foldName(short) : short}`;
     byShortName.set(key, [...(byShortName.get(key) ?? []), { id: idOf(item), own: short === item.fullName }]);
   }
   const turns = new Map<string, number>();

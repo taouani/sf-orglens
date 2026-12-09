@@ -316,14 +316,16 @@ they have below a package directory, such as `classes/Foo.cls`.
   org's own one last, the first is where its name puts it, and each further one in a chunk after all the others. A
   component of a package that comes back alone under such a name, as the listed component, is held under the name the
   org lists it with, with the prefix, and its files with it, so that it does not take the place of the other (decision
-  record 0138). Names are compared without case, as Salesforce compares them, so a component of a package whose name
-  differs from another only in case is retrieved apart too (decision record 0142). The note `RETRIEVED_WITHOUT_PREFIX`
-  says so with `details.heldAs` `listed`. A component that came back
+  record 0138). The note `RETRIEVED_WITHOUT_PREFIX` says so with `details.heldAs` `listed`. A component that came back
   with parts, such as an object, keeps the short name, as a part would have to change its name too, and so do a flow,
   the definition of a flow and a component whose name holds a dot or a slash. Where such a component and the org's own
   one come back under one name, the files of the org's own one are stored last, with `FILE_RETRIEVED_TWICE`, and the
-  one of the package stays missing. The key of a component held under its listed name is that name, so a comparison
-  with a snapshot taken while no other component came back under the short name shows it as removed and added.
+  one of the package stays missing. Names are compared without case, as Salesforce compares them, where a component of
+  a package can be held under its listed name, so it is retrieved apart also where its name differs from the other only
+  in case. An object, a flow, the definition of a flow and a component with a dot or a slash in its name that differs
+  from another only in case is asked for with it, and Salesforce hands out one of the two (decision record 0142). The
+  key of a component held under its listed name is that name, so a comparison with a snapshot taken while no other
+  component came back under the short name shows it as removed and added.
 - **A document and what belongs to person accounts come back under another name than the org lists.** An org
   lists a document with the ending of its file, as `Assets/Logo.png`, and the snapshot names it `Assets/Logo`,
   as the Salesforce library does. An org lists what belongs to person accounts under the object `Account`, as

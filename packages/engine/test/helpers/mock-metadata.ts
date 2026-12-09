@@ -535,6 +535,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
       out.file('unpackaged/package.xml', `<?xml version="1.0" encoding="UTF-8"?><Package xmlns="${NAMESPACE}"/>`);
     }
     // A copy comes after what was asked for, under the same paths: of two files of one path, the zip file keeps one.
+    let replaced = false;
     for (const { components: original, prefix, from, to } of copied) {
       const set = new ComponentSet(original);
       set.apiVersion = '66.0';
@@ -553,11 +554,21 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
           .map((part) => (part.startsWith(from) ? `${to}${part.slice(from.length)}` : part))
           .join('/');
         for (const other of Object.keys(out.files))
-          if (other !== `unpackaged/${named}` && other.toLowerCase() === `unpackaged/${named}`.toLowerCase())
+          if (other !== `unpackaged/${named}` && other.toLowerCase() === `unpackaged/${named}`.toLowerCase()) {
             out.remove(other);
+            files -= 1;
+            replaced = true;
+          }
         out.file(`unpackaged/${named}`, `${await entry.async('string')}${mark}\n`);
         files += 1;
       }
+    }
+    // A folder whose files a copy replaced under another case is not handed out empty.
+    if (replaced) {
+      const paths = Object.keys(out.files);
+      for (const folder of paths.filter((path) => out.files[path]?.dir === true))
+        if (!paths.some((path) => path !== folder && path.startsWith(folder) && out.files[path]?.dir === false))
+          out.remove(folder);
     }
     for (const [path, text] of metadata.extraFiles) out.file(`unpackaged/${path}`, text);
     // What the org hands out beside the files of the project counts against the limit as they do.

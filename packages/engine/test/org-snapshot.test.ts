@@ -2856,6 +2856,31 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         });
       });
 
+      it('asks for an object and a copy whose names differ only in case in one retrieve', async () => {
+        // A component with parts keeps the name it comes back under (decision record 0138, point 5). Apart, the two
+        // would be stored under two paths for one key, so they are asked for together, and Salesforce hands out one
+        // (decision record 0142). The mock hands out the copy.
+        metadata.copies.set('CustomObject:alpha__invoice_line__c', 'alpha');
+        const dir = workspaceDir();
+        const report = await snap(dir);
+
+        expect(
+          metadata.retrieves.filter((chunk) =>
+            chunk.some((member) => /^CustomObject:(?:alpha__)?invoice_line__c$/iu.test(member)),
+          ),
+        ).toEqual([expect.arrayContaining(['CustomObject:Invoice_Line__c', 'CustomObject:alpha__invoice_line__c'])]);
+        const files = stored(dir, 1).filter((path) => path.toLowerCase().startsWith('objects/invoice_line__c/'));
+        expect(files.length).toBeGreaterThan(0);
+        expect(files.every((path) => path.startsWith('objects/invoice_line__c/'))).toBe(true);
+        // What the org lists of its own did not come back, and the analysis has no two components of one key.
+        expect(report.snapshot.status).toBe('partial');
+        expect(
+          ofReading(report).find((issue) => issue.code === 'NOT_RETRIEVED' && issue.details['type'] === 'CustomObject'),
+        ).toMatchObject({ severity: 'error', details: { components: ['Invoice_Line__c'] } });
+        expect(report.analysis?.complete).toBe(true);
+        expect(report.issues.map((issue) => issue.code)).not.toContain('KEY_COLLISION');
+      });
+
       it('does not take it when the retrieve asked for the name without the prefix as well', async () => {
         // The org lists the fields of the object under its name without the prefix, and no object of that name.
         // So the object is asked for under both names, and nothing says which of the two came back.

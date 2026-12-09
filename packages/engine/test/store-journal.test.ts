@@ -174,9 +174,10 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
     expect(held([bundle('PEBBLE')], [bundle('two__PEBBLE')])).toEqual([['AuraDefinitionBundle PEBBLE', 'two__PEBBLE']]);
     // The org's own, asked for by its name, is itself, also where it came back in another case.
     expect(held([bundle('grid')], [bundle('grid')])).toEqual([]);
-    expect(held([bundle('chip')], [bundle('Chip')])).toEqual([]);
-    // The listed name came back itself in another case.
+    expect(held([bundle('chip')], [bundle('one__chip'), bundle('Chip')])).toEqual([]);
+    // The listed name came back itself in another case, or Salesforce cannot find it in another case.
     expect(held([bundle('chip'), bundle('ONE__CHIP')], [bundle('one__chip')])).toEqual([]);
+    expect(held([bundle('chip')], [bundle('one__chip')], [bundle('ONE__CHIP')])).toEqual([]);
     // Two listed names that can stand for it: nothing says which one came back.
     expect(held([bundle('grid')], [bundle('one__grid'), bundle('two__grid')])).toEqual([]);
     // The listed name came back itself, or Salesforce cannot find it.
