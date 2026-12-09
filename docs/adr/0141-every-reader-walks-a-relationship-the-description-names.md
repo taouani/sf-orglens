@@ -25,7 +25,8 @@ formula fields that the Dependency API reports and the analysis lacked, all of t
   object it leads to, `Contact`.
 - **`Parent` of an email message.** A formula of `EmailMessage` reads a field of its case, as
   `Parent.Escalation_Note__c`. The short lists take `Parent` for the object itself, so the name was looked for on the
-  email message, and was a field nothing defines, without a warning. The description of `EmailMessage` says that `Parent` leads to `Case`.
+  email message, and was a field nothing defines, without a warning. The description of `EmailMessage` says that
+  `Parent` leads to `Case`.
 
 ## Decision
 
