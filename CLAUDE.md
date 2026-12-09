@@ -120,9 +120,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   knows nothing of a parser, and frees the tree. Its grammar is loaded once in a process, by the analysis of a
   snapshot that holds a class or a trigger, and by nothing else. A class or a trigger that does not parse, or whose
   file holds more than the one it declares, is the error `APEX_MALFORMED` of its component, at the first place the
-  parser cannot read. A fault of the reader is `ANALYSIS_FAILED`. The tests hold the reader against a second parser,
-  `@apexdevtools/apex-parser`, ported to the same model (`test/helpers/apex-parser-adapter.ts`). No code of the
-  engine imports it, and the tools of the layer rules refuse it there.
+  parser cannot read. Before that, three forms of Apex the grammar does not read are repaired where the parser fails,
+  `boolean.` in small letters, `WITH USER_MODE` or `SYSTEM_MODE` in a search, which the search keeps as its `mode`,
+  and brackets around the target of an assignment, without moving a character, and the text is parsed again; the
+  text of a node is read as written (`repaired` and `textOf`, decision record 0139). A fault of the reader is
+  `ANALYSIS_FAILED`. The tests hold the reader against a second parser, `@apexdevtools/apex-parser`, ported to the
+  same model (`test/helpers/apex-parser-adapter.ts`). No code of the engine imports it, and the tools of the layer
+  rules refuse it there.
 - A class or a trigger is a component, and each of its members is a component below it: a method, a constructor, a
   property, a member variable, the static and the instance initialisers, and an inner class with its own members
   (`extraction/apex.ts`, decision record 0084). The key of a method holds its signature, with each type as written,
@@ -521,7 +525,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   for a report, a dashboard and their folders in a folder that lies in a folder, which the org lists without the
   outer folders and hands out under the whole path (decision record 0072). The keys and the files keep the name
   that came back, and the row of the listed name keeps it too (`inventory_item.came_back_as`, decision record
-  0076), so that the cross-check matches a row by the id the org listed to the component the snapshot holds. A
+  0076), so that the cross-check matches a row by the id the org listed to the component the snapshot holds. Two
+  components the org lists that come back under one name, of two packages or of a package and the org's own, are
+  never in one chunk (`planChunks`, the org's own one last), and one of a package that comes back so is held under its
+  listed name, with its files, where it came back without parts and is no flow and its name holds no dot or slash
+  (`heldUnderListedName`, decision record 0138). A
   part comes with its parent and is not named in a retrieve, with one exception (decision record 0049): when
   Salesforce cannot find a parent the org does not list, its listed parts are asked for by their own names in one
   more retrieve. That is done only for a parent the Salesforce library keeps with a file

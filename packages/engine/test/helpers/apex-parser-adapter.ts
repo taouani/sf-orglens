@@ -111,6 +111,7 @@ import {
   SoslLiteralAltContext,
   SoslLiteralContext,
   SoslPrimaryContext,
+  SoslWithClauseContext,
   StatementContext,
   SubExpressionContext,
   SubFieldEntryContext,
@@ -506,11 +507,19 @@ function search(primary: SoslPrimaryContext): Search {
   return searchOf(one(primary, SoslLiteralContext) ?? one(primary, SoslLiteralAltContext));
 }
 
+/** The modes of `WITH` that say how a search runs, folded. */
+const SEARCH_MODES: ReadonlySet<string> = new Set(['user_mode', 'system_mode']);
+
 function searchOf(literalCtx: SoslLiteralContext | SoslLiteralAltContext | undefined): Search {
   const binds: Expr[] = [];
   const returning: { object: Name; fields: FieldPath[] }[] = [];
+  let mode: Name | undefined;
   const walk = (node: Tree): void => {
     for (const kid of kids(node)) {
+      if (kid instanceof SoslWithClauseContext) {
+        const word = terminals(kid).find((token) => SEARCH_MODES.has(token.symbol.text.toLowerCase()));
+        if (word !== undefined) mode ??= { text: word.symbol.text, at: posOf(word) };
+      }
       if (kid instanceof BoundExpressionContext) {
         binds.push(expression(one(kid, ExpressionContext)));
       } else if (kid instanceof FieldSpecContext) {
@@ -536,7 +545,7 @@ function searchOf(literalCtx: SoslLiteralContext | SoslLiteralAltContext | undef
     }
   };
   if (literalCtx !== undefined) walk(literalCtx);
-  return { returning, binds };
+  return { returning, binds, mode };
 }
 
 function declarators(ctx: VariableDeclaratorsContext | undefined): Declarator[] {

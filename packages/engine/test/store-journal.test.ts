@@ -11,6 +11,7 @@ import {
   countInventory,
   countTakenOver,
   heldAsListed,
+  heldUnderListedName,
   markRetrieved,
   markTakenOver,
   missingComponents,
@@ -119,6 +120,61 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
 
     // Another snapshot is another count.
     expect(countInventory(store, begin(store, 'uat'))).toEqual(new Map());
+    store.close();
+  });
+
+  it('holds a component of a package under its listed name where another one comes back under the same name', () => {
+    const store = open();
+    const id = begin(store);
+    const of = (prefix: string, row: InventoryRow): InventoryRow => ({ ...row, namespacePrefix: prefix });
+    const own = (row: InventoryRow, prefix: string | null): InventoryRow => ({ ...row, namespacePrefix: prefix });
+    addInventory(store, id, [
+      // Two packages with the same short name, and the org's own of that name.
+      of('one', listed('AuraDefinitionBundle', 'one__grid')),
+      of('two', listed('AuraDefinitionBundle', 'two__grid')),
+      own(listed('AuraDefinitionBundle', 'grid'), null),
+      // A package and the org's own, whose prefix the org states as empty.
+      of('one', listed('AuraDefinitionBundle', 'one__card')),
+      own(listed('AuraDefinitionBundle', 'card'), ''),
+      // A package whose short name nothing else has.
+      of('one', listed('AuraDefinitionBundle', 'one__tile')),
+      // The prefix of another package than the name starts with.
+      of('other', listed('AuraDefinitionBundle', 'one__odd')),
+      listed('AuraDefinitionBundle', 'odd'),
+      // A flow, and a component in a folder.
+      of('one', listed('Flow', 'one__Route')),
+      listed('Flow', 'Route'),
+      of('one', listed('EmailTemplate', 'one__Mail/Welcome')),
+      listed('EmailTemplate', 'Mail/Welcome'),
+    ]);
+    const bundle = (name: string): { type: string; fullName: string } => member('AuraDefinitionBundle', name);
+    const held = (
+      cameBack: readonly { type: string; fullName: string }[],
+      asked: readonly { type: string; fullName: string }[],
+      notFound: readonly { type: string; fullName: string }[] = [],
+    ): [string, string][] =>
+      [...heldUnderListedName(store, id, cameBack, { asked, notFound })].map(([key, name]) => [
+        key.replace('\n', ' '),
+        name,
+      ]);
+
+    // Each alone, as the chunks are planned.
+    expect(held([bundle('grid')], [bundle('one__grid')])).toEqual([['AuraDefinitionBundle grid', 'one__grid']]);
+    expect(held([bundle('grid')], [bundle('two__grid')])).toEqual([['AuraDefinitionBundle grid', 'two__grid']]);
+    expect(held([bundle('card')], [bundle('one__card')])).toEqual([['AuraDefinitionBundle card', 'one__card']]);
+    // The org's own, asked for by its name, is itself.
+    expect(held([bundle('grid')], [bundle('grid')])).toEqual([]);
+    // Two listed names that can stand for it: nothing says which one came back.
+    expect(held([bundle('grid')], [bundle('one__grid'), bundle('two__grid')])).toEqual([]);
+    // The listed name came back itself, or Salesforce cannot find it.
+    expect(held([bundle('grid'), bundle('one__grid')], [bundle('one__grid')])).toEqual([]);
+    expect(held([bundle('grid')], [bundle('one__grid')], [bundle('one__grid')])).toEqual([]);
+    // Nothing else comes back as tile, and the prefix of odd is not the package of its listed component.
+    expect(held([bundle('tile')], [bundle('one__tile')])).toEqual([]);
+    expect(held([bundle('odd')], [bundle('one__odd')])).toEqual([]);
+    // A flow, and a name with a slash.
+    expect(held([member('Flow', 'Route')], [member('Flow', 'one__Route')])).toEqual([]);
+    expect(held([member('EmailTemplate', 'Mail/Welcome')], [member('EmailTemplate', 'one__Mail/Welcome')])).toEqual([]);
     store.close();
   });
 

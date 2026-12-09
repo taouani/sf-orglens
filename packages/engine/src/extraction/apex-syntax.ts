@@ -264,6 +264,11 @@ export interface TypeOf {
 export interface Search {
   readonly returning: readonly { readonly object: Name; readonly fields: readonly FieldPath[] }[];
   readonly binds: readonly Expr[];
+  /**
+   * The mode of `WITH`, as written: `USER_MODE` or `SYSTEM_MODE` (decision records 0130 and 0139). Any other `WITH`,
+   * such as one of a division or of data categories, is none.
+   */
+  readonly mode: Name | undefined;
 }
 
 /**

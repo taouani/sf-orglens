@@ -161,6 +161,23 @@ export const PROBES: readonly Probe[] = [
     where: 'statement',
     code: 'List<List<SObject>> l = [FIND :term IN ALL FIELDS RETURNING Account(Name) WITH SNIPPET LIMIT 10];',
   },
+  // The grammar of web-tree-sitter-sfapex does not read the next three, and the reader repairs them (decision record
+  // 0139).
+  {
+    name: 'search in user mode',
+    where: 'statement',
+    code: "List<List<SObject>> l = [FIND :term RETURNING Account(Name), Contact WITH USER_MODE LIMIT 5]; l = [FIND 'x' RETURNING Lead\n  with system_mode\n  LIMIT :most]; l = [FIND 'y' RETURNING Lead WITH /* c */ USER_MODE];",
+  },
+  {
+    name: 'a method of boolean in lower case',
+    where: 'statement',
+    code: "Boolean b = boolean.valueOf('true'); if (boolean .valueOf(a.get('F'))) { b = false; }",
+  },
+  {
+    name: 'a target of an assignment in brackets',
+    where: 'statement',
+    code: "(n) = 1; (this.count) += 2; ((a.Name)) = 'x'; Integer m = (n) = 3; if (n > 0) (n) /* c */ -= 1; (byId.get(a.Id).Name)=a.Name; if (n > 9) n = 0; else (n) = 2; do { (n) += 1; } while (n < 3);",
+  },
   {
     name: 'for over a query',
     where: 'statement',

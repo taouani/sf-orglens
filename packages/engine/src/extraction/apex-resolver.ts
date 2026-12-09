@@ -4666,9 +4666,12 @@ class Resolver implements ApexResolver {
         });
       });
     }
-    // What the search reads of each object runs as the call it is given to says, or after a check of that object.
+    // What the search reads of each object runs as its `WITH` says, as the call it is given to says, or after a check
+    // of that object.
+    const written = this.withMode(search.mode);
     for (const { object, fields } of search.returning) {
-      const mode = this.givenMode ?? this.checkedMode(this.holes.has(object.at) ? undefined : object.text, object.at);
+      const mode =
+        written ?? this.givenMode ?? this.checkedMode(this.holes.has(object.at) ? undefined : object.text, object.at);
       this.running(mode, () => {
         this.owning(object, () => {
           if (this.isHole(object)) {

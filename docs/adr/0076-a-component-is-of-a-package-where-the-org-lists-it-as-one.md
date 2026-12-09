@@ -4,6 +4,7 @@
 - Date: 2026-11-25
 - Decisions: none (it builds the answer of record 0056 in work package 7 of the Phase 2 plan, with what the
   maintainer answered on 2026-11-25 and the choices of the author, which the maintainer can strike)
+- Changed by: [0138](0138-components-that-come-back-under-one-name-are-retrieved-apart.md), in one point: a component of a package that shares the name it comes back under with another component the org lists is held under its listed name, and keeps no name it came back as
 
 ## Context
 
