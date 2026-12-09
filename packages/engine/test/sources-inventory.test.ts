@@ -522,6 +522,43 @@ describe('the plan of a retrieve', () => {
     ]);
   });
 
+  it('never cuts a chunk between names that differ only in case', () => {
+    const of = (type: string, fullName: string, prefix: string | null = null): ListedComponent => ({
+      ...item(type, fullName),
+      namespacePrefix: prefix,
+    });
+    const top = (type: string): Inventory['types'][number] => ({
+      type,
+      role: 'top',
+      of: null,
+      listing: 'ok',
+      reason: null,
+      code: null,
+    });
+    const listed: Inventory = {
+      types: [top('ApexTestSuite'), top('QuickAction')],
+      notExcluded: [],
+      // By code unit, `Nib` and `Opal` stand between `Marble` and `marble`, and `Case.Lever` between an action and
+      // its copy in a package, which keeps the name it comes back under (decision record 0142, point 2).
+      items: [
+        of('ApexTestSuite', 'Marble'),
+        of('ApexTestSuite', 'marble'),
+        of('ApexTestSuite', 'Nib'),
+        of('ApexTestSuite', 'Opal'),
+        of('QuickAction', 'Case.Knob'),
+        of('QuickAction', 'Case.Lever'),
+        of('QuickAction', 'alpha__case.knob', 'alpha'),
+      ],
+      requests: 0,
+    };
+    expect(planChunks(listed, 4).map((chunk) => chunk.map((member) => member.fullName))).toEqual([
+      ['Marble', 'marble'],
+      ['Nib', 'Opal'],
+      ['Case.Knob', 'alpha__case.knob'],
+      ['Case.Lever'],
+    ]);
+  });
+
   it('keeps the case where a component of a package is not held under its listed name', () => {
     const type = (name: string, role: 'top' | 'part', of: string | null = null): Inventory['types'][number] => ({
       type: name,
@@ -577,6 +614,27 @@ describe('the plan of a retrieve', () => {
     expect(splitMembers(members).map((half) => half.map((member) => member.fullName))).toEqual([['A', 'B'], ['C']]);
     expect(splitMembers(members.slice(0, 1))).toEqual([members.slice(0, 1), []]);
     expect(splitMembers([])).toEqual([[], []]);
+  });
+
+  it('keeps names that differ only in case in one half', () => {
+    const halves = (...members: [string, string][]): string[][] =>
+      splitMembers(members.map(([type, fullName]) => ({ type, fullName }))).map((half) =>
+        half.map((member) => member.fullName),
+      );
+    expect(halves(['ApexTestSuite', 'Nib'], ['ApexTestSuite', 'Marble'], ['ApexTestSuite', 'marble'])).toEqual([
+      ['Nib'],
+      ['Marble', 'marble'],
+    ]);
+    expect(halves(['ApexTestSuite', 'Marble'], ['ApexTestSuite', 'Nib'], ['ApexTestSuite', 'marble'])).toEqual([
+      ['Marble', 'marble'],
+      ['Nib'],
+    ]);
+    expect(
+      halves(['QuickAction', 'Case.Knob'], ['QuickAction', 'Case.Lever'], ['QuickAction', 'alpha__case.knob']),
+    ).toEqual([['Case.Knob', 'alpha__case.knob'], ['Case.Lever']]);
+    // Of another type, the same name is no reason to stay together; one group alone cannot be split.
+    expect(halves(['ApexTestSuite', 'Marble'], ['ApexClass', 'marble'])).toEqual([['Marble'], ['marble']]);
+    expect(halves(['ApexTestSuite', 'Marble'], ['ApexTestSuite', 'marble'])).toEqual([['Marble', 'marble'], []]);
   });
 
   it('names the types of parts that are stored in files of their own, with the type of their parent', async () => {

@@ -41,6 +41,9 @@ const DEFAULT_WEIGHT = 2;
 
 const idOf = (member: Member): string => `${member.type}\n${member.fullName}`;
 
+/** What stands between the prefix of a package and the name of a component of it. */
+const AFTER_PREFIX = '__';
+
 /**
  * The types whose components are never held under their listed name where they come back without the prefix of their
  * package (`heldUnderListedName` of `store/journal.ts`, decision record 0138).
@@ -135,10 +138,29 @@ function turnsOf(inventory: Inventory): Map<string, number> {
 }
 
 /**
+ * The members that are asked for in one retrieve, by a key of their group: members of one type whose names are the same
+ * once folded, or where one is the other behind a prefix and two underscores, as an own `Chip` and `chip` or an object
+ * and a copy of it in a package whose name differs only in case. Within a turn, they are such components of the org's
+ * own, or such components that keep the name they come back under (decision record 0142, point 2). Salesforce hands
+ * out one of them in one retrieve, and apart both would come back, under two paths for one key, so a chunk is never cut
+ * between them (decision record 0145). A member that is in no such group is a group of its own.
+ */
+function groupOf(members: readonly Member[]): (member: Member) => string {
+  const names = new Set(members.map((member) => `${member.type}\n${foldName(member.fullName)}`));
+  return (member) => {
+    const folded = foldName(member.fullName);
+    const at = folded.indexOf(AFTER_PREFIX);
+    const behind = at > 0 ? `${member.type}\n${folded.slice(at + AFTER_PREFIX.length)}` : undefined;
+    return behind !== undefined && names.has(behind) ? behind : `${member.type}\n${folded}`;
+  };
+}
+
+/**
  * The chunks of a retrieve: the members in order, each chunk filled up to the weight. A member that weighs more than a
  * whole chunk is one alone. Salesforce hands out the files of two components that come back under the same name only
  * once, so such components are never in one chunk: the first of them is where its name puts it, the second in a
- * chunk after all those, and so on (`turnsOf`, decision record 0138).
+ * chunk after all those, and so on (`turnsOf`, decision record 0138). Members of a turn whose names differ only in
+ * case are in one chunk, where the first of them is, and weigh there together (`groupOf`, decision record 0145).
  */
 export function planChunks(inventory: Inventory, chunkWeight = DEFAULT_CHUNK_WEIGHT): Member[][] {
   const turns = turnsOf(inventory);
@@ -147,15 +169,27 @@ export function planChunks(inventory: Inventory, chunkWeight = DEFAULT_CHUNK_WEI
   for (const turn of turns.values()) last = Math.max(last, turn);
   const chunks: Member[][] = [];
   for (let turn = 0; turn <= last; turn += 1) {
+    const ofTurn = members.filter(({ member }) => (turns.get(idOf(member)) ?? 0) === turn);
+    const group = groupOf(ofTurn.map(({ member }) => member));
+    const weights = new Map<string, number>();
+    for (const { member, weight } of ofTurn) weights.set(group(member), (weights.get(group(member)) ?? 0) + weight);
+    const chunkOf = new Map<string, Member[]>();
     let current: Member[] = [];
     let filled = 0;
-    for (const { member, weight } of members) {
-      if ((turns.get(idOf(member)) ?? 0) !== turn) continue;
+    for (const { member } of ofTurn) {
+      const key = group(member);
+      const placed = chunkOf.get(key);
+      if (placed !== undefined) {
+        placed.push(member);
+        continue;
+      }
+      const weight = weights.get(key) ?? 0;
       if (current.length > 0 && filled + weight > chunkWeight) {
         chunks.push(current);
         current = [];
         filled = 0;
       }
+      chunkOf.set(key, current);
       current.push(member);
       filled += weight;
     }
@@ -187,8 +221,28 @@ export function partsWithOwnFiles(): Promise<ReadonlyMap<string, string>> {
   return partTypes;
 }
 
-/** The two halves of the members of a chunk that failed. A chunk of one member cannot be split. */
+/**
+ * The two halves of the members of a chunk that failed, in order. Members whose names differ only in case stay in one
+ * half (`groupOf`, decision record 0145): the first half takes the groups of the first members until the next would
+ * take it past half of the members. A chunk of one member, or of one such group, cannot be split.
+ */
 export function splitMembers(members: readonly Member[]): [Member[], Member[]] {
+  const group = groupOf(members);
+  const sizes = new Map<string, number>();
+  for (const member of members) sizes.set(group(member), (sizes.get(group(member)) ?? 0) + 1);
   const middle = Math.ceil(members.length / 2);
-  return [members.slice(0, middle), members.slice(middle)];
+  const inFirst = new Set<string>();
+  let taken = 0;
+  for (const member of members) {
+    const key = group(member);
+    if (inFirst.has(key)) continue;
+    const size = sizes.get(key) ?? 0;
+    if (taken > 0 && taken + size > middle) break;
+    inFirst.add(key);
+    taken += size;
+  }
+  return [
+    members.filter((member) => inFirst.has(group(member))),
+    members.filter((member) => !inFirst.has(group(member))),
+  ];
 }

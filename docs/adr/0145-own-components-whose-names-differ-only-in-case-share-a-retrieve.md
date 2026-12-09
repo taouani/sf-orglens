@@ -38,13 +38,25 @@ The statements below are choices of the author of this record. The maintainer ca
    point 2). Apart, both would come back, and the analysis would refuse one of them.
 3. **A component of a package of such a name is still retrieved apart**, before them, and held under its listed name,
    as record 0142 says.
+4. **A chunk is never cut between them.** One turn alone does not put two members in one retrieve: the members of a
+   turn are in the order of their names by code unit, where `Chip` and `chip` stand far apart, and a chunk ends where
+   its weight is full. So the members of a turn of one type whose names are the same once folded, or where one is the
+   other behind a prefix and two underscores, are a group (`groupOf` of `sources/chunks.ts`): the group goes into the
+   chunk where its first member is, with the weight of all of it, and `splitMembers` keeps it in one half where a
+   retrieve fails and is tried in two halves. A group of one turn is two of the org's own, as above, or two that keep
+   the name they come back under, such as an object and a copy of it in a package, which record 0142 asks for together
+   too (point 2) and which a chunk could part until now as well. The test of a prefix does not know the prefixes of the
+   org: a member whose name, behind its first two underscores, is the name of another member of the type is with that
+   one, which at worst keeps two members together that could go apart.
 
 ## Consequences
 
 - Two components of the org's own whose names differ only in case no longer give `KEY_COLLISION`. That is what the
-  plan of a retrieve shows in the tests. The mock org of the tests lists no two such components: what a retrieve that
+  plan of a retrieve and the halves of a chunk show in the tests, also with a small weight of a chunk. The mock org of the tests lists no two such components: what a retrieve that
   asks for two components whose names differ only in case gives is shown by the test of record 0142 for an object and
   a copy of it in a package. It is not verified on the large org yet: a snapshot of it with this change will show it.
+- A group weighs as all its members in one chunk, so a chunk can hold more than its weight only where a group alone
+  is heavier than a chunk, as a member that weighs more is one alone. A failed chunk that is one group is not split.
 - Which of the two Salesforce hands out is not known, as for an object in record 0142. The snapshot holds that one, and
   an impact answer about the name is about that one.
 - Not done: holding both. Their keys are one key, as record 0024 builds keys, and a key that keeps the case would

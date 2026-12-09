@@ -537,12 +537,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   listed name, with its files, where it came back without parts and is no flow and its name holds no dot or slash
   (`heldUnderListedName`, decision record 0138). Where it can be held so, names are compared without case, as
   Salesforce compares them (decision record 0142), but two of the org's own whose names differ only in case are in one
-  chunk, as their keys are one (decision record 0145). A part comes with its parent and is not named in a retrieve,
-  with one exception (decision record 0049): when Salesforce cannot find a parent the org does not list, its listed
-  parts are asked for by their own names in one more retrieve. That is done only for a parent the Salesforce library
-  keeps with a file for every part, such as an object. An answer of the org is read only up to the most characters a
-  text of Node.js can hold, counted after it is unpacked, and one that is longer is the refusal `ANSWER_TOO_LARGE`
-  (`sources/org-http.ts`).
+  chunk, and in one half of a chunk that is split, as their keys are one (`groupOf`, decision record 0145). A part comes
+  with its parent and is not named in a retrieve, with one exception (decision record 0049): when Salesforce cannot find
+  a parent the org does not list, its listed parts are asked for by their own names in one more retrieve. That is done
+  only for a parent the Salesforce library keeps with a file for every part, such as an object. An answer of the org is
+  read only up to the most characters a text of Node.js can hold, counted after it is unpacked, and one that is longer
+  is the refusal `ANSWER_TOO_LARGE` (`sources/org-http.ts`).
   A retrieve whose zip file it is, is tried in two halves as one that Salesforce fails: a chunk, the retrieve of the
   active versions of flows, and that of the four types that give access, which is given up after three such zip files
   in a row (decision record 0137).
