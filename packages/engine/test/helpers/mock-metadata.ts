@@ -135,6 +135,8 @@ export interface MockMetadata {
    * out as it hands out any component of a package: under the name of the component of the project, without the
    * prefix. Each file of a copy ends with a comment that names the package. A retrieve that asks for a component and
    * its copies, or for two copies of one component, hands out one set of files, of the last of them in the zip file.
+   * The name of a copy can differ from that of the component in case: its files then take the case of the copy, and
+   * the zip file keeps one of two paths that differ only in case, as Salesforce compares names without it.
    */
   readonly copies: Map<string, string>;
   /**
@@ -410,15 +412,23 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
     const prefix = metadata.packaged.get(key(item.type, item.fullName));
     return prefix === undefined ? item.listedName : `${prefix}__${item.listedName}`;
   };
+  /** The component of the project a copy is of, whose name is the short name of the copy, in any case. */
+  const originalOf = (type: string, short: string): Listed | undefined =>
+    listed.find((item) => item.type === type && item.fullName.toLowerCase() === short.toLowerCase());
   /** The copies of components of the project in packages, as the org lists them. */
   const copiesListed = (): Listed[] =>
     [...metadata.copies].map(([id, prefix]) => {
       const type = id.slice(0, id.indexOf(':'));
       const fullName = id.slice(id.indexOf(':') + 1);
       const of = fullName.slice(prefix.length + 2);
-      const original = listed.find((item) => item.type === type && item.fullName === of);
+      const original = originalOf(type, of);
       if (original === undefined) throw new Error(`The project has no ${type} ${of} to copy.`);
-      return { ...original, fullName, listedName: fullName, fileName: original.fileName.replace(of, fullName) };
+      return {
+        ...original,
+        fullName,
+        listedName: fullName,
+        fileName: original.fileName.replace(original.fullName, fullName),
+      };
     });
   const properties = (tag: string, item: Listed, index: number): string => {
     const prefix =
@@ -443,14 +453,21 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
     const components: SourceComponent[] = [];
     const found: Listed[] = [];
     const beside: { readonly path: string; readonly text: string }[] = [];
-    const copied: { readonly components: readonly SourceComponent[]; readonly prefix: string }[] = [];
+    const copied: {
+      readonly components: readonly SourceComponent[];
+      readonly prefix: string;
+      readonly from: string;
+      readonly to: string;
+    }[] = [];
     for (let asked of job.members) {
       const copyOf = metadata.copies.get(key(asked.type, asked.fullName));
       if (copyOf !== undefined) {
-        const original = owners.get(key(asked.type, asked.fullName.slice(copyOf.length + 2)));
-        if (original === undefined)
+        const short = asked.fullName.slice(copyOf.length + 2);
+        const of = originalOf(asked.type, short);
+        const original = of === undefined ? undefined : owners.get(key(asked.type, of.fullName));
+        if (of === undefined || original === undefined)
           problems.push(`Entity of type '${asked.type}' named '${asked.fullName}' cannot be found`);
-        else copied.push({ components: original, prefix: copyOf });
+        else copied.push({ components: original, prefix: copyOf, from: of.fullName, to: short });
         continue;
       }
       const other = metadata.handOutIn?.(asked, job.members) ?? metadata.handedOut.get(key(asked.type, asked.fullName));
@@ -518,7 +535,8 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
       out.file('unpackaged/package.xml', `<?xml version="1.0" encoding="UTF-8"?><Package xmlns="${NAMESPACE}"/>`);
     }
     // A copy comes after what was asked for, under the same paths: of two files of one path, the zip file keeps one.
-    for (const { components: original, prefix } of copied) {
+    let replaced = false;
+    for (const { components: original, prefix, from, to } of copied) {
       const set = new ComponentSet(original);
       set.apiVersion = '66.0';
       set.sourceApiVersion = '66.0';
@@ -529,9 +547,28 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
         const mark = /\.(?:xml|cmp|app|evt|intf|design|html|auradoc)$/.test(path)
           ? `<!-- of ${prefix} -->`
           : `// of ${prefix}`;
-        out.file(`unpackaged/${path}`, `${await entry.async('string')}${mark}\n`);
+        // A name of the component in the path takes the case of the copy, and replaces a path that differs only in
+        // case.
+        const named = path
+          .split('/')
+          .map((part) => (part.startsWith(from) ? `${to}${part.slice(from.length)}` : part))
+          .join('/');
+        for (const other of Object.keys(out.files))
+          if (other !== `unpackaged/${named}` && other.toLowerCase() === `unpackaged/${named}`.toLowerCase()) {
+            out.remove(other);
+            files -= 1;
+            replaced = true;
+          }
+        out.file(`unpackaged/${named}`, `${await entry.async('string')}${mark}\n`);
         files += 1;
       }
+    }
+    // A folder whose files a copy replaced under another case is not handed out empty.
+    if (replaced) {
+      const paths = Object.keys(out.files);
+      for (const folder of paths.filter((path) => out.files[path]?.dir === true))
+        if (!paths.some((path) => path !== folder && path.startsWith(folder) && out.files[path]?.dir === false))
+          out.remove(folder);
     }
     for (const [path, text] of metadata.extraFiles) out.file(`unpackaged/${path}`, text);
     // What the org hands out beside the files of the project counts against the limit as they do.
