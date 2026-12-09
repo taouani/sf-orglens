@@ -30,12 +30,15 @@ That is all the maintainer decided.
 The statements below are conclusions of the author of this record, most of them written into work package 6 of the
 plan. The maintainer can strike any of them.
 
-- **The synthetic org of the benchmarks at factor 2 is about that size**, as the benchmark of the comparison of Phase 4
-  was sized. Work package 6 measures the four targets on it and publishes them as the benchmark of the gate.
+- **Work package 6 measures the targets at that size on the synthetic org** and publishes them as the benchmark of the
+  gate: the first snapshot as far as the benchmark can, which is the store and the analysis, an impact query and a
+  comparison. A refresh needs an org, and is measured on the test org, at its size.
 - **On the org of the maintainer the targets are measured too**, and the numbers stay with the maintainer, as record
   0021 keeps everything of a real org out of the repository and the benchmarks.
 
 ## Consequences
 
+- The synthetic org of the benchmarks at factor 2 is about that size, as the benchmark of the comparison of Phase 4 was
+  sized.
 - The question the overall plan held open since 15 November 2026, how the 100,000 components are counted, is answered.
 - Records 0037 and 0021 get a line that points here.

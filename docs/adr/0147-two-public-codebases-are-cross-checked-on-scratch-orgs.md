@@ -13,8 +13,8 @@ hand.
 
 The question was put to the maintainer as Q3 of the [plan of the correctness gate](../plans/correctness-gate.md), with
 three options: (a) to scratch orgs, created from a Dev Hub in an org the maintainer owns, (b) to a Developer Edition org
-of their own, deployed once and kept, and (c) not at all, so that level 2 stays proven by hand. Option (a) named four
-data rules it changes, each the maintainer's to decide. The maintainer chose (a) on 9 December 2026, with the
+of the codebases' own, deployed once and kept, and (c) not at all, so that level 2 stays proven by hand. Option (a)
+named four data rules it changes, each the maintainer's to decide. The maintainer chose (a) on 9 December 2026, with the
 recommended answers to the other six questions of the plan.
 
 ## Decision
@@ -30,8 +30,8 @@ recommended answers to the other six questions of the plan.
      what the step "read" prints of the fixture project (record 0033);
    - record data: creating a scratch org writes a record `ScratchOrgInfo` in the Dev Hub, and deleting it removes a
      record `ActiveScratchOrg`. OrgLens itself still reads no record;
-   - credentials: the login of the Dev Hub is kept as secrets of GitHub Actions, as the test org's are, and only the
-     live-org workflow uses them. The maintainer sets them.
+   - credentials: the login of the Dev Hub is kept as secrets of GitHub Actions, as the test org's are. The maintainer
+     sets them.
 
 That is all the maintainer decided.
 
@@ -48,7 +48,8 @@ plan. The maintainer can strike any of them.
   anything of it is changed. Whether both deploy without a change is not known `[unverified]`.
 - **What the API reports there and the analysis lacks** is corrected or named by a reason of the cross-check, and a note
   in `docs/research/gate/` holds the numbers.
-- **Not the test org as the Dev Hub**: as far as the author knows, Dev Hub cannot be turned off in an org once it is on
+- **Only the live-org workflow uses the secrets of the Dev Hub**, as only it uses those of the test org.
+- **Why not the test org**: as far as the author knows, Dev Hub cannot be turned off in an org once it is on
   `[unverified]`.
 
 ## Consequences

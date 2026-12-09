@@ -5,7 +5,8 @@
 - Decisions: none (part A of work package 8 of the Phase 4 plan, which builds the refresh of record
   [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md), with the choices the author made in it, which the
   maintainer can strike)
-- Changed by: [0150](0150-the-refresh-is-made-faster-in-four-steps.md), whose steps take over more, each in the pull request that builds it
+- Changed by: [0150](0150-the-refresh-is-made-faster-in-four-steps.md), whose steps take over more, each in the pull
+  request that builds it
 
 ## Context
 

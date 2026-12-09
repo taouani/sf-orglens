@@ -35,8 +35,8 @@ The statements below are conclusions of the author of this record, most of them 
 plan. The maintainer can strike any of them.
 
 - **`0.1.0` is published by a workflow that waits for the maintainer's approval**, as record 0053 has it for a
-  pre-release. Work package 7 names what the maintainer sets up for it, and the assistant still publishes nothing by
-  hand and holds no token.
+  pre-release. Work package 7 names what the maintainer sets up for it, and the author still publishes nothing by hand
+  and holds no token.
 - **The release notes say what `0.1.0` does not cover**, as every release note so far.
 
 ## Consequences

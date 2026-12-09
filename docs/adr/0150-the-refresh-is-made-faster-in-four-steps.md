@@ -58,7 +58,7 @@ mark (6) of the plan. The maintainer can strike any of them.
 
 ## Consequences
 
-- A refresh of an org in which little changed retrieves, cross-checks and describes less. The analysis still runs over
+- A refresh of an org in which little changed retrieves and cross-checks less. The analysis still runs over
   the whole snapshot.
 - The target of 5 minutes of record [0037](0037-performance-targets.md) is measured on the test org and on the org of
   the maintainer, and stays a target until a measure meets it.

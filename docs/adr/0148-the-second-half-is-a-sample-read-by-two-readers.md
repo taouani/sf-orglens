@@ -21,8 +21,8 @@ chose (a) on 9 December 2026, with the recommended answers to the other six ques
 ## Decision
 
 1. **The sample is 300 references** of the four kinds of record 0035 and of the three it leaves out, drawn with a fixed
-   seed from the snapshots of the eight codebases of `fixtures/corpora.toml` at the version of the gate.
-2. **The author reads each of them** in its file, at its line and column.
+   seed from the eight codebases of `fixtures/corpora.toml` at the version of the gate.
+2. **The author reads each of them.**
 3. **The maintainer or a colleague reads 30 of the 300**, drawn from them with another seed.
 4. **A search for missed names over NPSP and EDA**, as in Phase 3, also counts the fields that the describe helpers of
    those codebases take out of the maps of fields their classes keep, since those give no reference a sample could
@@ -35,7 +35,8 @@ That is all the maintainer decided.
 The statements below are conclusions of the author of this record, most of them written into work package 4 of the
 plan. The maintainer can strike any of them.
 
-- **A script of the tests draws the sample**, so that the same seed draws the same references again.
+- **A script of the tests draws the sample from the snapshots of the codebases**, so that the same seed draws the same
+  references again, and each reference is read in its file, at its line and column.
 - **A note lists every reference with its verdict, and every miss with its cause.** Pass mark (3) of the plan asks that
   no reference of the sample is wrong.
 - **Where the two readers differ on a reference, the note gives both readings**, and the verdict is decided with the
