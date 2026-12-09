@@ -714,8 +714,9 @@ export function resolveReferences(
       const step: Raw = { via: 'path', ...(one.tier === undefined ? {} : { tier: one.tier }) };
       const { field, leadsTo } = model.relationship(one.start, relationshipOf(one.through.name));
       add(one.through, field, 'reads', step, { object: one.start });
-      // The parent is never the object itself: the model takes `Parent` for it, which is wrong for the parent of
-      // a comment or an email of a case, and a hierarchy field leads there too. Then where it leads is not known.
+      // The parent is never the object itself: without a description the model takes `Parent` for it, which is wrong
+      // for the parent of a comment or an email of a case, and a hierarchy field leads there too. Then where it leads
+      // is not known.
       if (leadsTo === null || foldName(leadsTo) === foldName(one.start)) {
         notFollowed(one.through, [one.at], 'leads to', 'field', true);
       } else add(one.at, model.field(leadsTo, one.at.name), 'writes', one, { object: leadsTo });

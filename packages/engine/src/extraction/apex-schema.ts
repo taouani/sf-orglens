@@ -323,6 +323,26 @@ export function buildApexSchema(
   };
 }
 
+/**
+ * The model of objects that the readers other than Apex resolve names against, with the descriptions of the org
+ * (decision record 0141): where the description of an object names a relationship and the object it leads to, and no
+ * file of the snapshot says where it leads, the relationship leads there. So `Parent` of an email message leads to a
+ * case and `PersonContact` of an account to a contact, as in the code of Apex. Where the description does not name
+ * the relationship, or names several objects, the model answers as before, by its files and its short lists: a
+ * description can lack a field the user who took the snapshot cannot see. The field behind a relationship, child
+ * relationships and every other answer are the model's.
+ */
+export function describedModel(model: ObjectModel, schema: ApexSchema): ObjectModel {
+  return {
+    ...model,
+    relationship: (object, name) => {
+      const fromFiles = model.relationship(object, name);
+      if (!schema.described(object) || !schema.isRelationship(object, name)) return fromFiles;
+      return { field: fromFiles.field, leadsTo: schema.relationship(object, name).leadsTo ?? fromFiles.leadsTo };
+    },
+  };
+}
+
 /** Whether the file of a lookup field says where it leads: it names the objects, or it is a hierarchy field. */
 function saysWhereItLeads(facts: FieldFacts | undefined): boolean {
   return facts !== undefined && (facts.referenceTo.length > 0 || facts.type === 'Hierarchy');

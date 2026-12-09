@@ -675,7 +675,10 @@ and reports how they were read, and the analysis of what the code of a class or 
 them (decision record [0087](adr/0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md)): a name that a
 description defines keeps the tier of its syntax, and a field that a described object lacks and no file defines is
 `unresolved`, with the warning `FIELD_NOT_DESCRIBED`. An object the org did not describe, such as one the snapshot
-holds no file of, is checked as in a repository, where a name that no file defines is `probable`.
+holds no file of, is checked as in a repository, where a name that no file defines is `probable`. The other readers,
+of formulas, flows and the other files, walk a relationship that the description of its object names with one object
+to that object, where no file says where it leads, such as `Parent` of an email message to its case (decision record
+[0141](adr/0141-every-reader-walks-a-relationship-the-description-names.md)).
 
 - `orglens snapshot` of an org or a sandbox asks after the cross-check and before the snapshot ends, also with
   `--no-cross-check`. A source of the kind `git` is not described.

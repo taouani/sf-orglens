@@ -4,6 +4,7 @@
 - Date: 2026-12-08
 - Decisions: none (corrections made after a snapshot of a large org, with the choices the author made in them, which
   the maintainer can strike)
+- Changed by: [0141](0141-every-reader-walks-a-relationship-the-description-names.md), in point 6, as a choice of its author: the readers other than Apex walk a relationship that a description names with one object there too, where no file says where it leads, and by the files and the short lists where it names several or none
 
 ## Context
 
