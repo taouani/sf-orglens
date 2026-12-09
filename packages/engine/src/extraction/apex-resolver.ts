@@ -1167,9 +1167,10 @@ class Resolver implements ApexResolver {
    * Whether a name that `get` of a record of `object` reads is an alias of the select list of a query of that object
    * in the code of the snapshot, such as `StatusLabel` of `toLabel(Status__c) StatusLabel`, and no field of the object
    * that the files, the description or the short lists know (decision record 0140). Such a name is a key of the row,
-   * not a field. A query in brackets that gives records counts, also one in a subquery of a filter or of the select
-   * list, whose object is the one its child relationship leads to, and the queries are found at the first question. A
-   * query that gives rows of `AggregateResult` does not count: its rows are no records of its object.
+   * not a field. A query in brackets that gives records counts, also one that a query or a search binds, and a
+   * subquery of its select list, at any level, counts for the object its child relationship leads to. The queries are
+   * found at the first question. A query that gives rows of `AggregateResult` does not count: its rows are no records
+   * of its object, and the alias in the list of a search that `RETURNING` names does not count either.
    */
   private isAlias(object: string, name: string): boolean {
     if (this.aliases === undefined) {
@@ -1181,19 +1182,19 @@ class Resolver implements ApexResolver {
         for (const alias of query.aliases) known.add(foldName(alias.text));
         aliases.set(folded, known);
       };
+      const ofRecords = (object: string, query: Query): void => {
+        keep(object, query);
+        for (const child of query.children) {
+          const path = Resolver.unprefixed(child.from, [query.alias, foldName(object)]);
+          const [relationship] = path;
+          const found =
+            relationship === undefined || path.length > 1 ? null : this.schema.child(object, relationship.text);
+          if (found !== null) ofRecords(found.object, child);
+        }
+      };
       const ofQuery = (query: Query): void => {
         const [from] = query.from;
-        if (from !== undefined && query.from.length === 1 && query.gives === 'records') {
-          keep(from.text, query);
-          for (const child of query.children) {
-            const path = Resolver.unprefixed(child.from, [query.alias, foldName(from.text)]);
-            const [relationship] = path;
-            const found =
-              relationship === undefined || path.length > 1 ? null : this.schema.child(from.text, relationship.text);
-            if (found !== null) keep(found.object, child);
-          }
-        }
-        for (const nested of query.nested) ofQuery(nested);
+        if (from !== undefined && query.from.length === 1 && query.gives === 'records') ofRecords(from.text, query);
       };
       const visit = (expr: Expr): void => {
         if (expr.kind === 'soql') {

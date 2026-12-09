@@ -882,7 +882,7 @@ describe('the resolver of Apex', () => {
           "            a.put('n', 'x');",
           '        }',
           '        Contact c = [SELECT Id FROM Contact WHERE AccountId IN (SELECT Id FROM Account) LIMIT 1];',
-          "            Object x = c.get('IndustryLabel');",
+          "        Object x = c.get('IndustryLabel');",
           '    }',
           "    void n(Account b) { Object y = b.get('industrylabel'); }",
           "    void p(Account d) { Object z = d.get('Industry'); List<Account> q = [SELECT toLabel(Type) Industry FROM Account]; }",
@@ -897,37 +897,42 @@ describe('the resolver of Apex', () => {
       '6:31 reads null [Rating] text probable unresolved of Account',
       '7:31 reads CustomField:account.name [Name] text probable external',
       '8:20 writes null [n] text probable unresolved of Account',
-      '11:31 reads null [IndustryLabel] text probable unresolved of Contact',
+      '11:27 reads null [IndustryLabel] text probable unresolved of Contact',
       '14:43 reads CustomField:account.industry [Industry] text probable external',
     ]);
     expect(warned(analysis.issues)).toEqual([
       'FIELD_NOT_DESCRIBED 6:31 {"object":"Account","name":"Rating"}',
       'FIELD_NOT_DESCRIBED 8:20 {"object":"Account","name":"n"}',
-      'FIELD_NOT_DESCRIBED 11:31 {"object":"Contact","name":"IndustryLabel"}',
+      'FIELD_NOT_DESCRIBED 11:27 {"object":"Contact","name":"IndustryLabel"}',
     ]);
   });
 
-  it('takes the aliases of a subquery of the select list and of a query a search binds, and not those of aggregate rows', () => {
+  it('takes the aliases of subqueries of the select list and of bound queries, and not those of aggregate rows', () => {
     const analysis = analysed((source) => {
       source.apexClass(
         'Rows',
         code(
           'public class Rows {',
-          '    void m(Account a, Contact c, Account b) {',
+          '    void m(Account a, Contact c, Account b, Case k, Contact d) {',
           '        List<AggregateResult> rows = [SELECT MAX(AnnualRevenue) AnnualRevenue FROM Account];',
           "        Object r = a.get('AnnualRevenue');",
           '        List<Account> l = [SELECT Id, (SELECT toLabel(LeadSource) SourceLabel FROM Contacts) FROM Account];',
           "        Object s = c.get('SourceLabel');",
           "        List<List<SObject>> f = [FIND 'x' RETURNING Contact(Id WHERE AccountId = :[SELECT Id, toLabel(Rating) RatingLabel FROM Account LIMIT 1].Id)];",
           "        Object t = b.get('RatingLabel');",
+          '        List<Account> g = [SELECT Id, (SELECT Id, (SELECT toLabel(Status) CaseLabel FROM Cases) FROM Contacts) FROM Account];',
+          "        Object u = k.get('CaseLabel');",
+          '        List<Account> h = [SELECT Id FROM Account WHERE Id = :[SELECT Id, toLabel(Salutation) SalutationLabel FROM Contact LIMIT 1].AccountId];',
+          "        Object v = d.get('SalutationLabel');",
           '    }',
           '}',
         ),
       );
     });
     // A row of a query with an aggregate function is no record of its object, so its alias does not hide the field
-    // that `get` of an account reads, which nothing here knows. The alias of the subquery counts for the contact, the
-    // object its child relationship leads to, and that of the query in the search for the account.
+    // that `get` of an account reads, which nothing here knows. The alias of a subquery counts for the object its child
+    // relationship leads to, the contact and the case below it, and that of a query a search or a query binds for its
+    // object.
     expect(said(analysis, TEXT)).toEqual([
       '4:27 reads CustomField:account.annualrevenue [AnnualRevenue] text probable external',
     ]);
