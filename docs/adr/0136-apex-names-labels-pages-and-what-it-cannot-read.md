@@ -5,6 +5,7 @@
 - Decisions: none (corrections made after a snapshot of a large org, with the choices the author made in them, which
   the maintainer can strike)
 - Changed by: [0141](0141-every-reader-walks-a-relationship-the-description-names.md), in point 6, as a choice of its author: the readers other than Apex walk a relationship that a description names with one object there too, where no file says where it leads, and by the files and the short lists where it names several or none
+- Changed by: [0143](0143-a-call-of-a-method-a-class-does-not-declare-refers-to-the-class.md), in point 4, as a choice of its author: where a class of the snapshot named `Label` hides the namespace, `Label.get(...)` is a call of a method that class does not declare, and refers to the class
 
 ## Context
 

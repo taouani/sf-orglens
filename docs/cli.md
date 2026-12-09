@@ -320,8 +320,12 @@ they have below a package directory, such as `classes/Foo.cls`.
   with parts, such as an object, keeps the short name, as a part would have to change its name too, and so do a flow,
   the definition of a flow and a component whose name holds a dot or a slash. Where such a component and the org's own
   one come back under one name, the files of the org's own one are stored last, with `FILE_RETRIEVED_TWICE`, and the
-  one of the package stays missing. The key of a component held under its listed name is that name, so a comparison
-  with a snapshot taken while no other component came back under the short name shows it as removed and added.
+  one of the package stays missing. Names are compared without case, as Salesforce compares them, where a component of
+  a package can be held under its listed name, so it is retrieved apart also where its name differs from the other only
+  in case. An object, a flow, the definition of a flow and a component with a dot or a slash in its name that differs
+  from another only in case is asked for with it, and Salesforce hands out one of the two (decision record 0142). The
+  key of a component held under its listed name is that name, so a comparison with a snapshot taken while no other
+  component came back under the short name shows it as removed and added.
 - **A document and what belongs to person accounts come back under another name than the org lists.** An org
   lists a document with the ending of its file, as `Assets/Logo.png`, and the snapshot names it `Assets/Logo`,
   as the Salesforce library does. An org lists what belongs to person accounts under the object `Account`, as
@@ -776,15 +780,17 @@ It reads what the code of a member reads and writes: the fields of records, also
 variables and properties of classes, the tokens of objects and fields, and the objects that DML writes (decision
 record 0087), and the object and the fields of every query and search in brackets, also in its subqueries, and what
 it binds (decision record 0088), and the methods and constructors it calls, with the overrides a call can reach, and
-the values of enums it names (decision record 0089). It reads the names in the texts a member builds itself, with
-its constants and the texts that methods of the project give back, where a query or a search of `Database` or
-`Search`, `get`, `put` or `getSObject` of a record, the map of fields of a describe, `Schema.getGlobalDescribe()` or
-`Type.forName` takes them, with the `via` `text` (decision record 0090). It reads again, at each call of a method of
-the project, what the method does with a text it is handed as a `String`, and the call reports the names its text
-makes (decision record 0091). Where a method takes a text it is handed, or builds, out of a map that a variable of a
-class keeps, and that code fills with `Schema.getGlobalDescribe()`, as the describe helpers of NPSP and EDA do, the
-object the text names is not followed: the warning `PATH_NOT_FOLLOWED` stands where the text stands, with
-`details.keptIn`, the key of the variable (decision record
+the values of enums it names (decision record 0089). A call by the name of a class of the project of a method the
+class does not declare with that name and number of arguments, as in code that no longer compiles, refers to the
+class and names the method, where the code can name the class so (decision record 0143). It reads the names in the texts
+a member builds itself, with its constants and the texts that methods of the project give back, where a query or a
+search of `Database` or `Search`, `get`, `put` or `getSObject` of a record, the map of fields of a describe,
+`Schema.getGlobalDescribe()` or `Type.forName` takes them, with the `via` `text` (decision record 0090). It reads again,
+at each call of a method of the project, what the method does with a text it is handed as a `String`, and the call
+reports the names its text makes (decision record 0091). Where a method takes a text it is handed, or builds, out of a
+map that a variable of a class keeps, and that code fills with `Schema.getGlobalDescribe()`, as the describe helpers of
+NPSP and EDA do, the object the text names is not followed: the warning `PATH_NOT_FOLLOWED` stands where the text
+stands, with `details.keptIn`, the key of the variable (decision record
 [0112](adr/0112-a-name-from-the-describe-a-class-keeps-is-not-followed.md)). A field the method takes out of a
 map of fields that its class keeps is not read. A field of a record of a custom metadata type that holds a text gives
 the texts that the records of the snapshot hold, and a field set that the code names reads the fields it shows

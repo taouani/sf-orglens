@@ -154,7 +154,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and is `probable` to each override that the class of the value can reach and wherever the types do not tell the
   methods apart. A `new` of a class calls the constructor its arguments choose, or the class where it declares none,
   a call into a class whose code is not read refers to the class with `attrs.method`, and a value of an enum that the
-  code names reads the enum (decision record 0089). A variable or a constant that code reads or sets through a class
+  code names reads the enum (decision record 0089). A call by the name of a class of the snapshot of a method it does
+  not declare with that name and number of arguments refers to the class with `attrs.method` too, where the code can
+  name it so and is not of it (decision record 0143). A variable or a constant that code reads or sets through a class
   whose code is not read reads or writes the class, `Label.Name`, `Label.ns.Name` and `Page.Name` refer to the custom
   label and the Visualforce page, with the `via` `token`, unless code of the name `Label` or `Page` hides the namespace,
   and the file of a lookup field says where it leads only where it names the object or is a hierarchy field: otherwise
@@ -533,12 +535,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   components the org lists that come back under one name, of two packages or of a package and the org's own, are
   never in one chunk (`planChunks`, the org's own one last), and one of a package that comes back so is held under its
   listed name, with its files, where it came back without parts and is no flow and its name holds no dot or slash
-  (`heldUnderListedName`, decision record 0138). A
-  part comes with its parent and is not named in a retrieve, with one exception (decision record 0049): when
-  Salesforce cannot find a parent the org does not list, its listed parts are asked for by their own names in one
-  more retrieve. That is done only for a parent the Salesforce library keeps with a file
-  for every part, such as an object. An answer of the org is read only up to the most characters a text of Node.js can
-  hold, counted after it is unpacked, and one that is longer is the refusal `ANSWER_TOO_LARGE` (`sources/org-http.ts`).
+  (`heldUnderListedName`, decision record 0138). Where it can be held so, names are compared without case, as
+  Salesforce compares them (decision record 0142). A part comes with its parent and is not named in a retrieve, with
+  one exception (decision record 0049): when Salesforce cannot find a parent the org does not list, its listed parts
+  are asked for by their own names in one more retrieve. That is done only for a parent the Salesforce library keeps
+  with a file for every part, such as an object. An answer of the org is read only up to the most characters a text of
+  Node.js can hold, counted after it is unpacked, and one that is longer is the refusal `ANSWER_TOO_LARGE`
+  (`sources/org-http.ts`).
   A retrieve whose zip file it is, is tried in two halves as one that Salesforce fails: a chunk, the retrieve of the
   active versions of flows, and that of the four types that give access, which is given up after three such zip files
   in a row (decision record 0137).
