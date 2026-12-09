@@ -323,9 +323,11 @@ they have below a package directory, such as `classes/Foo.cls`.
   one of the package stays missing. Names are compared without case, as Salesforce compares them, where a component of
   a package can be held under its listed name, so it is retrieved apart also where its name differs from the other only
   in case. An object, a flow, the definition of a flow and a component with a dot or a slash in its name that differs
-  from another only in case is asked for with it, and Salesforce hands out one of the two (decision record 0142). The
-  key of a component held under its listed name is that name, so a comparison with a snapshot taken while no other
-  component came back under the short name shows it as removed and added.
+  from another only in case is asked for with it, and Salesforce hands out one of the two (decision record 0142). So
+  are two components of the org's own whose names differ only in case, whose keys are one: the other one is not handed
+  out, and `NOT_RETRIEVED` names it (decision record 0145). The key of a component held under its listed name is that
+  name, so a comparison with a snapshot taken while no other component came back under the short name shows it as
+  removed and added.
 - **A document and what belongs to person accounts come back under another name than the org lists.** An org
   lists a document with the ending of its file, as `Assets/Logo.png`, and the snapshot names it `Assets/Logo`,
   as the Salesforce library does. An org lists what belongs to person accounts under the object `Account`, as

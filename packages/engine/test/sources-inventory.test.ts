@@ -503,6 +503,25 @@ describe('the plan of a retrieve', () => {
     ]);
   });
 
+  it("asks for the org's own components whose names differ only in case in one retrieve", () => {
+    const of = (fullName: string, prefix: string | null = null): ListedComponent => ({
+      ...item('ApexTestSuite', fullName),
+      namespacePrefix: prefix,
+    });
+    const listed: Inventory = {
+      types: [{ type: 'ApexTestSuite', role: 'top', of: null, listing: 'ok', reason: null, code: null }],
+      notExcluded: [],
+      // Two of the org's own whose names differ only in case: apart, both would come back, under two paths for one key
+      // (decision record 0145). With a package's one, the two of the org's own share the turn after it.
+      items: [of('Marble'), of('marble'), of('Other'), of('Quill'), of('QUILL'), of('alpha__quill', 'alpha')],
+      requests: 0,
+    };
+    expect(planChunks(listed).map((chunk) => chunk.map((member) => member.fullName))).toEqual([
+      ['Marble', 'Other', 'alpha__quill', 'marble'],
+      ['QUILL', 'Quill'],
+    ]);
+  });
+
   it('keeps the case where a component of a package is not held under its listed name', () => {
     const type = (name: string, role: 'top' | 'part', of: string | null = null): Inventory['types'][number] => ({
       type: name,

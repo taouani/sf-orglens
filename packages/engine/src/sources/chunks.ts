@@ -110,7 +110,8 @@ function shortNameOf(item: Pick<ListedComponent, 'fullName' | 'namespacePrefix'>
  * compares them: an own `Chip` and a package's `alpha__chip` come back under one name too. Not so for a type with
  * parts, a type of `NOT_HELD_TYPES` and a name with a dot or a slash, which keep the name they come back under: two of
  * them that differ only in case are asked for in one retrieve, as before, since apart their files would be stored under
- * two paths for one key (decision record 0142).
+ * two paths for one key (decision record 0142). For the same reason, the org's own components whose names differ only
+ * in case, such as `Chip` and `chip`, share one turn, after those of packages (decision record 0145).
  */
 function turnsOf(inventory: Inventory): Map<string, number> {
   const top = new Set(inventory.types.filter((type) => type.role === 'top').map((type) => type.type));
@@ -125,10 +126,10 @@ function turnsOf(inventory: Inventory): Map<string, number> {
   }
   const turns = new Map<string, number>();
   for (const group of byShortName.values()) {
-    if (group.length < 2) continue;
-    group
-      .sort((a, b) => Number(a.own) - Number(b.own) || byCodeUnit(a.id, b.id))
-      .forEach(({ id }, turn) => turns.set(id, turn));
+    const ofPackages = group.filter(({ own }) => !own).sort((a, b) => byCodeUnit(a.id, b.id));
+    if (group.length < 2 || ofPackages.length === 0) continue;
+    ofPackages.forEach(({ id }, turn) => turns.set(id, turn));
+    for (const { id, own } of group) if (own) turns.set(id, ofPackages.length);
   }
   return turns;
 }
