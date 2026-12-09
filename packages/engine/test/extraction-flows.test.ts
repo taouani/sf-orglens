@@ -1544,6 +1544,49 @@ describe('small flows that are written here', () => {
     // The file was read, and holds no flow: it is no file that failed.
     expect(analysis.work[2]).toEqual({ origin: 'parser:flow', components: 0, failedFiles: 0 });
   });
+
+  it('do not analyse a flow whose file holds no element and no status, as Salesforce hands out one of a package', () => {
+    const source = project();
+    // What Salesforce hands out of a flow of a managed package that does not show its content: settings only.
+    const path = source.file(
+      'flows/alpha__Knob_Flow.flow-meta.xml',
+      xml(
+        'Flow',
+        '<apiVersion>62.0</apiVersion>',
+        '<description>Made up.</description>',
+        '<environments>Default</environments>',
+        '<label>Knob Flow</label>',
+        '<processType>AutoLaunchedFlow</processType>',
+      ),
+    );
+    source.listed.push({ type: 'Flow', fullName: 'alpha__Knob_Flow', files: [path] });
+    // A flow with a status and nothing else is analysed, and so is one without a status that holds an element.
+    source.flow('Empty_Draft', '<label>Empty</label>', '<status>Draft</status>');
+    source.flow(
+      'No_Status',
+      '<label>No status</label>',
+      '<start><object>Invoice__c</object><triggerType>RecordAfterSave</triggerType></start>',
+    );
+    const analysis = source.analyse();
+    expect(analysis.components.find((one) => one.key === key('Flow', 'alpha__Knob_Flow'))).toMatchObject({
+      attrs: null,
+      references: [],
+    });
+    expect(analysis.components.filter((one) => one.key.startsWith(`${key('Flow', 'alpha__Knob_Flow')}#`))).toEqual([]);
+    expect(analysis.components.find((one) => one.key === key('Flow', 'Empty_Draft'))?.attrs).not.toBeNull();
+    expect(analysis.components.find((one) => one.key === key('Flow', 'No_Status'))?.attrs).not.toBeNull();
+    expect(analysis.issues).toEqual([
+      {
+        severity: 'warning',
+        code: 'FLOW_NO_CONTENT',
+        message: `${path} holds no element and no status of the flow, as Salesforce hands out a flow of a managed package that does not show its content. Nothing of the flow is analysed, so what it refers to is not known.`,
+        componentKey: key('Flow', 'alpha__Knob_Flow'),
+        details: { path },
+      },
+    ]);
+    // It is no file that failed, and it does not count as analysed.
+    expect(analysis.work[2]).toEqual({ origin: 'parser:flow', components: 3, failedFiles: 0 });
+  });
 });
 
 describe('the names the reader of flows knows', () => {

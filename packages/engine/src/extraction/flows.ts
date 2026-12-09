@@ -769,6 +769,15 @@ class Reader {
  * An element of a kind this reader does not know is read all the same, by the rules of the elements it knows:
  * the names in it are recorded as less certain, and the reading says of which kind it is.
  */
+/**
+ * Whether the file of a flow holds nothing of what the flow does: no status and no element that holds others, only
+ * settings such as its label, its type and its version of the API. Salesforce hands out a flow of a managed package so
+ * where the package does not show its content (decision record 0144).
+ */
+export function holdsNoContent(document: XmlDocument): boolean {
+  return document.root.children.every((child) => isLeaf(child) && child.local !== 'status');
+}
+
 export function readFlow(document: XmlDocument): FlowReading {
   const root = document.root;
   const startOf = resourcesOf(root);

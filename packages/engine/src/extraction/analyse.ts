@@ -55,7 +55,7 @@ import { buildApexSchema, describedModel, type MetadataRecord } from './apex-sch
 import type { ApexReader, Problem, Span, Unit } from './apex-syntax.ts';
 import { readRecord } from './custom-metadata.ts';
 import { readEmailTemplate } from './email-templates.ts';
-import { readFlow, type FlowReading } from './flows.ts';
+import { holdsNoContent, readFlow, type FlowReading } from './flows.ts';
 import { buildInvocableActions } from './invocable.ts';
 import {
   apexMethodsOf,
@@ -854,6 +854,17 @@ export function analyseSource(
       const document = bytes === null ? null : parse(file, bytes);
       if (document === null || !rootIs(key, type, file, document)) continue;
       if (type === 'Flow') {
+        // A flow whose file holds nothing of what it does is not analysed, as a class whose code is hidden.
+        if (holdsNoContent(document)) {
+          issues.push({
+            severity: 'warning',
+            code: 'FLOW_NO_CONTENT',
+            message: `${file} holds no element and no status of the flow, as Salesforce hands out a flow of a managed package that does not show its content. Nothing of the flow is analysed, so what it refers to is not known.`,
+            componentKey: key,
+            details: { path: file },
+          });
+          continue;
+        }
         try {
           const flow = readFlow(document);
           readings.push({ file, reading: flow.flow });
