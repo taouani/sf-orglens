@@ -776,7 +776,9 @@ It reads what the code of a member reads and writes: the fields of records, also
 variables and properties of classes, the tokens of objects and fields, and the objects that DML writes (decision
 record 0087), and the object and the fields of every query and search in brackets, also in its subqueries, and what
 it binds (decision record 0088), and the methods and constructors it calls, with the overrides a call can reach, and
-the values of enums it names (decision record 0089). It reads the names in the texts a member builds itself, with
+the values of enums it names (decision record 0089). A call by the name of a class of the project of a method the
+class does not declare with that name and number of arguments, as in code that no longer compiles, refers to the
+class and names the method (decision record 0143). It reads the names in the texts a member builds itself, with
 its constants and the texts that methods of the project give back, where a query or a search of `Database` or
 `Search`, `get`, `put` or `getSObject` of a record, the map of fields of a describe, `Schema.getGlobalDescribe()` or
 `Type.forName` takes them, with the `via` `text` (decision record 0090). It reads again, at each call of a method of

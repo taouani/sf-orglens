@@ -6,6 +6,7 @@
   the maintainer can strike)
 - Changed by: [0136](0136-apex-names-labels-pages-and-what-it-cannot-read.md), in points 5 and 7, as choices of its author: a
   variable of a class whose code is not read refers to the class, and `Label.Name` refers to the custom label
+- Changed by: [0143](0143-a-call-of-a-method-a-class-does-not-declare-refers-to-the-class.md), in point 5, as a choice of its author: a call by the name of a class of a method it does not declare refers to the class
 
 ## Context
 

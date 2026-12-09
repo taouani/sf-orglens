@@ -1757,8 +1757,8 @@ describe('the resolver of Apex', () => {
     ]);
     expect(analysis.issues).toEqual([]);
 
-    // A parameter `label` and a class `Label` hide the namespace, also before a second dot, and `Label.get` names a
-    // label by a text, which is not read.
+    // A parameter `label` and a class `Label` hide the namespace, also before a second dot. So `Label.get` is a method
+    // the class does not declare: the call refers to the class (decision record 0143).
     const hidden = analysed((source) => {
       source.labels('Overdue_Notice');
       source.apexClass('Label', code('public class Label {', '    public static Invoice__c inv;', '}'));
@@ -1787,6 +1787,7 @@ describe('the resolver of Apex', () => {
       '6:26 reads CustomField:invoice__c.amount__c [Amount__c] field confirmed resolved',
       // `System.Label` is the namespace whatever the snapshot holds.
       '6:51 references CustomLabel:overdue_notice [Overdue_Notice] token confirmed resolved',
+      '2:38 calls ApexClass:label [get] call confirmed resolved',
     ]);
     expect(hidden.issues).toEqual([]);
   });
@@ -2054,6 +2055,42 @@ describe('the resolver of Apex', () => {
       .map((one) => `${String(one.location?.line)}:${String(one.location?.column)} ${String(one.to)}`);
     expect(uses).toEqual(['3:23 ApexClass:hidden', '4:30 ApexClass:ns__packaged']);
     expect(analysis.issues.map((one) => one.code).sort()).toEqual(['APEX_MALFORMED', 'APEX_NO_CODE', 'APEX_NO_CODE']);
+  });
+
+  it('calls a class by its name where it declares no method of the name and the number of arguments', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Pebble',
+        code(
+          'public class Pebble extends Exception {',
+          '    public static void polish(Integer times) {}',
+          '    void x() { Pebble.wobble(); }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Caller',
+        code(
+          'public class Caller {',
+          '    void m(Pebble p) {',
+          '        Pebble.polish(1); Pebble.polish(); Pebble.wobble(1, 2);',
+          '        p.wobble(); p.getMessage();',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const from = 'ApexClass:caller#method:m(pebble)';
+    expect(called(analysis)).toEqual([
+      `${from} 3:16 ApexClass:pebble#method:polish(integer) call confirmed`,
+      // The code of the class changed after the code that calls it, which does not compile: the call refers to the
+      // class and names the method.
+      `${from} 3:34 ApexClass:pebble call confirmed polish`,
+      `${from} 3:51 ApexClass:pebble call confirmed wobble`,
+      // A call on a value can run a method of Salesforce, such as `getMessage` of an exception, and the class's own
+      // call is no reference: neither gives anything.
+    ]);
+    expect(analysis.issues).toEqual([]);
   });
 
   it('reads and writes a class whose code is not there where the code names a variable of it', () => {

@@ -2969,6 +2969,17 @@ class Resolver implements ApexResolver {
         const declared = target.declared?.k === 'instance' ? target.declared.cls : type.cls;
         const methods = this.methodsOf(declared, method);
         if (methods.length === 0 && type.cls.kind === 'enum') return Resolver.ofEnum(type, method);
+        // A class of the snapshot that declares no method of the name and the number of arguments a call of it names
+        // does not compile with the call, as when the code of the class changed after the code that calls it. The call
+        // refers to the class and names the method, as a call into a class whose code is not read (decision record
+        // 0143). A call on a value is left as it is: it can run a method of Salesforce, such as `getMessage` of an
+        // exception.
+        if (type.k === 'static' && !methods.some((one) => one.params.length === values.length)) {
+          if (type.cls !== this.context.cls) {
+            this.addCall(expr.name, Resolver.targetOf(type.cls), 'confirmed', 'call', expr.name.text);
+          }
+          return VALUE;
+        }
         const on = type.k === 'instance' && expr.target.kind !== 'super' ? type.cls : undefined;
         return this.choose(expr.name, methods, values, on, 'call', args);
       }
