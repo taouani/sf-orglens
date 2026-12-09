@@ -36,6 +36,8 @@ ApexClass:invoicearchive#inner:entry/var:invoiceid  InvoiceArchive.Entry.invoice
 ApexClass:invoicearchive#inner:tally  InvoiceArchive.Tally  {"kind":"class","sharing":"with"}
 ApexClass:invoicearchive#inner:tally/var:archived  InvoiceArchive.Tally.archived  {}
 ApexClass:invoicearchive#method:archive(set<id>)  InvoiceArchive.archive(Set<Id>)  {}
+ApexClass:invoicearchive#method:detail(id)  InvoiceArchive.detail(Id)  {}
+ApexClass:invoicearchive#method:notice()  InvoiceArchive.notice()  {}
 ApexClass:invoicebatch  InvoiceBatch  {"kind":"class","sharing":"with","apiVersion":"65.0"}
 ApexClass:invoicebatch#inner:result  InvoiceBatch.Result  {"kind":"class","sharing":"none"}
 ApexClass:invoicebatch#inner:result/method:add(invoice__c)  InvoiceBatch.Result.add(Invoice__c)  {}

@@ -4087,6 +4087,30 @@
       "why": null
     },
     {
+      "key": "ApexClass:invoicearchive#method:detail(id)",
+      "type": "ApexClass",
+      "name": "InvoiceArchive.detail(Id)",
+      "file": "force-app/main/default/classes/InvoiceArchive.cls",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicearchive#method:detail(id)",
+        "to": "ApexPage:invoicedetail",
+        "kind": "references",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceArchive.cls",
+        "line": 31,
+        "column": 35
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "ApexClass:invoicecontroller#method:pay(id)",
       "type": "ApexClass",
       "name": "InvoiceController.pay(Id)",

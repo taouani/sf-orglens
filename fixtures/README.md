@@ -241,7 +241,9 @@ cases:
   check of `isAccessible` before a query and of `isCreateable` before an insert, and `Database.delete` with
   `AccessLevel.USER_MODE`; beside them a check of another object before a query, and a check in another method;
 - a class `without sharing` that the first calls (`InvoiceArchive`), with a query `WITH SYSTEM_MODE`, an inner class
-  that declares no keyword and one `with sharing`.
+  that declares no keyword and one `with sharing`, and two methods that name the custom label `Overdue_Notice` and the
+  Visualforce page `InvoiceDetail` as Apex names them, `Label.Overdue_Notice` and `Page.InvoiceDetail` (decision
+  record 0136). They count among the references of Phase 3, which reads Apex.
 
 **The 9 components have not been deployed yet.** Three things in them I could not check without the test org:
 whether a deploy can create a profile there, whether a permission set takes `flowAccesses` for a flow that does not
@@ -493,6 +495,8 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
   a query that is such a member is `via: soql`.
 - The object in front of a field token, of a describe and of a method of a custom setting or of a custom metadata
   type (`Billing_Settings__c.getInstance()`) is a `references`, `via: token`.
+- A custom label that Apex names, `Label.Overdue_Notice`, and a Visualforce page, `Page.InvoiceDetail`, are a
+  `references`, `via: token` (decision record 0136).
 - A text that begins with `callout:` in a method that sends a request is a `probable` `references` to the named
   credential, `via: credential`. The named credential refers to the external credential it signs in with,
   `confirmed`.
@@ -759,9 +763,9 @@ analyser. It checks that:
   has a verdict for exactly each component that a reference of the key leads from to what it takes away, which the
   commit does not change itself, by the rules above. Every type of the project is added, removed and
   changed by some commit, apart from the file of labels, which no commit can add while the project has it;
-- the numbers this page quotes are the numbers of the key: 972 references (112 of Phase 1, 222 of Phase 2, 598 of
+- the numbers this page quotes are the numbers of the key: 974 references (112 of Phase 1, 222 of Phase 2, 600 of
   Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 122 negatives and 9 unknowns, in 157
-  components, the sharing of 34 classes and the modes of 13 statements, and 8 commits with 118 verdicts;
+  components, the sharing of 34 classes and the modes of 13 statements, and 8 commits with 119 verdicts;
 - versions 0 to 3 of the key still name places that exist and have nothing that version 4 has not. The Apex
   part of versions 0 and 1 is that of version 2. Versions 2 to 4 say nothing else about a file of fields or rules
   than version 1 does, versions 3 and 4 say the same as version 2 about the entries of Phase 2 in the files that

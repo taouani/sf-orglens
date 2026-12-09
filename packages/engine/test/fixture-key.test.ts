@@ -866,7 +866,9 @@ const REFERENCED_FROM: Readonly<Record<string, readonly string[]>> = {
   ExternalCredential: ['metadata credential'],
   ApexClass: ['page attribute', 'aura-cmp attribute'],
   LightningComponentBundle: ['lwc-html tag', 'aura-cmp tag'],
-  CustomLabel: ['lwc-js import', 'aura-cmp merge-field', 'aura-js text'],
+  // Apex names a label and a page as a token: `Label.Name`, `Page.Name` (record 0136).
+  CustomLabel: ['lwc-js import', 'aura-cmp merge-field', 'aura-js text', 'apex token'],
+  ApexPage: ['apex token'],
   CustomPermission: ['lwc-js import'],
   CustomMetadata: ['apex text'],
   FieldSet: ['apex text'],
@@ -1410,7 +1412,7 @@ describe('the answer key', () => {
       components: 157,
       phase1: 112,
       phase2: 222,
-      phase3: 598,
+      phase3: 600,
       phase4: 40,
       grants: 37,
       stretch: 14,
@@ -1419,7 +1421,7 @@ describe('the answer key', () => {
       sharing: 34,
       modes: 13,
       commits: 8,
-      verdicts: 118,
+      verdicts: 119,
     });
   });
 });

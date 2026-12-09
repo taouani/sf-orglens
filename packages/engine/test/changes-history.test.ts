@@ -192,7 +192,7 @@ describe('what refers to the changes of the history of the fixture project', () 
     expect(wrong).toEqual([]);
     // The verdicts of the components the answers find: all but the one of the stretch reference. Those of the
     // profile, the permission sets and the group are 18 of them, 5, 11 and 2 (decision record 0125).
-    expect(given).toBe(117);
+    expect(given).toBe(118);
   });
 
   it('judges a removed component on its delete and a field whose type changed on that change, as the key says', () => {
@@ -242,7 +242,7 @@ describe('what refers to the changes of the history of the fixture project', () 
     }
     expect(wrong).toEqual([]);
     // As asked about the change alone: all but the verdict of the one stretch reference.
-    expect(given).toBe(117);
+    expect(given).toBe(118);
   });
 
   it('asks about a change in the snapshot of another source where that holds it', async () => {

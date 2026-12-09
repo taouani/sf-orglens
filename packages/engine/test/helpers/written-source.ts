@@ -161,6 +161,27 @@ export class Source {
     return path;
   }
 
+  /** The file of custom labels, with a label of each name. */
+  labels(...names: string[]): string {
+    const path = this.file(
+      'labels/CustomLabels.labels-meta.xml',
+      xml(
+        'CustomLabels',
+        ...names.flatMap((name) => [
+          '<labels>',
+          `<fullName>${name}</fullName>`,
+          '<language>en_US</language>',
+          '<protected>false</protected>',
+          `<shortDescription>${name}</shortDescription>`,
+          '<value>A text.</value>',
+          '</labels>',
+        ]),
+      ),
+    );
+    for (const name of names) this.listed.push({ type: 'CustomLabel', fullName: name, files: [path] });
+    return path;
+  }
+
   /** A named credential, with the lines of its file. */
   namedCredential(name: string, ...lines: string[]): string {
     const path = this.file(`namedCredentials/${name}.namedCredential-meta.xml`, xml('NamedCredential', ...lines));
