@@ -332,6 +332,10 @@ function saidAbout(state: RetrieveState): string {
 const isRefusal = (error: unknown): error is MetadataRequestError =>
   error instanceof MetadataRequestError && error.kind === 'refused' && !isAboutTheOrg(error);
 
+/** True for an answer of the org that is too long to be read as one text (decision record 0137). */
+const isTooLarge = (error: unknown): error is MetadataRequestError =>
+  error instanceof MetadataRequestError && error.code === 'ANSWER_TOO_LARGE';
+
 /** What the org said when it refused, with its code. */
 const saidIn = (error: MetadataRequestError): string =>
   `${error.code === null ? '' : `${error.code}: `}${error.message}`;
@@ -927,6 +931,9 @@ async function retrieveChunk(
     state = await ended(api, jobId, source, tuning);
     if (state.succeeded) zip = (await api.retrieveState(jobId, true)).zip;
   } catch (error) {
+    // The zip file is too large to be read: the same retrieve would give the same, so its halves are tried, as for
+    // a retrieve that Salesforce fails for its size (decision record 0137).
+    if (isTooLarge(error)) return { kind: 'failed', said: saidIn(error), code: error.code };
     if (isRefusal(error)) {
       // The job ended long ago, or the org was refreshed since, or the org says something else about it. In
       // every case its result is not to be had.
@@ -1104,9 +1111,12 @@ async function retrieveChunks(
           'RETRIEVE_FAILED',
           missingIn(
             tier,
-            members.length === 1 && first !== undefined
-              ? `Salesforce did not hand out ${first.type} ${first.fullName}. ${said}`
-              : `Salesforce did not hand out ${plural(members.length, 'component', 'components')}. ${said}`,
+            // Salesforce handed out a zip file that is too large, and OrgLens could not read it.
+            `${code === 'ANSWER_TOO_LARGE' ? 'OrgLens could not read the zip file of' : 'Salesforce did not hand out'} ${
+              members.length === 1 && first !== undefined
+                ? `${first.type} ${first.fullName}`
+                : plural(members.length, 'component', 'components')
+            }. ${said}`,
           ),
           {
             ...named(members.map((member) => `${member.type} ${member.fullName}`)),
@@ -1213,6 +1223,7 @@ async function retrieveOnce(
     remarks = state.problems.map((problem) => saidBy(problem));
     zip = (await api.retrieveState(jobId, true)).zip;
   } catch (error) {
+    if (isTooLarge(error)) return { kind: 'failed', said: saidIn(error), code: error.code };
     if (isRefusal(error)) {
       return {
         kind: 'lost',
@@ -1284,7 +1295,10 @@ function took(startedAt: string, endedAt: string): string {
  * `FLOW_ACCESS_UNKNOWN` names the profiles that came back, which may lack their access to it, and the flows (decision
  * record 0129). A retrieve that fails is tried again with the components of the four types in two halves, each with
  * all the others, down to one. After `failuresInARow` such retrieves in a row, or one that gave no result after
- * `startsPerChunk` starts, the rest is not asked for: halving the four types barely makes the retrieve smaller. A
+ * `startsPerChunk` starts, the rest is not asked for: halving the four types barely makes the retrieve smaller. The
+ * same holds after `startsPerChunk` retrieves in a row whose zip file is too large to be read (decision record 0137):
+ * what makes it large may be what goes with every retrieve, and each of them is downloaded as far as it can be read,
+ * so that this costs no more downloads than a retrieve that gave no result. A
  * component of the four types that did not come back keeps what its chunk held, and the warning `ACCESS_INCOMPLETE`
  * names it. One whose chunk failed and that came back here is in the snapshot, and the failure of its chunk is no
  * longer an issue. The note `ACCESS_RETRIEVED` says what was asked for and how long it took. It is written last, with
@@ -1317,6 +1331,8 @@ async function retrieveAccess(
   const definitions = new Set<string>();
   let seq = 0;
   let failures = 0;
+  /** The retrieves in a row whose zip file was too large to be read. */
+  let tooLarge = 0;
   /** What the last retrieve that failed said, and whether the retrieves were given up after it. */
   const state: { failed: { said: string; code: string | null } | null; givenUp: boolean } = {
     failed: null,
@@ -1330,8 +1346,9 @@ async function retrieveAccess(
     if (got.kind !== 'got') {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       failures += 1;
+      tooLarge = got.code === 'ANSWER_TOO_LARGE' ? tooLarge + 1 : 0;
       state.failed = { said: got.said, code: got.code };
-      if (got.kind === 'lost' || failures >= tuning.failuresInARow) {
+      if (got.kind === 'lost' || failures >= tuning.failuresInARow || tooLarge >= tuning.startsPerChunk) {
         state.givenUp = true;
         return;
       }
@@ -1352,6 +1369,7 @@ async function retrieveAccess(
       return;
     }
     failures = 0;
+    tooLarge = 0;
     const came = got.unpacked.components.filter((component) => ofAccess.has(component.type));
     store.write(() => {
       for (const component of came) {

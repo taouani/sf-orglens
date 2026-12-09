@@ -93,6 +93,11 @@ export interface MetadataApi {
 export interface MetadataApiLimits extends RequestLimits {
   /** The time limit of the request that fetches the zip file of a retrieve. */
   readonly zipMs: number;
+  /**
+   * The most characters an answer can have to be read, by default the most a text of Node.js can hold
+   * (`MAX_STRING_LENGTH` of `node:buffer`). A longer one fails with `ANSWER_TOO_LARGE` (decision record 0137).
+   */
+  readonly answerChars?: number;
 }
 
 export const DEFAULT_LIMITS: MetadataApiLimits = {
@@ -136,7 +141,7 @@ export async function metadataApi(
   apiVersion: string,
   limits: MetadataApiLimits = DEFAULT_LIMITS,
 ): Promise<MetadataApi> {
-  const [{ SOAP, ApiSchemas }, http] = await Promise.all([loadSoap(), openOrgHttp()]);
+  const [{ SOAP, ApiSchemas }, http] = await Promise.all([loadSoap(), openOrgHttp(limits.answerChars)]);
   const endpointUrl = `${connection.instanceUrl}/services/Soap/m/${apiVersion}`;
 
   /** Sends one request, once. */

@@ -195,7 +195,8 @@ the REST API to describe the objects ([below it](#the-descriptions-of-the-object
    of about 3,000 files, one chunk after the other. The files of a chunk are stored as soon as they arrive. A
    chunk that Salesforce fails, which is how it says that a chunk is too large, is tried again in two halves, down
    to the one component that cannot be handed out. The same is done when Salesforce refuses three times to start
-   the retrieve of a chunk, or hands out something that is not a zip file.
+   the retrieve of a chunk, hands out something that is not a zip file, or hands out a zip file too large to be read
+   as one text by Node.js, about 400 MB (`ANSWER_TOO_LARGE`).
 3. **The count.** What came back is counted against the inventory, type by type.
 
 The files are stored in the form a repository holds them in (an object with one file per field), under the paths
@@ -1044,8 +1045,9 @@ is `folder-path`. Both notes name them in the order of the listed names. `PARTS_
 the components Salesforce cannot find, each as type and name, and carries the number of parts that are asked for
 in `details.parts`. `RETRIEVE_FAILED` and `CHUNK_SPLIT` carry what Salesforce said in `details.said`, and
 `RETRIEVE_MESSAGES` its remarks in `details.messages`. `LISTING_FAILED`, `RETRIEVE_FAILED` and `CHUNK_SPLIT` carry
-the code Salesforce gave for its refusal in `details.code`, or `null` if it gave none. A program reads the code
-there and not out of the text. `CROSS_CHECK_NOT_READ` carries the code of the first failure in `details.code` and
+the code Salesforce gave for its refusal in `details.code`, or `null` if it gave none, or `ANSWER_TOO_LARGE` where
+OrgLens could not read the answer as one text (decision record 0137). A program reads the code there and not out of
+the text. `CROSS_CHECK_NOT_READ` carries the code of the first failure in `details.code` and
 the number of requests in `details.requests`. `FLOW_VERSIONS_NOT_READ` is written where the answer of
 `FlowDefinition` is not whole, where it is whole and leaves out a flow the org listed, or where the answer of `Flow`
 is not whole. It carries the code of the failure of `FlowDefinition` in `details.code`, or `null`, the state of its

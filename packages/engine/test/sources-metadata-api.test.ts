@@ -1,8 +1,15 @@
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { OrgSource } from '../src/core/config/config.ts';
-import { isAboutTheOrg, metadataApi, MetadataRequestError, type MetadataApi } from '../src/sources/metadata-api.ts';
+import {
+  isAboutTheOrg,
+  metadataApi,
+  MetadataRequestError,
+  type MetadataApi,
+  type MetadataApiLimits,
+} from '../src/sources/metadata-api.ts';
 import { connectToOrg } from '../src/sources/org.ts';
+import { readText } from '../src/sources/org-http.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
 import { metadataFromSource, soapFault } from './helpers/mock-metadata.ts';
 import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
@@ -22,7 +29,7 @@ const FAST = { requestMs: 2_000, zipMs: 2_000, repeats: 1, repeatAfterMs: 10 };
 let mock: MockOrg;
 const opened: MetadataApi[] = [];
 
-async function api(limits = FAST): Promise<MetadataApi> {
+async function api(limits: MetadataApiLimits = FAST): Promise<MetadataApi> {
   await seedCliLogin({ username: 'dev@example.com', orgId: ORG_ID, instanceUrl: mock.url, accessToken: 'the-session' });
   mock.sessions.add('the-session');
   const session = await connectToOrg(source, undefined, {});
@@ -189,6 +196,38 @@ describe('the requests to the Metadata API', () => {
     expect(mock.requests.slice(before).map((request) => request.path)).toEqual(['/services/Soap/m/66.0']);
   });
 
+  it('refuses an answer too long to be read as one text, and stops reading it at the limit', async () => {
+    mock.metadata = await metadataFromSource(FIXTURE);
+    const metadata = await api({ ...FAST, answerChars: 100 });
+    const tooLong = 'The answer of the org holds more than the 100 characters that can be read as one text.';
+    // The answer of the mock org has no length in its header: it is read up to the limit.
+    const read = await failure(() => metadata.describe());
+    expect(read).toMatchObject({ kind: 'refused', code: 'ANSWER_TOO_LARGE', message: tooLong });
+    // Packed, its length in the header is far below the limit, and what counts is the text it unpacks to.
+    mock.intercept = (request) =>
+      request.path.startsWith('/services/Soap/')
+        ? { status: 200, type: 'text/xml', body: 'x'.repeat(10_000), packed: true }
+        : undefined;
+    expect(await failure(() => metadata.describe())).toMatchObject({ code: 'ANSWER_TOO_LARGE', message: tooLong });
+    // An answer that never ends is refused once more than the limit came, and not when its time is up.
+    mock.intercept = (request) =>
+      request.path.startsWith('/services/Soap/')
+        ? { status: 200, type: 'text/xml', body: 'x'.repeat(400), halfway: 'stall' }
+        : undefined;
+    const started = Date.now();
+    expect(await failure(() => metadata.describe())).toMatchObject({ code: 'ANSWER_TOO_LARGE', message: tooLong });
+    expect(Date.now() - started).toBeLessThan(FAST.requestMs);
+    // Within the limit, the same API reads as before, also an answer that is packed.
+    const wide = await api({ ...FAST, answerChars: 10_000_000 });
+    mock.intercept = null;
+    const types = await wide.describe();
+    expect(types.length).toBeGreaterThan(0);
+    const org = mock.metadata;
+    mock.intercept = async (request) =>
+      request.path.startsWith('/services/Soap/m/') ? { ...(await org.answer(request.body)), packed: true } : undefined;
+    expect(await wide.describe()).toEqual(types);
+  });
+
   // This test and the next keep a limit of 20 seconds on every platform, also on Windows, where the limit of the
   // others is 60. They start no program, and they wait for a time limit of the code: should it stop working, they
   // fail after 20 seconds.
@@ -301,5 +340,46 @@ describe('the requests to the Metadata API', () => {
     const asked = mock.requests.length;
     expect(await failure(() => metadata.describe())).toMatchObject({ kind: 'unreachable', code: 'CLOSED' });
     expect(mock.requests).toHaveLength(asked);
+  });
+});
+
+describe('readText', () => {
+  /** A body that hands out these bytes, one piece at a time, and says whether it was cancelled. */
+  function body(...pieces: number[][]): { stream: ReadableStream<Uint8Array>; cancelled: () => boolean } {
+    let cancelled = false;
+    const queue = pieces.map((piece) => Uint8Array.from(piece));
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const next = queue.shift();
+        if (next === undefined) controller.close();
+        else controller.enqueue(next);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    return { stream, cancelled: () => cancelled };
+  }
+  const bytes = (text: string): number[] => [...Buffer.from(text, 'utf8')];
+
+  it('reads a body as text() does: UTF-8 across the pieces, without the mark of the order of bytes', async () => {
+    // "é" is two bytes, and "😀" four, which make two characters: each is cut between two pieces.
+    const all = bytes('\uFEFFaé😀b');
+    expect(await readText(body(all.slice(0, 5), all.slice(5, 7), all.slice(7)).stream, 5)).toBe('aé😀b');
+    expect(await new Response(Uint8Array.from(all)).text()).toBe('aé😀b');
+    expect(await readText(null, 5)).toBe('');
+    expect(await readText(body().stream, 0)).toBe('');
+  });
+
+  it('refuses a body of more characters than the limit, and fetches nothing more of it', async () => {
+    const long = body(bytes('abc'), bytes('déf'), bytes('ghi'));
+    await expect(readText(long.stream, 5)).rejects.toMatchObject({
+      kind: 'refused',
+      code: 'ANSWER_TOO_LARGE',
+      message: 'The answer of the org holds more than the 5 characters that can be read as one text.',
+    });
+    expect(long.cancelled()).toBe(true);
+    // Six characters in seven bytes fit a limit of six.
+    expect(await readText(body(bytes('abc'), bytes('déf')).stream, 6)).toBe('abcdéf');
   });
 });

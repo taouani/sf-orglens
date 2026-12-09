@@ -15,6 +15,7 @@
 import { createVerify } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 import type { MockDependencies } from './mock-dependencies.ts';
 import { soapFault, type MockMetadata } from './mock-metadata.ts';
 
@@ -40,6 +41,8 @@ interface MockAnswer {
    * is sent, and the answer never ends.
    */
   readonly halfway?: 'cut' | 'stall';
+  /** The body is sent packed with gzip, with its length after packing in `content-length`, as a server may. */
+  readonly packed?: true;
 }
 
 export interface MockOrg {
@@ -205,7 +208,18 @@ export async function startMockOrg(options: { orgId?: string; versions?: readonl
       org.requests.push(request);
       if (org.stall) return;
       void answer(request).then(
-        ({ status, body, type, headers, halfway }) => {
+        ({ status, body, type, headers, halfway, packed }) => {
+          if (packed === true) {
+            const bytes = gzipSync(body);
+            outgoing.writeHead(status, {
+              'content-type': type ?? 'application/json',
+              'content-encoding': 'gzip',
+              'content-length': String(bytes.length),
+              ...headers,
+            });
+            outgoing.end(bytes);
+            return;
+          }
           outgoing.writeHead(status, { 'content-type': type ?? 'application/json', ...headers });
           if (halfway === undefined) {
             outgoing.end(body);

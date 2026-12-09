@@ -13,6 +13,7 @@
  * (`dependency-api.ts`) and the descriptions of objects of the REST API
  * (`describe.ts`) are asked through this.
  */
+import { constants } from 'node:buffer';
 import { PassThrough } from 'node:stream';
 import { loadUndici } from './library.ts';
 import { isFailedRenewal, networkCode, saidBy } from './org-errors.ts';
@@ -23,7 +24,8 @@ import { isFailedRenewal, networkCode, saidBy } from './org-errors.ts';
  * - `unreachable`: no answer came. `code` is the code of the network failure.
  * - `session`: the org does not accept the session, and it could not be renewed.
  * - `refused`: the org answered and said no. `code` is its code, such as `INVALID_TYPE`, and the message is
- *   what it said, without the code.
+ *   what it said, without the code. An answer too long to be read as one text is refused too, with the code
+ *   `ANSWER_TOO_LARGE` (decision record 0137): asking for the same again would give the same answer.
  */
 export class MetadataRequestError extends Error {
   readonly kind: 'unreachable' | 'session' | 'refused';
@@ -96,8 +98,54 @@ function proxyOfProcess(): string | undefined {
   return value === undefined || value === '' ? undefined : value;
 }
 
-/** Opens the connections that requests to one org are sent over. They go the way those of the Salesforce libraries go. */
-export async function openOrgHttp(): Promise<OrgHttp> {
+/** The most characters a text of Node.js can hold: an answer must fit in one to be read. */
+const ANSWER_CHARS = constants.MAX_STRING_LENGTH;
+
+/** The failure of an answer that is longer than the `most` characters it can have to be read. */
+function tooLarge(most: number): MetadataRequestError {
+  return new MetadataRequestError(
+    'refused',
+    'ANSWER_TOO_LARGE',
+    `The answer of the org holds more than the ${most.toLocaleString('en-US')} characters that can be read as one text.`,
+  );
+}
+
+/**
+ * Reads the body of an answer as one text, as `text()` of the answer does: as UTF-8, without a mark of the order of
+ * its bytes at the start. The characters are counted as they come, after the body was unpacked where the org packed
+ * it, and once there are more than `most`, nothing more is fetched and the answer is refused with
+ * `ANSWER_TOO_LARGE`. So no answer is held in full before it is found too long, also where its header gives no length
+ * or the length of the packed body.
+ */
+export async function readText(body: ReadableStream<Uint8Array> | null, most: number): Promise<string> {
+  if (body === null) return '';
+  const decoder = new TextDecoder('utf-8');
+  const parts: string[] = [];
+  let length = 0;
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      const part = done ? decoder.decode() : decoder.decode(value, { stream: true });
+      length += part.length;
+      if (length > most) {
+        await reader.cancel();
+        throw tooLarge(most);
+      }
+      parts.push(part);
+      if (done) return parts.join('');
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/**
+ * Opens the connections that requests to one org are sent over. They go the way those of the Salesforce libraries go.
+ * An answer of more than `answerChars` characters is not read to its end: its request fails with `ANSWER_TOO_LARGE`
+ * (`readText`).
+ */
+export async function openOrgHttp(answerChars: number = ANSWER_CHARS): Promise<OrgHttp> {
   const { fetch, Agent, ProxyAgent } = await loadUndici();
   const proxy = proxyOfProcess();
   const dispatcher =
@@ -130,7 +178,8 @@ export async function openOrgHttp(): Promise<OrgHttp> {
           response.headers.forEach((value, name) => {
             headers[name.toLowerCase()] = value;
           });
-          return { statusCode: response.status, headers, body: await response.text() };
+          const body = await readText(response.body, answerChars);
+          return { statusCode: response.status, headers, body };
         })();
         // The client asks for a stream beside the answer, and reads nothing from it.
         return Object.assign(answer, { stream: () => new PassThrough() });
