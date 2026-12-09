@@ -6,6 +6,7 @@
 - Changed by: [0074](0074-a-warning-counts-where-it-can-bear-on-the-answer.md), in two points: the narrowing of the warnings an answer counts, which this record leaves to work package 6, is built there, and a field that an element sets behind a record whose path is not followed has a warning of its own
 - Changed by: [0082](0082-what-phase-2-left-open-about-flows-comes-first.md), in two points, built in the first pull request of Phase 3: `overriddenFlow` and `dataTypeMappings` are read, and the field `Id` at the end of a path that is not followed gives no warning
 - Changed by: [0102](0102-an-apex-action-of-a-flow-calls-its-invocable-method.md), in one point: an Apex action calls the invocable method of its class, the names of its parameters are read, and what it gives back is followed where its class says which object a result holds
+- Changed by: [0144](0144-a-flow-whose-file-holds-no-content-is-not-analysed.md), in points 6 and 23, as a choice of its author: a flow whose file holds no status and no element that holds others is not analysed, keeps no status and process type, and is not counted in `parser:flow`
 
 ## Context
 

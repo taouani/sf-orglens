@@ -13,6 +13,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { parentKey } from '../src/core/keys.ts';
 import type { Reference } from '../src/core/references.ts';
+import { crossCheck } from '../src/engines/cross-check.ts';
 import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
 import type { AnalysedComponent } from '../src/extraction/analysed.ts';
 import { KINDS, NO_ELEMENTS, ON_RECORDS, ON_SCHEDULE, PROCESS_ON_RECORDS, STARTS } from '../src/extraction/flows.ts';
@@ -1543,6 +1544,65 @@ describe('small flows that are written here', () => {
     expect(codes(analysis.issues)).toEqual(['error METADATA_UNEXPECTED']);
     // The file was read, and holds no flow: it is no file that failed.
     expect(analysis.work[2]).toEqual({ origin: 'parser:flow', components: 0, failedFiles: 0 });
+  });
+
+  it('do not analyse a flow whose file holds no element and no status, as Salesforce hands out one of a package', () => {
+    const source = project();
+    // What Salesforce hands out of a flow of a managed package that does not show its content: settings only.
+    const path = source.file(
+      'flows/alpha__Knob_Flow.flow-meta.xml',
+      xml(
+        'Flow',
+        '<apiVersion>62.0</apiVersion>',
+        '<description>Made up.</description>',
+        '<environments>Default</environments>',
+        '<label>Knob Flow</label>',
+        '<processType>AutoLaunchedFlow</processType>',
+      ),
+    );
+    source.listed.push({ type: 'Flow', fullName: 'alpha__Knob_Flow', files: [path] });
+    // A flow with a status and nothing else is analysed, and so is one without a status that holds an element.
+    source.flow('Empty_Draft', '<label>Empty</label>', '<status>Draft</status>');
+    source.flow(
+      'No_Status',
+      '<label>No status</label>',
+      '<start><object>Invoice__c</object><triggerType>RecordAfterSave</triggerType></start>',
+    );
+    const analysis = source.analyse();
+    const knob = analysis.components.find((one) => one.key === key('Flow', 'alpha__Knob_Flow'));
+    expect(knob).toMatchObject({ attrs: null, references: [] });
+    // It keeps its component, of which only the analysis is missing.
+    expect(knob?.definition).not.toBeNull();
+    expect(analysis.components.filter((one) => one.key.startsWith(`${key('Flow', 'alpha__Knob_Flow')}#`))).toEqual([]);
+    expect(analysis.components.find((one) => one.key === key('Flow', 'Empty_Draft'))?.attrs).not.toBeNull();
+    expect(analysis.components.find((one) => one.key === key('Flow', 'No_Status'))?.attrs).not.toBeNull();
+    expect(analysis.issues).toEqual([
+      {
+        severity: 'warning',
+        code: 'FLOW_NO_CONTENT',
+        message: `${path} holds no element and no status of the flow, as Salesforce hands out a flow of a managed package that does not show its content. Nothing of the flow is analysed, so what it refers to is not known.`,
+        componentKey: key('Flow', 'alpha__Knob_Flow'),
+        details: { path },
+      },
+    ]);
+    // It is no file that failed, and it does not count as analysed.
+    expect(analysis.work[2]).toEqual({ origin: 'parser:flow', components: 3, failedFiles: 0 });
+    // The cross-check counts a row from it as a row of a component that was not analysed, and misses nothing.
+    const id = '301xx0000000009AAA';
+    const result = crossCheck({
+      rows: [
+        {
+          from: { type: 'Flow', id, name: 'Knob_Flow', namespace: 'alpha' },
+          to: { type: 'StandardEntity', id: 'Account', name: 'Account', namespace: null },
+        },
+      ],
+      listed: [{ type: 'Flow', fullName: 'alpha__Knob_Flow', id }],
+      components: analysis.components,
+      analysedTypes: ['Flow'],
+      flowVersions: [],
+      newerVersions: [],
+    });
+    expect(result).toMatchObject({ rowsNotHeld: 1, rowsCompared: 0, missed: [] });
   });
 });
 

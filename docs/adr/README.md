@@ -156,6 +156,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0141](0141-every-reader-walks-a-relationship-the-description-names.md)          | Every reader walks a relationship where the description of the org says it leads                                         | Accepted                                                               |            |
 | [0142](0142-names-that-differ-only-in-case-come-back-under-one-name.md)          | Names that differ only in case come back under one name                                                                  | Accepted                                                               |            |
 | [0143](0143-a-call-of-a-method-a-class-does-not-declare-refers-to-the-class.md)  | A call of a method a class does not declare refers to the class                                                          | Accepted                                                               |            |
+| [0144](0144-a-flow-whose-file-holds-no-content-is-not-analysed.md)               | A flow whose file holds no content is not analysed                                                                       | Accepted                                                               |            |
 
 ## Writing a record
 

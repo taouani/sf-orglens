@@ -576,6 +576,15 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       expect(result).toMatchObject({ rowsNotHeld: 3, rowsOtherVersion: 0, rowsCompared: 0, missed: [] });
     });
 
+    it('counts the rows of a flow the snapshot holds and did not analyse as such, of whichever version', () => {
+      // Its file holds no content, as Salesforce hands out a flow of a managed package (decision record 0144).
+      const result = crossCheck(
+        flowInput(rows, [component(REMIND, null)], { flowVersions: VERSIONS, newerVersions: [REMIND] }),
+      );
+      expect(result).toMatchObject({ rowsNotHeld: 3, rowsOtherVersion: 0, rowsCompared: 0, missed: [] });
+      expect(crossCheckIssues(result, TYPES)).toEqual([]);
+    });
+
     it('says of every reference of a flow without a row whether Salesforce reports that kind', () => {
       const SETTING = key('CustomObject', 'Settings__c');
       const GRACE = key('CustomField', 'Settings__c.Grace__c');
