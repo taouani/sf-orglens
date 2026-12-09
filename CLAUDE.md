@@ -460,12 +460,15 @@ packages/cli   the `orglens` binary                            imports only `@sf
   ends, their kind and `op`, read only for versions that differ, and compared only where both sides were analysed by
   one version of the engine. A reference on one side only is listed, and does not make a component changed.
   `orglens compare <first> [second]` (`api/compare.ts`, decision record 0115) holds the second snapshot against the
-  first. A side named alone is held against the source it `tracks` or is a sandbox of, which the command line finds. A
-  component that one side defines and the other may lack only because it did not read it (listed and not handed out,
-  under the listed name or a name it comes back with, of a type not listed or read, of a type errors of that side's
-  reading name, or anything where that side has errors of its reading that name no type) is `notRead`, not `added`
-  or `removed`. It ends with `5` where a snapshot is partial, files or components of it cannot be placed, or a
-  compared analysis had errors other than `REFERENCE_MISSED`, and with `0` otherwise, whether or not the two differ.
+  first. The components of a side are those its analysis resolved its files into, which the analysis keeps
+  (`store/resolution.ts`, decision record 0151), where this version of OrgLens made it, and its files are resolved
+  again otherwise. A side named alone is held against the source it `tracks` or is a sandbox of, which the command
+  line finds. A component that one side defines and the other may lack only because it did not read it (listed and
+  not handed out, under the listed name or a name it comes back with, of a type not listed or read, of a type errors
+  of that side's reading name, or anything where that side has errors of its reading that name no type) is `notRead`,
+  not `added` or `removed`. It ends with `5` where a snapshot is partial, files or components of it cannot be placed,
+  or a compared analysis had errors other than `REFERENCE_MISSED`, and with `0` otherwise, whether or not the two
+  differ.
   `orglens impact --base <commit> --head <commit>` (`api/changes.ts`, decision record 0120) takes a snapshot of a Git
   source at each commit, the base commit first, compares them, and asks what refers to each change as `impact` asks it
   for one component: each component added, removed or changed that differs itself, whole, and each member or element

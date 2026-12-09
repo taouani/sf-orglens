@@ -11,6 +11,7 @@
  */
 import { buildKey, parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
 import type { ReferenceKind } from '../core/references.ts';
+import { engineVersion } from '../core/version.ts';
 import { accessChanges, type AccessChanges, type AccessSide } from '../engines/access-changes.ts';
 import { compareSnapshots, type ComparedComponent, type ComparedSide } from '../engines/compare.ts';
 import { kindOfLine } from '../engines/defaults.ts';
@@ -20,6 +21,7 @@ import { readReferences, readSnapshotContents } from '../store/contents.ts';
 import { sqlGraph } from '../store/graph.ts';
 import { notHandedOut } from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
+import { readResolution } from '../store/resolution.ts';
 import {
   countAnalysisErrors,
   readCoverage,
@@ -358,8 +360,10 @@ async function readSide(
   record: SnapshotRecord & { readonly status: 'complete' | 'partial' },
 ): Promise<ReadSide> {
   const tree = snapshotTree(store, record.id);
-  // The files are placed with the layout the snapshot keeps, as its analysis placed them.
-  const resolution = await resolveComponents(tree, [''], record.layout);
+  // The components the analysis of this version resolved the files into, or the files are placed again with the layout
+  // the snapshot keeps, as its analysis placed them (decision record 0151).
+  const resolution =
+    readResolution(store, record.id, engineVersion()) ?? (await resolveComponents(tree, [''], record.layout));
   const contents = readSnapshotContents(store, record.id);
   const issues = readReadingIssues(store, record.id);
   const gaps = gapsOf(issues);

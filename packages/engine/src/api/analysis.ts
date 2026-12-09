@@ -167,6 +167,9 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
     work: analysis.work,
     issues,
     crossCheck: compared === null ? null : (compared as unknown as Readonly<Record<string, JsonValue>>),
+    // A comparison of the snapshot reads the components from here instead of resolving the files again (decision
+    // record 0151).
+    resolution,
   });
 }
 
