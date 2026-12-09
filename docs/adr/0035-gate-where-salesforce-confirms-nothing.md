@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-15
 - Decisions: none (an answer of the maintainer to the Phase 1 plan)
+- Followed by: [0148](0148-the-second-half-is-a-sample-read-by-two-readers.md), which sets the size of the sample, 300 references, and its readers
 
 ## Context
 

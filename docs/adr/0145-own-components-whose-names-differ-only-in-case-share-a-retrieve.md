@@ -51,10 +51,11 @@ The statements below are choices of the author of this record. The maintainer ca
 
 ## Consequences
 
-- Two components of the org's own whose names differ only in case no longer give `KEY_COLLISION`. That is what the
-  plan of a retrieve and the halves of a chunk show in the tests, also with a small weight of a chunk. The mock org of the tests lists no two such components: what a retrieve that
-  asks for two components whose names differ only in case gives is shown by the test of record 0142 for an object and
-  a copy of it in a package. It is not verified on the large org yet: a snapshot of it with this change will show it.
+- Two components of the org's own whose names differ only in case no longer give `KEY_COLLISION`. That is what the plan
+  of a retrieve and the halves of a chunk show in the tests, also with a small weight of a chunk. The mock org of the
+  tests lists no two such components: what a retrieve that asks for two components whose names differ only in case gives
+  is shown by the test of record 0142 for an object and a copy of it in a package. It is not verified on the large org
+  yet: a snapshot of it with this change will show it.
 - A group weighs as all its members in one chunk, so a chunk can hold more than its weight only where a group alone
   is heavier than a chunk, as a member that weighs more is one alone. A failed chunk that is one group is not split.
 - Which of the two Salesforce hands out is not known, as for an object in record 0142. The snapshot holds that one, and

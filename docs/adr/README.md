@@ -158,6 +158,11 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0143](0143-a-call-of-a-method-a-class-does-not-declare-refers-to-the-class.md)  | A call of a method a class does not declare refers to the class                                                          | Accepted                                                               |            |
 | [0144](0144-a-flow-whose-file-holds-no-content-is-not-analysed.md)               | A flow whose file holds no content is not analysed                                                                       | Accepted                                                               |            |
 | [0145](0145-own-components-whose-names-differ-only-in-case-share-a-retrieve.md)  | Own components whose names differ only in case share a retrieve                                                          | Accepted                                                               |            |
+| [0146](0146-the-components-of-the-targets-are-counted-as-the-org-lists-them.md)  | The components of the targets are counted as the org lists them                                                          | Accepted                                                               |            |
+| [0147](0147-two-public-codebases-are-cross-checked-on-scratch-orgs.md)           | Two public codebases are cross-checked on scratch orgs                                                                   | Accepted                                                               |            |
+| [0148](0148-the-second-half-is-a-sample-read-by-two-readers.md)                  | The second half of the gate is a sample read by two readers                                                              | Accepted                                                               |            |
+| [0149](0149-the-gate-ends-with-the-first-release.md)                             | The gate ends with the first release, 0.1.0, and an announcement                                                         | Accepted                                                               |            |
+| [0150](0150-the-refresh-is-made-faster-in-four-steps.md)                         | The refresh is made faster in four steps                                                                                 | Accepted                                                               |            |
 
 ## Writing a record
 
@@ -175,14 +180,14 @@ the table to match. A superseded record keeps its "Decisions" line and no longer
 ## Planned records
 
 A decision that is taken and waits for the pull request that builds it is listed here, with that pull request. The
-list holds the answers of the maintainer. The records that the work packages of a phase write, such as those that
-section 7 of the [Phase 4 plan](../plans/phase-4.md#7-pull-requests-and-review) names, come with the pull requests
-that build them and are not listed.
+list holds the answers of the maintainer. The records that the work packages of a phase or of the gate write, such as
+those that section 7 of the [plan of the gate](../plans/correctness-gate.md#7-pull-requests-and-review) names, come
+with the pull requests that build them and are not listed.
 
-- **The answers to the Phase 4 plan.** Records 0103 to 0109 are built by the work packages of the
-  [Phase 4 plan](../plans/phase-4.md) that build them: 0103 and 0109 by work package 3, 0104 by work package 4, 0105
-  by work packages 2 and 6, 0106 by work packages 2 and 8, 0107 by work packages 2 and 5, and 0108 by work package 7.
-  Work packages 3 to 8 each write a record of their own with the choices made in building them.
+- **The answers to the plan of the correctness gate.** Records 0146 to 0150 are built by the work packages of the
+  [plan of the gate](../plans/correctness-gate.md) that build them: 0146 by work package 6, 0147 by work package 3,
+  0148 by work package 4, 0149 by work package 7, and 0150 by work package 1. The request for the list of the objects
+  of an org, which the maintainer approved with the plan, gets its record with work package 2.
 
 ## Earlier prototypes
 
