@@ -87,6 +87,17 @@ export function networkCode(thrown: unknown): string | null {
   return links.some((link) => link.message === 'fetch failed') ? 'FETCH_FAILED' : null;
 }
 
+/**
+ * True where what was thrown says that a text could not be made because it would be longer than Node.js allows:
+ * `ERR_STRING_TOO_LONG` of Node.js, or the `RangeError` of V8 for the same.
+ */
+export function isTextTooLong(thrown: unknown): boolean {
+  return chain(thrown).some(
+    (link) =>
+      link.code === 'ERR_STRING_TOO_LONG' || (link.name === 'RangeError' && link.message === 'Invalid string length'),
+  );
+}
+
 export function unreachable(source: string, code: string, cause: unknown): EngineError {
   return loginFailed(
     'ORG_UNREACHABLE',

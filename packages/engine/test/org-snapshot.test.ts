@@ -1854,6 +1854,35 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       ]);
     });
 
+    it('splits a retrieve whose zip file is too large to be read as one text, and does not start it again', async () => {
+      const dir = workspaceDir();
+      let zips = 0;
+      // Every answer of the mock org is far below this, but the first zip file is not.
+      const answerChars = 1_000_000;
+      mock.intercept = (request) => {
+        if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+        zips += 1;
+        return zips === 1 ? { status: 200, type: 'text/xml', body: ' '.repeat(answerChars + 1) } : undefined;
+      };
+      const requests = { requestMs: 5_000, zipMs: 5_000, repeats: 1, repeatAfterMs: 5, answerChars };
+      const report = await snap(dir, { tuning: { requests } });
+      expect(report.snapshot).toMatchObject({ id: 1, status: 'complete' });
+      expect(stored(dir, 1)).toEqual(expectedFiles());
+      // The zip file was asked for once, not again, and the halves went through.
+      expect(metadata.retrieves.map((members) => members.length)).toEqual([16, 8, 8]);
+      expect(zips).toBe(3);
+      const said =
+        'ANSWER_TOO_LARGE: The answer of the org holds 1,000,001 characters, more than the 1,000,000 characters that can be read as one text.';
+      expect(ofReading(report)).toEqual([
+        {
+          severity: 'info',
+          code: 'CHUNK_SPLIT',
+          message: `A retrieve of 16 components failed and was tried again in two halves. ${said}`,
+          details: { members: 16, said, code: 'ANSWER_TOO_LARGE' },
+        },
+      ]);
+    });
+
     it('survives a connection that is cut in the middle of the zip file, and stops cleanly when every answer is cut', async () => {
       const dir = workspaceDir();
       let zips = 0;
@@ -2275,6 +2304,33 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             details: expect.objectContaining({ retrieves: 3, whole: 2, held: 2 }) as unknown,
           }),
         ]);
+        expect(content(dir, 1, PROFILE).toString('utf8')).toBe(ACCESS_PROJECT[PROFILE]);
+        expect(grants(dir)).toEqual(WHOLE_GRANTS);
+      });
+
+      it('splits the retrieve where its zip file is too large to be read as one text, and does not start it again', async () => {
+        const dir = await accessOrg();
+        const answerChars = 1_000_000;
+        let zips = 0;
+        // The zip file of the first retrieve of their own, after the three of the chunks, is too long.
+        mock.intercept = (request) => {
+          if (!request.body.includes('<includeZip>true</includeZip>')) return undefined;
+          zips += 1;
+          return zips === 4 ? { status: 200, type: 'text/xml', body: ' '.repeat(answerChars + 1) } : undefined;
+        };
+        const requests = { requestMs: 5_000, zipMs: 5_000, repeats: 1, repeatAfterMs: 5, answerChars };
+        const report = await snap(dir, { tuning: { ...CHUNKED, requests } });
+        expect(report.snapshot.status).toBe('complete');
+        expect(metadata.retrieves.slice(3)).toEqual([
+          ACCESS_MEMBERS,
+          ACCESS_MEMBERS.filter((member) => member !== 'Profile:Clerk'),
+          ACCESS_MEMBERS.filter((member) => member !== 'PermissionSet:Billing'),
+        ]);
+        expect(ofReading(report).find((one) => one.code === 'CHUNK_SPLIT')).toMatchObject({
+          message:
+            'A retrieve of 2 profiles, permission sets and groups with the components they can give access to failed and was tried again in two halves, each with all those components. ANSWER_TOO_LARGE: The answer of the org holds 1,000,001 characters, more than the 1,000,000 characters that can be read as one text.',
+          details: { members: 2, code: 'ANSWER_TOO_LARGE' },
+        });
         expect(content(dir, 1, PROFILE).toString('utf8')).toBe(ACCESS_PROJECT[PROFILE]);
         expect(grants(dir)).toEqual(WHOLE_GRANTS);
       });

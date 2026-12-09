@@ -13,9 +13,10 @@
  * (`dependency-api.ts`) and the descriptions of objects of the REST API
  * (`describe.ts`) are asked through this.
  */
+import { constants } from 'node:buffer';
 import { PassThrough } from 'node:stream';
 import { loadUndici } from './library.ts';
-import { isFailedRenewal, networkCode, saidBy } from './org-errors.ts';
+import { isFailedRenewal, isTextTooLong, networkCode, saidBy } from './org-errors.ts';
 
 /**
  * Why a request to an API of the org failed.
@@ -23,7 +24,8 @@ import { isFailedRenewal, networkCode, saidBy } from './org-errors.ts';
  * - `unreachable`: no answer came. `code` is the code of the network failure.
  * - `session`: the org does not accept the session, and it could not be renewed.
  * - `refused`: the org answered and said no. `code` is its code, such as `INVALID_TYPE`, and the message is
- *   what it said, without the code.
+ *   what it said, without the code. An answer too long to be read as one text is refused too, with the code
+ *   `ANSWER_TOO_LARGE` (decision record 0137): asking for the same again would give the same answer.
  */
 export class MetadataRequestError extends Error {
   readonly kind: 'unreachable' | 'session' | 'refused';
@@ -96,8 +98,24 @@ function proxyOfProcess(): string | undefined {
   return value === undefined || value === '' ? undefined : value;
 }
 
-/** Opens the connections that requests to one org are sent over. They go the way those of the Salesforce libraries go. */
-export async function openOrgHttp(): Promise<OrgHttp> {
+/** The most characters a text of Node.js can hold: an answer must fit in one to be read. */
+const ANSWER_CHARS = constants.MAX_STRING_LENGTH;
+
+/** The failure of an answer that is longer than the `most` characters it can have to be read. */
+function tooLarge(holds: string, most: number): MetadataRequestError {
+  return new MetadataRequestError(
+    'refused',
+    'ANSWER_TOO_LARGE',
+    `The answer of the org holds ${holds}, more than the ${most.toLocaleString('en-US')} characters that can be read as one text.`,
+  );
+}
+
+/**
+ * Opens the connections that requests to one org are sent over. They go the way those of the Salesforce libraries go.
+ * An answer of more than `answerChars` characters is not read: its request fails with `ANSWER_TOO_LARGE`, before the
+ * answer is fetched where its length is given in bytes.
+ */
+export async function openOrgHttp(answerChars: number = ANSWER_CHARS): Promise<OrgHttp> {
   const { fetch, Agent, ProxyAgent } = await loadUndici();
   const proxy = proxyOfProcess();
   const dispatcher =
@@ -130,7 +148,23 @@ export async function openOrgHttp(): Promise<OrgHttp> {
           response.headers.forEach((value, name) => {
             headers[name.toLowerCase()] = value;
           });
-          return { statusCode: response.status, headers, body: await response.text() };
+          // A byte is at most one character, and an answer of the APIs is of letters of ASCII but for a few
+          // characters: a length in bytes over the limit is taken for one in characters, and nothing is fetched.
+          const bytes = Number(headers['content-length'] ?? '');
+          if (Number.isSafeInteger(bytes) && bytes > answerChars) {
+            await response.body?.cancel();
+            throw tooLarge(`${bytes.toLocaleString('en-US')} bytes`, answerChars);
+          }
+          let body: string;
+          try {
+            body = await response.text();
+          } catch (error) {
+            if (isTextTooLong(error)) throw tooLarge('more characters', answerChars);
+            throw error;
+          }
+          if (body.length > answerChars)
+            throw tooLarge(`${body.length.toLocaleString('en-US')} characters`, answerChars);
+          return { statusCode: response.status, headers, body };
         })();
         // The client asks for a stream beside the answer, and reads nothing from it.
         return Object.assign(answer, { stream: () => new PassThrough() });

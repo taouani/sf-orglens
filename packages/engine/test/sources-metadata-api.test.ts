@@ -1,7 +1,13 @@
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { OrgSource } from '../src/core/config/config.ts';
-import { isAboutTheOrg, metadataApi, MetadataRequestError, type MetadataApi } from '../src/sources/metadata-api.ts';
+import {
+  isAboutTheOrg,
+  metadataApi,
+  MetadataRequestError,
+  type MetadataApi,
+  type MetadataApiLimits,
+} from '../src/sources/metadata-api.ts';
 import { connectToOrg } from '../src/sources/org.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
 import { metadataFromSource, soapFault } from './helpers/mock-metadata.ts';
@@ -22,7 +28,7 @@ const FAST = { requestMs: 2_000, zipMs: 2_000, repeats: 1, repeatAfterMs: 10 };
 let mock: MockOrg;
 const opened: MetadataApi[] = [];
 
-async function api(limits = FAST): Promise<MetadataApi> {
+async function api(limits: MetadataApiLimits = FAST): Promise<MetadataApi> {
   await seedCliLogin({ username: 'dev@example.com', orgId: ORG_ID, instanceUrl: mock.url, accessToken: 'the-session' });
   mock.sessions.add('the-session');
   const session = await connectToOrg(source, undefined, {});
@@ -187,6 +193,37 @@ describe('the requests to the Metadata API', () => {
         : undefined;
     expect(await failure(() => metadata.describe())).toMatchObject({ kind: 'refused', code: 'REDIRECT' });
     expect(mock.requests.slice(before).map((request) => request.path)).toEqual(['/services/Soap/m/66.0']);
+  });
+
+  it('refuses an answer too long to be read as one text, without fetching it where its length is given', async () => {
+    mock.metadata = await metadataFromSource(FIXTURE);
+    const metadata = await api({ ...FAST, answerChars: 100 });
+    // The answer of the mock org has no length in its header: it is read, and found too long.
+    const read = await failure(() => metadata.describe());
+    expect(read).toMatchObject({ kind: 'refused', code: 'ANSWER_TOO_LARGE' });
+    expect(read.message).toMatch(
+      /^The answer of the org holds [\d,]+ characters, more than the 100 characters that can be read as one text\.$/,
+    );
+    // With a length in bytes over the limit, it is refused before its body is read: this one never ends.
+    mock.intercept = (request) =>
+      request.path.startsWith('/services/Soap/')
+        ? {
+            status: 200,
+            type: 'text/xml',
+            body: 'x'.repeat(400),
+            headers: { 'content-length': '400' },
+            halfway: 'stall',
+          }
+        : undefined;
+    const given = await failure(() => metadata.describe());
+    expect(given).toMatchObject({ kind: 'refused', code: 'ANSWER_TOO_LARGE' });
+    expect(given.message).toBe(
+      'The answer of the org holds 400 bytes, more than the 100 characters that can be read as one text.',
+    );
+    // Within the limit, the same API reads as before.
+    const wide = await api({ ...FAST, answerChars: 10_000_000 });
+    mock.intercept = null;
+    expect((await wide.describe()).length).toBeGreaterThan(0);
   });
 
   // This test and the next keep a limit of 20 seconds on every platform, also on Windows, where the limit of the
