@@ -168,6 +168,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0153](0153-a-member-a-class-loses-is-traced-into-the-second-commit.md)          | A member a class loses is traced into the second commit                                                                  | Accepted                                                               |            |
 | [0154](0154-a-translation-differs-with-its-chunk.md)                             | A translation differs with its chunk                                                                                     | Accepted                                                               |            |
 | [0155](0155-the-reader-repairs-a-statement-that-starts-with-trigger.md)          | The reader repairs a statement that starts with Trigger                                                                  | Accepted                                                               |            |
+| [0156](0156-a-call-on-a-value-reaches-fewer-methods-of-the-snapshot.md)          | A call on a value reaches fewer methods of the snapshot                                                                  | Accepted                                                               |            |
 
 ## Writing a record
 

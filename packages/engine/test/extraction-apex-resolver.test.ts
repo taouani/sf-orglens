@@ -3106,7 +3106,7 @@ describe('the resolver of Apex', () => {
           'public class Open {',
           '    @AuraEnabled public static Object lightning(Invoice__c inv, String field) { return inv.get(field); }',
           '    public static Object alone(Invoice__c inv, String field) { return inv.get(field); }',
-          '    public static Object hidden(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public Object hidden(Invoice__c inv, String field) { return inv.get(field); }',
           '    public static Object typed(Invoice__c inv, Object field, String o) { return inv.get((String) field); }',
           '}',
         ),
@@ -3128,13 +3128,14 @@ describe('the resolver of Apex', () => {
           '}',
         ),
       );
+      source.apexClass('Hinged', code('public class Hinged implements Handler {', '}'));
       source.apexClass(
         'OpenCaller',
         code(
           'public class OpenCaller {',
           '    void m(Invoice__c inv, Handler handler) {',
           "        Open.lightning(inv, 'Amount__c');",
-          "        Open.hidden(inv, 'Amount__c');",
+          "        new Open().hidden(inv, 'Amount__c');",
           "        handler.hidden(inv, 'Status__c');",
           "        Open.typed(inv, 'Amount__c', null);",
           "        new Job().run(inv, 'Status__c');",
@@ -3145,19 +3146,74 @@ describe('the resolver of Apex', () => {
       );
     });
     expect(byMember(analysis)).toEqual([
-      // A method of Lightning, one no call is known of, one that may be called on a value of no known class, one
-      // that takes the text as an object, one of a class Salesforce runs and one of a global class keep theirs.
+      // A method of Lightning, one no call is known of, one that may be called on a value of a type a class of the
+      // snapshot implements, one that takes the text as an object, one of a class Salesforce runs and one of a global
+      // class keep theirs (decision record 0156).
       'job#method:run(invoice__c,string) 3:70 reads CustomObject:invoice__c possible',
       'open#method:alone(invoice__c,string) 3:79 reads CustomObject:invoice__c possible',
-      'open#method:hidden(invoice__c,string) 4:80 reads CustomObject:invoice__c possible',
+      'open#method:hidden(invoice__c,string) 4:73 reads CustomObject:invoice__c possible',
       'open#method:lightning(invoice__c,string) 2:96 reads CustomObject:invoice__c possible',
       'open#method:typed(invoice__c,object,string) 5:98 reads CustomObject:invoice__c possible',
       // Each call of the snapshot still reports what it gives, but a text given as an object.
       'opencaller#method:m(invoice__c,handler) 3:30 reads CustomField:invoice__c.amount__c probable',
-      'opencaller#method:m(invoice__c,handler) 4:27 reads CustomField:invoice__c.amount__c probable',
+      'opencaller#method:m(invoice__c,handler) 4:33 reads CustomField:invoice__c.amount__c probable',
       'opencaller#method:m(invoice__c,handler) 7:29 reads CustomField:invoice__c.status__c probable',
       'opencaller#method:m(invoice__c,handler) 8:26 reads CustomField:invoice__c.status__c probable',
       'world#method:read(invoice__c,string) 2:78 reads CustomObject:invoice__c possible',
+    ]);
+  });
+
+  it('lets a call on a value reach no static method, and a call from another class no private one (decision record 0156)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Shut',
+        code(
+          'public class Shut {',
+          '    public static Object once(Invoice__c inv, String field) { return inv.get(field); }',
+          '    Object twice(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public Object setHeader(Invoice__c inv, String field) { return inv.get(field); }',
+          '    Object inside(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public static Object named(Invoice__c inv, String field) { return inv.get(field); }',
+          '    void m(Invoice__c inv) {',
+          "        once(inv, 'Amount__c');",
+          "        twice(inv, 'Amount__c');",
+          "        new Shut().setHeader(inv, 'Amount__c');",
+          "        inside(inv, 'Amount__c');",
+          "        named(inv, 'Amount__c');",
+          '    }',
+          '    class Latch {',
+          "        void m(Invoice__c inv, Hatch.Lid.Ajar value) { value.inside(inv, 'Status__c'); }",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'ShutCaller',
+        code(
+          'public class ShutCaller {',
+          '    void m(Invoice__c inv, Hatch.Lid.Ajar value, HttpRequest request) {',
+          "        value.once(inv, 'Status__c');",
+          "        value.twice(inv, 'Status__c');",
+          "        request.setHeader('Latch', 'Sealed');",
+          "        value.inside(inv, 'Status__c');",
+          "        Hatch.named(inv, 'Status__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A call on a value of no known class reaches neither the static method nor, from another class, the private
+      // one, and no class of the snapshot extends `HttpRequest`: their calls read what they do with the text. A call
+      // on such a value inside the class still reaches the private method, and a call of a class not known here any
+      // method of its name, so those two keep theirs.
+      'shut#method:inside(invoice__c,string) 5:66 reads CustomObject:invoice__c possible',
+      'shut#method:m(invoice__c) 8:20 reads CustomField:invoice__c.amount__c probable',
+      'shut#method:m(invoice__c) 9:21 reads CustomField:invoice__c.amount__c probable',
+      'shut#method:m(invoice__c) 10:36 reads CustomField:invoice__c.amount__c probable',
+      'shut#method:m(invoice__c) 11:22 reads CustomField:invoice__c.amount__c probable',
+      'shut#method:m(invoice__c) 12:21 reads CustomField:invoice__c.amount__c probable',
+      'shut#method:named(invoice__c,string) 6:79 reads CustomObject:invoice__c possible',
     ]);
   });
 
