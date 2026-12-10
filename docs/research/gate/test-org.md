@@ -53,3 +53,35 @@ The step ended with its two warnings, as in run 42, and with no error: the snaps
 fixture project is whole in it, and fields of the project are not in the descriptions the org gave of their objects, 51
 of 59, among them `Invoice_Line__c.Status__c`, which the trigger reads. The test org still reports the pair of the
 trigger and that field.
+
+## 2. Run 49: what the chunks of a snapshot change (record 0154)
+
+Run 49 ran the step `chunks` on 10 December 2026 at 10:33 UTC, at the commit of pull request 216 (`3574e1f`). The step
+takes three whole snapshots of the test org, the first and the third with the chunks a snapshot plans and the second
+with smaller ones, and compares them with `orglens compare` (`packages/engine/test/live/chunks-org.ts`, record
+[0154](../../adr/0154-a-translation-differs-with-its-chunk.md)).
+
+**The snapshots** `[run 49]`. Each was `partial`, as every snapshot of the test org is (section 1). The org listed 1,798
+components each time. The first took 176.1 seconds in 2 chunks of a weight of 3,000 at most, 3 after the splits of
+failed retrieves; the second 203.7 seconds in 5 chunks of a weight of 1,000 at most, 6 after the splits; the third 163.1
+seconds in the same chunks as the first.
+
+**What the chunks change** `[run 49]`. 52 components differ for the chunks alone: the second snapshot holds them
+otherwise than the first and the third, which hold them alike. They are translations, `CustomFieldTranslation` 49,
+`CustomObjectTranslation` 2 and `Translations` 1, and 49 of them are held by one side only. The log counts 14
+differences of their files in all. The comparison of the first and the second snapshot counts the same 52 in
+`retrieveDependent`, so every such difference is of a type that record 0154 lists, and the step printed no warning of a
+type outside the lists.
+
+**What the org changes** `[run 49]`. The org handed out 1 component otherwise in the first and the third snapshot, whose
+chunks were planned alike, with 3 differences of its files: a component of the type `CleanDataService`, which is outside
+the logic tier and not analysed. In runs 45 and 46 a component of that type differed in the same way ([sections 13 and
+14 of the note of Phase 4](../phase-4/real-org.md)): a snapshot of the test org can differ from another in it without a
+change of the org and without a change of the chunks.
+
+This is the difference between snapshots of one org that the point "What a chunk changes" of work package 1 of the
+[plan](../../plans/correctness-gate.md) waits for: my reading of run 45, that an org hands out a translation with only
+the entries of what else its retrieve asks for, holds here for the three types `[my reading]`. The plan brings the
+choice between retrieving a translation with what it translates and leaving the type out of the comparison to the
+maintainer with these numbers, and step 1 of the faster refresh (record
+[0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md)) waits for it.
