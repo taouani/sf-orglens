@@ -19,7 +19,7 @@ import { attributeOf, childOf, childrenOf, XSI_NAMESPACE, type XmlDocument, type
  * `xsd:boolean` or `xsd:double`, names nothing, also where the snapshot holds no file of its field (issue 86).
  */
 const isText = (value: XmlElement): boolean => {
-  const type = attributeOf(value, 'type', XSI_NAMESPACE)?.value.value;
+  const type = attributeOf(value, 'type', XSI_NAMESPACE)?.value.value.trim();
   return type === undefined || type.slice(type.indexOf(':') + 1) === 'string';
 };
 

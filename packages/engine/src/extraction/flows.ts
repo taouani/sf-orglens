@@ -12,7 +12,7 @@
  */
 import type { JsonValue } from '../core/errors.ts';
 import { cut } from './analysed.ts';
-import type { MergeStart } from './formula-names.ts';
+import { relationshipIn, type MergeStart } from './formula-names.ts';
 import {
   readFormulaOfMergeFields,
   readMergeFields,
@@ -195,8 +195,6 @@ export const PROCESS_ON_RECORDS: ReadonlySet<string> = new Set(['Workflow', 'Cus
 
 /** A name of an object or a field. */
 const NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
-/** A relationship of a path, and after a colon the kind of record it is taken as, as `What:Account` (issue 86). */
-const RELATIONSHIP = /^([A-Za-z][A-Za-z0-9_]*)(?::([A-Za-z][A-Za-z0-9_]*))?$/;
 /** A text that holds a merge field, or the start of one. */
 const OPENS = '{!';
 
@@ -549,9 +547,10 @@ class Reader {
     let from = first.length + 1;
     for (const part of rest.slice(0, -2)) {
       // A polymorphic relationship says the kind of record it is taken as, which the walk believes (issue 86).
-      const [, name, kind] = RELATIONSHIP.exec(part) ?? [];
-      if (name === undefined) return;
-      names.push({ ...at(from, from + name.length), ...(kind === undefined ? {} : { leadsTo: kind }) });
+      const relationship = relationshipIn(part);
+      if (relationship === null) return;
+      const { name, leadsTo } = relationship;
+      names.push({ ...at(from, from + name.length), ...(leadsTo === undefined ? {} : { leadsTo }) });
       from += part.length + 1;
     }
     sink.references.push({

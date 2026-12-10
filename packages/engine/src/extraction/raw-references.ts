@@ -504,9 +504,9 @@ export function resolveReferences(
       issues.push({
         severity: 'warning',
         code: 'NAME_NOT_READ',
-        message: `${owner.file}, line ${String(first.line)}: the snapshot holds no file of the field "${cut(one.field, LONGEST_TEXT_SHOWN)}" of "${cut(one.start, LONGEST_TEXT_SHOWN)}", so what its value "${cut(value, LONGEST_TEXT_SHOWN)}" names is not known. It is not read.`,
+        message: `${owner.file}, line ${String(first.line)}: nothing the snapshot read says what the field "${cut(one.field, LONGEST_TEXT_SHOWN)}" of "${cut(one.start, LONGEST_TEXT_SHOWN)}" is, so what its value "${cut(value, LONGEST_TEXT_SHOWN)}" names is not known. It is not read.`,
         componentKey: owner.key,
-        details: { path: owner.file, line: first.line, column: first.column, field: one.field, origin },
+        details: { path: owner.file, line: first.line, column: first.column, field: one.field },
       });
       return;
     }

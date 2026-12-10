@@ -1175,16 +1175,20 @@ describe('small flows that are written here', () => {
           '    <name>Is</name>',
           ...compared('$Record.What:Invoice__c.RecordType.DeveloperName'),
           ...compared('$Record.What:Account.RecordType.DeveloperName'),
+          ...compared('$Record.What:Invoice__c.Owner:Queue.RecordType.DeveloperName'),
+          ...compared('$Record.What:Contact.RecordType.DeveloperName'),
           '</rules>',
         ),
       ],
       (source) => {
-        const type = source.file('objects/Invoice__c/recordTypes/Special.recordType-meta.xml', xml('RecordType'));
-        source.listed.push({ type: 'RecordType', fullName: 'Invoice__c.Special', files: [type] });
+        for (const object of ['Invoice__c', 'Account', 'Group']) {
+          const type = source.file(`objects/${object}/recordTypes/Special.recordType-meta.xml`, xml('RecordType'));
+          source.listed.push({ type: 'RecordType', fullName: `${object}.Special`, files: [type] });
+        }
       },
     );
-    // The relationship `What` of a task leads to the object it says. An account of the snapshot has no record type
-    // `Special`, so that text names nothing.
+    // The relationship `What` of a task leads to the object it says, and `Owner:Queue` to a group, as a merge field
+    // reads it. A contact of the snapshot has no record type `Special`, so that text names nothing.
     expect(from(analysis, 'kind')).toEqual([
       '13:41 reads CustomField:task.whatid [What] path confirmed',
       '13:57 reads CustomField:invoice__c.recordtypeid [RecordType] path confirmed',
@@ -1193,6 +1197,15 @@ describe('small flows that are written here', () => {
       '20:41 reads CustomField:task.whatid [What] path confirmed',
       '20:54 reads CustomField:account.recordtypeid [RecordType] path confirmed',
       '20:65 reads CustomField:recordtype.developername [DeveloperName] path confirmed',
+      '23:30 references RecordType:account.special [Special] text probable',
+      '27:41 reads CustomField:task.whatid [What] path confirmed',
+      '27:57 reads CustomField:invoice__c.ownerid [Owner] path confirmed',
+      '27:69 reads CustomField:group.recordtypeid [RecordType] path confirmed',
+      '27:80 reads CustomField:recordtype.developername [DeveloperName] path confirmed',
+      '30:30 references RecordType:group.special [Special] text probable',
+      '34:41 reads CustomField:task.whatid [What] path confirmed',
+      '34:54 reads CustomField:contact.recordtypeid [RecordType] path confirmed',
+      '34:65 reads CustomField:recordtype.developername [DeveloperName] path confirmed',
     ]);
     expect(analysis.issues).toEqual([]);
   });
