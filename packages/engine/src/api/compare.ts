@@ -16,6 +16,7 @@ import { accessChanges, type AccessChanges, type AccessSide } from '../engines/a
 import { compareSnapshots, type ComparedComponent, type ComparedSide } from '../engines/compare.ts';
 import { kindOfLine } from '../engines/defaults.ts';
 import type { Difference } from '../engines/meaning.ts';
+import { RETRIEVE_DEPENDENT_TYPES } from '../sources/chunks.ts';
 import { resolveComponents } from '../sources/resolve.ts';
 import { readReferences, readSnapshotContents } from '../store/contents.ts';
 import { sqlGraph } from '../store/graph.ts';
@@ -252,6 +253,13 @@ export interface ComparisonReport {
     readonly type: string;
     readonly fullName: string;
   }[];
+  /**
+   * Where a side is a snapshot of an org: each type of `RETRIEVE_DEPENDENT_TYPES` of which components are changed, with
+   * how many, sorted by type (decision record 0154). An org hands out a file of such a type with the entries of what
+   * else its retrieve asks for, and a snapshot holds it as its chunk gave it: two snapshots whose chunks differ can
+   * differ in it for that alone, so such a change may be none. Empty between two repositories.
+   */
+  readonly retrieveDependent: readonly { readonly type: string; readonly components: number }[];
   /**
    * With `access`: the access the second snapshot gives and the first does not, and the other way round (decision
    * record 0132). `null` without it.
@@ -565,15 +573,22 @@ export async function compareOf(
       snapshot.componentsNotPlaced === 0 &&
       (!analysed || snapshot.analysisErrors === 0),
   );
+  const sorted = [...types].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const ofAnOrg = one.snapshot.kind !== 'git' || other.snapshot.kind !== 'git';
   return {
     first: one.snapshot,
     second: other.snapshot,
     analysis: comparison.analysis,
     complete,
-    types: [...types].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([type, counts]) => ({ type, ...counts })),
+    types: sorted.map(([type, counts]) => ({ type, ...counts })),
     components,
     notRead,
     notCompared: comparison.notCompared,
+    retrieveDependent: ofAnOrg
+      ? sorted.flatMap(([type, counts]) =>
+          RETRIEVE_DEPENDENT_TYPES.has(type) && counts.changed > 0 ? [{ type, components: counts.changed }] : [],
+        )
+      : [],
     access: query.access === true ? accessOfComparison(store, one, other, analysed) : null,
   };
 }

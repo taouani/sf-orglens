@@ -56,6 +56,7 @@ afterEach(() => {
   reports.change = null;
   mock.withheld = [];
   mock.packaged = [];
+  mock.extraFiles = {};
   // The home folder of the test process is an empty folder of its own (tools/vitest-setup.js).
   rmSync(join(homedir(), '.sfdx'), { recursive: true, force: true });
   dirs.cleanUp();
@@ -391,6 +392,59 @@ describe('orglens compare', () => {
       ['ApexClass:greetertest', 'removed'],
       ['ApexClass:repoonly', 'added'],
     ]);
+  });
+
+  it('says where a changed component is a translation, which a chunk alone can change (record 0154)', async () => {
+    const dir = dirs.next();
+    const translation = (entries: string): string =>
+      `<?xml version="1.0" encoding="UTF-8"?>\n<Translations xmlns="http://soap.sforce.com/2006/04/metadata">${entries}</Translations>\n`;
+    const tab = '<customTabs><label>Factures</label><name>Invoice__c</name></customTabs>';
+    const files: Record<string, string> = {
+      'sfdx-project.json': JSON.stringify({ packageDirectories: [{ path: 'force-app', default: true }] }),
+      'force-app/main/default/classes/Greeter.cls': 'public class Greeter {}\n',
+      'force-app/main/default/classes/Greeter.cls-meta.xml':
+        '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n    <apiVersion>66.0</apiVersion>\n    <status>Active</status>\n</ApexClass>\n',
+      'force-app/main/default/translations/fr.translation-meta.xml': translation(tab),
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, 'project', path)), { recursive: true });
+      writeFileSync(join(dir, 'project', path), text);
+    }
+    writeFileSync(
+      join(dir, 'orglens.toml'),
+      `schema_version = 1\n[sources.prod]\nkind = "org"\norg_id = "${mock.orgId}"\n[sources.repo]\nkind = "git"\nrepo = "project"\ntracks = "prod"\n`,
+    );
+    mock.classes = { Greeter: 'public class Greeter {}\n' };
+    // The org hands out the translation with an entry more, as a retrieve that asks for more than the tab would.
+    mock.extraFiles = {
+      'translations/fr.translation': translation(
+        `<customLabels><label>Montant</label><name>Amount</name></customLabels>${tab}`,
+      ),
+    };
+    mock.dependencies = [];
+    const env = {
+      ORGLENS_JWT_PROD_LOGIN_URL: mock.url,
+      ORGLENS_JWT_PROD_USERNAME: 'ci@example.com',
+      ORGLENS_JWT_PROD_CLIENT_ID: 'client-id',
+      ORGLENS_JWT_PROD_KEY: pair.privateKey,
+    };
+    expect(await orglens(dir, ['snapshot', 'prod'], env)).toMatchObject({ code: 0 });
+    await snapshot(dir, 'repo');
+
+    const shown = await orglens(dir, ['compare', 'repo']);
+    expect(shown).toMatchObject({ code: 0, stderr: '' });
+    expect(shown.stdout).toContain(
+      '\n1 changed component is a translation, Translations 1. An org hands out a translation with the entries of what else its retrieve asks for, so two snapshots whose chunks differ can differ in one for that alone, and such a change may be none.\n',
+    );
+    const json = await orglensJson(dir, ['compare', 'repo']);
+    const data = json.data as Engine.ComparisonReport;
+    expect(data.components.map((one) => [one.key, one.change])).toEqual([['Translations:fr', 'changed']]);
+    expect(data.retrieveDependent).toEqual([{ type: 'Translations', components: 1 }]);
+
+    // Two snapshots of the repository: the line is not there.
+    const alone = await orglens(dir, ['compare', 'repo', 'repo']);
+    expect(alone).toMatchObject({ code: 0, stderr: '' });
+    expect(alone.stdout).not.toContain('chunks differ');
   });
 
   it('names a snapshot that is not analysed once, and the two versions that analysed two', async () => {

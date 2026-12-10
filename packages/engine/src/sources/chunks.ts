@@ -20,6 +20,21 @@ import { byCodeUnit } from './tree.ts';
 export const DEFAULT_CHUNK_WEIGHT = 3_000;
 
 /**
+ * The types whose file, as far as is known, an org hands out with only the entries of the other components its
+ * retrieve asks for: the translations (decision record 0154). Run 45 of "Live org" showed a translation of an object
+ * and the translations of a language differ between two snapshots of the test org whose chunks differed. A snapshot of
+ * an org holds such a file as its chunk gave it, so two snapshots whose chunks differ can differ in it for that alone.
+ * The other three are here by their kind, which no run showed.
+ */
+export const RETRIEVE_DEPENDENT_TYPES: ReadonlySet<string> = new Set([
+  'CustomFieldTranslation',
+  'CustomObjectTranslation',
+  'GlobalValueSetTranslation',
+  'StandardValueSetTranslation',
+  'Translations',
+]);
+
+/**
  * The estimated number of files of one component, for types that have
  * more than the usual two or that are large. These are estimates, not
  * measurements. A wrong one costs a split, not a wrong snapshot.

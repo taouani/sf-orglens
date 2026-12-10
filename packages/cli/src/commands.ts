@@ -3038,6 +3038,13 @@ function compareLines(report: ComparisonReport): string[] {
       ),
     );
   }
+  if (report.retrieveDependent.length > 0) {
+    const changedOnes = report.retrieveDependent.reduce((sum, one) => sum + one.components, 0);
+    lines.push(
+      '',
+      `${count(changedOnes, 'changed component is a translation', 'changed components are translations')}, ${report.retrieveDependent.map((one) => `${one.type} ${String(one.components)}`).join(', ')}. An org hands out a translation with the entries of what else its retrieve asks for, so two snapshots whose chunks differ can differ in one for that alone, and such a change may be none.`,
+    );
+  }
 
   const changed = report.components.filter((component) => component.change === 'changed');
   if (changed.length > 0) {

@@ -1,7 +1,14 @@
 import { join } from 'node:path';
+import { RegistryAccess } from '@salesforce/source-deploy-retrieve';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { OrgSource } from '../src/core/config/config.ts';
-import { membersOf, partsWithOwnFiles, planChunks, splitMembers } from '../src/sources/chunks.ts';
+import {
+  membersOf,
+  partsWithOwnFiles,
+  planChunks,
+  RETRIEVE_DEPENDENT_TYPES,
+  splitMembers,
+} from '../src/sources/chunks.ts';
 import { takeInventory, type Inventory } from '../src/sources/inventory.ts';
 import {
   metadataApi,
@@ -755,5 +762,19 @@ describe('the inventory of the mock org', () => {
       'Tax_Code__c',
       'User',
     ]);
+  });
+});
+
+describe('the types a chunk can change (decision record 0154)', () => {
+  it('are the translations the record names, each a type of the Salesforce library', () => {
+    expect([...RETRIEVE_DEPENDENT_TYPES].sort()).toEqual([
+      'CustomFieldTranslation',
+      'CustomObjectTranslation',
+      'GlobalValueSetTranslation',
+      'StandardValueSetTranslation',
+      'Translations',
+    ]);
+    const registry = new RegistryAccess();
+    for (const name of RETRIEVE_DEPENDENT_TYPES) expect(registry.getTypeByName(name).name).toBe(name);
   });
 });

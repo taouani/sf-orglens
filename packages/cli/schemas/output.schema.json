@@ -2150,6 +2150,7 @@
         "components",
         "notRead",
         "notCompared",
+        "retrieveDependent",
         "access"
       ],
       "additionalProperties": false,
@@ -2243,6 +2244,27 @@
               "side": { "enum": ["first", "second"] },
               "type": { "type": "string" },
               "fullName": { "type": "string" }
+            }
+          }
+        },
+        "retrieveDependent": {
+          "description": "Where a side is a snapshot of an org: each type of translation of which components are changed, with how many, sorted by type. An org hands out such a file with the entries of what else its retrieve asks for, so two snapshots whose chunks differ can differ in it for that alone, and such a change may be none. Empty between two repositories.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "components"],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "CustomFieldTranslation",
+                  "CustomObjectTranslation",
+                  "GlobalValueSetTranslation",
+                  "StandardValueSetTranslation",
+                  "Translations"
+                ]
+              },
+              "components": { "type": "integer", "minimum": 1 }
             }
           }
         },
