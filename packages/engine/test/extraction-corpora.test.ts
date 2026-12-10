@@ -257,6 +257,13 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * `update as user securityDecision.getRecords()` and the like, and PMM 3 and 3, at `insert`, `update` and
  * `Database.upsert` of `ServiceDeliveryDomain`. Each of the 7 places was read by hand. `EXPECTED_SHARING` below counts
  * the keywords of sharing and the checks of access of every codebase against finding 6 of the Phase 4 plan.
+ *
+ * Since 9 December 2026 Apex names a custom label as `Label.Name`, `System.Label.Name` or `Label.ns.Name`, and a
+ * Visualforce page as `Page.Name` (decision record 0136): a reference with the `via` `token`. Nebula Logger has 3 more
+ * `token`, all of pages, NPSP 2,294 (2,178 of labels, 134 of them `probable`, of a namespace no file of NPSP defines, and
+ * 116 of pages), PMM 39, V4S 131 (109 of labels and 22 of pages), Outbound Funds 25 and EDA 1,245, all of labels. A
+ * script compared the references of every codebase one by one with those of the version before: nothing else was
+ * added, none was taken away, and no resolution changed. It checked each of the 3,737 against the text at its place.
  */
 interface Expected {
   readonly components: number;
@@ -319,7 +326,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       summary: 16,
       tag: 10,
       text: 106,
-      token: 1006,
+      token: 1009,
       type: 4022,
       value: 6,
       'value-set': 2,
@@ -356,7 +363,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tag: 222,
       template: 2,
       text: 1925,
-      token: 4053,
+      token: 6347,
       type: 26_036,
       value: 318,
       'value-set': 2,
@@ -392,7 +399,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       sosl: 4,
       tag: 66,
       text: 52,
-      token: 896,
+      token: 935,
       type: 1816,
       value: 25,
     },
@@ -425,7 +432,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       summary: 24,
       template: 13,
       text: 197,
-      token: 189,
+      token: 320,
       type: 973,
     },
     issues: { PATH_NOT_FOLLOWED: 207 },
@@ -455,7 +462,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       summary: 6,
       tag: 1,
       text: 4,
-      token: 104,
+      token: 129,
       type: 239,
     },
     issues: { PATH_NOT_FOLLOWED: 13 },
@@ -518,7 +525,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       soql: 5678,
       tag: 145,
       text: 659,
-      token: 510,
+      token: 1755,
       type: 12_910,
     },
     issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 466 },
