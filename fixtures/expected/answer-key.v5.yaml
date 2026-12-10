@@ -2307,13 +2307,13 @@ negatives:
   - { file: force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml, line: 250, match: Invoice__c, not: CustomObject:invoice__c, why: "The lookup field of the line, not the object." }
   - { file: force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml, line: 67, match: Name, not: CustomField:invoice__c.name, why: "The name of the tax code, which the choice set reads, not of the invoice." }
   - { file: force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml, line: 122, match: Invoice__c, not: CustomObject:invoice__c, why: "The lookup field of the line, not the object." }
-  - { file: force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml, line: 27, match: Invoice__c, not: CustomObject:invoice__c, why: "The lookup field of the line, not the object. Added in version 5." }
   - { file: force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml, line: 269, match: Amount__c, not: CustomField:invoice__c.amount__c, why: "The text of a screen, outside a merge field." }
   - { file: force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml, line: 313, match: Tax_Rate__c, not: CustomField:invoice__c.tax_rate__c, why: "The text of a text template, outside a merge field." }
   - { file: force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml, line: 26, match: Status__c, not: CustomField:invoice__c.status__c, why: The description of a flow is text. }
   - { file: force-app/main/default/flows/Invoice_Sent_Process.flow-meta.xml, line: 37, match: Status__c, not: CustomField:invoice__c.status__c, why: "The formula as the Process Builder shows it, kept as a text beside the formula that runs." }
   - { file: force-app/main/default/flows/Invoice_Sent_Process.flow-meta.xml, line: 37, match: Is_Key_Account__c, not: CustomField:account.is_key_account__c, why: "The formula as the Process Builder shows it, kept as a text beside the formula that runs." }
   - { file: force-app/main/default/flows/Invoice_Sent_Process.flow-meta.xml, line: 90, match: Invoice__c, not: CustomObject:invoice__c, why: A value the Process Builder keeps for its own screen. The element names its object in another line. }
+  - { file: force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml, line: 27, match: Invoice__c, not: CustomObject:invoice__c, why: "The lookup field of the line, not the object. Added in version 5." }
   - { file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml, line: 23, match: Status__c, not: CustomField:invoice__c.status__c, why: The description of a field update is text. }
   - { file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml, line: 34, match: Amount__c, not: CustomField:invoice__c.amount__c, why: Text inside a formula. }
   - { file: force-app/main/default/workflows/Invoice__c.workflow-meta.xml, line: 122, match: Amount__c, not: CustomField:invoice__c.amount__c, why: The description of a task is text. }

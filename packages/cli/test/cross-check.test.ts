@@ -220,7 +220,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'ApexClass:parsertorture          CustomObject:aggregateresult',
       '',
       // A flow that names a lookup field reaches the object through the field (decision record 0159).
-      'Salesforce reports this reference from a flow to an object. The flow names a lookup field that leads to the object, and no field of it. The analysis has the reference to the field, which refers to the object, and it is no error:',
+      'Salesforce reports this reference from a flow to an object. The flow names a lookup field that leads to the object, and no field or other part of it. The analysis has the reference to the field, which refers to the object, and it is no error:',
       'FROM                      TO',
       'Flow:invoice_line_orphan  CustomObject:invoice__c',
       '',

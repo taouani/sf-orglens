@@ -929,19 +929,35 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     });
 
     // A version before decision record 0159 counted a pair from a flow to the object of a lookup field it names in
-    // `missed`, and stored no `throughLookup`. Its comparison is shown with that list empty.
+    // `missed`, and stored no `throughLookup`. Its comparison is shown as it was, with that list empty, until `analyse`
+    // compares again.
     it('shows a comparison an earlier version stored without the pairs through a lookup field, with none', async () => {
+      // The flow of the gate names the lookup field of the line to its invoice, and no field of the invoice. The mock
+      // org reports the pair here, as the large org did for such flows.
+      dependencies.rows.push(dependencyRow(metadata, ['Flow', 'Invoice_Line_Orphan'], ['CustomObject', 'Invoice__c']));
       const dir = workspaceDir();
       const report = await snap(dir);
-      expect(report.crossCheck?.comparison?.throughLookup).toEqual([]);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.throughLookup).toEqual([{ from: 'Flow:invoice_line_orphan', to: 'CustomObject:invoice__c' }]);
+      expect(comparison.missed).toEqual([]);
+      const earlier = [...comparison.missed, ...comparison.throughLookup];
       const store = openStore({ path: databaseOf(dir), driver });
       try {
-        store.run(`UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.throughLookup')`);
+        store.run(
+          `UPDATE snapshot_analysis SET cross_check = json_set(json_remove(cross_check, '$.throughLookup'), '$.missed', json(?))`,
+          JSON.stringify(earlier),
+        );
       } finally {
         store.close();
       }
       const workspace = await openWorkspace({ root: dir, env });
-      expect((await workspace.coverage('prod')).crossCheck).toEqual(report.crossCheck);
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({
+        ...report.crossCheck,
+        comparison: { ...comparison, missed: earlier, throughLookup: [] },
+      });
+      // `analyse` compares again, and the pair is counted apart.
+      expect((await workspace.analyse('prod')).crossCheck).toEqual(report.crossCheck);
       // A list that is not one is not shown.
       const broken = openStore({ path: databaseOf(dir), driver });
       try {

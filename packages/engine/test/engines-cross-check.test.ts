@@ -1177,7 +1177,13 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           { from: TRIGGER, to: AGGREGATE },
         ],
       });
-      expect(result.agreed + result.coveredByPart + result.missed.length + result.noMetadata.length).toBe(result.pairs);
+      expect(
+        result.agreed +
+          result.coveredByPart +
+          result.missed.length +
+          result.noMetadata.length +
+          result.throughLookup.length,
+      ).toBe(result.pairs);
       // Only the pair to another standard object is an issue.
       expect(crossCheckIssues(result, TYPES).map(({ details }) => details)).toEqual([
         { from: SERVICE, to: ACCOUNT, origin: 'dependency-api' },
@@ -1210,7 +1216,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     });
   });
 
-  it('adds up: every row is counted once, and every pair is agreed, covered, missed or not read', () => {
+  it('adds up: every row is counted once, and every pair is agreed, covered, missed or counted apart', () => {
     const rule = end('ValidationRule', 'Invoice__c.Amount_Positive');
     const rows = [
       row(rule, end('CustomField', 'Invoice__c.Amount__c')),
@@ -1225,7 +1231,12 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     const { rowsNotAnalysed, rowsNotMatched, rowsNotHeld, rowsOtherVersion, rowsCompared } = result;
     expect(rowsNotAnalysed + rowsNotMatched + rowsNotHeld + rowsOtherVersion + rowsCompared).toBe(result.rows);
     expect(
-      result.agreed + result.coveredByPart + result.missed.length + result.notRead.length + result.noMetadata.length,
+      result.agreed +
+        result.coveredByPart +
+        result.missed.length +
+        result.notRead.length +
+        result.noMetadata.length +
+        result.throughLookup.length,
     ).toBe(result.pairs);
     expect(result).toMatchObject({ pairs: 3, agreed: 1, coveredByPart: 1, missed: [{ from: POSITIVE, to: STATUS }] });
     // The same rows in another order give the same result.

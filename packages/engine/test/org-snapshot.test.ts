@@ -511,7 +511,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         { type: 'EmailTemplate', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         { type: 'ExternalCredential', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'FieldSet', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
-        // A flow is counted with its 57 elements.
+        // A flow is counted with its 60 elements.
         { type: 'Flow', listed: 8, retrieved: 8, analysed: 68, listing: 'ok', note: null, packaged: 0 },
         { type: 'FlowDefinition', listed: 8, retrieved: 8, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'GlobalValueSet', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },

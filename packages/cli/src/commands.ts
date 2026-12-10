@@ -785,8 +785,8 @@ function crossCheckLines(report: CoverageReport): string[] {
     ...pairLines(
       comparison.throughLookup,
       throughLookup === 1
-        ? 'Salesforce reports this reference from a flow to an object. The flow names a lookup field that leads to the object, and no field of it. The analysis has the reference to the field, which refers to the object, and it is no error:'
-        : 'Salesforce reports these references from flows to objects. Each flow names a lookup field that leads to the object, and no field of it. The analysis has the references to the fields, which refer to the objects, and they are no error:',
+        ? 'Salesforce reports this reference from a flow to an object. The flow names a lookup field that leads to the object, and no field or other part of it. The analysis has the reference to the field, which refers to the object, and it is no error:'
+        : 'Salesforce reports these references from flows to objects. Each flow names a lookup field that leads to the object, and no field or other part of it. The analysis has the references to the fields, which refer to the objects, and they are no error:',
     ),
     ...pairLines(
       comparison.onlyOrgLens,

@@ -40,8 +40,10 @@ The statements below are choices of the author of this record. The maintainer ca
 2. **Only a pair from a flow counts there** (`lookupOf` of `engines/cross-check.ts`), as the large org showed it. A pair
    from Apex or from another type to the object of a lookup it names stays in `missed`, until an org shows that
    Salesforce reports it.
-3. **The field can have any name.** It counts where the analysis has the field leading to the object of the pair, by its
-   file or by the description of the org, whether or not the field is named like the object.
+3. **The field can have any name, and the flow can name it in any way.** It counts where the analysis has the field
+   referring to the object of the pair with the `via` `lookup`, which only the file of the field gives (`referenceTo`),
+   whether or not the field is named like the object. The reference of the flow to the field can be of any kind and of
+   any confidence, as the pair of the API is one of two components and says nothing of how the flow names the field.
 4. **A pair is counted there only where the analysis lacks it**, after the pairs it has, those it has through a part of
    the object, those an expression names (`notRead`) and those to a type that holds no metadata (`noMetadata`). A flow
    that names a field of the object has its pair covered by that part already.
@@ -68,7 +70,13 @@ The statements below are choices of the author of this record. The maintainer ca
   nowhere if it does not. The org of the maintainer shows how many of its pairs of this kind move out of `missed` in work
   package 5.
 - The other pairs from a flow to an object that the large org showed, where no lookup of the flow leads to the object,
-  stay in `missed`.
+  stay in `missed`. So does a pair through a lookup whose file names no object, such as a standard lookup of an object
+  every org has: the description of the org steers how a relationship is walked (record
+  [0141](0141-every-reader-walks-a-relationship-the-description-names.md)), but makes no reference
+  from the field to the object, so an answer about the object would not hold the flow either.
+- A flow that names the lookup field and also the object in a way the analysis does not read has the second miss hidden
+  behind the first: the pair is counted here, as the API names only the two components. An answer about the object
+  still holds the flow, through the field.
 - `engines-cross-check.test.ts` holds a pair to the object a lookup of a flow leads to, and `org-cross-check.test.ts` a
   stored comparison without the field. `packages/cli/test/cross-check.test.ts` holds the text and the JSON. The tests of
   the flows hold the references of the new flow against key v5.

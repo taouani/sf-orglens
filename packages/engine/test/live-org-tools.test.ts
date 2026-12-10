@@ -3805,6 +3805,22 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expectNoSecret(output);
   });
 
+  it('counts apart a pair from a flow to the object of a lookup field it names, and names the pair', async () => {
+    // The flow of the gate names the lookup field of the line to its invoice, and no field of the invoice. Whether the
+    // test org reports the pair is not measured: here the mock org does (decision record 0159).
+    dependencies.rows.push(dependencyRow(metadata, ['Flow', 'Invoice_Line_Orphan'], ['CustomObject', 'Invoice__c']));
+    const { log, text } = collected();
+    await readOrg(log, { env: environment() });
+    const output = text();
+    expect(log.failed).toBe(false);
+    expect(output).toContain(
+      'Rows compared: 349, which are 349 pairs of components. The analysis has 337 of them, has 6 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 2 to a type of Apex that holds no metadata, has 1 from a flow through a lookup field that leads to the object, and missed 0.',
+    );
+    expect(output).toContain('- through a lookup  Flow:invoice_line_orphan -> CustomObject:invoice__c\n');
+    expect(output).not.toContain('REFERENCE_MISSED');
+    expectNoSecret(output);
+  });
+
   it('fails when the org has no Dependency API, and says with its code that nothing was compared', async () => {
     mock.dependencies = null;
     const { log, text } = collected();
