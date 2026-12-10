@@ -255,17 +255,18 @@ restrict who runs it, and whether the org takes "View All Fields" (`viewAllField
 profile that a deploy cannot create becomes a file of the repository only. What the first deploy says is written
 here when it has run.
 
-The correctness gate added six components, and changed no file that was there: a trigger whose statement starts with
+The correctness gate added seven components, and changed one file that was there: a trigger whose statement starts with
 `Trigger.new` (`InvoiceLineLimit`), which the grammar of the parser reads only once the reader repairs it (issue 112,
 decision record 0155), a class whose private helper `send` is handed the address of a request and has the name of the
 method of `Http` it calls (`InvoiceGatewayClient`, issue 125, decision record 0156), a class that updates the
-records of a query it writes as a text (`InvoiceResaver`, issue 173, decision record 0157), and a flow that runs before
+records of a query it writes as a text (`InvoiceResaver`, issue 173, decision record 0157), a flow that runs before
 a line is saved and names the lookup field `Invoice__c` of the line and no field of the invoice
 (`Invoice_Line_Orphan`, decision record 0159), so that the test org can show whether Salesforce reports the object
-the field leads to, and a Visualforce component (`InvoiceLinesTable`) with a Visualforce email template that holds it
-as a tag (`Invoice_Lines_Summary`, decision record 0163), so that the test org can show whether Salesforce reports the
-component for the template. Runs 48 and 50 of "Live org" deployed the first four, and the last two are not deployed
-yet.
+the field leads to, a Lightning page of invoices (`Invoice_Record_Page`) that the application `Billing`, the file it
+changed, assigns to the records of invoices (decision record 0160), and a Visualforce component (`InvoiceLinesTable`)
+with a Visualforce email template that holds it as a tag (`Invoice_Lines_Summary`, decision record 0163), so that the
+test org can show whether Salesforce reports the component for the template. Runs 48 and 50 of "Live org" deployed
+the first five, and the last two are not deployed yet.
 
 ## The answer key
 

@@ -306,8 +306,8 @@ describe('an email template', () => {
     expect(told(more, TEMPLATE)).toEqual(['2:4 references ApexComponent:lantern [LANTERN] resolved tag']);
     expect(issuesOf(more)).toEqual([]);
 
-    // Where the markup cannot be read on, in a comment or a tag that is not closed, a tag after that place is not
-    // read, and the warning shows the line where it starts. The merge fields are read whole.
+    // Where the markup cannot be read on, in a comment, a tag or a section of CDATA that is not closed, a tag after that
+    // place is not read, and the warning shows the line where it starts. The merge fields are read whole.
     const notClosed = async (body: string): Promise<Awaited<ReturnType<typeof analysed>>> =>
       analysed(withTemplate(['<name>Overdue</name>', '<type>visualforce</type>'], body, withComponent));
     const comment = await notClosed(
@@ -325,6 +325,11 @@ describe('an email template', () => {
     expect(told(tag, TEMPLATE)).toEqual(['2:4 references ApexComponent:lantern [Lantern] resolved tag']);
     expect(issuesOf(tag)).toEqual([
       `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 2: the markup holds "<c:Wick title="x", which starts a tag that is not closed, so the markup is not read after it. A Visualforce component a tag there names is not known.`,
+    ]);
+    const section = await notClosed('<messaging:emailTemplate subject="Overdue">\n<c:Lantern/> <![CDATA[ <c:Wick/>');
+    expect(told(section, TEMPLATE)).toEqual(['2:4 references ApexComponent:lantern [Lantern] resolved tag']);
+    expect(issuesOf(section)).toEqual([
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 2: the markup holds "<![CDATA[ <c:Wick/>", which starts a section of CDATA that is not closed, so the markup is not read after it. A Visualforce component a tag there names is not known.`,
     ]);
 
     // The body of a template of another kind is no markup: a tag in it names nothing.

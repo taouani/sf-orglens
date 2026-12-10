@@ -32,13 +32,15 @@ The statements below are choices of the author of this record. The maintainer ca
    namespace, which names a component of a managed package, and a tag of the namespace `c` whose name is not built as
    the name of a component, are the warning `NAME_NOT_READ` of the template, as a tag of an Aura component of another
    namespace is (record [0095](0095-aura-components.md)). Where the reader of markup cannot read the body on, at a
-   comment or a tag that is not closed, the warning `NAME_NOT_READ` shows the line where it starts and says which of
-   the two it is, since a tag after that place is not read. It is no `FILE_NOT_READ`, as for the markup of a Lightning
-   web component, an Aura component or a page: the merge fields of the body are read whole all the same, and only the
-   tags after that place are not known. A tag without a namespace, such as `<p>`, names nothing, and neither does an
-   end tag, a tag in a comment or the text of an attribute.
+   comment, a tag or a section of CDATA that is not closed, the warning `NAME_NOT_READ` shows the line where it starts
+   and says which of the three it is, since a tag after that place is not read. It is no `FILE_NOT_READ`, as for the
+   markup of a Lightning web component, an Aura component or a page: the merge fields of the body are read whole all the
+   same, and only the tags after that place are not known. A tag without a namespace, such as `<p>`, names nothing, and
+   neither does an end tag, a tag in a comment or the text of an attribute.
 3. **Nothing else of the markup is read.** The attributes of a tag are read only as the merge fields they hold. The
-   body of a template of another kind is no markup, and a tag in it names nothing.
+   body of a template of another kind is no markup, and a tag in it names nothing. What an element `script` or `style`
+   holds is no markup to the reader, as in a Lightning web component, so a tag `<c:Name>` written there names nothing
+   and gives no warning. Whether Visualforce reads such a tag there is not verified `[unverified]`.
 4. **`ApexComponent` stays a target, and nothing of it is analysed.** A Visualforce component is not read, as before
    (record [0096](0096-visualforce-pages.md)). An answer about what refers to a component of a snapshot that holds a
    Visualforce component lists `ApexComponent` among the types not analysed: what its markup names is not read, and
@@ -50,13 +52,18 @@ The statements below are choices of the author of this record. The maintainer ca
    `InvoiceTotalsBox`, and changes the text of `InvoiceLinesTable`, and `delete-component` deletes `InvoiceLinesTable`
    with the template that holds it. Both start from `base`. Key v5 holds the references of the template, and what the
    step `validate` of "Live org" says of the delete is not measured yet.
+6. **The rules of what breaks get no line for a template that holds a component** (record
+   [0122](0122-the-verdicts-of-a-change.md)): an answer about the delete of a component gives the template `unknown`,
+   as for any reference no line covers. The markup of a Lightning web component and of an Aura component refuses the
+   delete of what a tag names, and a template may do the same, but nothing measured it. The step `validate` asks the
+   test org to delete the component alone while the template holds it, and a line follows what it answers.
 
 ## Consequences
 
 - `extraction-templates-and-actions.test.ts` holds the reader on templates written for the purpose: a tag of the
   project in any case, with its end tag, a component the snapshot does not hold, tags of Salesforce, a tag of another
-  namespace and one whose name is no name, a tag in a comment and in the text of an attribute, a comment and a tag that
-  are not closed, and a template of another kind. `fixture-key.test.ts` holds the
+  namespace and one whose name is no name, a tag in a comment and in the text of an attribute, a comment, a tag and a
+  section of CDATA that are not closed, and a template of another kind. `fixture-key.test.ts` holds the
   places of the references of the markup of a template: the objects in the two attributes of its first element, and a
   component as a tag.
 - The cross-check compares the rows from a template as before (record 0077), so a pair from a Visualforce template to

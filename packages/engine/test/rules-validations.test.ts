@@ -134,7 +134,7 @@ const SAID: readonly Said[] = [
 /**
  * The commits of the history whose validations no run measured yet: `delete-component` deletes the Visualforce
  * component of the fixture project with the email template that holds it (decision record 0163). The step `validate`
- * of "Live org" measures them.
+ * of "Live org" measures it.
  */
 const NOT_MEASURED: ReadonlySet<string> = new Set(['delete-component']);
 

@@ -111,7 +111,6 @@ function componentsInMarkup(body: TextDocument): { references: RawReference[]; u
   const place = placesInText(body);
   const references: RawReference[] = [];
   const unread: Unread[] = [];
-  const shown = (from: number, to: number): string => cut(body.text.slice(from, to), LONGEST_TEXT_SHOWN);
   const read = readMarkup(body.text);
   for (const element of read.elements) {
     const colon = element.name.indexOf(':');
@@ -125,7 +124,7 @@ function componentsInMarkup(body: TextDocument): { references: RawReference[]; u
       const { line, column } = place(element.start, element.start);
       unread.push({
         element: '',
-        text: shown(element.start, element.start + element.name.length),
+        text: cut(element.name, LONGEST_TEXT_SHOWN),
         line,
         column,
         why: 'tag',
