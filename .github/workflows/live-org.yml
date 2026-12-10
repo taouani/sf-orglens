@@ -31,6 +31,12 @@ name: Live org
 #           refresh holds something else than the whole snapshot and
 #           the org did not change it in between. After it the org
 #           holds the fixture project as before.
+#   chunks  takes three whole snapshots of the test org, the second with
+#           smaller chunks, and holds them against each other with the
+#           comparison of the engine (decision record 0154). It prints by
+#           type what the second holds otherwise than the first and the
+#           third, which hold it alike, and what the first and the third
+#           hold otherwise. It sends nothing to the org.
 #   probe   asks the org what Salesforce itself knows about references: the
 #           rows of the Dependency API and the symbol tables of the Apex
 #           compiler, both through the Tooling API, and which versions of
@@ -62,7 +68,7 @@ name: Live org
 #           Nothing is changed in the org. An answer that does not say
 #           that a validation is only checked ends the step at once.
 #
-# The steps run in this order: deploy, draft, read, refresh, probe, access, dates, validate.
+# The steps run in this order: deploy, draft, read, refresh, chunks, probe, access, dates, validate.
 # A step that fails ends the run.
 #
 # The secrets belong to the environment "live-org", which hands them only to
@@ -102,6 +108,7 @@ on:
           - read and probe
           - refresh
           - read and refresh
+          - chunks
           - draft
           - draft, read and probe
           - access
@@ -202,6 +209,17 @@ jobs:
           ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/refresh-org.ts
+      # Three whole snapshots of the org. The tool starts none after 40 minutes and waits for none after 50.
+      - name: Measure what the chunks of a snapshot change
+        if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'chunks')
+        timeout-minutes: 60
+        env:
+          ORGLENS_JWT_TEST_ORG_LOGIN_URL: ${{ secrets.ORGLENS_TEST_ORG_LOGIN_URL }}
+          ORGLENS_JWT_TEST_ORG_USERNAME: ${{ secrets.ORGLENS_TEST_ORG_USERNAME }}
+          ORGLENS_JWT_TEST_ORG_CLIENT_ID: ${{ secrets.ORGLENS_TEST_ORG_CLIENT_ID }}
+          ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
+          SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
+        run: node --no-warnings packages/engine/test/live/chunks-org.ts
       - name: Ask Salesforce about references
         if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'probe')
         timeout-minutes: 30
