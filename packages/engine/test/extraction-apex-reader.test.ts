@@ -257,7 +257,7 @@ describe('the reader of Apex', () => {
     const { target } = second.then.expr;
     if (target?.kind !== 'dot') throw new Error('No dot.');
     expect(target.target).toEqual({ kind: 'name', name: { text: 'trigger', at: at(source, 'trigger.old') } });
-    // In a class the name is no keyword of the grammar, but a statement that starts with it is repaired as well.
+    // In a class the grammar reads it as the keyword too, and the statement is repaired the same way.
     const inClass = 'public class C { void m() { Trigger.new.clear(); } }';
     const [statement] = methodBody(onlyType(reader.parseUnit(inClass, 'class')).members[0]);
     if (statement?.kind !== 'expr' || statement.expr.kind !== 'call' || statement.expr.target?.kind !== 'dot')

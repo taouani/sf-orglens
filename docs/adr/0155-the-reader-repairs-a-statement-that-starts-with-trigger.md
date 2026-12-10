@@ -39,18 +39,19 @@ The statements below are choices of the author of this record. The maintainer ca
 4. **The fixture project has a new trigger, `InvoiceLineLimit`**, whose statement starts with `Trigger.new[0]`, and
    answer key v5 keys its two references. No file that version 4 keys changed. The second parser reads the trigger and
    the statements of the issue to the same model as the reader of the engine, which the tests hold.
-5. **Point 3 of the consequences of record 0139 is changed**: a form is repaired where it was seen in an org, or where
-   an issue the plan of the gate corrects names it, and in both cases only where the second parser reads it.
+5. **The last point of the consequences of record 0139 is changed**: a form is repaired where it was seen in an org, or
+   where an issue the plan of the gate corrects names it, and in both cases only where the second parser reads it.
 
 ## Consequences
 
 - A class or a trigger with a statement that starts with `Trigger.` is read like any other. Its references, such as
   the fields it reads on `Trigger.new`, are found, and the component is no longer `APEX_MALFORMED`.
-- Other words at the start of a statement were checked with the grammar, in a class, after the repair: the names of
-  the system classes of Apex, such as `Database`, `Schema`, `System`, `Test`, `Type`, `Search` and `JSON`, the types of
-  values, such as `String`, `List`, `Map`, `Set`, `Id` and `Object`, and the words of a query and of a modifier, 109
-  in all. Each is read where it can be a name. The words the grammar refuses there are keywords of Apex, such as
-  `insert`, `static`, `void`, `switch` and `new`. Whether Salesforce refuses each of them there too was not checked.
+- Other words at the start of a statement were checked by hand with the grammar, in a class, after the repair, and no
+  test holds the check: the names of the system classes of Apex, such as `Database`, `Schema`, `System`, `Test`, `Type`,
+  `Search` and `JSON`, the types of values, such as `String`, `List`, `Map`, `Set`, `Id` and `Object`, and the words of
+  a query and of a modifier, 109 in all. Each is read where it can be a name. The words the grammar refuses there are
+  keywords of Apex, such as `insert`, `static`, `void`, `switch` and `new`. Whether Salesforce refuses each of them
+  there too was not checked.
 - Not verified on the test org: the new trigger is deployed with the next run of "Live org" with the step
   `deploy and read`, which shows whether Salesforce takes it and what the Dependency API reports of it.
 - Not verified on a large org: whether its snapshots hold such a statement. One that does showed the class or the
