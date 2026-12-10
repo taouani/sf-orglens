@@ -183,6 +183,12 @@ export interface OrgSnapshotTuning {
   readonly chunkWeight: number;
   /** The bytes a chunk is filled up to, of the members whose sizes are known (`sources/chunks.ts`). */
   readonly chunkBytes: number;
+  /**
+   * Whether the chunks are planned by the sizes of the latest snapshot of the same org (decision record 0165). The step
+   * `chunks` of "Live org" plans each of its snapshots by the estimates, so that two of them ask for the same components
+   * in the same retrieves.
+   */
+  readonly sizedChunks: boolean;
   /** The pause before the state of a retrieve is asked for the first time. It doubles up to `pollMaxMs`. */
   readonly pollFirstMs: number;
   readonly pollMaxMs: number;
@@ -208,6 +214,7 @@ export interface OrgSnapshotTuning {
 const DEFAULT_TUNING: OrgSnapshotTuning = {
   chunkWeight: DEFAULT_CHUNK_WEIGHT,
   chunkBytes: DEFAULT_CHUNK_BYTES,
+  sizedChunks: true,
   pollFirstMs: 250,
   pollMaxMs: 5_000,
   jobMs: 30 * 60_000,
@@ -780,7 +787,8 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
         takenOver.size === 0
           ? inventory
           : { ...inventory, items: inventory.items.filter((item) => !takenOver.has(`${item.type}\n${item.fullName}`)) };
-      const sizedBy = latest !== undefined && latest.notRefreshed !== 'org' ? latest.snapshot.id : null;
+      const sizedBy =
+        tuning.sizedChunks && latest !== undefined && latest.notRefreshed !== 'org' ? latest.snapshot.id : null;
       const measured = sizedBy === null ? [] : sizesOf(store, sizedBy);
       const chunks = planChunks(toRetrieve, tuning.chunkWeight, measured, tuning.chunkBytes);
       const listed = new Map<string, number>();
