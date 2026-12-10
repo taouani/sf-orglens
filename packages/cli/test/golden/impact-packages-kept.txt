@@ -1,5 +1,5 @@
 What refers to CustomField:account.credit_limit__c (Account.Credit_Limit__c), in snapshot #1 of "fixture".
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
 27 components refer to it, 14 of them directly.
 5 of them are tests, in 2 test classes, and TEST marks them.
@@ -37,6 +37,7 @@ DEPTH  COMPONENT                                                            TEST
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexComponent             1       1          no
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
 CustomTab                 1       1          no

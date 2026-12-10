@@ -94,3 +94,71 @@ the entries of what else its retrieve asks for, holds here for the three types `
 choice between retrieving a translation with what it translates and leaving the type out of the comparison to the
 maintainer with these numbers, and step 1 of the faster refresh (record
 [0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md)) waits for it.
+
+## 3. Run 50: the flow through a lookup and the page of an application (records 0159 and 0160)
+
+Run 50 ran the step `deploy and read` on 10 December 2026, started at 15:52 UTC, at the commit of pull request 219
+(`9b97e6e`). It is the first run with the flow `Invoice_Line_Orphan`, which record
+[0159](../../adr/0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md) added to the fixture project, and the
+Lightning page `Invoice_Record_Page`, which the application `Billing` assigns since record
+[0160](../../adr/0160-the-pages-an-application-assigns-are-read.md), and the first read by the versions that count a
+pair of a flow through a lookup and read applications.
+
+**The deploy** `[run 50]`. It ended as `Succeeded` after 52 seconds. Salesforce counted 162 components of the fixture
+project, deployed 162 and found no errors. Of them, 2 were new in the org, 32 were changed and 128 were as they were.
+The two new ones are the flow and the page, the two components the project gained since run 48 `[my reading]`.
+
+**The read** `[run 50]`. The snapshot took 262.2 seconds and was `partial` because of 6 components that are not of the
+fixture project, as in run 48 (section 1). The fixture project was whole in it: 162 components listed by the org and
+retrieved. Of its 196 files, 64 were the same byte for byte. By what they mean, 117 were the same as in the
+repository, 78 the same but for defaults the table of the engine explains, and 1 different only by the user of the
+outbound message. The comparison of the engine found 80 components the same, 80 the same but for defaults and 2 changed
+only by the user of the outbound message. 51 of the 59 fields of the project were not in the descriptions the org gave
+of their objects, as in run 48: the warning is the same.
+
+**The cross-check** `[run 50]`. The Dependency API gave 791 rows in 26 requests, and no answer showed that a row was
+missing. 355 rows were compared, which are 354 pairs of components: the analysis has 341, has 6 as a reference to a part
+of the object Salesforce names, does not read 3 that an expression names, gives nothing on purpose for 2 to a type of
+Apex that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 1 from an object to
+a page through an application that assigns it, and missed 0.
+
+- **Record 0159.** The test org reports the pair from the flow `Invoice_Line_Orphan` to the object `Invoice__c`, which
+  the flow reaches only through the lookup field of the line. The step counts it with the pairs through a lookup.
+- **Record 0160.** The test org reports the pair from the object `Invoice__c` to the page `Invoice_Record_Page`, which
+  the application assigns to its records, and no pair from the application to the page. The step counts the first with
+  the pairs through an application, and lists the reference from the application to the page with the references only
+  the analysis has, which is no error. The log counts 3 rows from applications the org lists and 6 from applications it
+  does not list. The 6 are the rows with an end that is no listed component, and the 3 are among the rows compared, none
+  of them missed `[my reading]`: the log adds up to its 791 rows that way. Of the references only the analysis has, 3
+  more are from applications that are not of the fixture project to a Lightning page: the test org reports no pair from
+  an application to the page it assigns `[my reading]`.
+
+## 4. Run 51: the validations of the commit `delete-page` (record 0162)
+
+Run 51 ran the step `validate` on 10 December 2026 at 16:00 UTC, at the same commit as run 50. It sent 35 check-only
+deploys in 7 minutes: the 33 of run 39 ([section 5 of the note of Phase 4](../phase-4/real-org.md)), and 2 of the commit
+`delete-page`, which key v5 added with record 0160. Salesforce made nothing of them.
+
+**28 of the 35 ended as the key says, 5 in part and 2 not** `[run 51]`. Of the 33 validations of run 39, 27 ended as the
+key says, 5 in part and 1 not, where run 39 read with the corrected key would give 28, 4 and 1. Salesforce took and
+refused the same ones as in run 39. The one that moved is validation 3, the delete of the object `Tax_Code__c`: the step
+found the validation rule `Invoice__c.Tax_Rate_Matches_Code` in the whole text of its problem in run 39, and no
+component of the project in run 51, so it is in part as the key says, with 1, 2, 10 and 31. The everyday words the log
+shows of the problem are alike in both runs, and why the step found the rule only once is not known. Validation 15, the
+record type, is not as the key says, as in run 39. The two of `delete-page`:
+
+- 34, the delete of the page `Invoice_Record_Page` alone: **Salesforce refused it** with one problem of a form the step
+  does not know. Its everyday words are "You … an … the … in … and … to … it. … in …", and it names the page and no
+  component that refers to it. The key has no verdict for it: the only component that refers to the page is the
+  application, which the commit deletes as well, and which is still in the org when the page is validated alone. I
+  read that Salesforce does not delete a Lightning page while an application assigns it `[my reading]`: the words do
+  not say so, and the page is assigned by nothing else of the project.
+- 35, the delete of the application `Billing` alone: Salesforce took it, as the key says. The two permission sets and
+  the profile that make the application visible are reached.
+
+The rules of the engine had no line for an application, so an answer about the delete of the page gave the application
+`unknown`. Record [0162](../../adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md) adds two: an
+application refuses the delete of the Lightning page it assigns, which validation 34 holds in part, and lets the tab it
+shows go, which validation 32 holds, in run 39 and in run 51. The step `validate` now counts a component that the commit
+takes away as well and that the rules have refuse a validation as one that refuses it, so that validation 34 is in
+part as the key says from the next run on `[my reading]`.

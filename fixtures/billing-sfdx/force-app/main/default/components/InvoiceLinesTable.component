@@ -1,0 +1,4 @@
+<apex:component access="global">
+    <apex:attribute name="invoiceId" type="Id" required="true" access="global" description="The invoice whose lines are listed."/>
+    <p>The lines of the invoice are listed in Salesforce.</p>
+</apex:component>

@@ -445,3 +445,21 @@ commits:
     delete:
       - force-app/main/default/flexipages/Invoice_Record_Page.flexipage-meta.xml
       - force-app/main/default/applications/Billing.app-meta.xml
+
+  - name: components
+    parent: base
+    message: Add a Visualforce component, and change the text of the component the email template of the lines holds
+    files: true
+    edit:
+      - file: force-app/main/default/components/InvoiceLinesTable.component
+        old: <p>The lines of the invoice are listed in Salesforce.</p>
+        new: <p>The lines of the invoice are listed in Salesforce, newest first.</p>
+
+  - name: delete-component
+    parent: base
+    message: Delete the Visualforce component of the lines, with the email template that holds it
+    delete:
+      - force-app/main/default/components/InvoiceLinesTable.component
+      - force-app/main/default/components/InvoiceLinesTable.component-meta.xml
+      - force-app/main/default/email/Billing/Invoice_Lines_Summary.email
+      - force-app/main/default/email/Billing/Invoice_Lines_Summary.email-meta.xml

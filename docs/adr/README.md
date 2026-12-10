@@ -174,6 +174,9 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0159](0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md)          | A flow reaches the object of a lookup through the field                                                                  | Accepted                                                               |            |
 | [0160](0160-the-pages-an-application-assigns-are-read.md)                        | The pages an application assigns are read                                                                                | Accepted                                                               |            |
 | [0161](0161-a-translation-is-retrieved-again-with-what-it-translates.md)         | A translation is retrieved again with what it translates                                                                 | Accepted                                                               |            |
+| [0162](0162-an-application-refuses-the-delete-of-the-page-it-assigns.md)         | An application refuses the delete of the page it assigns                                                                 | Accepted                                                               |            |
+| [0163](0163-a-visualforce-template-refers-to-the-components-it-holds.md)         | A Visualforce email template refers to the Visualforce components it holds                                               | Accepted                                                               |            |
+| [0164](0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md)             | A flow action of another kind refers to what it runs                                                                     | Accepted                                                               |            |
 
 ## Writing a record
 

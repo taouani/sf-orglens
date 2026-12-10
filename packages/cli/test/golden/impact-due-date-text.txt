@@ -1,6 +1,6 @@
 What refers to CustomField:invoice__c.due_date__c (Invoice__c.Due_Date__c), in snapshot #1 of "fixture".
 Each component is judged on the change of its type from Date to Text.
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
 46 components refer to it, 27 of them directly.
 Salesforce refuses the change of its type from Date to Text because of 18 of them. 4 break and 24 still work.
@@ -72,6 +72,7 @@ reached  7        What it refers to still works.
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexComponent             1       1          no
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
 CustomTab                 1       1          no

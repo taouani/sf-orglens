@@ -400,7 +400,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   layout shows, and names the template it starts with and what it opens. The Dependency API of the test org reports
   the custom fields of a template and the object they are of, of a quick action the object it creates records of
   and the field `targetParentField`, and of a report type nothing: a pair of a report type or a quick action that no
-  row reports is counted with a reason, and not listed. `EmailFolder` is outside the logic tier.
+  row reports is counted with a reason, and not listed. `EmailFolder` is outside the logic tier. The body of a
+  Visualforce template is read as markup too: a tag `<c:Name>` refers to the Visualforce component `Name`
+  (`ApexComponent`, `tag`), a tag of a namespace of Salesforce gives nothing, and one of another namespace is
+  `NAME_NOT_READ` (decision record 0163). A Visualforce component itself is not read.
 - A name alone that fits an object and more, such as `Invoice__c`, which the file of its workflow rules has too,
   means the object in an impact question, and the answer names the others (`sameName`, decision record 0064). A
   name that fits a flow and the definition an org lists under its name, and nothing else, means the flow (decision
@@ -457,7 +460,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `api/changes.ts`, decision record 0153). Any other is judged as the rules say.
   `--fail-on refused|breaks|unknown` ends the command with `3` where a result has that verdict or a stronger one,
   before any `5`, and the JSON stays as it is. A test holds the rules against what the test org said of the validations
-  of the history in run 39 of "Live org" (`rules-validations.test.ts`, decision record 0124): no line contradicts it.
+  of the history in runs 39 and 51 of "Live org" (`rules-validations.test.ts`, decision records 0124 and 0162): no line
+  contradicts it. An application refuses the delete of the Lightning page it assigns, and lets a tab it shows go.
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is
   found brings its flow, a result of the same depth with the reference of that element, unless the flow was found
   nearer, and the walk goes on from the flow. An element that is asked about brings its flow into the start of what

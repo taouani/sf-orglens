@@ -1,10 +1,11 @@
 What refers to CustomField:invoice__c.unused_field__c (Invoice__c.Unused_Field__c), in snapshot #1 of "fixture".
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
 Nothing that was analysed refers to it.
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexComponent             1       1          no
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
 CustomTab                 1       1          no

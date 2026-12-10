@@ -321,10 +321,13 @@ export interface Unread {
    * action of a workflow rule of a type that is not known here (the element `type`) or of no type (the element
    * `name`), `override-type` for an override of an action of an object of a type that is not known here (the
    * element `type`) or of no type (the element `content`), `console-tab` for a field of a mapping of a console whose
-   * tab is no tab of an object, `console` for the settings of a console of the older kind of application, and
-   * `namespace` for a component of a local action of a flow of a namespace that is not known here.
+   * tab is no tab of an object, `console` for the settings of a console of the older kind of application, `tag` for
+   * a tag of the markup of a Visualforce email template of a namespace not known here or of a name of a form not known
+   * here, `markup` for the place where the reader of markup cannot read such a markup on (decision record 0163), and
+   * `namespace` for a component of a local action of a flow of a namespace that is not known here (decision record
+   * 0164).
    */
-  readonly why?: 'start' | 'action-type' | 'override-type' | 'console-tab' | 'console' | 'namespace';
+  readonly why?: 'start' | 'action-type' | 'override-type' | 'console-tab' | 'console' | 'tag' | 'markup' | 'namespace';
 }
 
 /** At most this many characters of a text that is not a name, or of one name, are shown in an issue. */

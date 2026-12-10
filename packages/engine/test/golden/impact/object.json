@@ -2863,6 +2863,30 @@
       "why": null
     },
     {
+      "key": "EmailTemplate:billing/invoice_lines_summary",
+      "type": "EmailTemplate",
+      "name": "Billing/Invoice_Lines_Summary",
+      "file": "force-app/main/default/email/Billing/Invoice_Lines_Summary.email-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "EmailTemplate:billing/invoice_lines_summary",
+        "to": "CustomField:invoice__c.name",
+        "kind": "reads",
+        "origin": "parser:xml",
+        "confidence": "confirmed",
+        "resolution": "external",
+        "file": "force-app/main/default/email/Billing/Invoice_Lines_Summary.email",
+        "line": 1,
+        "column": 64
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "EmailTemplate:billing/invoice_overdue",
       "type": "EmailTemplate",
       "name": "Billing/Invoice_Overdue",
@@ -4599,6 +4623,13 @@
   "complete": false,
   "notCovered": {
     "notAnalysed": [
+      {
+        "type": "ApexComponent",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
       {
         "type": "ApexPage",
         "listed": 2,

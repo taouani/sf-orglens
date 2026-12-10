@@ -68,6 +68,7 @@ const outline = (report: ImpactReport): (readonly [string, number, string])[] =>
  * 0101), with the number of components of each and whether it is read in part.
  */
 const NOT_ANALYSED: readonly (readonly [string, number, boolean])[] = [
+  ['ApexComponent', 1, false],
   ['ApexPage', 2, true],
   ['AuraDefinitionBundle', 1, true],
   ['CustomLabel', 1, false],
@@ -218,6 +219,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await workspace.impact('fixture', 'Invoice__c.Amount__c');
       expect(report.notCovered.notAnalysed.map(({ type, readInPart }) => [type, readInPart])).toEqual([
         ['ApexClass', false],
+        ['ApexComponent', false],
         ['ApexPage', false],
         ['ApexTrigger', false],
         ['AuraDefinitionBundle', false],
@@ -412,9 +414,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // that reads the lookup field of a line 4 and 10 (decision record 0159). The page the application assigns added 1
       // and 7: the application in the answers about the page, the object and the tab, and in the answer about the page
       // the profile and the permission sets that grant the application, and the group that holds the sets (decision
-      // record 0160).
-      expect(asked.size).toBe(383);
-      expect(results).toBe(2031);
+      // record 0160). The Visualforce email template and the Visualforce component it holds added 2 and 5: the
+      // template in the answers about the component, the two objects of its records and the two fields its merge fields
+      // read (decision record 0163).
+      expect(asked.size).toBe(385);
+      expect(results).toBe(2036);
       // Of them, 301 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.

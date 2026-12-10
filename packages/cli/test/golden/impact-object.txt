@@ -1,9 +1,9 @@
 What refers to CustomObject:invoice__c (Invoice__c), in snapshot #1 of "fixture".
 The name also fits CustomTab:invoice__c, Workflow:invoice__c. The answer is about the object. To ask about another, name it by its key.
 It contains 44 components of the snapshot. The answer is about them too.
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 8 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 8 warnings of the analysis bear on the answer. The details are below the answer.
 
-190 components refer to it, 171 of them directly.
+191 components refer to it, 172 of them directly.
 6 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -127,6 +127,7 @@ DEPTH  COMPONENT                                                                
 1      CustomField:invoice_line__c.invoice__c                                              no    confirmed   references   CustomObject:invoice__c                                                            force-app/main/default/objects/Invoice_Line__c/fields/Invoice__c.field-meta.xml:5
 1      CustomMetadata:billing_rule.invoice_amount                                          no    confirmed   references   CustomField:invoice__c.amount__c                                                   force-app/main/default/customMetadata/Billing_Rule.Invoice_Amount.md-meta.xml:11
 1      CustomMetadata:billing_rule.invoice_late_fee                                        no    confirmed   references   CustomObject:invoice__c                                                            force-app/main/default/customMetadata/Billing_Rule.Invoice_Late_Fee.md-meta.xml:11
+1      EmailTemplate:billing/invoice_lines_summary                                         no    confirmed   reads        CustomField:invoice__c.name                                                        force-app/main/default/email/Billing/Invoice_Lines_Summary.email:1
 1      EmailTemplate:billing/invoice_overdue                                               no    confirmed   reads        CustomField:invoice__c.amount__c                                                   force-app/main/default/email/Billing/Invoice_Overdue.email:3
 1      Flow:invoice_after_save                                                             no    confirmed   reads        CustomField:invoice__c.account__c                                                  force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:82
 1      Flow:invoice_after_save#element:amount_changed                                      no    confirmed   reads        CustomField:invoice__c.account__c                                                  force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:82
@@ -202,6 +203,7 @@ DEPTH  COMPONENT                                                                
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexComponent             1       1          no
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
 CustomTab                 1       1          no

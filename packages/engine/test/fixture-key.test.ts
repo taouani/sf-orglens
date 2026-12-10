@@ -195,9 +195,16 @@ const MARKUP_VIA: Readonly<Record<string, ReadonlySet<string>>> = {
   page: new Set(['attribute']),
 };
 
+/**
+ * The ways the body of an email template names a target: a merge field, and in the markup of a Visualforce template
+ * the object of a record in an attribute and a component of the project as a tag (decision record 0163).
+ */
+const BODY_VIA: ReadonlySet<string> = new Set(['merge-field', 'object', 'tag']);
+
 /** The ways a file of the project can name a target. */
 function viasOf(file: string): ReadonlySet<string> {
   if (isApex(file)) return APEX_VIA;
+  if (file.endsWith('.email')) return BODY_VIA;
   if (isMarkup(file)) return MARKUP_VIA[markupKind(file)] ?? new Set();
   return new Set([...METADATA_VIA, 'text', 'credential']);
 }
@@ -535,6 +542,19 @@ function placeProblems(reference: Placed, all: readonly Placed[]): string[] {
   const placed = (one: Placed): string => `${one.file}:${String(one.line)}:${String(one.column)}:${one.to}`;
   const lines = readProjectFile(reference.file).split('\n');
   const isBody = reference.file.endsWith('.email');
+  // The markup of the body of a Visualforce template names the objects of its records in two attributes of its first
+  // element, and a component of the project as a tag (decision record 0163). Both are referred to.
+  if (isBody && reference.via !== 'merge-field') {
+    const before = lineBefore(reference);
+    const fits =
+      reference.via === 'object'
+        ? ['recipientType', 'relatedToType'].includes(attributeAt(reference)) &&
+          before.startsWith('<messaging:emailTemplate ')
+        : reference.via === 'tag' && before.endsWith('<c:');
+    return fits && reference.kind === 'references'
+      ? []
+      : [`${reference.id} (${reference.via}): stands in ${attributeAt(reference) || 'the body'}`];
+  }
   const { elements, region } = isBody
     ? { elements: [], region: 'code' }
     : metadataPlace(reference.file, reference.line, reference.column);
@@ -887,6 +907,8 @@ const REFERENCED_FROM: Readonly<Record<string, readonly string[]>> = {
   // Version 5: an application assigns a Lightning page to an object, and shows tabs.
   FlexiPage: ['metadata action-override'],
   CustomTab: ['metadata tab'],
+  // A Visualforce email template holds a component of the project as a tag (decision record 0163).
+  ApexComponent: ['metadata tag'],
   // Version 5: a flow runs a quick action, and an Aura component as a local action (record 0164).
   QuickAction: ['metadata action'],
   AuraDefinitionBundle: ['metadata action'],
@@ -1435,9 +1457,9 @@ describe('the answer key', () => {
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 5,
-      components: 165,
+      components: 167,
       phase1: 112,
-      phase2: 232,
+      phase2: 238,
       phase3: 605,
       phase4: 40,
       grants: 37,
@@ -1446,7 +1468,7 @@ describe('the answer key', () => {
       unknowns: 9,
       sharing: 36,
       modes: 13,
-      commits: 11,
+      commits: 13,
       verdicts: 130,
     });
   });

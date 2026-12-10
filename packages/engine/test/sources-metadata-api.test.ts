@@ -72,6 +72,7 @@ describe('the requests to the Metadata API', () => {
     const types = await metadata.describe();
     expect(types.map((type) => type.name).sort()).toEqual([
       'ApexClass',
+      'ApexComponent',
       'ApexPage',
       'ApexTrigger',
       'AuraDefinitionBundle',

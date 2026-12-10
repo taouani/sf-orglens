@@ -15,10 +15,13 @@
 # that the test org can show whether Salesforce reports the object of the invoice for it (decision record 0159). It
 # keys what the application `Billing` names, which version 4 keyed only as a target: it assigns a Lightning page of the
 # project, `Invoice_Record_Page`, to the records of invoices, so that the test org can show whether Salesforce reports
-# the page for the object (decision record 0160). It keys two more flows, whose actions are of other kinds than Apex:
-# `Invoice_Desk_Actions` runs the quick action `Invoice__c.New_Line` and the Aura component `invoiceNudge` as a local
-# action, and `Invoice_Ledger_Notice` sends the outbound message `Invoice__c.Notify_Ledger`, so that the test org can
-# show whether Salesforce reports them for the flow (decision record 0164).
+# the page for the object (decision record 0160). It keys one more email template, `Invoice_Lines_Summary`, of the kind
+# Visualforce, whose markup holds the Visualforce component `InvoiceLinesTable` of the project, so that the test org can
+# show whether Salesforce reports the component for the template (decision record 0163). It keys two more flows, whose
+# actions are of other kinds than Apex: `Invoice_Desk_Actions` runs the quick action `Invoice__c.New_Line` and the Aura
+# component `invoiceNudge` as a local action, and `Invoice_Ledger_Notice` sends the outbound message
+# `Invoice__c.Notify_Ledger`, so that the test org can show whether Salesforce reports them for the flow (decision
+# record 0164).
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
 # changed.
 #
@@ -182,6 +185,7 @@ components:
     - Billing_Rule.Invoice_Late_Fee
     - Billing_Rule.Line_Quantity
   EmailTemplate:
+    - Billing/Invoice_Lines_Summary
     - Billing/Invoice_Overdue
   FieldSet:
     - Invoice__c.Invoice_Summary
@@ -248,6 +252,8 @@ components:
   CustomApplication:
     - Billing
   # The components below are targets. Nothing in them is analysed.
+  ApexComponent:
+    - InvoiceLinesTable
   CustomLabels:
     - CustomLabels
   CustomLabel:
@@ -790,6 +796,25 @@ references:
     phase: 2
     members:
       - from: EmailTemplate:billing/invoice_overdue
+        refs:
+          - { line: 8, match: Name, kind: reads, to: CustomField:invoice__c.name, via: merge-field, note: A merge field in the subject. }
+
+  # ------------------------------------------------------------------ Phase 2: a Visualforce email template, added in version 5
+  - file: force-app/main/default/email/Billing/Invoice_Lines_Summary.email
+    phase: 2
+    members:
+      - from: EmailTemplate:billing/invoice_lines_summary
+        refs:
+          - { line: 1, match: Name, kind: reads, to: CustomField:invoice__c.name, via: merge-field, note: "`relatedTo` is the record of the object `relatedToType` names." }
+          - { line: 1, match: Contact, kind: references, to: CustomObject:contact, via: object, note: The object of the recipient. }
+          - { line: 1, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, note: The object of the record the template is about. }
+          - { line: 3, match: LastName, kind: reads, to: CustomField:contact.lastname, via: merge-field, note: "`recipient` is the record of the object `recipientType` names." }
+          - { line: 4, match: InvoiceLinesTable, kind: references, to: ApexComponent:invoicelinestable, via: tag, note: "The Visualforce component of the project the markup holds (decision record 0163). The field `Id` of the merge field in its attribute gives no reference." }
+
+  - file: force-app/main/default/email/Billing/Invoice_Lines_Summary.email-meta.xml
+    phase: 2
+    members:
+      - from: EmailTemplate:billing/invoice_lines_summary
         refs:
           - { line: 8, match: Name, kind: reads, to: CustomField:invoice__c.name, via: merge-field, note: A merge field in the subject. }
 
@@ -2802,3 +2827,12 @@ changes:
       - { of: CustomApplication:billing, from: PermissionSet:invoice_manager, verdict: reached, why: The visibility of the application goes with it. }
       - { of: CustomApplication:billing, from: PermissionSet:invoice_viewer, verdict: reached, why: The visibility of the application goes with it. }
       - { of: CustomApplication:billing, from: Profile:billing_clerk, verdict: reached, why: The visibility of the application goes with it. }
+  - commit: components
+    added:
+      - ApexComponent:invoicetotalsbox
+    changed:
+      - { component: ApexComponent:invoicelinestable, what: The text. }
+  - commit: delete-component
+    removed:
+      - ApexComponent:invoicelinestable
+      - EmailTemplate:billing/invoice_lines_summary

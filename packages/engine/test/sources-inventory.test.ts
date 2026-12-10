@@ -694,6 +694,7 @@ describe('the inventory of the mock org', () => {
     expect(inventory.types.filter((one) => one.listing !== 'ok')).toEqual([]);
     expect(inventory.types.filter((one) => one.role === 'top').map((one) => one.type)).toEqual([
       'ApexClass',
+      'ApexComponent',
       'ApexPage',
       'ApexTrigger',
       'AuraDefinitionBundle',
@@ -725,6 +726,7 @@ describe('the inventory of the mock org', () => {
     // The org lists the six objects of the project and the user, of which the project has only fields. The
     // account, of which it has only parts too, is the parent this org does not list.
     expect(Object.fromEntries(counts)).toMatchObject({
+      ApexComponent: 1,
       ApexPage: 2,
       ApexTrigger: 3,
       AuraDefinitionBundle: 1,
@@ -735,7 +737,7 @@ describe('the inventory of the mock org', () => {
       CustomObject: 7,
       CustomPermission: 1,
       CustomTab: 1,
-      EmailTemplate: 1,
+      EmailTemplate: 2,
       ExternalCredential: 1,
       Flow: 8,
       FlowDefinition: 8,
