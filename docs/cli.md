@@ -2043,14 +2043,17 @@ What the analyses found is compared only where both snapshots were analysed by o
 snapshot is not analysed, or two versions analysed them, which may find other references in the same files, only the
 files are compared, and the third line says so and how to analyse a snapshot again.
 
-**A translation.** An org hands out a translation with the entries of what else its retrieve asks for: the translations
-of a language (`Translations`) and of an object (`CustomObjectTranslation`), and by their kind, which no run showed,
-those of a field and of a set of values. A snapshot of an org asks for its components in chunks, and holds such a file
-as its chunk gave it. Two snapshots whose chunks differ, such as an org and its sandbox, or an org and a repository, can
-then differ in a translation for that alone (decision record [0154](adr/0154-a-translation-differs-with-its-chunk.md)).
-Where a side is a snapshot of an org or a sandbox, a line after the table counts the changed components of these types,
-and says that such a change may be none. Between two repositories it is not there: a repository holds what its files
-hold. The analysis reads no translation, so no impact answer depends on one.
+**A translation.** As far as is known, an org hands out a translation with only the entries of what else its retrieve
+asks for: run 45 of "Live org" showed the translations of a language (`Translations`) and of an object
+(`CustomObjectTranslation`) differ between two snapshots of the test org whose chunks differed, and the translations of
+a field and of a set of values are counted with them by their kind. A snapshot of an org asks for its components in
+chunks, and holds such a file as its chunk gave it. A snapshot of an org can then hold a translation otherwise than
+another snapshot, or than a repository, for its chunks alone (decision record
+[0154](adr/0154-a-translation-differs-with-its-chunk.md)). Where a side is a snapshot of an org or a sandbox, a line
+after the table counts the components of these types that differ, and says that such a difference may be none: a
+component counts where it is changed, and a translation of a field, which the org does not list and hands out inside
+that of its object, also where it is added or removed. Between two repositories the line is not there: a repository
+holds what its files hold. The analysis reads no translation, so no impact answer depends on one.
 
 **What one side did not read.** A component that one side defines and the other may lack only because it did not
 read it is not compared, and is listed apart, by type, as not read. The reason is the first of these that holds for
@@ -2111,7 +2114,7 @@ Billing_Team  -      Invoice_Viewer
 The text lists at most 50 rows of grants and user permissions and at most 50 groups, and the JSON all of them.
 
 **What the text holds.** The table counts the components of each type: the same, changed, added, removed, and with a
-column `NOT READ` where one is. A line after it counts the changed translations, where a side is of an org. Each changed
+column `NOT READ` where one is. A line after it counts the translations that differ, where a side is of an org. Each changed
 component follows with its files: at most 10 differences of each file that the table does not explain, each with its
 element and both values, cut after 60 characters, a file of text by the first line that differs, and a count of the
 differences the table explains, by kind. Then the parts that differ or that one side holds, the references, and the
@@ -2132,7 +2135,7 @@ type, at most 20 of each type. `--json` holds everything.
 | `components`        | Sorted by key: every component that is not the same, and every one that is the same but for what the table explains or for references found on one side only. Each has `key`, `type`, `fullName`, `change`, `files`, `references`, `analysed`, `parts`, `itself` and `mayBeDefault`.                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `notRead`           | Sorted by key: `key`, `type`, `fullName`, `heldBy` (`first` or `second`: the side that holds it) and `reason`: `notRetrieved`, `typeNotRead` or `readErrors`, as above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `notCompared`       | The components a source resolves whose name no key can hold: `side`, `type` and `fullName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `retrieveDependent` | Where a side is a snapshot of an org or a sandbox: each type of translation of which components are changed, with how many (`type`, `components`), sorted by type. Such a change may come from the chunks alone, as above. Empty between two repositories.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `retrieveDependent` | Where a side is a snapshot of an org or a sandbox: each type of translation of which components differ, with how many (`type`, `components`), sorted by type: changed ones, and of a translation of a field also added and removed ones. Such a difference may come from the chunks alone, as above. Empty between two repositories.                                                                                                                                                                                                                                                                                                                                                         |
 | `access`            | With `--access`, the access the second side gives and the first does not, and the other way round, as below. `null` without it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 `access`:

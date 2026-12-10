@@ -35,6 +35,12 @@ export const RETRIEVE_DEPENDENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Of `RETRIEVE_DEPENDENT_TYPES`, the types the org does not list and hands out as parts of another: the translation of
+ * a field, in that of its object. A chunk can then make one come or go, not only change (decision record 0154).
+ */
+export const RETRIEVE_DEPENDENT_PARTS: ReadonlySet<string> = new Set(['CustomFieldTranslation']);
+
+/**
  * The estimated number of files of one component, for types that have
  * more than the usual two or that are large. These are estimates, not
  * measurements. A wrong one costs a split, not a wrong snapshot.

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RegistryAccess } from '@salesforce/source-deploy-retrieve';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -6,6 +7,7 @@ import {
   membersOf,
   partsWithOwnFiles,
   planChunks,
+  RETRIEVE_DEPENDENT_PARTS,
   RETRIEVE_DEPENDENT_TYPES,
   splitMembers,
 } from '../src/sources/chunks.ts';
@@ -776,5 +778,26 @@ describe('the types a chunk can change (decision record 0154)', () => {
     ]);
     const registry = new RegistryAccess();
     for (const name of RETRIEVE_DEPENDENT_TYPES) expect(registry.getTypeByName(name).name).toBe(name);
+    // Of them, the translation of a field is the one the library keeps as a part of another, which the org does not
+    // list.
+    expect([...RETRIEVE_DEPENDENT_PARTS]).toEqual(['CustomFieldTranslation']);
+    const parts = [...RETRIEVE_DEPENDENT_TYPES].filter((name) => {
+      const type = registry.getTypeByName(name);
+      return registry.getParentType(type.id) !== undefined && type.isAddressable === false;
+    });
+    expect(parts).toEqual([...RETRIEVE_DEPENDENT_PARTS]);
+  });
+
+  it('are the types the schema of the output of the command line allows in retrieveDependent', () => {
+    const schema = JSON.parse(
+      readFileSync(join(import.meta.dirname, '../../cli/schemas/output.schema.json'), 'utf8'),
+    ) as {
+      $defs: {
+        compare: { properties: { retrieveDependent: { items: { properties: { type: { enum: string[] } } } } } };
+      };
+    };
+    expect(schema.$defs.compare.properties.retrieveDependent.items.properties.type.enum).toEqual(
+      [...RETRIEVE_DEPENDENT_TYPES].sort(),
+    );
   });
 });

@@ -484,10 +484,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   of that side's reading name, or anything where that side has errors of its reading that name no type) is `notRead`,
   not `added` or `removed`. It ends with `5` where a snapshot is partial, files or components of it cannot be placed,
   or a compared analysis had errors other than `REFERENCE_MISSED`, and with `0` otherwise, whether or not the two
-  differ. Where a side is a snapshot of an org, `retrieveDependent` counts the changed components of each type of
-  `RETRIEVE_DEPENDENT_TYPES` (`sources/chunks.ts`), the translations, which an org hands out with the entries of what
-  else its retrieve asks for, so that such a change may come from the chunks alone, and the text says so (decision
-  record 0154).
+  differ. Where a side is a snapshot of an org, `retrieveDependent` counts the components of each type of
+  `RETRIEVE_DEPENDENT_TYPES` (`sources/chunks.ts`), the translations, that are changed, and of
+  `RETRIEVE_DEPENDENT_PARTS`, the translation of a field, also added or removed: as far as is known, an org hands out a
+  translation with only the entries of what else its retrieve asks for, so such a difference may come from the chunks
+  alone, and the text says so (decision record 0154).
   `orglens impact --base <commit> --head <commit>` (`api/changes.ts`, decision record 0120) takes a snapshot of a Git
   source at each commit, the base commit first, compares them, and asks what refers to each change as `impact` asks it
   for one component: each component added, removed or changed that differs itself, whole, and each member or element

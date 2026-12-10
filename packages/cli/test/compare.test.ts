@@ -394,17 +394,21 @@ describe('orglens compare', () => {
     ]);
   });
 
-  it('says where a changed component is a translation, which a chunk alone can change (record 0154)', async () => {
+  it('says where a translation differs, which the chunks alone can make it do (record 0154)', async () => {
     const dir = dirs.next();
     const translation = (entries: string): string =>
       `<?xml version="1.0" encoding="UTF-8"?>\n<Translations xmlns="http://soap.sforce.com/2006/04/metadata">${entries}</Translations>\n`;
     const tab = '<customTabs><label>Factures</label><name>Invoice__c</name></customTabs>';
+    const objectTranslation = (label: string): string =>
+      `<?xml version="1.0" encoding="UTF-8"?>\n<CustomObjectTranslation xmlns="http://soap.sforce.com/2006/04/metadata"><nameFieldLabel>${label}</nameFieldLabel></CustomObjectTranslation>\n`;
     const files: Record<string, string> = {
       'sfdx-project.json': JSON.stringify({ packageDirectories: [{ path: 'force-app', default: true }] }),
       'force-app/main/default/classes/Greeter.cls': 'public class Greeter {}\n',
       'force-app/main/default/classes/Greeter.cls-meta.xml':
         '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n    <apiVersion>66.0</apiVersion>\n    <status>Active</status>\n</ApexClass>\n',
       'force-app/main/default/translations/fr.translation-meta.xml': translation(tab),
+      'force-app/main/default/objectTranslations/Invoice__c-fr/Invoice__c-fr.objectTranslation-meta.xml':
+        objectTranslation('Facture'),
     };
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, 'project', path)), { recursive: true });
@@ -420,6 +424,7 @@ describe('orglens compare', () => {
       'translations/fr.translation': translation(
         `<customLabels><label>Montant</label><name>Amount</name></customLabels>${tab}`,
       ),
+      'objectTranslations/Invoice__c-fr.objectTranslation': objectTranslation('Numéro'),
     };
     mock.dependencies = [];
     const env = {
@@ -434,17 +439,34 @@ describe('orglens compare', () => {
     const shown = await orglens(dir, ['compare', 'repo']);
     expect(shown).toMatchObject({ code: 0, stderr: '' });
     expect(shown.stdout).toContain(
-      '\n1 changed component is a translation, Translations 1. An org hands out a translation with the entries of what else its retrieve asks for, so two snapshots whose chunks differ can differ in one for that alone, and such a change may be none.\n',
+      '\n2 components that differ are translations (CustomObjectTranslation 1, Translations 1). As far as is known, an org hands out a translation with only the entries of what else its retrieve asks for, so a snapshot of an org can hold one otherwise for the chunks it was retrieved in alone, and such a difference may be none.\n',
     );
     const json = await orglensJson(dir, ['compare', 'repo']);
     const data = json.data as Engine.ComparisonReport;
-    expect(data.components.map((one) => [one.key, one.change])).toEqual([['Translations:fr', 'changed']]);
-    expect(data.retrieveDependent).toEqual([{ type: 'Translations', components: 1 }]);
+    expect(data.components.map((one) => [one.key, one.change])).toEqual([
+      ['CustomObjectTranslation:invoice__c-fr', 'changed'],
+      ['Translations:fr', 'changed'],
+    ]);
+    expect(data.retrieveDependent).toEqual([
+      { type: 'CustomObjectTranslation', components: 1 },
+      { type: 'Translations', components: 1 },
+    ]);
 
-    // Two snapshots of the repository: the line is not there.
-    const alone = await orglens(dir, ['compare', 'repo', 'repo']);
+    // Two snapshots of the repository, between which the translation changed: the line is not there.
+    writeFileSync(
+      join(dir, 'project/force-app/main/default/translations/fr.translation-meta.xml'),
+      translation('<customTabs><label>Les factures</label><name>Invoice__c</name></customTabs>'),
+    );
+    await snapshot(dir, 'repo');
+    const repo = await orglensJson(dir, ['compare', `repo@${String(data.second.id)}`, 'repo']);
+    expect((repo.data as Engine.ComparisonReport).components.map((one) => [one.key, one.change])).toEqual([
+      ['Translations:fr', 'changed'],
+    ]);
+    expect((repo.data as Engine.ComparisonReport).retrieveDependent).toEqual([]);
+    const alone = await orglens(dir, ['compare', `repo@${String(data.second.id)}`, 'repo']);
     expect(alone).toMatchObject({ code: 0, stderr: '' });
-    expect(alone.stdout).not.toContain('chunks differ');
+    expect(alone.stdout).toContain('Translations ');
+    expect(alone.stdout).not.toContain('As far as is known');
   });
 
   it('names a snapshot that is not analysed once, and the two versions that analysed two', async () => {

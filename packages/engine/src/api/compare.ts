@@ -16,7 +16,7 @@ import { accessChanges, type AccessChanges, type AccessSide } from '../engines/a
 import { compareSnapshots, type ComparedComponent, type ComparedSide } from '../engines/compare.ts';
 import { kindOfLine } from '../engines/defaults.ts';
 import type { Difference } from '../engines/meaning.ts';
-import { RETRIEVE_DEPENDENT_TYPES } from '../sources/chunks.ts';
+import { RETRIEVE_DEPENDENT_PARTS, RETRIEVE_DEPENDENT_TYPES } from '../sources/chunks.ts';
 import { resolveComponents } from '../sources/resolve.ts';
 import { readReferences, readSnapshotContents } from '../store/contents.ts';
 import { sqlGraph } from '../store/graph.ts';
@@ -254,10 +254,11 @@ export interface ComparisonReport {
     readonly fullName: string;
   }[];
   /**
-   * Where a side is a snapshot of an org: each type of `RETRIEVE_DEPENDENT_TYPES` of which components are changed, with
-   * how many, sorted by type (decision record 0154). An org hands out a file of such a type with the entries of what
-   * else its retrieve asks for, and a snapshot holds it as its chunk gave it: two snapshots whose chunks differ can
-   * differ in it for that alone, so such a change may be none. Empty between two repositories.
+   * Where a side is a snapshot of an org or a sandbox: each type of `RETRIEVE_DEPENDENT_TYPES` of which components
+   * differ, with how many, sorted by type (decision record 0154). A component counts where it is changed, and one of
+   * `RETRIEVE_DEPENDENT_PARTS` also where it is added or removed. As far as is known, an org hands out a file of such a
+   * type with only the entries of what else its retrieve asks for, and a snapshot holds it as its chunk gave it, so
+   * such a difference may come from the chunks alone. Empty between two repositories.
    */
   readonly retrieveDependent: readonly { readonly type: string; readonly components: number }[];
   /**
@@ -585,9 +586,11 @@ export async function compareOf(
     notRead,
     notCompared: comparison.notCompared,
     retrieveDependent: ofAnOrg
-      ? sorted.flatMap(([type, counts]) =>
-          RETRIEVE_DEPENDENT_TYPES.has(type) && counts.changed > 0 ? [{ type, components: counts.changed }] : [],
-        )
+      ? sorted.flatMap(([type, counts]) => {
+          if (!RETRIEVE_DEPENDENT_TYPES.has(type)) return [];
+          const components = counts.changed + (RETRIEVE_DEPENDENT_PARTS.has(type) ? counts.added + counts.removed : 0);
+          return components > 0 ? [{ type, components }] : [];
+        })
       : [],
     access: query.access === true ? accessOfComparison(store, one, other, analysed) : null,
   };
