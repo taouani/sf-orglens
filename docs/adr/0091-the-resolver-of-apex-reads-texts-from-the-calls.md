@@ -4,7 +4,7 @@
 - Date: 2026-11-27
 - Decisions: none (builds part B of work package 5 of the Phase 3 plan, with the choices the author made in it, which
   the maintainer can strike)
-- Changed by: [0092](0092-the-resolver-of-apex-reads-names-held-by-metadata.md), in one point of rule 3: a name that the characters of the method make with an empty text that a call hands is the caller's; and [0156](0156-a-call-on-a-value-reaches-fewer-methods-of-the-snapshot.md), in the third condition of rule 4, as a choice of its author: a call on a value runs no static method, a private method is reached only from code of its own outermost class, and a value of a type of Salesforce or of a package can be of a class of the snapshot only where a class of the snapshot extends or implements a type of its name
+- Changed by: [0092](0092-the-resolver-of-apex-reads-names-held-by-metadata.md), in one point of rule 3: a name that the characters of the method make with an empty text that a call hands is the caller's; and [0156](0156-a-call-on-a-value-reaches-fewer-methods-of-the-snapshot.md), in the third condition of rule 4, as a choice of its author: a call on a value runs no static method, a private method is reached only from code of its own outermost class unless it is `@TestVisible`, and a value of a type of Salesforce or of a package can be of a class of the snapshot only where a class of the snapshot extends or implements a type of its name or has its name
 
 ## Context
 
