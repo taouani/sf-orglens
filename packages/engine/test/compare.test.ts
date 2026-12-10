@@ -449,6 +449,28 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
       );
       expect(against.retrieveDependent).toEqual([{ type: 'CustomObjectTranslation', components: 1 }]);
     }
+    // A translation of another type that did not come back says nothing of the translation of the object.
+    const otherType = orgSnapshot(database, {
+      more: (store, id) => {
+        addSnapshotFile(store, id, 'translations/fr.translation-meta.xml', Buffer.from(tabs(tab('Les factures'))));
+        addSnapshotFile(store, id, OBJECT_TRANSLATION, Buffer.from(objectTranslation('Facture')));
+        retrieved(2)(store, id);
+        addIssue(store, id, {
+          severity: 'warning',
+          code: 'TRANSLATIONS_INCOMPLETE',
+          message: 'TRANSLATIONS_INCOMPLETE of the test.',
+          componentKey: null,
+          details: { types: ['Translations'] },
+        });
+      },
+    });
+    await workspace.analyse('prod', { snapshot: otherType });
+    const narrowed = await workspace.compare(
+      { source: 'prod', snapshot: otherType },
+      { source: 'prod', snapshot: whole },
+    );
+    expect(narrowed.components.map((one) => one.key)).toContain('CustomObjectTranslation:invoice__c-fr');
+    expect(narrowed.retrieveDependent).toEqual([]);
   });
 
   it('holds the access of the org against that of the repository, and counts apart what the org writes for all', async () => {

@@ -2446,11 +2446,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
        * An org that holds the project with the translations, and hands out a translation as Salesforce does: with the
        * entries for the components of the same retrieve, and no other. The translation of `Thing__c` has an entry of
        * its field where the retrieve asks for the object. It has one of a field `Old__c` where the retrieve asks for the
-       * layout and for no profile: the layout showed that field when the chunks were read, and the org deleted it
-       * before the retrieve of the access components.
+       * layout and not for the object: the layout showed that field when the chunks were read, and the org deleted it
+       * before the retrieve of the translations.
        */
-      async function translatedOrg(): Promise<string> {
-        const dir = await accessOrg([], TRANSLATED_PROJECT);
+      async function translatedOrg(files: Readonly<Record<string, string>> = TRANSLATED_PROJECT): Promise<string> {
+        const dir = await accessOrg([], files);
         const access = metadata.handOutIn;
         metadata.handOutIn = (member, members) => {
           const asked = (type: string, name: string): boolean =>
@@ -2458,10 +2458,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           const entry = (element: string, label: string, name: string): string =>
             `    <${element}>\n        <label>${label}</label>\n        <name>${name}</name>\n    </${element}>\n`;
           if (member.type === 'CustomObjectTranslation' && member.fullName === 'Thing__c-fr') {
-            const old = asked('Layout', 'Thing__c-Thing Layout') && !members.some((one) => one.type === 'Profile');
+            const object = asked('CustomObject', 'Thing__c');
+            const old = asked('Layout', 'Thing__c-Thing Layout') && !object;
             return {
               path: 'objectTranslations/Thing__c-fr.objectTranslation',
-              text: `${XML}<CustomObjectTranslation ${NS}>\n${old ? entry('fields', 'Ancien', 'Old__c') : ''}${asked('CustomObject', 'Thing__c') ? entry('fields', 'Grandeur', 'Size__c') : ''}    <nameFieldLabel>Appellation</nameFieldLabel>\n</CustomObjectTranslation>\n`,
+              text: `${XML}<CustomObjectTranslation ${NS}>\n${old ? entry('fields', 'Ancien', 'Old__c') : ''}${object ? entry('fields', 'Grandeur', 'Size__c') : ''}    <nameFieldLabel>Appellation</nameFieldLabel>\n</CustomObjectTranslation>\n`,
             };
           }
           if (member.type === 'Translations' && member.fullName === 'fr') {
@@ -2474,13 +2475,23 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         };
         return dir;
       }
+      const TRANSLATION_MEMBERS = [
+        'CustomObjectTranslation:Thing__c-fr',
+        'Translations:fr',
+        'CustomLabel:Welcome_Note',
+        'CustomObject:Account',
+        'CustomObject:Thing__c',
+        'Layout:Thing__c-Thing Layout',
+      ];
+      const objectTranslations = (dir: string): string[] =>
+        reading(dir, (store) => snapshotTree(store, 1).files.filter((one) => one.startsWith('objectTranslations/')));
 
       it('retrieves the translations again with what they translate, and keeps them in the place of what the chunks gave (decision record 0161)', async () => {
         const dir = await translatedOrg();
         const events: SnapshotProgress[] = [];
         const report = await snap(dir, { tuning: CHUNKED, onProgress: (event) => events.push(event) });
         expect(report.snapshot.status).toBe('complete');
-        expect(metadata.retrieves.slice(0, -1)).toEqual([
+        expect(metadata.retrieves.slice(0, -2)).toEqual([
           ['ApexClass:Plain', 'CustomLabels:CustomLabels', 'CustomObject:Account', 'CustomObject:Thing__c'],
           // The translation of the object comes without the object, and that of the language without the label.
           ['CustomObjectTranslation:Thing__c-fr', 'Layout:Thing__c-Thing Layout'],
@@ -2488,55 +2499,71 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           ['Profile:Clerk'],
           ['Translations:fr'],
         ]);
-        // The retrieve of the access components asks for the translations too, with the label besides what the four
-        // types can give access to.
-        expect(metadata.retrieves.at(-1)).toEqual([
-          'CustomObjectTranslation:Thing__c-fr',
-          'PermissionSet:Billing',
-          'Profile:Clerk',
-          'Translations:fr',
-          'ApexClass:Plain',
-          'CustomLabel:Welcome_Note',
-          'CustomObject:Account',
-          'CustomObject:Thing__c',
-          'Layout:Thing__c-Thing Layout',
-        ]);
+        // The four types are asked for as before, and the translations after them in a retrieve of their own, with what
+        // they can translate.
+        expect(metadata.retrieves.slice(-2)).toEqual([ACCESS_MEMBERS, TRANSLATION_MEMBERS]);
         expect(events.filter((event) => event.step === 'access')).toEqual([
           { step: 'access', snapshot: 1, components: 2, translations: 2, granted: 5 },
         ]);
         // Each translation holds the entries of what it translates, as the project does. The translation of the field
-        // its chunk gave, of the field the org deleted since, is gone.
+        // its chunk gave, of the field the org deleted since, is gone, also from what the snapshot says it holds.
         for (const path of [OBJECT_TRANSLATION, FIELD_TRANSLATION, LANGUAGE]) {
           expect(content(dir, 1, path).toString('utf8'), path).toBe(TRANSLATED_PROJECT[path]);
         }
+        expect(objectTranslations(dir)).toEqual([FIELD_TRANSLATION, OBJECT_TRANSLATION]);
         expect(
-          reading(dir, (store) => snapshotTree(store, 1).files.filter((one) => one.startsWith('objectTranslations/'))),
-        ).toEqual([FIELD_TRANSLATION, OBJECT_TRANSLATION]);
+          ofReading(report).filter(
+            (one) => one.code === 'UNLISTED_COMPONENTS' && one.details?.['type'] === 'CustomFieldTranslation',
+          ),
+        ).toEqual([]);
+        expect(typeOf(report, 'CustomFieldTranslation')).toMatchObject({ listed: 1, retrieved: 1, note: null });
         expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')).toMatchObject({
           message: expect.stringMatching(
             new RegExp(
-              `^2 components of the types PermissionSet and Profile and 2 translations of the types CustomObjectTranslation and Translations were asked for again with the 5 components they can give access to or translate, in 1 retrieve\\. Each holds every access setting\\. Each translation came back\\. It took ${TOOK}\\.$`,
+              `^2 components of the types PermissionSet and Profile and 2 translations of the types CustomObjectTranslation and Translations were asked for again with the 5 components they can give access to or translate, in 2 retrieves\\. Each holds every access setting\\. Each translation came back\\. It took ${TOOK}\\.$`,
               'u',
             ),
           ) as string,
-          details: { asked: 2, granted: 5, translations: 2, translationsHeld: 2, translationsWhole: 2 },
+          details: { asked: 2, granted: 5, retrieves: 2, translations: 2, translationsHeld: 2, translationsWhole: 2 },
         });
         expect(ofReading(report).map((one) => one.code)).not.toContain('TRANSLATIONS_INCOMPLETE');
       });
 
+      it('retrieves the translations where the org lists no profile or permission set (decision record 0161)', async () => {
+        const dir = await translatedOrg(
+          Object.fromEntries(
+            Object.entries(TRANSLATED_PROJECT).filter(
+              ([path]) => !path.startsWith('profiles/') && !path.startsWith('permissionsets/'),
+            ),
+          ),
+        );
+        const report = await snap(dir, { tuning: CHUNKED });
+        expect(metadata.retrieves.at(-1)).toEqual(TRANSLATION_MEMBERS);
+        expect(content(dir, 1, LANGUAGE).toString('utf8')).toBe(TRANSLATED_PROJECT[LANGUAGE]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')).toMatchObject({
+          message: expect.stringMatching(
+            new RegExp(
+              `^2 translations of the types CustomObjectTranslation and Translations were asked for again with the 4 components they translate, in 1 retrieve\\. Each translation came back\\. It took ${TOOK}\\.$`,
+              'u',
+            ),
+          ) as string,
+          details: { asked: 0, granted: 4, retrieves: 1, held: 0, translations: 2, translationsWhole: 2 },
+        });
+      });
+
       it('keeps what the chunk gave of a translation that does not come back, and names it (decision record 0161)', async () => {
         const dir = await translatedOrg();
-        // Every retrieve of the access components and the translations with the others fails, and every chunk goes
-        // through.
-        metadata.maxFiles = 5;
+        // Every retrieve of the access components and of the translations with the others fails, and every chunk goes
+        // through, the first in halves.
+        metadata.maxFiles = 4;
         const report = await snap(dir, { tuning: CHUNKED });
         expect(report.snapshot.status).toBe('complete');
-        const limit = 'LIMIT_EXCEEDED: Too many files in retrieve call, limit is 5.';
+        const limit = 'LIMIT_EXCEEDED: Too many files in retrieve call, limit is 4.';
         const warning = ofReading(report).find((one) => one.code === 'TRANSLATIONS_INCOMPLETE');
         expect(warning).toEqual({
           severity: 'warning',
           code: 'TRANSLATIONS_INCOMPLETE',
-          message: `2 translations of the types CustomObjectTranslation and Translations did not come back in the retrieve of the access components, so they may hold only the entries of the components their chunk asked for. The last retrieve that failed: ${limit} The first: CustomObjectTranslation Thing__c-fr`,
+          message: `2 translations of the types CustomObjectTranslation and Translations did not come back with what they translate in a retrieve of the translations, so they may hold only the entries of the components their chunk asked for. The last retrieve that failed: ${limit} The first: CustomObjectTranslation Thing__c-fr`,
           details: {
             types: ['CustomObjectTranslation', 'Translations'],
             count: 2,
@@ -2546,18 +2573,58 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             code: 'LIMIT_EXCEEDED',
           },
         });
+        // The translations are split on their own, with all the others.
+        expect(
+          ofReading(report).filter(
+            (one) => one.code === 'CHUNK_SPLIT' && one.message.startsWith('A retrieve of 2 translations'),
+          ),
+        ).toMatchObject([
+          {
+            message: `A retrieve of 2 translations with the components they translate failed and was tried again in two halves, each with all those components. ${limit}`,
+            details: { members: 2 },
+          },
+        ]);
+        expect(metadata.retrieves.slice(-3)).toEqual([
+          TRANSLATION_MEMBERS,
+          TRANSLATION_MEMBERS.filter((one) => one !== 'Translations:fr'),
+          TRANSLATION_MEMBERS.filter((one) => one !== 'CustomObjectTranslation:Thing__c-fr'),
+        ]);
         expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.message).toContain(
           'Of the 2 translations the snapshot holds, 0 came back.',
         );
-        // What the chunks gave, also of the field the org deleted since, and the note in the coverage of both types.
+        // What the chunks gave, also of the field the org deleted since, and the note in the coverage of the types.
         expect(content(dir, 1, GONE_TRANSLATION).toString('utf8')).toContain('<name>Old__c</name>');
         expect(content(dir, 1, LANGUAGE).toString('utf8')).not.toContain('Welcome_Note');
-        for (const type of ['CustomObjectTranslation', 'Translations']) {
-          expect(typeOf(report, type)).toMatchObject({
-            retrieved: 1,
-            note: 'May hold only the entries of what its chunk asked for.',
-          });
+        for (const type of ['CustomFieldTranslation', 'CustomObjectTranslation', 'Translations']) {
+          expect(typeOf(report, type)?.note, type).toMatch(/May hold only the entries of what its chunk asked for\.$/u);
         }
+      });
+
+      it('keeps what the chunk gave of the translation of an object that does not come back with it (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        // The org no longer hands out the object once the chunks are read.
+        const report = await snap(dir, {
+          tuning: CHUNKED,
+          onProgress: (event) => {
+            if (event.step === 'access') metadata.withheld.add('CustomObject:Thing__c');
+          },
+        });
+        expect(metadata.retrieves.at(-1)).toEqual(TRANSLATION_MEMBERS);
+        expect(ofReading(report).find((one) => one.code === 'TRANSLATIONS_INCOMPLETE')).toMatchObject({
+          details: {
+            types: ['CustomObjectTranslation'],
+            count: 1,
+            components: ['CustomObjectTranslation Thing__c-fr'],
+          },
+        });
+        // The translation of the object and of its fields stay as the chunk gave them, that of the language came back.
+        expect(objectTranslations(dir)).toEqual([GONE_TRANSLATION, OBJECT_TRANSLATION]);
+        expect(content(dir, 1, GONE_TRANSLATION).toString('utf8')).toContain('<name>Old__c</name>');
+        expect(content(dir, 1, LANGUAGE).toString('utf8')).toBe(TRANSLATED_PROJECT[LANGUAGE]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.details).toMatchObject({
+          translationsHeld: 2,
+          translationsWhole: 1,
+        });
       });
 
       it('gives the retrieve up after as many failures in a row as the chunks, and asks for nothing more', async () => {

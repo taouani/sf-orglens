@@ -857,7 +857,7 @@ function progressLines(source: string, write: (line: string) => void): (event: S
         `Snapshot #${String(event.snapshot)}: ${String(event.done)} of ${count(event.chunks, 'chunk is', 'chunks are')} stored.`,
       );
     } else if (event.step === 'access') {
-      // The translations are retrieved again in the same retrieve (decision record 0161).
+      // The translations are retrieved again after the four types, in retrieves of their own (decision record 0161).
       const what = [
         ...(event.components === 0
           ? []

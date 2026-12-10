@@ -16,6 +16,7 @@ import {
   readIssues,
   readRunningSnapshot,
   readSnapshot,
+  snapshotFilesBelow,
 } from '../src/store/snapshots.ts';
 import { codeOf, DRIVERS, tempDirs } from './helpers/store.ts';
 
@@ -365,6 +366,30 @@ describe.each(DRIVERS)('snapshots with $name', (driver) => {
     expect(putSnapshotFile(store, id, 'classes/B.cls', text('one'))).toBe(false);
     expect(putSnapshotFile(store, id, 'classes/A.cls', text('three'))).toBe(true);
     expect(readSnapshot(store, 'repo', id)).toMatchObject({ files: 2, bytes: 8 });
+    store.close();
+  });
+
+  it('lists the files below a folder, and none of a folder whose name only starts the same (decision record 0161)', () => {
+    const store = open();
+    const id = begin(store, 'repo', 'running');
+    for (const path of [
+      'objectTranslations/Thing__c-fr/Size__c.fieldTranslation-meta.xml',
+      'objectTranslations/Thing__c-fr/Thing__c-fr.objectTranslation-meta.xml',
+      'objectTranslations/Thing__c-fr/deeper/Note.txt',
+      'objectTranslations/Thing__c-fr_CA/Size__c.fieldTranslation-meta.xml',
+      'objectTranslations/Thing__c-fr-x/Size__c.fieldTranslation-meta.xml',
+      'objectTranslations/Thing__c-fr.txt',
+    ]) {
+      putSnapshotFile(store, id, path, text('one'));
+    }
+    const below = [
+      'objectTranslations/Thing__c-fr/Size__c.fieldTranslation-meta.xml',
+      'objectTranslations/Thing__c-fr/Thing__c-fr.objectTranslation-meta.xml',
+      'objectTranslations/Thing__c-fr/deeper/Note.txt',
+    ];
+    expect(snapshotFilesBelow(store, id, 'objectTranslations/Thing__c-fr/')).toEqual(below);
+    expect(snapshotFilesBelow(store, id, 'objectTranslations/Thing__c-fr')).toEqual(below);
+    expect(snapshotFilesBelow(store, id, 'objectTranslations/Other__c-fr/')).toEqual([]);
     store.close();
   });
 

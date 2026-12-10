@@ -297,15 +297,19 @@ they have below a package directory, such as `classes/Foo.cls`.
   holds one of those flows is not complete, for `--outgoing` one that holds a profile (decision record
   [0129](adr/0129-a-flow-without-its-definition-is-a-warning.md)).
 - **Translations are retrieved again, with what they translate.** As far as is known, Salesforce hands out a
-  translation with only the entries of the components of the same retrieve, as it hands out a profile. The same
-  retrieve asks for every translation the org lists (`CustomObjectTranslation`, `GlobalValueSetTranslation`,
-  `StandardValueSetTranslation` and `Translations`) and with them every label, link of a page, value set, action,
-  report type, s-control and file of workflow rules that the chunks brought, besides what it asks for anyway (decision
-  record [0161](adr/0161-a-translation-is-retrieved-again-with-what-it-translates.md)). What comes back of a translation
-  takes the place of what its chunk gave, also the file of the translation of a field that its chunk gave and that did
-  not come back. A translation that did not come back keeps what its chunk gave: the warning `TRANSLATIONS_INCOMPLETE`
-  names it and its type has a note. The analysis reads no translation, so the warning counts for no impact answer.
-  The note `ACCESS_RETRIEVED` says how many translations came back.
+  translation with only the entries of the components of the same retrieve, as it hands out a profile. After the
+  retrieve of the access components, a snapshot retrieves every translation the org lists
+  (`CustomObjectTranslation`, `GlobalValueSetTranslation`, `StandardValueSetTranslation` and `Translations`) again, in
+  retrieves of their own, with every application, label, object, link of a page, tab, flow and its definition, value
+  set, page layout, record type, action, report type, s-control and file of workflow rules that the chunks brought
+  (decision record [0161](adr/0161-a-translation-is-retrieved-again-with-what-it-translates.md)). They are split and
+  given up as the retrieves of the access components are, with a count of failures of their own, so they cannot cost
+  the profiles and permission sets their retrieve. What comes back of a translation takes the place of what its chunk
+  gave, also the file of the translation of a field that its chunk gave and that did not come back. A translation of an
+  object or of a set of values is kept only where the object or the set came back with it, and where each of its files
+  can be read. A translation that did not come back so keeps what its chunk gave: the warning
+  `TRANSLATIONS_INCOMPLETE` names it and its type has a note. The analysis reads no translation, so the warning counts
+  for no impact answer. The note `ACCESS_RETRIEVED` says how many translations came back.
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
   came back although the org had not listed them, such as an object that came for the sake of its fields
   (`UNLISTED_COMPONENTS`), a snapshot that was continued (`SNAPSHOT_RESUMED`) or given up (`SNAPSHOT_GIVEN_UP`), a
@@ -485,7 +489,8 @@ Snapshot #4: its files are stored. Analysing them.
 A line about the rows so far, and one about the objects described so far, comes at most every five seconds, so an
 org that is done with one request has none. With `--no-cross-check` the lines about the Dependency API are not there.
 A snapshot that holds no object asks for no description and has no line about them. An org that lists no profile,
-permission set, group or muting permission set has no line about retrieving them again.
+permission set, group, muting permission set or translation has no line about retrieving them again, and one that lists
+translations says how many (decision record 0161).
 
 The files of an org are always in the standard form of a Salesforce project, whatever `sfdx-project.json` of the
 folder the command runs in says about the form of labels or permission sets.
@@ -1148,7 +1153,8 @@ file that is analysed is known not to be the active version.
 `details.held`, how many of them came back in `details.whole`, and when the first retrieve began and the last ended
 in `details.startedAt` and `details.endedAt`. It counts the translations the org listed in `details.translations`,
 how many of them the snapshot holds in `details.translationsHeld` and how many of those came back in
-`details.translationsWhole`, and `details.granted` counts what they translate too (decision record 0161). A snapshot
+`details.translationsWhole`, and `details.granted` counts what they translate too, each component once, as
+`details.retrieves` counts their retrieves (decision record 0161). A snapshot
 taken before that record has none of the three. `ACCESS_INCOMPLETE` names the types of the components that did not
 come back in `details.types`, sorted, counts them in `details.count` and names them in `details.components`, each as
 type and name. `details.givenUp` is `true` where the rest was not asked for after a retrieve that failed. Where a
@@ -2081,9 +2087,10 @@ component counts where it is changed, and a translation of a field, which the or
 that of its object, also where it is added or removed. Between two repositories the line is not there: a repository
 holds what its files hold. Since decision record
 [0161](adr/0161-a-translation-is-retrieved-again-with-what-it-translates.md) a snapshot of an org retrieves every
-translation again with what it translates, and the line counts only where a side may hold a translation as its chunk
-gave it: a snapshot of an org taken with an earlier version, one with the warning `TRANSLATIONS_INCOMPLETE`, or one
-without the note `ACCESS_RETRIEVED` that holds a translation. Between two snapshots that retrieved each translation
+translation again with what it translates, and the line counts only the types of which a side may hold a translation
+as its chunk gave it: every type for a snapshot of an org taken with an earlier version, or without the note
+`ACCESS_RETRIEVED` where it holds a translation, and the types the warning `TRANSLATIONS_INCOMPLETE` names, with the
+translation of a field where it names that of an object. Between two snapshots that retrieved each translation
 again, a translation that differs is a difference of the org. The analysis reads no translation, so no impact answer
 depends on one.
 
@@ -2167,7 +2174,7 @@ type, at most 20 of each type. `--json` holds everything.
 | `components`        | Sorted by key: every component that is not the same, and every one that is the same but for what the table explains or for references found on one side only. Each has `key`, `type`, `fullName`, `change`, `files`, `references`, `analysed`, `parts`, `itself` and `mayBeDefault`.                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `notRead`           | Sorted by key: `key`, `type`, `fullName`, `heldBy` (`first` or `second`: the side that holds it) and `reason`: `notRetrieved`, `typeNotRead` or `readErrors`, as above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `notCompared`       | The components a source resolves whose name no key can hold: `side`, `type` and `fullName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `retrieveDependent` | Where a side is a snapshot of an org or a sandbox: each type of translation of which components differ, with how many (`type`, `components`), sorted by type: changed ones, and of a translation of a field also added and removed ones. Such a difference may come from the chunks alone, as above. Empty between two repositories, and where no side holds a translation as its chunk gave it (decision record 0161).                                                                                                                                                                                                                                                                      |
+| `retrieveDependent` | Where a side is a snapshot of an org or a sandbox: each type of translation of which components differ, with how many (`type`, `components`), sorted by type: changed ones, and of a translation of a field also added and removed ones. Such a difference may come from the chunks alone, as above. Empty between two repositories, and counts only the types of which a side may hold a translation as its chunk gave it (decision record 0161).                                                                                                                                                                                                                                                                      |
 | `access`            | With `--access`, the access the second side gives and the first does not, and the other way round, as below. `null` without it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 `access`:
