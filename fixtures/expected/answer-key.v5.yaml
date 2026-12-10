@@ -8,7 +8,9 @@
 # It keys one more trigger, `InvoiceLineLimit`, whose statement starts with `Trigger.`, which the grammar of the parser
 # reads only once it is repaired (issue 112, decision record 0155), and one more class, `InvoiceGatewayClient`, whose
 # private helper `send` is handed the address of a request and has the name of the method of `Http` it calls: every
-# call of the helper is known, so the helper warns of no address it does not know (issue 125, decision record 0156).
+# call of the helper is known, so the helper warns of no address it does not know (issue 125, decision record 0156),
+# and one more class, `InvoiceResaver`, which updates records that only the text of a query names the object of, so
+# that the update writes the object no surer than the text reads it (issue 173, decision record 0157).
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys has changed.
 #
 # Version 4 was version 3 with what Phase 4 reads. It keyed the 9 components that work package 2 of Phase 4 added: two
@@ -70,6 +72,7 @@ components:
     - InvoiceQueries
     - InvoiceReminderJob
     - InvoiceReminderSchedule
+    - InvoiceResaver
     - InvoiceSelector
     - InvoiceService
     - InvoiceServiceTest
@@ -1461,6 +1464,14 @@ references:
         refs:
           - { line: 6, match: send, kind: calls, to: "ApexClass:invoicegatewayclient#method:send(string)", via: call, note: "The only call of the private helper, which hands it an address that names no named credential. A call of send on a value of Http runs no method of the project, so the helper warns of nothing (issue 125, decision record 0156)." }
 
+  - file: force-app/main/default/classes/InvoiceResaver.cls
+    phase: 3
+    members:
+      - from: ApexClass:invoiceresaver#method:resaveall()
+        refs:
+          - { line: 6, match: Invoice__c, kind: reads, to: CustomObject:invoice__c, via: text, tier: probable }
+          - { line: 7, match: update, kind: writes, to: CustomObject:invoice__c, via: dml, op: update, tier: probable, note: "Only the text of the query names the object of the records, so the update writes it no surer than the text reads it (issue 173, decision record 0157)." }
+
   - file: force-app/main/default/classes/InvoiceServiceTest.cls
     phase: 3
     members:
@@ -2393,6 +2404,7 @@ sharing:
   - { file: force-app/main/default/classes/InvoiceController.cls, line: 4, match: InvoiceController, class: "ApexClass:invoicecontroller", sharing: with }
   - { file: force-app/main/default/classes/InvoiceEvents.cls, line: 5, match: InvoiceEvents, class: "ApexClass:invoiceevents", sharing: with }
   - { file: force-app/main/default/classes/InvoiceGatewayClient.cls, line: 4, match: InvoiceGatewayClient, class: "ApexClass:invoicegatewayclient", sharing: with }
+  - { file: force-app/main/default/classes/InvoiceResaver.cls, line: 4, match: InvoiceResaver, class: "ApexClass:invoiceresaver", sharing: with }
   - { file: force-app/main/default/classes/InvoiceLineService.cls, line: 4, match: InvoiceLineService, class: "ApexClass:invoicelineservice", sharing: with }
   - { file: force-app/main/default/classes/InvoiceNotifications.cls, line: 4, match: InvoiceNotifications, class: "ApexClass:invoicenotifications", sharing: with }
   - { file: force-app/main/default/classes/InvoicePageController.cls, line: 4, match: InvoicePageController, class: "ApexClass:invoicepagecontroller", sharing: with }

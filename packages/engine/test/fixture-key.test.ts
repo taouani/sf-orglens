@@ -1107,16 +1107,29 @@ describe('the answer key', () => {
 
   it('follows its own rules about tiers and operations', () => {
     const wrong: string[] = [];
+    /**
+     * Whether DML writes an object that its member names only in a text: the records are of the object a query of a
+     * text reads (decision record 0157).
+     */
+    const writesOfText = (reference: (typeof key.references)[number]): boolean => {
+      if (reference.via !== 'dml') return false;
+      const named = key.references.filter(
+        (one) => one.from === reference.from && one.to === reference.to && one.via !== 'dml',
+      );
+      return named.length > 0 && named.every((one) => one.via === 'text');
+    };
     for (const reference of key.references) {
       const target = parseKey(reference.to);
       // A name that stands in text is never as certain as a name the compiler checks. Nor is the name of a named
       // credential in the text of a callout, a name in an attribute of a base component, a field that
-      // force:recordData loads, or a method that overrides the one a call names.
+      // force:recordData loads, a method that overrides the one a call names, or an object that DML writes of records
+      // that only a text names the object of.
       const lessCertain =
         reference.via === 'text' ||
         (reference.via === 'credential' && isApex(reference.file)) ||
         (reference.via === 'attribute' && attributeTier(reference) === 'probable') ||
-        (reference.via === 'call' && overridesAt(reference));
+        (reference.via === 'call' && overridesAt(reference)) ||
+        writesOfText(reference);
       if (lessCertain === (reference.tier === 'confirmed')) wrong.push(`${reference.id}: ${reference.tier}`);
       if (lessCertain && reference.via !== 'text' && reference.tier !== 'probable') {
         wrong.push(`${reference.id}: ${reference.tier}, expected probable`);
@@ -1409,16 +1422,16 @@ describe('the answer key', () => {
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 5,
-      components: 159,
+      components: 160,
       phase1: 112,
       phase2: 222,
-      phase3: 603,
+      phase3: 605,
       phase4: 40,
       grants: 37,
       stretch: 14,
       negatives: 124,
       unknowns: 9,
-      sharing: 35,
+      sharing: 36,
       modes: 13,
       commits: 9,
       verdicts: 125,

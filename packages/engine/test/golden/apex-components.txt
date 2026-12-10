@@ -127,6 +127,8 @@ ApexClass:invoicereminderjob#method:execute(queueablecontext)  InvoiceReminderJo
 ApexClass:invoicereminderjob#var:invoiceids  InvoiceReminderJob.invoiceIds  {}
 ApexClass:invoicereminderschedule  InvoiceReminderSchedule  {"kind":"class","sharing":"with","apiVersion":"65.0"}
 ApexClass:invoicereminderschedule#method:execute(schedulablecontext)  InvoiceReminderSchedule.execute(SchedulableContext)  {}
+ApexClass:invoiceresaver  InvoiceResaver  {"kind":"class","sharing":"with","apiVersion":"65.0"}
+ApexClass:invoiceresaver#method:resaveall()  InvoiceResaver.resaveAll()  {}
 ApexClass:invoiceselector  InvoiceSelector  {"kind":"class","sharing":"inherited","apiVersion":"65.0"}
 ApexClass:invoiceselector#method:aboveamount(decimal)  InvoiceSelector.aboveAmount(Decimal)  {}
 ApexClass:invoiceselector#method:anyobject(string,string)  InvoiceSelector.anyObject(String, String)  {}

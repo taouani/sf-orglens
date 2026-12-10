@@ -87,7 +87,11 @@ function reportedOfPhase3(from: string, to: string, references: readonly KeyRefe
   if (standard && field) return false;
   const all = (via: string): boolean => references.every((reference) => reference.via === via);
   if (type === 'ApexClass' || type === 'ApexTrigger') {
-    return !all('text') && !all('credential') && !APEX_NOT_REPORTED.has(`${from} ${to}`);
+    // A name in a text, and DML on records that only a text names the object of (decision record 0157), are taken for
+    // what the compiler does not see. Whether the test org reports such DML was not measured.
+    const ofText = (reference: KeyReference): boolean =>
+      reference.via === 'text' || (reference.via === 'dml' && reference.tier !== 'confirmed');
+    return !references.every(ofText) && !all('credential') && !APEX_NOT_REPORTED.has(`${from} ${to}`);
   }
   if (type === 'ApexPage') return true;
   return !(field && all('attribute'));

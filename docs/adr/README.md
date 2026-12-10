@@ -169,6 +169,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0154](0154-a-translation-differs-with-its-chunk.md)                             | A translation differs with its chunk                                                                                     | Accepted                                                               |            |
 | [0155](0155-the-reader-repairs-a-statement-that-starts-with-trigger.md)          | The reader repairs a statement that starts with Trigger                                                                  | Accepted                                                               |            |
 | [0156](0156-a-call-on-a-value-reaches-fewer-methods-of-the-snapshot.md)          | A call on a value reaches fewer methods of the snapshot                                                                  | Accepted                                                               |            |
+| [0157](0157-dml-on-records-of-a-text-writes-as-the-text-reads.md)                | DML on records of a text writes the object as the text reads it                                                          | Accepted                                                               |            |
 
 ## Writing a record
 

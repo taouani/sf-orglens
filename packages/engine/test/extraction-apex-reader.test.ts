@@ -53,7 +53,7 @@ describe('the reader of Apex', () => {
   it('reads every Apex file of the fixture project without a problem', () => {
     const files = readApexFiles(join(FIXTURES_DIR, 'billing-sfdx'));
     expect(files.map((file) => file.kind).sort()).toEqual([
-      ...Array<string>(31).fill('class'),
+      ...Array<string>(32).fill('class'),
       'trigger',
       'trigger',
       'trigger',

@@ -95,7 +95,7 @@ describe('the analysis of the fixture project', () => {
     );
     expect(elements).toHaveLength(57);
     expect(elements.every((one) => one.key.startsWith('Flow:'))).toBe(true);
-    expect(analysis.components).toHaveLength(218);
+    expect(analysis.components).toHaveLength(219);
     // Only those two are not defined: the project holds fields of them and no file of the object.
     expect(analysis.components.filter((one) => one.definition === null)).toEqual([
       { key: account, name: 'Account', definition: null, attrs: null, references: [] },
@@ -268,7 +268,7 @@ describe('the analysis of the fixture project', () => {
           one.key,
         ),
     );
-    expect(others).toHaveLength(42);
+    expect(others).toHaveLength(43);
     for (const one of others) expect(one).toMatchObject({ attrs: null, references: [] });
   });
 
@@ -339,7 +339,7 @@ describe('the analysis of the fixture project', () => {
       // Lightning web component, 9 of the Aura component: without the reader of Apex, no method of its controller
       // is known, 4 of the two Visualforce pages, 1 of the named credential and 40 of the profile, the permission
       // sets, their group and the muting permission set.
-      expect(written).toMatchObject({ components: 218, references: 400 });
+      expect(written).toMatchObject({ components: 219, references: 400 });
 
       const graph = sqlGraph(store, snapshot);
       const status = graph.find(key('CustomField', 'Invoice__c.Status__c'));

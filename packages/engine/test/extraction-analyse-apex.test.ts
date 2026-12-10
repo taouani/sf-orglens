@@ -25,7 +25,7 @@ describe('the analysis of Apex', () => {
   it('parses every class and trigger of the fixture project without an error, and changes nothing else', async () => {
     const { tree } = readFolders(join(FIXTURES_DIR, 'billing-sfdx'), ['force-app']);
     const listed = (await resolveComponents(tree, ['force-app'])).components;
-    expect(listed.filter((one) => one.type === 'ApexClass' || one.type === 'ApexTrigger')).toHaveLength(34);
+    expect(listed.filter((one) => one.type === 'ApexClass' || one.type === 'ApexTrigger')).toHaveLength(35);
     expect(readsApex(listed)).toBe(true);
     const isApex = (key: string): boolean => /^Apex(?:Class|Trigger):/.test(key);
     const withApex = analyseSource(tree, listed, { apex });
@@ -80,7 +80,7 @@ describe('the analysis of Apex', () => {
     ]);
     // Without the reader, a class and a trigger are components that are not analysed, and have no members.
     expect(without.components.filter((one) => isApex(one.key)).map((one) => one.attrs)).toEqual(
-      Array.from({ length: 34 }, () => null),
+      Array.from({ length: 35 }, () => null),
     );
     // Classes and triggers are among the types an answer counts as read (decision record 0101), with the reader or
     // without it: a source that holds Apex is always analysed with the reader.
