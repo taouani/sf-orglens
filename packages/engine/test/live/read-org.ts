@@ -2030,7 +2030,8 @@ export function crossCheckLines(
     `Rows compared: ${String(comparison.rowsCompared)}, which are ${plural(comparison.pairs, 'pair', 'pairs')} of components. ` +
       `The analysis has ${String(comparison.agreed)} of them, has ${String(comparison.coveredByPart)} as a reference to a part of the object Salesforce names, ` +
       `does not read ${String(comparison.notRead.length)} that an expression of a Visualforce page or an Aura component names, ` +
-      `gives nothing on purpose for ${String(comparison.noMetadata.length)} to a type of Apex that holds no metadata, and missed ${String(comparison.missed.length)}.`,
+      `gives nothing on purpose for ${String(comparison.noMetadata.length)} to a type of Apex that holds no metadata, ` +
+      `has ${String(comparison.throughLookup.length)} from a flow through a lookup field that leads to the object, and missed ${String(comparison.missed.length)}.`,
   );
 
   const fixture = fixtureKeys();
@@ -2066,6 +2067,7 @@ export function crossCheckLines(
       `- ${plural(others, 'pair to such a type is', 'pairs to such a type are')} from a component that is not of the fixture project, and ${others === 1 ? 'is' : 'are'} not named.`,
     );
   }
+  list(comparison.throughLookup, 'through a lookup');
   list(comparison.missed, 'missed', true);
   log.say(
     `References of the analysis of a kind Salesforce reports, for which it has no row: ${String(comparison.onlyOrgLens.length)}.`,

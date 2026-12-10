@@ -3,7 +3,7 @@ The name also fits CustomTab:invoice__c, Workflow:invoice__c. The answer is abou
 It contains 44 components of the snapshot. The answer is about them too.
 The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 8 warnings of the analysis bear on the answer. The details are below the answer.
 
-187 components refer to it, 170 of them directly.
+189 components refer to it, 170 of them directly.
 6 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -191,6 +191,8 @@ DEPTH  COMPONENT                                                                
 2      Flow:invoice_after_save#element:get_open_lines                                      no    confirmed   reads        CustomField:invoice_line__c.invoice__c                                             force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:164
 2      Flow:invoice_after_save#element:recalculate                                         no    confirmed   calls        Flow:invoice_recalculate                                                           force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:251
 2      Flow:invoice_after_save#element:send_overdue_alert                                  no    confirmed   references   WorkflowAlert:invoice__c.invoice_overdue_alert                                     force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:8
+2      Flow:invoice_line_orphan                                                            no    confirmed   reads        CustomField:invoice_line__c.invoice__c                                             force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml:27
+2      Flow:invoice_line_orphan#element:is_orphan                                          no    confirmed   reads        CustomField:invoice_line__c.invoice__c                                             force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml:27
 2      Flow:invoice_recalculate#element:get_lines                                          no    confirmed   reads        CustomField:invoice_line__c.invoice__c                                             force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml:250
 2      Flow:invoice_review_screen#element:add_fee_line                                     no    confirmed   writes       CustomField:invoice_line__c.invoice__c                                             force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml:122
 2      Flow:invoice_review_screen#element:remove_unbillable                                no    confirmed   reads        CustomField:invoice_line__c.invoice__c                                             force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml:158

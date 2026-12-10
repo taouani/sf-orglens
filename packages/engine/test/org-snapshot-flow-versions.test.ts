@@ -250,7 +250,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(draftPlaces(held)).toEqual({ ofDraft: 0, ofActive: 3, all: 3 });
       expect(
         reading(dir, (store) => store.all("SELECT path FROM snapshot_file WHERE path LIKE 'flows/%'")),
-      ).toHaveLength(7);
+      ).toHaveLength(8);
       expect(codesOf(report)).toEqual(['info FLOW_NEWER_VERSION']);
       expect(aboutFlows(report)).toEqual([
         {
@@ -263,9 +263,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       ]);
       expect(flowRow(report)).toEqual({
         type: 'Flow',
-        listed: 7,
-        retrieved: 7,
-        analysed: 64,
+        listed: 8,
+        retrieved: 8,
+        analysed: 68,
         listing: 'ok',
         note: null,
         packaged: 0,
@@ -374,12 +374,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         details: { type: 'Flow', count: 1, components: [FLOW_WITH_DRAFT], tier: 'logic' },
       });
       expect(flowFile(dir, 1)).toBeNull();
-      // Six flows are analysed, with 43 of the 57 elements: the flow that is left out has 14.
+      // Seven flows are analysed, with 46 of the 60 elements: the flow that is left out has 14.
       expect(flowRow(report)).toEqual({
         type: 'Flow',
-        listed: 7,
-        retrieved: 6,
-        analysed: 49,
+        listed: 8,
+        retrieved: 7,
+        analysed: 53,
         listing: 'ok',
         note: null,
         packaged: 0,
@@ -553,6 +553,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const flows = [
         'Invoice_After_Save',
         'Invoice_Before_Save',
+        'Invoice_Line_Orphan',
         'Invoice_Object_Name',
         'Invoice_Purge_Void',
         'Invoice_Recalculate',
@@ -564,14 +565,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           severity: 'warning',
           code: 'FLOW_ACCESS_UNKNOWN',
           message:
-            '1 profile came back from the retrieve of the access components without the definitions of 7 flows, so it may lack its access to them: a profile of the test org came back with its entries for flows only where the retrieve held their definitions. The source leaves the type FlowDefinition out (exclude_types). The first flow: Invoice_After_Save',
+            '1 profile came back from the retrieve of the access components without the definitions of 8 flows, so it may lack its access to them: a profile of the test org came back with its entries for flows only where the retrieve held their definitions. The source leaves the type FlowDefinition out (exclude_types). The first flow: Invoice_After_Save',
           component: null,
           details: {
             types: ['Profile'],
             count: 1,
             components: ['Profile Billing_Clerk'],
             flows,
-            flowCount: 7,
+            flowCount: 8,
             excluded: true,
           },
         },
@@ -720,8 +721,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(fileAt(dir, 1, SECOND_PATH)).toBeNull();
       expect(draftPlaces(flowFile(dir, 1) ?? '')).toEqual({ ofDraft: 3, ofActive: 0, all: 3 });
       expect(reading(dir, (store) => readCoverage(store, 1).find((type) => type.type === 'Flow'))).toMatchObject({
-        listed: 7,
-        retrieved: 6,
+        listed: 8,
+        retrieved: 7,
       });
 
       mock.intercept = null;

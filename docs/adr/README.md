@@ -171,6 +171,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0156](0156-a-call-on-a-value-reaches-fewer-methods-of-the-snapshot.md)          | A call on a value reaches fewer methods of the snapshot                                                                  | Accepted                                                               |            |
 | [0157](0157-dml-on-records-of-a-text-writes-as-the-text-reads.md)                | DML on records of a text writes the object as the text reads it                                                          | Accepted                                                               |            |
 | [0158](0158-two-names-the-analysis-dropped-are-read-or-warned.md)                | Two names the analysis dropped without a warning are read or warned                                                      | Accepted                                                               |            |
+| [0159](0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md)          | A flow reaches the object of a lookup through the field                                                                  | Accepted                                                               |            |
 
 ## Writing a record
 

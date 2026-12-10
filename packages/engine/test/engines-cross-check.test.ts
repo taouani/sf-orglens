@@ -151,6 +151,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       missed: [{ from: TOTAL, to: STATUS }],
       notRead: [],
       noMetadata: [],
+      throughLookup: [],
       onlyOrgLens: [],
       notReported: [],
     });
@@ -415,6 +416,74 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         agreed: 1,
         missed: [{ from: REMIND, to: TOTAL }],
       });
+    });
+
+    it('counts a pair to the object a lookup field the flow names leads to apart, as no issue (decision record 0159)', () => {
+      const PAYMENT_LOOKUP = key('CustomField', 'Invoice__c.Payment__c');
+      const RULES = key('CustomObject', 'Billing_Rule__mdt');
+      const fields = [
+        // The lookup field of the invoice says in its file that it leads to the account.
+        component(LOOKUP, { type: 'Lookup' }, [defined(LOOKUP, ACCOUNT, 'lookup')]),
+        component(PAYMENT_LOOKUP, { type: 'Lookup' }, [defined(PAYMENT_LOOKUP, PAYMENT, 'lookup')]),
+      ];
+      const result = crossCheck(
+        flowInput(
+          [
+            row(version(ACTIVE_ID), end('CustomField', 'Invoice__c.Account__c')),
+            row(version(ACTIVE_ID), end('CustomObject', 'Account')),
+            // The flow names a field of the payment as well, so the pair to the payment is covered by that part.
+            row(version(ACTIVE_ID), end('CustomObject', 'Payment__c')),
+            // Nothing the flow names leads to the custom metadata type.
+            row(version(ACTIVE_ID), end('CustomObject', 'Billing_Rule__mdt')),
+            // A rule that names the lookup field does not reach the object so: only a flow is known to.
+            row(end('ValidationRule', 'Invoice__c.Amount_Positive'), end('CustomObject', 'Account')),
+          ],
+          [
+            component(REMIND, { status: 'Active' }),
+            component(DECIDE, {}, [
+              ofFlow(LOOKUP, 'path'),
+              ofFlow(PAYMENT_LOOKUP, 'path', { kind: 'writes' }),
+              ofFlow(PAYMENT_AMOUNT, 'path'),
+            ]),
+            component(POSITIVE, { active: true }, [reference(POSITIVE, LOOKUP)]),
+            ...fields,
+          ],
+          { flowVersions: VERSIONS, newerVersions: [REMIND] },
+        ),
+      );
+      expect(result).toMatchObject({
+        rowsCompared: 5,
+        pairs: 5,
+        agreed: 1,
+        // The pair to the payment, of which the flow names a field.
+        coveredByPart: 1,
+        throughLookup: [{ from: REMIND, to: ACCOUNT }],
+        missed: [
+          { from: REMIND, to: RULES },
+          { from: POSITIVE, to: ACCOUNT },
+        ],
+      });
+      expect(
+        result.agreed +
+          result.coveredByPart +
+          result.missed.length +
+          result.notRead.length +
+          result.noMetadata.length +
+          result.throughLookup.length,
+      ).toBe(result.pairs);
+      expect(crossCheckIssues(result, [...TYPES, 'Flow']).map(({ details }) => details)).toEqual([
+        { from: REMIND, to: RULES, origin: 'dependency-api' },
+        { from: POSITIVE, to: ACCOUNT, origin: 'dependency-api' },
+      ]);
+      // Without the file of the field, nothing says where it leads, and the pair stays missed.
+      const unknown = crossCheck(
+        flowInput(
+          [row(version(ACTIVE_ID), end('CustomObject', 'Account'))],
+          [component(REMIND, { status: 'Active' }), component(DECIDE, {}, [ofFlow(LOOKUP, 'path')])],
+          { flowVersions: VERSIONS, newerVersions: [REMIND] },
+        ),
+      );
+      expect(unknown).toMatchObject({ throughLookup: [], missed: [{ from: REMIND, to: ACCOUNT }] });
     });
 
     it('takes the id the org listed a flow with for its latest version where the org named no version', () => {
@@ -1108,7 +1177,13 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           { from: TRIGGER, to: AGGREGATE },
         ],
       });
-      expect(result.agreed + result.coveredByPart + result.missed.length + result.noMetadata.length).toBe(result.pairs);
+      expect(
+        result.agreed +
+          result.coveredByPart +
+          result.missed.length +
+          result.noMetadata.length +
+          result.throughLookup.length,
+      ).toBe(result.pairs);
       // Only the pair to another standard object is an issue.
       expect(crossCheckIssues(result, TYPES).map(({ details }) => details)).toEqual([
         { from: SERVICE, to: ACCOUNT, origin: 'dependency-api' },
@@ -1141,7 +1216,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     });
   });
 
-  it('adds up: every row is counted once, and every pair is agreed, covered, missed or not read', () => {
+  it('adds up: every row is counted once, and every pair is agreed, covered, missed or counted apart', () => {
     const rule = end('ValidationRule', 'Invoice__c.Amount_Positive');
     const rows = [
       row(rule, end('CustomField', 'Invoice__c.Amount__c')),
@@ -1156,7 +1231,12 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     const { rowsNotAnalysed, rowsNotMatched, rowsNotHeld, rowsOtherVersion, rowsCompared } = result;
     expect(rowsNotAnalysed + rowsNotMatched + rowsNotHeld + rowsOtherVersion + rowsCompared).toBe(result.rows);
     expect(
-      result.agreed + result.coveredByPart + result.missed.length + result.notRead.length + result.noMetadata.length,
+      result.agreed +
+        result.coveredByPart +
+        result.missed.length +
+        result.notRead.length +
+        result.noMetadata.length +
+        result.throughLookup.length,
     ).toBe(result.pairs);
     expect(result).toMatchObject({ pairs: 3, agreed: 1, coveredByPart: 1, missed: [{ from: POSITIVE, to: STATUS }] });
     // The same rows in another order give the same result.

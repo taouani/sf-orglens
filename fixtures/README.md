@@ -24,8 +24,8 @@ The decision behind the format is [record 0029](../docs/adr/0029-fixture-and-ans
 
 ## The project
 
-`billing-sfdx` has 160 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
-rules, 32 Apex classes and 3 triggers, 7 flows, the workflow rules of two objects (2 files with 4 rules and the 6 actions
+`billing-sfdx` has 161 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
+rules, 32 Apex classes and 3 triggers, 8 flows, the workflow rules of two objects (2 files with 4 rules and the 6 actions
 they start), 2 record types, a field set, an email template with its folder, a report type, a quick action, 5 records of
 a custom metadata type, 2 Lightning web components, an Aura component, 2 Visualforce pages, a named credential with the
 external credential it signs in with, a profile, 2 permission sets, a permission set group and a muting permission set,
@@ -252,12 +252,14 @@ restrict who runs it, and whether the org takes "View All Fields" (`viewAllField
 profile that a deploy cannot create becomes a file of the repository only. What the first deploy says is written
 here when it has run.
 
-The correctness gate added three components, and changed no file that was there: a trigger whose statement starts with
+The correctness gate added four components, and changed no file that was there: a trigger whose statement starts with
 `Trigger.new` (`InvoiceLineLimit`), which the grammar of the parser reads only once the reader repairs it (issue 112,
 decision record 0155), a class whose private helper `send` is handed the address of a request and has the name of the
-method of `Http` it calls (`InvoiceGatewayClient`, issue 125, decision record 0156), and a class that updates the
-records of a query it writes as a text (`InvoiceResaver`, issue 173, decision record 0157). None of them has been
-deployed to the test org yet.
+method of `Http` it calls (`InvoiceGatewayClient`, issue 125, decision record 0156), a class that updates the
+records of a query it writes as a text (`InvoiceResaver`, issue 173, decision record 0157), and a flow that runs before
+a line is saved and names the lookup field `Invoice__c` of the line and no field of the invoice
+(`Invoice_Line_Orphan`, decision record 0159), so that the test org can show whether Salesforce reports the object
+the field leads to. None of them has been deployed to the test org yet.
 
 ## The answer key
 

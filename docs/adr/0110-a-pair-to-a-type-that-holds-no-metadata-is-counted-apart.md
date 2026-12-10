@@ -4,6 +4,9 @@
 - Date: 2026-12-01
 - Decisions: none (builds work package 1 of the Phase 4 plan, with the choices the author made in it, which the
   maintainer can strike)
+- Changed by: [0159](0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md), in point 3, as a choice of its
+  author: `pairs` also counts the length of `throughLookup`, the pairs from a flow to the object a lookup field it names
+  leads to
 
 ## Context
 

@@ -641,11 +641,14 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   `warning`, and its message says so. It leaves the analysis complete, and an impact answer counts it among its
   warnings where the answer holds the component the pair is to, or a part of it, and for `--outgoing` where it holds
   the component the pair is from, or a part of it (decision record
-  [0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). Two kinds of such pairs are no issue: what an
-  expression of a page or an Aura component names (`notRead`), and a pair to `AggregateResult`, the type of the rows of
+  [0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). Three kinds of such pairs are no issue: what
+  an expression of a page or an Aura component names (`notRead`), a pair to `AggregateResult`, the type of the rows of
   a query with an aggregate function, which holds no metadata and which the analysis gives nothing for on purpose
   (`noMetadata`, decision record
-  [0110](adr/0110-a-pair-to-a-type-that-holds-no-metadata-is-counted-apart.md)).
+  [0110](adr/0110-a-pair-to-a-type-that-holds-no-metadata-is-counted-apart.md)), and a pair from a flow to an object
+  where the flow refers to a lookup field whose file says that it leads to the object, and to no field or other part of
+  the object (`throughLookup`, decision record [0159](adr/0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md)): the
+  analysis has the reference to the field, which refers to the object.
 - A pair to an object counts as found when the analysis has a reference from the same component to a field or
   another part of that object.
 - **A pair that only the analysis has** is no error. It is listed where the API is known to report that kind of
@@ -939,12 +942,12 @@ which version of the engine.
 The cross-check of a snapshot of an org comes next:
 
 ```
-Cross-check: the Dependency API of Salesforce reports 412 rows. No answer shows that a row is missing.
+Cross-check: the Dependency API of Salesforce reports 413 rows. No answer shows that a row is missing.
 12 rows are from a component of a type whose rows this version does not compare: ApexComponent 3, Layout 9.
 1 row names a component the org did not list, and is not compared.
 2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.
 16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.
-381 rows were compared. They are 341 pairs of components: the analysis has 332 of them, has 3 as a reference to a part of the object Salesforce names, missed 3, does not read 2, and gives nothing on purpose for 1 to an object that holds no metadata.
+382 rows were compared. They are 342 pairs of components: the analysis has 332 of them, has 3 as a reference to a part of the object Salesforce names, missed 3, does not read 2, gives nothing on purpose for 1 to an object that holds no metadata, and has 1 from a flow through a lookup field that leads to the object.
 
 Salesforce reports these references, and the analysis has none. Each is an error of the analysis:
 FROM                                       TO
@@ -963,6 +966,10 @@ AuraDefinitionBundle:invoicepanel  CustomField:invoice__c.status__c
 Salesforce reports this reference to a type of Apex that it names as an object and that holds no metadata, such as the rows of a query with an aggregate function. The analysis gives nothing for such a type on purpose, and it is no error:
 FROM                             TO
 ApexClass:invoicetriggerhandler  CustomObject:aggregateresult
+
+Salesforce reports this reference from a flow to an object. The flow names a lookup field that leads to the object, and no field or other part of it. The analysis has the reference to the field, which refers to the object, and it is no error:
+FROM                      TO
+Flow:invoice_line_orphan  CustomObject:invoice__c
 
 The analysis has 162 more references of kinds the API does not report: inherited 1, lookup 7, name-in-text 22, override 1, standard-field 131.
 ```
@@ -1002,21 +1009,22 @@ In `--json`, `crossCheck` is `null` when the API was not asked. Otherwise it hol
 
 `comparison` holds:
 
-| Field                            | Meaning                                                                                                                                                                                                                                                           |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rows`                           | The rows that were looked at.                                                                                                                                                                                                                                     |
-| `rowsNotAnalysed`, `notAnalysed` | Rows from a component of a type whose rows this version does not compare, in all and per `type`, with `rows`. The type is the metadata type where the row was matched, `CustomMetadata` for a record of a custom metadata type, and else the type the API writes. |
-| `rowsNotMatched`                 | Rows with an end that is no component the org listed.                                                                                                                                                                                                             |
-| `rowsNotHeld`                    | Rows from a component of an analysed type that the snapshot does not hold, or that was not analysed: whose analysis failed, a class without code or a flow without content.                                                                                       |
-| `rowsOtherVersion`               | Rows from a version of a flow that is not the one the snapshot holds: a draft beside the active version, or a version that is neither active nor the latest, such as one a deploy left behind (decision record 0078).                                             |
-| `rowsCompared`, `pairs`          | The rows that were compared, and the different pairs of components they are. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead` and `noMetadata`.                                                                             |
-| `agreed`                         | Pairs the analysis has as well.                                                                                                                                                                                                                                   |
-| `coveredByPart`                  | Pairs to an object for which the analysis has a reference from the same component to a part of the object, and none to the object.                                                                                                                                |
-| `missed`                         | Pairs Salesforce reports and the analysis lacks, each with the keys `from` and `to`. Each is also an issue `REFERENCE_MISSED`: an error from a type an answer reads, and a warning from one it reads only in part.                                                |
-| `notRead`                        | Pairs Salesforce reports and the analysis lacks, from a Visualforce page to a field or an object or from an Aura component to a field, which an expression names and this version does not read. They are no issue.                                               |
-| `noMetadata`                     | Pairs Salesforce reports and the analysis lacks, to `AggregateResult`, the type of the rows of a query with an aggregate function, which holds no metadata. They are no issue (decision record 0110). An earlier version counted them in `missed`.                |
-| `onlyOrgLens`                    | Pairs the analysis has, of a kind the API reports, without a row that was compared.                                                                                                                                                                               |
-| `notReported`                    | Pairs the analysis has without a row, of a kind the API does not report: per `reason`, with `pairs`.                                                                                                                                                              |
+| Field                            | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rows`                           | The rows that were looked at.                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `rowsNotAnalysed`, `notAnalysed` | Rows from a component of a type whose rows this version does not compare, in all and per `type`, with `rows`. The type is the metadata type where the row was matched, `CustomMetadata` for a record of a custom metadata type, and else the type the API writes.                                                                                                                                                               |
+| `rowsNotMatched`                 | Rows with an end that is no component the org listed.                                                                                                                                                                                                                                                                                                                                                                           |
+| `rowsNotHeld`                    | Rows from a component of an analysed type that the snapshot does not hold, or that was not analysed: whose analysis failed, a class without code or a flow without content.                                                                                                                                                                                                                                                     |
+| `rowsOtherVersion`               | Rows from a version of a flow that is not the one the snapshot holds: a draft beside the active version, or a version that is neither active nor the latest, such as one a deploy left behind (decision record 0078).                                                                                                                                                                                                           |
+| `rowsCompared`, `pairs`          | The rows that were compared, and the different pairs of components they are. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead`, `noMetadata` and `throughLookup`.                                                                                                                                                                                                                          |
+| `agreed`                         | Pairs the analysis has as well.                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `coveredByPart`                  | Pairs to an object for which the analysis has a reference from the same component to a part of the object, and none to the object.                                                                                                                                                                                                                                                                                              |
+| `missed`                         | Pairs Salesforce reports and the analysis lacks, each with the keys `from` and `to`. Each is also an issue `REFERENCE_MISSED`: an error from a type an answer reads, and a warning from one it reads only in part.                                                                                                                                                                                                              |
+| `notRead`                        | Pairs Salesforce reports and the analysis lacks, from a Visualforce page to a field or an object or from an Aura component to a field, which an expression names and this version does not read. They are no issue.                                                                                                                                                                                                             |
+| `noMetadata`                     | Pairs Salesforce reports and the analysis lacks, to `AggregateResult`, the type of the rows of a query with an aggregate function, which holds no metadata. They are no issue (decision record 0110). An earlier version counted them in `missed`.                                                                                                                                                                              |
+| `throughLookup`                  | Pairs Salesforce reports and the analysis lacks, from a flow to an object, where the flow refers to a lookup or master-detail field whose file says that it leads to the object, in any way and at any confidence, and to no field or other part of the object. The analysis has the reference to the field, which refers to the object. They are no issue (decision record 0159). An earlier version counted them in `missed`. |
+| `onlyOrgLens`                    | Pairs the analysis has, of a kind the API reports, without a row that was compared.                                                                                                                                                                                                                                                                                                                                             |
+| `notReported`                    | Pairs the analysis has without a row, of a kind the API does not report: per `reason`, with `pairs`.                                                                                                                                                                                                                                                                                                                            |
 
 The values of `reason` are `standard-field`, `standard-object`, `inactive-rule`, `lookup`, `lookup-filter`,
 `roll-up-summary`, `controlling-field`, `value-set`, `display-field`, `default-value`, `workflow-rule` (a reference of a

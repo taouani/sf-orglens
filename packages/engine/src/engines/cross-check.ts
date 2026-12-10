@@ -104,6 +104,14 @@ export interface CrossCheck {
    */
   readonly noMetadata: readonly CrossCheckPair[];
   /**
+   * Pairs Salesforce reports and the analysis lacks, from a flow to an object, where the flow refers to a lookup or
+   * master-detail field that the analysis has leading to that object (`via` `lookup`), sorted. A flow that names a field
+   * of the object has its pair covered by that part already. The analysis has the reference to the field, and the field
+   * refers to the object, so an answer about what refers to the object holds the flow behind the field. They are no
+   * issue of the analysis (decision record 0159).
+   */
+  readonly throughLookup: readonly CrossCheckPair[];
+  /**
    * Pairs the analysis has, of a kind the API is known to report, for which no row was compared, sorted. Either
    * the analysis found a reference that is none, or the API left one out, or the row is one that is missing or
    * could not be matched.
@@ -555,6 +563,14 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   const missed: CrossCheckPair[] = [];
   const notRead: CrossCheckPair[] = [];
   const noMetadata: CrossCheckPair[] = [];
+  const throughLookup: CrossCheckPair[] = [];
+  /** True where the flow of the pair names a field that leads to the object of the pair (decision record 0159). */
+  const lookupOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean =>
+    typeOf(from) === 'Flow' &&
+    typeOf(to) === 'CustomObject' &&
+    [...(targets?.keys() ?? [])].some(
+      (target) => typeOf(target) === 'CustomField' && found.get(target)?.get(to)?.vias.has('lookup') === true,
+    );
   for (const pair of reported.values()) {
     const targets = found.get(pair.from);
     if (targets?.has(pair.to) === true) {
@@ -568,6 +584,8 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       notRead.push(pair);
     } else if (holdsNoMetadata(pair.to)) {
       noMetadata.push(pair);
+    } else if (lookupOf(pair, targets)) {
+      throughLookup.push(pair);
     } else {
       missed.push(pair);
     }
@@ -601,6 +619,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     missed: missed.sort(byPair),
     notRead: notRead.sort(byPair),
     noMetadata: noMetadata.sort(byPair),
+    throughLookup: throughLookup.sort(byPair),
     onlyOrgLens: onlyOrgLens.sort(byPair),
     notReported: [...reasons].sort(([a], [b]) => compare(a, b)).map(([reason, pairs]) => ({ reason, pairs })),
   };
