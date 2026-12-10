@@ -691,9 +691,15 @@ interface Worked {
   readonly uses: readonly Use[];
   /** The methods and constructors of the snapshot that its calls can run. */
   readonly calls: ReadonlySet<MethodInfo>;
-  /** The name and the number of arguments of each call it makes on a value of no class known here. */
+  /**
+   * The name and the number of arguments of each call it makes of no class known here (`name/2`), and with a dot in
+   * front (`.name/2`) where the call is made on a value, which can run no static method (`unknownCall`).
+   */
   readonly unknownCalls: ReadonlySet<string>;
 }
+
+/** The modifiers of access of a member, folded. One without any is private. */
+const ACCESS_MODIFIERS: ReadonlySet<string> = new Set(['private', 'protected', 'public', 'global', 'webservice']);
 
 /**
  * What makes a method callable from outside the snapshot: an annotation of Lightning, of a flow, of Visualforce
@@ -745,6 +751,11 @@ class Resolver implements ApexResolver {
   private readonly all: ClassInfo[] = [];
   /** The classes and interfaces that extend or implement each, worked out at the first call that needs them. */
   private subtypes: Map<ClassInfo, ClassInfo[]> | undefined;
+  /**
+   * The names, folded, of the types that classes of the snapshot extend or implement, whole and by their last word, and
+   * of every class of the snapshot, also an inner one, worked out at the first call that needs them.
+   */
+  private heldNames: Set<string> | undefined;
   /** The variables of classes that code of their class fills with the map of every object of the org. */
   private keptDescribes: Set<ComponentKey> | undefined;
   private readonly schema: ApexSchema;
@@ -1124,9 +1135,9 @@ class Resolver implements ApexResolver {
 
   /**
    * Whether every call of a method gives it what it is given where it uses a text: no code outside the snapshot can
-   * call it, code of the snapshot does, and no call of its name and number of arguments is made on a value of no
-   * class known here. Its calls then read what it does with a parameter of the type `String`, and it says nothing of
-   * the parameter itself (decision record 0091).
+   * call it, code of the snapshot does, and no call of its name and number of arguments that can reach it is made on
+   * something of no class known here. Its calls then read what it does with a parameter of the type `String`, and it
+   * says nothing of the parameter itself (decision records 0091 and 0156).
    */
   private covered(method: MethodInfo): boolean {
     const known = this.coverage.get(method);
@@ -1183,17 +1194,78 @@ class Resolver implements ApexResolver {
 
   /**
    * Whether code of the snapshot other than the method calls it, and no code calls a method of its name and number of
-   * arguments on a value whose class is not known here, which could be a call of it.
+   * arguments on a value whose class is not known here, which could be a call of it (decision record 0156): a call on a
+   * value runs no static method, and a private method only code of its own class can call.
    */
   private called(method: MethodInfo): boolean {
     const call = `${method.name}/${String(method.params.length)}`;
     let called = false;
     for (const key of this.callersOf(method.name)) {
       const worked = this.work(key);
-      if (worked === undefined || worked.unknownCalls.has(call)) return false;
+      if (worked === undefined) return false;
+      const unknown = worked.unknownCalls.has(call) || (!method.static && worked.unknownCalls.has(`.${call}`));
+      if (unknown && this.canCall(key, method)) return false;
       if (key !== method.key && worked.calls.has(method)) called = true;
     }
     return called;
+  }
+
+  /**
+   * Whether code of a member can call a method: any can, but a private method only code of the class it is declared in,
+   * of a class around that or inside it, and a test where the method is `@TestVisible`. A method without a modifier of
+   * access is private, unless it is of an interface.
+   */
+  private canCall(key: ComponentKey, method: MethodInfo): boolean {
+    if (method.owner.kind === 'interface') return true;
+    if (method.modifiers.some((one) => one !== 'private' && ACCESS_MODIFIERS.has(one))) return true;
+    // Salesforce lets only a test call such a method from another class, and what is a test is not read here.
+    if (method.annotations.includes('testvisible')) return true;
+    const holder = this.members.get(key)?.holder;
+    return holder !== undefined && Resolver.outermost(holder) === Resolver.outermost(method.owner);
+  }
+
+  /** The class that is around a class and inside no other, or the class itself. */
+  private static outermost(cls: ClassInfo): ClassInfo {
+    let at = cls;
+    while (at.outer !== undefined) at = at.outer;
+    return at;
+  }
+
+  /**
+   * Whether a value of a type that names no class the resolver finds can be of a class of the snapshot (decision record
+   * 0156): a class of the snapshot extends or implements a type of its name, as one that implements `Comparable` or
+   * `Database.Batchable` does, or the name is that of a class of the snapshot, which the resolver did not find where it
+   * stands, as an inner class of a class that the class extends, or a class behind the prefix of the namespace of the
+   * project. A name is compared whole and by its last word, so `System.Comparable` and `Comparable` are one.
+   */
+  private holdsClassesOfTheSnapshot(name: string): boolean {
+    if (this.heldNames === undefined) {
+      const names = new Set<string>(this.classes.keys());
+      for (const one of this.all) {
+        for (const inner of one.inner.keys()) names.add(inner);
+        for (const ref of one.supertypes) {
+          const folded = foldName(ref.name);
+          names.add(folded);
+          names.add(folded.slice(folded.lastIndexOf('.') + 1));
+        }
+      }
+      this.heldNames = names;
+    }
+    const folded = foldName(name);
+    return this.heldNames.has(folded) || this.heldNames.has(folded.slice(folded.lastIndexOf('.') + 1));
+  }
+
+  /**
+   * Whether the target of a call is a value, and no name that may be of a class not known here, as `Outer.Inner` of a
+   * class the snapshot does not hold is: a name or a path of names counts as a value only where its first name is a
+   * local, a parameter or a variable of a class.
+   */
+  private isValue(expr: Expr): boolean {
+    let root = expr;
+    while (root.kind === 'dot') root = root.target;
+    if (root.kind !== 'name') return true;
+    const folded = foldName(root.name.text);
+    return this.lookup(folded) !== undefined || this.findVar(this.context.cls, folded) !== undefined;
   }
 
   /**
@@ -2994,7 +3066,7 @@ class Resolver implements ApexResolver {
     if (method === 'getrecords' && args.length === 0 && target.stripped !== undefined) {
       // The records of a decision of `stripInaccessible`: copies of those it was handed, of their object. Apex declares
       // them a `List<SObject>`, which chooses an overload.
-      this.unknownCall(method, 0);
+      this.unknownCall(method, 0, true);
       return {
         type: target.stripped.records,
         declared: { k: 'list', of: { k: 'record', object: undefined }, coll: 'list' },
@@ -3170,8 +3242,12 @@ class Resolver implements ApexResolver {
       case 'ns':
         return this.system(type.name, expr);
       default: {
-        // A value of no class known here can be of a class of the snapshot, whose method the call runs.
-        if (type.k === 'other' || type.k === 'named') this.unknownCall(method, args.length);
+        // A value of no class known here can be of a class of the snapshot, whose method the call runs. A value of a
+        // type of Salesforce or of a package can be only where a class of the snapshot extends or implements the type,
+        // and a call on it runs no static method (decision record 0156).
+        if (type.k === 'other') this.unknownCall(method, args.length, this.isValue(expr.target));
+        else if (type.k === 'named' && this.holdsClassesOfTheSnapshot(type.name))
+          this.unknownCall(method, args.length, true);
         // Only a record has `get` and `put` with a field token, also one whose type is not known here.
         if (
           (method === 'get' || method === 'put') &&
@@ -3239,10 +3315,10 @@ class Resolver implements ApexResolver {
 
   /**
    * A call of a method of a name and a number of arguments that is not known, where the member is worked out for its
-   * callers: it can be a call of a method of the snapshot (`called`).
+   * callers: it can be a call of a method of the snapshot (`called`). One on a value can run no static method.
    */
-  private unknownCall(method: string, args: number): void {
-    this.context.unknownCalls?.add(`${method}/${String(args)}`);
+  private unknownCall(method: string, args: number, onValue = false): void {
+    this.context.unknownCalls?.add(`${onValue ? '.' : ''}${method}/${String(args)}`);
   }
 
   /** What a method of `String` gives that makes a text: `join`, `format`, `escapeSingleQuotes` and `valueOf`. */

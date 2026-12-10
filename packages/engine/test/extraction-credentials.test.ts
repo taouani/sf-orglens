@@ -318,6 +318,29 @@ describe('the address of a request of Apex', () => {
     expect(warned(analysis)).toEqual(['PATH_NOT_FOLLOWED method:four(string) D.cls:8:30 ends at credential']);
   });
 
+  it('is read at each call of a method that has the name of a method of a request, which no call of one runs (decision record 0156)', () => {
+    const source = project();
+    source.apexClass(
+      'Wicket',
+      body(
+        'Wicket',
+        'private static HttpResponse send(String address) { HttpRequest r = new HttpRequest(); r.setEndpoint(address); Http h = new Http(); return h.send(r); }',
+        "void a() { send('callout:Billing/x'); }",
+        'private static HttpResponse post(String address) { HttpRequest r = new HttpRequest(); r.setEndpoint(address); Http h = new Http(); return h.send(r); }',
+        "void b() { post('callout:Billing/y'); }",
+      ),
+    );
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis, ['built']);
+    // `h.send(r)` runs a method of `Http`, which no class of the snapshot extends: `send` says nothing of its address,
+    // as `post` does not.
+    expect(said(analysis).sort()).toEqual([
+      'method:a() Wicket.cls:3:30 NamedCredential:billing [Billing] probable resolved built',
+      'method:b() Wicket.cls:5:30 NamedCredential:billing [Billing] probable resolved built',
+    ]);
+    expect(warned(analysis)).toEqual([]);
+  });
+
   it('is reported by the method that writes it, and by a call only where the call gives a character of it', () => {
     const source = project();
     source.namedCredential('BillingMore', '<label>More</label>');

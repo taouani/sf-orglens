@@ -72,6 +72,9 @@ ApexClass:invoiceevents#method:latefee(invoice__c)  InvoiceEvents.lateFee(Invoic
 ApexClass:invoiceevents#method:publishpaid(set<id>)  InvoiceEvents.publishPaid(Set<Id>)  {}
 ApexClass:invoiceevents#method:saveall(list<sobject>)  InvoiceEvents.saveAll(List<SObject>)  {}
 ApexClass:invoiceevents#method:stage(invoice__c)  InvoiceEvents.stage(Invoice__c)  {}
+ApexClass:invoicegatewayclient  InvoiceGatewayClient  {"kind":"class","sharing":"with","apiVersion":"65.0"}
+ApexClass:invoicegatewayclient#method:heartbeat()  InvoiceGatewayClient.heartbeat()  {}
+ApexClass:invoicegatewayclient#method:send(string)  InvoiceGatewayClient.send(String)  {}
 ApexClass:invoicelineservice  InvoiceLineService  {"kind":"class","sharing":"with","apiVersion":"65.0"}
 ApexClass:invoicelineservice#method:addline(invoice__c,decimal,decimal)  InvoiceLineService.addLine(Invoice__c, Decimal, Decimal)  {}
 ApexClass:invoicelineservice#method:billableamount(invoice__c)  InvoiceLineService.billableAmount(Invoice__c)  {}
