@@ -7,7 +7,7 @@
  * that a process that was stopped anywhere is picked up by the next one.
  */
 import { buildKey, foldName, type ComponentKey } from '../core/keys.ts';
-import { NOT_HELD_TYPES } from '../sources/chunks.ts';
+import { NOT_HELD_TYPES, type MeasuredRow, type Size } from '../sources/chunks.ts';
 import type { Store } from './open.ts';
 
 /** A component to retrieve. */
@@ -242,12 +242,17 @@ export function heldUnderListedName(
  * made for the name that came back. Without `retrieve`
  * no component is taken this way. Returned: the listed names that were found this way for the first time, with
  * their type and the rule.
+ *
+ * `sizes` holds the size each component came back with, by its type and the name it came back under, and the row
+ * keeps it (decision record 0165). Only a chunk passes them: a later retrieve of the same snapshot, such as that of the
+ * profiles, leaves the size its chunk gave.
  */
 export function markRetrieved(
   store: Store,
   snapshotId: number,
   components: readonly ChunkMember[],
   retrieve?: RetrieveAsked,
+  sizes?: ReadonlyMap<string, Size>,
 ): FoundUnderAnotherName[] {
   const asked = new Set(retrieve?.asked.map(idOf));
   const askedTypes = new Set(retrieve?.asked.map((member) => member.type));
@@ -347,10 +352,16 @@ export function markRetrieved(
 
   const underAnotherName: FoundUnderAnotherName[] = [];
   for (const { component, listedAs, listed } of standing) {
+    const size = sizes?.get(idOf(component));
+    const files = size?.files ?? null;
+    const bytes = size?.bytes ?? null;
     if (listedAs !== undefined && listed !== undefined && times.get(listed) === 1) {
       store.run(
-        'UPDATE inventory_item SET retrieved = 1, came_back_as = ? WHERE snapshot_id = ? AND type = ? AND full_name = ?',
+        `UPDATE inventory_item SET retrieved = 1, came_back_as = ?, files = coalesce(?, files), bytes = coalesce(?, bytes)
+          WHERE snapshot_id = ? AND type = ? AND full_name = ?`,
         component.fullName,
+        files,
+        bytes,
         snapshotId,
         component.type,
         listedAs.fullName,
@@ -361,14 +372,38 @@ export function markRetrieved(
       continue;
     }
     store.run(
-      `INSERT INTO inventory_item (snapshot_id, type, full_name, listed, retrieved) VALUES (?, ?, ?, 0, 1)
-       ON CONFLICT (snapshot_id, type, full_name) DO UPDATE SET retrieved = 1`,
+      `INSERT INTO inventory_item (snapshot_id, type, full_name, listed, retrieved, files, bytes)
+         VALUES (?, ?, ?, 0, 1, ?, ?)
+       ON CONFLICT (snapshot_id, type, full_name)
+         DO UPDATE SET retrieved = 1, files = coalesce(excluded.files, files), bytes = coalesce(excluded.bytes, bytes)`,
       snapshotId,
       component.type,
       component.fullName,
+      files,
+      bytes,
     );
   }
   return underAnotherName;
+}
+
+/**
+ * The components of a snapshot whose size is known, each with that size and whether the org listed it (decision
+ * record 0165). In no particular order.
+ */
+export function sizesOf(store: Store, snapshotId: number): MeasuredRow[] {
+  return store
+    .all(
+      `SELECT type, full_name, listed, files, bytes FROM inventory_item
+        WHERE snapshot_id = ? AND retrieved = 1 AND files IS NOT NULL AND bytes IS NOT NULL`,
+      snapshotId,
+    )
+    .map((row) => ({
+      type: String(row['type']),
+      fullName: String(row['full_name']),
+      listed: Number(row['listed']) !== 0,
+      files: Number(row['files']),
+      bytes: Number(row['bytes']),
+    }));
 }
 
 /**
@@ -396,12 +431,22 @@ export function heldAsListed(store: Store, snapshotId: number, types: readonly s
 
 /**
  * Notes that the snapshot holds components the org listed, under their listed names, with the files a refresh took
- * over from the snapshot before it (decision record 0133). They count as retrieved.
+ * over from the snapshot `from` before it (decision record 0133). They count as retrieved, and keep the size they had
+ * there (decision record 0165).
  */
-export function markTakenOver(store: Store, snapshotId: number, members: readonly ChunkMember[]): void {
+export function markTakenOver(store: Store, snapshotId: number, from: number, members: readonly ChunkMember[]): void {
   for (const member of members) {
     store.run(
-      'UPDATE inventory_item SET retrieved = 1, taken_over = 1 WHERE snapshot_id = ? AND type = ? AND full_name = ?',
+      `UPDATE inventory_item SET retrieved = 1, taken_over = 1,
+          files = (SELECT files FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ?),
+          bytes = (SELECT bytes FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ?)
+        WHERE snapshot_id = ? AND type = ? AND full_name = ?`,
+      from,
+      member.type,
+      member.fullName,
+      from,
+      member.type,
+      member.fullName,
       snapshotId,
       member.type,
       member.fullName,

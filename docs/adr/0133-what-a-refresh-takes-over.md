@@ -7,6 +7,9 @@
   maintainer can strike)
 - Changed by: [0150](0150-the-refresh-is-made-faster-in-four-steps.md), whose steps take over more, each in the pull
   request that builds it
+- Changed by: [0165](0165-the-chunks-are-planned-by-the-sizes-of-the-snapshot-before.md), in the section "What run 45
+  changed": a refresh plans the chunks of what it does not take over, by the sizes of the snapshot before, since a
+  translation is retrieved again with what it translates
 
 ## Context
 

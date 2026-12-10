@@ -157,13 +157,13 @@ describe('refreshing a snapshot of the test org after five components changed', 
       '- CustomField Account.Credit_Limit__c (objects/Account/fields/Credit_Limit__c.field-meta.xml): its label is changed.',
       '- ValidationRule Invoice__c.Paid_Requires_Paid_Date (objects/Invoice__c/validationRules/Paid_Requires_Paid_Date.validationRule-meta.xml): its error message is changed.',
       '- LightningComponentBundle invoiceBadge (lwc/invoiceBadge/invoiceBadge.js): a comment line is added at its end.',
-      'The first snapshot, snapshot #1, is complete after N s. The org lists 179 components. They were retrieved in 1 chunk.',
+      'The first snapshot, snapshot #1, is complete after N s. The org lists 179 components. They were retrieved in 1 chunk. The chunks were planned by the estimates of the types.',
     ]);
     expect(lines).toContain(
-      'The refresh, snapshot #2, is complete after N s. The org lists 179 components. It refreshes snapshot #1: 32 of them were taken over, the others retrieved in 1 chunk.',
+      'The refresh, snapshot #2, is complete after N s. The org lists 179 components. It refreshes snapshot #1: 32 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #1, which held 63 of the 63 components retrieved by name.',
     );
     expect(lines).toContain(
-      'The whole snapshot, snapshot #3, is complete after N s. The org lists 179 components. They were retrieved in 1 chunk.',
+      'The whole snapshot, snapshot #3, is complete after N s. The org lists 179 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #2, which held 95 of the 95 components retrieved by name.',
     );
     const at = lines.indexOf('');
     expect(lines.slice(at)).toEqual([

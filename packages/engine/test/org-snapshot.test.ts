@@ -1578,7 +1578,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(second.snapshot).toMatchObject({ id: 2, status: 'partial', files: 0 });
       expect(metadata.retrieves).toHaveLength(5);
       expect(chunks(dir, 2)).toEqual(['0 failed - 3']);
-      expect(ofReading(second)[0]).toMatchObject({
+      // Its chunks are planned by the sizes of the first (decision record 0165).
+      expect(ofReading(second)[0]).toMatchObject({ severity: 'info', code: 'CHUNKS_SIZED', details: { snapshot: 1 } });
+      expect(ofReading(second)[1]).toMatchObject({
         severity: 'error',
         code: 'RETRIEVE_FAILED',
         message:
@@ -3895,6 +3897,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           },
           {
             severity: 'info',
+            code: 'CHUNKS_SIZED',
+            message:
+              'The chunks were planned by the sizes the components had in snapshot #1: each of the 4 components to retrieve by name came back there.',
+            details: { snapshot: 1, members: 4, measured: 4 },
+          },
+          {
+            severity: 'info',
             code: 'SNAPSHOT_GIVEN_UP',
             message: `The snapshot was interrupted and was given up, because it was begun in the org ${ORG_ID}, and the source now stands for the org ${OTHER_ORG_ID}.`,
             details: { engineVersion: givenUp.snapshot.engineVersion, orgId: ORG_ID, found: OTHER_ORG_ID },
@@ -3911,10 +3920,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           { id: 3, org_id: OTHER_ORG_ID },
           { name: 'prod', org_id: OTHER_ORG_ID },
         ]);
-        // The snapshot of the new org refreshes nothing of the old one.
+        // The snapshot of the new org refreshes nothing of the old one, and plans its chunks by no size of it.
         const taken = await workspace.coverage('prod', { snapshot: 3 });
         expect(taken.snapshot).toMatchObject({ refreshedFrom: null, takenOver: 0 });
-        expect(ofReading(taken).filter((issue) => issue.code.startsWith('SNAPSHOT_'))).toEqual([
+        expect(
+          ofReading(taken).filter((issue) => issue.code.startsWith('SNAPSHOT_') || issue.code === 'CHUNKS_SIZED'),
+        ).toEqual([
           {
             severity: 'info',
             code: 'SNAPSHOT_NOT_REFRESHED',

@@ -191,12 +191,17 @@ the REST API to describe the objects ([below it](#the-descriptions-of-the-object
    whose components lie in folders, such as reports, are asked folder by folder. The inventory is what the
    snapshot is measured against.
 2. **The retrieve.** Every component is asked for by its name, never by a wildcard, because a wildcard leaves out
-   standard objects and components of installed packages without a word. The components are retrieved in chunks
-   of about 3,000 files, one chunk after the other. The files of a chunk are stored as soon as they arrive. A
-   chunk that Salesforce fails, which is how it says that a chunk is too large, is tried again in two halves, down
-   to the one component that cannot be handed out. The same is done when Salesforce refuses three times to start
-   the retrieve of a chunk, hands out something that is not a zip file, or hands out a zip file too large to be read
-   as one text by Node.js, about 400 MB (`ANSWER_TOO_LARGE`).
+   standard objects and components of installed packages without a word. The components are retrieved in chunks of about
+   3,000 files, one chunk after the other. A component weighs the files it came back with in the latest snapshot of the
+   source, where that was read from the same org, and a chunk holds at most about 200 MB of them, unpacked; a component
+   that snapshot did not hand out weighs what its type is estimated at, and a static resource no more than that
+   (decision record
+   [0165](adr/0165-the-chunks-are-planned-by-the-sizes-of-the-snapshot-before.md)). The note `CHUNKS_SIZED` says which
+   snapshot the sizes are of. The files of a chunk are stored as soon as they arrive. A chunk that Salesforce fails,
+   which is how it says that a chunk is too large, is tried again in two halves, down to the one component that cannot
+   be handed out. The same is done when Salesforce refuses three times to start the retrieve of a chunk, hands out
+   something that is not a zip file, or hands out a zip file too large to be read as one text by Node.js, about 400 MB
+   (`ANSWER_TOO_LARGE`).
 3. **The count.** What came back is counted against the inventory, type by type.
 
 The files are stored in the form a repository holds them in (an object with one file per field), under the paths
@@ -314,7 +319,8 @@ they have below a package directory, such as `classes/Foo.cls`.
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
   came back although the org had not listed them, such as an object that came for the sake of its fields
   (`UNLISTED_COMPONENTS`), a snapshot that was continued (`SNAPSHOT_RESUMED`) or given up (`SNAPSHOT_GIVEN_UP`), a
-  snapshot that refreshes the one before (`SNAPSHOT_REFRESHED`) or cannot (`SNAPSHOT_NOT_REFRESHED`).
+  snapshot that refreshes the one before (`SNAPSHOT_REFRESHED`) or cannot (`SNAPSHOT_NOT_REFRESHED`), and the snapshot
+  whose sizes planned the chunks (`CHUNKS_SIZED`).
 - **A component of a package can come back without the prefix of the package.** An org lists a Lightning web
   component of a package as `pkg__thing` and hands out the folder `thing`. What comes back under the short name
   counts as the listed component when the retrieve asked for the listed name and not for the short one, the org
@@ -415,8 +421,8 @@ they have below a package directory, such as `classes/Foo.cls`.
   that snapshot, which costs nothing in the database. Those are the types whose date moved with a change in the test
   org, and that are retrieved on their own. Every other component is retrieved as in a whole snapshot: a component of another type, one the org
   lists with a new id or without a date, one that did not come back then, and one of a managed package installed in
-  the org. The fields and rules of an object come with their object, which is retrieved every time, and so are the
-  profiles and permission sets with every component they can give access to. The analysis reads the whole new
+  the org, in chunks planned of them alone. The fields and rules of an object come with their object, which is
+  retrieved every time, and so are the profiles and permission sets with every component they can give access to. The analysis reads the whole new
   snapshot. The note `SNAPSHOT_REFRESHED` names the snapshot that was refreshed and counts per type what was taken
   over, the note of the type in the first table says how many of its components were taken over, and the JSON has
   `refreshedFrom` and `takenOver` in `snapshot`. Where the snapshot before cannot be refreshed, the note
@@ -1114,7 +1120,7 @@ The issue codes of the reading (`stage` is `read`):
 | --------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `error`   | `FOLDER_MISSING`, `FOLDER_UNREADABLE`, `FILE_UNREADABLE`, `NAME_NOT_UTF8`, `RESOLVE_FAILED`, `APEX_FILE_UNRESOLVED` | In the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`                                                                                                                                                                                                                                                                                                                            |
 | `warning` | `LINK_SKIPPED`, `FILES_NOT_METADATA`, `COMPONENT_DEFINED_TWICE`, `PROJECT_FILE_INVALID`                             | Outside the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`. In any tier: `TYPE_NOT_READ`, `TYPE_NOT_EXCLUDED`, `ACCESS_INCOMPLETE`, `FLOW_ACCESS_UNKNOWN`, `TRANSLATIONS_INCOMPLETE`, `RETRIEVE_MESSAGES`, `FILES_NOT_METADATA`, `FILE_RETRIEVED_TWICE`, `CROSS_CHECK_NOT_READ`, `CROSS_CHECK_PARTIAL`, `FLOW_VERSIONS_NOT_READ`, `FLOW_VERSION_UNKNOWN`, `DESCRIPTIONS_PARTIAL` |
-| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `SNAPSHOT_REFRESHED`, `SNAPSHOT_NOT_REFRESHED`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`                                                                                                            |
+| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `SNAPSHOT_REFRESHED`, `SNAPSHOT_NOT_REFRESHED`, `CHUNKS_SIZED`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`                                                                                            |
 
 An issue about several components of an org carries their number in `details.count` and at most the first 50
 names in `details.components`. `LISTING_FAILED`, `TYPE_NOT_READ`, `NOT_RETRIEVED`, `UNLISTED_COMPONENTS`,
