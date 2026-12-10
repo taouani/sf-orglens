@@ -175,6 +175,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0160](0160-the-pages-an-application-assigns-are-read.md)                        | The pages an application assigns are read                                                                                | Accepted                                                               |            |
 | [0161](0161-a-translation-is-retrieved-again-with-what-it-translates.md)         | A translation is retrieved again with what it translates                                                                 | Accepted                                                               |            |
 | [0162](0162-an-application-refuses-the-delete-of-the-page-it-assigns.md)         | An application refuses the delete of the page it assigns                                                                 | Accepted                                                               |            |
+| [0163](0163-a-visualforce-template-refers-to-the-components-it-holds.md)         | A Visualforce email template refers to the Visualforce components it holds                                               | Accepted                                                               |            |
 
 ## Writing a record
 

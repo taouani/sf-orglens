@@ -19,7 +19,8 @@
  *   that name.
  * - A Visualforce template (type `visualforce`) writes `{!relatedTo.Name}` and `{!recipient.Name}`. The objects
  *   are the attributes `relatedToType` and `recipientType` of its markup. Where one is missing, nothing says
- *   which object the record is of. `{!relatedTo.Lines__r}` is a child relationship of the record.
+ *   which object the record is of. `{!relatedTo.Lines__r}` is a child relationship of the record. A tag
+ *   `<c:Name>` of its markup refers to the Visualforce component of that name (decision record 0163).
  *
  * A merge field of the form `{!...}` that holds more than a name, such as `{!IF(ISBLANK(Case.Reason), ...)}`, is
  * read as a formula whose names start as the merge fields do. A first name that starts with `$` and that the kind
@@ -30,12 +31,14 @@
  * once every file was read (`raw-references.ts`).
  */
 import { foldName } from '../core/keys.ts';
+import { cut } from './analysed.ts';
 import type { MergeStart } from './formula-names.ts';
+import { readMarkup } from './markup.ts';
 import type { MergeForm } from './merge-fields.ts';
 import { standardLookupField } from './model.ts';
 import { readMergeFields, type MergeFieldsReading, type StartOf } from './names-in-text.ts';
 import { Reader, type ElementReading } from './objects.ts';
-import type { RawReference } from './raw-references.ts';
+import { LONGEST_TEXT_SHOWN, type RawReference, type Unread } from './raw-references.ts';
 import { placesIn, placesInText, textOf, valueOf, type NameAt } from './values.ts';
 import { childOf, childrenOf, type TextDocument, type XmlDocument } from './xml.ts';
 
@@ -73,6 +76,74 @@ const OWNER_FIELDS: ReadonlySet<string> = new Set(
   ),
 );
 
+/**
+ * The namespaces of the components of Visualforce that Salesforce provides, by folded name: a tag of them names
+ * nothing of the project (decision record 0163).
+ */
+const OF_SALESFORCE: ReadonlySet<string> = new Set([
+  'analytics',
+  'apex',
+  'chatter',
+  'chatteranswers',
+  'flow',
+  'ideas',
+  'knowledge',
+  'liveagent',
+  'messaging',
+  'site',
+  'social',
+  'support',
+  'topics',
+  'wave',
+]);
+
+/** The name of a Visualforce component after its namespace. */
+const COMPONENT_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+/**
+ * The Visualforce components the markup of the body of a Visualforce template holds: a tag `<c:Name>` refers to the
+ * component of the project of that name (decision record 0163). A tag of a namespace of Salesforce gives nothing, and
+ * one of another namespace, or of a name of a form not known here, is not read. Where the reader of markup cannot read
+ * the body to its end, in a comment or a tag that is not closed, a tag after that place is not read either, and the
+ * warning shows the line where it starts.
+ */
+function componentsInMarkup(body: TextDocument): { references: RawReference[]; unread: Unread[] } {
+  const place = placesInText(body);
+  const references: RawReference[] = [];
+  const unread: Unread[] = [];
+  const read = readMarkup(body.text);
+  for (const element of read.elements) {
+    const colon = element.name.indexOf(':');
+    if (colon <= 0) continue;
+    const namespace = foldName(element.name.slice(0, colon));
+    const local = element.name.slice(colon + 1);
+    if (namespace === 'c' && COMPONENT_NAME.test(local)) {
+      const from = element.start + colon + 1;
+      references.push({ form: 'component', type: 'ApexComponent', at: place(from, from + local.length), via: 'tag' });
+    } else if (namespace === 'c' || !OF_SALESFORCE.has(namespace)) {
+      const { line, column } = place(element.start, element.start);
+      unread.push({
+        element: '',
+        text: cut(element.name, LONGEST_TEXT_SHOWN),
+        line,
+        column,
+        why: 'tag',
+      });
+    }
+  }
+  if (read.stop !== null) {
+    const { line, column } = place(read.stop.at, read.stop.at);
+    unread.push({
+      element: '',
+      text: cut(/^[^\r\n]*/.exec(body.text.slice(read.stop.at))?.[0] ?? '', LONGEST_TEXT_SHOWN),
+      line,
+      column,
+      why: 'markup',
+    });
+  }
+  return { references, unread };
+}
+
 /** A relationship of a custom object, as a Visualforce template names one: `Lines__r` or `Account__r`. */
 const RELATIONSHIP = /__r$/i;
 
@@ -101,6 +172,8 @@ interface Kind {
   readonly adjust: (reference: RawReference) => RawReference | null;
   /** The objects the markup of its body names, by the index of the body. */
   readonly objects: readonly { readonly body: number; readonly at: NameAt }[];
+  /** Whether the markup of its bodies holds components of Visualforce: a Visualforce template. */
+  readonly markup: boolean;
 }
 
 /** The last name of a path of one name or more, where the path is a reference of that form. */
@@ -168,6 +241,7 @@ function kindOf(meta: XmlDocument, bodies: readonly TextDocument[]): Kind {
       },
       adjust: withoutLink,
       objects: [],
+      markup: false,
     };
   }
   if (type === 'visualforce') {
@@ -189,6 +263,7 @@ function kindOf(meta: XmlDocument, bodies: readonly TextDocument[]): Kind {
       startOf: (first) => starts.get(foldName(first)),
       adjust: visualforceAdjusted,
       objects,
+      markup: true,
     };
   }
   return {
@@ -197,6 +272,7 @@ function kindOf(meta: XmlDocument, bodies: readonly TextDocument[]): Kind {
       first.startsWith('$') ? undefined : (CLASSIC_STARTS.get(foldName(first)) ?? { object: first }),
     adjust: classicAdjusted,
     objects: [],
+    markup: false,
   };
 }
 
@@ -208,7 +284,7 @@ export function readEmailTemplate(
   meta: XmlDocument,
   bodies: readonly TextDocument[],
 ): { readonly meta: ElementReading; readonly bodies: readonly ElementReading[] } {
-  const { forms, startOf, adjust, objects } = kindOf(meta, bodies);
+  const { forms, startOf, adjust, objects, markup } = kindOf(meta, bodies);
   /** The merge fields of a text, in each form the kind writes them. */
   const mergeFields = (text: string, element: string, at: ReturnType<typeof placesInText>): MergeFieldsReading[] =>
     forms.map((form) => {
@@ -259,13 +335,21 @@ export function readEmailTemplate(
   };
 
   // The body is no XML, so a merge field in it stands in no element.
-  const ofBodies = bodies.map((body, index): ElementReading => ({
-    attrs: {},
-    facts: null,
-    references: objects.filter((one) => one.body === index).map(({ at }) => ({ form: 'object', at, via: 'object' })),
-    unread: [],
-    formulas: [],
-    texts: mergeFields(body.text, '', placesInText(body)),
-  }));
+  const ofBodies = bodies.map((body, index): ElementReading => {
+    const components = markup ? componentsInMarkup(body) : { references: [], unread: [] };
+    return {
+      attrs: {},
+      facts: null,
+      references: [
+        ...objects
+          .filter((one) => one.body === index)
+          .map(({ at }): RawReference => ({ form: 'object', at, via: 'object' })),
+        ...components.references,
+      ],
+      unread: components.unread,
+      formulas: [],
+      texts: mergeFields(body.text, '', placesInText(body)),
+    };
+  });
   return { meta: ofMeta, bodies: ofBodies };
 }

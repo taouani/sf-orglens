@@ -1,6 +1,6 @@
 What refers to ApexClass:invoicepricing#method:round(decimal) (InvoicePricing.round(Decimal)), in snapshot #1 of "fixture".
 The name also fits ApexClass:invoicepricing#method:round(integer), of the same name. The answer is about it too.
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
 5 components refer to it, 3 of them directly.
 That is 1 more than --limit 4: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists that one too.
@@ -16,6 +16,7 @@ DEPTH  COMPONENT                                                            TEST
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexComponent             1       1          no
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
 CustomTab                 1       1          no

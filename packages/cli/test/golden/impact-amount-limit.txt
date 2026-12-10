@@ -1,5 +1,5 @@
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "fixture".
-The answer is not complete: --limit 10 leaves out 87 of the 98 components it found, and 3 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: --limit 10 leaves out 87 of the 98 components it found, and 4 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
 98 components refer to it. The answer lists 11, by depth and then by key, of which 11 refer to it directly, and leaves out 87.
 That is 1 more than --limit 10: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists that one too.
@@ -22,6 +22,7 @@ The answer leaves out 87 components beyond --limit 10. What it does not cover is
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexComponent             1       1          no
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
 CustomTab                 1       1          no

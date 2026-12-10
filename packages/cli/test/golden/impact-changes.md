@@ -26,7 +26,7 @@ Gains is what commit `<head>` gives and commit `<base>` does not, and loses the 
 <details>
 <summary><code>ApexClass:invoicepricing#method:discount(account)</code>: 5 components refer to it</summary>
 
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
 
 | Depth | Component | Confidence | Kind | Refers to | Where |
 | ---: | --- | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ The answer is not complete: 3 types are not analysed yet, and 3 types are read o
 <details>
 <summary><code>CustomField:invoice__c.paid_date__c</code>: 29 components refer to it</summary>
 
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
 Each component is judged on the delete.
 Salesforce refuses the delete because of 12 of them. 4 break and 13 still work.
 
@@ -75,7 +75,7 @@ Salesforce refuses the delete because of 12 of them. 4 break and 13 still work.
 <details>
 <summary><code>CustomField:invoice__c.unused_field__c</code>: nothing that was analysed refers to it</summary>
 
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
 
 </details>
 

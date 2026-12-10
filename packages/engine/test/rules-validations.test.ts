@@ -132,9 +132,11 @@ const SAID: readonly Said[] = [
 ];
 
 /**
- * The commits of the history whose validations no run measured yet. The step `validate` of "Live org" measures them.
+ * The commits of the history whose validations no run measured yet: `delete-component` deletes the Visualforce
+ * component of the fixture project with the email template that holds it (decision record 0163). The step `validate`
+ * of "Live org" measures it.
  */
-const NOT_MEASURED: ReadonlySet<string> = new Set<string>();
+const NOT_MEASURED: ReadonlySet<string> = new Set(['delete-component']);
 
 const key = loadAnswerKey();
 const validations = historyValidations().filter((one) => !NOT_MEASURED.has(one.commit));

@@ -1,6 +1,6 @@
 What refers to Flow:invoice_recalculate#element:set_amount (Invoice_Recalculate.Set_Amount), in snapshot #1 of "fixture".
 It is an element of Flow:invoice_recalculate. What refers to the flow refers to it too.
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
 2 components refer to it, all of them directly.
 A flow is listed with the reference of one of its elements, which is listed after it.
@@ -11,6 +11,7 @@ DEPTH  COMPONENT                                    CONFIDENCE  KIND   REFERS TO
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexComponent             1       1          no
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
 CustomTab                 1       1          no

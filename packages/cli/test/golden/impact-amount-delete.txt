@@ -1,6 +1,6 @@
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "fixture".
 Each component is judged on the delete.
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
 98 components refer to it, 72 of them directly.
 Salesforce refuses the delete because of 61 of them. 7 break, 28 still work, and of 2 no rule says what the delete does.
@@ -132,6 +132,7 @@ reached  13       What it refers to still works.
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexComponent             1       1          no
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
 CustomTab                 1       1          no

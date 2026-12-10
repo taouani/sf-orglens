@@ -261,6 +261,85 @@ describe('an email template', () => {
     ]);
   });
 
+  it('of the Visualforce kind refers to each Visualforce component of the project its markup holds as a tag', async () => {
+    const markup = [
+      '<messaging:emailTemplate subject="Overdue" relatedToType="Invoice__c">',
+      '<messaging:htmlEmailBody><c:Lantern invoice="{!relatedTo.Id}"/> <C:Wick/><apex:outputText value="1"/>',
+      '<messaging:attachment filename="a.txt">x</messaging:attachment><glimmer:Taper/><c:9Beacon/>',
+      '</messaging:htmlEmailBody>',
+      '</messaging:emailTemplate>',
+    ].join('\n');
+    const withComponent = (source: Source): void => {
+      source.file('components/Lantern.component', '<apex:component>\n<p>Lines</p>\n</apex:component>\n');
+      source.file('components/Lantern.component-meta.xml', xml('ApexComponent', '<apiVersion>65.0</apiVersion>'));
+    };
+    const analysis = await analysed(
+      withTemplate(['<name>Overdue</name>', '<type>visualforce</type>'], markup, withComponent),
+    );
+    // A tag of the namespace `c`, in any case, names a component of the project, which is unresolved where the
+    // snapshot does not hold it. A tag of a namespace of Salesforce names nothing of the project.
+    expect(told(analysis, TEMPLATE)).toEqual([
+      '1:59 references CustomObject:invoice__c [Invoice__c] resolved object',
+      '2:29 references ApexComponent:lantern [Lantern] resolved tag',
+      '2:68 references null [Wick] unresolved tag',
+    ]);
+    // A tag of another namespace names a component of a package, and one of a name of a form not known here names
+    // nothing that is known.
+    expect(issuesOf(analysis)).toEqual([
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 3: the markup holds "glimmer:Taper", a tag of a namespace or of a form that is not known here, so the Visualforce component it names is not known. It is not read.`,
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 3: the markup holds "c:9Beacon", a tag of a namespace or of a form that is not known here, so the Visualforce component it names is not known. It is not read.`,
+    ]);
+
+    // The name of a component is read in any case, its end tag names it no more, and a tag in a comment or in the
+    // value of an attribute is no tag.
+    const more = await analysed(
+      withTemplate(
+        ['<name>Overdue</name>', '<type>visualforce</type>'],
+        [
+          '<messaging:emailTemplate subject="Lines of <c:Wick/>">',
+          '<C:LANTERN invoice="{!relatedTo.Id}"></C:LANTERN> <!-- <c:Wick/> -->',
+          '</messaging:emailTemplate>',
+        ].join('\n'),
+        withComponent,
+      ),
+    );
+    expect(told(more, TEMPLATE)).toEqual(['2:4 references ApexComponent:lantern [LANTERN] resolved tag']);
+    expect(issuesOf(more)).toEqual([]);
+
+    // Where the markup cannot be read on, in a comment, a tag or a section of CDATA that is not closed, a tag after that
+    // place is not read, and the warning shows the line where it starts. The merge fields are read whole.
+    const notClosed = async (body: string): Promise<Awaited<ReturnType<typeof analysed>>> =>
+      analysed(withTemplate(['<name>Overdue</name>', '<type>visualforce</type>'], body, withComponent));
+    const comment = await notClosed(
+      '<messaging:emailTemplate subject="Overdue" relatedToType="Invoice__c">\n<c:Lantern/> <!-- not closed\n<c:Wick/> {!relatedTo.Name}',
+    );
+    expect(told(comment, TEMPLATE)).toEqual([
+      '1:59 references CustomObject:invoice__c [Invoice__c] resolved object',
+      '2:4 references ApexComponent:lantern [Lantern] resolved tag',
+      '3:23 reads CustomField:invoice__c.name [Name] external merge-field',
+    ]);
+    expect(issuesOf(comment)).toEqual([
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 2: the markup holds "<!-- not closed", which starts a comment that is not closed, so the markup is not read after it. A Visualforce component a tag there names is not known.`,
+    ]);
+    const tag = await notClosed('<messaging:emailTemplate subject="Overdue">\n<c:Lantern/> <c:Wick title="x');
+    expect(told(tag, TEMPLATE)).toEqual(['2:4 references ApexComponent:lantern [Lantern] resolved tag']);
+    expect(issuesOf(tag)).toEqual([
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 2: the markup holds "<c:Wick title="x", which starts a tag that is not closed, so the markup is not read after it. A Visualforce component a tag there names is not known.`,
+    ]);
+    const section = await notClosed('<messaging:emailTemplate subject="Overdue">\n<c:Lantern/> <![CDATA[ <c:Wick/>');
+    expect(told(section, TEMPLATE)).toEqual(['2:4 references ApexComponent:lantern [Lantern] resolved tag']);
+    expect(issuesOf(section)).toEqual([
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 2: the markup holds "<![CDATA[ <c:Wick/>", which starts a section of CDATA that is not closed, so the markup is not read after it. A Visualforce component a tag there names is not known.`,
+    ]);
+
+    // The body of a template of another kind is no markup: a tag in it names nothing.
+    const html = await analysed(
+      withTemplate(['<name>Overdue</name>', '<type>html</type>'], '<p><c:Lantern/></p>', withComponent),
+    );
+    expect(told(html, TEMPLATE)).toEqual([]);
+    expect(issuesOf(html)).toEqual([]);
+  });
+
   it('places a merge field of the body after a byte order mark and over lines that end in CRLF', async () => {
     const body = Buffer.concat([
       Uint8Array.of(0xef, 0xbb, 0xbf),

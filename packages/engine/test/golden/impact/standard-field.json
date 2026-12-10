@@ -325,6 +325,13 @@
   "notCovered": {
     "notAnalysed": [
       {
+        "type": "ApexComponent",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
         "type": "ApexPage",
         "listed": 2,
         "retrieved": 2,
