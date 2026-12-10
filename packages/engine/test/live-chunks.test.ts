@@ -1,7 +1,8 @@
 /**
- * The step "chunks" of the live-org workflow (`live/chunks-org.ts`, decision record 0154), against a mock org on this
- * machine that holds the fixture project and the translations of one language, which it hands out with the entries of
- * the tabs its retrieve asks for, as run 45 of "Live org" showed a retrieve to do.
+ * The step "chunks" of the live-org workflow (`live/chunks-org.ts`, decision records 0154 and 0161), against a mock org
+ * on this machine that holds the fixture project and the translations of one language, which it hands out with the
+ * entries of the tabs its retrieve asks for, as run 45 of "Live org" showed a retrieve to do. A snapshot retrieves the
+ * translations again with every tab, so its chunks change nothing of them.
  */
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
@@ -81,7 +82,7 @@ const environment = (): Record<string, string | undefined> => ({
 const shown = (lines: readonly string[]): string[] => lines.map((line) => line.replace(/after \d+\.\d s/, 'after N s'));
 
 describe('measuring what the chunks of a snapshot change in the test org', { timeout: 120_000 }, () => {
-  it('takes three whole snapshots, the second with small chunks, and finds the translations that differ for them', async () => {
+  it('takes three whole snapshots, the second with small chunks, and finds no translation that differs for them', async () => {
     const log = publicLog(() => undefined);
     const tmp = dirs.next();
     const { abandoned } = await chunksOrg(log, { env: environment(), tmp, smallWeight: 20 });
@@ -89,7 +90,7 @@ describe('measuring what the chunks of a snapshot change in the test org', { tim
     expect(log.failed).toBe(false);
     const lines = shown(log.lines);
     expect(lines[0]).toBe(
-      'What the chunks of a snapshot change in what the test org hands out (decision record 0154): three whole snapshots, the second with smaller chunks.',
+      'What the chunks of a snapshot change in what the test org hands out (decision records 0154 and 0161): three whole snapshots, the second with smaller chunks.',
     );
     expect(lines[1]).toMatch(
       /^The first snapshot, snapshot #1, is complete after N s\. The org lists \d+ components, retrieved in 1 chunk of a weight of 3000 at most\.$/,
@@ -100,10 +101,12 @@ describe('measuring what the chunks of a snapshot change in the test org', { tim
     expect(lines[3]).toMatch(
       /^The third snapshot, snapshot #3, is complete after N s\. .* 1 chunk of a weight of 3000/,
     );
+    // Each snapshot retrieves the translations again with every tab, so they hold an entry of each, whatever their
+    // chunks were (decision record 0161).
     expect(lines.slice(4)).toEqual([
       '',
-      '1 component differs for the chunks alone, 1 difference of its files in all: the second snapshot holds it otherwise than the first and the third, which hold it alike. By type: Translations 1.',
-      'The comparison of the first and the second snapshot counts translations that differ, which may differ for the chunks alone: Translations 1.',
+      'No component differs for the chunks alone: the second snapshot holds each component as the first or the third does.',
+      'The comparison of the first and the second snapshot counts no translation that differs.',
       'The first and the third snapshot, whose chunks were planned alike, hold every component alike.',
     ]);
     // The folder of the snapshots is gone.
@@ -127,7 +130,7 @@ describe('measuring what the chunks of a snapshot change in the test org', { tim
       '1 component differs for the chunks alone, 1 difference of its files in all: the second snapshot holds it otherwise than the first and the third, which hold it alike. By type: CustomTab 1.',
       'The comparison of the first and the second snapshot counts no translation that differs.',
       'The first and the third snapshot, whose chunks were planned alike, hold every component alike.',
-      '::warning::Components of CustomTab differed for the chunks alone where the comparison does not count them as translations that may (RETRIEVE_DEPENDENT_TYPES and RETRIEVE_DEPENDENT_PARTS, decision record 0154).',
+      '::warning::Components of CustomTab differed for the chunks alone where the comparison does not count them as differences that may come from the chunks (RETRIEVE_DEPENDENT_TYPES and RETRIEVE_DEPENDENT_PARTS, decision records 0154 and 0161).',
     ]);
   });
 
@@ -246,6 +249,7 @@ describe('the three comparisons held against each other', () => {
         ],
         {
           retrieveDependent: [
+            { type: 'CustomFieldTranslation', components: 1 },
             { type: 'CustomObjectTranslation', components: 1 },
             { type: 'Translations', components: 1 },
           ],
@@ -292,7 +296,7 @@ describe('the three comparisons held against each other', () => {
     });
     expect(lines).toEqual([
       '5 components differ for the chunks alone, 8 differences of their files in all: the second snapshot holds them otherwise than the first and the third, which hold them alike. By type: CustomFieldTranslation 1, CustomObjectTranslation 2, ProfilePasswordPolicy 1, Translations 1. Of them, 2 are held by one side only.',
-      'The comparison of the first and the second snapshot counts translations that differ, which may differ for the chunks alone: CustomObjectTranslation 1, Translations 1.',
+      'The comparison of the first and the second snapshot counts translations that differ, which may differ for the chunks alone: CustomFieldTranslation 1, CustomObjectTranslation 1, Translations 1.',
       'The org handed out 1 component otherwise in the first and the third snapshot, whose chunks were planned alike, 1 difference of its files in all. By type: ApexClass 1.',
       '1 component differs between the second snapshot and only one of the other two, which hold it alike as far as the comparison tells and both read it.',
       '1 component is not compared for the chunks alone: the second snapshot lacks it, or alone holds it, where the first and the third agree, and the comparison sets it apart as not read. By type: Translations 1.',
@@ -301,6 +305,18 @@ describe('the three comparisons held against each other', () => {
     // The translation of an object that comes or goes is not counted by the comparison, nor is the policy.
     expect(unlisted).toEqual(['CustomObjectTranslation', 'ProfilePasswordPolicy']);
     expect(lines.join('\n')).not.toMatch(/Thing__c|Policy1|Lantern|Taper|Beacon/);
+  });
+
+  it('names a translation that differs for the chunks alone where the comparison counts none (decision record 0161)', () => {
+    // Both snapshots retrieved their translations again with what they translate, so the comparison counts none.
+    const log = publicLog(() => undefined);
+    const differing = report([component('Translations', 'fr', 'changed')]);
+    const { lines, unlisted } = chunksAgainst(log, { first: differing, third: differing, org: report([]) });
+    expect(lines.slice(0, 2)).toEqual([
+      '1 component differs for the chunks alone, 1 difference of its files in all: the second snapshot holds it otherwise than the first and the third, which hold it alike. By type: Translations 1.',
+      'The comparison of the first and the second snapshot counts no translation that differs.',
+    ]);
+    expect(unlisted).toEqual(['Translations']);
   });
 
   it('says that nothing differs where nothing does', () => {

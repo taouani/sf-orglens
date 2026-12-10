@@ -888,7 +888,8 @@ export function missingLines(
  * What the retrieve of the profiles, permission sets, groups and muting permission sets said in its note (decision
  * record 0126), in numbers only: how many of the four types were asked for with how many other components and, since
  * decision record 0128, how many definitions of flows, in how many retrieves and seconds, and how many of those the
- * snapshot holds came back whole.
+ * snapshot holds came back whole, and since decision record 0161 how many translations the org listed, the snapshot
+ * holds and came back with what they translate.
  */
 function accessRetrievedLine(details: Readonly<Record<string, unknown>>): string {
   const number = (key: string): string => {
@@ -900,11 +901,15 @@ function accessRetrievedLine(details: Readonly<Record<string, unknown>>): string
   return (
     `The retrieve of the access components (decision record 0126): ${number('asked')} of the four types with ` +
     `${number('granted')} components they can give access to` +
+    (typeof details['translations'] === 'number' && details['translations'] > 0 ? ' or translate' : '') +
     (typeof details['definitions'] === 'number'
       ? ` and ${plural(details['definitions'], 'definition of a flow', 'definitions of flows')}`
       : '') +
     `, in ${typeof details['retrieves'] === 'number' ? plural(details['retrieves'], 'retrieve', 'retrieves') : '? retrieves'} and ${took} s. ` +
-    `Of the ${number('held')} the snapshot holds, ${number('whole')} came back whole.`
+    `Of the ${number('held')} the snapshot holds, ${number('whole')} came back whole.` +
+    (typeof details['translations'] === 'number'
+      ? ` Translations (decision record 0161): ${number('translations')} listed, ${number('translationsHeld')} held, ${number('translationsWhole')} came back with what they translate.`
+      : '')
   );
 }
 

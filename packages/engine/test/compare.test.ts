@@ -389,6 +389,136 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
     const repo = await workspace.compare({ source: 'repo', snapshot: 1 }, { source: 'repo' });
     expect(repo.components.map((one) => [one.key, one.change])).toEqual([['Translations:fr', 'changed']]);
     expect(repo.retrieveDependent).toEqual([]);
+
+    // A snapshot of the org that retrieved its translations again with what they translate holds them whatever its
+    // chunks were (decision record 0161): a difference is one. The note counts the translations.
+    const retrieved = (translations: number | null) => (store: Store, id: number) => {
+      addIssue(store, id, {
+        severity: 'info',
+        code: 'ACCESS_RETRIEVED',
+        message: 'ACCESS_RETRIEVED of the test.',
+        componentKey: null,
+        details: { asked: 1, granted: 9, ...(translations === null ? {} : { translations }) },
+      });
+    };
+    const whole = orgSnapshot(database, {
+      more: (store, id) => {
+        const files = {
+          'translations/fr.translation-meta.xml': tabs(tab('Les factures')),
+          [OBJECT_TRANSLATION]: objectTranslation('Numéro'),
+        };
+        for (const [path, text] of Object.entries(files)) addSnapshotFile(store, id, path, Buffer.from(text));
+        retrieved(2)(store, id);
+      },
+    });
+    await workspace.analyse('prod', { snapshot: whole });
+    const both = await workspace.compare({ source: 'prod', snapshot: whole }, { source: 'repo' });
+    expect(both.components.map((one) => one.key)).toContain('CustomObjectTranslation:invoice__c-fr');
+    expect(both.retrieveDependent).toEqual([]);
+    // Against the snapshot whose translations are as its chunks gave them, the differences may be of the chunks.
+    const chunked = await workspace.compare({ source: 'prod', snapshot: whole }, { source: 'prod', snapshot: org });
+    expect(chunked.retrieveDependent).toEqual([
+      { type: 'CustomFieldTranslation', components: 1 },
+      { type: 'Translations', components: 1 },
+    ]);
+    // A note of an earlier version, which does not count the translations, and a translation that did not come back.
+    for (const more of [
+      retrieved(null),
+      (store: Store, id: number) => {
+        retrieved(2)(store, id);
+        addIssue(store, id, {
+          severity: 'warning',
+          code: 'TRANSLATIONS_INCOMPLETE',
+          message: 'TRANSLATIONS_INCOMPLETE of the test.',
+          componentKey: null,
+          details: { types: ['CustomObjectTranslation'] },
+        });
+      },
+    ]) {
+      const earlier = orgSnapshot(database, {
+        more: (store, id) => {
+          addSnapshotFile(store, id, 'translations/fr.translation-meta.xml', Buffer.from(tabs(tab('Les factures'))));
+          addSnapshotFile(store, id, OBJECT_TRANSLATION, Buffer.from(objectTranslation('Facture')));
+          more(store, id);
+        },
+      });
+      await workspace.analyse('prod', { snapshot: earlier });
+      const against = await workspace.compare(
+        { source: 'prod', snapshot: earlier },
+        { source: 'prod', snapshot: whole },
+      );
+      expect(against.retrieveDependent).toEqual([{ type: 'CustomObjectTranslation', components: 1 }]);
+    }
+    // A translation of another type that did not come back says nothing of the translation of the object.
+    const otherType = orgSnapshot(database, {
+      more: (store, id) => {
+        addSnapshotFile(store, id, 'translations/fr.translation-meta.xml', Buffer.from(tabs(tab('Les factures'))));
+        addSnapshotFile(store, id, OBJECT_TRANSLATION, Buffer.from(objectTranslation('Facture')));
+        retrieved(2)(store, id);
+        addIssue(store, id, {
+          severity: 'warning',
+          code: 'TRANSLATIONS_INCOMPLETE',
+          message: 'TRANSLATIONS_INCOMPLETE of the test.',
+          componentKey: null,
+          details: { types: ['Translations'] },
+        });
+      },
+    });
+    await workspace.analyse('prod', { snapshot: otherType });
+    const narrowed = await workspace.compare(
+      { source: 'prod', snapshot: otherType },
+      { source: 'prod', snapshot: whole },
+    );
+    expect(narrowed.components.map((one) => one.key)).toContain('CustomObjectTranslation:invoice__c-fr');
+    expect(narrowed.retrieveDependent).toEqual([]);
+    // A warning that names the translation of an object counts the translations of its fields, and one that names no
+    // type counts every type.
+    for (const [details, expected] of [
+      [
+        { types: ['CustomObjectTranslation'] },
+        [
+          { type: 'CustomFieldTranslation', components: 1 },
+          { type: 'CustomObjectTranslation', components: 1 },
+        ],
+      ],
+      [
+        {},
+        [
+          { type: 'CustomFieldTranslation', components: 1 },
+          { type: 'CustomObjectTranslation', components: 1 },
+          { type: 'Translations', components: 1 },
+        ],
+      ],
+    ] as const) {
+      const withField = orgSnapshot(database, {
+        more: (store, id) => {
+          addSnapshotFile(store, id, 'translations/fr.translation-meta.xml', Buffer.from(tabs(tab('Les autres'))));
+          addSnapshotFile(store, id, OBJECT_TRANSLATION, Buffer.from(objectTranslation('Facture')));
+          addSnapshotFile(
+            store,
+            id,
+            'objectTranslations/Invoice__c-fr/Amount__c.fieldTranslation-meta.xml',
+            Buffer.from(
+              `${XML}<CustomFieldTranslation ${META}><label>Montant</label><name>Amount__c</name></CustomFieldTranslation>\n`,
+            ),
+          );
+          retrieved(2)(store, id);
+          addIssue(store, id, {
+            severity: 'warning',
+            code: 'TRANSLATIONS_INCOMPLETE',
+            message: 'TRANSLATIONS_INCOMPLETE of the test.',
+            componentKey: null,
+            details,
+          });
+        },
+      });
+      await workspace.analyse('prod', { snapshot: withField });
+      const field = await workspace.compare(
+        { source: 'prod', snapshot: withField },
+        { source: 'prod', snapshot: whole },
+      );
+      expect(field.retrieveDependent).toEqual(expected);
+    }
   });
 
   it('holds the access of the org against that of the repository, and counts apart what the org writes for all', async () => {

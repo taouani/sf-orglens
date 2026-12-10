@@ -23,7 +23,14 @@ import { buildKey } from '../core/keys.ts';
 import { tierOf, tierOfAny, type Tier } from '../core/tiers.ts';
 import { engineVersion } from '../core/version.ts';
 import { flowsNotNamed } from '../engines/cross-check.ts';
-import { DEFAULT_CHUNK_WEIGHT, partsWithOwnFiles, planChunks, splitMembers } from '../sources/chunks.ts';
+import {
+  DEFAULT_CHUNK_WEIGHT,
+  partsWithOwnFiles,
+  planChunks,
+  RETRIEVE_DEPENDENT_PARTS,
+  RETRIEVE_DEPENDENT_TYPES,
+  splitMembers,
+} from '../sources/chunks.ts';
 import {
   dependencyLimits,
   readDependencies,
@@ -65,6 +72,7 @@ import {
   isListed,
   isRetrieved,
   listedComponents,
+  markNoLongerHeld,
   markNotRetrieved,
   markRetrieved,
   markTakenOver,
@@ -97,6 +105,7 @@ import {
   removeIssues,
   removeIssuesWhere,
   removeSnapshotFile,
+  snapshotFilesBelow,
   snapshotTree,
   takeOverFiles,
 } from '../store/snapshots.ts';
@@ -147,10 +156,17 @@ export type SnapshotProgress =
   | { readonly step: 'resumed'; readonly snapshot: number; readonly done: number; readonly chunks: number }
   | { readonly step: 'retrieved'; readonly snapshot: number; readonly done: number; readonly chunks: number }
   /**
-   * Every chunk is stored, and the `components` profiles, permission sets, groups and muting permission sets are
-   * retrieved again with the `granted` components they can give access to (decision record 0126).
+   * Every chunk is stored, and the `components` profiles, permission sets, groups and muting permission sets and the
+   * `translations` translations are retrieved again with the `granted` components they can give access to or
+   * translate (decision records 0126 and 0161).
    */
-  | { readonly step: 'access'; readonly snapshot: number; readonly components: number; readonly granted: number }
+  | {
+      readonly step: 'access';
+      readonly snapshot: number;
+      readonly components: number;
+      readonly translations: number;
+      readonly granted: number;
+    }
   /** Every chunk is stored, and the active versions of `flows` flows are asked for by their numbers. */
   | { readonly step: 'flow-versions'; readonly snapshot: number; readonly flows: number }
   | { readonly step: 'cross-checking'; readonly snapshot: number; readonly requests: number; readonly rows: number }
@@ -250,6 +266,65 @@ const GRANTED_TYPES: readonly string[] = [
  */
 const BESIDE_TYPES: readonly string[] = ['FlowDefinition'];
 const ACCESS_NOTE = 'Holds only a part of the access settings.';
+/**
+ * The translations the org lists, sorted: the types of `RETRIEVE_DEPENDENT_TYPES` that are no part of another.
+ * Salesforce hands out a translation with only the entries of the components of the same retrieve, as it hands out a
+ * profile, so the retrieve of the access components asks for them again with what they translate (decision record
+ * 0161). The translation of a field comes as a part of the translation of its object.
+ */
+const TRANSLATION_TYPES: readonly string[] = [...RETRIEVE_DEPENDENT_TYPES]
+  .filter((type) => !RETRIEVE_DEPENDENT_PARTS.has(type))
+  .sort(byCodeUnit);
+/**
+ * What a translation can translate, which its retrieve asks for with it, sorted: the applications, labels, objects with
+ * their fields, record types, validation rules, field sets and links, links of pages, tabs, flows, value sets, page
+ * layouts, actions, report types, s-controls, and the files of workflow rules, whose tasks the translation of an object
+ * names. The definitions of flows of `BESIDE_TYPES` go with them too (decision record 0161).
+ */
+const TRANSLATED_TYPES: readonly string[] = [
+  'CustomApplication',
+  'CustomLabel',
+  'CustomObject',
+  'CustomPageWebLink',
+  'CustomTab',
+  'Flow',
+  'GlobalValueSet',
+  'Layout',
+  'QuickAction',
+  'RecordType',
+  'ReportType',
+  'Scontrol',
+  'StandardValueSet',
+  'Workflow',
+];
+const TRANSLATION_NOTE = 'May hold only the entries of what its chunk asked for.';
+/**
+ * The type of what a translation of one component translates, by the type of the translation. Such a translation is
+ * named after it, `Name-language`, and is kept from a retrieve only where it came back with it (decision record 0161).
+ */
+const TRANSLATION_OF: Readonly<Record<string, string>> = {
+  CustomObjectTranslation: 'CustomObject',
+  GlobalValueSetTranslation: 'GlobalValueSet',
+  StandardValueSetTranslation: 'StandardValueSet',
+};
+/** The translation that holds the translations of the fields of its object, each a file in its folder. */
+const WITH_PARTS = 'CustomObjectTranslation';
+
+/**
+ * Whether a problem of a retrieve, or a file that belongs to no component, is of a translation: a problem of the
+ * translation or of a translation of a field of it, one of its files, or a path through its folder or a file named
+ * after it, in the form of a project or of the retrieve (decision record 0161).
+ */
+function isOfTranslation(
+  at: string,
+  component: { readonly type: string; readonly fullName: string; readonly files: readonly string[] },
+): boolean {
+  const name = component.fullName;
+  if (at === `${component.type} ${name}`) return true;
+  if ([...RETRIEVE_DEPENDENT_PARTS].some((part) => at.startsWith(`${part} ${name}.`))) return true;
+  if (component.files.includes(at)) return true;
+  return at.split('/').some((segment) => segment === name || segment.startsWith(`${name}.`));
+}
 
 /** At most this many names or messages are listed in the details of one issue. The count is always exact. */
 const NAMES_PER_ISSUE = 50;
@@ -1289,6 +1364,14 @@ function took(startedAt: string, endedAt: string): string {
  * longer an issue. The note `ACCESS_RETRIEVED` says what was asked for and how long it took. It is written last, with
  * the warning, so a snapshot that is interrupted before it does the retrieve again when it is continued: each retrieve
  * replaces the same files.
+ *
+ * Then the translations the org listed are asked for in retrieves of their own, with every component of
+ * `TRANSLATED_TYPES` and `BESIDE_TYPES` the snapshot holds, in halves where one fails and with a count of failures of
+ * their own, so that they cannot cost the four types their retrieve (decision record 0161). What comes back of a
+ * translation takes the place of what its chunk gave, also of a translation of a field that its chunk gave and that did
+ * not come back, unless the component a translation of one component translates did not come back with it, or a file
+ * of it could not be read. One that did not come back so keeps what its chunk gave, and the warning
+ * `TRANSLATIONS_INCOMPLETE` names it.
  */
 async function retrieveAccess(
   store: Store,
@@ -1303,79 +1386,188 @@ async function retrieveAccess(
   const byName = (a: ChunkMember, b: ChunkMember): number =>
     byCodeUnit(a.type, b.type) || byCodeUnit(a.fullName, b.fullName);
   const access = listedComponents(store, snapshotId, ACCESS_TYPES).sort(byName);
-  if (access.length === 0) return;
-  const granted = retrievedComponents(store, snapshotId, GRANTED_TYPES).sort(byName);
+  const translations = listedComponents(store, snapshotId, TRANSLATION_TYPES).sort(byName);
+  if (access.length === 0 && translations.length === 0) return;
+  const granted = access.length === 0 ? [] : retrievedComponents(store, snapshotId, GRANTED_TYPES).sort(byName);
+  const translated =
+    translations.length === 0 ? [] : retrievedComponents(store, snapshotId, TRANSLATED_TYPES).sort(byName);
   const beside = retrievedComponents(store, snapshotId, BESIDE_TYPES).sort(byName);
-  progress({ step: 'access', snapshot: snapshotId, components: access.length, granted: granted.length });
+  /** What is asked for with them besides the definitions of flows, each component once. */
+  const besides = new Set([...granted, ...translated].map((one) => `${one.type}\n${one.fullName}`)).size;
+  progress({
+    step: 'access',
+    snapshot: snapshotId,
+    components: access.length,
+    translations: translations.length,
+    granted: besides,
+  });
   const startedAt = now();
 
-  const ofAccess = new Set(ACCESS_TYPES);
-  /** The components of the four types that came back, as `Type\nName`. */
+  /** The components of the four types and the translations that came back, as `Type\nName`. */
   const cameBack = new Set<string>();
-  /** The definitions of flows that came back with them, by the names they came back with. */
+  /** The definitions of flows that came back with the four types, by the names they came back with. */
   const definitions = new Set<string>();
   let seq = 0;
-  let failures = 0;
-  /** The retrieves in a row whose zip file was too large to be read. */
-  let tooLarge = 0;
-  /** What the last retrieve that failed said, and whether the retrieves were given up after it. */
-  const state: { failed: { said: string; code: string | null } | null; givenUp: boolean } = {
+  /**
+   * One kind of retrieve: the components of the four types, or the translations, each with what goes with every
+   * retrieve of it, what is kept of it, and how many of its retrieves failed in a row, so that the translations cannot
+   * cost the four types their retrieve (decision record 0161).
+   */
+  interface Pass {
+    readonly with: readonly ChunkMember[];
+    readonly keeps: ReadonlySet<string>;
+    readonly split: (members: number, said: string) => string;
+    failures: number;
+    /** The retrieves in a row whose zip file was too large to be read. */
+    tooLarge: number;
+    /** What the last retrieve that failed said, and whether the retrieves were given up after it. */
+    failed: { said: string; code: string | null } | null;
+    givenUp: boolean;
+  }
+  const accessPass: Pass = {
+    with: [...granted, ...beside],
+    keeps: new Set(ACCESS_TYPES),
+    split: (members, said) =>
+      `A retrieve of ${plural(members, 'profile, permission set or group', 'profiles, permission sets and groups')} with the components they can give access to failed and was tried again in two halves, each with all those components. ${said}`,
+    failures: 0,
+    tooLarge: 0,
     failed: null,
     givenUp: false,
   };
-  const take = async (part: readonly ChunkMember[]): Promise<void> => {
-    if (state.givenUp) return;
+  const translationPass: Pass = {
+    with: [...translated, ...beside],
+    keeps: RETRIEVE_DEPENDENT_TYPES,
+    split: (members, said) =>
+      `A retrieve of ${plural(members, 'translation', 'translations')} with the components they translate failed and was tried again in two halves, each with all those components. ${said}`,
+    failures: 0,
+    tooLarge: 0,
+    failed: null,
+    givenUp: false,
+  };
+  const idOf = (component: ChunkMember): string => `${component.type}\n${component.fullName}`;
+  /**
+   * Each name of each component the snapshot holds that a translation of one component translates, by each of them:
+   * the name the org listed it with and the one it came back with (decision record 0161).
+   */
+  const translatedNames = new Map<string, readonly string[]>();
+  if (translations.length > 0) {
+    for (const type of Object.values(TRANSLATION_OF)) {
+      for (const names of heldNames(store, snapshotId, [type])) {
+        for (const name of names) translatedNames.set(`${type}\n${name}`, names);
+      }
+    }
+  }
+  const take = async (pass: Pass, part: readonly ChunkMember[]): Promise<void> => {
+    if (pass.givenUp || part.length === 0) return;
     seq += 1;
     const dir = join(workDir, `access-${String(seq)}`);
-    const got = await retrieveBeside(api, [...part, ...granted, ...beside], source, dir, tuning);
+    const got = await retrieveBeside(api, [...part, ...pass.with], source, dir, tuning);
     if (got.kind !== 'got') {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-      failures += 1;
-      tooLarge = got.code === 'ANSWER_TOO_LARGE' ? tooLarge + 1 : 0;
-      state.failed = { said: got.said, code: got.code };
-      if (got.kind === 'lost' || failures >= tuning.failuresInARow || tooLarge >= tuning.startsPerChunk) {
-        state.givenUp = true;
+      pass.failures += 1;
+      pass.tooLarge = got.code === 'ANSWER_TOO_LARGE' ? pass.tooLarge + 1 : 0;
+      pass.failed = { said: got.said, code: got.code };
+      if (got.kind === 'lost' || pass.failures >= tuning.failuresInARow || pass.tooLarge >= tuning.startsPerChunk) {
+        pass.givenUp = true;
         return;
       }
       if (part.length === 1) return;
       store.write(() => {
-        issue(
-          store,
-          snapshotId,
-          'info',
-          'CHUNK_SPLIT',
-          `A retrieve of ${plural(part.length, 'profile, permission set or group', 'profiles, permission sets and groups')} with the components they can give access to failed and was tried again in two halves, each with all those components. ${got.said}`,
-          { members: part.length, said: got.said, code: got.code },
-        );
+        issue(store, snapshotId, 'info', 'CHUNK_SPLIT', pass.split(part.length, got.said), {
+          members: part.length,
+          said: got.said,
+          code: got.code,
+        });
       });
       const half = Math.ceil(part.length / 2);
-      await take(part.slice(0, half));
-      await take(part.slice(half));
+      await take(pass, part.slice(0, half));
+      await take(pass, part.slice(half));
       return;
     }
-    failures = 0;
-    tooLarge = 0;
-    const came = got.unpacked.components.filter((component) => ofAccess.has(component.type));
+    pass.failures = 0;
+    pass.tooLarge = 0;
+    const all = new Set(got.unpacked.components.map(idOf));
+    const kept = got.unpacked.components.filter((component) => pass.keeps.has(component.type));
+    const unread = [...got.unpacked.problems.map((problem) => problem.at), ...got.unpacked.unresolved];
+    // A translation of one component is kept only where that component came back with it, or the snapshot holds none
+    // of that name, and where nothing the library could not read is of it: otherwise it may lack the entries of that
+    // component, or of its fields.
+    const notWhole = new Set(
+      kept
+        .filter((component) => {
+          if (!TRANSLATION_TYPES.includes(component.type)) return false;
+          if (unread.some((at) => isOfTranslation(at, component))) return true;
+          const of = TRANSLATION_OF[component.type];
+          const dash = component.fullName.lastIndexOf('-');
+          if (of === undefined || dash <= 0) return false;
+          const names = translatedNames.get(`${of}\n${component.fullName.slice(0, dash)}`);
+          return names !== undefined && !names.some((name) => all.has(`${of}\n${name}`));
+        })
+        .map(idOf),
+    );
+    // The translation of a field goes with that of its object.
+    const objectsNotWhole = new Set(
+      kept.filter((one) => one.type === WITH_PARTS && notWhole.has(idOf(one))).map((one) => one.fullName),
+    );
+    const came = kept.filter(
+      (component) =>
+        !notWhole.has(idOf(component)) &&
+        !(
+          RETRIEVE_DEPENDENT_PARTS.has(component.type) &&
+          objectsNotWhole.has(component.fullName.slice(0, component.fullName.indexOf('.')))
+        ),
+    );
+    const cameIds = new Set(came.map(idOf));
+    const files = new Set(came.flatMap((component) => component.files));
     store.write(() => {
+      // A translation of an object holds a file of each field it translates in its folder. A file its chunk gave that
+      // did not come back now is of a field the chunk asked for and this retrieve gave no entry of: it goes, and so does
+      // the translation of the field (decision record 0161).
+      const partsOf = new Map<string, ChunkMember[]>();
+      if (came.some((component) => component.type === WITH_PARTS)) {
+        for (const one of heldComponents(store, snapshotId, [...RETRIEVE_DEPENDENT_PARTS])) {
+          const parent = one.fullName.slice(0, one.fullName.indexOf('.'));
+          const list = partsOf.get(parent);
+          if (list === undefined) partsOf.set(parent, [one]);
+          else list.push(one);
+        }
+      }
+      for (const component of came) {
+        if (component.type !== WITH_PARTS) continue;
+        for (const folder of foldersUnderName(component.files, component.fullName)) {
+          for (const path of snapshotFilesBelow(store, snapshotId, folder)) {
+            if (!files.has(path)) removeSnapshotFile(store, snapshotId, path);
+          }
+        }
+        for (const one of partsOf.get(component.fullName) ?? []) {
+          if (!cameIds.has(idOf(one))) markNoLongerHeld(store, snapshotId, one);
+        }
+      }
       for (const component of came) {
         for (const path of component.files) putSnapshotFile(store, snapshotId, path, got.unpacked.tree.read(path));
       }
-      // A component of the four types that its chunk did not bring is in the snapshot now.
+      // A component of the four types or a translation that its chunk did not bring is in the snapshot now.
       noteOtherNames(store, snapshotId, markRetrieved(store, snapshotId, came, { asked: part, notFound: [] }));
       refreshCoverage(store, snapshotId);
     });
     for (const component of came) cameBack.add(`${component.type}\n${component.fullName}`);
-    for (const component of got.unpacked.components) {
-      if (BESIDE_TYPES.includes(component.type)) definitions.add(component.fullName);
+    if (pass === accessPass) {
+      for (const component of got.unpacked.components) {
+        if (BESIDE_TYPES.includes(component.type)) definitions.add(component.fullName);
+      }
     }
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   };
-  await take(access);
+  await take(accessPass, access);
+  await take(translationPass, translations);
+  // What is kept of a retrieve: the four types, and the translations with the translations of fields.
+  const ofAccess = new Set([...ACCESS_TYPES, ...RETRIEVE_DEPENDENT_TYPES]);
 
-  const { failed, givenUp } = state;
+  const { failed, givenUp } = accessPass;
   store.write(() => {
-    removeIssues(store, snapshotId, ['ACCESS_INCOMPLETE', 'FLOW_ACCESS_UNKNOWN']);
-    // The failure of a chunk that named only components of the four types, each of which the snapshot holds now.
+    removeIssues(store, snapshotId, ['ACCESS_INCOMPLETE', 'FLOW_ACCESS_UNKNOWN', 'TRANSLATIONS_INCOMPLETE']);
+    // The failure of a chunk that named only components of the four types and translations, each of which the snapshot
+    // holds now.
     removeIssuesWhere(store, snapshotId, 'RETRIEVE_FAILED', (one) => {
       const names = one.details?.['components'];
       if (!Array.isArray(names) || names.length === 0 || one.details?.['count'] !== names.length) return false;
@@ -1424,6 +1616,32 @@ async function retrieveAccess(
       .filter((one) => one.type === 'Profile' && cameBack.has(`${one.type}\n${one.fullName}`))
       .map((one) => `${one.type} ${one.fullName}`);
     const flowGap = withoutDefinition.length > 0 && profiles.length > 0;
+    // A translation that did not come back holds what its chunk gave (decision record 0161).
+    const heldTranslations = heldComponents(store, snapshotId, TRANSLATION_TYPES).sort(byName);
+    const staleTranslations = heldTranslations
+      .filter((one) => !cameBack.has(`${one.type}\n${one.fullName}`))
+      .map((one) => `${one.type} ${one.fullName}`);
+    if (staleTranslations.length > 0) {
+      const staleTypes = [...new Set(staleTranslations.map((one) => one.slice(0, one.indexOf(' '))))].sort(byCodeUnit);
+      const one = staleTranslations.length === 1;
+      const { failed: lastFailed, givenUp: gaveUp } = translationPass;
+      const why =
+        (lastFailed === null ? '' : ` The last retrieve that failed: ${asSentence(lastFailed.said)}`) +
+        (gaveUp ? ' After it, the rest was not asked for.' : '');
+      issue(
+        store,
+        snapshotId,
+        'warning',
+        'TRANSLATIONS_INCOMPLETE',
+        `${plural(staleTranslations.length, 'translation', 'translations')} of the ${staleTypes.length === 1 ? 'type' : 'types'} ${andList(staleTypes)} did not come back with what ${one ? 'it translates' : 'they translate'} in a retrieve of the translations, so ${one ? 'it' : 'they'} may hold only the entries of the components ${one ? 'its' : 'their'} chunk asked for.${why} The first: ${staleTranslations[0] ?? ''}`,
+        {
+          types: staleTypes,
+          ...named(staleTranslations),
+          givenUp: gaveUp,
+          ...(lastFailed === null ? {} : { said: lastFailed.said, code: lastFailed.code }),
+        },
+      );
+    }
     if (flowGap) {
       const one = profiles.length === 1;
       const leftOut = readCoverage(store, snapshotId).some(
@@ -1453,24 +1671,57 @@ async function retrieveAccess(
       ? `, but ${plural(profiles.length, 'profile', 'profiles')} may lack ${profiles.length === 1 ? 'its' : 'their'} access to ${plural(withoutDefinition.length, 'flow', 'flows')}`
       : '';
     const holds =
-      held.length === 0
-        ? `The snapshot holds ${access.length === 1 ? 'no such component' : 'none of them'}.`
-        : partial.length === 0 && held.length === access.length
-          ? `${held.length === 1 ? 'It holds' : 'Each holds'} every access setting${but}.`
-          : `Of the ${plural(held.length, 'component', 'components')} of the four types the snapshot holds, ${String(whole)} ${whole === 1 ? 'holds' : 'hold'} every access setting${but}.`;
+      access.length === 0
+        ? ''
+        : held.length === 0
+          ? ` The snapshot holds ${access.length === 1 ? 'no such component' : 'none of them'}.`
+          : partial.length === 0 && held.length === access.length
+            ? ` ${held.length === 1 ? 'It holds' : 'Each holds'} every access setting${but}.`
+            : ` Of the ${plural(held.length, 'component', 'components')} of the four types the snapshot holds, ${String(whole)} ${whole === 1 ? 'holds' : 'hold'} every access setting${but}.`;
+    const translationsWhole = heldTranslations.length - staleTranslations.length;
+    const translationsCame =
+      translations.length === 0
+        ? ''
+        : heldTranslations.length === 0
+          ? ` The snapshot holds ${translations.length === 1 ? 'no such translation' : 'none of the translations'}.`
+          : staleTranslations.length === 0 && heldTranslations.length === translations.length
+            ? ` ${heldTranslations.length === 1 ? 'The translation' : 'Each translation'} came back.`
+            : ` Of the ${plural(heldTranslations.length, 'translation', 'translations')} the snapshot holds, ${String(translationsWhole)} came back.`;
+    const translationTypes = [...new Set(translations.map((one) => one.type))].sort(byCodeUnit);
+    const ofTypes = (count: number, what: [string, string], typeNames: readonly string[]): string =>
+      `${plural(count, what[0], what[1])} of the ${typeNames.length === 1 ? 'type' : 'types'} ${andList(typeNames)}`;
+    const askedFor = [
+      ...(access.length === 0 ? [] : [ofTypes(access.length, ['component', 'components'], types)]),
+      ...(translations.length === 0
+        ? []
+        : [ofTypes(translations.length, ['translation', 'translations'], translationTypes)]),
+    ].join(' and ');
+    const count = access.length + translations.length;
+    const they = count === 1 ? 'it' : 'they';
+    const does =
+      access.length === 0
+        ? count === 1
+          ? 'translates'
+          : 'translate'
+        : translations.length === 0
+          ? 'can give access to'
+          : 'can give access to or translate';
     issue(
       store,
       snapshotId,
       'info',
       'ACCESS_RETRIEVED',
-      `${plural(access.length, 'component', 'components')} of the ${types.length === 1 ? 'type' : 'types'} ${andList(types)} ${access.length === 1 ? 'was' : 'were'} asked for again with the ${plural(granted.length, 'component', 'components')} ${access.length === 1 ? 'it' : 'they'} can give access to${beside.length === 0 ? '' : ` and ${plural(beside.length, 'definition of a flow', 'definitions of flows')}`}, in ${plural(seq, 'retrieve', 'retrieves')}. ${holds} ${took(startedAt, endedAt)}`,
+      `${askedFor} ${count === 1 ? 'was' : 'were'} asked for again with the ${plural(besides, 'component', 'components')} ${they} ${does}${beside.length === 0 ? '' : ` and ${plural(beside.length, 'definition of a flow', 'definitions of flows')}`}, in ${plural(seq, 'retrieve', 'retrieves')}.${holds}${translationsCame} ${took(startedAt, endedAt)}`,
       {
         asked: access.length,
-        granted: granted.length,
+        granted: besides,
         definitions: beside.length,
         retrieves: seq,
         whole,
         held: held.length,
+        translations: translations.length,
+        translationsHeld: heldTranslations.length,
+        translationsWhole,
         startedAt,
         endedAt,
       },
@@ -1853,12 +2104,16 @@ function finish(store: Store, snapshotId: number): void {
     const counts = countInventory(store, snapshotId);
     const takenOver = countTakenOver(store, snapshotId);
     // The types of the access components that did not come back in the retrieve of their own.
-    const incomplete = new Set(
-      readIssuesOf(store, snapshotId, 'ACCESS_INCOMPLETE').flatMap((one) => {
-        const types = one.details?.['types'];
-        return Array.isArray(types) ? types.filter((type) => typeof type === 'string') : [];
-      }),
-    );
+    const typesOf = (code: string): Set<string> =>
+      new Set(
+        readIssuesOf(store, snapshotId, code).flatMap((one) => {
+          const types = one.details?.['types'];
+          return Array.isArray(types) ? types.filter((type) => typeof type === 'string') : [];
+        }),
+      );
+    const incomplete = typesOf('ACCESS_INCOMPLETE');
+    // The types of the translations that did not come back in that retrieve (decision record 0161).
+    const untranslated = typesOf('TRANSLATIONS_INCOMPLETE');
     for (const [type, count] of [...counts].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const row = coverage.get(type);
       const notes = [row?.note ?? null];
@@ -1924,6 +2179,13 @@ function finish(store: Store, snapshotId: number): void {
         );
       }
       if (incomplete.has(type)) notes.push(ACCESS_NOTE);
+      // The translation of a field is a part of that of its object.
+      if (
+        untranslated.has(type) ||
+        (RETRIEVE_DEPENDENT_PARTS.has(type) && untranslated.has('CustomObjectTranslation'))
+      ) {
+        notes.push(TRANSLATION_NOTE);
+      }
       const note = notes.filter((one) => one !== null).join(' ');
       addCoverage(store, snapshotId, {
         type,

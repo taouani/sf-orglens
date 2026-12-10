@@ -295,8 +295,16 @@ packages/cli   the `orglens` binary                            imports only `@sf
   Where the retrieve holds a flow without its definition, `FLOW_ACCESS_UNKNOWN` names the profiles that came back and
   the flows, and counts for an answer as `ACCESS_INCOMPLETE` does, for what refers to a component only where it holds
   a flow the warning names (decision record 0129).
-  The note `ACCESS_RETRIEVED` says what was asked for and how long it took, and is written last: a snapshot that
-  holds it does not make the retrieve again, and one that is continued without it does.
+  After it, every translation the org lists, of the types of `RETRIEVE_DEPENDENT_TYPES` that are no part of another,
+  is retrieved again in retrieves of its own, with what a translation can translate that the chunks brought
+  (`TRANSLATED_TYPES`) and the definitions of flows, in halves and with a count of failures of their own, since an org
+  hands out a translation with only the entries of what else its retrieve asks for (decision record 0161). What comes
+  back of a translation replaces what its chunk gave, also the file of the translation of a field its chunk gave and
+  the retrieve did not, unless the component a translation of one component (`Name-language`) translates did not come
+  back with it or a file of it could not be read. `TRANSLATIONS_INCOMPLETE` names each translation the snapshot holds
+  that did not come back so, with its type in `details.types`. It counts for no answer.
+  The note `ACCESS_RETRIEVED` says what was asked for, how many translations came back, and how long it took, and is
+  written last: a snapshot that holds it does not make the retrieves again, and one that is continued without it does.
 - `orglens access <component>` answers who is given access to a component in one snapshot (`api/access.ts`,
   `engines/access.ts`, decision record 0131), from the store: the profiles and the permission sets whose references
   `grants` name it, each permission set group that holds such a set, and what the muting permission sets of the group
@@ -508,7 +516,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `RETRIEVE_DEPENDENT_TYPES` (`sources/chunks.ts`), the translations, that are changed, and of
   `RETRIEVE_DEPENDENT_PARTS`, the translation of a field, also added or removed: as far as is known, an org hands out a
   translation with only the entries of what else its retrieve asks for, so such a difference may come from the chunks
-  alone, and the text says so (decision record 0154).
+  alone, and the text says so (decision record 0154). It counts only the types of which a side may hold a translation
+  as its chunk gave it: every type for a snapshot of an org that holds a translation and whose note `ACCESS_RETRIEVED`
+  does not count the translations, as an earlier version wrote it, or that has no such note, and the types
+  `TRANSLATIONS_INCOMPLETE` names, with the translation of a field where it names that of an object (decision record
+  0161).
   `orglens impact --base <commit> --head <commit>` (`api/changes.ts`, decision record 0120) takes a snapshot of a Git
   source at each commit, the base commit first, compares them, and asks what refers to each change as `impact` asks it
   for one component: each component added, removed or changed that differs itself, whole, and each member or element

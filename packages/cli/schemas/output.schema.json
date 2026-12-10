@@ -2260,7 +2260,7 @@
           }
         },
         "retrieveDependent": {
-          "description": "Where a side is a snapshot of an org or a sandbox: each type of translation of which components differ, with how many, sorted by type. A component counts where it is changed, and a translation of a field also where it is added or removed. As far as is known, an org hands out a translation with only the entries of what else its retrieve asks for, so such a difference may come from the chunks of the snapshot alone. Empty between two repositories.",
+          "description": "Where a side is a snapshot of an org or a sandbox: each type of translation of which components differ, with how many, sorted by type. A component counts where it is changed, and a translation of a field also where it is added or removed. As far as is known, an org hands out a translation with only the entries of what else its retrieve asks for, so such a difference may come from the chunks of the snapshot alone. Empty between two repositories. Only the types of which a side may hold a translation as its chunk gave it count: every type for a snapshot of an org that holds a translation and was taken with an earlier version or has no note `ACCESS_RETRIEVED`, and for one that retrieved its translations again with what they translate the types the warning `TRANSLATIONS_INCOMPLETE` names, with the translation of a field where it names that of an object (decision record 0161).",
           "type": "array",
           "items": {
             "type": "object",
