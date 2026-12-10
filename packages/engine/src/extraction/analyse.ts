@@ -1045,7 +1045,12 @@ export function analyseSource(
       );
     }
     if (unread.why === 'markup') {
-      return issue('NAME_NOT_READ', 'where the markup cannot be read on. A tag after it is not read.');
+      // The merge fields of the body are read whole: only the tags after the place are not (decision record 0163).
+      const what = unread.text.startsWith('<!--') ? 'a comment' : 'a tag';
+      return issue(
+        'NAME_NOT_READ',
+        `which starts ${what} that is not closed, so the markup is not read after it. A Visualforce component a tag there names is not known.`,
+      );
     }
     if (unread.why === 'start') {
       const [first = ''] = unread.text.split('.', 1);

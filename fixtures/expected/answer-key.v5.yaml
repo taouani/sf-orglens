@@ -17,7 +17,7 @@
 # project, `Invoice_Record_Page`, to the records of invoices, so that the test org can show whether Salesforce reports
 # the page for the object (decision record 0160). It keys one more email template, `Invoice_Lines_Summary`, of the kind
 # Visualforce, whose markup holds the Visualforce component `InvoiceLinesTable` of the project, so that the test org can
-# show whether Salesforce reports the component for the template (decision record 0162).
+# show whether Salesforce reports the component for the template (decision record 0163).
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
 # changed.
 #
@@ -802,7 +802,7 @@ references:
           - { line: 1, match: Contact, kind: references, to: CustomObject:contact, via: object, note: The object of the recipient. }
           - { line: 1, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, note: The object of the record the template is about. }
           - { line: 3, match: LastName, kind: reads, to: CustomField:contact.lastname, via: merge-field, note: "`recipient` is the record of the object `recipientType` names." }
-          - { line: 4, match: InvoiceLinesTable, kind: references, to: ApexComponent:invoicelinestable, via: tag, note: "The Visualforce component of the project the markup holds (decision record 0162). The field `Id` of the merge field in its attribute gives no reference." }
+          - { line: 4, match: InvoiceLinesTable, kind: references, to: ApexComponent:invoicelinestable, via: tag, note: "The Visualforce component of the project the markup holds (decision record 0163). The field `Id` of the merge field in its attribute gives no reference." }
 
   - file: force-app/main/default/email/Billing/Invoice_Lines_Summary.email-meta.xml
     phase: 2

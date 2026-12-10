@@ -255,14 +255,17 @@ restrict who runs it, and whether the org takes "View All Fields" (`viewAllField
 profile that a deploy cannot create becomes a file of the repository only. What the first deploy says is written
 here when it has run.
 
-The correctness gate added four components, and changed no file that was there: a trigger whose statement starts with
+The correctness gate added six components, and changed no file that was there: a trigger whose statement starts with
 `Trigger.new` (`InvoiceLineLimit`), which the grammar of the parser reads only once the reader repairs it (issue 112,
 decision record 0155), a class whose private helper `send` is handed the address of a request and has the name of the
 method of `Http` it calls (`InvoiceGatewayClient`, issue 125, decision record 0156), a class that updates the
 records of a query it writes as a text (`InvoiceResaver`, issue 173, decision record 0157), and a flow that runs before
 a line is saved and names the lookup field `Invoice__c` of the line and no field of the invoice
 (`Invoice_Line_Orphan`, decision record 0159), so that the test org can show whether Salesforce reports the object
-the field leads to. None of them has been deployed to the test org yet.
+the field leads to, and a Visualforce component (`InvoiceLinesTable`) with a Visualforce email template that holds it
+as a tag (`Invoice_Lines_Summary`, decision record 0163), so that the test org can show whether Salesforce reports the
+component for the template. Runs 48 and 50 of "Live org" deployed the first four, and the last two are not deployed
+yet.
 
 ## The answer key
 
@@ -329,7 +332,7 @@ a query built as a string, or `get` and `put` by name) and `declaration` in Apex
 
 | `via`          | Where the name stands                                                                                                                                                                                |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `object`       | The object of a record element, of a start block or of a choice set.                                                                                                                                 |
+| `object`       | The object of a record element, of a start block or of a choice set, and the object of the record or the recipient of a Visualforce email template.                                                  |
 | `record`       | The resource a record element writes or deletes (`inputReference`): the reference is to its object.                                                                                                  |
 | `path`         | A reference of a flow that is no merge field: `$Record.Account__r.Tier__c` in a condition, or the field an assignment element writes. Also the relationship a field update on a parent goes through. |
 | `merge-field`  | `{!...}` in a text: a message, a display text, a text template, the body of an email template.                                                                                                       |
@@ -474,7 +477,9 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
   record type and the field a record of a custom metadata type gives a value for are `references`.
 - A merge field of an email template is `reads`, in the subject and in the body, whose file is no XML. The first
   name of a merge field of a classic template is an object, or a user (`User`, `Sending_User`,
-  `Receiving_User`), or the org (`Organization`).
+  `Receiving_User`), or the org (`Organization`). The body of a Visualforce template is markup: its attributes
+  `relatedToType` and `recipientType` are a `references` to an object, `via: object`, and a tag `<c:Name>` is a
+  `references` to the Visualforce component of the project of that name, `via: tag` (decision record 0163).
 - A report type is a `references` to its object, `via: object`, to the lookup field that defines each child
   relationship it joins, `via: join`, and to each field it lists, `via: listed-field`. A column that goes through
   a lookup field, such as `Account__c.Tier__c`, is a `reads` of the lookup field. The table of a column says

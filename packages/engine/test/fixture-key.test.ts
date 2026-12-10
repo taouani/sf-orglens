@@ -197,7 +197,7 @@ const MARKUP_VIA: Readonly<Record<string, ReadonlySet<string>>> = {
 
 /**
  * The ways the body of an email template names a target: a merge field, and in the markup of a Visualforce template
- * the object of a record in an attribute and a component of the project as a tag (decision record 0162).
+ * the object of a record in an attribute and a component of the project as a tag (decision record 0163).
  */
 const BODY_VIA: ReadonlySet<string> = new Set(['merge-field', 'object', 'tag']);
 
@@ -543,7 +543,7 @@ function placeProblems(reference: Placed, all: readonly Placed[]): string[] {
   const lines = readProjectFile(reference.file).split('\n');
   const isBody = reference.file.endsWith('.email');
   // The markup of the body of a Visualforce template names the objects of its records in two attributes of its first
-  // element, and a component of the project as a tag (decision record 0162). Both are referred to.
+  // element, and a component of the project as a tag (decision record 0163). Both are referred to.
   if (isBody && reference.via !== 'merge-field') {
     const before = lineBefore(reference);
     const fits =
@@ -907,7 +907,7 @@ const REFERENCED_FROM: Readonly<Record<string, readonly string[]>> = {
   // Version 5: an application assigns a Lightning page to an object, and shows tabs.
   FlexiPage: ['metadata action-override'],
   CustomTab: ['metadata tab'],
-  // A Visualforce email template holds a component of the project as a tag (decision record 0162).
+  // A Visualforce email template holds a component of the project as a tag (decision record 0163).
   ApexComponent: ['metadata tag'],
 };
 

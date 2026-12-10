@@ -20,7 +20,7 @@
  * - A Visualforce template (type `visualforce`) writes `{!relatedTo.Name}` and `{!recipient.Name}`. The objects
  *   are the attributes `relatedToType` and `recipientType` of its markup. Where one is missing, nothing says
  *   which object the record is of. `{!relatedTo.Lines__r}` is a child relationship of the record. A tag
- *   `<c:Name>` of its markup refers to the Visualforce component of that name (decision record 0162).
+ *   `<c:Name>` of its markup refers to the Visualforce component of that name (decision record 0163).
  *
  * A merge field of the form `{!...}` that holds more than a name, such as `{!IF(ISBLANK(Case.Reason), ...)}`, is
  * read as a formula whose names start as the merge fields do. A first name that starts with `$` and that the kind
@@ -31,6 +31,7 @@
  * once every file was read (`raw-references.ts`).
  */
 import { foldName } from '../core/keys.ts';
+import { cut } from './analysed.ts';
 import type { MergeStart } from './formula-names.ts';
 import { readMarkup } from './markup.ts';
 import type { MergeForm } from './merge-fields.ts';
@@ -77,7 +78,7 @@ const OWNER_FIELDS: ReadonlySet<string> = new Set(
 
 /**
  * The namespaces of the components of Visualforce that Salesforce provides, by folded name: a tag of them names
- * nothing of the project (decision record 0162).
+ * nothing of the project (decision record 0163).
  */
 const OF_SALESFORCE: ReadonlySet<string> = new Set([
   'analytics',
@@ -101,15 +102,16 @@ const COMPONENT_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 /**
  * The Visualforce components the markup of the body of a Visualforce template holds: a tag `<c:Name>` refers to the
- * component of the project of that name (decision record 0162). A tag of a namespace of Salesforce gives nothing, and
+ * component of the project of that name (decision record 0163). A tag of a namespace of Salesforce gives nothing, and
  * one of another namespace, or of a name of a form not known here, is not read. Where the reader of markup cannot read
- * the body to its end, what follows is not read either.
+ * the body to its end, in a comment or a tag that is not closed, a tag after that place is not read either, and the
+ * warning shows the line where it starts.
  */
 function componentsInMarkup(body: TextDocument): { references: RawReference[]; unread: Unread[] } {
   const place = placesInText(body);
   const references: RawReference[] = [];
   const unread: Unread[] = [];
-  const shown = (from: number, to: number): string => cut(body.text.slice(from, to));
+  const shown = (from: number, to: number): string => cut(body.text.slice(from, to), LONGEST_TEXT_SHOWN);
   const read = readMarkup(body.text);
   for (const element of read.elements) {
     const colon = element.name.indexOf(':');
@@ -134,7 +136,7 @@ function componentsInMarkup(body: TextDocument): { references: RawReference[]; u
     const { line, column } = place(read.stop.at, read.stop.at);
     unread.push({
       element: '',
-      text: shown(read.stop.at, read.stop.at + LONGEST_TEXT_SHOWN),
+      text: cut(/^[^\r\n]*/.exec(body.text.slice(read.stop.at))?.[0] ?? '', LONGEST_TEXT_SHOWN),
       line,
       column,
       why: 'markup',
@@ -142,10 +144,6 @@ function componentsInMarkup(body: TextDocument): { references: RawReference[]; u
   }
   return { references, unread };
 }
-
-/** A text cut after `LONGEST_TEXT_SHOWN` characters. */
-const cut = (text: string): string =>
-  text.length > LONGEST_TEXT_SHOWN ? `${text.slice(0, LONGEST_TEXT_SHOWN)}...` : text;
 
 /** A relationship of a custom object, as a Visualforce template names one: `Lines__r` or `Account__r`. */
 const RELATIONSHIP = /__r$/i;
