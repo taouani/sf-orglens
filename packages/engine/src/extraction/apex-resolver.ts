@@ -403,6 +403,22 @@ const says = (type: Type): boolean => type.k !== 'other' && !isNull(type);
 const byText = (type: { readonly ofText?: true }): { readonly ofText?: true } =>
   type.ofText === true ? { ofText: true } : {};
 
+/** Whether only a text names the object of a record, a list of records, a token or a describe (decision record 0157). */
+const textOnly = (type: Type): boolean =>
+  type.k === 'list'
+    ? textOnly(type.of)
+    : (type.k === 'record' || type.k === 'objectToken' || type.k === 'describe') && type.ofText === true;
+
+/** A type with the mark `ofText` given to, or taken from, a record of a known object, its list, its token or describe. */
+function textMarked(type: Type, on: boolean): Type {
+  if (type.k === 'list') return { ...type, of: textMarked(type.of, on) };
+  if (type.k !== 'record' && type.k !== 'objectToken' && type.k !== 'describe') return type;
+  if (type.object === undefined) return type;
+  if (on) return { ...type, ofText: true };
+  const { ofText, ...rest } = type;
+  return ofText === undefined ? type : rest;
+}
+
 /** The type of a literal: a number, `true` and `false`, `null`, and a text of several lines. */
 function literalType(text: string): Type {
   const folded = foldName(text);
@@ -2225,7 +2241,11 @@ class Resolver implements ApexResolver {
         : { k: 'record', object: a.object };
     }
     if (b.k === 'record' && b.names !== undefined) return a.k === 'record' ? a : { k: 'record', object: b.object };
-    return says(a) ? a : b;
+    const chosen = says(a) ? a : b;
+    const other = chosen === a ? b : a;
+    // Where the other way names the same object in the code, the code says which object it is (decision record 0157).
+    const named = textOnly(chosen) && !textOnly(other) && Resolver.objectOf(other) === Resolver.objectOf(chosen);
+    return named ? textMarked(chosen, false) : chosen;
   }
 
   // -------------------------------------------------------------- texts
@@ -3980,7 +4000,8 @@ class Resolver implements ApexResolver {
       else this.nameNotKnown(one.unknown, sink, 'field');
     }
     const [only] = found;
-    return write ? VALUE : found.length === 1 && only !== undefined ? { type: only.type } : none;
+    // Only the text names the object of what it gives (decision record 0157).
+    return write ? VALUE : found.length === 1 && only !== undefined ? { type: textMarked(only.type, true) } : none;
   }
 
   /** `fields.getMap().get(name)`: a text names a field of the object, which gives its token. */
@@ -4139,7 +4160,8 @@ class Resolver implements ApexResolver {
     }
     const [only] = objects;
     const object = objects.length === 1 ? only : undefined;
-    return { type: { k: 'list', of: { k: 'describe', object }, coll: 'list' } };
+    // Only the texts name the object (decision record 0157).
+    return { type: { k: 'list', of: textMarked({ k: 'describe', object }, true), coll: 'list' } };
   }
 
   /** The texts of a value that can be a text, and none of one that cannot. */

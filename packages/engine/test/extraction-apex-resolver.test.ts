@@ -2480,6 +2480,48 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('writes by DML as a text reads the records of a describe, a relationship and a branch it names (decision record 0157)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Wicket',
+        code(
+          'public class Wicket {',
+          '    void m(Invoice__c inv, Account acc, Boolean flag) {',
+          "        SObject made = Schema.describeSObjects(new List<String>{ 'Invoice__c' })[0].getSObjectType().newSObject();",
+          '        insert made;',
+          "        SObject parent = inv.getSObject('Account__r');",
+          '        update parent;',
+          "        List<SObject> kids = acc.getSObjects('Invoices__r');",
+          '        update kids;',
+          "        List<SObject> either = flag ? Database.query('SELECT Id FROM Invoice__c') : [SELECT Id FROM Invoice__c];",
+          '        update either;',
+          "        List<SObject> other = flag ? [SELECT Id FROM Invoice__c] : Database.query('SELECT Id FROM Invoice__c');",
+          '        update other;',
+          "        List<SObject> texts = flag ? Database.query('SELECT Id FROM Invoice__c') : Database.query('SELECT Id FROM Invoice__c');",
+          '        update texts;',
+          "        Invoice__c one = Database.query('SELECT Id FROM Invoice__c LIMIT 1');",
+          '        update one;',
+          "        update (List<Invoice__c>) Database.query('SELECT Id FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(said(analysis, new Set(['dml']))).toEqual([
+      // The object of a describe of a text, of a relationship and a child relationship a text names.
+      '4:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved insert',
+      '6:9 writes CustomObject:account [Account] dml probable external update',
+      '8:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved update',
+      // Where one way of the condition names the object in the code, in either order, the code says which it is.
+      '10:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      '12:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      '14:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved update',
+      // A declared record and a cast name the object.
+      '16:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      '17:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+    ]);
+  });
+
   it('follows a text through the branches of the code, and not past a branch that returns', () => {
     const analysis = analysed((source) => {
       source.apexClass(

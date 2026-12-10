@@ -2404,7 +2404,6 @@ sharing:
   - { file: force-app/main/default/classes/InvoiceController.cls, line: 4, match: InvoiceController, class: "ApexClass:invoicecontroller", sharing: with }
   - { file: force-app/main/default/classes/InvoiceEvents.cls, line: 5, match: InvoiceEvents, class: "ApexClass:invoiceevents", sharing: with }
   - { file: force-app/main/default/classes/InvoiceGatewayClient.cls, line: 4, match: InvoiceGatewayClient, class: "ApexClass:invoicegatewayclient", sharing: with }
-  - { file: force-app/main/default/classes/InvoiceResaver.cls, line: 4, match: InvoiceResaver, class: "ApexClass:invoiceresaver", sharing: with }
   - { file: force-app/main/default/classes/InvoiceLineService.cls, line: 4, match: InvoiceLineService, class: "ApexClass:invoicelineservice", sharing: with }
   - { file: force-app/main/default/classes/InvoiceNotifications.cls, line: 4, match: InvoiceNotifications, class: "ApexClass:invoicenotifications", sharing: with }
   - { file: force-app/main/default/classes/InvoicePageController.cls, line: 4, match: InvoicePageController, class: "ApexClass:invoicepagecontroller", sharing: with }
@@ -2415,6 +2414,7 @@ sharing:
   - { file: force-app/main/default/classes/InvoiceQueries.cls, line: 4, match: InvoiceQueries, class: "ApexClass:invoicequeries", sharing: with }
   - { file: force-app/main/default/classes/InvoiceReminderJob.cls, line: 4, match: InvoiceReminderJob, class: "ApexClass:invoicereminderjob", sharing: with }
   - { file: force-app/main/default/classes/InvoiceReminderSchedule.cls, line: 4, match: InvoiceReminderSchedule, class: "ApexClass:invoicereminderschedule", sharing: with }
+  - { file: force-app/main/default/classes/InvoiceResaver.cls, line: 4, match: InvoiceResaver, class: "ApexClass:invoiceresaver", sharing: with }
   - { file: force-app/main/default/classes/InvoiceSelector.cls, line: 4, match: InvoiceSelector, class: "ApexClass:invoiceselector", sharing: inherited }
   - { file: force-app/main/default/classes/InvoiceService.cls, line: 4, match: InvoiceService, class: "ApexClass:invoiceservice", sharing: with }
   - { file: force-app/main/default/classes/InvoiceService.cls, line: 5, match: InvoiceException, class: "ApexClass:invoiceservice#inner:invoiceexception", sharing: none }

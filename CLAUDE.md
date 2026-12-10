@@ -173,8 +173,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   A text that a query or a search of `Database` or `Search` runs,
   that `get`, `put` or `getSObject` of a record, the map of fields of a describe, `Schema.getGlobalDescribe()` or
   `Type.forName` is given, names what it holds, with the `via` `text`, at `probable` at most (decision record 0090).
-  DML on records whose object only such a text names, as those of `Database.query`, writes the object `probable` at
-  most too, unless the declared type of what holds them names it (decision record 0157).
+  DML on records whose object only such a text names, as those of `Database.query` or of `getSObject` with a text,
+  writes the object `probable` at most too, unless the code names the object in the declared type of what holds them,
+  in a cast or in the other way of a condition (decision record 0157).
   The resolver follows how a member builds the text, with its constants and the texts that methods of the snapshot
   give back, and puts each name where its characters stand in the code. A part that is not known is a `possible`
   reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the snapshot does

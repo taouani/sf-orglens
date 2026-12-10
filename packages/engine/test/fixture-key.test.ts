@@ -1108,29 +1108,27 @@ describe('the answer key', () => {
   it('follows its own rules about tiers and operations', () => {
     const wrong: string[] = [];
     /**
-     * Whether DML writes an object that its member names only in a text: the records are of the object a query of a
-     * text reads (decision record 0157).
+     * Whether DML can write an object as a text reads it: the member reads the object through a text, so the records a
+     * statement writes can be of that text (decision record 0157). The key does not say which records a statement
+     * writes, so such a write can be `confirmed` or `probable`.
      */
-    const writesOfText = (reference: (typeof key.references)[number]): boolean => {
-      if (reference.via !== 'dml') return false;
-      const named = key.references.filter(
-        (one) => one.from === reference.from && one.to === reference.to && one.via !== 'dml',
-      );
-      return named.length > 0 && named.every((one) => one.via === 'text');
-    };
+    const mayWriteOfText = (reference: (typeof key.references)[number]): boolean =>
+      reference.via === 'dml' &&
+      key.references.some((one) => one.from === reference.from && one.to === reference.to && one.via === 'text');
     for (const reference of key.references) {
       const target = parseKey(reference.to);
       // A name that stands in text is never as certain as a name the compiler checks. Nor is the name of a named
       // credential in the text of a callout, a name in an attribute of a base component, a field that
-      // force:recordData loads, a method that overrides the one a call names, or an object that DML writes of records
-      // that only a text names the object of.
+      // force:recordData loads, or a method that overrides the one a call names. An object that DML writes of records
+      // that only a text names the object of is `probable` too, and the key does not say which records those are.
       const lessCertain =
         reference.via === 'text' ||
         (reference.via === 'credential' && isApex(reference.file)) ||
         (reference.via === 'attribute' && attributeTier(reference) === 'probable') ||
-        (reference.via === 'call' && overridesAt(reference)) ||
-        writesOfText(reference);
-      if (lessCertain === (reference.tier === 'confirmed')) wrong.push(`${reference.id}: ${reference.tier}`);
+        (reference.via === 'call' && overridesAt(reference));
+      if (mayWriteOfText(reference)) {
+        if (reference.tier === 'possible') wrong.push(`${reference.id}: possible, expected confirmed or probable`);
+      } else if (lessCertain === (reference.tier === 'confirmed')) wrong.push(`${reference.id}: ${reference.tier}`);
       if (lessCertain && reference.via !== 'text' && reference.tier !== 'probable') {
         wrong.push(`${reference.id}: ${reference.tier}, expected probable`);
       }

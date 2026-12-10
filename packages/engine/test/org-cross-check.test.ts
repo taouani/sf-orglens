@@ -47,12 +47,14 @@ const FLOW = 'Flow:invoice_before_save';
 const FLOW_FILE = 'main/default/flows/Invoice_Before_Save.flow-meta.xml';
 const TAKEN_FROM_FLOW = 'CustomField:invoice__c.legacy_code__c';
 /**
- * The two pairs of the analysis that the mock org does not report, as the test org did not, though they are of a kind
- * it reports: a field whose token another class holds and a describe names, and an object that is only the type of a
- * `when` (decision record 0100).
+ * The pairs of the analysis that the mock org does not report, though they are of a kind the test org reports: two the
+ * test org did not report either, a field whose token another class holds and a describe names, and an object that is
+ * only the type of a `when` (decision record 0100), and the object that DML writes of records that only a text names,
+ * which was not measured on the test org (decision record 0157).
  */
 const ONLY_ORGLENS = [
   { from: 'ApexClass:dynamicaccess', to: 'CustomField:invoice__c.amount__c' },
+  { from: 'ApexClass:invoiceresaver', to: 'CustomObject:invoice__c' },
   { from: 'ApexClass:parsertorture', to: 'CustomObject:invoice_line__c' },
 ];
 /** The class whose file another org of these tests hands out without one of its fields, and that field. */
