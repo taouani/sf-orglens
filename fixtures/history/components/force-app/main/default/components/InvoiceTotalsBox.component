@@ -1,0 +1,4 @@
+<apex:component access="global">
+    <apex:attribute name="invoiceId" type="Id" required="true" description="The invoice whose totals are shown."/>
+    <p>The totals of the invoice are shown in Salesforce.</p>
+</apex:component>

@@ -78,6 +78,7 @@ describe('the files of a retrieve', () => {
       ...readFolders(FIXTURE, ['main/default/classes'])
         .tree.files.filter((path) => path.endsWith('.cls'))
         .map((path) => `ApexClass:${path.slice(path.lastIndexOf('/') + 1, -'.cls'.length)}`),
+      'ApexComponent:InvoiceLinesTable',
       'ApexPage:InvoiceDetail',
       'ApexPage:InvoiceList',
       'ApexTrigger:InvoiceLineLimit',
@@ -102,6 +103,7 @@ describe('the files of a retrieve', () => {
       'CustomPermission:Approve_Large_Invoices',
       'CustomTab:Invoice__c',
       'EmailTemplate:Billing',
+      'EmailTemplate:Billing/Invoice_Lines_Summary',
       'EmailTemplate:Billing/Invoice_Overdue',
       'ExternalCredential:Billing_Gateway_Auth',
       'FlexiPage:Invoice_Record_Page',

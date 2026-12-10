@@ -1,0 +1,6 @@
+<messaging:emailTemplate subject="Lines of invoice {!relatedTo.Name}" recipientType="Contact" relatedToType="Invoice__c">
+    <messaging:htmlEmailBody>
+        <p>Dear {!recipient.LastName},</p>
+        <c:InvoiceLinesTable invoiceId="{!relatedTo.Id}"/>
+    </messaging:htmlEmailBody>
+</messaging:emailTemplate>

@@ -925,6 +925,31 @@ describe('the texts of the fixture project', () => {
     for (const unread of reading.unread) notRead.push(`${bodyFile}:${String(unread.line)}: ${unread.text}`);
     keep(bodyFile, '', reading.references, 'parser:xml');
 
+    // A Visualforce template names the record it is about and its recipient, of the objects of the attributes of its
+    // markup (decision record 0162).
+    const ofRecords: StartOf = (first) =>
+      ({ relatedto: { object: 'Invoice__c' }, recipient: { object: 'Contact' } })[first.toLowerCase()];
+    const linesMeta = `${folder}/email/Billing/Invoice_Lines_Summary.email-meta.xml`;
+    const linesSubject = documentOf(linesMeta).root.children.find((child) => child.local === 'subject') ?? null;
+    const subjectValue = valueOf(linesSubject);
+    if (subjectValue === null) throw new Error('The Visualforce email template has no subject.');
+    keep(
+      linesMeta,
+      '',
+      readMergeFields(subjectValue.value, ofRecords, 'subject', placesIn(documentOf(linesMeta), subjectValue))
+        .references,
+      'parser:xml',
+    );
+    const linesFile = `${folder}/email/Billing/Invoice_Lines_Summary.email`;
+    const linesBody = readFileSync(join(project, linesFile), 'utf8');
+    const inLines: PlaceOf = (from, to) => {
+      const before = linesBody.slice(0, from).split('\n');
+      return { name: linesBody.slice(from, to), line: before.length, column: (before.at(-1) ?? '').length + 1 };
+    };
+    const linesReading = readMergeFields(linesBody, ofRecords, '', inLines);
+    for (const unread of linesReading.unread) notRead.push(`${linesFile}:${String(unread.line)}: ${unread.text}`);
+    keep(linesFile, '', linesReading.references, 'parser:xml');
+
     // The formula of a quick action starts each name with the object of the record the action runs on.
     const action = `${folder}/quickActions/Invoice__c.New_Line.quickAction-meta.xml`;
     const ofInvoice: StartOf = (first) => (first === 'Invoice__c' ? { object: first } : undefined);
@@ -946,9 +971,9 @@ describe('the texts of the fixture project', () => {
       lines.push(entry(one.line, one.column, one.kind, one.to, one.match, one.tier, one.via));
       expected.set(one.file, lines);
     }
-    // 30 entries in the six flows, 12 in the two files of workflow rules, 8 in the email template and 1 in the
-    // quick action.
-    expect([...expected.values()].flat()).toHaveLength(51);
+    // 30 entries in the six flows, 12 in the two files of workflow rules, 8 in the email template of the classic kind,
+    // 3 in the one of Visualforce and 1 in the quick action.
+    expect([...expected.values()].flat()).toHaveLength(54);
     expect([...found.keys()].filter((file) => (found.get(file) ?? []).length > 0).sort()).toEqual(
       [...expected.keys()].sort(),
     );

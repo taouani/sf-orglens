@@ -129,10 +129,11 @@ const RUN_39: readonly Said[] = [
 
 /**
  * The commits of the history that came after run 39, whose validations no run measured yet: `delete-page` deletes the
- * Lightning page of the fixture project and its application (decision record 0160). The step `validate` of "Live org"
- * measures them.
+ * Lightning page of the fixture project and its application (decision record 0160), and `delete-component` the
+ * Visualforce component with the email template that holds it (decision record 0162). The step `validate` of "Live
+ * org" measures them.
  */
-const NOT_MEASURED: ReadonlySet<string> = new Set(['delete-page']);
+const NOT_MEASURED: ReadonlySet<string> = new Set(['delete-page', 'delete-component']);
 
 const key = loadAnswerKey();
 const validations = historyValidations().filter((one) => !NOT_MEASURED.has(one.commit));

@@ -389,7 +389,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   layout shows, and names the template it starts with and what it opens. The Dependency API of the test org reports
   the custom fields of a template and the object they are of, of a quick action the object it creates records of
   and the field `targetParentField`, and of a report type nothing: a pair of a report type or a quick action that no
-  row reports is counted with a reason, and not listed. `EmailFolder` is outside the logic tier.
+  row reports is counted with a reason, and not listed. `EmailFolder` is outside the logic tier. The body of a
+  Visualforce template is read as markup too: a tag `<c:Name>` refers to the Visualforce component `Name`
+  (`ApexComponent`, `tag`), a tag of a namespace of Salesforce gives nothing, and one of another namespace is
+  `NAME_NOT_READ` (decision record 0162). A Visualforce component itself is not read.
 - A name alone that fits an object and more, such as `Invoice__c`, which the file of its workflow rules has too,
   means the object in an impact question, and the answer names the others (`sameName`, decision record 0064). A
   name that fits a flow and the definition an org lists under its name, and nothing else, means the flow (decision

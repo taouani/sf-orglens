@@ -998,7 +998,11 @@ export function analyseSource(
       ...(inElement ? { element: unread.element } : {}),
     };
     const place = `${file}, line ${String(unread.line)}`;
-    const holder = inElement ? `${where} "${unread.element}"` : 'a merge field';
+    const holder = inElement
+      ? `${where} "${unread.element}"`
+      : unread.why === 'tag' || unread.why === 'markup'
+        ? 'the markup'
+        : 'a merge field';
     const issue = (code: string, message: string): AnalysisIssue => ({
       severity: 'warning',
       code,
@@ -1033,6 +1037,15 @@ export function analyseSource(
         'NAME_NOT_READ',
         'which stands in the settings of a console of the older kind of application (consoleConfig). They can name objects, fields and components, and are not read.',
       );
+    }
+    if (unread.why === 'tag') {
+      return issue(
+        'NAME_NOT_READ',
+        'a tag of a namespace or of a form that is not known here, so the Visualforce component it names is not known. It is not read.',
+      );
+    }
+    if (unread.why === 'markup') {
+      return issue('NAME_NOT_READ', 'where the markup cannot be read on. A tag after it is not read.');
     }
     if (unread.why === 'start') {
       const [first = ''] = unread.text.split('.', 1);

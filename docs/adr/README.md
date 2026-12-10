@@ -173,6 +173,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0158](0158-two-names-the-analysis-dropped-are-read-or-warned.md)                | Two names the analysis dropped without a warning are read or warned                                                      | Accepted                                                               |            |
 | [0159](0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md)          | A flow reaches the object of a lookup through the field                                                                  | Accepted                                                               |            |
 | [0160](0160-the-pages-an-application-assigns-are-read.md)                        | The pages an application assigns are read                                                                                | Accepted                                                               |            |
+| [0162](0162-a-visualforce-template-refers-to-the-components-it-holds.md)         | A Visualforce email template refers to the Visualforce components it holds                                               | Accepted                                                               |            |
 
 ## Writing a record
 

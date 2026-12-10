@@ -511,7 +511,8 @@ template, in its subject and in its body, which is a file of its own and no XML,
 Lightning and a Visualforce template, also where a merge field holds a formula. A merge field
 of a record is read where the template says which object the record is of, and a field of the recipient of a
 Lightning template is not followed. It also reads the object a template is written for, its letterhead and the
-documents it attaches. It reads report types: the object, the lookup field behind each child relationship a report
+documents it attaches, and each Visualforce component the markup of a Visualforce template holds as a tag `<c:Name>`.
+A tag of another namespace than `c` and those of Salesforce is the warning `NAME_NOT_READ`. It reads report types: the object, the lookup field behind each child relationship a report
 type joins, and each field it lists. It reads quick actions: the object and the record type of the records an
 action creates, each field it sets and the lookup to the record it runs on, the names in the formula of a value it
 sets, the fields its layout shows, which it also sets where the user types in them, the email template it starts

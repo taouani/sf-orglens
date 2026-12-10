@@ -1,5 +1,5 @@
 What refers to CustomField:invoice__c.paid_date__c (Invoice__c.Paid_Date__c), in snapshot #1 of "fixture".
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
 29 components refer to it, 17 of them directly.
 2 of them are tests, in 1 test class, and TEST marks them.
@@ -29,6 +29,7 @@ DEPTH  COMPONENT                                                                
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
+ApexComponent             1       1          no
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
 CustomTab                 1       1          no

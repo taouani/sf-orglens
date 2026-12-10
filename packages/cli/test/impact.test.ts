@@ -50,6 +50,7 @@ async function fixtureWorkspace(change: (dir: string) => void = () => undefined,
  */
 const NOT_ANALYSED = [
   'TYPE                      LISTED  RETRIEVED  ANALYSED',
+  'ApexComponent             1       1          no',
   'ApexPage                  2       2          in part',
   'AuraDefinitionBundle      1       1          in part',
   'CustomTab                 1       1          no',
@@ -389,7 +390,7 @@ describe('orglens impact', () => {
     const lines = (await orglens(dir, ['impact', 'Account.Tier__c'])).stdout.split('\n');
     expect(lines.slice(0, 8)).toEqual([
       'What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".',
-      'The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
       '',
       '37 components refer to it, 26 of them directly.',
       '5 of them are tests, in 2 test classes, and TEST marks them.',
@@ -574,11 +575,11 @@ describe('orglens impact', () => {
     // records of an object nothing says and for two objects whose names a method is handed, warnings of the code of
     // Apex.
     expect((await orglens(dir, ['impact', 'Invoice__c.Amount__c'])).stdout.split('\n')[1]).toBe(
-      'The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
     );
     const object = (await orglens(dir, ['impact', 'CustomObject:Invoice_Line__c'])).stdout.split('\n');
     expect(object.find((line) => line.startsWith('The answer is not complete'))).toBe(
-      'The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 7 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 7 warnings of the analysis bear on the answer. The details are below the answer.',
     );
   });
 
@@ -593,7 +594,7 @@ describe('orglens impact', () => {
     expect(shown).toMatchObject({ code: 5, stderr: '' });
     const lines = shown.stdout.split('\n');
     expect(lines[1]).toBe(
-      'The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
+      'The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
     );
     // The 98 of the project without the field that could not be read, without the one that reads it, without the 5
     // methods that read only those, without the 3 that reach them only through calls of those methods, and without 3
@@ -622,7 +623,7 @@ describe('orglens impact', () => {
     expect(shown).toMatchObject({ code: 5, stderr: '' });
     const lines = shown.stdout.split('\n');
     expect(lines[1]).toBe(
-      'The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 1 error of the reading names no type, so what is missing may be of an analysed type, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
+      'The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 1 error of the reading names no type, so what is missing may be of an analysed type, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
     );
     expect(lines.slice(-5)).toEqual([
       '',
