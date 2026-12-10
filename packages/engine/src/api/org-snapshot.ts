@@ -15,8 +15,8 @@
  *
  * Only metadata is read. Nothing here queries records.
  */
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import type { OrgSource, SandboxSource } from '../core/config/config.ts';
 import { EngineError, isEngineError, type JsonValue } from '../core/errors.ts';
 import { buildKey } from '../core/keys.ts';
@@ -46,7 +46,7 @@ import { loginFailed, saidBy, unreachable } from '../sources/org-errors.ts';
 import { describeObjects, type DescribeLimits } from '../sources/describe.ts';
 import { connectToOrg, type OrgSession } from '../sources/org.ts';
 import { foldersUnderName, pathUnderName, unpackRetrieve, type Unpacked } from '../sources/retrieved.ts';
-import { byCodeUnit, systemCode } from '../sources/tree.ts';
+import { byCodeUnit } from '../sources/tree.ts';
 import { readListedIds, writeDependencies, writeFlowVersions } from '../store/dependencies.ts';
 import { objectsWithFiles, writeDescriptions } from '../store/descriptions.ts';
 import {
@@ -104,6 +104,7 @@ import { analyseStored } from './analysis.ts';
 import { activeVersionIn, flowPath, flowsNotActive, versionName, type FlowToFetch } from './flow-versions.ts';
 import type { WorkspacePaths } from './layout.ts';
 import { snapshotBefore, unchangedSince, type NotRefreshed, type SnapshotBefore, type Unchanged } from './refresh.ts';
+import { holdLock, type SnapshotLockOptions } from './snapshot-lock.ts';
 import { snapshotReport, type CoverageReport } from './snapshot.ts';
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -214,6 +215,8 @@ export interface OrgSnapshotJob {
   /** False to leave the Dependency API of the org unasked. Default: it is asked. */
   readonly crossCheck?: boolean | undefined;
   readonly onProgress?: ((event: SnapshotProgress) => void) | undefined;
+  /** What the lock of the source tells, for the log of the workspace (issue 49). */
+  readonly lock?: SnapshotLockOptions | undefined;
   readonly tuning?: Partial<OrgSnapshotTuning> | undefined;
 }
 
@@ -258,66 +261,6 @@ const minutes = (ms: number): string => plural(Math.round(ms / 60_000), 'minute'
 /** `a`, `a and b`, `a, b and c`. */
 const andList = (items: readonly string[]): string =>
   items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
-
-/** The locks this process holds. A second snapshot of a source in the same process is refused like one of another process. */
-const heldHere = new Set<string>();
-
-function alreadyRunning(source: string, file: string): EngineError {
-  return new EngineError('SNAPSHOT_RUNNING', `Another process is taking a snapshot of the source "${source}".`, {
-    hint: `Wait for it to end. If no other OrgLens command is running, delete ${file}.`,
-    details: { source },
-  });
-}
-
-/** True if a process with this id exists on this machine. */
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    // The process exists and belongs to another user.
-    return systemCode(error) === 'EPERM';
-  }
-}
-
-/**
- * Takes the lock of a source: a file with the id of this process. A file
- * left by a process that no longer exists is taken over.
- *
- * Looking at the file and writing it happen inside a write transaction of
- * the database, which only one process can be in. So two processes that
- * find the lock of a dead process cannot both take it.
- */
-function holdLock(store: Store, file: string, source: string): () => void {
-  // One workspace can be reached by two paths, through a link. The lock is one.
-  const id = join(realpathSync(dirname(file)), basename(file));
-  if (heldHere.has(id)) throw alreadyRunning(source, file);
-  store.write(() => {
-    let holder: string | null = null;
-    try {
-      holder = readFileSync(file, 'utf8').trim();
-    } catch (error) {
-      if (systemCode(error) !== 'ENOENT') throw error;
-    }
-    if (holder !== null && /^[1-9][0-9]*$/.test(holder) && Number(holder) !== process.pid && isAlive(Number(holder))) {
-      throw alreadyRunning(source, file);
-    }
-    writeFileSync(file, `${String(process.pid)}\n`);
-  });
-  heldHere.add(id);
-  return () => {
-    heldHere.delete(id);
-    // Only the lock of this process is removed. If the file was deleted by hand and another process has taken
-    // the lock since, the file is the lock of that process.
-    let holder: string | null = null;
-    try {
-      holder = readFileSync(file, 'utf8').trim();
-    } catch {
-      // The file is gone, or cannot be read: there is nothing of this process to remove.
-    }
-    if (holder === String(process.pid)) rmSync(file, { force: true });
-  };
-}
 
 /** What Salesforce said about a retrieve that failed, in one line. */
 function saidAbout(state: RetrieveState): string {
@@ -670,7 +613,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
   let finished = false;
   let api: MetadataApi | undefined;
   try {
-    release = holdLock(store, paths.snapshotLockFile(source.name), source.name);
+    release = holdLock(store, paths.snapshotLockFile(source.name), source.name, job.lock);
     // Whatever an earlier run left behind is of a chunk that was not stored.
     rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 

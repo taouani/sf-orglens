@@ -6,7 +6,7 @@
  * only one process can create. A hand-made edit in an editor is not held off by it.
  */
 import { randomBytes } from 'node:crypto';
-import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, lstatSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { EngineError } from '../core/errors.ts';
 import { pause, whileBusyOnWindows, type BusySystem } from './atomic-write.ts';
 
@@ -44,6 +44,8 @@ export interface LockSystem {
   readonly platform?: string | undefined;
   /** Creates the lock file or the second file with its content, and fails with `EEXIST` when the file is there. */
   readonly create?: ((file: string, mark: string) => void) | undefined;
+  /** Writes the content into the lock file or the second file that `create` of this module has just made. */
+  readonly write?: ((descriptor: number, mark: string) => void) | undefined;
 }
 
 /** How long a command waited for the lock and how long it held it, in milliseconds. */
@@ -73,17 +75,74 @@ export interface LockOptions {
 
 const SYSTEM: LockSystem = { now: Date.now, pause };
 
-function createLock(file: string, mark: string): void {
-  writeFileSync(file, mark, { flag: 'wx' });
+function writeMark(descriptor: number, mark: string): void {
+  writeFileSync(descriptor, mark);
+}
+
+/**
+ * Creates a file that must not exist with its content. Where the content cannot be written, on a full disk for
+ * example, the file is removed again: an empty lock would keep every other command out until it is taken over as
+ * one that was left behind (issue 49).
+ */
+function createLock(
+  file: string,
+  mark: string,
+  write: (descriptor: number, mark: string) => void,
+  busy: BusySystem,
+): void {
+  // Windows creates the file where a link at its place leads, where the other systems fail with `EEXIST`: two CI runs
+  // on Windows took the lock through a link that led nowhere and made a file there (issue 49). So a link at the place
+  // of the file is a file that is there, on every system. A link made between this look and the creation is still
+  // followed on Windows.
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true) {
+    throw Object.assign(new Error(`EEXIST: a link is at the place of the file, open '${file}'`), { code: 'EEXIST' });
+  }
+  const descriptor = openSync(file, 'wx');
+  let closed = false;
+  try {
+    write(descriptor, mark);
+    closed = true;
+    closeSync(descriptor);
+  } catch (error) {
+    // A descriptor that a close failed on is not closed again: its number may be another file's by then.
+    if (!closed) {
+      try {
+        closeSync(descriptor);
+      } catch {
+        // It cannot be closed. It is closed when the process ends.
+      }
+    }
+    try {
+      whileBusyOnWindows(() => {
+        rmSync(file, { force: true });
+      }, busy);
+    } catch {
+      // The empty file stays, and is taken over after `LOCK_STALE_MS` as a lock that was left behind.
+    }
+    throw error;
+  }
+}
+
+/** How the lock and the second file are created on this system. */
+function createWith(system: LockSystem, busy: BusySystem): (file: string, mark: string) => void {
+  if (system.create !== undefined) return system.create;
+  const write = system.write ?? writeMark;
+  return (file, mark) => {
+    createLock(file, mark, write, busy);
+  };
 }
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown }).code;
 
-/** How old a file is by the time it was written, or `undefined` if it is not there. */
+/**
+ * How old a file is by the time it was written, or `undefined` if it is not there. A link is not followed: a link
+ * that leads nowhere is there for the creation of the lock, which then fails with `EEXIST`, and a command that
+ * asked for the file behind it would try again without an end (issue 49).
+ */
 function ageOf(file: string, system: LockSystem): number | undefined {
   // The clock first: time that passes while the file system answers must not count against the lock.
   const now = system.now();
-  const found = statSync(file, { throwIfNoEntry: false });
+  const found = lstatSync(file, { throwIfNoEntry: false });
   return found === undefined ? undefined : now - found.mtimeMs;
 }
 
@@ -104,7 +163,7 @@ function takeOver(lockFile: string, mark: string, system: LockSystem, busy: Busy
   };
   try {
     whileBusyOnWindows(() => {
-      (system.create ?? createLock)(claim, mark);
+      createWith(system, busy)(claim, mark);
     }, busy);
   } catch (error) {
     if (codeOf(error) !== 'EEXIST') throw error;
@@ -159,7 +218,7 @@ function underLock<T>(lockFile: string, work: () => T, options: LockOptions, sys
   // The id of the process is for a person who reads the file. The rest tells this lock from any other.
   const mark = `${String(process.pid)} ${randomBytes(6).toString('hex')}\n`;
   const from = system.now();
-  const create = system.create ?? createLock;
+  const create = createWith(system, busy);
   for (;;) {
     try {
       // Windows can refuse to create the lock with "access denied", which Node.js gives as `EPERM`, and not

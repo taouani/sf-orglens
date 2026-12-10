@@ -15,7 +15,7 @@ orglens.toml             shared configuration. Commit it.
 .orglens/orglens.db      the workspace database (plus the -wal and -shm files SQLite creates beside it)
 .orglens/config.lock     exists only while a command changes a configuration file
 .orglens/config.lock.takeover   exists for a moment while a command removes a lock that was left behind
-.orglens/snapshot-<source>.lock   exists only while a snapshot of an org or a sandbox is taken
+.orglens/snapshot-<source>.lock   exists only while a snapshot of an org or a sandbox is taken, unless it could not be removed
 .orglens/tmp/            files of a retrieve on their way into the database. Emptied when a snapshot starts and ends.
 .orglens/logs/           log files
 ```
@@ -338,7 +338,10 @@ and the layout of every other line stay exactly as they were.
 - On Windows a file cannot be replaced while a program has it open. OrgLens then tries the move again for up to
   a third of a second, and does the same when it reads a file at the moment another command replaces it, and
   when Windows refuses to create, read or remove the lock file. A command that was refused at the lock and tried
-  again writes how often, and with which error codes, to the log of the workspace (`config.lock.refused`).
+  again writes how often, and with which error codes, to the log of the workspace (`config.lock.refused`). The lock
+  of a snapshot of an org does the same (`snapshot.lock.refused`). Where it cannot remove its file at the end, the
+  file stays with the id of the process, the log says so (`snapshot.lock.left`), and the next snapshot takes it over
+  once that process has ended.
 - The file has to be UTF-8. A file in another encoding is refused, not converted.
 - Some ways of writing TOML cannot be changed safely as text: sources written as inline tables or with dotted keys
   such as `sources.prod.kind = "org"`, for example. That holds for both files. The commands then stop with the error
