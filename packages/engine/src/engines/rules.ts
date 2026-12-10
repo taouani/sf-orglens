@@ -87,7 +87,7 @@ const NOT_CHECKED = 'How Salesforce saves the component: it does not check what 
 const GOES_ALONG = 'How Salesforce deletes a component: it takes the entries that name it out of these files.';
 const RUN_39 = 'Run 39 of "Live org": Salesforce took the delete in a check-only validation.';
 const RUN_51 =
-  'Run 51 of "Live org": Salesforce refused the delete of the page in a check-only validation while the application that assigns it was in the org, and took the delete of the application.';
+  'Run 51 of "Live org": Salesforce refused the delete of the page in a check-only validation while the application that assigns it was in the org, though its words do not name the application, and took the delete of the application.';
 const DATES = ['Date', 'DateTime'];
 
 /**
@@ -327,16 +327,6 @@ export const RULES: readonly VerdictRule[] = [
     why: 'A workflow rule runs it as an action, and loses only that action.',
     source: RUN_39,
   },
-  // Permissions: the entry that names the component goes with it.
-  ...['Profile', 'PermissionSet', 'MutingPermissionSet'].map((from): VerdictRule => ({
-    change: 'delete',
-    from,
-    via: 'permission',
-    to: null,
-    verdict: 'reached',
-    why: 'The permission goes with it.',
-    source: GOES_ALONG,
-  })),
   // An application: it assigns a Lightning page to the records of an object, and shows tabs (decision record 0162).
   {
     change: 'delete',
@@ -356,6 +346,16 @@ export const RULES: readonly VerdictRule[] = [
     why: 'An application shows it as a tab, and loses only that tab.',
     source: RUN_39,
   },
+  // Permissions: the entry that names the component goes with it.
+  ...['Profile', 'PermissionSet', 'MutingPermissionSet'].map((from): VerdictRule => ({
+    change: 'delete',
+    from,
+    via: 'permission',
+    to: null,
+    verdict: 'reached',
+    why: 'The permission goes with it.',
+    source: GOES_ALONG,
+  })),
   {
     change: 'delete',
     from: 'PermissionSetGroup',

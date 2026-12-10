@@ -1979,7 +1979,7 @@ describe('validating the changes of the history', () => {
       lines: [
         'As the key says: Salesforce would refuse it, and the key has 5 components that refuse it.',
         'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: Flow Invoice_Recalculate. By the rules of the engine, Flow Invoice_Recalculate refuses it.',
-        'The problems name 1 of the 5 that refuse it in the key.',
+        'The problems name 1 of the 5 that refuse it in the key, and 1 of the 1 that the rules have refuse it: Flow Invoice_Recalculate.',
       ],
       agreement: 'as',
     });
@@ -1988,9 +1988,31 @@ describe('validating the changes of the history', () => {
       lines: [
         'In part as the key says: Salesforce would refuse it, and the key has 5 components that refuse it.',
         'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: Flow Invoice_Recalculate. By the rules of the engine, Flow Invoice_Recalculate refuses it.',
-        'The problems name 0 of the 5 that refuse it in the key.',
+        'The problems name 0 of the 5 that refuse it in the key, and 0 of the 1 that the rules have refuse it.',
       ],
       agreement: 'unnamed',
+    });
+    // Only the application refers to the page, and the commit takes it away as well: by the rules it refuses the page
+    // while the org holds it (decision record 0162). A refusal that names it is as the key says, and a take is not.
+    const flexiPage = byTitle.get('the delete of FlexiPage Invoice_Record_Page');
+    if (flexiPage === undefined) throw new Error('The validation of the page is missing.');
+    expect(flexiPage.alsoRefusing.map((one) => one.key)).toEqual(['CustomApplication:billing']);
+    const application =
+      'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: CustomApplication Billing. By the rules of the engine, CustomApplication Billing refuses it.';
+    expect(verdictLines(flexiPage, refused, [component('CustomApplication', 'Billing')])).toEqual({
+      lines: [
+        'As the key says: Salesforce would refuse it, and only what the commit takes away as well refers to it in the key.',
+        application,
+        'The problems name 1 of the 1 that the rules have refuse it: CustomApplication Billing.',
+      ],
+      agreement: 'as',
+    });
+    expect(verdictLines(flexiPage, taken, [])).toEqual({
+      lines: [
+        'Not as the key says: Salesforce would take it, and only what the commit takes away as well refers to it in the key.',
+        application,
+      ],
+      agreement: 'not',
     });
     // Refused, and the problems name a component that the key has only be reached.
     expect(
@@ -2233,8 +2255,8 @@ describe('validating the changes of the history', () => {
     expect(lines.slice(-3)).toEqual([
       // The mock org takes every other validation, also where the key has components that refuse it.
       'Validations as the key says: 19 of 35, in N minutes.',
-      'In part as the key says: 3 and 34. Salesforce would refuse them as the key says, and the problems name none of the components that refuse them in the key.',
-      '::warning::14 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 22, 23, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key takes what Salesforce says where it is right (decision record 0107).',
+      'In part as the key says: 3 and 34. Salesforce would refuse them as the key says, and the problems name none of the components that refuse them in the key or by the rules.',
+      '::warning::14 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 22, 23, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key or the rules take what Salesforce says where it is right (decision records 0107 and 0162).',
     ]);
     expectNoSecret(text());
     expect(text()).not.toMatch(/Secret|SecretPlan|Secret_Plan|Secret_App/);
@@ -2329,7 +2351,7 @@ describe('validating the changes of the history', () => {
         .slice(-3),
     ).toEqual([
       'Validations as the key says: 0 of 35, in N minutes.',
-      '::warning::1 validation did not end as the key says: 1. The note of the run is to say why, and the key takes what Salesforce says where it is right (decision record 0107).',
+      '::warning::1 validation did not end as the key says: 1. The note of the run is to say why, and the key or the rules take what Salesforce says where it is right (decision records 0107 and 0162).',
       '::error::The time of the step ran out: 1 of 35 validations were made, and no further one was sent.',
     ]);
   });

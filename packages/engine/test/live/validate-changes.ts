@@ -448,7 +448,8 @@ const count = (n: number, one: string, many: string): string => `${String(n)} ${
 
 /**
  * How a validation compares with the key: `as` the key says; `unnamed` where Salesforce refuses what the key has a
- * component refuse, and its problems name none of those components; `not` as the key says.
+ * component refuse, or what the commit takes away as well and the rules have refuse it (`alsoRefusing`), and its
+ * problems name none of those components; `not` as the key says.
  */
 export type Agreement = 'as' | 'unnamed' | 'not';
 
@@ -513,17 +514,16 @@ export function verdictLines(
   if (outcome.succeeded) return { lines, agreement };
 
   const passing = `${String(namedPassing.length)} of the ${String(passed)} that break or are only reached${namedPassing.length > 0 ? `: ${listed(namedPassing.map(said))}` : ''}`;
-  if (refused > 0) {
-    lines.push(
-      `The problems name ${String(namedRefusing.length)} of the ${String(refused)} that refuse it in the key${passed > 0 ? `, and ${passing}` : ''}.`,
-    );
-  } else if (passed > 0) {
-    lines.push(`The problems name ${passing}.`);
-  } else if (alsoRefusing > 0) {
-    lines.push(
-      `The problems name ${String(namedAlso.length)} of the ${String(alsoRefusing)} that the rules have refuse it${namedAlso.length > 0 ? `: ${listed(namedAlso.map(said))}` : ''}.`,
-    );
-  }
+  const byRules =
+    alsoRefusing > 0
+      ? `${String(namedAlso.length)} of the ${String(alsoRefusing)} that the rules have refuse it${namedAlso.length > 0 ? `: ${listed(namedAlso.map(said))}` : ''}`
+      : null;
+  const parts = [
+    ...(refused > 0 ? [`${String(namedRefusing.length)} of the ${String(refused)} that refuse it in the key`] : []),
+    ...(passed > 0 ? [passing] : []),
+    ...(byRules === null ? [] : [byRules]),
+  ];
+  if (parts.length > 0) lines.push(`The problems name ${parts.join(', and ')}.`);
   const keyedAs = new Set(
     [...validation.refusedBy, ...validation.passedBy, ...validation.alsoBy].map((one) => one.key),
   );
@@ -559,12 +559,12 @@ function summaryLines(agreements: readonly Agreement[], total: number, startedMs
   ];
   if (unnamed.length > 0) {
     lines.push(
-      `In part as the key says: ${listed(unnamed)}. Salesforce would refuse ${unnamed.length === 1 ? 'it' : 'them'} as the key says, and the problems name none of the components that refuse ${unnamed.length === 1 ? 'it' : 'them'} in the key.`,
+      `In part as the key says: ${listed(unnamed)}. Salesforce would refuse ${unnamed.length === 1 ? 'it' : 'them'} as the key says, and the problems name none of the components that refuse ${unnamed.length === 1 ? 'it' : 'them'} in the key or by the rules.`,
     );
   }
   if (astray.length > 0) {
     lines.push(
-      `::warning::${count(astray.length, 'validation', 'validations')} did not end as the key says: ${listed(astray)}. The note of the run is to say why, and the key takes what Salesforce says where it is right (decision record 0107).`,
+      `::warning::${count(astray.length, 'validation', 'validations')} did not end as the key says: ${listed(astray)}. The note of the run is to say why, and the key or the rules take what Salesforce says where it is right (decision records 0107 and 0162).`,
     );
   } else if (unnamed.length === 0 && agreements.length === total) {
     lines.push('Every validation ended as the key says.');

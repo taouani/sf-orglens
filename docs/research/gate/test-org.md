@@ -97,12 +97,12 @@ maintainer with these numbers, and step 1 of the faster refresh (record
 
 ## 3. Run 50: the flow through a lookup and the page of an application (records 0159 and 0160)
 
-Run 50 ran the step `deploy and read` on 10 December 2026 at 15:52 UTC, at the commit of pull request 219 (`9b97e6e`).
-It is the first run with the flow `Invoice_Line_Orphan`, which record
+Run 50 ran the step `deploy and read` on 10 December 2026, started at 15:52 UTC, at the commit of pull request 219
+(`9b97e6e`). It is the first run with the flow `Invoice_Line_Orphan`, which record
 [0159](../../adr/0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md) added to the fixture project, and the
 Lightning page `Invoice_Record_Page`, which the application `Billing` assigns since record
-[0160](../../adr/0160-the-pages-an-application-assigns-are-read.md), and the first read by the versions that count a pair
-of a flow through a lookup and read applications.
+[0160](../../adr/0160-the-pages-an-application-assigns-are-read.md), and the first read by the versions that count a
+pair of a flow through a lookup and read applications.
 
 **The deploy** `[run 50]`. It ended as `Succeeded` after 52 seconds. Salesforce counted 162 components of the fixture
 project, deployed 162 and found no errors. Of them, 2 were new in the org, 32 were changed and 128 were as they were.
@@ -127,9 +127,11 @@ a page through an application that assigns it, and missed 0.
 - **Record 0160.** The test org reports the pair from the object `Invoice__c` to the page `Invoice_Record_Page`, which
   the application assigns to its records, and no pair from the application to the page. The step counts the first with
   the pairs through an application, and lists the reference from the application to the page with the references only
-  the analysis has, which is no error. The 3 rows of the applications the org lists were compared, and none was
-  missed. Of the references only the analysis has, 3 more are from applications that are not of the fixture project to
-  a Lightning page: the test org reports no pair from an application to the page it assigns `[my reading]`.
+  the analysis has, which is no error. The log counts 3 rows from applications the org lists and 6 from applications it
+  does not list. The 6 are the rows with an end that is no listed component, and the 3 are among the rows compared, none
+  of them missed `[my reading]`: the log adds up to its 791 rows that way. Of the references only the analysis has, 3
+  more are from applications that are not of the fixture project to a Lightning page: the test org reports no pair from
+  an application to the page it assigns `[my reading]`.
 
 ## 4. Run 51: the validations of the commit `delete-page` (record 0162)
 
@@ -137,12 +139,13 @@ Run 51 ran the step `validate` on 10 December 2026 at 16:00 UTC, at the same com
 deploys in 7 minutes: the 33 of run 39 ([section 5 of the note of Phase 4](../phase-4/real-org.md)), and 2 of the commit
 `delete-page`, which key v5 added with record 0160. Salesforce made nothing of them.
 
-**28 of the 35 ended as the key says, 5 in part and 2 not** `[run 51]`. Of the 33 validations of run 39, 27 ended as
-the key says, 5 in part and 1 not, where run 39 read with the corrected key would give 28, 4 and 1. Salesforce took and
-refused the same ones as in run 39. The one that moved is validation 3, the delete of the object `Tax_Code__c`: its
-problem named the validation rule `Invoice__c.Tax_Rate_Matches_Code` within the words the log shows in run 39, and no
-component of the project in run 51, so it is in part as the key says, with 1, 2, 10 and 31. Validation 15, the record
-type, is not as the key says, as in run 39. The two of `delete-page`:
+**28 of the 35 ended as the key says, 5 in part and 2 not** `[run 51]`. Of the 33 validations of run 39, 27 ended as the
+key says, 5 in part and 1 not, where run 39 read with the corrected key would give 28, 4 and 1. Salesforce took and
+refused the same ones as in run 39. The one that moved is validation 3, the delete of the object `Tax_Code__c`: the step
+found the validation rule `Invoice__c.Tax_Rate_Matches_Code` in the whole text of its problem in run 39, and no
+component of the project in run 51, so it is in part as the key says, with 1, 2, 10 and 31. The everyday words the log
+shows of the problem are alike in both runs, and why the step found the rule only once is not known. Validation 15, the
+record type, is not as the key says, as in run 39. The two of `delete-page`:
 
 - 34, the delete of the page `Invoice_Record_Page` alone: **Salesforce refused it** with one problem of a form the step
   does not know. Its everyday words are "You … an … the … in … and … to … it. … in …", and it names the page and no
