@@ -160,7 +160,10 @@ Three things I read into the answers, for you to strike:
   for the chunks alone `[my reading]`: the comparison says so of a difference in such a type, with a warning that names
   it, and the documentation too. Where the test org or your org shows such a difference between snapshots of one org, a
   translation is retrieved with the components it translates, as the permissions are, or the type is left out of the
-  comparison, and I bring the choice to you with the numbers.
+  comparison, and I bring the choice to you with the numbers. Run 49 showed 52 translations that differed for the chunks
+  alone, and on 10 December 2026 you chose to retrieve a translation with what it translates: record
+  [0161](../adr/0161-a-translation-is-retrieved-again-with-what-it-translates.md). The step `chunks` of "Live org" shows
+  whether any translation still differs.
 - **The refresh measured** (Q6): on the test org, as in runs 45 and 46, and on your org with the test plan of Phase 4.
 - **A faster refresh** with (b) of Q6: the four steps of the question, one pull request each, in their order. Each is
   accepted where a refresh of the test org, made by `refresh-org.ts` around the changes of `measure-dates.ts`, holds

@@ -4,6 +4,9 @@
 - Date: 2026-12-10
 - Decisions: none (the third point of work package 1 of the plan of the correctness gate, with the choices the author
   made in it, which the maintainer can strike)
+- Changed by: [0161](0161-a-translation-is-retrieved-again-with-what-it-translates.md), in point 2:
+  `retrieveDependent` counts only where a side may hold a translation as its chunk gave it, since a snapshot of an org
+  retrieves every translation again with what it translates
 
 ## Context
 

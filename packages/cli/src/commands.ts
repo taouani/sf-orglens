@@ -857,8 +857,24 @@ function progressLines(source: string, write: (line: string) => void): (event: S
         `Snapshot #${String(event.snapshot)}: ${String(event.done)} of ${count(event.chunks, 'chunk is', 'chunks are')} stored.`,
       );
     } else if (event.step === 'access') {
+      // The translations are retrieved again in the same retrieve (decision record 0161).
+      const what = [
+        ...(event.components === 0
+          ? []
+          : [count(event.components, 'profile, permission set or group', 'profiles, permission sets and groups')]),
+        ...(event.translations === 0 ? [] : [count(event.translations, 'translation', 'translations')]),
+      ].join(' and ');
+      const asked = event.components + event.translations;
+      const does =
+        event.components === 0
+          ? asked === 1
+            ? 'translates'
+            : 'translate'
+          : event.translations === 0
+            ? 'can give access to'
+            : 'can give access to or translate';
       write(
-        `Snapshot #${String(event.snapshot)}: every chunk is stored. Retrieving ${count(event.components, 'profile, permission set or group', 'profiles, permission sets and groups')} again, with ${count(event.granted, 'component', 'components')} ${event.components === 1 ? 'it' : 'they'} can give access to.`,
+        `Snapshot #${String(event.snapshot)}: every chunk is stored. Retrieving ${what} again, with ${count(event.granted, 'component', 'components')} ${asked === 1 ? 'it' : 'they'} ${does}.`,
       );
     } else if (event.step === 'flow-versions') {
       write(

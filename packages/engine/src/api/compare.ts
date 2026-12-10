@@ -26,6 +26,7 @@ import { readResolution } from '../store/resolution.ts';
 import {
   countAnalysisErrors,
   readCoverage,
+  readIssuesOf,
   readReadingIssues,
   snapshotTree,
   type SnapshotRecord,
@@ -254,11 +255,12 @@ export interface ComparisonReport {
     readonly fullName: string;
   }[];
   /**
-   * Where a side is a snapshot of an org or a sandbox: each type of `RETRIEVE_DEPENDENT_TYPES` of which components
-   * differ, with how many, sorted by type (decision record 0154). A component counts where it is changed, and one of
-   * `RETRIEVE_DEPENDENT_PARTS` also where it is added or removed. As far as is known, an org hands out a file of such a
-   * type with only the entries of what else its retrieve asks for, and a snapshot holds it as its chunk gave it, so
-   * such a difference may come from the chunks alone. Empty between two repositories.
+   * Where a side is a snapshot of an org or a sandbox that holds a translation as its chunk gave it: each type of
+   * `RETRIEVE_DEPENDENT_TYPES` of which components differ, with how many, sorted by type (decision record 0154). A
+   * component counts where it is changed, and one of `RETRIEVE_DEPENDENT_PARTS` also where it is added or removed. As
+   * far as is known, an org hands out a file of such a type with only the entries of what else its retrieve asks for,
+   * so such a difference may come from the chunks alone. Empty between two repositories, and where each side of an org
+   * retrieved every translation again with what it translates (decision record 0161).
    */
   readonly retrieveDependent: readonly { readonly type: string; readonly components: number }[];
   /**
@@ -316,6 +318,12 @@ interface ReadSide {
   readonly notHeld: NotHeld;
   /** The warnings of its reading of `ACCESS_WARNINGS`, each code once. */
   readonly accessWarnings: readonly string[];
+  /**
+   * Whether its translations hold the entries of what they translate, whatever its chunks were: true for a snapshot of
+   * a repository, and for one of an org that retrieved every translation again with what it translates (decision
+   * record 0161).
+   */
+  readonly translationsWhole: boolean;
 }
 
 /**
@@ -418,7 +426,30 @@ async function readSide(
       untypedErrors: gaps.untypedErrors,
     },
     accessWarnings: ACCESS_WARNINGS.filter((code) => issues.some((issue) => issue.code === code)),
+    translationsWhole:
+      record.kind === 'git' ||
+      translationsRetrievedWhole(
+        issues,
+        readIssuesOf(store, record.id, 'ACCESS_RETRIEVED'),
+        resolution.components.some((component) => RETRIEVE_DEPENDENT_TYPES.has(component.type)),
+      ),
   };
+}
+
+/**
+ * True where the reading of a snapshot of an org retrieved every translation it holds again with what it translates:
+ * its note `ACCESS_RETRIEVED` counts the translations, which an earlier version did not, and no translation stayed as
+ * its chunk gave it (`TRANSLATIONS_INCOMPLETE`, decision record 0161). A snapshot without the note retrieved nothing
+ * again, and is true only where it holds no translation.
+ */
+function translationsRetrievedWhole(
+  issues: readonly StoredIssue[],
+  notes: readonly StoredIssue[],
+  holdsTranslations: boolean,
+): boolean {
+  if (issues.some((issue) => issue.code === 'TRANSLATIONS_INCOMPLETE')) return false;
+  if (notes.length === 0) return !holdsTranslations;
+  return notes.every((note) => typeof note.details?.['translations'] === 'number');
 }
 
 /**
@@ -575,7 +606,7 @@ export async function compareOf(
       (!analysed || snapshot.analysisErrors === 0),
   );
   const sorted = [...types].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  const ofAnOrg = one.snapshot.kind !== 'git' || other.snapshot.kind !== 'git';
+  const chunksCount = !one.translationsWhole || !other.translationsWhole;
   return {
     first: one.snapshot,
     second: other.snapshot,
@@ -585,7 +616,7 @@ export async function compareOf(
     components,
     notRead,
     notCompared: comparison.notCompared,
-    retrieveDependent: ofAnOrg
+    retrieveDependent: chunksCount
       ? sorted.flatMap(([type, counts]) => {
           if (!RETRIEVE_DEPENDENT_TYPES.has(type)) return [];
           const components = counts.changed + (RETRIEVE_DEPENDENT_PARTS.has(type) ? counts.added + counts.removed : 0);

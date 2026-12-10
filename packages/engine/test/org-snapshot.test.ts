@@ -16,7 +16,7 @@ import type { CoverageReport } from '../src/api/snapshot.ts';
 import { openWorkspace } from '../src/api/workspace.ts';
 import type { OrgSource } from '../src/core/config/config.ts';
 import { getBlob } from '../src/store/blobs.ts';
-import { addIssue } from '../src/store/snapshots.ts';
+import { addIssue, snapshotTree } from '../src/store/snapshots.ts';
 import { openStore, type Store } from '../src/store/open.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { besidesKnownGap } from './helpers/known-gap.ts';
@@ -487,6 +487,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             retrieves: 1,
             whole: 5,
             held: 5,
+            translations: 0,
+            translationsHeld: 0,
+            translationsWhole: 0,
             startedAt: expect.stringMatching(UTC) as string,
             endedAt: expect.stringMatching(UTC) as string,
           },
@@ -582,7 +585,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         { step: 'planned', snapshot: 1, components: 171, chunks: 1, refreshes: null, takenOver: 0 },
         { step: 'retrieved', snapshot: 1, done: 1, chunks: 1 },
         // Before the retrieve of the access components (decision record 0126).
-        { step: 'access', snapshot: 1, components: 5, granted: 55 },
+        { step: 'access', snapshot: 1, components: 5, translations: 0, granted: 55 },
         // Before the first request to the Dependency API.
         { step: 'cross-checking', snapshot: 1, requests: 0, rows: 0 },
       ]);
@@ -2124,7 +2127,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           ACCESS_MEMBERS,
         ]);
         expect(events.filter((event) => event.step === 'access')).toEqual([
-          { step: 'access', snapshot: 1, components: 2, granted: 4 },
+          { step: 'access', snapshot: 1, components: 2, translations: 0, granted: 4 },
         ]);
         // Each holds every entry, as the project does, and the snapshot holds nothing else of the retrieve.
         expect(content(dir, 1, PROFILE).toString('utf8')).toBe(ACCESS_PROJECT[PROFILE]);
@@ -2146,6 +2149,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
               retrieves: 1,
               whole: 2,
               held: 2,
+              translations: 0,
+              translationsHeld: 0,
+              translationsWhole: 0,
               startedAt: expect.stringMatching(UTC) as string,
               endedAt: expect.stringMatching(UTC) as string,
             },
@@ -2416,6 +2422,140 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           expect(typeOf(report, type)).toMatchObject({
             retrieved: 1,
             note: 'Holds only a part of the access settings.',
+          });
+        }
+      });
+
+      /**
+       * The project with a label, and the translations into French of the object `Thing__c`, with its field, and of the
+       * label (decision record 0161).
+       */
+      const OBJECT_TRANSLATION = 'objectTranslations/Thing__c-fr/Thing__c-fr.objectTranslation-meta.xml';
+      const FIELD_TRANSLATION = 'objectTranslations/Thing__c-fr/Size__c.fieldTranslation-meta.xml';
+      const GONE_TRANSLATION = 'objectTranslations/Thing__c-fr/Old__c.fieldTranslation-meta.xml';
+      const LANGUAGE = 'translations/fr.translation-meta.xml';
+      const TRANSLATED_PROJECT: Readonly<Record<string, string>> = {
+        ...ACCESS_PROJECT,
+        'labels/CustomLabels.labels-meta.xml': `${XML}<CustomLabels ${NS}>\n    <labels>\n        <fullName>Welcome_Note</fullName>\n        <language>en_US</language>\n        <protected>false</protected>\n        <shortDescription>Welcome_Note</shortDescription>\n        <value>Hello</value>\n    </labels>\n</CustomLabels>\n`,
+        [OBJECT_TRANSLATION]: `${XML}<CustomObjectTranslation ${NS}>\n    <nameFieldLabel>Appellation</nameFieldLabel>\n</CustomObjectTranslation>\n`,
+        [FIELD_TRANSLATION]: `${XML}<CustomFieldTranslation ${NS}>\n    <label>Grandeur</label>\n    <name>Size__c</name>\n</CustomFieldTranslation>\n`,
+        [LANGUAGE]: `${XML}<Translations ${NS}>\n    <customLabels>\n        <label>Bonjour</label>\n        <name>Welcome_Note</name>\n    </customLabels>\n</Translations>\n`,
+      };
+
+      /**
+       * An org that holds the project with the translations, and hands out a translation as Salesforce does: with the
+       * entries for the components of the same retrieve, and no other. The translation of `Thing__c` has an entry of
+       * its field where the retrieve asks for the object. It has one of a field `Old__c` where the retrieve asks for the
+       * layout and for no profile: the layout showed that field when the chunks were read, and the org deleted it
+       * before the retrieve of the access components.
+       */
+      async function translatedOrg(): Promise<string> {
+        const dir = await accessOrg([], TRANSLATED_PROJECT);
+        const access = metadata.handOutIn;
+        metadata.handOutIn = (member, members) => {
+          const asked = (type: string, name: string): boolean =>
+            members.some((one) => one.type === type && one.fullName === name);
+          const entry = (element: string, label: string, name: string): string =>
+            `    <${element}>\n        <label>${label}</label>\n        <name>${name}</name>\n    </${element}>\n`;
+          if (member.type === 'CustomObjectTranslation' && member.fullName === 'Thing__c-fr') {
+            const old = asked('Layout', 'Thing__c-Thing Layout') && !members.some((one) => one.type === 'Profile');
+            return {
+              path: 'objectTranslations/Thing__c-fr.objectTranslation',
+              text: `${XML}<CustomObjectTranslation ${NS}>\n${old ? entry('fields', 'Ancien', 'Old__c') : ''}${asked('CustomObject', 'Thing__c') ? entry('fields', 'Grandeur', 'Size__c') : ''}    <nameFieldLabel>Appellation</nameFieldLabel>\n</CustomObjectTranslation>\n`,
+            };
+          }
+          if (member.type === 'Translations' && member.fullName === 'fr') {
+            return {
+              path: 'translations/fr.translation',
+              text: `${XML}<Translations ${NS}>\n${asked('CustomLabel', 'Welcome_Note') ? entry('customLabels', 'Bonjour', 'Welcome_Note') : ''}</Translations>\n`,
+            };
+          }
+          return access?.(member, members);
+        };
+        return dir;
+      }
+
+      it('retrieves the translations again with what they translate, and keeps them in the place of what the chunks gave (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        const events: SnapshotProgress[] = [];
+        const report = await snap(dir, { tuning: CHUNKED, onProgress: (event) => events.push(event) });
+        expect(report.snapshot.status).toBe('complete');
+        expect(metadata.retrieves.slice(0, -1)).toEqual([
+          ['ApexClass:Plain', 'CustomLabels:CustomLabels', 'CustomObject:Account', 'CustomObject:Thing__c'],
+          // The translation of the object comes without the object, and that of the language without the label.
+          ['CustomObjectTranslation:Thing__c-fr', 'Layout:Thing__c-Thing Layout'],
+          ['PermissionSet:Billing'],
+          ['Profile:Clerk'],
+          ['Translations:fr'],
+        ]);
+        // The retrieve of the access components asks for the translations too, with the label besides what the four
+        // types can give access to.
+        expect(metadata.retrieves.at(-1)).toEqual([
+          'CustomObjectTranslation:Thing__c-fr',
+          'PermissionSet:Billing',
+          'Profile:Clerk',
+          'Translations:fr',
+          'ApexClass:Plain',
+          'CustomLabel:Welcome_Note',
+          'CustomObject:Account',
+          'CustomObject:Thing__c',
+          'Layout:Thing__c-Thing Layout',
+        ]);
+        expect(events.filter((event) => event.step === 'access')).toEqual([
+          { step: 'access', snapshot: 1, components: 2, translations: 2, granted: 5 },
+        ]);
+        // Each translation holds the entries of what it translates, as the project does. The translation of the field
+        // its chunk gave, of the field the org deleted since, is gone.
+        for (const path of [OBJECT_TRANSLATION, FIELD_TRANSLATION, LANGUAGE]) {
+          expect(content(dir, 1, path).toString('utf8'), path).toBe(TRANSLATED_PROJECT[path]);
+        }
+        expect(
+          reading(dir, (store) => snapshotTree(store, 1).files.filter((one) => one.startsWith('objectTranslations/'))),
+        ).toEqual([FIELD_TRANSLATION, OBJECT_TRANSLATION]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')).toMatchObject({
+          message: expect.stringMatching(
+            new RegExp(
+              `^2 components of the types PermissionSet and Profile and 2 translations of the types CustomObjectTranslation and Translations were asked for again with the 5 components they can give access to or translate, in 1 retrieve\\. Each holds every access setting\\. Each translation came back\\. It took ${TOOK}\\.$`,
+              'u',
+            ),
+          ) as string,
+          details: { asked: 2, granted: 5, translations: 2, translationsHeld: 2, translationsWhole: 2 },
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('TRANSLATIONS_INCOMPLETE');
+      });
+
+      it('keeps what the chunk gave of a translation that does not come back, and names it (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        // Every retrieve of the access components and the translations with the others fails, and every chunk goes
+        // through.
+        metadata.maxFiles = 5;
+        const report = await snap(dir, { tuning: CHUNKED });
+        expect(report.snapshot.status).toBe('complete');
+        const limit = 'LIMIT_EXCEEDED: Too many files in retrieve call, limit is 5.';
+        const warning = ofReading(report).find((one) => one.code === 'TRANSLATIONS_INCOMPLETE');
+        expect(warning).toEqual({
+          severity: 'warning',
+          code: 'TRANSLATIONS_INCOMPLETE',
+          message: `2 translations of the types CustomObjectTranslation and Translations did not come back in the retrieve of the access components, so they may hold only the entries of the components their chunk asked for. The last retrieve that failed: ${limit} The first: CustomObjectTranslation Thing__c-fr`,
+          details: {
+            types: ['CustomObjectTranslation', 'Translations'],
+            count: 2,
+            components: ['CustomObjectTranslation Thing__c-fr', 'Translations fr'],
+            givenUp: false,
+            said: limit,
+            code: 'LIMIT_EXCEEDED',
+          },
+        });
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.message).toContain(
+          'Of the 2 translations the snapshot holds, 0 came back.',
+        );
+        // What the chunks gave, also of the field the org deleted since, and the note in the coverage of both types.
+        expect(content(dir, 1, GONE_TRANSLATION).toString('utf8')).toContain('<name>Old__c</name>');
+        expect(content(dir, 1, LANGUAGE).toString('utf8')).not.toContain('Welcome_Note');
+        for (const type of ['CustomObjectTranslation', 'Translations']) {
+          expect(typeOf(report, type)).toMatchObject({
+            retrieved: 1,
+            note: 'May hold only the entries of what its chunk asked for.',
           });
         }
       });
