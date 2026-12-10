@@ -12,9 +12,12 @@
  * differs for the chunks alone: the org handed it out otherwise where its retrieve asked for other components with
  * it. A component that the first and the third hold otherwise differs for the org, which handed it out otherwise with
  * the same chunks. The step prints both by type, with the number of differences of their files and what
- * `retrieveDependent` of the comparison counts, and warns of a type that differs for the chunks alone and that
- * `RETRIEVE_DEPENDENT_TYPES` does not hold. It measures, and fails only where a snapshot cannot be taken or the
- * comparison cannot be made.
+ * `retrieveDependent` of the comparison counts. A component that the second snapshot lacks, or alone holds, where the
+ * first and the third agree, is set apart by the comparison as not read: the step counts it apart from what is not
+ * read otherwise. It warns of a type of which a component differs for the chunks alone where `retrieveDependent` does
+ * not count it: a type outside `RETRIEVE_DEPENDENT_TYPES`, or one that comes or goes outside
+ * `RETRIEVE_DEPENDENT_PARTS`. It measures, and fails only where a snapshot cannot be taken or the comparison cannot be
+ * made.
  *
  * What is printed follows the rule of `public-log.ts`: times, numbers and names of metadata types. No component is
  * named.
@@ -32,7 +35,7 @@ import type { ComparisonReport } from '../../src/api/compare.ts';
 import { workspacePaths } from '../../src/api/layout.ts';
 import { takeOrgSnapshot, type SnapshotProgress } from '../../src/api/org-snapshot.ts';
 import { openWorkspace } from '../../src/api/workspace.ts';
-import { DEFAULT_CHUNK_WEIGHT, RETRIEVE_DEPENDENT_TYPES } from '../../src/sources/chunks.ts';
+import { DEFAULT_CHUNK_WEIGHT, RETRIEVE_DEPENDENT_PARTS, RETRIEVE_DEPENDENT_TYPES } from '../../src/sources/chunks.ts';
 import { connectToOrg } from '../../src/sources/org.ts';
 import { nodeSqliteDriver } from '../../src/store/node-sqlite.ts';
 import { openStore } from '../../src/store/open.ts';
@@ -41,8 +44,8 @@ import type { PublicLog } from './public-log.ts';
 import { failureLines, loginEnvironment, SOURCE, SOURCE_NAME } from './test-org.ts';
 
 /**
- * The weight of the chunks of the second snapshot. The test org lists some 5,500 components, which a weight of 3,000
- * puts into 2 or 3 chunks, and this one into 6 or more.
+ * The weight of the chunks of the second snapshot. The test org listed 1,796 components in runs 45 and 46, which a
+ * weight of 3,000 put into 2 chunks: this one puts them into more.
  */
 export const SMALL_WEIGHT = 1_000;
 /** No snapshot is started once this much time has passed since the start of the step. */
@@ -55,7 +58,6 @@ const CONFIG = `schema_version = 1\n\n[sources.${SOURCE_NAME}]\nkind = "org"\n`;
 const plural = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
 const seconds = (ms: number): string => (ms / 1000).toFixed(1);
 const minutes = (ms: number): string => plural(Math.round(ms / 60_000), 'minute', 'minutes');
-const idOf = (type: string, fullName: string): string => `${type}:${fullName}`;
 
 /** What the step reads of a comparison of two of its snapshots. */
 export type Compared = Pick<ComparisonReport, 'components' | 'notRead' | 'retrieveDependent'>;
@@ -87,13 +89,25 @@ export function chunksAgainst(
   const chunks = compared.first.components.filter(
     (one) => fromFirst.has(one.key) && fromThird.has(one.key) && !byOrg.has(one.key),
   );
+  // What a comparison sets apart as not read, by key, with the side that holds it.
+  const notReadOf = (report: Compared): Map<string, { type: string; heldBy: string }> =>
+    new Map(report.notRead.map((one) => [one.key, { type: one.type, heldBy: one.heldBy }]));
+  const notReadFirst = notReadOf(compared.first);
+  const notReadThird = notReadOf(compared.third);
+  const notReadOrg = notReadOf(compared.org);
+  // The second snapshot lacks it, or alone holds it, in both comparisons with it, and the first and the third agree.
+  const notReadChunks = [...notReadFirst].filter(
+    ([key, one]) => notReadThird.get(key)?.heldBy === one.heldBy && !notReadOrg.has(key),
+  );
+  const ofChunks = new Set(notReadChunks.map(([key]) => key));
+  const notReadOther = new Map([...notReadFirst, ...notReadThird, ...notReadOrg].filter(([key]) => !ofChunks.has(key)));
   const other = [...new Set([...fromFirst, ...fromThird])].filter(
-    (key) => !byOrg.has(key) && !(fromFirst.has(key) && fromThird.has(key)),
+    (key) =>
+      !byOrg.has(key) && !(fromFirst.has(key) && fromThird.has(key)) && !notReadOther.has(key) && !ofChunks.has(key),
   );
-  const differences = chunks.reduce(
-    (sum, one) => sum + one.files.reduce((inFiles, file) => inFiles + file.differences.length, 0),
-    0,
-  );
+  const differencesOf = (components: Compared['components']): number =>
+    components.reduce((sum, one) => sum + one.files.reduce((inFiles, file) => inFiles + file.differences.length, 0), 0);
+  const differences = differencesOf(chunks);
   const comesOrGoes = chunks.filter((one) => one.change !== 'changed').length;
   const lines: string[] = [];
   lines.push(
@@ -114,32 +128,39 @@ export function chunksAgainst(
   lines.push(
     ofOrg.length === 0
       ? 'The first and the third snapshot, whose chunks were planned alike, hold every component alike.'
-      : `The org handed out ${plural(ofOrg.length, 'component', 'components')} otherwise in the first and the third snapshot, whose chunks were planned alike. By type: ${byType(
+      : `The org handed out ${plural(ofOrg.length, 'component', 'components')} otherwise in the first and the third snapshot, whose chunks were planned alike, ${plural(differencesOf(ofOrg), 'difference', 'differences')} of ${ofOrg.length === 1 ? 'its' : 'their'} files in all. By type: ${byType(
           log,
           ofOrg.map((one) => one.type),
         )}.`,
   );
   if (other.length > 0) {
     lines.push(
-      `${plural(other.length, 'component differs', 'components differ')} between the second snapshot and only one of the other two, which hold ${other.length === 1 ? 'it' : 'them'} alike as far as the comparison tells.`,
+      `${plural(other.length, 'component differs', 'components differ')} between the second snapshot and only one of the other two, which hold ${other.length === 1 ? 'it' : 'them'} alike as far as the comparison tells and both read ${other.length === 1 ? 'it' : 'them'}.`,
     );
   }
-  const notRead = [
-    ...new Set(
-      [compared.first, compared.third, compared.org].flatMap((report) =>
-        report.notRead.map((one) => idOf(one.type, one.fullName)),
-      ),
-    ),
-  ];
-  if (notRead.length > 0) {
+  if (notReadChunks.length > 0) {
     lines.push(
-      `${plural(notRead.length, 'component is', 'components are')} not compared, held by one snapshot and not read by another. By type: ${byType(
+      `${plural(notReadChunks.length, 'component is', 'components are')} not compared for the chunks alone: the second snapshot lacks ${notReadChunks.length === 1 ? 'it' : 'them'}, or alone holds ${notReadChunks.length === 1 ? 'it' : 'them'}, where the first and the third agree, and the comparison sets ${notReadChunks.length === 1 ? 'it' : 'them'} apart as not read. By type: ${byType(
         log,
-        notRead.map((id) => id.slice(0, id.indexOf(':'))),
+        notReadChunks.map(([, one]) => one.type),
       )}.`,
     );
   }
-  const unlisted = [...new Set(chunks.map((one) => one.type))].filter((type) => !RETRIEVE_DEPENDENT_TYPES.has(type));
+  if (notReadOther.size > 0) {
+    lines.push(
+      `${plural(notReadOther.size, 'component is', 'components are')} not compared otherwise, held by one snapshot and not read by another. By type: ${byType(
+        log,
+        [...notReadOther.values()].map((one) => one.type),
+      )}.`,
+    );
+  }
+  // A component that `retrieveDependent` does not count: of a type outside the list, or one that comes or goes and is
+  // no part of the list.
+  const uncounted = chunks.filter(
+    (one) =>
+      !RETRIEVE_DEPENDENT_TYPES.has(one.type) || (one.change !== 'changed' && !RETRIEVE_DEPENDENT_PARTS.has(one.type)),
+  );
+  const unlisted = [...new Set(uncounted.map((one) => one.type))];
   return { lines, unlisted: unlisted.sort() };
 }
 
@@ -187,6 +208,7 @@ export async function chunksOrg(
       return undefined;
     }
     let planned: Extract<SnapshotProgress, { step: 'planned' }> | undefined;
+    let retrieved: Extract<SnapshotProgress, { step: 'retrieved' }> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const snapshot = takeOrgSnapshot({
@@ -199,6 +221,7 @@ export async function chunksOrg(
         crossCheck: false,
         onProgress: (event) => {
           if (event.step === 'planned') planned = event;
+          if (event.step === 'retrieved') retrieved = event;
         },
         tuning: { chunkWeight: weight },
       });
@@ -222,7 +245,7 @@ export async function chunksOrg(
         `${what}, snapshot #${String(report.snapshot.id)}, is ${status} after ${seconds(Date.now() - at)} s. ` +
           (planned === undefined
             ? 'Its chunks are not known.'
-            : `The org lists ${plural(planned.components, 'component', 'components')}, retrieved in ${plural(planned.chunks, 'chunk', 'chunks')} of a weight of ${String(weight)} at most.`),
+            : `The org lists ${plural(planned.components, 'component', 'components')}, retrieved in ${plural(planned.chunks, 'chunk', 'chunks')} of a weight of ${String(weight)} at most${retrieved !== undefined && retrieved.chunks > planned.chunks ? `, ${String(retrieved.chunks)} after the splits of failed retrieves` : ''}.`),
       );
       return report.snapshot.id;
     } catch (error) {
@@ -262,7 +285,7 @@ export async function chunksOrg(
     for (const line of lines) log.say(line);
     if (unlisted.length > 0) {
       log.say(
-        `::warning::Components of ${unlisted.map((type) => log.name(type) ?? 'a type not shown').join(', ')} differed for the chunks alone, and the comparison does not count such a type as a translation (RETRIEVE_DEPENDENT_TYPES, decision record 0154).`,
+        `::warning::Components of ${unlisted.map((type) => log.name(type) ?? 'a type not shown').join(', ')} differed for the chunks alone where the comparison does not count them as translations that may (RETRIEVE_DEPENDENT_TYPES and RETRIEVE_DEPENDENT_PARTS, decision record 0154).`,
       );
     }
     return { abandoned };

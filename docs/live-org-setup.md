@@ -329,14 +329,16 @@ The step "chunks" (`packages/engine/test/live/chunks-org.ts`) measures what deci
 otherwise where its retrieve asks for other components with it, such as a translation. The step takes three whole
 snapshots of the org in a temporary folder, none of which asks the Dependency API: the first and the third with the
 chunks a snapshot plans, and the second with chunks of a weight of 1,000, so that its retrieves ask for the same
-components in other company. The comparison of the engine then holds the second against the first and against the
-third, and the first against the third. What the second holds otherwise than both others, which hold it alike, differs
-for the chunks alone, and what the first and the third hold otherwise is the org's. The step prints the time and the
-chunks of each snapshot, both by type with the number of differences of their files, what the comparison counts as
-translations that may differ for the chunks alone, and what one snapshot holds and another did not read. It warns where
-a type that the comparison does not count as a translation differs for the chunks alone. It names no component, and
-fails only where a snapshot cannot be taken or the snapshots cannot be compared. It starts no snapshot once 40 of its 60
-minutes have passed, and waits for none once 50 have.
+components in other company. The comparison of the engine then holds the second against the first and against the third,
+and the first against the third. What the second holds otherwise than both others, which hold it alike, differs for the
+chunks alone, and what the first and the third hold otherwise is the org's. The step prints the time and the chunks of
+each snapshot, both by type with the number of differences of their files, and what the comparison counts as
+translations that may differ for the chunks alone. Of what one snapshot holds and another did not read, it counts apart
+what the second snapshot lacks, or alone holds, where the first and the third agree. It warns where a component differs
+for the chunks alone and the comparison does not count it as a translation that may: one of a type outside
+`RETRIEVE_DEPENDENT_TYPES`, or one that comes or goes and is outside `RETRIEVE_DEPENDENT_PARTS`. It names no component,
+and fails only where a snapshot cannot be taken or the snapshots cannot be compared. It starts no snapshot once 40 of
+its 60 minutes have passed, and waits for none once 50 have.
 
 The probe reads through the Tooling API (`packages/engine/test/live/probe-org.ts`). The objects it asks for describe
 metadata: `MetadataComponentDependency`, which it reads with the reader of the engine

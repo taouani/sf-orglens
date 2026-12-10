@@ -8,7 +8,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { cpSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComparisonReport } from '../src/api/compare.ts';
 import type { ComponentKey } from '../src/core/keys.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
@@ -127,7 +127,7 @@ describe('measuring what the chunks of a snapshot change in the test org', { tim
       '1 component differs for the chunks alone, 1 difference of its files in all: the second snapshot holds it otherwise than the first and the third, which hold it alike. By type: CustomTab 1.',
       'The comparison of the first and the second snapshot counts no translation that differs.',
       'The first and the third snapshot, whose chunks were planned alike, hold every component alike.',
-      '::warning::Components of CustomTab differed for the chunks alone, and the comparison does not count such a type as a translation (RETRIEVE_DEPENDENT_TYPES, decision record 0154).',
+      '::warning::Components of CustomTab differed for the chunks alone where the comparison does not count them as translations that may (RETRIEVE_DEPENDENT_TYPES and RETRIEVE_DEPENDENT_PARTS, decision record 0154).',
     ]);
   });
 
@@ -137,6 +137,31 @@ describe('measuring what the chunks of a snapshot change in the test org', { tim
     expect(log.failed).toBe(true);
     expect(log.lines.at(-1)).toContain('The first snapshot was not taken: 0 minutes have passed since the start');
     expect(org.retrieves).toEqual([]);
+  });
+
+  it('does not wait for a snapshot once the time for it has passed, and removes its folder when it ends', async () => {
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The org does not answer what became of a retrieve until the test says so.
+    mock.intercept = async (request) => {
+      if (request.body.includes('checkRetrieveStatus')) await released;
+      return undefined;
+    };
+    const log = publicLog(() => undefined);
+    const tmp = dirs.next();
+    const { abandoned } = await chunksOrg(log, { env: environment(), tmp, waitUntilMs: 500 });
+    expect(log.failed).toBe(true);
+    expect(abandoned).toHaveLength(1);
+    expect(log.lines.at(-1)).toBe('::error::The first snapshot did not end within 0 minutes of the start of the step.');
+    // The folder stays while the snapshot goes on, and goes once it ended.
+    expect(readdirSync(tmp)).toHaveLength(1);
+    release();
+    await Promise.all(abandoned);
+    await vi.waitFor(() => {
+      expect(readdirSync(tmp)).toEqual([]);
+    });
   });
 
   it('reads nothing where the login fails', async () => {
@@ -217,6 +242,7 @@ describe('the three comparisons held against each other', () => {
           component('ProfilePasswordPolicy', 'Policy1', 'changed'),
           component('ApexClass', 'Lantern', 'changed'),
           component('CustomFieldTranslation', 'Thing__c-fr.Field__c', 'added'),
+          component('CustomObjectTranslation', 'Thing__c-de', 'removed'),
         ],
         {
           retrieveDependent: [
@@ -231,26 +257,49 @@ describe('the three comparisons held against each other', () => {
               heldBy: 'first',
               reason: 'notRetrieved',
             },
+            {
+              key: 'Translations:de' as ComponentKey,
+              type: 'Translations',
+              fullName: 'de',
+              heldBy: 'first',
+              reason: 'notRetrieved',
+            },
           ],
         },
       ),
-      third: report([
-        component('Translations', 'fr', 'changed'),
-        component('CustomObjectTranslation', 'Thing__c-fr', 'changed'),
-        component('ProfilePasswordPolicy', 'Policy1', 'changed'),
-        component('CustomFieldTranslation', 'Thing__c-fr.Field__c', 'added'),
-        component('Layout', 'Beacon', 'changed'),
-      ]),
+      third: report(
+        [
+          component('Translations', 'fr', 'changed'),
+          component('CustomObjectTranslation', 'Thing__c-fr', 'changed'),
+          component('ProfilePasswordPolicy', 'Policy1', 'changed'),
+          component('CustomFieldTranslation', 'Thing__c-fr.Field__c', 'added'),
+          component('CustomObjectTranslation', 'Thing__c-de', 'removed'),
+          component('Layout', 'Beacon', 'changed'),
+        ],
+        {
+          notRead: [
+            {
+              key: 'Translations:de' as ComponentKey,
+              type: 'Translations',
+              fullName: 'de',
+              heldBy: 'first',
+              reason: 'notRetrieved',
+            },
+          ],
+        },
+      ),
       org: report([component('ApexClass', 'Lantern', 'changed'), component('ApexClass', 'Wick', 'same')]),
     });
     expect(lines).toEqual([
-      '4 components differ for the chunks alone, 7 differences of their files in all: the second snapshot holds them otherwise than the first and the third, which hold them alike. By type: CustomFieldTranslation 1, CustomObjectTranslation 1, ProfilePasswordPolicy 1, Translations 1. Of them, 1 is held by one side only.',
+      '5 components differ for the chunks alone, 8 differences of their files in all: the second snapshot holds them otherwise than the first and the third, which hold them alike. By type: CustomFieldTranslation 1, CustomObjectTranslation 2, ProfilePasswordPolicy 1, Translations 1. Of them, 2 are held by one side only.',
       'The comparison of the first and the second snapshot counts translations that differ, which may differ for the chunks alone: CustomObjectTranslation 1, Translations 1.',
-      'The org handed out 1 component otherwise in the first and the third snapshot, whose chunks were planned alike. By type: ApexClass 1.',
-      '1 component differs between the second snapshot and only one of the other two, which hold it alike as far as the comparison tells.',
-      '1 component is not compared, held by one snapshot and not read by another. By type: ApexPage 1.',
+      'The org handed out 1 component otherwise in the first and the third snapshot, whose chunks were planned alike, 1 difference of its files in all. By type: ApexClass 1.',
+      '1 component differs between the second snapshot and only one of the other two, which hold it alike as far as the comparison tells and both read it.',
+      '1 component is not compared for the chunks alone: the second snapshot lacks it, or alone holds it, where the first and the third agree, and the comparison sets it apart as not read. By type: Translations 1.',
+      '1 component is not compared otherwise, held by one snapshot and not read by another. By type: ApexPage 1.',
     ]);
-    expect(unlisted).toEqual(['ProfilePasswordPolicy']);
+    // The translation of an object that comes or goes is not counted by the comparison, nor is the policy.
+    expect(unlisted).toEqual(['CustomObjectTranslation', 'ProfilePasswordPolicy']);
     expect(lines.join('\n')).not.toMatch(/Thing__c|Policy1|Lantern|Taper|Beacon/);
   });
 
