@@ -121,8 +121,12 @@ export function readQuickAction(document: XmlDocument, element: XmlElement, full
   const options = childOf(element, 'quickActionSendEmailOptions');
   reader.inFolder(options === null ? null : childOf(options, 'defaultEmailTemplateName'), 'EmailTemplate', 'template');
 
-  // The static resource the action shows as its icon (decision record 0166).
-  reader.name(childOf(element, 'icon'), (at) => ({ form: 'component', type: 'StaticResource', at, via: 'icon' }));
+  // The static resource the action shows as its icon (decision record 0166), where the value is built like the name
+  // of one. Any other value names no static resource the reader knows, and gives nothing, without a warning.
+  const [icon, more] = reader.namesIn(childOf(element, 'icon')) ?? [];
+  if (icon !== undefined && more === undefined) {
+    reader.references.push({ form: 'component', type: 'StaticResource', at: icon, via: 'icon' });
+  }
 
   for (const { element: local, type, kind } of OPENS) {
     reader.name(childOf(element, local), (at) => ({

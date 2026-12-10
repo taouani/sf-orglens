@@ -27,14 +27,16 @@ already read: the reader reads `actionName` and `actionType` wherever they stand
 [0061](0061-the-elements-of-a-flow.md), and record
 [0164](0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md)), so the screen that holds a screen action of the
 type `flow` calls the flow it names. The Dependency API of that org reported no pair of a screen action that the
-analysis lacked.
+analysis lacked: finding 11 of the plan lists the screen action among the parts that pairs showed, but in the third
+snapshot it showed only as the warning `RESOURCE_NOT_FOUND`, and no missed pair stood at a screen action.
 
 **The object `Name`.** The Dependency API of that org reported a pair from three classes to the object `Name`. Two of
 them read `Owner.Name` of an object that a queue can own in a query, at the place where the analysis says that it did
 not follow `Name` after the relationship `Owner`, which leads to several objects (`PATH_NOT_FOLLOWED`). The third
-builds its query from texts. In the API of Salesforce, `Name` is the object of the record that a relationship of several
-objects leads to, which holds the fields that every such record has `[my reading]`. The org does not list it as a
-component, and the analysis gives nothing for it, as for `AggregateResult` (record
+builds its query from texts. The Object Reference of Salesforce describes `Name` as the object whose fields a
+relationship of several objects, such as `Owner`, gives of the record it leads to (its page `sforce_api_objects_name`).
+That it holds no metadata is `[my reading]`. The org did not list it as a component, and the analysis gives nothing for
+it, as for `AggregateResult` (record
 [0110](0110-a-pair-to-a-type-that-holds-no-metadata-is-counted-apart.md)). So each such pair was the error
 `REFERENCE_MISSED`.
 
@@ -60,16 +62,20 @@ The statements below are choices of the author of this record. The maintainer ca
    stands for either, which hold the same: what is not known. Only a screen action is matched so. No other element of
    that org was named so, and every other name is matched whole, as before.
 3. **A screen action stays no component of its own.** What it runs is referred to from its screen, as before, and a
-   screen is an element of the flow.
+   screen is an element of the flow. Only a group `actions` directly under a screen is read as a screen action: the
+   author knows of no other place where one stands `[my reading]`.
 4. **A pair to `Name` is no issue, whatever it is from**, as a pair to `AggregateResult` is: it is listed in
    `noMetadata` of the cross-check, whose description now names both. A pair from a page to it stays in `notRead`, as
    before. The analysis still gives no reference to `Name`, and the warning `PATH_NOT_FOLLOWED` of `Owner.Name` stays:
    an answer about a field of a user or a queue still counts it.
 5. **A quick action refers to the static resource of its `icon`**, `confirmed`, with the origin `parser:xml` and the new
-   `via` `icon`. A value that is not built like a name is the warning `NAME_NOT_READ`, as for the other names of a
-   quick action. `StaticResource` is not analysed, so an answer about a static resource holds such a quick action and
-   lists what is not read as before. No line of the rules of a change covers the `via`, so the delete of such a static
-   resource is `unknown` for the quick action.
+   `via` `icon`, where the value is built like a name. A value of another form, such as a path with a slash or a name
+   with a dot, gives nothing and no warning, unlike the other names of a quick action: what such a value names is not
+   known `[my reading]`, and the warning `NAME_NOT_READ` would bear on answers that a static resource has no part in. A
+   name that no file of the snapshot defines is an `unresolved` reference, as any other. `StaticResource` is not
+   analysed, so an answer about a static resource holds such a quick action and lists what is not read as before. No
+   line of the rules of a change covers the `via`, so the delete of such a static resource is `unknown` for the quick
+   action.
 6. **The fixture project holds none of the three.** The test org would have to accept a screen action of a flow and a
    static resource in a deploy, and a failed deploy costs the whole run of "Live org". A query of `Owner.Name` would
    change the references of a class of the key. The change adds no reference to the key, so no entry of it moves. The

@@ -912,9 +912,25 @@ describe('a quick action', () => {
       xml('StaticResource', '<cacheControl>Public</cacheControl>', '<contentType>image/gif</contentType>'),
     );
     const analysis = await analysed(source);
-    expect(told(analysis, key('QuickAction', 'Invoice__c.Recalculate'))).toEqual([
-      '3:11 references StaticResource:lamp [Lamp] resolved icon',
-    ]);
+    const ACTION = key('QuickAction', 'Invoice__c.Recalculate');
+    expect(told(analysis, ACTION)).toEqual(['3:11 references StaticResource:lamp [Lamp] resolved icon']);
+    const [icon] = analysis.components.find((one) => one.key === ACTION)?.references ?? [];
+    expect([icon?.confidence, icon?.origin]).toEqual(['confirmed', 'parser:xml']);
     expect(issuesOf(analysis)).toEqual([]);
+  });
+
+  it('names a static resource the project does not hold by its icon, and nothing by an icon of another form', async () => {
+    const ACTION = key('QuickAction', 'Invoice__c.Recalculate');
+    const missing = await analysed(withAction('Invoice__c.Recalculate', ['<icon>Lamp</icon>', '<type>Flow</type>']));
+    expect(told(missing, ACTION)).toEqual(['3:11 references null [Lamp] unresolved icon']);
+    expect(issuesOf(missing)).toEqual([]);
+
+    // The value of an icon of another form names no static resource the reader knows, and says nothing.
+    for (const value of ['Icons/Lamp.png', 'Lamp.png', '$Resource.Lamp', 'a lamp']) {
+      const other = await analysed(
+        withAction('Invoice__c.Recalculate', [`<icon>${value}</icon>`, '<type>Flow</type>']),
+      );
+      expect([value, told(other, ACTION), issuesOf(other)]).toEqual([value, [], []]);
+    }
   });
 });

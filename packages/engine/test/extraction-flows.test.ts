@@ -1620,6 +1620,33 @@ describe('small flows that are written here', () => {
     ]);
   });
 
+  it('keep a resource whose name is the first 60 characters of the name of a screen action as what it holds', () => {
+    const LONG = 'Fetch_The_Lines_Of_The_Invoice_From_The_Ledger_And_Count_Them_Before_Saving';
+    const analysis = analysed([
+      ACTIVE,
+      ...group(
+        'screens',
+        'Scr',
+        '<actions>',
+        `    <name>${LONG}</name>`,
+        '    <actionName>Other_Flow</actionName>',
+        '    <actionType>flow</actionType>',
+        '</actions>',
+      ),
+      ...group(
+        'decisions',
+        'D',
+        '<rules>',
+        '    <name>R</name>',
+        ...condition(`${LONG.slice(0, 60)}.Amount__c`),
+        '</rules>',
+      ),
+      ...variable(LONG.slice(0, 60), 'SObject', 'Invoice__c'),
+    ]);
+    expect(from(analysis, 'd')).toEqual(['17:94 reads CustomField:invoice__c.amount__c [Amount__c] path confirmed']);
+    expect(analysis.issues).toEqual([]);
+  });
+
   it('read the records a wait waits for, the field an upsert finds records by, and the fields a transform sets', () => {
     const analysis = analysed([
       ACTIVE,
