@@ -253,3 +253,32 @@ So the rules of the engine take two lines from run 55: a template refuses the de
 holds (record 0163), and a flow that sends an outbound message as an action lets it be deleted, and breaks (record
 0164). Key v5 gives the flow `breaks`. `rules-validations.test.ts` now holds the rules against what run 55 said of all
 37 validations, with the names of run 39 for validation 3.
+
+## 7. Run 56: a refresh whose chunks are planned by the sizes of the snapshot before (record 0165)
+
+Run 56 ran the step `refresh` on 10 December 2026 at 23:01 UTC, at `5505bc5`, which holds record
+[0165](../../adr/0165-the-chunks-are-planned-by-the-sizes-of-the-snapshot-before.md), step 1 of the faster refresh: a
+snapshot of an org that follows another of the same org plans its chunks by the sizes its components had there.
+
+**The snapshots** `[run 56]`. Each was `partial`, and the org listed 1,811 components each time. The first snapshot, in
+a workspace with no snapshot before it, planned its chunks by the estimates of the types and took 547.2 seconds in 2
+chunks. Five components of the fixture project were then deployed changed. The refresh took over 32 components, 31
+classes and 1 Lightning web component, planned the chunks of the others by the sizes of the first snapshot, which held
+1,384 of the 1,422 components to retrieve by name, and took 369.1 seconds in 2 chunks. The whole snapshot planned its
+chunks by the sizes of the refresh, which held 1,416 of the 1,454, and took 226.3 seconds in 2 chunks. The five files
+were then deployed back as the repository holds them.
+
+**What the refresh holds** `[run 56]`. It holds each of the five changes, in the same file as the whole snapshot. Both
+hold 5,194 files, and the analysis of each has 5,342 components and 32,469 references. One path differs, of the
+component of the type `CleanDataService` that the org handed out otherwise in the first and the whole snapshot, as in
+runs 45, 46, 49 and 52, and the step warns of it as it does whenever the org changes a component. So a refresh whose
+chunks are planned by other sizes than those of the whole snapshot holds what the whole snapshot holds where the org did
+not change, as record 0165 expected `[my reading]`.
+
+**The times** `[my reading]`. The sizes changed no number of chunks in the test org: each snapshot retrieved in 2
+chunks, as with the estimates, so the run does not show whether planning by sizes is faster. The first snapshot took
+more than twice as long as the whole one in the same number of chunks, and run 54 took 356.5 seconds for its snapshot:
+the time of a retrieve in the test org varies by more than the chunks could change. In run 45 the refresh took 294.5
+seconds and the whole snapshot 204.4. A refresh still retrieves what it does not take over, here 1,779 of 1,811
+components. Steps 2 to 4 of record [0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md) are what make it
+faster.
