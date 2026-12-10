@@ -48,6 +48,13 @@ that has the name and the number of arguments of a method of a type of Salesforc
   method called on such a value from a class inside its own, and a static one called on a name of no class known here,
   keep their warnings. The test of record 0091 keeps the warning of an instance method that a call on a value of a type
   reaches which a class of the snapshot implements, and without that class it would lose it.
+- The fixture project holds the case: the class `InvoiceGatewayClient` asks the status page of a gateway through a
+  `private static` method `send` that gives a request the address it is handed. Key v5 holds the call of it, says that
+  `new Http().send(request)` in it calls no method of the snapshot, and holds no warning of the address, which the
+  resolver gave before. The address begins with `https:`, not with `callout:`, so that the class names no named
+  credential: a commit of the history over the project deletes the named credential of the project, and key v5 says of
+  each commit of version 4 what version 4 says. The class adds 3 components and 1 reference to the analysis of the
+  project, and 1 component to what the org lists in the tests that read it.
 - On the eight public codebases nothing changes: a script compared every reference and every issue of them, 286,618
   lines in all, before and after the change, and they are the same. Issue 125 expected their counts to move; none of
   the codebases holds a method that the change reads differently. Whether a large org holds one was not checked.

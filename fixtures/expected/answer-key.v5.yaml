@@ -6,8 +6,10 @@
 # component that `changed` lists says under `removed` which of its parts the commit takes away, and a verdict of such a
 # part reads the second commit too: `alone` says the verdict of the change asked about alone, where it differs.
 # It keys one more trigger, `InvoiceLineLimit`, whose statement starts with `Trigger.`, which the grammar of the parser
-# reads only once it is repaired (issue 112, decision record 0155). Everything of version 4 is here, entry for entry,
-# and no file of the project that version 4 keys has changed.
+# reads only once it is repaired (issue 112, decision record 0155), and one more class, `InvoiceGatewayClient`, whose
+# private helper `send` is handed the address of a request and has the name of the method of `Http` it calls: every
+# call of the helper is known, so the helper warns of no address it does not know (issue 125, decision record 0156).
+# Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys has changed.
 #
 # Version 4 was version 3 with what Phase 4 reads. It keyed the 9 components that work package 2 of Phase 4 added: two
 # permission sets, a permission set group that holds both with a muting permission set, a custom profile, the tab of
@@ -56,6 +58,7 @@ components:
     - InvoiceConstants
     - InvoiceController
     - InvoiceEvents
+    - InvoiceGatewayClient
     - InvoiceLineService
     - InvoiceNotifications
     - InvoiceNotifier
@@ -1451,6 +1454,13 @@ references:
           - { line: 12, match: Grand_Total__c, kind: reads, to: CustomField:invoice__c.grand_total__c, via: field }
           - { line: 13, match: Owner_Manager_Email__c, kind: reads, to: CustomField:invoice__c.owner_manager_email__c, via: field }
 
+  - file: force-app/main/default/classes/InvoiceGatewayClient.cls
+    phase: 3
+    members:
+      - from: ApexClass:invoicegatewayclient#method:heartbeat()
+        refs:
+          - { line: 6, match: send, kind: calls, to: "ApexClass:invoicegatewayclient#method:send(string)", via: call, note: "The only call of the private helper, which hands it an address that names no named credential. A call of send on a value of Http runs no method of the project, so the helper warns of nothing (issue 125, decision record 0156)." }
+
   - file: force-app/main/default/classes/InvoiceServiceTest.cls
     phase: 3
     members:
@@ -2295,6 +2305,8 @@ negatives:
   - { file: force-app/main/default/classes/InvoicePricingTest.cls, line: 20, match: price, nth: 2, not: ApexClass:invoicepricing#method:price(invoice_line__c), why: "The argument is an invoice, so the overload for a line is not called." }
   - { file: force-app/main/default/classes/InvoiceCalloutService.cls, line: 15, match: send, not: ApexClass:invoicecalloutservice#method:send(invoice__c), why: "The method of the system class Http, which has the name of the method it stands in." }
   - { file: force-app/main/default/classes/InvoiceCalloutService.cls, line: 15, match: send, not: ApexClass:invoicenotifier#method:send(invoice__c), why: "The method of the system class Http. An interface of the project has a method of the same name." }
+  - { file: force-app/main/default/classes/InvoiceGatewayClient.cls, line: 13, match: send, not: "ApexClass:invoicegatewayclient#method:send(string)", why: "The method of the system class Http, which has the name of the method it stands in." }
+  - { file: force-app/main/default/classes/InvoiceGatewayClient.cls, line: 13, match: send, not: ApexClass:invoicenotifier#method:send(invoice__c), why: "The method of the system class Http. An interface of the project has a method of the same name." }
   - { file: force-app/main/default/classes/InvoiceNotifications.cls, line: 18, match: send, not: ApexClass:invoicecalloutservice#method:send(invoice__c), why: "A call through the interface. A class that implements nothing has a method of the same name and parameters." }
   - { file: force-app/main/default/classes/InvoicePaidAction.cls, line: 8, match: markPaid, not: ApexClass:invoicepaidaction#method:markpaid(list<id>), why: "The method of InvoiceService, which has the name of the method it stands in." }
   - { file: force-app/main/default/classes/StandardPricing.cls, line: 8, match: price, not: ApexClass:standardpricing#method:price(invoice__c), why: "The argument is a line, so the overload for an invoice is not called." }
@@ -2380,6 +2392,7 @@ sharing:
   - { file: force-app/main/default/classes/InvoiceConstants.cls, line: 4, match: InvoiceConstants, class: "ApexClass:invoiceconstants", sharing: with }
   - { file: force-app/main/default/classes/InvoiceController.cls, line: 4, match: InvoiceController, class: "ApexClass:invoicecontroller", sharing: with }
   - { file: force-app/main/default/classes/InvoiceEvents.cls, line: 5, match: InvoiceEvents, class: "ApexClass:invoiceevents", sharing: with }
+  - { file: force-app/main/default/classes/InvoiceGatewayClient.cls, line: 4, match: InvoiceGatewayClient, class: "ApexClass:invoicegatewayclient", sharing: with }
   - { file: force-app/main/default/classes/InvoiceLineService.cls, line: 4, match: InvoiceLineService, class: "ApexClass:invoicelineservice", sharing: with }
   - { file: force-app/main/default/classes/InvoiceNotifications.cls, line: 4, match: InvoiceNotifications, class: "ApexClass:invoicenotifications", sharing: with }
   - { file: force-app/main/default/classes/InvoicePageController.cls, line: 4, match: InvoicePageController, class: "ApexClass:invoicepagecontroller", sharing: with }

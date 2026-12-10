@@ -1409,16 +1409,16 @@ describe('the answer key', () => {
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 5,
-      components: 158,
+      components: 159,
       phase1: 112,
       phase2: 222,
-      phase3: 602,
+      phase3: 603,
       phase4: 40,
       grants: 37,
       stretch: 14,
-      negatives: 122,
+      negatives: 124,
       unknowns: 9,
-      sharing: 34,
+      sharing: 35,
       modes: 13,
       commits: 9,
       verdicts: 125,
@@ -2027,12 +2027,14 @@ describe('the older versions of the answer key', () => {
 
   it('say in version 5 what version 4 says, entry for entry, and of each commit of version 4 what it says', () => {
     // No file that version 4 keys changed in version 5. Version 5 keys one more commit of the history, and says of
-    // the commits of version 4 what version 4 says.
+    // the commits of version 4 what version 4 says. Of the classes it adds, it says their sharing too.
     const files = new Set([...fourth.references, ...fourth.negatives, ...fourth.unknowns].map((one) => one.file));
     const of = (from: typeof key): unknown[] =>
       [...from.references, ...from.negatives, ...from.unknowns].filter((one) => files.has(one.file));
     expect(of(key)).toEqual(of(fourth));
-    expect([key.sharing, key.modes]).toEqual([fourth.sharing, fourth.modes]);
+    const classes = new Set(fourth.sharing.map((one) => one.file));
+    expect(key.sharing.filter((one) => classes.has(one.file))).toEqual(fourth.sharing);
+    expect(key.modes).toEqual(fourth.modes);
     expect(key.changes.slice(0, fourth.changes.length)).toEqual(fourth.changes);
     expect(fourth.changes.flatMap((change) => change.changed).filter((one) => one.removed.length > 0)).toEqual([]);
     expect(fourth.changes.flatMap((change) => change.verdicts).filter((one) => one.alone !== undefined)).toEqual([]);
