@@ -2150,6 +2150,7 @@
         "components",
         "notRead",
         "notCompared",
+        "retrieveDependent",
         "access"
       ],
       "additionalProperties": false,
@@ -2243,6 +2244,27 @@
               "side": { "enum": ["first", "second"] },
               "type": { "type": "string" },
               "fullName": { "type": "string" }
+            }
+          }
+        },
+        "retrieveDependent": {
+          "description": "Where a side is a snapshot of an org or a sandbox: each type of translation of which components differ, with how many, sorted by type. A component counts where it is changed, and a translation of a field also where it is added or removed. As far as is known, an org hands out a translation with only the entries of what else its retrieve asks for, so such a difference may come from the chunks of the snapshot alone. Empty between two repositories.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "components"],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "CustomFieldTranslation",
+                  "CustomObjectTranslation",
+                  "GlobalValueSetTranslation",
+                  "StandardValueSetTranslation",
+                  "Translations"
+                ]
+              },
+              "components": { "type": "integer", "minimum": 1 }
             }
           }
         },

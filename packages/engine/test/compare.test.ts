@@ -337,6 +337,60 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
     });
   });
 
+  it('names the translations that may differ for the chunks alone, where a side is of an org (record 0154)', async () => {
+    const tabs = (entries: string): string => `${XML}<Translations ${META}>${entries}</Translations>\n`;
+    const tab = (label: string): string => `<customTabs><label>${label}</label><name>Invoice__c</name></customTabs>`;
+    const objectTranslation = (label: string): string =>
+      `${XML}<CustomObjectTranslation ${META}><nameFieldLabel>${label}</nameFieldLabel></CustomObjectTranslation>\n`;
+    const OBJECT_TRANSLATION = 'objectTranslations/Invoice__c-fr/Invoice__c-fr.objectTranslation-meta.xml';
+    const { database, workspace } = await setUp({
+      'translations/fr.translation-meta.xml': tabs(tab('Factures')),
+      [OBJECT_TRANSLATION]: objectTranslation('Facture'),
+    });
+    // The org hands out the translation with an entry more, as a retrieve that asks for more than the tab would.
+    const org = orgSnapshot(database, {
+      more: (store, id) => {
+        const files = {
+          'translations/fr.translation-meta.xml': tabs(
+            `<customLabels><label>Montant</label><name>Amount</name></customLabels>${tab('Factures')}`,
+          ),
+          [OBJECT_TRANSLATION]: objectTranslation('Numéro'),
+          // A part the org does not list: its retrieve asked for the field with the translation of the object.
+          'objectTranslations/Invoice__c-fr/Amount__c.fieldTranslation-meta.xml': `${XML}<CustomFieldTranslation ${META}><label>Montant</label><name>Amount__c</name></CustomFieldTranslation>\n`,
+        };
+        for (const [path, text] of Object.entries(files)) addSnapshotFile(store, id, path, Buffer.from(text));
+      },
+    });
+    await workspace.analyse('prod', { snapshot: org });
+    const report = await workspace.compare({ source: 'prod' }, { source: 'repo' });
+    expect(report.components.map((one) => [one.key, one.change])).toEqual([
+      ['ApexClass:orgonly', 'removed'],
+      ['ApexClass:repoonly', 'added'],
+      ['CustomField:invoice__c.amount__c', 'changed'],
+      ['CustomFieldTranslation:invoice__c-fr.amount__c', 'removed'],
+      ['CustomObjectTranslation:invoice__c-fr', 'changed'],
+      ['Translations:fr', 'changed'],
+    ]);
+    // The translation of the field comes with that of the object, and counts where only one side holds it.
+    expect(report.retrieveDependent).toEqual([
+      { type: 'CustomFieldTranslation', components: 1 },
+      { type: 'CustomObjectTranslation', components: 1 },
+      { type: 'Translations', components: 1 },
+    ]);
+    // The other way round as well: the class the org holds alone is no translation.
+    const back = await workspace.compare({ source: 'repo' }, { source: 'prod', snapshot: org });
+    expect(back.retrieveDependent).toEqual(report.retrieveDependent);
+
+    // Two snapshots of the repository hold what the files hold: a change of a translation there is one.
+    write(join(dirname(database), '..', 'project', 'force-app/main/default'), {
+      'translations/fr.translation-meta.xml': tabs(tab('Les factures')),
+    });
+    await workspace.snapshot('repo');
+    const repo = await workspace.compare({ source: 'repo', snapshot: 1 }, { source: 'repo' });
+    expect(repo.components.map((one) => [one.key, one.change])).toEqual([['Translations:fr', 'changed']]);
+    expect(repo.retrieveDependent).toEqual([]);
+  });
+
   it('holds the access of the org against that of the repository, and counts apart what the org writes for all', async () => {
     const profile = (entries: string): string =>
       `${XML}<Profile ${META}><custom>true</custom>${entries}<userLicense>Salesforce</userLicense></Profile>\n`;

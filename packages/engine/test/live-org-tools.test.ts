@@ -598,6 +598,7 @@ describe('the test org held against the fixture project by the comparison of the
       },
     ],
     notCompared: [],
+    retrieveDependent: [],
     access: null,
   };
 

@@ -3038,6 +3038,13 @@ function compareLines(report: ComparisonReport): string[] {
       ),
     );
   }
+  if (report.retrieveDependent.length > 0) {
+    const differ = report.retrieveDependent.reduce((sum, one) => sum + one.components, 0);
+    lines.push(
+      '',
+      `${count(differ, 'component that differs is a translation', 'components that differ are translations')} (${report.retrieveDependent.map((one) => `${one.type} ${String(one.components)}`).join(', ')}). As far as is known, an org hands out a translation with only the entries of what else its retrieve asks for, so a snapshot of an org can hold one otherwise for the chunks it was retrieved in alone, and such a difference may be none.`,
+    );
+  }
 
   const changed = report.components.filter((component) => component.change === 'changed');
   if (changed.length > 0) {
