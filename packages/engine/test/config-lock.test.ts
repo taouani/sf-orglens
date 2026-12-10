@@ -49,10 +49,18 @@ function clock(tick: (now: number) => void = () => undefined): {
   pass: (milliseconds: number) => void;
 } {
   let now = START;
+  // A command that reads the clock this often without a pause tries again without an end (issue 49). The test fails
+  // instead of hanging.
+  let looks = 0;
   return {
     system: {
-      now: () => now,
+      now: () => {
+        looks += 1;
+        if (looks > 10_000) throw new Error('The command reads the clock again and again without a pause.');
+        return now;
+      },
       pause: (milliseconds) => {
+        looks = 0;
         now += milliseconds;
         tick(now);
       },
@@ -172,8 +180,9 @@ describe('the lock of the configuration', () => {
     const nowhere = join(dirname(lock), 'nowhere');
     try {
       symlinkSync(nowhere, lock);
-    } catch {
-      // Windows lets only some users make a link.
+    } catch (error) {
+      // Windows lets only some users make a link, and the runners of CI cannot: there the case is not tested.
+      if (process.platform !== 'win32') throw error;
       context.skip();
     }
     lutimesSync(lock, new Date(START), new Date(START));
@@ -376,8 +385,9 @@ describe('a lock of the configuration that was left behind', () => {
     const lock = join(dirs.next(), 'config.lock');
     try {
       symlinkSync(join(dirname(lock), 'nowhere'), lock);
-    } catch {
-      // Windows lets only some users make a link.
+    } catch (error) {
+      // Windows lets only some users make a link, and the runners of CI cannot: there the case is not tested.
+      if (process.platform !== 'win32') throw error;
       context.skip();
     }
     const old = new Date(START - LOCK_STALE_MS - 1000);

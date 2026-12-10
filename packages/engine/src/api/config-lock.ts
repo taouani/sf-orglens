@@ -84,19 +84,31 @@ function writeMark(descriptor: number, mark: string): void {
  * example, the file is removed again: an empty lock would keep every other command out until it is taken over as
  * one that was left behind (issue 49).
  */
-function createLock(file: string, mark: string, write: (descriptor: number, mark: string) => void): void {
+function createLock(
+  file: string,
+  mark: string,
+  write: (descriptor: number, mark: string) => void,
+  busy: BusySystem,
+): void {
   const descriptor = openSync(file, 'wx');
+  let closed = false;
   try {
     write(descriptor, mark);
+    closed = true;
     closeSync(descriptor);
   } catch (error) {
-    try {
-      closeSync(descriptor);
-    } catch {
-      // It was closed already, or cannot be.
+    // A descriptor that a close failed on is not closed again: its number may be another file's by then.
+    if (!closed) {
+      try {
+        closeSync(descriptor);
+      } catch {
+        // It cannot be closed. It is closed when the process ends.
+      }
     }
     try {
-      rmSync(file, { force: true });
+      whileBusyOnWindows(() => {
+        rmSync(file, { force: true });
+      }, busy);
     } catch {
       // The empty file stays, and is taken over after `LOCK_STALE_MS` as a lock that was left behind.
     }
@@ -105,11 +117,11 @@ function createLock(file: string, mark: string, write: (descriptor: number, mark
 }
 
 /** How the lock and the second file are created on this system. */
-function createWith(system: LockSystem): (file: string, mark: string) => void {
+function createWith(system: LockSystem, busy: BusySystem): (file: string, mark: string) => void {
   if (system.create !== undefined) return system.create;
   const write = system.write ?? writeMark;
   return (file, mark) => {
-    createLock(file, mark, write);
+    createLock(file, mark, write, busy);
   };
 }
 
@@ -144,7 +156,7 @@ function takeOver(lockFile: string, mark: string, system: LockSystem, busy: Busy
   };
   try {
     whileBusyOnWindows(() => {
-      createWith(system)(claim, mark);
+      createWith(system, busy)(claim, mark);
     }, busy);
   } catch (error) {
     if (codeOf(error) !== 'EEXIST') throw error;
@@ -199,7 +211,7 @@ function underLock<T>(lockFile: string, work: () => T, options: LockOptions, sys
   // The id of the process is for a person who reads the file. The rest tells this lock from any other.
   const mark = `${String(process.pid)} ${randomBytes(6).toString('hex')}\n`;
   const from = system.now();
-  const create = createWith(system);
+  const create = createWith(system, busy);
   for (;;) {
     try {
       // Windows can refuse to create the lock with "access denied", which Node.js gives as `EPERM`, and not

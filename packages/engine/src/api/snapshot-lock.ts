@@ -5,7 +5,8 @@
  * write transaction of the database, which only one process can be in, so two processes that find the lock of a
  * dead process cannot both take it. Each step on the file is tried again for a third of a second where Windows
  * refuses it, as a step on the lock of the configuration is (`config-lock.ts`): Windows can refuse to read or write
- * a file that the process in front of this one is removing at that moment (issue 49).
+ * a file that the process in front of this one is removing at that moment (issue 49). Such refusals, and a lock that
+ * could not be given back, are told to the caller, which writes them to the log of the workspace.
  */
 import { readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -13,6 +14,7 @@ import { EngineError } from '../core/errors.ts';
 import { systemCode } from '../sources/tree.ts';
 import type { Store } from '../store/open.ts';
 import { pause, whileBusyOnWindows, type BusySystem } from './atomic-write.ts';
+import type { LockRefusals } from './config-lock.ts';
 
 /** What the lock takes from the system. A test puts its own in. */
 export interface SnapshotLockSystem extends BusySystem {
@@ -54,6 +56,20 @@ function isAlive(pid: number): boolean {
   }
 }
 
+/** What the lock tells its caller, which writes it to the log of the workspace. */
+export interface SnapshotLockOptions {
+  /**
+   * Called once the lock is taken, or refused, and once it is given back, if Windows refused a step on its file and
+   * the step was tried again, whether the tries ended well or not.
+   */
+  readonly refused?: ((refusals: LockRefusals) => void) | undefined;
+  /**
+   * Called with the code of the error where the lock could not be given back: the file stays, with the id of this
+   * process, and a snapshot of the source is refused while a process of that id runs.
+   */
+  readonly left?: ((code: string) => void) | undefined;
+}
+
 /**
  * Takes the lock of a source, and gives back the function that gives it back. A file left by a process that no
  * longer exists is taken over.
@@ -62,45 +78,60 @@ export function holdLock(
   store: Pick<Store, 'write'>,
   file: string,
   source: string,
+  options: SnapshotLockOptions = {},
   system: SnapshotLockSystem = SYSTEM,
 ): () => void {
   // One workspace can be reached by two paths, through a link. The lock is one.
   const id = join(realpathSync(dirname(file)), basename(file));
   if (heldHere.has(id)) throw alreadyRunning(source, file);
-  const read = (): string => whileBusyOnWindows(() => system.read(file), system).trim();
-  store.write(() => {
-    let holder: string | null = null;
+  /** Runs steps on the file, and tells the refusals of Windows once they are done. */
+  const busy = <T>(steps: (on: BusySystem) => T): T => {
+    const codes: string[] = [];
     try {
-      holder = read();
+      return steps({ ...system, refused: (code) => codes.push(code) });
+    } finally {
+      if (codes.length > 0) options.refused?.({ refusals: codes.length, codes: [...new Set(codes)].sort() });
+    }
+  };
+  /** The id the file holds, or `null` where there is no file. */
+  const holderOf = (): string | null => {
+    try {
+      return system.read(file).trim();
     } catch (error) {
-      if (systemCode(error) !== 'ENOENT') throw error;
+      if (systemCode(error) === 'ENOENT') return null;
+      throw error;
     }
-    if (holder !== null && /^[1-9][0-9]*$/.test(holder) && Number(holder) !== process.pid && isAlive(Number(holder))) {
-      throw alreadyRunning(source, file);
-    }
-    whileBusyOnWindows(() => {
-      system.write(file, `${String(process.pid)}\n`);
-    }, system);
+  };
+  busy((on) => {
+    store.write(() => {
+      const holder = whileBusyOnWindows(holderOf, on);
+      if (
+        holder !== null &&
+        /^[1-9][0-9]*$/.test(holder) &&
+        Number(holder) !== process.pid &&
+        isAlive(Number(holder))
+      ) {
+        throw alreadyRunning(source, file);
+      }
+      whileBusyOnWindows(() => {
+        system.write(file, `${String(process.pid)}\n`);
+      }, on);
+    });
   });
   heldHere.add(id);
   return () => {
     heldHere.delete(id);
-    // Only the lock of this process is removed. If the file was deleted by hand and another process has taken
-    // the lock since, the file is the lock of that process.
-    let holder: string | null = null;
     try {
-      holder = read();
-    } catch {
-      // The file is gone, or cannot be read: there is nothing of this process to remove.
-    }
-    if (holder === String(process.pid)) {
-      try {
+      busy((on) => {
+        // Only the lock of this process is removed, and the file is read again before each try. If the file was
+        // deleted by hand and another process has taken the lock since, the file is the lock of that process.
         whileBusyOnWindows(() => {
-          system.remove(file);
-        }, system);
-      } catch {
-        // A lock that stays holds the id of this process, which ends: the next snapshot takes it over.
-      }
+          if (holderOf() === String(process.pid)) system.remove(file);
+        }, on);
+      });
+    } catch (error) {
+      // A lock that stays holds the id of this process, which ends: the next snapshot takes it over.
+      options.left?.(systemCode(error) ?? 'UNKNOWN');
     }
   };
 }

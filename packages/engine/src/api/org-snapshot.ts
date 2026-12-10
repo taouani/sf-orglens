@@ -104,7 +104,7 @@ import { analyseStored } from './analysis.ts';
 import { activeVersionIn, flowPath, flowsNotActive, versionName, type FlowToFetch } from './flow-versions.ts';
 import type { WorkspacePaths } from './layout.ts';
 import { snapshotBefore, unchangedSince, type NotRefreshed, type SnapshotBefore, type Unchanged } from './refresh.ts';
-import { holdLock } from './snapshot-lock.ts';
+import { holdLock, type SnapshotLockOptions } from './snapshot-lock.ts';
 import { snapshotReport, type CoverageReport } from './snapshot.ts';
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -215,6 +215,8 @@ export interface OrgSnapshotJob {
   /** False to leave the Dependency API of the org unasked. Default: it is asked. */
   readonly crossCheck?: boolean | undefined;
   readonly onProgress?: ((event: SnapshotProgress) => void) | undefined;
+  /** What the lock of the source tells, for the log of the workspace (issue 49). */
+  readonly lock?: SnapshotLockOptions | undefined;
   readonly tuning?: Partial<OrgSnapshotTuning> | undefined;
 }
 
@@ -611,7 +613,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
   let finished = false;
   let api: MetadataApi | undefined;
   try {
-    release = holdLock(store, paths.snapshotLockFile(source.name), source.name);
+    release = holdLock(store, paths.snapshotLockFile(source.name), source.name, job.lock);
     // Whatever an earlier run left behind is of a chunk that was not stored.
     rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 

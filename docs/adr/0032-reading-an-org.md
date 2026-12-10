@@ -125,8 +125,10 @@ process. It is looked at and written inside a write transaction of the database,
 a dead process cannot both take it. A lock whose process no longer exists is taken over. A process removes the lock at
 its end only if the file still holds its own id. Since 10 December 2026 (issue 49), each step on the file is tried again
 for a third of a second where Windows refuses it, as a step on the lock of the configuration is: Windows can refuse to
-read or write a file that the process in front is removing. The work folder below `.orglens/tmp` belongs to the process
-that holds the lock: a command that is refused the lock does not touch it.
+read or write a file that the process in front is removing. At the end the file is read again before each try to remove
+it. A lock that cannot be removed stays, with the id of the process, and the log of the workspace says so
+(`snapshot.lock.left`), as it says that Windows refused a step (`snapshot.lock.refused`). The work folder below
+`.orglens/tmp` belongs to the process that holds the lock: a command that is refused the lock does not touch it.
 
 The lock relies on the process id, which has limits that are accepted. If the process of a stale lock has ended
 and its id was given to another program, the lock is taken for held until the file is deleted by hand, as the
