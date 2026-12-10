@@ -49,13 +49,16 @@ const TAKEN_FROM_FLOW = 'CustomField:invoice__c.legacy_code__c';
 /**
  * The pairs of the analysis that the mock org does not report, though they are of a kind the test org reports: two the
  * test org did not report either, a field whose token another class holds and a describe names, and an object that is
- * only the type of a `when` (decision record 0100), and the object that DML writes of records that only a text names,
- * which was not measured on the test org (decision record 0157).
+ * only the type of a `when` (decision record 0100), the object that DML writes of records that only a text names,
+ * which the test org did not report in run 48 either (decision record 0157), and the page the application assigns,
+ * which the mock org does not report, as what the test org reports of an application was not measured (decision
+ * record 0160).
  */
 const ONLY_ORGLENS = [
   { from: 'ApexClass:dynamicaccess', to: 'CustomField:invoice__c.amount__c' },
   { from: 'ApexClass:invoiceresaver', to: 'CustomObject:invoice__c' },
   { from: 'ApexClass:parsertorture', to: 'CustomObject:invoice_line__c' },
+  { from: 'CustomApplication:billing', to: 'FlexiPage:invoice_record_page' },
 ];
 /** The class whose file another org of these tests hands out without one of its fields, and that field. */
 const HANDLER = 'ApexClass:invoicetriggerhandler';
@@ -273,6 +276,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           // The mock org does not report the object a lookup of a flow leads to: whether the test org reports it is
           // measured by "Live org" first (decision record 0159).
           throughLookup: [],
+          // Nor does it report the page the application assigns to the invoice (decision record 0160).
+          byApplication: [],
           onlyOrgLens: ONLY_ORGLENS,
           notReported: expect.any(Array) as unknown[],
         },
@@ -300,9 +305,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // of a custom setting or a custom permission that only a formula names. Of an email template, its custom
       // fields and their object. Of a report type and a quick action, nothing: that was not measured. Of a named
       // credential, nothing, as the test org (decision record 0097). Of Apex, the components and the pages, what the
-      // test org reports (decision record 0100).
+      // test org reports (decision record 0100). Of an application, nothing: the object of its override and its tab
+      // have their reasons, and the page is listed (decision record 0160).
       const reasons = report.crossCheck?.comparison?.notReported.map((one) => one.reason);
       expect(reasons).toEqual([
+        'action-override',
+        'application-tab',
         'controlling-field',
         'credential',
         'custom-metadata',

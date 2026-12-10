@@ -648,7 +648,11 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   [0110](adr/0110-a-pair-to-a-type-that-holds-no-metadata-is-counted-apart.md)), and a pair from a flow to an object
   where the flow refers to a lookup field whose file says that it leads to the object, and to no field or other part of
   the object (`throughLookup`, decision record [0159](adr/0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md)): the
-  analysis has the reference to the field, which refers to the object.
+  analysis has the reference to the field, which refers to the object. A pair from an object to a page or a component,
+  where an application refers to that page and to that object in its overrides of actions, as it does where it assigns
+  the Lightning page of the records of the object, is no issue either (`byApplication`, decision record
+  [0160](adr/0160-the-pages-an-application-assigns-are-read.md)): the analysis has the references from the application
+  to both.
 - A pair to an object counts as found when the analysis has a reference from the same component to a field or
   another part of that object.
 - **A pair that only the analysis has** is no error. It is listed where the API is known to report that kind of
@@ -915,6 +919,19 @@ principals of external credentials, the addresses of email routing, agents, stat
 are not read. The four types are among the types an answer counts as read, and `MutingPermissionSet` is of the logic
 tier.
 
+Of an application, this version reads what it names (decision record
+[0160](adr/0160-the-pages-an-application-assigns-are-read.md)). An application of Lightning assigns a Lightning page to
+the records of an object in an override of an action, also for a record type and a profile: the application refers to
+the page or component of each override, and to the object, the record type and the profile it is for, `confirmed`,
+with the origin `parser:xml` and the `via` `action-override`. An override of the home page, whose object is
+`standard-home`, names no object. The application refers to its utility bar, a Lightning page (`utility-bar`), to the
+asset file of its logo (`logo`), and to each tab it shows, opens first or opens records in, in a console (`tab`). A
+standard tab, such as `standard-Account`, gives nothing. The picture of the logo of the older kind of application, a
+document, the field by which a console opens a tab, and the settings of a console are not read. `CustomApplication` is
+among the types an answer counts as read, and is of the logic tier. A pair Salesforce reports from an object to a page
+that an application assigns to it is no issue: an answer about the page holds the application, and so does one about
+the object.
+
 Where the code of the snapshot names something in a text, a line under the table counts those names by the step of
 decision record [0012](adr/0012-dynamic-references-and-confidence.md) that found them, and the places where a part of
 a text is not known (decision record [0093](adr/0093-the-coverage-counts-the-names-in-texts.md)):
@@ -1016,13 +1033,14 @@ In `--json`, `crossCheck` is `null` when the API was not asked. Otherwise it hol
 | `rowsNotMatched`                 | Rows with an end that is no component the org listed.                                                                                                                                                                                                                                                                                                                                                                           |
 | `rowsNotHeld`                    | Rows from a component of an analysed type that the snapshot does not hold, or that was not analysed: whose analysis failed, a class without code or a flow without content.                                                                                                                                                                                                                                                     |
 | `rowsOtherVersion`               | Rows from a version of a flow that is not the one the snapshot holds: a draft beside the active version, or a version that is neither active nor the latest, such as one a deploy left behind (decision record 0078).                                                                                                                                                                                                           |
-| `rowsCompared`, `pairs`          | The rows that were compared, and the different pairs of components they are. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead`, `noMetadata` and `throughLookup`.                                                                                                                                                                                                                          |
+| `rowsCompared`, `pairs`          | The rows that were compared, and the different pairs of components they are. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead`, `noMetadata`, `throughLookup` and `byApplication`.                                                                                                                                                                                                         |
 | `agreed`                         | Pairs the analysis has as well.                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `coveredByPart`                  | Pairs to an object for which the analysis has a reference from the same component to a part of the object, and none to the object.                                                                                                                                                                                                                                                                                              |
 | `missed`                         | Pairs Salesforce reports and the analysis lacks, each with the keys `from` and `to`. Each is also an issue `REFERENCE_MISSED`: an error from a type an answer reads, and a warning from one it reads only in part.                                                                                                                                                                                                              |
 | `notRead`                        | Pairs Salesforce reports and the analysis lacks, from a Visualforce page to a field or an object or from an Aura component to a field, which an expression names and this version does not read. They are no issue.                                                                                                                                                                                                             |
 | `noMetadata`                     | Pairs Salesforce reports and the analysis lacks, to `AggregateResult`, the type of the rows of a query with an aggregate function, which holds no metadata. They are no issue (decision record 0110). An earlier version counted them in `missed`.                                                                                                                                                                              |
 | `throughLookup`                  | Pairs Salesforce reports and the analysis lacks, from a flow to an object, where the flow refers to a lookup or master-detail field whose file says that it leads to the object, in any way and at any confidence, and to no field or other part of the object. The analysis has the reference to the field, which refers to the object. They are no issue (decision record 0159). An earlier version counted them in `missed`. |
+| `byApplication`                  | Pairs Salesforce reports and the analysis lacks, from an object to a page or a component, where an application refers to that page or component and to that object in its overrides of actions. The analysis has the references from the application to both. They are no issue (decision record 0160). An earlier version did not compare the rows of applications.                                                            |
 | `onlyOrgLens`                    | Pairs the analysis has, of a kind the API reports, without a row that was compared.                                                                                                                                                                                                                                                                                                                                             |
 | `notReported`                    | Pairs the analysis has without a row, of a kind the API does not report: per `reason`, with `pairs`.                                                                                                                                                                                                                                                                                                                            |
 
@@ -1034,15 +1052,16 @@ type that is not to the type of the record), `record-type` (a reference of a rec
 flow to a flow it starts or overrides), `name-in-text` (a reference of a flow or of Apex that only a text names),
 `global-variable` (a reference of a flow to a field of a custom setting or a custom permission that only its formulas
 name), `action-override` (a reference of an object to a Visualforce page, a Lightning component or an s-control that
-overrides one of its actions), `report-type` (a reference of a report type), `quick-action` (a reference of a quick
-action), `credential` (a reference to a named credential that the address of a request names, or of a named credential
-to its external credential), `override` (a call of an Apex class to a class below it or below a class or an interface
-it refers to, whose override of a method the call can reach), `inherited` (a reference of an Apex class to a class above
-another one it refers to, such as the class that declares a method that the code calls on a class below it, which
-Salesforce reports in its place), `field-attribute` (a reference of a Lightning web component or an Aura component to a
-field that only an attribute names), `permission` (a reference of a profile, a permission set, a muting permission set
-or a permission set group) and `other`. A pair to a standard field or a standard object has one of the first two, from
-any component but those of `permission`. A later version can add one.
+overrides one of its actions, or of an application to the object, the record type or the profile of an override),
+`application-tab` (a reference of an application to a tab), `report-type` (a reference of a report type), `quick-action`
+(a reference of a quick action), `credential` (a reference to a named credential that the address of a request names, or
+of a named credential to its external credential), `override` (a call of an Apex class to a class below it or below a
+class or an interface it refers to, whose override of a method the call can reach), `inherited` (a reference of an Apex
+class to a class above another one it refers to, such as the class that declares a method that the code calls on a class
+below it, which Salesforce reports in its place), `field-attribute` (a reference of a Lightning web component or an Aura
+component to a field that only an attribute names), `permission` (a reference of a profile, a permission set, a muting
+permission set or a permission set group) and `other`. A pair to a standard field or a standard object has one of the
+first two, from any component but those of `permission`. A later version can add one.
 
 Last comes how the org described the objects of a snapshot of an org:
 

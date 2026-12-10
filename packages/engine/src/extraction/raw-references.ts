@@ -118,7 +118,13 @@ export type Via =
   /** The page layout a profile assigns to the records of an object, or of a record type of it. */
   | 'layout'
   /** The flow or the Visualforce page that a login flow of a profile runs when its users log in. */
-  | 'login-flow';
+  | 'login-flow'
+  /** A tab an application shows, opens first, or opens the records of an object in, in a console. */
+  | 'tab'
+  /** The Lightning page that is the utility bar of an application. */
+  | 'utility-bar'
+  /** The asset file an application shows as its logo. */
+  | 'logo';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';

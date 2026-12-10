@@ -15,9 +15,9 @@ Not analysed yet, or only in part. A component of these types may refer to it an
 TYPE                      LISTED  RETRIEVED  ANALYSED
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
-CustomApplication         1       1          no
 CustomTab                 1       1          no
 ExternalCredential        1       1          no
+FlexiPage                 1       1          no
 LightningComponentBundle  2       2          in part
 Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
 

@@ -47,6 +47,10 @@ const LISTED: ListedId[] = [
   { type: 'LightningComponentBundle', fullName: 'summary', id: '0Rbxx0000000001AAA' },
   { type: 'AuraDefinitionBundle', fullName: 'panel', id: '0Abxx0000000001AAA' },
   { type: 'ApexPage', fullName: 'InvoiceList', id: '066xx0000000101AAA' },
+  { type: 'CustomApplication', fullName: 'Billing', id: '02uxx0000000001AAA' },
+  { type: 'FlexiPage', fullName: 'Invoice_Record_Page', id: '0M0xx0000000001AAA' },
+  { type: 'FlexiPage', fullName: 'Billing_Utility_Bar', id: '0M0xx0000000002AAA' },
+  { type: 'CustomTab', fullName: 'Invoice__c', id: '01rxx0000000001AAA' },
 ];
 
 const INVOICE = key('CustomObject', 'Invoice__c');
@@ -152,6 +156,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       notRead: [],
       noMetadata: [],
       throughLookup: [],
+      byApplication: [],
       onlyOrgLens: [],
       notReported: [],
     });
@@ -469,7 +474,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.missed.length +
           result.notRead.length +
           result.noMetadata.length +
-          result.throughLookup.length,
+          result.throughLookup.length +
+          result.byApplication.length,
       ).toBe(result.pairs);
       expect(crossCheckIssues(result, [...TYPES, 'Flow']).map(({ details }) => details)).toEqual([
         { from: REMIND, to: RULES, origin: 'dependency-api' },
@@ -832,11 +838,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     const PAGE = key('FlexiPage', 'Invoice_Record_Page');
     const EDIT = key('ApexPage', 'Invoice_Edit');
     const CREATE = key('AuraDefinitionBundle', 'createInvoice');
-    const listed: ListedId[] = [
-      ...LISTED,
-      { type: 'FlexiPage', fullName: 'Invoice_Record_Page', id: '0M0xx0000000001AAA' },
-      { type: 'ApexPage', fullName: 'Invoice_Edit', id: '066xx0000000001AAA' },
-    ];
+    // `LISTED` has the Lightning page.
+    const listed: ListedId[] = [...LISTED, { type: 'ApexPage', fullName: 'Invoice_Edit', id: '066xx0000000001AAA' }];
     const components = [
       component(INVOICE, {}, [
         defined(INVOICE, PAGE, 'action-override'),
@@ -964,6 +967,126 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     });
     const result = crossCheck(input([], [record, component(TOTAL, { formula: true }, [unresolved])]));
     expect(result).toMatchObject({ onlyOrgLens: [], notReported: [] });
+  });
+
+  describe('of an application', () => {
+    const BILLING = key('CustomApplication', 'Billing');
+    const PAGE = key('FlexiPage', 'Invoice_Record_Page');
+    const UTILITY = key('FlexiPage', 'Billing_Utility_Bar');
+    const TAB = key('CustomTab', 'Invoice__c');
+    const LOGO = key('ContentAsset', 'billingLogo');
+    const WITH_APPLICATIONS = [...TYPES, 'CustomApplication'];
+    const ofApplication = (rows: readonly DependencyRow[], references: readonly Reference[]): CrossCheckInput => ({
+      ...input(rows, [component(INVOICE, {}), component(PAYMENT, {}), component(BILLING, {}, references)]),
+      analysedTypes: WITH_APPLICATIONS,
+    });
+
+    it('counts apart a pair from an object to the page an application assigns to it, and gives a tab its reason', () => {
+      const result = crossCheck(
+        ofApplication(
+          [
+            row(end('CustomObject', 'Invoice__c'), end('FlexiPage', 'Invoice_Record_Page')),
+            row(end('CustomApplication', 'Billing'), end('FlexiPage', 'Invoice_Record_Page')),
+            // The application assigns the page to invoices, not to payments.
+            row(end('CustomObject', 'Payment__c'), end('FlexiPage', 'Invoice_Record_Page')),
+          ],
+          [
+            defined(BILLING, PAGE, 'action-override'),
+            defined(BILLING, INVOICE, 'action-override'),
+            defined(BILLING, TAB, 'tab'),
+          ],
+        ),
+      );
+      expect(result).toMatchObject({
+        rowsCompared: 3,
+        pairs: 3,
+        agreed: 1,
+        byApplication: [{ from: INVOICE, to: PAGE }],
+        missed: [{ from: PAYMENT, to: PAGE }],
+        onlyOrgLens: [],
+        // The object of the override, as the object of an override of an object is, and the tab, as run 48 showed.
+        notReported: [
+          { reason: 'action-override', pairs: 1 },
+          { reason: 'application-tab', pairs: 1 },
+        ],
+      });
+      expect(
+        result.agreed +
+          result.coveredByPart +
+          result.missed.length +
+          result.notRead.length +
+          result.noMetadata.length +
+          result.throughLookup.length +
+          result.byApplication.length,
+      ).toBe(result.pairs);
+      // Only the pair of the page and the object the application does not join is an issue.
+      expect(crossCheckIssues(result, WITH_APPLICATIONS).map(({ details }) => details)).toEqual([
+        { from: PAYMENT, to: PAGE, origin: 'dependency-api' },
+      ]);
+    });
+
+    it('ties a page to an object only where the application names both in its overrides', () => {
+      // The utility bar is a page the application names, but assigns to no object. The object of the override is
+      // named, and the page of it is not.
+      const result = crossCheck(
+        ofApplication(
+          [row(end('CustomObject', 'Invoice__c'), end('FlexiPage', 'Billing_Utility_Bar'))],
+          [
+            defined(BILLING, UTILITY, 'utility-bar'),
+            defined(BILLING, INVOICE, 'action-override'),
+            defined(BILLING, LOGO, 'logo'),
+          ],
+        ),
+      );
+      expect(result).toMatchObject({
+        byApplication: [],
+        missed: [{ from: INVOICE, to: UTILITY }],
+        // The utility bar and the logo are compared, and without a row they are listed.
+        onlyOrgLens: [
+          { from: BILLING, to: LOGO },
+          { from: BILLING, to: UTILITY },
+        ],
+        notReported: [{ reason: 'action-override', pairs: 1 }],
+      });
+    });
+
+    it('takes each page of an application with each object of its overrides', () => {
+      // An application that assigns a page to invoices and a page to payments joins each page with each object.
+      const OTHER = key('FlexiPage', 'Billing_Utility_Bar');
+      const result = crossCheck(
+        ofApplication(
+          [
+            row(end('CustomObject', 'Invoice__c'), end('FlexiPage', 'Invoice_Record_Page')),
+            row(end('CustomObject', 'Payment__c'), end('FlexiPage', 'Invoice_Record_Page')),
+          ],
+          [
+            defined(BILLING, PAGE, 'action-override'),
+            defined(BILLING, INVOICE, 'action-override'),
+            defined(BILLING, OTHER, 'action-override'),
+            defined(BILLING, PAYMENT, 'action-override'),
+          ],
+        ),
+      );
+      expect(result).toMatchObject({
+        missed: [],
+        byApplication: [
+          { from: INVOICE, to: PAGE },
+          { from: PAYMENT, to: PAGE },
+        ],
+      });
+    });
+
+    it('compares nothing of an application where the analysis did not read applications', () => {
+      const result = crossCheck({
+        ...ofApplication(
+          [row(end('CustomObject', 'Invoice__c'), end('FlexiPage', 'Invoice_Record_Page'))],
+          [defined(BILLING, PAGE, 'action-override'), defined(BILLING, INVOICE, 'action-override')],
+        ),
+        analysedTypes: TYPES,
+      });
+      // The pair from the object is still counted apart: the application of the snapshot assigns the page.
+      expect(result).toMatchObject({ byApplication: [{ from: INVOICE, to: PAGE }], onlyOrgLens: [], notReported: [] });
+    });
   });
 
   describe('of Apex, the Lightning components and the pages', () => {
@@ -1182,7 +1305,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.coveredByPart +
           result.missed.length +
           result.noMetadata.length +
-          result.throughLookup.length,
+          result.throughLookup.length +
+          result.byApplication.length,
       ).toBe(result.pairs);
       // Only the pair to another standard object is an issue.
       expect(crossCheckIssues(result, TYPES).map(({ details }) => details)).toEqual([
@@ -1236,7 +1360,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         result.missed.length +
         result.notRead.length +
         result.noMetadata.length +
-        result.throughLookup.length,
+        result.throughLookup.length +
+        result.byApplication.length,
     ).toBe(result.pairs);
     expect(result).toMatchObject({ pairs: 3, agreed: 1, coveredByPart: 1, missed: [{ from: POSITIVE, to: STATUS }] });
     // The same rows in another order give the same result.

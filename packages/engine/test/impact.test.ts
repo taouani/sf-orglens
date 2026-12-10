@@ -70,13 +70,13 @@ const outline = (report: ImpactReport): (readonly [string, number, string])[] =>
 const NOT_ANALYSED: readonly (readonly [string, number, boolean])[] = [
   ['ApexPage', 2, true],
   ['AuraDefinitionBundle', 1, true],
-  ['CustomApplication', 1, false],
   ['CustomLabel', 1, false],
   ['CustomLabels', 1, false],
   ['CustomPermission', 1, false],
   ['CustomTab', 1, false],
   ['EmailFolder', 1, false],
   ['ExternalCredential', 1, false],
+  ['FlexiPage', 1, false],
   ['GlobalValueSet', 1, false],
   ['LightningComponentBundle', 2, true],
 ];
@@ -221,9 +221,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ['ApexPage', false],
         ['ApexTrigger', false],
         ['AuraDefinitionBundle', false],
-        ['CustomApplication', false],
         ['CustomTab', false],
         ['ExternalCredential', false],
+        ['FlexiPage', false],
         ['LightningComponentBundle', false],
       ]);
       expect(report).toMatchObject({ complete: false, mayMiss: false });
@@ -409,9 +409,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // trigger of the gate whose statement starts with `Trigger.` added 1 and 2 (decision record 0155), and the class of
       // the gate whose private helper has the name of a method of `Http` 3 and 2 (decision record 0156), and the class of
       // the gate that updates the records of a query of a text 2 and 2 (decision record 0157), and the flow of the gate
-      // that reads the lookup field of a line 4 and 10 (decision record 0159).
-      expect(asked.size).toBe(382);
-      expect(results).toBe(2024);
+      // that reads the lookup field of a line 4 and 10 (decision record 0159). The page the application assigns added 1
+      // and 7: the application in the answers about the page, the object and the tab, and in the answer about the page
+      // the profile and the permission sets that grant the application, and the group that holds the sets (decision
+      // record 0160).
+      expect(asked.size).toBe(383);
+      expect(results).toBe(2031);
       // Of them, 301 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.

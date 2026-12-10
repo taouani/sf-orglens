@@ -49,6 +49,7 @@ export type NotReportedReason =
   | 'name-in-text'
   | 'global-variable'
   | 'action-override'
+  | 'application-tab'
   | 'report-type'
   | 'quick-action'
   | 'credential'
@@ -111,6 +112,14 @@ export interface CrossCheck {
    * issue of the analysis (decision record 0159).
    */
   readonly throughLookup: readonly CrossCheckPair[];
+  /**
+   * Pairs Salesforce reports and the analysis lacks, from an object to a page or a component that overrides an action of
+   * it, where an application of the snapshot assigns it in an override of an action of that object, sorted: the
+   * Lightning page of its records, most of the time. The analysis has a reference from the application to the page and
+   * one to the object (`via` `action-override`), so an answer about the page holds the application, and so does one
+   * about the object. They are no issue of the analysis (decision record 0160).
+   */
+  readonly byApplication: readonly CrossCheckPair[];
   /**
    * Pairs the analysis has, of a kind the API is known to report, for which no row was compared, sorted. Either
    * the analysis found a reference that is none, or the API left one out, or the row is one that is missing or
@@ -395,6 +404,14 @@ function notReported(
     const global = typeOf(to) === 'CustomPermission' || (parent !== undefined && isSetting(parent));
     return global && only(found.vias, 'formula') ? 'global-variable' : null;
   }
+  // Of an application, the test org reported no row to a tab in run 48 of "Live org", though the application of the
+  // fixture project shows the tab of the invoice. What else it reports of an application was not measured: the utility
+  // bar, the asset of the logo and the page an override assigns are compared, and the object, the record type and the
+  // profile of an override are counted as those of an override of an object are, below (decision record 0160).
+  if (type === 'CustomApplication') {
+    if (typeOf(to) === 'CustomTab') return 'application-tab';
+    if (found.vias.has('utility-bar') || found.vias.has('logo')) return null;
+  }
   if (type === 'ValidationRule' && from.attrs?.['active'] === false) return 'inactive-rule';
   // Of a file of workflow rules, the test org reports the custom fields the formula of a field update reads, and
   // nothing else: not what a rule reads or starts, not what an alert, an outbound message or a task names, not the
@@ -441,6 +458,12 @@ function notReported(
 }
 
 const pairId = (from: string, to: string): string => `${from}\u0000${to}`;
+
+/**
+ * The types an override of an application names besides the page or component it assigns: the object, the record type
+ * and the profile it is for (decision record 0160).
+ */
+const NOT_A_PAGE: ReadonlySet<string> = new Set(['CustomObject', 'RecordType', 'Profile']);
 
 /**
  * True for a pair that an expression can give, which this version does not read, and that nothing it reads gives
@@ -564,6 +587,20 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   const notRead: CrossCheckPair[] = [];
   const noMetadata: CrossCheckPair[] = [];
   const throughLookup: CrossCheckPair[] = [];
+  const byApplication: CrossCheckPair[] = [];
+  /**
+   * The pairs of an object and a page or component that an application assigns to it in an override of an action, as
+   * `pairId`. An application can assign several pages to several objects, and each of its pages is taken with each of
+   * its objects (decision record 0160).
+   */
+  const assigned = new Set<string>();
+  for (const [from, targets] of found) {
+    if (typeOf(from) !== 'CustomApplication') continue;
+    const overriding = [...targets].filter(([, one]) => one.vias.has('action-override')).map(([to]) => to);
+    const objects = overriding.filter((to) => typeOf(to) === 'CustomObject');
+    const pages = overriding.filter((to) => !NOT_A_PAGE.has(typeOf(to)));
+    for (const object of objects) for (const page of pages) assigned.add(pairId(object, page));
+  }
   /** True where the flow of the pair names a field that leads to the object of the pair (decision record 0159). */
   const lookupOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean =>
     typeOf(from) === 'Flow' &&
@@ -586,6 +623,8 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       noMetadata.push(pair);
     } else if (lookupOf(pair, targets)) {
       throughLookup.push(pair);
+    } else if (typeOf(pair.from) === 'CustomObject' && assigned.has(pairId(pair.from, pair.to))) {
+      byApplication.push(pair);
     } else {
       missed.push(pair);
     }
@@ -620,6 +659,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     notRead: notRead.sort(byPair),
     noMetadata: noMetadata.sort(byPair),
     throughLookup: throughLookup.sort(byPair),
+    byApplication: byApplication.sort(byPair),
     onlyOrgLens: onlyOrgLens.sort(byPair),
     notReported: [...reasons].sort(([a], [b]) => compare(a, b)).map(([reason, pairs]) => ({ reason, pairs })),
   };

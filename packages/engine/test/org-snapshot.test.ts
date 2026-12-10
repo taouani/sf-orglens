@@ -499,7 +499,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         { type: 'ApexPage', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
         { type: 'ApexTrigger', listed: 3, retrieved: 3, analysed: 6, listing: 'ok', note: null, packaged: 0 },
         { type: 'AuraDefinitionBundle', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
-        { type: 'CustomApplication', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
+        { type: 'CustomApplication', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomField', listed: 59, retrieved: 59, analysed: 59, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomLabel', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomLabels', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
@@ -511,6 +511,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         { type: 'EmailTemplate', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         { type: 'ExternalCredential', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'FieldSet', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
+        { type: 'FlexiPage', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         // A flow is counted with its 60 elements.
         { type: 'Flow', listed: 8, retrieved: 8, analysed: 68, listing: 'ok', note: null, packaged: 0 },
         { type: 'FlowDefinition', listed: 8, retrieved: 8, analysed: 0, listing: 'ok', note: null, packaged: 0 },
@@ -579,7 +580,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(events.filter((event) => event.step === 'listing').length).toBeGreaterThan(5);
       const fromPlan = events.slice(events.findIndex((event) => event.step === 'planned'));
       expect(fromPlan.slice(0, 4)).toEqual([
-        { step: 'planned', snapshot: 1, components: 171, chunks: 1, refreshes: null, takenOver: 0 },
+        { step: 'planned', snapshot: 1, components: 172, chunks: 1, refreshes: null, takenOver: 0 },
         { step: 'retrieved', snapshot: 1, done: 1, chunks: 1 },
         // Before the retrieve of the access components (decision record 0126).
         { step: 'access', snapshot: 1, components: 5, granted: 55 },
@@ -638,7 +639,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
                   SUM(salesforce_id IS NOT NULL) AS ids, SUM(last_modified_at IS NOT NULL) AS dates
              FROM inventory_item WHERE snapshot_id = 1`,
           ),
-        ).toEqual({ items: 171, listed: 171, retrieved: 171, ids: 171, dates: 171 });
+        ).toEqual({ items: 172, listed: 172, retrieved: 172, ids: 172, dates: 172 });
       });
       expect(chunks(dir, 1)).toEqual(['0 done - 1']);
       // Nothing is left of the work: not the lock, and not the folder the files were converted in.
@@ -694,7 +695,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The same keys and the same references. A line of a reference is compared within one snapshot only: an
       // org rewrites the files.
       expect(org.components.map((one) => one.key)).toEqual(folder.components.map((one) => one.key));
-      expect(org.components).toHaveLength(382);
+      expect(org.components).toHaveLength(383);
       // But for a tier: the mock org describes the fields `Name` of the account and of the invoice and the fields
       // `OwnerId` and `CreatedDate` of the invoice, which no file of the project defines, and the description of the
       // account names the field `AccountId` of the contact behind its child relationship `Contacts`. The code of Apex
@@ -717,7 +718,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(20);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(977);
+      expect(org.references).toHaveLength(980);
       // The classes and triggers among them: 35 with 159 members, and 569 references of them, which the answer key
       // holds, three of them a stretch (`extraction-apex-resolver.test.ts`), and one the named credential of a
       // callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark: two test classes
@@ -780,8 +781,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The 12 components of the two files of workflow rules are read as XML too, with 21 references, and so are
       // the 2 record types, the field set and the 5 records of custom metadata, with 33, and the email template,
       // the report type and the quick action, with 26, the named credential, with the external credential it signs
-      // in with, and the profile, the two permission sets, the muting permission set and the group, with 40.
-      const xml = { failedFiles: 0, references: 151, unresolved: 0, pathsNotFollowed: 0, texts: null };
+      // in with, the profile, the two permission sets, the muting permission set and the group, with 40, and the
+      // application, with the page it assigns, the object of that page and its tab (decision record 0160).
+      const xml = { failedFiles: 0, references: 154, unresolved: 0, pathsNotFollowed: 0, texts: null };
       // The formulas of 35 fields and rules, of 7 elements of flows, of 2 workflow rules and 2 field updates and of
       // the quick action: 82 names, 19, 12 and 1. Of the 135 references of flows, the other 116 are of the reader
       // of flows. One path of a flow is not followed.
@@ -812,11 +814,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(fromOrg.analysis).toEqual({
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
-        components: 390,
-        references: 977,
+        components: 391,
+        references: 980,
         complete: true,
         origins: [
-          { origin: 'parser:xml', components: 107, ...xml },
+          { origin: 'parser:xml', components: 108, ...xml },
           { origin: 'parser:formula', ...formula },
           { origin: 'parser:flow', ...flow },
           { origin: 'parser:apex', ...apex },
@@ -825,11 +827,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ],
       });
       expect(fromFolder.analysis).toMatchObject({
-        components: 382,
-        references: 977,
+        components: 383,
+        references: 980,
         complete: true,
         origins: [
-          { origin: 'parser:xml', components: 105, ...xml },
+          { origin: 'parser:xml', components: 106, ...xml },
           { origin: 'parser:formula', ...formula },
           { origin: 'parser:flow', ...flow },
           { origin: 'parser:apex', ...apex },
@@ -857,6 +859,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       };
       const ofPhase3 = { ApexPage: 2, AuraDefinitionBundle: 1, LightningComponentBundle: 2 };
       const ofPhase4 = { MutingPermissionSet: 1, PermissionSet: 2, PermissionSetGroup: 1, Profile: 1 };
+      // The application, which the gate reads (decision record 0160).
+      const ofGate = { CustomApplication: 1 };
       expect(analysed(fromOrg)).toEqual({
         ApexClass: 188,
         ApexTrigger: 6,
@@ -868,6 +872,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ...ofPhase2,
         ...ofPhase3,
         ...ofPhase4,
+        ...ofGate,
       });
       expect(analysed(fromFolder)).toEqual({
         ApexClass: 188,
@@ -880,6 +885,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ...ofPhase2,
         ...ofPhase3,
         ...ofPhase4,
+        ...ofGate,
       });
     });
 

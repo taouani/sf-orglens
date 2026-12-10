@@ -53,6 +53,7 @@ import {
 } from './aura.ts';
 import { buildApexSchema, describedModel, type MetadataRecord } from './apex-schema.ts';
 import type { ApexReader, Problem, Span, Unit } from './apex-syntax.ts';
+import { readApplication } from './applications.ts';
 import { readRecord } from './custom-metadata.ts';
 import { readEmailTemplate } from './email-templates.ts';
 import { holdsNoContent, readFlow, type FlowReading } from './flows.ts';
@@ -198,6 +199,7 @@ function ownText(source: string, starts: readonly number[], parts: readonly Apex
 
 /** The types whose files are XML and are read as such. A component of another type gets a row and nothing else. */
 const ANALYSED: ReadonlySet<string> = new Set([
+  'CustomApplication',
   'CustomObject',
   'CustomField',
   'CustomMetadata',
@@ -508,6 +510,7 @@ export function analyseSource(
     if (!ANALYSED.has(type)) return null;
     try {
       if (type === 'CustomObject') return readObject(document, element);
+      if (type === 'CustomApplication') return readApplication(document, element);
       if (type === 'CustomField') return readField(document, element, beforeDot(fullName));
       if (type === 'ValidationRule') return readRule(document, element, beforeDot(fullName));
       if (type === 'RecordType') return readRecordType(document, element, beforeDot(fullName));
