@@ -782,8 +782,10 @@ analyser. It checks that:
   a verdict for exactly each component that a reference of the key leads from to what it takes away, which the commit
   does not change itself, by the rules above. A commit that takes members away from classes it keeps starts from `base`
   too, and has a verdict for each component that refers to such a member and is not taken away itself; its `alone` is
-  the verdict of the rules, and a verdict that differs from it is `reached`. Every type of the project is added, removed
-  and changed by some commit, apart from the file of labels, which no commit can add while the project has it;
+  the verdict of the rules, and a verdict that differs from it is `reached`, where the commit puts a member of the same
+  kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
+  type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
+  add while the project has it;
 - the numbers this page quotes are the numbers of the key: 974 references (112 of Phase 1, 222 of Phase 2, 600 of
   Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 122 negatives and 9 unknowns, in 157
   components, the sharing of 34 classes and the modes of 13 statements, and 9 commits with 125 verdicts;

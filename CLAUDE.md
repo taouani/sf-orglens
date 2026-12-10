@@ -161,9 +161,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   fits by the number of arguments, is an `unresolved` reference, `probable`, with the class, the method and the number
   of arguments in `attrs.class`, `attrs.method` and `attrs.arguments`, where no method every value, every exception or
   an enum has can run for it (`missing`) and the class is of the namespace of the code. A type written with `System.` is
-  never a class of the snapshot (decision record 0152). Where the class, or one it extends, extends or implements a
-  class or an interface that the snapshot does not hold, but `Exception`, which can give it the method, the reference
-  has `attrs.outside` (decision record 0153). A variable or a constant that code reads or sets through a class whose
+  never a class of the snapshot (decision record 0152). Where something the snapshot does not hold can give the class
+  the method, a class that the class or one it extends extends, but `Exception`, or for an abstract class or an
+  interface an interface too, the reference has `attrs.outside`, and a `new` or a `super(...)` of a class that declares
+  no constructor, with more arguments than such a class takes, none or two for what may be an exception, is kept too
+  (decision record 0153). A variable or a constant that code reads or sets through a class whose
   code is not read reads or writes the class, `Label.Name`, `Label.ns.Name` and `Page.Name` refer to the custom label
   and the Visualforce page, with the `via` `token`, unless code of the name `Label` or `Page` hides the namespace, and
   the file of a lookup field says where it leads only where it names the object or is a hierarchy field: otherwise the
@@ -409,19 +411,19 @@ packages/cli   the `orglens` binary                            imports only `@sf
   (`judgeChain`), the strongest of every way its level found it by (`ways` of the walk), and a class, a flow or a
   constructor also the strongest of the part it is listed with and of what it holds of its depth or nearer. What the
   start holds besides the component, the flow of an element or the constructors of an initialiser, still works. Each
-  line has a test, and a test holds every verdict of key v5 against the references of the key. A change of type is of
-  a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`. Between two commits, a
-  removed component is judged on its delete, and a field whose type changed on that change, with the type of the first
-  commit (`api/changes.ts`, decision record 0123), and `counts.verdicts` adds up the verdicts of the answers. A result
-  that the second commit removes as well is `reached`, and so is one it changes so that nothing of it names a removed
-  field or object any more (`SecondCommit` of `engines/rules.ts`). Of a method, a constructor, a variable or a property
-  that the second commit takes away from a class it keeps, a result is judged by the rules where the second commit
-  still calls it by the class or as a call the class does not declare (decision records 0143 and 0152), `reached` where
-  it names a member of the class of the same kind and name in its place, or changes so that it calls the method no more,
-  and `unknown` where the class can have the method from what it extends or implements outside the snapshot
-  (`attrs.outside` of the call). A changed result of a removed variable or property is `reached` where no file of it in
-  the second snapshot holds the name as a word, and `unknown` where one does (`memberNaming` of `api/changes.ts`,
-  decision record 0153). Any other is judged as the rules say.
+  line has a test, and a test holds every verdict of key v5, or its `alone`, against the references of the key. A change
+  of type is of a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`. Between two
+  commits, a removed component is judged on its delete, and a field whose type changed on that change, with the type of
+  the first commit (`api/changes.ts`, decision record 0123), and `counts.verdicts` adds up the verdicts of the answers.
+  A result that the second commit removes as well is `reached`, and so is one it changes so that nothing of it names a
+  removed field or object any more (`SecondCommit` of `engines/rules.ts`). Of a method, a constructor, a variable or a
+  property that the second commit takes away from a class it keeps, a result is judged by the rules where the second
+  commit still calls it by the class or as a call the class does not declare (decision records 0143 and 0152), `reached`
+  where it names a member of the class of the same kind and name in its place, or is of Apex and changes so that no
+  reference shows a call of the method, and `unknown` where the class can have the method from what the snapshot does
+  not hold (`attrs.outside` of the call). A changed result of Apex of a removed variable or property is `reached` where
+  no file of it in the second snapshot holds the name as a word, and `unknown` where one does (`memberNaming` of
+  `api/changes.ts`, decision record 0153). Any other is judged as the rules say.
   `--fail-on refused|breaks|unknown` ends the command with `3` where a result has that verdict or a stronger one,
   before any `5`, and the JSON stays as it is. A test holds the rules against what the test org said of the validations
   of the history in run 39 of "Live org" (`rules-validations.test.ts`, decision record 0124): no line contradicts it.

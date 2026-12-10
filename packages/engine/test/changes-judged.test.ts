@@ -244,22 +244,69 @@ describe('a member that the second commit takes away from a class it keeps (deci
     [`${DIR}/classes/${name}.cls-meta.xml`]: CLASS_META,
   });
   const lamp = (members: string): Record<string, string> => apex('Lamp', `public virtual class Lamp {\n${members}}\n`);
+  /** An inner class of `Lamp`, whose method calls `shine()` of its outer class with nothing in front. */
+  const globe = (body: string): string =>
+    `    public class Globe {\n        public Object spins() {\n            ${body}\n        }\n    }\n`;
   const LAMP_FIRST =
     '    public static Integer level = 1;\n    public static Integer kindle = 2;\n    public static Integer wax = 3;\n' +
+    '    public static Integer café = 5;\n' +
+    '    public static Integer dimmer {\n        get {\n            return 1;\n        }\n    }\n' +
     '    public Lamp() {}\n    public Lamp(Integer level) {}\n' +
     '    public static Integer shine() {\n        return 2;\n    }\n' +
-    '    public Integer flicker() {\n        return 3;\n    }\n';
+    '    public static Integer glare(Integer times) {\n        return times;\n    }\n' +
+    '    public Integer flicker() {\n        return 3;\n    }\n' +
+    globe('return shine();');
   const LAMP_SECOND =
     '    public static Integer level {\n        get {\n            return 1;\n        }\n    }\n' +
+    '    public static Integer dimmer = 1;\n' +
     '    public Lamp() {}\n    public Lamp(Integer level, Integer more) {}\n' +
-    '    public static Integer shine(Integer more) {\n        return 2 + more;\n    }\n';
+    '    public static Integer shine(Integer more) {\n        return 2 + more;\n    }\n' +
+    '    public static Integer glare(String times) {\n        return 0;\n    }\n' +
+    globe('Object kept = shine();\n            return kept;');
   const beacon = (members: string): Record<string, string> =>
     apex(
       'Beacon',
       `public class Beacon implements Schedulable {\n    public void execute(SchedulableContext context) {}\n${members}}\n`,
     );
-  const method = (name: string, body: string): string =>
-    `    public static Object ${name}() {\n        ${body}\n    }\n`;
+  /** A class that declares one constructor, which the second commit takes away, and one that calls it as `super`. */
+  const spark = (members: string): Record<string, string> =>
+    apex('Spark', `public virtual class Spark {\n${members}}\n`);
+  const tinder = (heat: number): Record<string, string> =>
+    apex(
+      'Tinder',
+      `public class Tinder extends Spark {\n    public Tinder() {\n        super(${String(heat)});\n    }\n}\n`,
+    );
+  /** An interface that loses its method, and an abstract class that implements it without declaring it. */
+  const glow = (members: string): Record<string, string> => apex('Glow', `public interface Glow {\n${members}}\n`);
+  /** An abstract class that implements an interface of Salesforce, and a class that extends a class of no snapshot. */
+  const shade = (members: string): Record<string, string> =>
+    apex('Shade', `public abstract class Shade implements Schedulable {\n${members}}\n`);
+  const glimmer = (members: string): Record<string, string> =>
+    apex('Glimmer', `public class Glimmer extends Sconce {\n${members}}\n`);
+  /** A class with an `@AuraEnabled` method, and an Aura component whose JavaScript calls it. */
+  const lantern = (members: string): Record<string, string> => apex('Lantern', `public class Lantern {\n${members}}\n`);
+  const lanternBox = (text: string): Record<string, string> => ({
+    [`${DIR}/aura/lanternBox/lanternBox.cmp`]: `<aura:component controller="Lantern">\n    <div>${text}</div>\n</aura:component>\n`,
+    [`${DIR}/aura/lanternBox/lanternBox.cmp-meta.xml`]: meta(
+      'AuraDefinitionBundle',
+      '    <apiVersion>65.0</apiVersion>\n',
+    ),
+    [`${DIR}/aura/lanternBox/lanternBoxController.js`]:
+      "({\n    go: function (component) {\n        $A.enqueueAction(component.get('c.shimmer'));\n    }\n})\n",
+  });
+  /** A trigger that calls `shine()` by the name of its class. */
+  const lighter = (body: string): Record<string, string> => ({
+    [`${DIR}/triggers/Lighter.trigger`]: `trigger Lighter on Account (before insert) {\n    ${body}\n}\n`,
+    [`${DIR}/triggers/Lighter.trigger-meta.xml`]: meta(
+      'ApexTrigger',
+      '    <apiVersion>65.0</apiVersion>\n    <status>Active</status>\n',
+    ),
+  });
+  /** A class that extends a class that extends `Lamp`, and calls `flicker()` with nothing in front. */
+  const taper = (body: string): Record<string, string> =>
+    apex('Taper', `public class Taper extends Wick {\n    public Object flares() {\n        ${body}\n    }\n}\n`);
+  const method = (name: string, body: string, params = ''): string =>
+    `    public static Object ${name}(${params}) {\n        ${body}\n    }\n`;
   // Left as it is: it calls and reads what the second commit takes away, or replaces by a member of the same name.
   const KEEPER = apex(
     'Keeper',
@@ -267,12 +314,19 @@ describe('a member that the second commit takes away from a class it keeps (deci
       method('shines', 'return Lamp.shine();') +
       method('builds', 'return new Lamp(5);') +
       method('levels', 'return Lamp.level;') +
+      method('dims', 'return Lamp.dimmer;') +
+      method('glares', 'return Lamp.glare(1);') +
       method('snuffs', 'return new Beacon().snuff();') +
+      method('fades', 'return one.fade();', 'Shade one') +
+      method('glints', 'return new Glimmer().glint();') +
       '}\n',
   );
   /** A class the second commit changes, one method for each way of the change. */
-  const tender = (methods: readonly (readonly [string, string])[]): Record<string, string> =>
-    apex('Tender', `public class Tender {\n${methods.map(([name, body]) => method(name, body)).join('')}}\n`);
+  const tender = (methods: readonly (readonly [string, string, string?])[]): Record<string, string> =>
+    apex(
+      'Tender',
+      `public class Tender {\n${methods.map(([name, body, params]) => method(name, body, params)).join('')}}\n`,
+    );
   const TENDER_FIRST = tender([
     ['flicks', 'return new Wick().flicker();'],
     ['keeps', 'return new Wick().flicker();'],
@@ -280,6 +334,9 @@ describe('a member that the second commit takes away from a class it keeps (deci
     ['builds', 'return new Lamp(1);'],
     ['kindles', 'return Lamp.kindle;'],
     ['waxes', 'return Lamp.wax;'],
+    ['sips', 'return Lamp.café;'],
+    ['sparks', 'return new Spark(1);'],
+    ['glows', 'return one.glow();', 'Candle one'],
   ]);
   const TENDER_SECOND = tender([
     // Away from the method.
@@ -294,6 +351,12 @@ describe('a member that the second commit takes away from a class it keeps (deci
     ['kindles', 'return 0;'],
     // Away from the variable, to a local of its name.
     ['waxes', 'Integer wax = 0;\n        return wax;'],
+    // Away from a variable whose name is not of ASCII.
+    ['sips', 'return 0;'],
+    // Changed, and still makes the class with an argument, which it no longer has a constructor for.
+    ['sparks', 'Object kept = new Spark(2);\n        return kept;'],
+    // Changed, and still calls the method on a value of an abstract class that implements the interface.
+    ['glows', 'Object kept = one.glow();\n        return kept;', 'Candle one'],
   ]);
 
   let report: ChangesReport;
@@ -305,15 +368,38 @@ describe('a member that the second commit takes away from a class it keeps (deci
       'sfdx-project.json': PROJECT_JSON,
       'orglens.toml': 'schema_version = 1\n[sources.work]\nkind = "git"\n',
       ...lamp(LAMP_FIRST),
-      ...apex('Wick', 'public class Wick extends Lamp {}\n'),
+      ...apex('Wick', 'public virtual class Wick extends Lamp {}\n'),
+      ...taper('return flicker();'),
       ...beacon('    public Integer snuff() {\n        return 4;\n    }\n'),
+      ...spark('    public Spark(Integer heat) {}\n'),
+      ...tinder(1),
+      ...glow('    Integer glow();\n'),
+      ...apex('Candle', 'public abstract class Candle implements Glow {}\n'),
+      ...shade('    public Integer fade() {\n        return 1;\n    }\n'),
+      ...glimmer('    public Integer glint() {\n        return 1;\n    }\n'),
+      ...lantern('    @AuraEnabled\n    public static Integer shimmer() {\n        return 1;\n    }\n'),
+      ...lanternBox('first'),
+      ...lighter('Lamp.shine();'),
       ...KEEPER,
       ...TENDER_FIRST,
     })) {
       repo.write(path, content);
     }
     const base = repo.commit('first');
-    for (const [path, content] of Object.entries({ ...lamp(LAMP_SECOND), ...beacon(''), ...TENDER_SECOND })) {
+    for (const [path, content] of Object.entries({
+      ...lamp(LAMP_SECOND),
+      ...taper('Object kept = flicker();\n        return kept;'),
+      ...beacon(''),
+      ...spark(''),
+      ...tinder(2),
+      ...glow(''),
+      ...shade(''),
+      ...glimmer(''),
+      ...lantern(''),
+      ...lanternBox('second'),
+      ...lighter('Object kept = Lamp.shine();'),
+      ...TENDER_SECOND,
+    })) {
       repo.write(path, content);
     }
     const head = repo.commit('second');
@@ -321,13 +407,16 @@ describe('a member that the second commit takes away from a class it keeps (deci
     report = await workspace.impactOfChanges('work', { base, head });
   }, 60_000);
 
-  /** The verdict and the reason of each member of a class that the answer about a lost member finds. */
+  /**
+   * The verdict and the reason of each result that the answer about a lost member finds, but the classes its members
+   * bring, which take the strongest verdict of what they hold.
+   */
   const judged = (key: string): Record<string, string> => {
     const answer = report.changes.find((one) => one.key === key)?.answer;
     expect(answer?.change, key).toEqual({ kind: 'delete' });
     return Object.fromEntries(
       (answer?.results ?? [])
-        .filter((result) => result.key.includes('#'))
+        .filter((result) => !/^ApexClass:[^#]*$/u.test(result.key))
         .map((result) => [result.key, `${String(result.verdict)}: ${String(result.why)}`]),
     );
   };
@@ -342,12 +431,20 @@ describe('a member that the second commit takes away from a class it keeps (deci
       report.changes.filter((one) => one.partOf !== null && one.change === 'removed').map((one) => one.key),
     ).toEqual([
       'ApexClass:beacon#method:snuff()',
+      'ApexClass:glimmer#method:glint()',
+      'ApexClass:glow#method:glow()',
       'ApexClass:lamp#ctor:(integer)',
       'ApexClass:lamp#method:flicker()',
+      'ApexClass:lamp#method:glare(integer)',
       'ApexClass:lamp#method:shine()',
+      'ApexClass:lamp#prop:dimmer',
+      'ApexClass:lamp#var:café',
       'ApexClass:lamp#var:kindle',
       'ApexClass:lamp#var:level',
       'ApexClass:lamp#var:wax',
+      'ApexClass:lantern#method:shimmer()',
+      'ApexClass:shade#method:fade()',
+      'ApexClass:spark#ctor:(integer)',
     ]);
   });
 
@@ -356,20 +453,42 @@ describe('a member that the second commit takes away from a class it keeps (deci
       'ApexClass:tender#method:flicks()': NO_LONGER,
       // On a value of a class that extends the class, which declares no such method either.
       'ApexClass:tender#method:keeps()': REFUSED,
+      // With nothing in front, in a class that extends a class that extends the class.
+      'ApexClass:taper#method:flares()': REFUSED,
     });
+    // On a value of an abstract class that implements the interface that loses the method, without declaring it.
+    expect(judged('ApexClass:glow#method:glow()')).toEqual({ 'ApexClass:tender#method:glows(candle)': REFUSED });
   });
 
   it('is reached where the second commit names a member of the same name, and refused where the call fits none', () => {
     expect(judged('ApexClass:lamp#method:shine()')).toEqual({
       'ApexClass:tender#method:shines()': BY_NAME,
       'ApexClass:keeper#method:shines()': REFUSED,
+      // With nothing in front, in a class inside the class, which the second commit changes.
+      'ApexClass:lamp#inner:globe': REFUSED,
+      'ApexClass:lamp#inner:globe/method:spins()': REFUSED,
+      // By the name of the class, in a trigger the second commit changes.
+      'ApexTrigger:lighter': REFUSED,
     });
     expect(judged('ApexClass:lamp#ctor:(integer)')).toEqual({
       'ApexClass:tender#method:builds()': BY_NAME,
       'ApexClass:keeper#method:builds()': REFUSED,
     });
-    // A property of the name takes the place of the variable, and its reader compiles as before.
+    // A property of the name takes the place of the variable, and a variable that of the property: their readers
+    // compile as before.
     expect(judged('ApexClass:lamp#var:level')).toEqual({ 'ApexClass:keeper#method:levels()': BY_NAME });
+    expect(judged('ApexClass:lamp#prop:dimmer')).toEqual({ 'ApexClass:keeper#method:dims()': BY_NAME });
+    // Only the number of arguments is held against the method of the name (point 8): an `Integer` given to a
+    // `String` is taken as a call of it.
+    expect(judged('ApexClass:lamp#method:glare(integer)')).toEqual({ 'ApexClass:keeper#method:glares()': BY_NAME });
+  });
+
+  it('is refused where a caller still makes a class with arguments for a constructor it lost', () => {
+    // A class that declares no constructor has none with arguments: a `new` and a `super(...)` with one are kept.
+    expect(judged('ApexClass:spark#ctor:(integer)')).toEqual({
+      'ApexClass:tender#method:sparks()': REFUSED,
+      'ApexClass:tinder#ctor:()': REFUSED,
+    });
   });
 
   it('reads the text for a variable read no more, and cannot tell where the text or the class leaves it open', () => {
@@ -377,7 +496,26 @@ describe('a member that the second commit takes away from a class it keeps (deci
     // a word, nothing reads it. Where one does, as a local of the name, a read that remains cannot be told from none.
     expect(judged('ApexClass:lamp#var:kindle')).toEqual({ 'ApexClass:tender#method:kindles()': NO_LONGER });
     expect(judged('ApexClass:lamp#var:wax')).toEqual({ 'ApexClass:tender#method:waxes()': CANNOT_TELL });
-    // The class implements an interface of Salesforce, which the analysis does not know the methods of.
-    expect(judged('ApexClass:beacon#method:snuff()')).toEqual({ 'ApexClass:keeper#method:snuffs()': CANNOT_TELL });
+    // A name that is not of ASCII is read as any other.
+    expect(judged('ApexClass:lamp#var:café')).toEqual({ 'ApexClass:tender#method:sips()': NO_LONGER });
+  });
+
+  it('cannot tell where what the class extends, or an abstract class implements, outside the snapshot can give it', () => {
+    // A class that extends a class the snapshot does not hold.
+    expect(judged('ApexClass:glimmer#method:glint()')).toEqual({ 'ApexClass:keeper#method:glints()': CANNOT_TELL });
+    // An abstract class that implements an interface of Salesforce need not declare its methods.
+    expect(judged('ApexClass:shade#method:fade()')).toEqual({ 'ApexClass:keeper#method:fades(shade)': CANNOT_TELL });
+    // A class that is not abstract declares every method of an interface it implements: one it no longer declares is
+    // gone.
+    expect(judged('ApexClass:beacon#method:snuff()')).toEqual({ 'ApexClass:keeper#method:snuffs()': REFUSED });
+  });
+
+  it('judges a component of another type than Apex by the rules where the second commit changes it', () => {
+    // The JavaScript of an Aura component names the method in a text, which leaves nothing where the class no longer
+    // declares it: a change of its markup does not show that it calls the method no more.
+    expect(judged('ApexClass:lantern#method:shimmer()')).toEqual({
+      'AuraDefinitionBundle:lanternbox':
+        'breaks: The JavaScript names it in a text, which nothing checks before the component runs.',
+    });
   });
 });

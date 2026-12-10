@@ -54,12 +54,14 @@ gate on `unknown`, and these results no longer name the property.
 
 ## Conditions
 
-One machine, Linux x64, a virtual machine with 4 cores, Node.js v24.22.3, SQLite with the default driver, the
-codebases at the commits `fixtures/corpora.toml` pins, from the source of the engine. One run of each codebase with the
-change, and one run of nebula-logger with the code before it. A commit of nebula-logger took 4.5 to 7.2 seconds with
-the change and 4.6 to 7.1 without it, 105.0 and 103.4 seconds in all `[history]`. The note of Phase 4 has 3.6 to 5.0
-and 83.2 in all; I did not look into why the runs of both versions here took longer, and the times are not part of the
-pass mark.
+One machine, Linux x64, a virtual machine with 4 cores, Node.js v24.22.3, SQLite with the default driver, the codebases
+at the commits `fixtures/corpora.toml` pins, from the source of the engine. One run of each codebase with the change,
+one more of both after the review of its pull request had made a changed component of another type than Apex judged by
+the rules, a call on an abstract class read through the interface it implements, and a `new` with arguments of a class
+that declares no constructor kept, which gave the same numbers, and one run of nebula-logger with the code before it. In
+the first run with the change, a commit of nebula-logger took 4.5 to 7.2 seconds and 4.6 to 7.1 without it, 105.0 and
+103.4 seconds in all `[history]`. The note of Phase 4 has 3.6 to 5.0 and 83.2 in all; I did not look into why the runs
+of both versions here took longer, and the times are not part of the pass mark.
 
 ## Limits
 

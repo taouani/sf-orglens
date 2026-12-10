@@ -36,6 +36,9 @@ import { analysedSnapshot, impactOf, type ImpactQuery, type ImpactReport } from 
  */
 const NAMES_LEFT_UNRESOLVED: ReadonlySet<string> = new Set(['CustomField', 'CustomObject']);
 
+/** The types whose code the second commit is read for, where it no longer names a member (decision record 0153). */
+const APEX_TYPES: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
+
 /** The kinds of the members of a class whose removal the second commit is read for (decision record 0153). */
 const MEMBER_KINDS: ReadonlySet<string> = new Set(['method', 'ctor', 'prop', 'var']);
 
@@ -102,7 +105,8 @@ function memberNaming(
   differs: ReadonlySet<ComponentKey>,
   mentions: (paths: readonly string[], name: string) => boolean,
 ): (result: ComponentKey) => Naming {
-  // The classes that extend the class of the member, at any depth, which a call of it can be made on.
+  // The classes that extend the class of the member, or implement it, at any depth, which a call of it can be made on:
+  // an abstract class that implements an interface need not declare its methods.
   const within = new Map<string, boolean>();
   const isWithin = (key: string): boolean => {
     if (key === member.holder || key.startsWith(`${member.holder}#`) || key.startsWith(`${member.holder}/`))
@@ -116,7 +120,7 @@ function memberNaming(
         ? []
         : head
             .referencesFrom(found.id)
-            .filter((one) => one.kind === 'extends' && one.to !== null)
+            .filter((one) => (one.kind === 'extends' || one.kind === 'implements') && one.to !== null)
             .map((one) => one.to as string);
     const answer = supers.some(isWithin);
     within.set(key, answer);
@@ -154,6 +158,9 @@ function memberNaming(
     if (references.some(sameName)) return 'by-name';
     const components = head.components(from);
     if (!components.some((one) => differs.has(one.key))) return 'still';
+    // Only Apex leaves a call of a member a class does not declare: a reader of another type, such as an Aura component
+    // that names a method in its JavaScript, gives nothing for it, so a change of it shows nothing.
+    if (!APEX_TYPES.has(parseKey(result).type)) return 'still';
     if (member.kind === 'method' || member.kind === 'ctor' || member.name === null) return 'no-more';
     const paths = [...new Set(components.flatMap((one) => (one.version?.path ? [one.version.path] : [])))];
     return paths.length > 0 && !mentions(paths, member.name) ? 'no-more' : 'cannot-tell';
@@ -333,7 +340,8 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
     headTree ??= snapshotTree(store, snapshots.head);
     headFiles ??= new Set(headTree.files);
     const [tree, files] = [headTree, headFiles];
-    const word = new RegExp(`(?<![A-Za-z0-9_])${name.replace(/[^A-Za-z0-9_]/gu, '\\$&')}(?![A-Za-z0-9_])`, 'iu');
+    // Only the characters of the syntax of a pattern are escaped: in a pattern of Unicode, any other escape is an error.
+    const word = new RegExp(`(?<![A-Za-z0-9_])${name.replace(/[$()*+.?[\\\]^{|}]/gu, '\\$&')}(?![A-Za-z0-9_])`, 'iu');
     return paths.some((path) => {
       if (!texts.has(path)) {
         try {

@@ -1696,17 +1696,21 @@ The example is shortened, as the one above is.
   deletes the two in one deploy, and so is a result found only through such a one, which the answer about that removal
   judges. Of a removed field, or an object that holds nothing but fields, a result that the second commit changes so
   that nothing of it names the component any more is `reached` where its references to the component are, and the
-  reason says so. Of a method, a constructor, a variable or a property that the second commit takes away from a class
-  it keeps (decision record [0153](adr/0153-a-member-a-class-loses-is-traced-into-the-second-commit.md)), a result is
-  judged as `--change delete` judges it where the second commit still calls it, by the class or on a value of it or of
-  a class that extends it. It is `reached` where the second commit names a member of the class of the same kind and
-  name in its place, such as a method of the name with another parameter or a property in the place of a variable,
-  with the reason "The second commit names a member of the same name in the place of what the change takes away.",
-  and where it changes the result so that it calls the method or the constructor no more. It is `unknown`, with the
-  reason "Whether the second commit still names what the change takes away cannot be told.", where the class can have
-  the method from what it extends or implements outside the snapshot. A name a class does not declare leaves no
-  reference, so of a removed variable or property, a result that the second commit changes is `reached` where no file
-  of it in the second commit holds the name as a word, and `unknown` where one still does, as a local of the name.
+  reason says so. Of a method, a constructor, a variable or a property that the second commit takes away from a class it
+  keeps (decision record [0153](adr/0153-a-member-a-class-loses-is-traced-into-the-second-commit.md)), a result is
+  judged as `--change delete` judges it where the second commit still calls it: by the class, on a value of it, of a
+  class inside it or of a class that extends or implements it, or with nothing in front in one of them. It is `reached`
+  where the second commit names a member of the class of the same kind and name in its place, such as a method of the
+  name with another parameter or a property in the place of a variable, with the reason "The second commit names a
+  member of the same name in the place of what the change takes away.", and where it changes a class or a trigger so
+  that no call of the method or the constructor shows in it any more. A component of another type that the second commit
+  changes, such as an Aura component that names the method in its JavaScript, is judged as `--change delete` judges it,
+  since nothing of it shows a call of a method that is gone. It is `unknown`, with the reason "Whether the second commit
+  still names what the change takes away cannot be told.", where the class can have the method from what the snapshot
+  does not hold: a class it extends, or for an abstract class an interface it implements. A name a class does not
+  declare leaves no reference, so of a removed variable or property, a class or a trigger that the second commit changes
+  is `reached` where no file of it in the second commit holds the name as a word, and `unknown` where one still does, as
+  a local of the name.
   A result that the second commit leaves as it was, or changes and still names the component, is judged as
   `--change delete` judges it, and so is a changed result of the delete of anything else: the analysis may keep
   nothing of a name that the second snapshot does not define, such as a call of a removed class, so it cannot be told

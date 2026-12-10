@@ -2172,6 +2172,21 @@ const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdi
   'type WorkflowRule time': 'refused',
   'type WorkflowTask time': 'refused',
 };
+
+/** The kind and the name of a member of a class, the name folded and without parameters, `null` for a constructor. */
+function memberOfKey(key: ComponentKey): { readonly kind: string; readonly name: string | null } {
+  const last = parseKey(key).subs.at(-1);
+  if (last === undefined) return { kind: '', name: null };
+  if (last.kind === 'ctor') return { kind: last.kind, name: null };
+  return { kind: last.kind, name: last.kind === 'method' ? last.name.slice(0, last.name.indexOf('(')) : last.name };
+}
+
+/** Whether two members are of one kind and name, a variable and a property being of one kind. */
+const sameMember = (one: ReturnType<typeof memberOfKey>, other: ReturnType<typeof memberOfKey>): boolean => {
+  const family = (kind: string): string => (kind === 'prop' ? 'var' : kind);
+  return family(one.kind) === family(other.kind) && one.name === other.name;
+};
+
 const STRENGTH = ['reached', 'breaks', 'refused'] as const;
 
 describe('the history of the project', () => {
@@ -2406,6 +2421,22 @@ describe('the history of the project', () => {
           wrong.push(`${change.commit}: ${verdict.from} on ${verdict.of} is ${String(strongest)}`);
         if (verdict.alone !== undefined && verdict.verdict !== 'reached')
           wrong.push(`${change.commit}: ${verdict.from} on ${verdict.of} reads the second commit, and is not reached`);
+        // And it is reached only where the commit puts a member of the same kind and name in the place of the part, or
+        // changes the result, and the part is a method or a constructor, which a call of leaves a reference where it
+        // remains (decision record 0153). The key cannot say whether a changed result still names a variable.
+        if (verdict.alone !== undefined) {
+          const holder = change.changed.find((one) => one.removed.includes(verdict.of));
+          const member = memberOfKey(verdict.of);
+          const byName = holder?.parts.some(
+            (part) => !holder.removed.includes(part) && sameMember(memberOfKey(part), member),
+          );
+          const changes = change.changed.some(
+            (one) => one.component === verdict.from || one.parts.includes(verdict.from),
+          );
+          const noMore = changes && (member.kind === 'method' || member.kind === 'ctor');
+          if (byName !== true && !noMore)
+            wrong.push(`${change.commit}: ${verdict.from} on ${verdict.of} is reached, and the commit gives no reason`);
+        }
       }
     }
     expect(wrong).toEqual([]);
