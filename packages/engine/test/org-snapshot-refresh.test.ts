@@ -335,33 +335,65 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await expectSameAsWhole(dir, refresh);
     });
 
-    it('plans its chunks as a whole snapshot does, and only then leaves out what it takes over', async () => {
-      // What Salesforce hands out of a translation can depend on what else the same retrieve asks for (run 45 of "Live
-      // org", decision record 0133). So each chunk of a refresh asks for what the chunk of a whole snapshot asks for,
-      // without what is taken over, and a chunk that holds nothing else is no retrieve.
+    it('plans the chunks of what it does not take over by the sizes of the snapshot before, as a whole one does', async () => {
+      // A translation is retrieved again with what it translates (decision record 0161), so a chunk can start anywhere,
+      // and the chunks of a refresh hold only what it does not take over (decision record 0165).
       const tuning = { chunkWeight: 40 };
       const dir = workspaceDir();
-      await snap(dir, { tuning });
-      const whole = chunkRetrieves();
+      const first = await snap(dir, { tuning });
+      const estimated = chunkRetrieves();
+      // The first snapshot of the source plans by the estimates, and keeps what each component came back with.
+      expect(issueOf(first, 'CHUNKS_SIZED')).toBeUndefined();
+      const sizeOf = (snapshot: number, type: string, fullName: string): unknown =>
+        reading(dir, (store) =>
+          store.get(
+            'SELECT files, bytes FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ?',
+            snapshot,
+            type,
+            fullName,
+          ),
+        );
+      const firstFiles = filesOf(dir, 1);
+      const bytesOf = (...paths: string[]): number =>
+        paths.reduce((sum, path) => sum + Buffer.byteLength(firstFiles[path] ?? ''), 0);
+      expect(sizeOf(1, 'ApexClass', 'InvoiceService')).toEqual({
+        files: 2,
+        bytes: bytesOf('classes/InvoiceService.cls', 'classes/InvoiceService.cls-meta.xml'),
+      });
+      expect(sizeOf(1, 'CustomObject', 'Invoice__c')).toEqual({
+        files: 1,
+        bytes: bytesOf('objects/Invoice__c/Invoice__c.object-meta.xml'),
+      });
+
       changeFile('classes/InvoiceService.cls', commented);
       metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
       metadata.retrieves.length = 0;
       const refresh = await snap(dir, { tuning });
       expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: CLASSES + BUNDLES - 1 });
-
+      const sized = chunkRetrieves();
       const taken = new Set(takenOver(dir, 2));
-      const expected = whole
-        .map((chunk) => chunk.filter((member) => !taken.has(member)))
-        .filter((one) => one.length > 0);
-      const sorted = (chunks: readonly (readonly string[])[]): string[] =>
-        chunks.map((chunk) => [...chunk].sort().join(' ')).sort();
-      expect(sorted(chunkRetrieves())).toEqual(sorted(expected));
-      // The weight is small enough that a chunk loses every member, and is no retrieve, and another loses some: chunks
-      // planned without what the refresh takes over would start elsewhere.
-      const lost = whole.map((chunk) => chunk.filter((member) => taken.has(member)).length);
-      expect(whole.filter((chunk, at) => lost[at] === chunk.length)).not.toEqual([]);
-      expect(whole.filter((chunk, at) => (lost[at] ?? 0) > 0 && (lost[at] ?? 0) < chunk.length)).not.toEqual([]);
-      await expectSameAsWhole(dir, refresh);
+      // Each member that is not taken over is asked for once, and the chunks are fewer: a profile, a layout and a flow
+      // are one file each, which the estimates put at more.
+      expect(sized.flat().sort()).toEqual(
+        estimated
+          .flat()
+          .filter((member) => !taken.has(member))
+          .sort(),
+      );
+      expect(sized.length).toBeLessThan(estimated.filter((chunk) => chunk.some((one) => !taken.has(one))).length);
+      expect(issueOf(refresh, 'CHUNKS_SIZED')).toEqual({
+        message: `The chunks were planned by the sizes the components had in snapshot #1: each of the ${String(sized.flat().length)} components to retrieve by name came back there.`,
+        details: { snapshot: 1, members: sized.flat().length, measured: sized.flat().length },
+      });
+      // What is taken over keeps its size, so that the next snapshot can plan by it.
+      expect(sizeOf(2, 'ApexClass', 'InvoiceController')).toEqual(sizeOf(1, 'ApexClass', 'InvoiceController'));
+      expect(sizeOf(2, 'ApexClass', 'InvoiceService')).not.toEqual(sizeOf(1, 'ApexClass', 'InvoiceService'));
+
+      // A whole snapshot plans by the sizes of the refresh.
+      const whole = await expectSameAsWhole(dir, refresh);
+      expect(issueOf(whole, 'CHUNKS_SIZED')).toMatchObject({
+        details: { snapshot: 2, members: sized.flat().length + taken.size },
+      });
     });
 
     it('takes over a class whose file changed where the org lists it with the date it had, until --full', async () => {

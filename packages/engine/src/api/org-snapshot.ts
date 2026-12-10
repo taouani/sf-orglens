@@ -24,12 +24,15 @@ import { tierOf, tierOfAny, type Tier } from '../core/tiers.ts';
 import { engineVersion } from '../core/version.ts';
 import { flowsNotNamed } from '../engines/cross-check.ts';
 import {
+  DEFAULT_CHUNK_BYTES,
   DEFAULT_CHUNK_WEIGHT,
+  membersOf,
   partsWithOwnFiles,
   planChunks,
   RETRIEVE_DEPENDENT_PARTS,
   RETRIEVE_DEPENDENT_TYPES,
   splitMembers,
+  type WeighedMember,
 } from '../sources/chunks.ts';
 import {
   dependencyLimits,
@@ -76,6 +79,7 @@ import {
   markNotRetrieved,
   markRetrieved,
   markTakenOver,
+  sizesOf,
   missingComponents,
   missingPartsOf,
   nextChunk,
@@ -177,6 +181,8 @@ export type SnapshotProgress =
 export interface OrgSnapshotTuning {
   /** The weight a chunk is filled up to (`sources/chunks.ts`). */
   readonly chunkWeight: number;
+  /** The bytes a chunk is filled up to, of the members whose sizes are known (`sources/chunks.ts`). */
+  readonly chunkBytes: number;
   /** The pause before the state of a retrieve is asked for the first time. It doubles up to `pollMaxMs`. */
   readonly pollFirstMs: number;
   readonly pollMaxMs: number;
@@ -201,6 +207,7 @@ export interface OrgSnapshotTuning {
 
 const DEFAULT_TUNING: OrgSnapshotTuning = {
   chunkWeight: DEFAULT_CHUNK_WEIGHT,
+  chunkBytes: DEFAULT_CHUNK_BYTES,
   pollFirstMs: 250,
   pollMaxMs: 5_000,
   jobMs: 30 * 60_000,
@@ -634,6 +641,27 @@ function noteRefresh(store: Store, snapshotId: number, before: number, unchanged
   );
 }
 
+/**
+ * The note of chunks planned by sizes: which snapshot the sizes are of, and how many of the members to retrieve it
+ * measured (decision record 0165).
+ */
+function noteSizes(store: Store, snapshotId: number, sizedBy: number, members: readonly WeighedMember[]): void {
+  const measured = members.filter((member) => member.measured).length;
+  const others = members.length - measured;
+  issue(
+    store,
+    snapshotId,
+    'info',
+    'CHUNKS_SIZED',
+    `The chunks were planned by the sizes the components had in snapshot #${String(sizedBy)}: ${
+      others === 0
+        ? `${members.length === 1 ? 'the one component' : `each of the ${String(members.length)} components`} to retrieve by name came back there.`
+        : `${String(measured)} of the ${plural(members.length, 'component', 'components')} to retrieve by name came back there, and ${others === 1 ? 'the other is weighed by what its type is' : `the other ${String(others)} are weighed by what their types are`} estimated at.`
+    }`,
+    { snapshot: sizedBy, members: members.length, measured },
+  );
+}
+
 /** Why a snapshot that could not refresh the one before retrieved every component. */
 function noteNotRefreshed(
   store: Store,
@@ -727,15 +755,14 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
 
     if (interrupted === undefined) {
       api = await metadataApi(session.connection, session.apiVersion, tuning.requests);
-      // The snapshot before is the latest that ended. A snapshot that is given up is not one.
-      const before =
-        job.full === true
-          ? undefined
-          : snapshotBefore(store, source.name, {
-              orgId: session.orgId,
-              engineVersion: engineVersion(),
-              apiVersion: session.apiVersion,
-            });
+      // The snapshot before is the latest that ended. A snapshot that is given up is not one. With --full, nothing is
+      // taken over from it, but its sizes plan the chunks all the same.
+      const latest = snapshotBefore(store, source.name, {
+        orgId: session.orgId,
+        engineVersion: engineVersion(),
+        apiVersion: session.apiVersion,
+      });
+      const before = job.full === true ? undefined : latest;
       const inventory = await takeInventory(api, {
         exclude: source.excludeTypes,
         onProgress: (done, total) => {
@@ -745,14 +772,17 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
       const refreshes = before?.notRefreshed === null ? before.snapshot.id : null;
       const unchanged: readonly Unchanged[] =
         refreshes === null ? [] : await unchangedSince(store, refreshes, inventory.items);
-      // The chunks are planned as for a whole snapshot, and only then lose what is taken over. What Salesforce hands
-      // out of a translation can depend on what else the same retrieve asks for, so a chunk that starts elsewhere can
-      // give another file of it. In run 45 of "Live org", a refresh whose chunks started elsewhere held four
-      // translations and settings of profiles otherwise than a whole snapshot (decision record 0133).
+      // The chunks are planned of what is not taken over, by the sizes the components had in the latest snapshot of the
+      // same org (decision record 0165). A translation is retrieved again with what it translates (decision record
+      // 0161), so a chunk can start anywhere: run 52 of "Live org" found no component that differs for the chunks alone.
       const takenOver = new Set(unchanged.map(({ member }) => `${member.type}\n${member.fullName}`));
-      const chunks = planChunks(inventory, tuning.chunkWeight)
-        .map((chunk) => chunk.filter((member) => !takenOver.has(`${member.type}\n${member.fullName}`)))
-        .filter((chunk) => chunk.length > 0);
+      const toRetrieve =
+        takenOver.size === 0
+          ? inventory
+          : { ...inventory, items: inventory.items.filter((item) => !takenOver.has(`${item.type}\n${item.fullName}`)) };
+      const sizedBy = latest !== undefined && latest.notRefreshed !== 'org' ? latest.snapshot.id : null;
+      const measured = sizedBy === null ? [] : sizesOf(store, sizedBy);
+      const chunks = planChunks(toRetrieve, tuning.chunkWeight, measured, tuning.chunkBytes);
       const listed = new Map<string, number>();
       for (const item of inventory.items) listed.set(item.type, (listed.get(item.type) ?? 0) + 1);
 
@@ -837,6 +867,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
           markTakenOver(
             store,
             id,
+            refreshes,
             unchanged.map(({ member }) => member),
           );
           refreshCoverage(store, id);
@@ -844,6 +875,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
         } else if (before !== undefined && before.notRefreshed !== null) {
           noteNotRefreshed(store, id, before, before.notRefreshed, session.apiVersion);
         }
+        if (sizedBy !== null && measured.length > 0) noteSizes(store, id, sizedBy, membersOf(toRetrieve, measured));
         addChunks(store, id, chunks);
         return id;
       });
@@ -1057,11 +1089,25 @@ async function retrieveChunk(
       return { ...component, fullName: listed, files };
     });
     const twice: string[] = [];
+    const bytesAt = new Map<string, number>();
     for (const path of unpacked.tree.files) {
+      if (!owned.has(path)) continue;
       const to = moved.get(path) ?? path;
-      if (owned.has(path) && putSnapshotFile(store, snapshotId, to, unpacked.tree.read(path))) twice.push(to);
+      const content = unpacked.tree.read(path);
+      bytesAt.set(to, content.byteLength);
+      if (putSnapshotFile(store, snapshotId, to, content)) twice.push(to);
     }
-    noteOtherNames(store, snapshotId, markRetrieved(store, snapshotId, components, retrieved));
+    // The size each component came back with, which plans the chunks of the next snapshot (decision record 0165).
+    const sizes = new Map(
+      components.map((component) => [
+        `${component.type}\n${component.fullName}`,
+        {
+          files: component.files.length,
+          bytes: component.files.reduce((sum, path) => sum + (bytesAt.get(path) ?? 0), 0),
+        },
+      ]),
+    );
+    noteOtherNames(store, snapshotId, markRetrieved(store, snapshotId, components, retrieved, sizes));
     noteHeldUnderListedName(store, snapshotId, underListed);
     for (const problem of problems) {
       // What nothing tells the type of counts against the logic tier.

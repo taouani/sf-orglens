@@ -18,6 +18,7 @@ import {
   missingPartsOf,
   nextChunk,
   refreshCoverage,
+  sizesOf,
   splitChunk,
   unlistedComponents,
   type InventoryRow,
@@ -679,11 +680,13 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       listed('ApexClass', 'Renamed'),
       listed('ApexPage', 'Page'),
     ]);
-    markRetrieved(store, before, [
-      member('ApexClass', 'Kept'),
-      member('ApexClass', 'Renamed'),
-      member('ApexPage', 'Page'),
-    ]);
+    markRetrieved(
+      store,
+      before,
+      [member('ApexClass', 'Kept'), member('ApexClass', 'Renamed'), member('ApexPage', 'Page')],
+      undefined,
+      new Map([['ApexClass\nKept', { files: 2, bytes: 34 }]]),
+    );
     // The class came back under another name, as a component of a package can (decision record 0076).
     store.run(
       "UPDATE inventory_item SET came_back_as = 'Renamed2' WHERE snapshot_id = ? AND full_name = 'Renamed'",
@@ -702,17 +705,18 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
     expect(
       takeOverFiles(store, after, before, ['classes/Kept.cls', 'classes/Kept.cls-meta.xml', 'classes/No.cls']),
     ).toBe(2);
-    markTakenOver(store, after, [member('ApexClass', 'Kept')]);
+    markTakenOver(store, after, before, [member('ApexClass', 'Kept')]);
+    // What is taken over keeps the size it had (decision record 0165).
     expect(
       store
         .all(
-          'SELECT full_name, retrieved, taken_over FROM inventory_item WHERE snapshot_id = ? ORDER BY full_name',
+          'SELECT full_name, retrieved, taken_over, files, bytes FROM inventory_item WHERE snapshot_id = ? ORDER BY full_name',
           after,
         )
-        .map((row) => [row['full_name'], row['retrieved'], row['taken_over']]),
+        .map((row) => [row['full_name'], row['retrieved'], row['taken_over'], row['files'], row['bytes']]),
     ).toEqual([
-      ['Kept', 1, 1],
-      ['NotBack', 0, 0],
+      ['Kept', 1, 1, 2, 34],
+      ['NotBack', 0, 0, null, null],
     ]);
     expect([...countTakenOver(store, after)]).toEqual([['ApexClass', 1]]);
     expect([...countTakenOver(store, before)]).toEqual([]);
@@ -726,6 +730,48 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
         )
         .map((row) => row['path']),
     ).toEqual(['classes/Kept.cls', 'classes/Kept.cls-meta.xml']);
+    store.close();
+  });
+
+  it('keeps the size a component came back with in its chunk, also under another name, and not of a later retrieve', () => {
+    const store = open();
+    const id = begin(store);
+    const ofPackage: InventoryRow = { ...listed('ApexClass', 'pkg__Tool'), namespacePrefix: 'pkg' };
+    addInventory(store, id, [listed('ApexClass', 'A'), listed('Profile', 'Admin'), ofPackage]);
+    const size = (files: number, bytes: number) => ({ files, bytes });
+    // A chunk: a listed class, one of a package that comes back without its prefix, a profile and an unlisted field.
+    markRetrieved(
+      store,
+      id,
+      [
+        member('ApexClass', 'A'),
+        member('ApexClass', 'Tool'),
+        member('Profile', 'Admin'),
+        member('CustomField', 'Account.Name'),
+      ],
+      { asked: [member('ApexClass', 'A'), ofPackage, member('Profile', 'Admin')], notFound: [] },
+      new Map([
+        ['ApexClass\nA', size(2, 120)],
+        ['ApexClass\nTool', size(2, 80)],
+        ['Profile\nAdmin', size(1, 900)],
+        ['CustomField\nAccount.Name', size(1, 0)],
+      ]),
+    );
+    // The retrieve of the profiles hands the profile out again, larger, and passes no size: the size of its chunk stays.
+    markRetrieved(store, id, [member('Profile', 'Admin')]);
+    expect(
+      sizesOf(store, id).sort((a, b) => `${a.type} ${a.fullName}`.localeCompare(`${b.type} ${b.fullName}`)),
+    ).toEqual([
+      { type: 'ApexClass', fullName: 'A', listed: true, files: 2, bytes: 120 },
+      { type: 'ApexClass', fullName: 'pkg__Tool', listed: true, files: 2, bytes: 80 },
+      { type: 'CustomField', fullName: 'Account.Name', listed: false, files: 1, bytes: 0 },
+      { type: 'Profile', fullName: 'Admin', listed: true, files: 1, bytes: 900 },
+    ]);
+    // A snapshot whose components came back without sizes, as one of an earlier version, has none.
+    const earlier = begin(store, 'uat');
+    addInventory(store, earlier, [listed('ApexClass', 'A')]);
+    markRetrieved(store, earlier, [member('ApexClass', 'A')]);
+    expect(sizesOf(store, earlier)).toEqual([]);
     store.close();
   });
 

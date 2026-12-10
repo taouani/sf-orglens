@@ -602,7 +602,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   listed name, with its files, where it came back without parts and is no flow and its name holds no dot or slash
   (`heldUnderListedName`, decision record 0138). Where it can be held so, names are compared without case, as
   Salesforce compares them (decision record 0142), but two of the org's own whose names differ only in case are in one
-  chunk, and in one half of a chunk that is split, as their keys are one (`groupOf`, decision record 0145). A part comes
+  chunk, and in one half of a chunk that is split, as their keys are one (`groupOf`, decision record 0145). A member of
+  a chunk weighs the files it and its parts came back with in their chunk of the latest snapshot of the same org
+  (`inventory_item.files` and `bytes`), or what its type is estimated at, and a chunk holds at most about 200 MB of
+  measured files (`membersOf`, decision record 0165). A part comes
   with its parent and is not named in a retrieve, with one exception (decision record 0049): when Salesforce cannot find
   a parent the org does not list, its listed parts are asked for by their own names in one more retrieve. That is done
   only for a parent the Salesforce library keeps with a file for every part, such as an object. An answer of the org is
@@ -626,9 +629,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   on their own) that the org lists with the id and the date it listed it with then, a date that is one, that the
   snapshot before retrieved under that name and that is of no installed package, is taken over with the files the
   snapshot before holds of it and not retrieved (`inventory_item.taken_over`, `snapshot.refreshed_from`). Every other
-  component is retrieved, the permissions too, and the analysis runs over the whole snapshot. The chunks are those a
-  whole snapshot plans, less what is taken over, since what the org hands out of a translation can depend on what else
-  its retrieve asks for (run 45). The take-over is written with the plan of the chunks, with the note
+  component is retrieved, the permissions too, and the analysis runs over the whole snapshot. The chunks are planned of
+  what is not taken over (decision record 0165). The take-over is written with the plan of the chunks, with the note
   `SNAPSHOT_REFRESHED`, so a snapshot that is continued keeps it. `--full` takes a whole snapshot, and gives up a
   refresh that was interrupted.
 - Component keys never contain the org, the source or the snapshot.

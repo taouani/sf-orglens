@@ -1577,7 +1577,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(second.snapshot).toMatchObject({ id: 2, status: 'partial', files: 0 });
       expect(metadata.retrieves).toHaveLength(5);
       expect(chunks(dir, 2)).toEqual(['0 failed - 3']);
-      expect(ofReading(second)[0]).toMatchObject({
+      // Its chunks are planned by the sizes of the first (decision record 0165).
+      expect(ofReading(second)[0]).toMatchObject({ severity: 'info', code: 'CHUNKS_SIZED', details: { snapshot: 1 } });
+      expect(ofReading(second)[1]).toMatchObject({
         severity: 'error',
         code: 'RETRIEVE_FAILED',
         message:
@@ -3891,6 +3893,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             message:
               'The snapshot refreshes snapshot #1. 12 components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 12 of the type ApexClass. What else the org lists was retrieved.',
             details: { snapshot: 1, takenOver: 12, types: { ApexClass: 12 } },
+          },
+          {
+            severity: 'info',
+            code: 'CHUNKS_SIZED',
+            message:
+              'The chunks were planned by the sizes the components had in snapshot #1: each of the 4 components to retrieve by name came back there.',
+            details: { snapshot: 1, members: 4, measured: 4 },
           },
           {
             severity: 'info',
