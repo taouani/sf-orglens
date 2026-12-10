@@ -218,11 +218,11 @@ they have below a package directory, such as `classes/Foo.cls`.
 
   The types of the logic tier are:
 
-  `ApexClass`, `ApexPage`, `ApexTrigger`, `AuraDefinitionBundle`, `CustomField`, `CustomLabel`, `CustomLabels`,
-  `CustomMetadata`, `CustomObject`, `CustomPermission`, `EmailTemplate`, `FieldSet`, `Flow`, `GlobalValueSet`,
-  `LightningComponentBundle`, `MutingPermissionSet`, `NamedCredential`, `PermissionSet`, `PermissionSetGroup`,
-  `Profile`, `QuickAction`, `RecordType`, `ReportType`, `ValidationRule`, `Workflow`, `WorkflowAlert`,
-  `WorkflowFieldUpdate`, `WorkflowOutboundMessage`, `WorkflowRule`, `WorkflowTask`.
+  `ApexClass`, `ApexPage`, `ApexTrigger`, `AuraDefinitionBundle`, `CustomApplication`, `CustomField`, `CustomLabel`,
+  `CustomLabels`, `CustomMetadata`, `CustomObject`, `CustomPermission`, `EmailTemplate`, `FieldSet`, `Flow`,
+  `GlobalValueSet`, `LightningComponentBundle`, `MutingPermissionSet`, `NamedCredential`, `PermissionSet`,
+  `PermissionSetGroup`, `Profile`, `QuickAction`, `RecordType`, `ReportType`, `ValidationRule`, `Workflow`,
+  `WorkflowAlert`, `WorkflowFieldUpdate`, `WorkflowOutboundMessage`, `WorkflowRule`, `WorkflowTask`.
 
   Every type an analyser reads is in the list, among them the email alerts, field updates, outbound messages and
   tasks of a workflow rule, and a type joins it with the version that analyses it. The other actions of a
@@ -231,7 +231,8 @@ they have below a package directory, such as `classes/Foo.cls`.
   A Visualforce page, `ApexPage`, is in the tier since the version that reads pages, and a Visualforce component,
   `ApexComponent`, is not read and is outside it (decision records 0079 and 0096). A muting permission set,
   `MutingPermissionSet`, is in the tier since the version that reads profiles, permission sets and their groups
-  (decision record 0125).
+  (decision record 0125). An application, `CustomApplication`, is in the tier since the version that reads the pages
+  it assigns (decision record 0160).
 
   A type is of the tier by its own name. A part of an object that is not in the list, such as a list view, is
   outside it although the object is in it. Four cases need a rule. A retrieve that fails counts against the

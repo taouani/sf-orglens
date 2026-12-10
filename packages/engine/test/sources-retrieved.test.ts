@@ -104,6 +104,7 @@ describe('the files of a retrieve', () => {
       'EmailTemplate:Billing',
       'EmailTemplate:Billing/Invoice_Overdue',
       'ExternalCredential:Billing_Gateway_Auth',
+      'FlexiPage:Invoice_Record_Page',
       ...readFolders(FIXTURE, ['main/default/flows']).tree.files.map(
         (path) => `Flow:${path.slice(path.lastIndexOf('/') + 1, -'.flow-meta.xml'.length)}`,
       ),

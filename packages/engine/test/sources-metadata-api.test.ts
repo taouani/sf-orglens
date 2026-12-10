@@ -83,6 +83,7 @@ describe('the requests to the Metadata API', () => {
       'CustomTab',
       'EmailTemplate',
       'ExternalCredential',
+      'FlexiPage',
       'Flow',
       'FlowDefinition',
       'GlobalValueSet',
