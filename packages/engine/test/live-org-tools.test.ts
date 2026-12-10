@@ -53,6 +53,7 @@ import {
   DESCRIPTIONS_HEADING,
   failedRequestLines,
   meaningLines,
+  textShape,
   flowLines,
   flowVersionLines,
   flowVersionsNotReadLine,
@@ -356,6 +357,7 @@ describe('how the files that came back differ in what they mean', () => {
     Object.entries({
       'classes/A.cls': 'class A {\n}\n',
       'classes/B.cls': 'class B {\n  // secret plans\n}\n',
+      'classes/C.cls': 'class C {\n  // secret\n}\n',
       'objects/X__c/fields/A__c.field-meta.xml': field('    <label>A</label>\n'),
       'objects/X__c/fields/B__c.field-meta.xml': field('    <description>secret words</description>\n'),
       'objects/X__c/fields/C__c.field-meta.xml': field('    <label>C</label>\n'),
@@ -370,6 +372,7 @@ describe('how the files that came back differ in what they mean', () => {
     Object.entries({
       'classes/A.cls': 'class A {\r\n}',
       'classes/B.cls': 'class B {\n  // other secret plans\n}\n',
+      'classes/C.cls': 'class C {\n\t//   secret\n}\n',
       'objects/X__c/fields/A__c.field-meta.xml': field(
         '    <label>A</label>\n    <trackTrending>false</trackTrending>\n',
       ),
@@ -391,9 +394,9 @@ describe('how the files that came back differ in what they mean', () => {
     const { lines, unexplained } = meaningLines(log, ours, (path) => theirs.get(path) ?? null, defines);
     expect(lines).toEqual([
       'What the files of the fixture project mean, held against the repository (decision records 0103, 0113 and 0117):',
-      'The same: 1. The same but for defaults the table of the engine explains: 1. Different only by the user of the outbound message, which the tool of the tests changes on the way: 1. Different only by entries the snapshot reads in part: 1. Different otherwise: 4.',
+      'The same: 1. The same but for defaults the table of the engine explains: 1. Different only by the user of the outbound message, which the tool of the tests changes on the way: 1. Different only by entries the snapshot reads in part: 1. Different otherwise: 5.',
       'TYPE                     ELEMENT                           CHANGE            FILES  ENTRIES  EXPLAINED  MAY BE A DEFAULT',
-      '(text)                   (the whole file)                  another value     1      1        0          0',
+      '(text)                   (the whole file)                  another value     2      2        0          0',
       'CustomField              description                       another value     1      1        0          0',
       'CustomField              somethingNew                      the org added     1      1        0          1',
       'CustomField              trackTrending                     the org added     1      1        1          0',
@@ -401,13 +404,22 @@ describe('how the files that came back differ in what they mean', () => {
       'Profile                  classAccesses                     the org left out  1      1        0          0',
       'Profile                  description                       the org left out  1      1        0          1',
       'WorkflowOutboundMessage  outboundMessages/integrationUser  another value     1      1        0          0',
-      '- classes/B.cls: (text) (the whole file) (another value)',
+      '- classes/B.cls: (text) (the whole file) (another value, 3 lines here and 3 lines from the org, the first that differs is line 2)',
+      '- classes/C.cls: (text) (the whole file) (another value, only in white space)',
       '- objects/X__c/fields/B__c.field-meta.xml: CustomField description (another value)',
       '- objects/X__c/fields/C__c.field-meta.xml: CustomField somethingNew (the org added, may be a default)',
       '- profiles/Q.profile-meta.xml: Profile description (the org left out, may be a default)',
     ]);
-    expect(unexplained).toBe(4);
+    expect(unexplained).toBe(5);
     expect(lines.join('\n')).not.toMatch(/secret|maybe|someone|billing-fixture/);
+  });
+
+  it('says how a text differs as a whole in numbers alone', () => {
+    expect(textShape('<p>\n  secret\n</p>', '<p> secret </p>')).toBe('only in white space');
+    expect(textShape('secret\nplans', 'secret\nplans\nmore')).toBe(
+      '2 lines here and 3 lines from the org, the first that differs is line 3',
+    );
+    expect(textShape('secret', 'other')).toBe('1 line here and 1 line from the org, the first that differs is line 1');
   });
 
   it('names a user permission an entry of a profile grants, which is a name of Salesforce, and no other name of an entry', () => {
@@ -2121,6 +2133,18 @@ describe('validating the changes of the history', () => {
         },
       ];
     }
+    // The Visualforce component alone, while the email template that holds it is in the org (decision record 0163).
+    if (deleted.includes('<name>ApexComponent</name>')) {
+      return [
+        {
+          type: 'ApexComponent',
+          fullName: 'InvoiceLinesTable',
+          fileName: 'destructiveChanges.xml',
+          problem:
+            'This Visualforce component is referenced elsewhere in salesforce.com. : Email Template - Invoice_Lines_Summary',
+        },
+      ];
+    }
     return [];
   };
 
@@ -2255,11 +2279,24 @@ describe('validating the changes of the history', () => {
       'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: CustomApplication Billing. By the rules of the engine, CustomApplication Billing refuses it.',
       'The problems name 0 of the 1 that the rules have refuse it.',
     ]);
+    // Only the template refers to the Visualforce component, and the commit takes it away as well: the rules have it
+    // refuse the component, as run 55 showed (decision record 0163).
+    const vfComponent = lines.indexOf(
+      'The validation of the delete of ApexComponent InvoiceLinesTable ended as Failed after N seconds.',
+    );
+    expect(lines.slice(vfComponent + 2, vfComponent + 8)).toEqual([
+      '1. ApexComponent InvoiceLinesTable, file destructiveChanges.xml',
+      '   Problem: not shown, because it is not of a known form. The page "Deployment Status" in the Setup of the test org shows it. Its everyday words: This … component is referenced … in …',
+      '   It names: EmailTemplate Billing/Invoice_Lines_Summary.',
+      'As the key says: Salesforce would refuse it, and only what the commit takes away as well refers to it in the key.',
+      'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: EmailTemplate Billing/Invoice_Lines_Summary. By the rules of the engine, EmailTemplate Billing/Invoice_Lines_Summary refuses it.',
+      'The problems name 1 of the 1 that the rules have refuse it: EmailTemplate Billing/Invoice_Lines_Summary.',
+    ]);
     expect(lines.slice(-3)).toEqual([
       // The mock org takes every other validation, also where the key has components that refuse it.
-      'Validations as the key says: 19 of 37, in N minutes.',
+      'Validations as the key says: 20 of 37, in N minutes.',
       'In part as the key says: 3 and 34. Salesforce would refuse them as the key says, and the problems name none of the components that refuse them in the key or by the rules.',
-      '::warning::16 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 14, 20, 22, 23, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key or the rules take what Salesforce says where it is right (decision records 0107 and 0162).',
+      '::warning::15 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 14, 22, 23, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key or the rules take what Salesforce says where it is right (decision records 0107 and 0162).',
     ]);
     expectNoSecret(text());
     expect(text()).not.toMatch(/Secret|SecretPlan|Secret_Plan|Secret_App/);

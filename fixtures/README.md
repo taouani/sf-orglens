@@ -669,15 +669,17 @@ names a target needs a rule: one that no rule covers would be `unknown`, and the
 On a delete:
 
 - `refused`: Apex code that names it, as a field, in a query, as a token, as a type or in a call (Salesforce compiles
-  Apex and keeps what it names); a flow; a formula of a field, a validation rule, a workflow rule or a quick action; a
-  field set; the fields of an outbound message; an alert that sends a template; a record of custom metadata that points
-  at a field; a picklist that takes its values from a global value set; a named credential that signs in with an
-  external credential; a Lightning web component that imports it or holds it in its template; an Aura component that
-  has it as controller, holds it, or names it in an expression of its markup.
-- `breaks`: Apex that names it only in a text, as in a query built as text, a name in a string or a named credential
-  in the address of a callout; a flow that compares a text with the name of a record type; an Aura component that
-  names it in the text of an attribute, such as the fields of `force:recordData`, or in its JavaScript; an email
-  template that names it in a merge field, which then stays empty.
+  Apex and keeps what it names); a flow, but for one that sends an outbound message; a formula of a field, a validation
+  rule, a workflow rule or a quick action; a field set; the fields of an outbound message; an alert that sends a
+  template; a record of custom metadata that points at a field; a picklist that takes its values from a global value
+  set; a named credential that signs in with an external credential; a Lightning web component that imports it or holds
+  it in its template; an Aura component that has it as controller, holds it, or names it in an expression of its markup.
+- `breaks`: Apex that names it only in a text, as in a query built as text, a name in a string or a named credential in
+  the address of a callout; a flow that compares a text with the name of a record type; a flow that sends an outbound
+  message as an action: in run 55 of "Live org", Salesforce took the delete of the outbound message in a check-only
+  validation while the flow was in the org, and the key reads that the action then fails when the flow runs, which is
+  not verified; an Aura component that names it in the text of an attribute, such as the fields of `force:recordData`,
+  or in its JavaScript; an email template that names it in a merge field, which then stays empty.
 - `reached`: a report type that shows it as a column, which Salesforce takes out; a profile or a permission set that
   grants it, where the permission goes with it; a workflow rule that runs it as an action, and a permission set
   group that holds it, a permission set or a muting permission set. In run 39 of "Live org", Salesforce took such a
@@ -710,6 +712,9 @@ Run 39 of "Live org" (2 December 2026) validated the change of type and the dele
 validations. It contradicted two rules, which said `refused` for a workflow rule that runs an action and for a group
 that holds a permission set: both are `reached` now. `docs/research/phase-4/real-org.md` says what each validation
 showed.
+Run 55 (10 December 2026) made the 37 validations of the history again, while the org held the flows of decision record
+0164 and the Visualforce component of decision record 0163. It contradicted one rule, which said `refused` for a flow
+that sends an outbound message: it is `breaks` now. Section 6 of `docs/research/gate/test-org.md` says what it showed.
 
 What the history does not key:
 
@@ -725,6 +730,10 @@ What the history does not key:
   is not verified; for the flow, the words do not show the cause. The validations then say nothing of what refers to
   them: the subflow that `Invoice_After_Save` starts, and the flow that compares a text with the name of
   `Credit_Note`. The verdicts of the key for these stay as the rules give them.
+- What refers to the Visualforce component `InvoiceLinesTable`: the commit `delete-component` takes the email template
+  that holds it away with it, so the key has no verdict for the template. Run 55 of "Live org" validated the delete of
+  the component alone, and Salesforce refused it with a problem that names the template. The rules of the engine have
+  that line (decision record 0163).
 - A change of the API version of a component, a component that moves to another file, and what a change does to a
   component of a managed package.
 

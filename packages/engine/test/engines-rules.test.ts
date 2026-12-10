@@ -117,12 +117,14 @@ describe('the rules', () => {
     }
     // What Apex names in other ways, what a muting permission set mutes, and a change of type of a field that Apex
     // names in a search or by a token, or that a permission set grants: the fixture project deletes or changes no
-    // component that is named so. The application is deleted with its page and with its tab, so it has no verdict.
+    // component that is named so. The application is deleted with its page and with its tab, and the email template
+    // with the Visualforce component it holds, so they have no verdict.
     expect(RULES.filter((rule) => !used.has(rule)).map(lineOf)).toEqual([
       'delete Apex sosl (any type)',
       'delete Apex new (any type)',
       'delete Apex dml (any type)',
       'delete Apex declaration (any type)',
+      'delete EmailTemplate tag (any type)',
       'delete CustomApplication action-override FlexiPage',
       'delete CustomApplication tab (any type)',
       'delete MutingPermissionSet permission (any type)',

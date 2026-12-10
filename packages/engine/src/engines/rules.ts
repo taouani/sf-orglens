@@ -88,6 +88,10 @@ const GOES_ALONG = 'How Salesforce deletes a component: it takes the entries tha
 const RUN_39 = 'Run 39 of "Live org": Salesforce took the delete in a check-only validation.';
 const RUN_51 =
   'Run 51 of "Live org": Salesforce refused the delete of the page in a check-only validation while the application that assigns it was in the org, though its words do not name the application, and took the delete of the application.';
+const RUN_55_COMPONENT =
+  'Run 55 of "Live org": Salesforce refused the delete of the Visualforce component in a check-only validation while the email template that holds it was in the org, and its problem named the template.';
+const RUN_55_MESSAGE =
+  'Run 55 of "Live org": Salesforce took the delete of the outbound message in a check-only validation while the version of a flow that sends it was in the org.';
 const DATES = ['Date', 'DateTime'];
 
 /**
@@ -234,6 +238,15 @@ export const RULES: readonly VerdictRule[] = [
     why: 'The template names it in a merge field, which nothing checks: the merge field stays empty.',
     source: NOT_CHECKED,
   },
+  {
+    change: 'delete',
+    from: 'EmailTemplate',
+    via: 'tag',
+    to: null,
+    verdict: 'refused',
+    why: 'The markup of the template holds it, and Salesforce does not delete a Visualforce component an email template holds.',
+    source: RUN_55_COMPONENT,
+  },
   // Flows: Salesforce keeps what a version of a flow names, in any way but a text it compares.
   {
     change: 'delete',
@@ -252,6 +265,15 @@ export const RULES: readonly VerdictRule[] = [
     verdict: 'breaks',
     why: 'The flow compares a text with its name, which nothing checks.',
     source: NOT_CHECKED,
+  },
+  {
+    change: 'delete',
+    from: 'Flow',
+    via: 'action',
+    to: 'WorkflowOutboundMessage',
+    verdict: 'breaks',
+    why: 'A flow sends it as an action, and Salesforce deletes an outbound message a version of a flow sends: the action fails when the flow runs.',
+    source: RUN_55_MESSAGE,
   },
   // Named credentials, quick actions, report types, validation rules.
   {

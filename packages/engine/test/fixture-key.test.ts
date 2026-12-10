@@ -2214,6 +2214,7 @@ const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdi
   'delete FieldSet listed-field': 'refused',
   'delete Flow': 'refused',
   'delete Flow text': 'breaks',
+  'delete Flow action WorkflowOutboundMessage': 'breaks',
   'delete LightningComponentBundle import': 'refused',
   'delete LightningComponentBundle tag': 'refused',
   'delete NamedCredential credential': 'refused',

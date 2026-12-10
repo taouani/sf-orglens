@@ -188,3 +188,68 @@ whose chunks were planned alike, with 6 differences of its files: a component of
 So the translations no longer depend on the chunks in the test org, and nothing else does that the three snapshots
 show. Step 1 of the faster refresh (record [0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md)) follows,
 as record [0165](../../adr/0165-the-chunks-are-planned-by-the-sizes-of-the-snapshot-before.md).
+
+## 6. Runs 53 to 55: the flow actions, the Visualforce component and the validations (records 0163 and 0164)
+
+Run 53 ran the step `deploy and read` on 10 December 2026 at 20:33 UTC, at the commit of pull request 223 (`7ed9628`),
+which holds record [0164](../../adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md). Runs 54 and 55 ran
+the steps `deploy and read` and `validate` at 22:34 and 22:47 UTC, at the commit of pull request 225 (`5505bc5`), which
+fixes what run 53 showed.
+
+**Run 53** `[run 53]`. The deploy failed and Salesforce made nothing of it: it checked 166 of the 167 components of the
+fixture project without an error and refused the flow `Invoice_Desk_Actions`. The log shows only the everyday words of
+the problem. The maintainer read it in the Setup of the test org: the quick action of the flow asked for the transaction
+model `Automatic`, and Salesforce allows only `CurrentTransaction` for one. Pull request 225 gives the action
+`CurrentTransaction`, and record 0164 says so.
+
+**The deploy of run 54** `[run 54]`. It ended as `Succeeded` after 76 seconds: 167 components counted and deployed, of
+which 5 were new in the org, 32 changed and 130 as they were. The new ones are the two flows and the Aura component of
+record 0164 and the Visualforce component and the template of record
+[0163](../../adr/0163-a-visualforce-template-refers-to-the-components-it-holds.md) `[my reading]`: the log counts them
+and does not name them.
+
+**The read of run 54** `[run 54]`. The snapshot took 356.5 seconds in 3 chunks and was `partial`, as in run 48, for
+components that are not of the fixture project. By what they mean, 122 files of the fixture project were the same as in
+the repository, 79 the same but for defaults, 1 different only by the user of the outbound message, and 3 different
+otherwise:
+
+- the text of the template `Invoice_Lines_Summary`, as a whole, which the log could not describe further;
+- the file of the same template, with an element `apiVersion` the org added, which the table of defaults does not
+  explain;
+- the flow `Invoice_Desk_Actions`, with an element `flowTransactionModel` the org added to its local action
+  `Nudge_The_Clerk`, which the table does not explain either.
+
+The comparison of the engine found the same two components changed otherwise, and the others the same, the same but for
+defaults or changed only by the user. The file of the template now gives `apiVersion` 65.0 and the local action
+`CurrentTransaction`, as the other files and actions of the project do. Whether the org writes those values is not known
+`[my reading]`, and the step `read` now describes a text that differs as a whole by its lines, in numbers alone, so that
+the next run says more of the template.
+
+**The cross-check of run 54** `[run 54]`. The Dependency API gave 859 rows in 26 requests. 363 rows were compared, which
+are 361 pairs: the analysis has 348, has 6 as a reference to a part of the object Salesforce names, does not read 3 that
+an expression names, gives nothing on purpose for 2 to a type of Apex that holds no metadata, has 1 through a lookup and
+1 through an application, and missed 0. The org reports the pairs of the flows to the quick action, the Aura component
+and the outbound message they run, and the pair of the template to the component it holds, as records 0163 and 0164
+expected. Of the template, it reports the objects `Contact` and `Invoice__c` and not the two standard fields that its
+merge fields read.
+
+**The validations of run 55** `[run 55]`. The step made 37 validations, of 8 commits, in 12 minutes. 28 ended as the key
+says, 6 in part as the key says (1, 2, 3, 10, 31 and 34: Salesforce refused them, and the problems name none of the
+components that refuse them), and 3 not as the key says:
+
+- 15, the delete of the record type `Credit_Note`: Salesforce refused it whatever refers to it, as in runs 39 and 51.
+- 20, the delete of the outbound message `Notify_Ledger`: Salesforce took it, while the flow `Invoice_Ledger_Notice`,
+  which sends it, was in the org and the key had the flow refuse it.
+- 36, the delete of the Visualforce component `InvoiceLinesTable` alone: Salesforce refused it, and a problem names the
+  template that holds it. The key has no verdict for the template, which the commit `delete-component` deletes as well,
+  and the rules had no line for it.
+
+Validation 14, the delete of the quick action `New_Line`, was refused with a problem that names `Invoice_Desk_Actions`,
+as the key says: runs 39 and 51 took it, before the org held the flow. Validation 22 names the template
+`Invoice_Lines_Summary` beside the alert, as a template the email folder holds `[my reading]`. Validation 3 named no
+component, where run 39 named the validation rule that refuses it. The others answered as in runs 39 and 51 `[run 55]`.
+
+So the rules of the engine take two lines from run 55: a template refuses the delete of the Visualforce component it
+holds (record 0163), and a flow that sends an outbound message as an action lets it be deleted, and breaks (record
+0164). Key v5 gives the flow `breaks`. `rules-validations.test.ts` now holds the rules against what run 55 said of all
+37 validations, with the names of run 39 for validation 3.
