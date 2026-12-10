@@ -329,12 +329,18 @@ export function buildApexSchema(
  * file of the snapshot says where it leads, the relationship leads there. So `Parent` of an email message leads to a
  * case and `PersonContact` of an account to a contact, as in the code of Apex. Where the description does not name
  * the relationship, or names several objects, the model answers as before, by its files and its short lists: a
- * description can lack a field the user who took the snapshot cannot see. The field behind a relationship, child
- * relationships and every other answer are the model's.
+ * description can lack a field the user who took the snapshot cannot see. A field is defined where a file or the
+ * description holds it (`definedField`, decision record 0167). The field behind a relationship, child relationships
+ * and every other answer are the model's.
  */
 export function describedModel(model: ObjectModel, schema: ApexSchema): ObjectModel {
   return {
     ...model,
+    // A file of the field, or the description of its object (decision record 0167).
+    definedField: (object, name) => {
+      const checked = schema.field(object, name);
+      return checked.checked ? checked.target : null;
+    },
     relationship: (object, name) => {
       const fromFiles = model.relationship(object, name);
       if (!schema.described(object) || !schema.isRelationship(object, name)) return fromFiles;

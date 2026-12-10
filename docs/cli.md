@@ -531,8 +531,11 @@ a name, one name or two joined by a dot, of a field that no file the snapshot re
 of the page or component that overrides one of its actions, such as the Lightning page of its records: the page itself
 is not read. It reads the merge fields of an email template, in its subject and in its body, which is a file of its own
 and no XML, in the forms of a classic, a Lightning and a Visualforce template, also where a merge field holds a formula.
-A merge field of a record is read where the template says which object the record is of, and a field of the recipient of
-a Lightning template is not followed. It also reads the object a template is written for, its letterhead and the
+A merge field of a record is read where the template says which object the record is of, and a field alone after the
+recipient of a Lightning template, who is a contact, a lead or a user, on each of the three that a file or the
+description of the org defines it on, `possible` (decision record
+[0167](adr/0167-a-field-of-the-recipient-of-a-lightning-template.md)): where none does, and through
+a relationship of the recipient, it is not followed. It also reads the object a template is written for, its letterhead and the
 documents it attaches, and each Visualforce component the markup of a Visualforce template holds as a tag `<c:Name>`, in
 any case. A tag of a namespace that is neither `c` nor one of Salesforce, a tag `<c:...>` whose name is not built like
 the name of a component, and a comment, a tag or a section of CDATA of the markup that is not closed, after which no tag

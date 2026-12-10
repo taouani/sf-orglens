@@ -48,6 +48,12 @@ export interface ObjectModel {
   object(name: string): Target;
   /** The field `name` of the object `object`. */
   field(object: string, name: string): Target;
+  /**
+   * The field `name` of the object `object` where something says that the object has it: a file of the snapshot
+   * defines it, or, in a model that knows the descriptions of the org (`describedModel`), the description of the
+   * object holds it. `null` otherwise, also for a field that only the short lists name.
+   */
+  definedField(object: string, name: string): Target | null;
   /** A component whose name has no suffix and no parent, such as a global value set. */
   component(type: string, name: string): Target;
   /**
@@ -380,7 +386,22 @@ export function buildModel(input: ModelInput): ObjectModel {
     return named.has(folded) || STANDARD_OBJECTS.has(folded);
   };
 
-  return { object, field, component, relationship, childRelationship, facts: factsOf, isObject, knowsObject };
+  const definedField = (objectName: string, name: string): Target | null => {
+    const target = field(objectName, name);
+    return target.resolution === 'resolved' ? target : null;
+  };
+
+  return {
+    object,
+    field,
+    definedField,
+    component,
+    relationship,
+    childRelationship,
+    facts: factsOf,
+    isObject,
+    knowsObject,
+  };
 }
 
 /** What the source says about one name of a path beyond the name. */

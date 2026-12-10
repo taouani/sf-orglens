@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
+import type { ObjectDescription } from '../src/sources/describe.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
 import { key, Source, told, xml } from './helpers/written-source.ts';
 
@@ -49,8 +50,12 @@ const project = (): Source => {
   return source;
 };
 
-const analysed = async (source: Source): Promise<SourceAnalysis> =>
-  analyseSource(source.tree, (await resolveComponents(source.tree, [''])).components);
+const analysed = async (source: Source, descriptions?: readonly ObjectDescription[]): Promise<SourceAnalysis> =>
+  analyseSource(
+    source.tree,
+    (await resolveComponents(source.tree, [''])).components,
+    descriptions === undefined ? {} : { descriptions },
+  );
 
 /** The issues of an analysis, as `severity CODE component message`. */
 const issuesOf = (analysis: SourceAnalysis): string[] =>
@@ -210,6 +215,49 @@ describe('an email template', () => {
       ),
     );
     expect(told(sample, TEMPLATE)).toEqual(['1:11 reads CustomField:user.email [Email] external merge-field']);
+  });
+
+  it('of the Lightning kind reads a field of its recipient on each of a contact, a lead and a user that has it', async () => {
+    const body = [
+      '{{{Recipient.Wick__c}}} {{{Recipient.Glimmer__c}}} {{{Recipient.Taper__c}}}',
+      '{{{Recipient.Id}}} {{{Recipient.Account.Name}}} {!Recipient.Wick__c}',
+    ].join('\n');
+    const source = withTemplate(
+      ['<name>Overdue</name>', '<type>custom</type>', '<uiType>SFX</uiType>'],
+      body,
+      (one) => {
+        one.field('Contact', 'Wick__c', '<type>Text</type>');
+        one.field('User', 'Wick__c', '<type>Text</type>');
+      },
+    );
+    // The org describes the lead with a field that no file of the snapshot defines.
+    const descriptions: ObjectDescription[] = [
+      {
+        name: 'Lead',
+        fields: [{ name: 'Glimmer__c', type: 'string', referenceTo: [], relationshipName: null }],
+        childRelationships: [],
+      },
+    ];
+    const analysis = await analysed(source, descriptions);
+    expect(told(analysis, TEMPLATE)).toEqual([
+      '1:14 reads CustomField:contact.wick__c [Wick__c] resolved merge-field',
+      '1:14 reads CustomField:user.wick__c [Wick__c] resolved merge-field',
+      '1:38 reads CustomField:lead.glimmer__c [Glimmer__c] external merge-field',
+      '2:61 reads CustomField:contact.wick__c [Wick__c] resolved merge-field',
+      '2:61 reads CustomField:user.wick__c [Wick__c] resolved merge-field',
+    ]);
+    const tiers = analysis.components.find((one) => one.key === TEMPLATE)?.references.map((one) => one.confidence);
+    expect(new Set(tiers)).toEqual(new Set(['possible']));
+    // A field none of the three defines, and a path through a relationship of the recipient, are not followed.
+    expect(issuesOf(analysis)).toEqual([
+      `warning PATH_NOT_FOLLOWED ${TEMPLATE} ${BODY}, line 1: it is not known which object "Recipient" holds, so "Taper__c" after it was not followed.`,
+      `warning PATH_NOT_FOLLOWED ${TEMPLATE} ${BODY}, line 2: it is not known which object "Recipient" holds, so "Account.Name" after it was not followed.`,
+    ]);
+
+    // Without the description, the lead defines no such field either.
+    expect(told(await analysed(source), TEMPLATE)).not.toContain(
+      '1:38 reads CustomField:lead.glimmer__c [Glimmer__c] external merge-field',
+    );
   });
 
   it('of the Visualforce kind takes the objects of the records from the attributes of its markup', async () => {
