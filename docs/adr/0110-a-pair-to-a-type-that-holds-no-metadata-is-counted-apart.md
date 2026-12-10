@@ -7,6 +7,9 @@
 - Changed by: [0159](0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md), in point 3, as a choice of its
   author: `pairs` also counts the length of `throughLookup`, the pairs from a flow to the object a lookup field it names
   leads to
+- Changed by: [0166](0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md), as a choice of its author:
+  a pair to the object `Name`, of the record that a relationship of several objects leads to, is counted in `noMetadata`
+  as well
 
 ## Context
 

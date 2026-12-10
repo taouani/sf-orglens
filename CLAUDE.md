@@ -400,7 +400,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   it joins (`childRelationship` of the model) and to each field it lists. A quick action refers to the object and
   the record type it creates records of, writes the fields it sets and those its layout lets the user type in,
   reads the names in the formula of a value, which start with the object the action runs on, and the fields its
-  layout shows, and names the template it starts with and what it opens. The Dependency API of the test org reports
+  layout shows, and names the template it starts with, what it opens and the static resource of its icon (`icon`,
+  decision record 0166). The Dependency API of the test org reports
   the custom fields of a template and the object they are of, of a quick action the object it creates records of
   and the field `targetParentField`, and of a report type nothing: a pair of a report type or a quick action that no
   row reports is counted with a reason, and not listed. `EmailFolder` is outside the logic tier. The body of a
@@ -559,8 +560,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   warning, which bears on an answer that holds its target, or for `--outgoing` its component (`missedTo`,
   `engines/warnings.ts`). A pair from a page to a field or an object, or from an Aura component to a field, that the
   analysis lacks is what an expression names, which is not read: it is counted in `notRead` and is no issue. A pair to
-  the object `AggregateResult`, the type of the rows of a query with an aggregate function, which holds no metadata, is
-  counted in `noMetadata` and is no issue either (decision record 0110). A pair from a flow to an object that the
+  the object `AggregateResult`, the type of the rows of a query with an aggregate function, or to the object `Name`, of
+  the record that a relationship of several objects such as `Owner` leads to, which hold no metadata, is counted in
+  `noMetadata` and is no issue either (decision records 0110 and 0166). A pair from a flow to an object that the
   analysis lacks, where the flow refers to a lookup or master-detail field whose file says that it leads to the object,
   is counted in `throughLookup` and is no issue: an answer about the object holds the flow behind the field (decision
   record 0159). A pair from an object to a page or a component that the analysis lacks, where an application of the

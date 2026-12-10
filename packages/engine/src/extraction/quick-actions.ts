@@ -1,7 +1,7 @@
 /**
  * What a quick action says (decision record 0077): the object whose records it creates and their record type, the
  * fields it sets, the names in the formulas of the values it sets them to, the fields its layout shows, the email
- * template it starts with, and the flow, component, page or canvas app it opens.
+ * template it starts with, the flow, component, page or canvas app it opens, and the static resource of its icon.
  *
  * An action of an object runs on a record of that object and is named after it: `Invoice__c.New_Line`. A global
  * action runs on no record. An action that creates records names their object (`targetObject`), their record type
@@ -120,6 +120,9 @@ export function readQuickAction(document: XmlDocument, element: XmlElement, full
   // The email template an action that sends email starts with, by its folder and its name.
   const options = childOf(element, 'quickActionSendEmailOptions');
   reader.inFolder(options === null ? null : childOf(options, 'defaultEmailTemplateName'), 'EmailTemplate', 'template');
+
+  // The static resource the action shows as its icon (decision record 0166).
+  reader.name(childOf(element, 'icon'), (at) => ({ form: 'component', type: 'StaticResource', at, via: 'icon' }));
 
   for (const { element: local, type, kind } of OPENS) {
     reader.name(childOf(element, local), (at) => ({

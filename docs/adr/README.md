@@ -177,7 +177,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0162](0162-an-application-refuses-the-delete-of-the-page-it-assigns.md)         | An application refuses the delete of the page it assigns                                                                 | Accepted                                                               |            |
 | [0163](0163-a-visualforce-template-refers-to-the-components-it-holds.md)         | A Visualforce email template refers to the Visualforce components it holds                                               | Accepted                                                               |            |
 | [0164](0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md)             | A flow action of another kind refers to what it runs                                                                     | Accepted                                                               |            |
-| [0166](0166-a-screen-action-is-a-resource-of-its-flow.md)                        | A screen action is a resource of its flow                                                                                | Accepted                                                               |            |
+| [0166](0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)   | A screen action, the object Name and the icon of a quick action                                                          | Accepted                                                               |            |
 
 ## Writing a record
 

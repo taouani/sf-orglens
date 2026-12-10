@@ -899,4 +899,22 @@ describe('a quick action', () => {
       '4:11 references null [InvoicePrint] unresolved action',
     ]);
   });
+
+  it('names the static resource it shows as its icon', async () => {
+    const source = withAction('Invoice__c.Recalculate', [
+      '<icon>Lamp</icon>',
+      '<label>Recalculate</label>',
+      '<type>Flow</type>',
+    ]);
+    source.file('staticresources/Lamp.resource', 'GIF89a');
+    source.file(
+      'staticresources/Lamp.resource-meta.xml',
+      xml('StaticResource', '<cacheControl>Public</cacheControl>', '<contentType>image/gif</contentType>'),
+    );
+    const analysis = await analysed(source);
+    expect(told(analysis, key('QuickAction', 'Invoice__c.Recalculate'))).toEqual([
+      '3:11 references StaticResource:lamp [Lamp] resolved icon',
+    ]);
+    expect(issuesOf(analysis)).toEqual([]);
+  });
 });

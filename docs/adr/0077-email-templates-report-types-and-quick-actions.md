@@ -4,6 +4,8 @@
 - Date: 2026-11-25
 - Decisions: none (it builds the answer of record 0055 in work package 8 of the Phase 2 plan, with what the
   maintainer answered on 2026-11-25 and the choices of the author, which the maintainer can strike)
+- Changed by: [0166](0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md), as a choice of its author:
+  a quick action refers to the static resource of its icon
 
 ## Context
 
