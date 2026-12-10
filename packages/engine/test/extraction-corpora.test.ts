@@ -266,6 +266,18 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * (#172), the last to change these counts: the 3,737 were added, nothing else was, none was taken away, and no
  * resolution changed. It checked each of the 3,737 against the text at its place. The sample test counts them by
  * codebase, type, tier and resolution (`FORMS_SINCE_THE_DRAW`).
+ *
+ * Since 10 December 2026 the applications are read (decision record 0160): each codebase holds one in its package
+ * folders, Coral Cloud two, and they are counted in `analysed`. `tab` is a tab an application shows, its first tab or a
+ * tab of its console (Apex Recipes 1, Nebula Logger 10, NPSP 7, PMM 7, V4S 6, Outbound Funds 4, Coral Cloud 5, EDA 6),
+ * and a standard tab gives none: V4S writes its tabs in the older element `tab`. `action-override` is now also the page
+ * an application assigns and the object it assigns it to (Nebula Logger 1, a home page, PMM 23 and Outbound Funds 10),
+ * `utility-bar` its utility bar (Nebula Logger 1, Outbound Funds 1, Coral Cloud 2), `logo` the asset of its logo (PMM,
+ * Outbound Funds and Coral Cloud 1 each) or the document of the logo of the older kind (V4S 1), and `console-field` the
+ * field by which the console of Nebula Logger opens a record under another (2). A script compared the references and the
+ * issues of every codebase one by one with those of commit `f809a0b` (#217): the 90 were added, the applications are
+ * marked as read, and nothing else changed. The overrides of PMM and Outbound Funds, the tabs of NPSP and V4S, the
+ * fields of the console and the logos were read by hand against the files.
  */
 interface Expected {
   readonly components: number;
@@ -277,7 +289,7 @@ interface Expected {
 const EXPECTED: Readonly<Record<string, Expected>> = {
   'apex-recipes': {
     components: 1195,
-    analysed: 66,
+    analysed: 67,
     withFormula: 1,
     references: {
       call: 920,
@@ -294,6 +306,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'record-of': 11,
       soql: 414,
       sosl: 16,
+      tab: 1,
       tag: 7,
       text: 49,
       token: 20,
@@ -304,13 +317,14 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   },
   'nebula-logger': {
     components: 3979,
-    analysed: 684,
+    analysed: 685,
     withFormula: 142,
     references: {
       action: 1,
-      'action-override': 10,
+      'action-override': 11,
       attribute: 2,
       call: 13_771,
+      'console-field': 2,
       'controlling-field': 3,
       declaration: 45,
       'display-field': 4,
@@ -326,10 +340,12 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'record-of': 55,
       soql: 1417,
       summary: 16,
+      tab: 10,
       tag: 10,
       text: 106,
       token: 1009,
       type: 4022,
+      'utility-bar': 1,
       value: 6,
       'value-set': 2,
     },
@@ -337,7 +353,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   },
   npsp: {
     components: 29_761,
-    analysed: 1065,
+    analysed: 1066,
     withFormula: 176,
     references: {
       action: 6,
@@ -362,6 +378,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       soql: 10_188,
       sosl: 2,
       summary: 4,
+      tab: 7,
       tag: 222,
       template: 2,
       text: 1925,
@@ -375,11 +392,11 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   // Added on 17 November 2026, with the codebase.
   pmm: {
     components: 3119,
-    analysed: 185,
+    analysed: 186,
     withFormula: 44,
     references: {
       action: 4,
-      'action-override': 3,
+      'action-override': 26,
       assignment: 16,
       call: 2679,
       'controlling-field': 1,
@@ -391,6 +408,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       import: 316,
       join: 1,
       'listed-field': 652,
+      logo: 1,
       lookup: 26,
       'merge-field': 1,
       new: 719,
@@ -399,6 +417,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'record-of': 27,
       soql: 752,
       sosl: 4,
+      tab: 7,
       tag: 66,
       text: 52,
       token: 935,
@@ -410,7 +429,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   // Added on 25 November 2026, with the codebases.
   'volunteers-for-salesforce': {
     components: 1534,
-    analysed: 195,
+    analysed: 196,
     withFormula: 35,
     references: {
       action: 10,
@@ -426,12 +445,14 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       formula: 43,
       join: 6,
       'listed-field': 766,
+      logo: 1,
       lookup: 10,
       'merge-field': 404,
       new: 384,
       object: 4,
       soql: 1217,
       summary: 24,
+      tab: 6,
       template: 13,
       text: 197,
       token: 320,
@@ -441,11 +462,11 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   },
   'outbound-funds': {
     components: 841,
-    analysed: 72,
+    analysed: 73,
     withFormula: 3,
     references: {
       action: 1,
-      'action-override': 3,
+      'action-override': 13,
       assignment: 3,
       attribute: 1,
       call: 304,
@@ -456,23 +477,26 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       formula: 3,
       join: 4,
       'listed-field': 167,
+      logo: 1,
       lookup: 15,
       'merge-field': 12,
       new: 69,
       object: 6,
       soql: 62,
       summary: 6,
+      tab: 4,
       tag: 1,
       text: 4,
       token: 129,
       type: 239,
+      'utility-bar': 1,
     },
     issues: { PATH_NOT_FOLLOWED: 13 },
   },
   // Added on 25 November 2026, for the check by hand of Phase 2.
   'coral-cloud': {
     components: 444,
-    analysed: 74,
+    analysed: 76,
     withFormula: 23,
     references: {
       action: 1,
@@ -486,6 +510,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       filter: 11,
       formula: 42,
       import: 17,
+      logo: 1,
       lookup: 6,
       new: 43,
       object: 12,
@@ -496,18 +521,20 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       record: 1,
       soql: 109,
       summary: 6,
+      tab: 5,
       tag: 7,
       // `Type__c` of the filter of `ExperienceController.getExperiences` is read by two queries, one of them
       // `WITH USER_MODE`: each keeps its reference (decision record 0130).
       text: 9,
       token: 11,
       type: 161,
+      'utility-bar': 2,
     },
     issues: {},
   },
   eda: {
     components: 11_868,
-    analysed: 491,
+    analysed: 492,
     withFormula: 90,
     references: {
       'action-override': 10,
@@ -525,6 +552,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       new: 4081,
       'record-of': 2,
       soql: 5678,
+      tab: 6,
       tag: 145,
       text: 659,
       token: 1755,
@@ -1507,9 +1535,20 @@ describe('the analysis of the public codebases', () => {
         const inApex = references.filter((one) => one.origin === 'parser:apex' && one.confidence === 'confirmed');
         expect(inApex.filter((one) => one.toType === 'CustomField' && one.resolution !== 'resolved')).toEqual([]);
         expect(inApex.filter((one) => one.resolution === 'unresolved')).toEqual([]);
-        // Every override of an action names a page or a component that the codebase defines.
+        // Every override of an action names a page or a component that the codebase defines. An application names the
+        // object of its override too, which is a standard object of which the codebase holds no file only once: the
+        // record page of contacts of PMM (decision record 0160).
         const overrides = references.filter((one) => one.attrs?.['via'] === 'action-override');
-        expect(overrides.filter((one) => one.resolution !== 'resolved')).toEqual([]);
+        expect(
+          overrides
+            .filter((one) => one.toType !== 'CustomObject' && one.resolution !== 'resolved')
+            .map((one) => one.to),
+        ).toEqual([]);
+        expect(
+          overrides
+            .filter((one) => one.toType === 'CustomObject' && one.resolution !== 'resolved')
+            .map((one) => one.to),
+        ).toEqual(name === 'pmm' ? ['CustomObject:contact'] : []);
         // Every key once.
         expect(new Set(analysis.components.map((one) => one.key)).size).toBe(analysis.components.length);
       },

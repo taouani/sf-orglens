@@ -118,7 +118,15 @@ export type Via =
   /** The page layout a profile assigns to the records of an object, or of a record type of it. */
   | 'layout'
   /** The flow or the Visualforce page that a login flow of a profile runs when its users log in. */
-  | 'login-flow';
+  | 'login-flow'
+  /** A tab an application shows, opens first, or opens the records of an object in, in a console. */
+  | 'tab'
+  /** The Lightning page that is the utility bar of an application. */
+  | 'utility-bar'
+  /** The asset file an application shows as its logo, or the document the older kind of application shows. */
+  | 'logo'
+  /** The field by which a console of an application opens a record of a tab under the record the field leads to. */
+  | 'console-field';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';
@@ -142,6 +150,11 @@ interface Raw {
   readonly access?: readonly string[];
   /** For a grant of a muting permission set: it takes away what it names, from the permission sets of its group. */
   readonly muted?: true;
+  /**
+   * For a reference of an override of an action that an application assigns for one profile: the profile, by its
+   * whole name. It is no reference of its own, so that a walk does not go through a profile (decision record 0160).
+   */
+  readonly profile?: string;
 }
 
 /** A reference as a file writes it, before its names are resolved. */
@@ -306,10 +319,11 @@ export interface Unread {
    * Why it is not read, where the reader knows more than that it is no name: `start` for a name whose first
    * part is nothing the text around it knows, such as a resource that a flow does not hold, `action-type` for an
    * action of a workflow rule of a type that is not known here (the element `type`) or of no type (the element
-   * `name`), and `override-type` for an override of an action of an object of a type that is not known here (the
-   * element `type`) or of no type (the element `content`).
+   * `name`), `override-type` for an override of an action of an object of a type that is not known here (the
+   * element `type`) or of no type (the element `content`), `console-tab` for a field of a mapping of a console whose
+   * tab is no tab of an object, and `console` for the settings of a console of the older kind of application.
    */
-  readonly why?: 'start' | 'action-type' | 'override-type';
+  readonly why?: 'start' | 'action-type' | 'override-type' | 'console-tab' | 'console';
 }
 
 /** At most this many characters of a text that is not a name, or of one name, are shown in an issue. */
@@ -422,6 +436,7 @@ export function resolveReferences(
           ...(one.values === undefined ? {} : { values: [...one.values] }),
           ...(one.access === undefined ? {} : { access: [...one.access] }),
           ...(one.muted === undefined ? {} : { muted: true }),
+          ...(one.profile === undefined ? {} : { profile: one.profile }),
           ...rest,
           ...(target.to === null && object !== undefined ? { object } : {}),
         },

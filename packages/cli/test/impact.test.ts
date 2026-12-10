@@ -44,16 +44,17 @@ async function fixtureWorkspace(change: (dir: string) => void = () => undefined,
 /**
  * The types of the fixture project that no analyser reads yet, or reads only in part, and that can name a field, as
  * an answer about a field prints them. A label, the file of labels, a custom permission, a folder and a global value
- * set cannot (decision record 0073). The table of the engine has no line for an external credential yet. What is not
- * read of a page and of the two kinds of component can name a field (decision record 0101).
+ * set cannot (decision record 0073). The table of the engine has no line for an external credential or a Lightning page
+ * yet. What is not read of a page and of the two kinds of component can name a field (decision record 0101). The
+ * application is read since decision record 0160.
  */
 const NOT_ANALYSED = [
   'TYPE                      LISTED  RETRIEVED  ANALYSED',
   'ApexPage                  2       2          in part',
   'AuraDefinitionBundle      1       1          in part',
-  'CustomApplication         1       1          no',
   'CustomTab                 1       1          no',
   'ExternalCredential        1       1          no',
+  'FlexiPage                 1       1          no',
   'LightningComponentBundle  2       2          in part',
   'Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.',
 ];

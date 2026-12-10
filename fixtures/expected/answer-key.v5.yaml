@@ -12,8 +12,12 @@
 # and one more class, `InvoiceResaver`, which updates records that only the text of a query names the object of, so
 # that the update writes the object no surer than the text reads it (issue 173, decision record 0157). It keys one more
 # flow, `Invoice_Line_Orphan`, which names the lookup field of a line to its invoice and no field of the invoice, so
-# that the test org can show whether Salesforce reports the object of the invoice for it (decision record 0159).
-# Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys has changed.
+# that the test org can show whether Salesforce reports the object of the invoice for it (decision record 0159). It
+# keys what the application `Billing` names, which version 4 keyed only as a target: it assigns a Lightning page of the
+# project, `Invoice_Record_Page`, to the records of invoices, so that the test org can show whether Salesforce reports
+# the page for the object (decision record 0160).
+# Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
+# changed.
 #
 # Version 4 was version 3 with what Phase 4 reads. It keyed the 9 components that work package 2 of Phase 4 added: two
 # permission sets, a permission set group that holds both with a muting permission set, a custom profile, the tab of
@@ -234,9 +238,10 @@ components:
     - Billing_Team
   Profile:
     - Billing_Clerk
-  # The components below are targets. Nothing in them is analysed.
+  # What the correctness gate reads.
   CustomApplication:
     - Billing
+  # The components below are targets. Nothing in them is analysed.
   CustomLabels:
     - CustomLabels
   CustomLabel:
@@ -249,6 +254,8 @@ components:
     - Billing
   ExternalCredential:
     - Billing_Gateway_Auth
+  FlexiPage:
+    - Invoice_Record_Page
   GlobalValueSet:
     - Billing_Region
 
@@ -811,6 +818,16 @@ references:
           - { line: 28, match: Unit_Price__c, kind: writes, to: CustomField:invoice_line__c.unit_price__c, via: listed-field }
           - { line: 34, match: Invoice_Line__c, kind: references, to: CustomObject:invoice_line__c, via: object }
           - { line: 35, match: Invoice__c, kind: writes, to: CustomField:invoice_line__c.invoice__c, via: assignment, note: The action sets the lookup of the line to the invoice it runs on. }
+
+  # ------------------------------------------------------------------ Phase 2: an application, added in version 5
+  - file: force-app/main/default/applications/Billing.app-meta.xml
+    phase: 2
+    members:
+      - from: CustomApplication:billing
+        refs:
+          - { line: 5, match: Invoice_Record_Page, kind: references, to: FlexiPage:invoice_record_page, via: action-override, note: "The Lightning page the application assigns to the records of invoices (decision record 0160)." }
+          - { line: 9, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: action-override, note: The object whose records the page shows. }
+          - { line: 15, match: Invoice__c, kind: references, to: CustomTab:invoice__c, via: tab, note: The tab the application shows. }
 
   # ------------------------------------------------------------------ Phase 2: workflow rules
   - file: force-app/main/default/workflows/Invoice_Line__c.workflow-meta.xml
@@ -2744,3 +2761,16 @@ changes:
       - { of: "ApexClass:invoiceservice#method:markpaid(id)", from: "ApexClass:invoicecontroller#method:pay(id)", verdict: reached, alone: refused, why: "The second commit changes the call to the new name of the method." }
       - { of: "ApexClass:invoiceservice#method:markpaid(id)", from: "ApexClass:invoicepaidaction#method:markpaid(list<id>)", verdict: reached, alone: refused, why: "The second commit changes the call to the new name of the method." }
       - { of: "ApexClass:invoiceservice#method:markpaid(id)", from: "ApexClass:invoiceservicetest#method:marksaninvoiceaspaid()", verdict: refused, why: "The test still calls the method by its old name, and Salesforce does not save a change that leaves a class it compiles calling a method that is gone." }
+  - commit: pages
+    added:
+      - FlexiPage:invoice_line_record_page
+    changed:
+      - { component: FlexiPage:invoice_record_page, what: The label. }
+  - commit: delete-page
+    removed:
+      - FlexiPage:invoice_record_page
+      - CustomApplication:billing
+    verdicts:
+      - { of: CustomApplication:billing, from: PermissionSet:invoice_manager, verdict: reached, why: The visibility of the application goes with it. }
+      - { of: CustomApplication:billing, from: PermissionSet:invoice_viewer, verdict: reached, why: The visibility of the application goes with it. }
+      - { of: CustomApplication:billing, from: Profile:billing_clerk, verdict: reached, why: The visibility of the application goes with it. }

@@ -365,6 +365,16 @@ packages/cli   the `orglens` binary                            imports only `@sf
   measured, so a pair to one of them without a row is counted with a reason, and not listed. An impact answer
   follows the reference as any other: an answer about such a page holds the object and, behind it, what refers to
   the object.
+- An application is read by `extraction/applications.ts` (decision record 0160). It refers, `confirmed`, with the
+  origin `parser:xml`, to the page or component each override of an action assigns, of every user or of a profile, as
+  an object does, and to the object and the record type the override is for (`action-override`), to its utility bar
+  (`utility-bar`), to its logo, an asset or a document (`logo`), to each tab it shows, opens first or opens records in
+  (`tab`), and to the field by which a console opens a record of a tab under another (`console-field`). An override of
+  the home page names no object, one that assigns no page gives nothing, and a standard tab gives nothing. The profile
+  of an override is no reference, so that a walk does not go through it: its references keep it in `attrs.profile`.
+  The settings of a console of the older kind are not read, with a warning. `CustomApplication` is in `analysis.types`
+  and of the logic tier. An answer about a page an application assigns holds the application. A pair the Dependency API
+  reports from an object to a page that an application assigns to it is counted apart (`byApplication`).
 - A record type and a field set are read by `extraction/objects.ts`, and a record of a custom metadata type by
   `extraction/custom-metadata.ts` (decision record 0065). A record refers to its type, to each field it gives a
   value, and to what the value of a relationship names: an object, a field, whose object is the value of the field
@@ -543,7 +553,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   counted in `noMetadata` and is no issue either (decision record 0110). A pair from a flow to an object that the
   analysis lacks, where the flow refers to a lookup or master-detail field whose file says that it leads to the object,
   is counted in `throughLookup` and is no issue: an answer about the object holds the flow behind the field (decision
-  record 0159).
+  record 0159). A pair from an object to a page or a component that the analysis lacks, where an application of the
+  snapshot refers to both in its overrides of actions, is counted in `byApplication` and is no issue: an answer about
+  the page holds the application (decision record 0160). A pair from an application to a tab has the reason
+  `application-tab`, as the test org reported none in run 48.
   A pair the API does not report, as the test org showed, gets a reason and is not listed (`notReported`). An
   answer that Salesforce cut off can hold fewer rows than the limit, so the query for every row never stands for the
   org: the rows are always asked for per type, then whatever is of another type, and each type that shows there by name.

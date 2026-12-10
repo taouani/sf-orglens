@@ -725,6 +725,7 @@ function crossCheckLines(report: CoverageReport): string[] {
   const notRead = comparison.notRead.length;
   const noMetadata = comparison.noMetadata.length;
   const throughLookup = comparison.throughLookup.length;
+  const byApplication = comparison.byApplication.length;
   // A pair missed from a type an answer reads only in part is a warning of the analysis, and not an error (decision
   // records 0100 and 0101). The issue says which.
   const warned = new Set(
@@ -749,6 +750,9 @@ function crossCheckLines(report: CoverageReport): string[] {
       : []),
     ...(throughLookup > 0
       ? [`has ${String(throughLookup)} from a flow through a lookup field that leads to the object`]
+      : []),
+    ...(byApplication > 0
+      ? [`has ${String(byApplication)} from an object to a page through an application that assigns it`]
       : []),
   ];
   const last = besides.pop() ?? '';
@@ -787,6 +791,12 @@ function crossCheckLines(report: CoverageReport): string[] {
       throughLookup === 1
         ? 'Salesforce reports this reference from a flow to an object. The flow names a lookup field that leads to the object, and no field or other part of it. The analysis has the reference to the field, which refers to the object, and it is no error:'
         : 'Salesforce reports these references from flows to objects. Each flow names a lookup field that leads to the object, and no field or other part of it. The analysis has the references to the fields, which refer to the objects, and they are no error:',
+    ),
+    ...pairLines(
+      comparison.byApplication,
+      byApplication === 1
+        ? 'Salesforce reports this reference from an object to a page, which an application assigns to the object. The analysis has the references from the application to both, and it is no error:'
+        : 'Salesforce reports these references from objects to pages, which applications assign to the objects. The analysis has the references from the applications to both, and they are no error:',
     ),
     ...pairLines(
       comparison.onlyOrgLens,

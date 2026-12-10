@@ -48,6 +48,15 @@ Apex that holds no metadata, and missed 0.
 - **Record [0136](../../adr/0136-apex-names-labels-pages-and-what-it-cannot-read.md).** Run 48 is the first deploy
   since the class `InvoiceArchive` gained the two methods that name the custom label `Overdue_Notice` and the page
   `InvoiceDetail` as tokens. The test org reports both pairs, and the analysis has both.
+- **Record [0160](../../adr/0160-the-pages-an-application-assigns-are-read.md).** Run 48 read the test org before the
+  version that reads applications. The Dependency API gave 9 rows from applications, 3 of applications the org lists and
+  6 of applications it does not list, and the step did not compare them: they are among the 106 rows from a type that
+  was not analysed then, with 93 of layouts. It gave 9 rows to Lightning pages, and no row to a tab, though the
+  application `Billing` of the fixture project shows the tab of `Invoice__c`. The log names no component outside the
+  fixture project, so it does not show which pairs these rows are, nor whether the rows to pages are those of the
+  applications. Once applications are read, the 3 rows of listed applications are compared, and a pair the analysis
+  misses there makes the step `read` fail. The 6 rows of applications the org does not list are counted with the rows
+  whose component is not matched `[my reading]`.
 
 The step ended with its two warnings, as in run 42, and with no error: the snapshot of the org is not complete and the
 fixture project is whole in it, and fields of the project are not in the descriptions the org gave of their objects, 51

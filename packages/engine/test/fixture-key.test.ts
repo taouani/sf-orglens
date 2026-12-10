@@ -166,6 +166,9 @@ const METADATA_VIA: ReadonlySet<string> = new Set([
   // Version 4.
   'permission',
   'group',
+  // Version 5: what an application assigns and the tabs it shows.
+  'action-override',
+  'tab',
 ]);
 
 /** The ways Apex names a target. */
@@ -285,6 +288,9 @@ const PLACE_OF_VIA: Readonly<Record<string, { in: readonly string[]; within?: re
     within: ['Profile', 'PermissionSet', 'MutingPermissionSet'],
   },
   group: { in: ['permissionSets', 'mutingPermissionSets'], within: ['PermissionSetGroup'] },
+  // Version 5: the page an application assigns to an object, and the object, and a tab it shows.
+  'action-override': { in: ['content', 'pageOrSobjectType'], within: ['CustomApplication'] },
+  tab: { in: ['tabs'], within: ['CustomApplication'] },
 };
 
 /**
@@ -328,6 +334,9 @@ const PARENT_OF: Readonly<Record<string, Readonly<Record<string, readonly string
       tab: ['tabSettings', 'tabVisibilities'],
     }),
   ),
+  // Version 5: an override of an application, and a tab it shows.
+  'action-override': { content: ['actionOverrides'], pageOrSobjectType: ['actionOverrides'] },
+  tab: { tabs: ['CustomApplication'] },
 };
 
 /** What each record element of a flow does to the records of its object. A choice set and a schedule read them. */
@@ -875,6 +884,9 @@ const REFERENCED_FROM: Readonly<Record<string, readonly string[]>> = {
   // Version 4: a group holds permission sets and muting permission sets.
   PermissionSet: ['metadata group'],
   MutingPermissionSet: ['metadata group'],
+  // Version 5: an application assigns a Lightning page to an object, and shows tabs.
+  FlexiPage: ['metadata action-override'],
+  CustomTab: ['metadata tab'],
 };
 
 /**
@@ -1420,9 +1432,9 @@ describe('the answer key', () => {
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 5,
-      components: 161,
+      components: 162,
       phase1: 112,
-      phase2: 225,
+      phase2: 228,
       phase3: 605,
       phase4: 40,
       grants: 37,
@@ -1431,8 +1443,8 @@ describe('the answer key', () => {
       unknowns: 9,
       sharing: 36,
       modes: 13,
-      commits: 9,
-      verdicts: 125,
+      commits: 11,
+      verdicts: 128,
     });
   });
 });

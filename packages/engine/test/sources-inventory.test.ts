@@ -705,6 +705,7 @@ describe('the inventory of the mock org', () => {
       'CustomTab',
       'EmailTemplate',
       'ExternalCredential',
+      'FlexiPage',
       'Flow',
       // The mock org keeps a definition of every flow, as an org does.
       'FlowDefinition',

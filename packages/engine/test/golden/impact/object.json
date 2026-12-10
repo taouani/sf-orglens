@@ -2743,6 +2743,30 @@
       "why": null
     },
     {
+      "key": "CustomApplication:billing",
+      "type": "CustomApplication",
+      "name": "Billing",
+      "file": "force-app/main/default/applications/Billing.app-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "CustomApplication:billing",
+        "to": "CustomObject:invoice__c",
+        "kind": "references",
+        "origin": "parser:xml",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/applications/Billing.app-meta.xml",
+        "line": 9,
+        "column": 28
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "CustomField:invoice_line__c.account_owner_email__c",
       "type": "CustomField",
       "name": "Invoice_Line__c.Account_Owner_Email__c",
@@ -4590,13 +4614,6 @@
         "readInPart": true
       },
       {
-        "type": "CustomApplication",
-        "listed": 1,
-        "retrieved": 1,
-        "listing": "ok",
-        "readInPart": false
-      },
-      {
         "type": "CustomTab",
         "listed": 1,
         "retrieved": 1,
@@ -4605,6 +4622,13 @@
       },
       {
         "type": "ExternalCredential",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "FlexiPage",
         "listed": 1,
         "retrieved": 1,
         "listing": "ok",

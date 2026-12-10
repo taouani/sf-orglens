@@ -24,15 +24,16 @@ The decision behind the format is [record 0029](../docs/adr/0029-fixture-and-ans
 
 ## The project
 
-`billing-sfdx` has 161 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
-rules, 32 Apex classes and 3 triggers, 8 flows, the workflow rules of two objects (2 files with 4 rules and the 6 actions
-they start), 2 record types, a field set, an email template with its folder, a report type, a quick action, 5 records of
-a custom metadata type, 2 Lightning web components, an Aura component, 2 Visualforce pages, a named credential with the
-external credential it signs in with, a profile, 2 permission sets, a permission set group and a muting permission set,
-and six components that are only there to be referred to: the file of custom labels with one label, a custom
-permission, a global value set, the tab of the invoice and an application. Four of the objects are targets too: a
-custom setting, a custom metadata type, `Tax_Code__c` and the platform event `Invoice_Paid__e`. It is small on purpose.
-Each file is there for a case that an analyser can get wrong:
+`billing-sfdx` has 162 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
+rules, 32 Apex classes and 3 triggers, 8 flows, the workflow rules of two objects (2 files with 4 rules and the 6
+actions they start), 2 record types, a field set, an email template with its folder, a report type, a quick action, 5
+records of a custom metadata type, 2 Lightning web components, an Aura component, 2 Visualforce pages, a named
+credential with the external credential it signs in with, a profile, 2 permission sets, a permission set group and a
+muting permission set, an application with the Lightning page of the records of an invoice that it assigns, and five
+components that are only there to be referred to: the file of custom labels with one label, a custom permission, a
+global value set and the tab of the invoice. Four of the objects are targets too: a custom setting, a custom metadata
+type, `Tax_Code__c` and the platform event `Invoice_Paid__e`. It is small on purpose. Each file is there for a case that
+an analyser can get wrong:
 
 - formulas on formulas, across a lookup, through the owner, with a comment and with a field name inside text;
 - two roll-up summaries and a lookup filter;
@@ -235,8 +236,10 @@ cases:
   custom metadata type, the application, the tab on by default, one record type that is visible and the default and
   one that is not visible, and the five user permissions that the test org held for the profile beyond what its file
   gave, which run 41 of "Live org" named (decision record 0117). They name no component;
-- the tab of `Invoice__c` and the Lightning application `Billing`, which the permissions name. Both are outside the
-  logic tier, and only targets;
+- the tab of `Invoice__c`, which the permissions name, outside the logic tier and only a target;
+- the Lightning application `Billing`, which the permissions name too. It assigns the Lightning page of the records of
+  an invoice, `Invoice_Record_Page`, to invoices on the desktop, and shows the tab of `Invoice__c` (version 5 of the
+  key, decision record 0160);
 - a class `with sharing` that reads and writes invoices in each way Apex has to run with the access of the user
   (`InvoiceAccess`): a query `WITH SECURITY_ENFORCED`, `stripInaccessible` around a query and before an update, a
   check of `isAccessible` before a query and of `isCreateable` before an insert, and `Database.delete` with
@@ -367,6 +370,13 @@ Version 4 has two more, for the files of permissions:
 | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `permission` | The name of what an element of a profile, a permission set or a muting permission set gives access to, in its element. |
 | `group`      | A permission set or a muting permission set that a permission set group holds.                                         |
+
+Version 5 has two more, for the file of an application:
+
+| `via`             | Where the name stands                                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action-override` | The page an application assigns in an override of an action of an object (`content`), and the object the override is for (`pageOrSobjectType`). |
+| `tab`             | A tab an application shows.                                                                                                                     |
 
 ### What is keyed
 
@@ -580,9 +590,10 @@ and folders (`delete`). The tests read it with `packages/engine/test/helpers/fix
 files of each commit or writes the history into a Git repository with a branch for each commit.
 
 - `add` adds discounts: an object with a field, a record type, a validation rule and a field set, a lookup to it from
-  invoices, and a component of every other type of the project. `change` follows it, and changes a component of every
-  type. It also touches four without changing what they mean: an apostrophe of a formula written as an entity, a
-  comment, two entries of a permission set in the other order, and a class without the line end at its end.
+  invoices, and a component of every other type that the project had in version 4 of the key. `change` follows it, and
+  changes a component of each of those types. It also touches four without changing what they mean: an apostrophe of a
+  formula written as an entity, a comment, two entries of a permission set in the other order, and a class without the
+  line end at its end.
 - `change-type` makes the due date of an invoice a text, and five commits each delete components of one kind:
   `delete-schema`, `delete-code`, `delete-configuration`, `delete-access` and `delete-rest`. They start from `base`,
   so that the references of the key are the references of their parent, and the test org, which holds `base`, can
@@ -592,6 +603,9 @@ files of each commit or writes the history into a Git repository with a branch f
   by the old one. `graceDays()` of `InvoiceEvents` gains a parameter, and its caller gives it one. The constant
   `STATUS_PAID` of `InvoiceConstants` becomes a property of the same name, which its readers read as before. It starts
   from `base` too. The test org does not validate it: the tool of the validations sends no changed class.
+- `pages` and `delete-page` (version 5) do for the Lightning page what `add`, `change` and `delete-rest` do for the
+  other types. `pages` adds a page of the records of an invoice line and changes the label of the page of the records
+  of an invoice. `delete-page` deletes that page with the application that assigns it. Both start from `base`.
 
 `changes` has one entry for each commit, in the order of the history:
 
@@ -795,9 +809,9 @@ analyser. It checks that:
   kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
   type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
   add while the project has it;
-- the numbers this page quotes are the numbers of the key: 979 references (112 of Phase 1, 222 of Phase 2, 605 of
-  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 124 negatives and 9 unknowns, in 160
-  components, the sharing of 36 classes and the modes of 13 statements, and 9 commits with 125 verdicts;
+- the numbers this page quotes are the numbers of the key: 985 references (112 of Phase 1, 228 of Phase 2, 605 of
+  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 125 negatives and 9 unknowns, in 162
+  components, the sharing of 36 classes and the modes of 13 statements, and 11 commits with 128 verdicts;
 - versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not. The Apex
   part of versions 0 and 1 is that of version 2. Versions 2 to 5 say nothing else about a file of fields or rules
   than version 1 does, versions 3 to 5 say the same as version 2 about the entries of Phase 2 in the files that
