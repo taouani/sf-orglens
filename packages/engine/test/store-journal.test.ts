@@ -736,8 +736,8 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
   it('keeps the size a component came back with in its chunk, also under another name, and not of a later retrieve', () => {
     const store = open();
     const id = begin(store);
-    const ofPackage: InventoryRow = { ...listed('ApexClass', 'pkg__Tool'), namespacePrefix: 'pkg' };
-    addInventory(store, id, [listed('ApexClass', 'A'), listed('Profile', 'Admin'), ofPackage]);
+    const ofPackage: InventoryRow = { ...listed('ApexClass', 'pkg__Trowel'), namespacePrefix: 'pkg' };
+    addInventory(store, id, [listed('ApexClass', 'A'), listed('Profile', 'Teller'), ofPackage]);
     const size = (files: number, bytes: number) => ({ files, bytes });
     // A chunk: a listed class, one of a package that comes back without its prefix, a profile and an unlisted field.
     markRetrieved(
@@ -745,27 +745,27 @@ describe.each(DRIVERS)('the journal of an org snapshot with $name', (driver) => 
       id,
       [
         member('ApexClass', 'A'),
-        member('ApexClass', 'Tool'),
-        member('Profile', 'Admin'),
+        member('ApexClass', 'Trowel'),
+        member('Profile', 'Teller'),
         member('CustomField', 'Account.Name'),
       ],
-      { asked: [member('ApexClass', 'A'), ofPackage, member('Profile', 'Admin')], notFound: [] },
+      { asked: [member('ApexClass', 'A'), ofPackage, member('Profile', 'Teller')], notFound: [] },
       new Map([
         ['ApexClass\nA', size(2, 120)],
-        ['ApexClass\nTool', size(2, 80)],
-        ['Profile\nAdmin', size(1, 900)],
+        ['ApexClass\nTrowel', size(2, 80)],
+        ['Profile\nTeller', size(1, 900)],
         ['CustomField\nAccount.Name', size(1, 0)],
       ]),
     );
     // The retrieve of the profiles hands the profile out again, larger, and passes no size: the size of its chunk stays.
-    markRetrieved(store, id, [member('Profile', 'Admin')]);
+    markRetrieved(store, id, [member('Profile', 'Teller')]);
     expect(
       sizesOf(store, id).sort((a, b) => `${a.type} ${a.fullName}`.localeCompare(`${b.type} ${b.fullName}`)),
     ).toEqual([
       { type: 'ApexClass', fullName: 'A', listed: true, files: 2, bytes: 120 },
-      { type: 'ApexClass', fullName: 'pkg__Tool', listed: true, files: 2, bytes: 80 },
+      { type: 'ApexClass', fullName: 'pkg__Trowel', listed: true, files: 2, bytes: 80 },
       { type: 'CustomField', fullName: 'Account.Name', listed: false, files: 1, bytes: 0 },
-      { type: 'Profile', fullName: 'Admin', listed: true, files: 1, bytes: 900 },
+      { type: 'Profile', fullName: 'Teller', listed: true, files: 1, bytes: 900 },
     ]);
     // A snapshot whose components came back without sizes, as one of an earlier version, has none.
     const earlier = begin(store, 'uat');

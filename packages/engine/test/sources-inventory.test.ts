@@ -447,8 +447,8 @@ describe('the plan of a retrieve', () => {
       {
         ApexClass: ['A', 'B'],
         CustomObject: ['Invoice__c'],
-        CustomField: ['Invoice__c.Amount__c', 'Account.Tier__c', 'Invoice__c.Due__c'],
-        Profile: ['Admin', 'Clerk'],
+        CustomField: ['Invoice__c.Amount__c', 'Account.Tier__c', 'Invoice__c.Taper__c'],
+        Profile: ['Clerk', 'Teller'],
       },
     );
     const row = (type: string, fullName: string, files: number, bytes: number, listed = true) => ({
@@ -460,17 +460,17 @@ describe('the plan of a retrieve', () => {
     });
     const members = membersOf(listed, [
       row('ApexClass', 'A', 2, 100),
-      row('ApexClass', 'Old', 2, 100),
+      row('ApexClass', 'Ancien', 2, 100),
       row('CustomObject', 'Invoice__c', 1, 300),
       row('CustomField', 'Invoice__c.Amount__c', 1, 200),
       // Parts and a parent that came back with what was asked for without being listed, such as a standard field.
       row('CustomField', 'Invoice__c.Name', 1, 50, false),
       // The org lists it now: it weighs once.
-      row('CustomField', 'Invoice__c.Due__c', 1, 25, false),
+      row('CustomField', 'Invoice__c.Taper__c', 1, 25, false),
       row('CustomObject', 'Account', 1, 400, false),
       row('CustomField', 'Account.Name', 1, 60, false),
-      row('CustomField', 'Gone__c.Name', 1, 70, false),
-      row('Profile', 'Admin', 1, 5_000),
+      row('CustomField', 'Hinged__c.Name', 1, 70, false),
+      row('Profile', 'Clerk', 1, 5_000),
     ]);
     expect(members.map(({ member, ...weight }) => [`${member.type}:${member.fullName}`, weight])).toEqual([
       ['ApexClass:A', { weight: 2, bytes: 100, measured: true }],
@@ -478,13 +478,13 @@ describe('the plan of a retrieve', () => {
       // Its own file, the field the org lists now, which was not measured, and the standard field.
       ['CustomObject:Account', { weight: 3, bytes: 460, measured: true }],
       ['CustomObject:Invoice__c', { weight: 4, bytes: 575, measured: true }],
-      ['Profile:Admin', { weight: 1, bytes: 5_000, measured: true }],
-      ['Profile:Clerk', { weight: 20, bytes: 0, measured: false }],
+      ['Profile:Clerk', { weight: 1, bytes: 5_000, measured: true }],
+      ['Profile:Teller', { weight: 20, bytes: 0, measured: false }],
     ]);
   });
 
   it('plans fewer chunks by the sizes of the snapshot before, each up to the bytes, and a larger member alone', async () => {
-    const resources = ['R1', 'R2', 'R3', 'R4', 'R5'];
+    const resources = ['Beacon', 'Glow', 'Lamp', 'Taper', 'Wick'];
     const listed = await inventory([type('StaticResource')], { StaticResource: resources });
     const bytes = [40, 50, 120, 10, 30];
     const measured = resources.map((fullName, at) => ({
@@ -497,12 +497,12 @@ describe('the plan of a retrieve', () => {
     const names = (chunks: readonly (readonly { fullName: string }[])[]): string[][] =>
       chunks.map((chunk) => chunk.map((member) => member.fullName));
     // Estimated, each static resource fills a chunk alone.
-    expect(names(planChunks(listed, 20))).toEqual([['R1'], ['R2'], ['R3'], ['R4'], ['R5']]);
+    expect(names(planChunks(listed, 20))).toEqual([['Beacon'], ['Glow'], ['Lamp'], ['Taper'], ['Wick']]);
     expect(names(planChunks(listed, 20, measured))).toEqual([resources]);
-    expect(names(planChunks(listed, 20, measured, 100))).toEqual([['R1', 'R2'], ['R3'], ['R4', 'R5']]);
+    expect(names(planChunks(listed, 20, measured, 100))).toEqual([['Beacon', 'Glow'], ['Lamp'], ['Taper', 'Wick']]);
     // The weight still counts: two files a chunk.
-    expect(names(planChunks(listed, 2, measured, 100))).toEqual([['R1', 'R2'], ['R3'], ['R4', 'R5']]);
-    expect(names(planChunks(listed, 1, measured, 100))).toEqual([['R1'], ['R2'], ['R3'], ['R4'], ['R5']]);
+    expect(names(planChunks(listed, 2, measured, 100))).toEqual([['Beacon', 'Glow'], ['Lamp'], ['Taper', 'Wick']]);
+    expect(names(planChunks(listed, 1, measured, 100))).toEqual([['Beacon'], ['Glow'], ['Lamp'], ['Taper'], ['Wick']]);
   });
 
   it('never puts two components that come back under the same name into one chunk', () => {
