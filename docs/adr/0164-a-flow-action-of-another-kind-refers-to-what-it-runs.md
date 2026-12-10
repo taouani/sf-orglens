@@ -103,10 +103,10 @@ The statements below are choices of the author of this record. The maintainer ca
 
 ## What run 53 showed
 
-Run 53 of "Live org" (steps `deploy and read`, 10 December 2026) stopped at the deploy: the test org accepted 166 of the
-167 components and refused the flow `Invoice_Desk_Actions`. The public log kept only the everyday words of the message,
-and the maintainer read it in the Setup of the test org: "Add_A_Line (Action) - The action 'QUICKACTION' only supports
-'CurrentTransaction' in 'FlowTransactionModel'". The quick action of the flow asked for `Automatic`. It now asks for
-`CurrentTransaction`, which changes no name the analysis reads and no place in the file. The deploy refused nothing
-else, but whether Salesforce checks the local action of the same flow once the quick action passes is not known: the
-next run shows it.
+Run 53 of "Live org" ran the steps `deploy and read` on 10 December 2026 and stopped at the deploy: Salesforce checked
+166 of the 167 components of the fixture project without an error, refused the flow `Invoice_Desk_Actions`, and made
+nothing of the deploy. The public log kept only the everyday words of the message, and the maintainer read it in the
+Setup of the test org: "Add_A_Line (Action) - The action 'QUICKACTION' only supports 'CurrentTransaction' in
+'FlowTransactionModel'". The quick action of the flow asked for `Automatic`. It now asks for `CurrentTransaction`, which
+changes no name the analysis reads and no place in the file. Whether Salesforce checks the local action of the same
+flow only once the quick action passes is not known: the next run shows it.
