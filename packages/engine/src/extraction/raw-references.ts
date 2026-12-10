@@ -321,9 +321,10 @@ export interface Unread {
    * action of a workflow rule of a type that is not known here (the element `type`) or of no type (the element
    * `name`), `override-type` for an override of an action of an object of a type that is not known here (the
    * element `type`) or of no type (the element `content`), `console-tab` for a field of a mapping of a console whose
-   * tab is no tab of an object, and `console` for the settings of a console of the older kind of application.
+   * tab is no tab of an object, `console` for the settings of a console of the older kind of application, and
+   * `namespace` for a component of a local action of a flow of a namespace that is not known here.
    */
-  readonly why?: 'start' | 'action-type' | 'override-type' | 'console-tab' | 'console';
+  readonly why?: 'start' | 'action-type' | 'override-type' | 'console-tab' | 'console' | 'namespace';
 }
 
 /** At most this many characters of a text that is not a name, or of one name, are shown in an issue. */

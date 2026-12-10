@@ -666,6 +666,84 @@ describe('small flows that are written here', () => {
     ]);
   });
 
+  it('read what an action of another kind starts: a message, a quick action, a local action, a prompt template', () => {
+    const action = (name: string, target: string, type: string): string[] =>
+      group('actionCalls', name, `<actionName>${target}</actionName>`, `<actionType>${type}</actionType>`);
+    const analysis = analysed(
+      [
+        ACTIVE,
+        ...ON_INVOICE,
+        ...action('Send_Message', 'Invoice__c.Ledger', 'outboundMessage'),
+        ...action('Add_Line', 'Invoice__c.Add_Line', 'quickAction'),
+        ...action('Log_Call', 'LogACall', 'quickAction'),
+        ...action('Show_Lamp', 'c:lamp', 'component'),
+        ...action('Show_Wick', 'C:wick', 'component'),
+        ...action('Show_Wick_Again', 'c:wick', 'lwcComponent'),
+        ...action('Summarise', 'Summarise_Invoice', 'generatePromptResponse'),
+        ...action('Of_Shine', 'shine:lamp', 'component'),
+        ...action('No_Namespace', 'lamp', 'component'),
+        ...action('Odd_Message', 'Not a name', 'outboundMessage'),
+      ],
+      (source) => {
+        // An outbound message is a part of the file of the workflow rules of its object, as an alert is.
+        const messages = source.file(
+          'workflows/Invoice__c.workflow-meta.xml',
+          xml('Workflow', '<outboundMessages><fullName>Ledger</fullName></outboundMessages>'),
+        );
+        source.listed.push({ type: 'Workflow', fullName: 'Invoice__c', files: [messages] });
+        source.listed.push({
+          type: 'WorkflowOutboundMessage',
+          fullName: 'Invoice__c.Ledger',
+          files: [],
+          within: { file: messages, element: 'outboundMessages', nameElement: 'fullName' },
+        });
+        const quick = source.file(
+          'quickActions/Invoice__c.Add_Line.quickAction-meta.xml',
+          xml('QuickAction', '<targetObject>Invoice_Line__c</targetObject>', '<type>Create</type>'),
+        );
+        source.listed.push({ type: 'QuickAction', fullName: 'Invoice__c.Add_Line', files: [quick] });
+        source.aura('lamp', { 'lamp.cmp': '<aura:component implements="lightning:availableForFlowActions"/>\n' });
+        // The snapshot defines `wick` only as a Lightning web component.
+        source.bundle('wick', { 'wick.js': "import { LightningElement } from 'lwc';\n" });
+        const template = source.file(
+          'genAiPromptTemplates/Summarise_Invoice.genAiPromptTemplate-meta.xml',
+          xml('GenAiPromptTemplate', '<masterLabel>Summarise Invoice</masterLabel>'),
+        );
+        source.listed.push({ type: 'GenAiPromptTemplate', fullName: 'Summarise_Invoice', files: [template] });
+      },
+    );
+    // The reference stands at the name of the message and of the action, behind the object.
+    expect(from(analysis, 'send_message')).toEqual([
+      '10:32 references WorkflowOutboundMessage:invoice__c.ledger [Ledger] action confirmed',
+    ]);
+    expect(from(analysis, 'add_line')).toEqual([
+      '15:32 references QuickAction:invoice__c.add_line [Add_Line] action confirmed',
+    ]);
+    // A global action of Salesforce that the snapshot does not hold.
+    expect(from(analysis, 'log_call')).toEqual(['20:21 references unresolved [LogACall] action confirmed']);
+    // A local action is an Aura component, or a Lightning web component where the snapshot defines only that.
+    expect(from(analysis, 'show_lamp')).toEqual([
+      '25:23 references AuraDefinitionBundle:lamp [lamp] action confirmed',
+    ]);
+    expect(from(analysis, 'show_wick')).toEqual([
+      '30:23 references LightningComponentBundle:wick [wick] action confirmed',
+    ]);
+    expect(from(analysis, 'show_wick_again')).toEqual([
+      '35:23 references LightningComponentBundle:wick [wick] action confirmed',
+    ]);
+    expect(from(analysis, 'summarise')).toEqual([
+      '40:21 references GenAiPromptTemplate:summarise_invoice [Summarise_Invoice] action confirmed',
+    ]);
+    expect(from(analysis, 'of_shine')).toEqual([]);
+    expect(from(analysis, 'no_namespace')).toEqual([]);
+    expect(from(analysis, 'odd_message')).toEqual([]);
+    expect(messages(analysis)).toEqual([
+      `${FILE}, line 45: the element "actionName" holds "shine:lamp", which names a component of a namespace that is not known here, so the component the action runs is not known.`,
+      `${FILE}, line 50: the element "actionName" holds "lamp", which is not read as a name.`,
+      `${FILE}, line 55: the element "actionName" holds "Not a name", which is not read as a name.`,
+    ]);
+  });
+
   it('read an element of a kind it does not know as probable, on the flow where the element has no name', () => {
     const analysis = analysed([
       ACTIVE,
