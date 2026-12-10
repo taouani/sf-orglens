@@ -3920,10 +3920,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           { id: 3, org_id: OTHER_ORG_ID },
           { name: 'prod', org_id: OTHER_ORG_ID },
         ]);
-        // The snapshot of the new org refreshes nothing of the old one.
+        // The snapshot of the new org refreshes nothing of the old one, and plans its chunks by no size of it.
         const taken = await workspace.coverage('prod', { snapshot: 3 });
         expect(taken.snapshot).toMatchObject({ refreshedFrom: null, takenOver: 0 });
-        expect(ofReading(taken).filter((issue) => issue.code.startsWith('SNAPSHOT_'))).toEqual([
+        expect(
+          ofReading(taken).filter((issue) => issue.code.startsWith('SNAPSHOT_') || issue.code === 'CHUNKS_SIZED'),
+        ).toEqual([
           {
             severity: 'info',
             code: 'SNAPSHOT_NOT_REFRESHED',

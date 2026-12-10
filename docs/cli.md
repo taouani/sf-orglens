@@ -193,8 +193,9 @@ the REST API to describe the objects ([below it](#the-descriptions-of-the-object
 2. **The retrieve.** Every component is asked for by its name, never by a wildcard, because a wildcard leaves out
    standard objects and components of installed packages without a word. The components are retrieved in chunks of about
    3,000 files, one chunk after the other. A component weighs the files it came back with in the latest snapshot of the
-   same org, and a chunk holds at most about 200 MB of them, unpacked; a component that snapshot did not hand out weighs
-   what its type is estimated at (decision record
+   source, where that was read from the same org, and a chunk holds at most about 200 MB of them, unpacked; a component
+   that snapshot did not hand out weighs what its type is estimated at, and a static resource no more than that
+   (decision record
    [0165](adr/0165-the-chunks-are-planned-by-the-sizes-of-the-snapshot-before.md)). The note `CHUNKS_SIZED` says which
    snapshot the sizes are of. The files of a chunk are stored as soon as they arrive. A chunk that Salesforce fails,
    which is how it says that a chunk is too large, is tried again in two halves, down to the one component that cannot
@@ -318,7 +319,8 @@ they have below a package directory, such as `classes/Foo.cls`.
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
   came back although the org had not listed them, such as an object that came for the sake of its fields
   (`UNLISTED_COMPONENTS`), a snapshot that was continued (`SNAPSHOT_RESUMED`) or given up (`SNAPSHOT_GIVEN_UP`), a
-  snapshot that refreshes the one before (`SNAPSHOT_REFRESHED`) or cannot (`SNAPSHOT_NOT_REFRESHED`).
+  snapshot that refreshes the one before (`SNAPSHOT_REFRESHED`) or cannot (`SNAPSHOT_NOT_REFRESHED`), and the snapshot
+  whose sizes planned the chunks (`CHUNKS_SIZED`).
 - **A component of a package can come back without the prefix of the package.** An org lists a Lightning web
   component of a package as `pkg__thing` and hands out the folder `thing`. What comes back under the short name
   counts as the listed component when the retrieve asked for the listed name and not for the short one, the org

@@ -5,9 +5,10 @@
  * Salesforce hands out at most 10,000 files and about 39 MB per retrieve,
  * and says how large a retrieve is only once it has failed. So a chunk is
  * planned well below the limits, by a weight that counts the files of each
- * member: as the latest snapshot of the same org held them, or as estimated
- * by its type where that snapshot did not hold it (decision record 0165). A
- * chunk that fails anyway is split in two (`splitMembers`).
+ * member: as the latest snapshot of the source held them, where it was read
+ * from the same org, or as estimated by its type where that snapshot did not
+ * hold it (decision record 0165). A chunk that fails anyway is split in two
+ * (`splitMembers`).
  *
  * Every member is named. A wildcard leaves out standard objects and
  * components of installed packages, and nothing would say so.
@@ -87,6 +88,14 @@ const WEIGHT: Readonly<Record<string, number>> = {
 };
 const DEFAULT_WEIGHT = 2;
 
+/**
+ * The types of which a snapshot can hold many files where Salesforce hands out one: a static resource that is a zip
+ * archive, which the Salesforce library unpacks into a folder of its files. Such a component weighs at most what its
+ * type is estimated at, and the bytes it held unpacked, which are more than its zip archive holds (decision record
+ * 0165).
+ */
+const UNPACKED_TYPES: ReadonlySet<string> = new Set(['StaticResource']);
+
 const idOf = (member: Member): string => `${member.type}\n${member.fullName}`;
 
 /** What stands between the prefix of a package and the name of a component of it. */
@@ -100,7 +109,7 @@ export const NOT_HELD_TYPES: ReadonlySet<string> = new Set(['Flow', 'FlowDefinit
 
 /**
  * A member to retrieve, with its weight, which counts its files, and the bytes of the files that were measured.
- * `measured`: the latest snapshot of the same org holds the size of the member itself.
+ * `measured`: the snapshot the sizes are of holds the size of the member itself.
  */
 export interface WeighedMember {
   readonly member: Member;
@@ -117,10 +126,11 @@ export interface WeighedMember {
  * - A part is not a member: it comes with its parent. If the org lists a part and not its parent, the parent
  *   becomes a member. Fields of a standard object are the usual case.
  *
- * A component weighs the files it came back with in `measured`, the components of the latest snapshot of the same
- * org, and the bytes they held there. One that snapshot does not hold weighs what its type is estimated at, and a
- * part 1. A part that came back with its parent there without being listed, such as a field of a standard object,
- * weighs on its parent as well, where the parent is a member (decision record 0165).
+ * A component weighs the files it came back with in `measured`, the components of the latest snapshot of the source,
+ * where it was read from the same org, and the bytes they held there, but a component of `UNPACKED_TYPES` no more than
+ * its estimate. One that snapshot does not hold weighs what its type is estimated at, and a part 1. A part that came
+ * back with its parent there without being listed, such as a field of a standard object, weighs on its parent as well,
+ * where the parent is a member (decision record 0165).
  */
 export function membersOf(inventory: Inventory, measured: readonly MeasuredRow[] = []): WeighedMember[] {
   const roles = new Map(inventory.types.map((type) => [type.type, type]));
@@ -137,8 +147,11 @@ export function membersOf(inventory: Inventory, measured: readonly MeasuredRow[]
     }
   };
   /** The size of a component as measured, or the estimate. */
-  const sizeOf = (component: Member, estimate: number): Size =>
-    sizes.get(idOf(component)) ?? { files: estimate, bytes: 0 };
+  const sizeOf = (component: Member, estimate: number): Size => {
+    const size = sizes.get(idOf(component));
+    if (size === undefined) return { files: estimate, bytes: 0 };
+    return UNPACKED_TYPES.has(component.type) ? { files: Math.min(size.files, estimate), bytes: size.bytes } : size;
+  };
   const estimateOf = (type: string): number => WEIGHT[type] ?? DEFAULT_WEIGHT;
 
   const parts: { parent: Member; part: Member }[] = [];

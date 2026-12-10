@@ -443,12 +443,13 @@ describe('the plan of a retrieve', () => {
 
   it('weighs a member by what it came back with in the snapshot before, with its parts, and estimates the rest', async () => {
     const listed = await inventory(
-      [type('ApexClass'), type('CustomObject', { children: ['CustomField'] }), type('Profile')],
+      [type('ApexClass'), type('CustomObject', { children: ['CustomField'] }), type('Profile'), type('StaticResource')],
       {
         ApexClass: ['A', 'B'],
         CustomObject: ['Invoice__c'],
         CustomField: ['Invoice__c.Amount__c', 'Account.Tier__c', 'Invoice__c.Taper__c'],
         Profile: ['Clerk', 'Teller'],
+        StaticResource: ['Lantern'],
       },
     );
     const row = (type: string, fullName: string, files: number, bytes: number, listed = true) => ({
@@ -470,7 +471,11 @@ describe('the plan of a retrieve', () => {
       row('CustomObject', 'Account', 1, 400, false),
       row('CustomField', 'Account.Name', 1, 60, false),
       row('CustomField', 'Hinged__c.Name', 1, 70, false),
+      // A part the org listed then and does not list now is gone: it weighs nothing.
+      row('CustomField', 'Invoice__c.Spark__c', 1, 999),
       row('Profile', 'Clerk', 1, 5_000),
+      // A zip archive that the Salesforce library unpacked weighs no more than its estimate.
+      row('StaticResource', 'Lantern', 2_000, 9_000_000),
     ]);
     expect(members.map(({ member, ...weight }) => [`${member.type}:${member.fullName}`, weight])).toEqual([
       ['ApexClass:A', { weight: 2, bytes: 100, measured: true }],
@@ -480,6 +485,7 @@ describe('the plan of a retrieve', () => {
       ['CustomObject:Invoice__c', { weight: 4, bytes: 575, measured: true }],
       ['Profile:Clerk', { weight: 1, bytes: 5_000, measured: true }],
       ['Profile:Teller', { weight: 20, bytes: 0, measured: false }],
+      ['StaticResource:Lantern', { weight: 20, bytes: 9_000_000, measured: true }],
     ]);
   });
 

@@ -184,7 +184,7 @@ export interface OrgSnapshotTuning {
   /** The bytes a chunk is filled up to, of the members whose sizes are known (`sources/chunks.ts`). */
   readonly chunkBytes: number;
   /**
-   * Whether the chunks are planned by the sizes of the latest snapshot of the same org (decision record 0165). The step
+   * Whether the chunks are planned by the sizes of the latest snapshot of the source (decision record 0165). The step
    * `chunks` of "Live org" plans each of its snapshots by the estimates, so that two of them ask for the same components
    * in the same retrieves.
    */
@@ -780,8 +780,9 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
       const unchanged: readonly Unchanged[] =
         refreshes === null ? [] : await unchangedSince(store, refreshes, inventory.items);
       // The chunks are planned of what is not taken over, by the sizes the components had in the latest snapshot of the
-      // same org (decision record 0165). A translation is retrieved again with what it translates (decision record
-      // 0161), so a chunk can start anywhere: run 52 of "Live org" found no component that differs for the chunks alone.
+      // source, where it was read from the same org (decision record 0165). A translation is retrieved again with what
+      // it translates (decision record 0161), so a chunk can start anywhere: run 52 of "Live org" found no component
+      // that differs for the chunks alone.
       const takenOver = new Set(unchanged.map(({ member }) => `${member.type}\n${member.fullName}`));
       const toRetrieve =
         takenOver.size === 0
@@ -884,7 +885,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
           noteNotRefreshed(store, id, before, before.notRefreshed, session.apiVersion);
         }
         const weighed = measured.length === 0 ? [] : membersOf(toRetrieve, measured);
-        if (sizedBy !== null && weighed.length > 0) noteSizes(store, id, sizedBy, weighed);
+        if (sizedBy !== null && weighed.some((member) => member.measured)) noteSizes(store, id, sizedBy, weighed);
         addChunks(store, id, chunks);
         return id;
       });

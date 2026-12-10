@@ -3,10 +3,10 @@ import type { Migration } from './migration.ts';
 /**
  * The size each component came back with in the chunk of its retrieve (decision record 0165).
  *
- * A snapshot of an org plans its chunks by the sizes the components had in the latest snapshot of the same org, so
- * that fewer and fuller retrieves ask for them. The size is that of the files a chunk handed out, before a later
- * retrieve of the same snapshot replaced any of them, such as that of the profiles. A component a refresh took over
- * keeps the size it had in the snapshot it was taken over from.
+ * A snapshot of an org plans its chunks by the sizes the components had in the latest snapshot of its source, where
+ * that was read from the same org, so that fewer and fuller retrieves ask for them. The size is that of the files a
+ * chunk handed out: a later retrieve of the same snapshot, such as that of the profiles, writes none. A component a
+ * refresh took over keeps the size it had in the snapshot it was taken over from.
  */
 export const migration0020: Migration = {
   version: 20,

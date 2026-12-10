@@ -394,6 +394,20 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(issueOf(whole, 'CHUNKS_SIZED')).toMatchObject({
         details: { snapshot: 2, members: sized.flat().length + taken.size },
       });
+
+      // Where the snapshot before holds the size of none of the components to retrieve by name, only of those taken
+      // over, the chunks are planned by the estimates, and no note speaks of sizes.
+      writing(dir, (store) =>
+        store.run(
+          "UPDATE inventory_item SET files = NULL, bytes = NULL WHERE snapshot_id = ? AND type NOT IN ('ApexClass', 'LightningComponentBundle')",
+          whole.snapshot.id,
+        ),
+      );
+      metadata.retrieves.length = 0;
+      const unsized = await snap(dir, { tuning });
+      expect(unsized.snapshot).toMatchObject({ refreshedFrom: whole.snapshot.id, takenOver: CLASSES + BUNDLES });
+      expect(issueOf(unsized, 'CHUNKS_SIZED')).toBeUndefined();
+      expect(chunkRetrieves().length).toBeGreaterThan(sized.length);
     });
 
     it('takes over a class whose file changed where the org lists it with the date it had, until --full', async () => {
