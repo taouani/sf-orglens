@@ -499,7 +499,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     analysed: 76,
     withFormula: 23,
     references: {
-      action: 1,
+      // The second is the prompt template of an action (record 0164).
+      action: 2,
       'action-override': 5,
       assignment: 10,
       attribute: 8,
@@ -621,7 +622,7 @@ interface ExpectedFlows {
 }
 const EXPECTED_FLOWS: Readonly<Record<string, ExpectedFlows>> = {
   'apex-recipes': { flows: 1, processes: 0, elements: 3, references: { resolved: 1 }, issues: {} },
-  'coral-cloud': { flows: 10, processes: 0, elements: 85, references: { external: 20, resolved: 30 }, issues: {} },
+  'coral-cloud': { flows: 10, processes: 0, elements: 85, references: { external: 20, resolved: 31 }, issues: {} },
   'nebula-logger': {
     flows: 10,
     processes: 1,

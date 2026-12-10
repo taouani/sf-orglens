@@ -122,17 +122,40 @@ const SAME_OBJECT: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * What an action starts, by the type of the action: an Apex class, a flow or an email alert. A step of an
- * orchestration runs a flow, and so does the condition of a step that an evaluation flow decides. Those three
- * types are written as the author knows them, and no file here holds one.
+ * What an action starts, by the type of the action. `named` says how the action names it, where that is more than
+ * its name: `of-object` where the name starts with its object, as `Invoice__c.Notify_Ledger`, and the reference
+ * stands at what follows it, and `of-namespace` where it starts with the namespace of a component, `c:` for one of
+ * the project. `orType` is the other type a component can be of, as for a tag of Aura.
  */
-export const STARTS: ReadonlyMap<
-  string,
-  { type: string; kind: 'calls' | 'references'; tier?: 'probable'; invocable?: true }
-> = new Map([
+interface Starts {
+  readonly type: string;
+  readonly kind: 'calls' | 'references';
+  readonly tier?: 'probable';
+  readonly invocable?: true;
+  readonly orType?: string;
+  readonly named?: 'of-object' | 'of-namespace';
+}
+
+/**
+ * What an action starts, by the type of the action: an Apex class, a flow, an email alert, an outbound message, a
+ * quick action, a local action, which is an Aura component or a Lightning web component, or a prompt template
+ * (decision record 0164). A step of an orchestration runs a flow, and so does the condition of a step that an
+ * evaluation flow decides. Those three types are written as the author knows them, and no file here holds one, and
+ * neither does the type `lwcComponent`, whose form of name is taken to be that of `component` `[unverified]`. An
+ * action of any other type runs something of Salesforce, or is not read.
+ */
+export const STARTS: ReadonlyMap<string, Starts> = new Map<string, Starts>([
   ['apex', { type: 'ApexClass', kind: 'calls', invocable: true }],
   ['flow', { type: 'Flow', kind: 'calls' }],
-  ['emailAlert', { type: 'WorkflowAlert', kind: 'references' }],
+  ['emailAlert', { type: 'WorkflowAlert', kind: 'references', named: 'of-object' }],
+  ['outboundMessage', { type: 'WorkflowOutboundMessage', kind: 'references', named: 'of-object' }],
+  ['quickAction', { type: 'QuickAction', kind: 'references', named: 'of-object' }],
+  [
+    'component',
+    { type: 'AuraDefinitionBundle', orType: 'LightningComponentBundle', kind: 'references', named: 'of-namespace' },
+  ],
+  ['lwcComponent', { type: 'LightningComponentBundle', kind: 'references', named: 'of-namespace' }],
+  ['generatePromptResponse', { type: 'GenAiPromptTemplate', kind: 'references' }],
   ['stepInteractive', { type: 'Flow', kind: 'calls', tier: 'probable' }],
   ['stepBackground', { type: 'Flow', kind: 'calls', tier: 'probable' }],
   ['evaluationFlow', { type: 'Flow', kind: 'calls', tier: 'probable' }],
@@ -370,7 +393,7 @@ class Reader {
     return placesIn(this.#document, value);
   }
 
-  #refuse(sink: Sink, element: XmlElement, value: Value, why?: 'start'): void {
+  #refuse(sink: Sink, element: XmlElement, value: Value, why?: 'start' | 'namespace'): void {
     const { name, line, column } = this.#places(value)(0, value.value.length);
     const text = cut(name, LONGEST_TEXT_SHOWN);
     sink.unread.push({ element: element.local, text, line, column, ...(why === undefined ? {} : { why }) });
@@ -698,8 +721,8 @@ class Reader {
   }
 
   /**
-   * What the actions an element names start: an Apex class, another flow or an email alert. An element can name
-   * an action, and also one it runs when it starts or ends, each with its type.
+   * What the actions an element names start, by `STARTS`. An element can name an action, and also one it runs when
+   * it starts or ends, each with its type.
    */
   #actions(sink: Sink, element: XmlElement, tier: 'probable' | undefined): void {
     for (const action of ACTIONS) {
@@ -711,28 +734,43 @@ class Reader {
   }
 
   /** The name of what an action starts, in `holder`. */
-  #started(
-    sink: Sink,
-    holder: XmlElement,
-    starts: { type: string; kind: 'calls' | 'references'; tier?: 'probable'; invocable?: true },
-    tier: 'probable' | undefined,
-  ): void {
-    const { type, kind, invocable } = starts;
+  #started(sink: Sink, holder: XmlElement, starts: Starts, tier: 'probable' | undefined): void {
+    const { type, kind, invocable, orType, named } = starts;
     const sure = tier ?? starts.tier;
     const value = valueOf(holder);
     if (value === null) return;
-    // The name of an alert starts with its object. The reference stands at the name of the alert.
-    const from = type === 'WorkflowAlert' ? value.value.lastIndexOf('.') + 1 : 0;
-    const at = this.#places(value)(from, value.value.length);
-    if (!/^[A-Za-z][A-Za-z0-9_.]*$/.test(value.value) || at.name === '') this.#refuse(sink, holder, value);
+    const written = value.value;
+    let from = 0;
+    if (named === 'of-namespace') {
+      // A local action names its component as a tag of Aura does: `c:name` for one of the project. A component of
+      // another namespace, or a name without one, is not known here.
+      const namespace = /^(?:([A-Za-z][A-Za-z0-9_]*):)?[A-Za-z][A-Za-z0-9_]*$/.exec(written);
+      if (namespace === null) {
+        this.#refuse(sink, holder, value);
+        return;
+      }
+      if (namespace[1]?.toLowerCase() !== 'c') {
+        this.#refuse(sink, holder, value, 'namespace');
+        return;
+      }
+      from = namespace[1].length + 1;
+    } else if (named === 'of-object') {
+      // The name of an alert, an outbound message or a quick action of an object starts with the object. The
+      // reference stands at the name of the alert, the message or the action.
+      from = written.lastIndexOf('.') + 1;
+    }
+    const at = this.#places(value)(from, written.length);
+    const readable = named === 'of-namespace' || /^[A-Za-z][A-Za-z0-9_.]*$/.test(written);
+    if (!readable || at.name === '') this.#refuse(sink, holder, value);
     else {
       const more = sure === undefined ? {} : { tier: sure };
       const action = invocable === undefined ? {} : { invocable };
       sink.references.push({
         form: 'component',
         type,
+        ...(orType === undefined ? {} : { orType }),
         at,
-        fullName: value.value,
+        fullName: named === 'of-namespace' ? at.name : written,
         kind,
         via: 'action',
         ...more,

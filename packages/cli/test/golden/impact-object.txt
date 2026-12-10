@@ -3,7 +3,7 @@ The name also fits CustomTab:invoice__c, Workflow:invoice__c. The answer is abou
 It contains 44 components of the snapshot. The answer is about them too.
 The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 8 warnings of the analysis bear on the answer. The details are below the answer.
 
-191 components refer to it, 172 of them directly.
+196 components refer to it, 174 of them directly.
 6 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -140,6 +140,8 @@ DEPTH  COMPONENT                                                                
 1      Flow:invoice_before_save#element:flow-start                                         no    confirmed   reads        CustomField:invoice__c.account__c                                                  force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml:116
 1      Flow:invoice_before_save#element:is_above_limit                                     no    confirmed   reads        CustomField:invoice__c.account__c                                                  force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml:65
 1      Flow:invoice_before_save#element:set_defaults                                       no    confirmed   reads        CustomField:invoice__c.account__c                                                  force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml:13
+1      Flow:invoice_ledger_notice                                                          no    confirmed   triggers-on  CustomObject:invoice__c                                                            force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml:43
+1      Flow:invoice_ledger_notice#element:flow-start                                       no    confirmed   triggers-on  CustomObject:invoice__c                                                            force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml:43
 1      Flow:invoice_object_name                                                            no    confirmed   triggers-on  CustomObject:invoice__c                                                            force-app/main/default/flows/Invoice_Object_Name.flow-meta.xml:54
 1      Flow:invoice_object_name#element:flow-start                                         no    confirmed   triggers-on  CustomObject:invoice__c                                                            force-app/main/default/flows/Invoice_Object_Name.flow-meta.xml:54
 1      Flow:invoice_object_name#element:name_the_object                                    no    confirmed   references   CustomObject:invoice__c                                                            force-app/main/default/flows/Invoice_Object_Name.flow-meta.xml:12
@@ -193,6 +195,9 @@ DEPTH  COMPONENT                                                                
 2      Flow:invoice_after_save#element:get_open_lines                                      no    confirmed   reads        CustomField:invoice_line__c.invoice__c                                             force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:164
 2      Flow:invoice_after_save#element:recalculate                                         no    confirmed   calls        Flow:invoice_recalculate                                                           force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:251
 2      Flow:invoice_after_save#element:send_overdue_alert                                  no    confirmed   references   WorkflowAlert:invoice__c.invoice_overdue_alert                                     force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:8
+2      Flow:invoice_desk_actions                                                           no    confirmed   references   QuickAction:invoice__c.new_line                                                    force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml:8
+2      Flow:invoice_desk_actions#element:add_a_line                                        no    confirmed   references   QuickAction:invoice__c.new_line                                                    force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml:8
+2      Flow:invoice_ledger_notice#element:tell_the_ledger                                  no    confirmed   references   WorkflowOutboundMessage:invoice__c.notify_ledger                                   force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml:8
 2      Flow:invoice_line_orphan                                                            no    confirmed   reads        CustomField:invoice_line__c.invoice__c                                             force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml:27
 2      Flow:invoice_line_orphan#element:is_orphan                                          no    confirmed   reads        CustomField:invoice_line__c.invoice__c                                             force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml:27
 2      Flow:invoice_recalculate#element:get_lines                                          no    confirmed   reads        CustomField:invoice_line__c.invoice__c                                             force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml:250
@@ -205,7 +210,7 @@ Not analysed yet, or only in part. A component of these types may refer to it an
 TYPE                      LISTED  RETRIEVED  ANALYSED
 ApexComponent             1       1          no
 ApexPage                  2       2          in part
-AuraDefinitionBundle      1       1          in part
+AuraDefinitionBundle      2       2          in part
 CustomTab                 1       1          no
 ExternalCredential        1       1          no
 FlexiPage                 1       1          no

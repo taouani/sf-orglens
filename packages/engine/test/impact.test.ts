@@ -70,7 +70,7 @@ const outline = (report: ImpactReport): (readonly [string, number, string])[] =>
 const NOT_ANALYSED: readonly (readonly [string, number, boolean])[] = [
   ['ApexComponent', 1, false],
   ['ApexPage', 2, true],
-  ['AuraDefinitionBundle', 1, true],
+  ['AuraDefinitionBundle', 2, true],
   ['CustomLabel', 1, false],
   ['CustomLabels', 1, false],
   ['CustomPermission', 1, false],
@@ -416,9 +416,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // the profile and the permission sets that grant the application, and the group that holds the sets (decision
       // record 0160). The Visualforce email template and the Visualforce component it holds added 2 and 5: the
       // template in the answers about the component, the two objects of its records and the two fields its merge fields
-      // read (decision record 0163).
-      expect(asked.size).toBe(385);
-      expect(results).toBe(2036);
+      // read (decision record 0163). The two flows of the gate whose actions are of other kinds than Apex, and the Aura
+      // component one of them runs, added 7 and 31: the flows and their elements in the answers about what their
+      // actions run and about what those refer to, and the object one of them is triggered on (decision record 0164).
+      expect(asked.size).toBe(392);
+      expect(results).toBe(2067);
       // Of them, 301 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.
@@ -817,7 +819,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // it with `force:recordData`. And beside the members, the 19 classes they are of, and the inner class one of
       // them is of (decision record 0098). And the profile and the two permission sets that grant the field, and the
       // group that holds the two (decision record 0125).
-      expect(report.results).toHaveLength(98);
+      expect(report.results).toHaveLength(102);
       // The error names no type, so nothing says that what is missing is of a type the answer does not cover.
       expect(report).toMatchObject({ complete: false, mayMiss: true, notCovered: { partial: [], readErrors: 1 } });
     });
@@ -835,7 +837,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // are the 5 methods that read only those fields, and the 3 that reach the field only through calls of them,
       // and 3 classes and an inner class of which only such members were found.
       expect(report.results.map((result) => result.key)).not.toContain('CustomField:invoice__c.total__c');
-      expect(report.results).toHaveLength(84);
+      expect(report.results).toHaveLength(88);
       expect(report).toMatchObject({
         complete: false,
         mayMiss: true,
@@ -1482,8 +1484,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await workspace.snapshot('fixture');
       const latest = await workspace.impact('fixture', AMOUNT);
       const first = await workspace.impact('fixture', AMOUNT, { snapshot: 1 });
-      expect([latest.snapshot.id, latest.results.length]).toEqual([2, 94]);
-      expect([first.snapshot.id, first.results.length]).toEqual([1, 98]);
+      expect([latest.snapshot.id, latest.results.length]).toEqual([2, 98]);
+      expect([first.snapshot.id, first.results.length]).toEqual([1, 102]);
       // The field is known to the first snapshot only.
       expect((await workspace.impact('fixture', 'Invoice__c.Late_Fee__c', { snapshot: 1 })).component.key).toBe(
         'CustomField:invoice__c.late_fee__c',
@@ -1557,12 +1559,22 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(outline(incoming)).toEqual([
         ['Flow:invoice_after_save', 1, 'confirmed'],
         ['Flow:invoice_after_save#element:send_overdue_alert', 1, 'confirmed'],
+        ['Flow:invoice_ledger_notice', 1, 'confirmed'],
+        ['Flow:invoice_ledger_notice#element:tell_the_ledger', 1, 'confirmed'],
       ]);
+      // One flow starts the alert of the file, and the other sends its outbound message (decision record 0164).
       for (const result of incoming.results) {
-        expect(result.reference).toMatchObject({
-          from: 'Flow:invoice_after_save#element:send_overdue_alert',
-          to: 'WorkflowAlert:invoice__c.invoice_overdue_alert',
-        });
+        expect(result.reference).toMatchObject(
+          result.key.startsWith('Flow:invoice_ledger_notice')
+            ? {
+                from: 'Flow:invoice_ledger_notice#element:tell_the_ledger',
+                to: 'WorkflowOutboundMessage:invoice__c.notify_ledger',
+              }
+            : {
+                from: 'Flow:invoice_after_save#element:send_overdue_alert',
+                to: 'WorkflowAlert:invoice__c.invoice_overdue_alert',
+              },
+        );
       }
 
       const outgoing = await workspace.impact('fixture', 'Workflow:Invoice__c', { outgoing: true });
@@ -1619,7 +1631,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // It is the latest snapshot of the source, and the one that is named.
       expect(await failure(() => workspace.impact('fixture', AMOUNT))).toEqual(expected);
       expect(await failure(() => workspace.impact('fixture', AMOUNT, { snapshot: old }))).toEqual(expected);
-      expect((await workspace.impact('fixture', AMOUNT, { snapshot: 1 })).results).toHaveLength(98);
+      expect((await workspace.impact('fixture', AMOUNT, { snapshot: 1 })).results).toHaveLength(102);
     });
 
     it('refuses a source without a snapshot, and a snapshot that has not ended or was given up', async () => {

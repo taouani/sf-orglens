@@ -1,7 +1,7 @@
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "fixture".
 The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-98 components refer to it, 72 of them directly.
+102 components refer to it, 72 of them directly.
 5 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -90,6 +90,10 @@ DEPTH  COMPONENT                                                                
 2      CustomField:invoice__c.grand_total__c                                              no    confirmed   reads       CustomField:invoice__c.total__c                                                    force-app/main/default/objects/Invoice__c/fields/Grand_Total__c.field-meta.xml:4
 2      CustomMetadata:billing_rule.invoice_late_fee                                       no    probable    references  CustomField:invoice__c.late_fee__c                                                 force-app/main/default/customMetadata/Billing_Rule.Invoice_Late_Fee.md-meta.xml:7
 2      Flow:invoice_after_save#element:recalculate                                        no    confirmed   calls       Flow:invoice_recalculate                                                           force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:251
+2      Flow:invoice_desk_actions                                                          no    confirmed   references  QuickAction:invoice__c.new_line                                                    force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml:8
+2      Flow:invoice_desk_actions#element:add_a_line                                       no    confirmed   references  QuickAction:invoice__c.new_line                                                    force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml:8
+2      Flow:invoice_ledger_notice                                                         no    confirmed   references  WorkflowOutboundMessage:invoice__c.notify_ledger                                   force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml:8
+2      Flow:invoice_ledger_notice#element:tell_the_ledger                                 no    confirmed   references  WorkflowOutboundMessage:invoice__c.notify_ledger                                   force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml:8
 2      PermissionSetGroup:billing_team                                                    no    confirmed   references  PermissionSet:invoice_manager                                                      force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml:7
 2      WorkflowAlert:invoice__c.invoice_overdue_alert                                     no    confirmed   references  EmailTemplate:billing/invoice_overdue                                              force-app/main/default/workflows/Invoice__c.workflow-meta.xml:19
 3      ApexClass:invoicebatch                                                             no    confirmed   reads       CustomField:invoice__c.grand_total__c                                              force-app/main/default/classes/InvoiceBatch.cls:11
@@ -110,7 +114,7 @@ Not analysed yet, or only in part. A component of these types may refer to it an
 TYPE                      LISTED  RETRIEVED  ANALYSED
 ApexComponent             1       1          no
 ApexPage                  2       2          in part
-AuraDefinitionBundle      1       1          in part
+AuraDefinitionBundle      2       2          in part
 CustomTab                 1       1          no
 ExternalCredential        1       1          no
 FlexiPage                 1       1          no

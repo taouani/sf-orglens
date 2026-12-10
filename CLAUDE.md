@@ -347,8 +347,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   (decision records 0067 and 0078). An Apex action calls the invocable method of its class beside the class, a parameter
   of it writes or reads the invocable variable of its name (`parameter`), and a name after a result the action stores is
   followed from the object the result holds, where the analysis of Apex knows the class (`extraction/invocable.ts`,
-  decision record 0102). A flow whose file holds no element and no status, only settings, as Salesforce hands out a
-  flow of a managed package that does not show its content, is not analysed, with the warning `FLOW_NO_CONTENT`
+  decision record 0102). An action of the type `outboundMessage`, `quickAction`, `component`, `lwcComponent` or
+  `generatePromptResponse` refers to what it runs, as an email alert does: an outbound message and a quick action of an
+  object by `Object.Name`, a global quick action and a prompt template by their names, an Aura or a Lightning web
+  component by `c:name`, and one of another namespace, or of none, is `NAME_NOT_READ` (`STARTS`, decision record
+  0164). A flow whose file holds no element and no status, only settings, as Salesforce hands
+  out a flow of a managed package that does not show its content, is not analysed, with the warning `FLOW_NO_CONTENT`
   (`holdsNoContent`, decision record 0144).
 - A file of workflow rules is read by `extraction/workflows.ts` (decision record 0063). The file is a component
   with the name of its object, and so is each rule, field update, email alert, outbound message and task in it,
