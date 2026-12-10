@@ -2519,7 +2519,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect(objectTranslations(dir)).toEqual([FIELD_TRANSLATION, OBJECT_TRANSLATION]);
         expect(
           ofReading(report).filter(
-            (one) => one.code === 'UNLISTED_COMPONENTS' && one.details?.['type'] === 'CustomFieldTranslation',
+            (one) => one.code === 'UNLISTED_COMPONENTS' && one.details['type'] === 'CustomFieldTranslation',
           ),
         ).toEqual([]);
         expect(typeOf(report, 'CustomFieldTranslation')).toMatchObject({ listed: 1, retrieved: 1, note: null });

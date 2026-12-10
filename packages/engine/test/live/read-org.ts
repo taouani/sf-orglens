@@ -900,7 +900,8 @@ function accessRetrievedLine(details: Readonly<Record<string, unknown>>): string
   const took = Number.isNaN(startedAt) || Number.isNaN(endedAt) ? '?' : seconds(endedAt - startedAt);
   return (
     `The retrieve of the access components (decision record 0126): ${number('asked')} of the four types with ` +
-    `${number('granted')} components they can give access to or translate` +
+    `${number('granted')} components they can give access to` +
+    (typeof details['translations'] === 'number' && details['translations'] > 0 ? ' or translate' : '') +
     (typeof details['definitions'] === 'number'
       ? ` and ${plural(details['definitions'], 'definition of a flow', 'definitions of flows')}`
       : '') +
