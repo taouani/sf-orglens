@@ -421,6 +421,29 @@ const WIDER: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 /** The constructors every exception has, by the types of their parameters. */
 const EXCEPTION_CONSTRUCTORS: readonly (readonly string[])[] = [[], ['String'], ['Exception'], ['String', 'Exception']];
 
+/**
+ * The methods of Salesforce that every value has, and those of every exception, folded: a call of one of them on a
+ * value of a class of the snapshot that does not declare it runs it (decision record 0152).
+ */
+const OF_EVERY_VALUE: ReadonlySet<string> = new Set(['clone', 'equals', 'hashcode', 'tostring']);
+const OF_EVERY_EXCEPTION: ReadonlySet<string> = new Set([
+  'getcause',
+  'getdmlfieldnames',
+  'getdmlfields',
+  'getdmlid',
+  'getdmlindex',
+  'getdmlmessage',
+  'getdmlstatuscode',
+  'getdmltype',
+  'getlinenumber',
+  'getmessage',
+  'getnumdml',
+  'getstacktracestring',
+  'gettypename',
+  'initcause',
+  'setmessage',
+]);
+
 /** The type of a request whose address can go through a named credential, by its folded name, without `System`. */
 const REQUEST = 'httprequest';
 
@@ -515,6 +538,12 @@ const RELATIONSHIP_METHODS: ReadonlySet<string> = new Set(['getsobject', 'getsob
 const RECORD_METHODS: ReadonlySet<string> = new Set(['getinstance', 'getorgdefaults', 'getvalues']);
 
 const wordsOf = (name: string): string[] => name.replace(/\s+/g, '').split('.');
+
+/** The namespace of the package of the class or trigger a class is part of, folded, or `undefined` for the org's own. */
+function namespaceOfUnit(cls: ClassInfo): string | undefined {
+  const prefix = plainNamespaceOf(nameOfKey(cls.unit.key));
+  return prefix === null ? undefined : foldName(prefix);
+}
 
 /** A dotted name without the namespace `System` in front. */
 function unsystem(name: string): string {
@@ -1303,12 +1332,8 @@ class Resolver implements ApexResolver {
    * Salesforce.
    */
   private canName(written: Expr | undefined, cls: ClassInfo): boolean {
-    const namespace = (key: ComponentKey): string | undefined => {
-      const prefix = plainNamespaceOf(nameOfKey(key));
-      return prefix === null ? undefined : foldName(prefix);
-    };
-    const of = namespace(cls.unit.key);
-    if (of === namespace(this.context.cls.unit.key)) return true;
+    const of = namespaceOfUnit(cls);
+    if (of === namespaceOfUnit(this.context.cls)) return true;
     if (of === undefined) return false;
     let first = written;
     while (first?.kind === 'dot') first = first.target;
@@ -1391,7 +1416,9 @@ class Resolver implements ApexResolver {
     if (ref === undefined || ref.name === '') return OTHER;
     if (ref.array > 0) return { k: 'list', of: this.resolveType({ ...ref, array: ref.array - 1 }, cls), coll: 'list' };
     let words = wordsOf(ref.name);
-    if (words.length > 1 && foldName(words[0] ?? '') === 'system') words = words.slice(1);
+    // A type written with `System.` in front is of Salesforce, and never a class of the snapshot (decision record 0152).
+    const ofSystem = words.length > 1 && foldName(words[0] ?? '') === 'system';
+    if (ofSystem) words = words.slice(1);
     const arg = (index: number): Type => this.resolveType(ref.args[index], cls);
     switch (words.map(foldName).join('.')) {
       case 'list':
@@ -1420,7 +1447,7 @@ class Resolver implements ApexResolver {
     }
     const [only = ''] = words;
     if (words.length === 1 && PRIMITIVES.has(foldName(only))) return prim(foldName(only));
-    const found = this.findClass(words, cls);
+    const found = ofSystem ? undefined : this.findClass(words, cls);
     if (isOpaque(found)) return { k: 'opaque', target: found.opaque };
     if (found !== undefined) return { k: 'instance', cls: found };
     const [first = '', second = ''] = words;
@@ -1569,6 +1596,8 @@ class Resolver implements ApexResolver {
       readonly raw?: string;
       /** The method a call names in a class whose code is not read, or that the class does not declare. */
       readonly method?: string;
+      /** What a call of a method or a constructor that a class of the snapshot does not declare names of it. */
+      readonly missing?: { readonly class: ComponentKey; readonly method?: string; readonly arguments: number };
     } = {},
   ): string | undefined {
     const ctx = this.context;
@@ -1607,6 +1636,7 @@ class Resolver implements ApexResolver {
           ...(more.op === undefined ? {} : { op: more.op }),
           ...(target.to === null && more.object !== undefined ? { object: more.object } : {}),
           ...(more.method === undefined ? {} : { method: more.method }),
+          ...(more.missing === undefined ? {} : { ...more.missing }),
           ...mode,
         },
       }),
@@ -1851,6 +1881,33 @@ class Resolver implements ApexResolver {
       notDescribed: false,
     };
     this.add(at, 'calls', target, via, { tier, ...(method === undefined ? {} : { method }) });
+  }
+
+  /**
+   * Reports a call of a method or a constructor that a class of the snapshot does not declare with that number of
+   * arguments, as code that no longer compiles makes it: `unresolved`, with the class, the method as written, or none
+   * for a constructor, also of `this(...)` and `super(...)`, and the number of arguments (decision record 0152). It is
+   * `probable`, since a method of Salesforce that the resolver does not know can run for it.
+   */
+  private addMissing(
+    at: Name,
+    cls: ClassInfo,
+    via: 'call' | 'new',
+    args: number,
+    constructor: boolean = via === 'new',
+  ): void {
+    // A class of another namespace than the code is one the resolver may have taken for another of the same name.
+    if (namespaceOfUnit(cls) !== namespaceOfUnit(this.context.cls)) return;
+    const target: Checked = {
+      target: { to: null, toType: cls.unit.type, resolution: 'unresolved' },
+      checked: true,
+      known: true,
+      notDescribed: false,
+    };
+    this.add(at, 'calls', target, via, {
+      tier: 'probable',
+      missing: { class: cls.key, ...(constructor ? {} : { method: at.text }), arguments: args },
+    });
   }
 
   /** Reports a value of an enum of the snapshot, which reads the enum: a value is no component. */
@@ -2817,7 +2874,14 @@ class Resolver implements ApexResolver {
     // A `new` of a class calls the constructor its arguments choose, or the class where it declares none.
     const constructors = this.constructorsOf(type.cls);
     if (constructors.length === 0) this.addCall(at, Resolver.targetOf(type.cls), 'confirmed', 'new');
-    else this.choose(at, constructors, values, undefined, 'new', expr.args);
+    else {
+      // A class that declares constructors, and none with the number of arguments, which a class does not have from
+      // another (decision record 0152).
+      if (!constructors.some((one) => one.params.length === values.length)) {
+        this.addMissing(at, type.cls, 'new', values.length);
+      }
+      this.choose(at, constructors, values, undefined, 'new', expr.args);
+    }
     return { type };
   }
 
@@ -3003,12 +3067,17 @@ class Resolver implements ApexResolver {
         // refers to the class and names the method, as a call into a class whose code is not read (decision record
         // 0143), unless the class is the one the code is of or one around it, or the code cannot name it so. A call on
         // a value is left as it is: it can run a method of Salesforce, such as `getMessage` of an exception.
-        if (type.k === 'static' && !methods.some((one) => one.params.length === values.length)) {
-          if (!this.isAround(type.cls) && this.canName(expr.target, type.cls)) {
+        const declares = methods.some((one) => one.params.length === values.length);
+        if (type.k === 'static' && !declares && !this.isAround(type.cls)) {
+          if (this.canName(expr.target, type.cls)) {
             this.addCall(expr.name, Resolver.targetOf(type.cls), 'confirmed', 'call', expr.name.text);
           }
           return VALUE;
         }
+        // A call of the class's own code by its name, or one on a value of it, is kept with the class, the method and
+        // the number of its arguments, where nothing of Salesforce can run for it (decision record 0152).
+        if (!declares && this.lacks(declared, method)) this.addMissing(expr.name, declared, 'call', values.length);
+        if (type.k === 'static' && !declares) return VALUE;
         const on = type.k === 'instance' && expr.target.kind !== 'super' ? type.cls : undefined;
         return this.choose(expr.name, methods, values, on, 'call', args);
       }
@@ -3240,7 +3309,13 @@ class Resolver implements ApexResolver {
       }
       const constructors = this.constructorsOf(of);
       if (constructors.length === 0 && of !== cls) this.addCall(expr.name, Resolver.targetOf(of), 'confirmed', 'call');
-      else this.choose(expr.name, constructors, values, undefined, 'call', expr.args);
+      else {
+        // No constructor of the class, or of the class it extends, with the number of arguments (decision record 0152).
+        if (!constructors.some((one) => one.params.length === values.length)) {
+          this.addMissing(expr.name, of, 'call', values.length, true);
+        }
+        this.choose(expr.name, constructors, values, undefined, 'call', expr.args);
+      }
       return VALUE;
     }
     for (let at: ClassInfo | undefined = cls; at !== undefined; at = at.outer) {
@@ -3248,6 +3323,11 @@ class Resolver implements ApexResolver {
       if (methods.length > 0) return this.choose(expr.name, methods, values, at, 'call', expr.args);
     }
     this.unknownCall(method, values.length);
+    // A method that neither the class nor a class around it declares, with the number of arguments (decision record
+    // 0152).
+    let lacking = true;
+    for (let at: ClassInfo | undefined = cls; at !== undefined; at = at.outer) lacking &&= this.lacks(at, method);
+    if (lacking) this.addMissing(expr.name, cls, 'call', values.length);
     return VALUE;
   }
 
@@ -3295,6 +3375,23 @@ class Resolver implements ApexResolver {
     let top = cls;
     for (const at of this.supers(cls)) top = at;
     return top.extends !== undefined && foldName(unsystem(top.extends.name)) === 'exception';
+  }
+
+  /**
+   * Whether a value of a class of the snapshot has no method of the name but those the snapshot declares: it is no
+   * enum, the name is of no method of Salesforce that every value or every exception has, and every class and
+   * interface it extends or implements is of the snapshot, but `Exception` (decision record 0152).
+   */
+  private lacks(cls: ClassInfo, method: string): boolean {
+    if (cls.kind === 'enum' || OF_EVERY_VALUE.has(method)) return false;
+    if (this.isException(cls) && OF_EVERY_EXCEPTION.has(method)) return false;
+    for (const at of this.ancestors(cls)) {
+      for (const ref of at.supertypes) {
+        if (this.supertypeOf(ref, at) !== undefined) continue;
+        if (ref !== at.extends || foldName(unsystem(ref.name)) !== 'exception') return false;
+      }
+    }
+    return true;
   }
 
   /** The class whose code is not read that a class extends. */

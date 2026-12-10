@@ -1302,8 +1302,16 @@ describe('the resolver of Apex', () => {
       .filter((one) => one.kind === 'calls')
       .map((one) => {
         const method = one.attrs?.['method'];
+        const missing = one.attrs?.['class'];
+        const count = one.attrs?.['arguments'];
         const at = `${String(one.location?.line)}:${String(one.location?.column)}`;
-        return `${one.from} ${at} ${String(one.to)} ${viaOf(one)} ${one.confidence}${typeof method === 'string' ? ` ${method}` : ''}`;
+        // A call of a method or a constructor a class of the snapshot does not declare names the class and the number
+        // of its arguments (decision record 0152).
+        const of =
+          typeof missing === 'string'
+            ? ` of ${missing} with ${typeof count === 'number' ? String(count) : '?'} ${one.resolution} [${one.toNameRaw}]`
+            : '';
+        return `${one.from} ${at} ${String(one.to)} ${viaOf(one)} ${one.confidence}${typeof method === 'string' ? ` ${method}` : ''}${of}`;
       });
 
   it('calls the method that the name, the number and the types of the arguments choose', () => {
@@ -2093,8 +2101,11 @@ describe('the resolver of Apex', () => {
       // class and names the method.
       `${from} 3:34 ApexClass:pebble call confirmed polish`,
       `${from} 3:51 ApexClass:pebble call confirmed wobble`,
-      // A call on a value can run a method of Salesforce, such as `getMessage` of an exception, and the class's own
-      // call is no reference: neither gives anything.
+      // A call on a value of the class, and the class's own call by its name, are kept with the class, the method and
+      // the number of arguments, as no reference to the class (decision record 0152). `getMessage` is a method of
+      // Salesforce that every exception has: it gives nothing.
+      `${from} 4:11 null call probable wobble of ApexClass:pebble with 0 unresolved [wobble]`,
+      'ApexClass:pebble#method:x() 3:23 null call probable wobble of ApexClass:pebble with 0 unresolved [wobble]',
     ]);
     expect(analysis.issues).toEqual([]);
   });
@@ -2126,6 +2137,7 @@ describe('the resolver of Apex', () => {
           '        Lantern.Wick.stitch(); Lantern.Wick.snuff(); Nib.dip(1); Nib.dip();',
           '        Thimble.prick(); alpha.Thimble.prick(); alpha__Thimble.prick();',
           '    }',
+          '    void n(alpha.Thimble t, Thimble u) { t.prick(); u.prick(); }',
           '}',
         ),
       );
@@ -2139,7 +2151,10 @@ describe('the resolver of Apex', () => {
       // names no class of the org's own: `Nib.dip()` gives nothing.
       'ApexClass:alpha__needle#method:m() 2:24 ApexClass:alpha__thimble call confirmed prick',
       'ApexClass:alpha__needle#method:m() 2:47 ApexClass:alpha__thimble call confirmed prick',
+      // The class's own call is kept with the class, the method and the number of arguments (decision record 0152).
+      'ApexClass:alpha__thimble#method:m() 2:24 null call probable prick of ApexClass:alpha__thimble with 0 unresolved [prick]',
       // A class around the code is no reference, an inner class beside it is.
+      'ApexClass:lantern#inner:glass/method:m() 4:45 null call probable shine of ApexClass:lantern with 0 unresolved [shine]',
       'ApexClass:lantern#inner:glass/method:m() 4:67 ApexClass:lantern#inner:wick call confirmed snuff',
       'ApexClass:sewing#method:m() 3:22 ApexClass:lantern#inner:wick/method:stitch() call confirmed',
       'ApexClass:sewing#method:m() 3:45 ApexClass:lantern#inner:wick call confirmed snuff',
@@ -2151,8 +2166,111 @@ describe('the resolver of Apex', () => {
       'ApexClass:sewing#method:m() 4:64 ApexClass:alpha__thimble call confirmed prick',
       'ApexTrigger:sewingtrigger 2:11 ApexClass:quill call confirmed dip',
       'ApexTrigger:sewingtrigger 2:24 ApexClass:quill#method:dip(integer) call confirmed',
+      // A call on a value of a class of a package, from code of another namespace, is not kept (decision record 0152).
     ]);
     expect(analysis.issues).toEqual([]);
+  });
+
+  it('keeps a call of a method or a constructor a class does not declare, where nothing of Salesforce can run', () => {
+    const analysis = analysed((source) => {
+      source.apexClass('Hidden', '(hidden)');
+      source.apexClass(
+        'Kettle',
+        code(
+          'public virtual class Kettle {',
+          '    public Kettle() {}',
+          '    public void boil(Integer degrees) {}',
+          '    public class Spout { void m() { pourOut(); boil(1); } }',
+          '    void n() { this.whistle(2); steep(); }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Teacup',
+        code('public class Teacup extends Kettle {', '    void m() { super.whistle(); }', '}'),
+      );
+      source.apexClass('Saucer', code('public interface Saucer {', '    void hold();', '}'));
+      source.apexClass('Ladle', code('public class Ladle extends Hidden {', '    void m() { stir(); }', '}'));
+      source.apexClass(
+        'Whisk',
+        code('public abstract class Whisk implements Schedulable {', '    void m() { simmer(); }', '}'),
+      );
+      source.apexClass('Simmer', code('public enum Simmer { LOW, HIGH }'));
+      source.apexClass('Spatula', code('public virtual class Spatula extends Hidden {', '}'));
+      source.apexClass('Trowel', code('public class Trowel extends Spatula {', '}'));
+      source.apexClass(
+        'Teapot',
+        code(
+          'public class Teapot extends Kettle {',
+          '    public Teapot() { super(5); }',
+          '    public Teapot(Integer a) { this(a, a); }',
+          '}',
+        ),
+      );
+      source.apexClass('Matcher', code('public class Matcher {', '    public Matcher(Integer n) {}', '}'));
+      source.apexTrigger(
+        'KettleTrigger',
+        code('trigger KettleTrigger on Invoice__c (before insert) {', '    pourOut();', '}'),
+      );
+      source.apexClass(
+        'Brew',
+        code('public class Brew extends Exception {', '    void m() { getMessage(); brewed(); }', '}'),
+      );
+      source.apexClass(
+        'Stove',
+        code(
+          'public class Stove {',
+          '    void m(Kettle k, Teacup t, Saucer s, Whisk w, Ladle l, Brew b) {',
+          '        k.boil(1); k.boil(); t.boil(1, 2); s.hold(); s.spill(); w.simmer(); l.stir();',
+          '        b.getMessage(); b.getLineNumber(); b.brewed(3); Simmer.LOW.name(); Simmer.LOW.stir();',
+          '        k.equals(t); k.hashCode(); k.toString(); k.clone();',
+          "        new Kettle(); new Kettle(1, 2); new Brew(); new Brew('a', b, 3); new Teacup(4);",
+          '    }',
+          '    void n(Trowel r, Kettle k, System.Matcher x) {',
+          '        r.stir(); k.getMessage(); x.matches(); new System.Matcher();',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const from = 'ApexClass:stove#method:m(kettle,teacup,saucer,whisk,ladle,brew)';
+    expect(called(analysis)).toEqual([
+      // A call with nothing in front is of the class or a class around it, and names the class of the code.
+      'ApexClass:brew#method:m() 2:30 null call probable brewed of ApexClass:brew with 0 unresolved [brewed]',
+      'ApexClass:kettle#inner:spout/method:m() 4:37 null call probable pourOut of ApexClass:kettle#inner:spout with 0 unresolved [pourOut]',
+      'ApexClass:kettle#inner:spout/method:m() 4:48 ApexClass:kettle#method:boil(integer) call confirmed',
+      'ApexClass:kettle#method:n() 5:21 null call probable whistle of ApexClass:kettle with 1 unresolved [whistle]',
+      'ApexClass:kettle#method:n() 5:33 null call probable steep of ApexClass:kettle with 0 unresolved [steep]',
+      `${from} 3:11 ApexClass:kettle#method:boil(integer) call confirmed`,
+      `${from} 3:22 null call probable boil of ApexClass:kettle with 0 unresolved [boil]`,
+      // A method a class has from the class it extends counts, with the number of its arguments.
+      `${from} 3:32 null call probable boil of ApexClass:teacup with 2 unresolved [boil]`,
+      `${from} 3:46 ApexClass:saucer#method:hold() call confirmed`,
+      `${from} 3:56 null call probable spill of ApexClass:saucer with 0 unresolved [spill]`,
+      // A class that implements an interface of Salesforce, or extends a class whose code is not read, can have the
+      // method from it, and an exception has the methods of every exception: they give nothing. So do the methods of
+      // a value of an enum and those every value has.
+      `${from} 4:46 null call probable brewed of ApexClass:brew with 1 unresolved [brewed]`,
+      // A class that declares constructors and none with the number of arguments is kept so, and a `new` of a class
+      // that declares none calls the class, as before.
+      `${from} 6:13 ApexClass:kettle#ctor:() new confirmed`,
+      `${from} 6:27 null new probable of ApexClass:kettle with 2 unresolved [Kettle]`,
+      `${from} 6:45 ApexClass:brew new confirmed`,
+      `${from} 6:57 ApexClass:brew new confirmed`,
+      `${from} 6:78 ApexClass:teacup new confirmed`,
+      // A class whose class it extends extends a class whose code is not read gives nothing, as does a type written
+      // with `System.`, which is of Salesforce whatever the snapshot holds. A method every exception has is kept where
+      // the class is no exception.
+      'ApexClass:stove#method:n(trowel,kettle,matcher) 9:21 null call probable getMessage of ApexClass:kettle with 0 unresolved [getMessage]',
+      // `super` is a value of the class the class extends.
+      'ApexClass:teacup#method:m() 2:22 null call probable whistle of ApexClass:kettle with 0 unresolved [whistle]',
+      // `super(...)` and `this(...)` that no constructor of the class they call fits are kept as a `new` is.
+      'ApexClass:teapot#ctor:() 2:23 null call probable of ApexClass:kettle with 1 unresolved [super]',
+      'ApexClass:teapot#ctor:(integer) 3:32 null call probable of ApexClass:teapot with 2 unresolved [this]',
+      // A call with nothing in front in a trigger names the trigger.
+      'ApexTrigger:kettletrigger 2:5 null call probable pourOut of ApexTrigger:kettletrigger with 0 unresolved [pourOut]',
+    ]);
+    expect(analysis.issues.map((one) => one.code)).toEqual(['APEX_NO_CODE']);
   });
 
   it('reads and writes a class whose code is not there where the code names a variable of it', () => {

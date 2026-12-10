@@ -117,11 +117,25 @@ describe.each(DRIVERS)('what a comparison reads of a snapshot, with $name', (dri
       unresolved(5, 'ApexClass', 'Missing'),
       // A name that no key can hold keeps its type and its spelling.
       unresolved(6, 'CustomField', 'Bad\tName'),
+      // A call of a method or a constructor a class does not declare names the class, the method or `new`, and the
+      // number of arguments (decision record 0152).
+      unresolved(7, 'ApexClass', 'Wobble', {
+        kind: 'calls',
+        confidence: 'probable',
+        attrs: { via: 'call', class: 'ApexClass:pebble', method: 'Wobble', arguments: 2 },
+      }),
+      unresolved(8, 'ApexClass', 'Pebble', {
+        kind: 'calls',
+        confidence: 'probable',
+        attrs: { via: 'new', class: 'ApexClass:pebble', arguments: 0 },
+      }),
     ]);
     const version = readSnapshotContents(store, id).components.get(SERVICE)?.version ?? 0;
     const references = readReferences(store, [version, version + 1000]);
     expect(references.get(version)).toEqual([
       { from: SERVICE, to: 'ApexClass:missing', kind: 'reads', op: null },
+      { from: SERVICE, to: 'ApexClass:pebble new/0', kind: 'calls', op: null },
+      { from: SERVICE, to: 'ApexClass:pebble wobble/2', kind: 'calls', op: null },
       { from: SERVICE, to: 'CustomField Bad\tName', kind: 'reads', op: null },
       { from: SERVICE, to: 'CustomField:account.region__c', kind: 'reads', op: null },
       { from: SERVICE, to: AMOUNT, kind: 'reads', op: null },

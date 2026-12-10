@@ -7,6 +7,7 @@
 - Changed by: [0136](0136-apex-names-labels-pages-and-what-it-cannot-read.md), in points 5 and 7, as choices of its author: a
   variable of a class whose code is not read refers to the class, and `Label.Name` refers to the custom label
 - Changed by: [0143](0143-a-call-of-a-method-a-class-does-not-declare-refers-to-the-class.md), in point 5, as a choice of its author: a call by the name of a class of a method it does not declare refers to the class, where the code can name the class so
+- Changed by: [0152](0152-a-call-of-a-member-a-class-does-not-declare-is-kept-unresolved.md), in points 1 and 2, as a choice of its author: a call of a method a class of the snapshot does not declare, on a value of it, by its own code or with nothing in front, and a `new`, `this(...)` or `super(...)` that no constructor it declares fits, are kept as an `unresolved` reference that names the class, the method and the number of arguments
 
 ## Context
 

@@ -443,12 +443,14 @@ describe('the address of a request of Apex', () => {
       body(
         'F',
         "void own() { HttpRequest r = new HttpRequest(); r.setEndpoint('callout:Billing'); }",
-        // Known limit: the resolver reads a type without `System` in front, so this request is taken for the class.
+        // A type written with `System.` is of Salesforce, whatever the snapshot holds (decision record 0152).
         "void system() { System.HttpRequest r = new System.HttpRequest(); r.setEndpoint('callout:Billing'); }",
       ),
     );
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
-    expect(said(analysis)).toEqual([]);
+    expect(said(analysis)).toEqual([
+      'method:system() F.cls:3:93 NamedCredential:billing [Billing] probable resolved written',
+    ]);
     expect(warned(analysis)).toEqual([]);
   });
 

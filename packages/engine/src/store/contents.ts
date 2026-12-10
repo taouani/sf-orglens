@@ -9,9 +9,10 @@
  * the references are read only for the versions that differ.
  */
 import { EngineError } from '../core/errors.ts';
-import { buildKey, type ComponentKey } from '../core/keys.ts';
+import { buildKey, foldName, type ComponentKey } from '../core/keys.ts';
 import type { ReferenceKind } from '../core/references.ts';
 import { REFERENCE_NAMES } from './analysis.ts';
+import type { SqlRow } from './driver.ts';
 import type { Store } from './open.ts';
 
 /** A reference by what a comparison holds it by: its two ends, its kind and its `op`. */
@@ -20,7 +21,9 @@ export interface ReferenceEnds {
   /**
    * The key of the target. Where the analysis found none, the key its type and its name as the source wrote it would
    * have, with the object the name was looked for on in front where the reference names one, so that a name one
-   * snapshot found and another did not are held alike. Where the name cannot have a key: `Type name`.
+   * snapshot found and another did not are held alike. Where the name cannot have a key: `Type name`. A call of a
+   * method or a constructor that a class of the snapshot does not declare: `<key of the class> <method or new>/<number
+   * of arguments>` (decision record 0152).
    */
   readonly to: string;
   readonly kind: ReferenceKind;
@@ -64,7 +67,8 @@ const COMPONENTS = `SELECT c.key AS key, m.version_id AS version_id, v.name AS n
 /** The references of the versions of a JSON list, with the key of the component of each version. */
 const REFERENCES = `SELECT r.version_id AS version_id, c.key AS from_key, t.key AS to_key, r.target_type AS target_type,
        r.raw_name AS raw_name, r.kind AS kind, json_extract(r.attrs, '$.op') AS op,
-       json_extract(r.attrs, '$.object') AS object
+       json_extract(r.attrs, '$.object') AS object, json_extract(r.attrs, '$.class') AS class,
+       json_extract(r.attrs, '$.method') AS method, json_extract(r.attrs, '$.arguments') AS arguments
   FROM json_each(?) j
   CROSS JOIN reference r ON r.version_id = j.value
   JOIN component_version v ON v.id = r.version_id
@@ -102,6 +106,17 @@ function keyOf(type: string, name: string, object: unknown): ComponentKey | null
   }
 }
 
+/**
+ * The target of a call of a method or a constructor that a class of the snapshot does not declare (decision record
+ * 0152): the key of the class, a space, the method, folded, or `new`, a slash and the number of arguments, as
+ * `ApexClass:pebble wobble/0`. `null` for any other reference.
+ */
+function missingOf(row: SqlRow): string | null {
+  const { class: cls, arguments: args, method } = row;
+  if (typeof cls !== 'string' || (typeof args !== 'number' && typeof args !== 'bigint')) return null;
+  return `${cls} ${typeof method === 'string' ? foldName(method) : 'new'}/${String(args)}`;
+}
+
 /** The references of versions of components, by version: each once, sorted by the text of its target, kind and `op`. */
 export function readReferences(store: Store, versions: readonly number[]): Map<number, ReferenceEnds[]> {
   const found = new Map<number, Map<string, ReferenceEnds>>();
@@ -119,7 +134,9 @@ export function readReferences(store: Store, versions: readonly number[]): Map<n
       const type = String(row['target_type']);
       const name = String(row['raw_name']);
       const to =
-        typeof row['to_key'] === 'string' ? row['to_key'] : (keyOf(type, name, row['object']) ?? `${type} ${name}`);
+        typeof row['to_key'] === 'string'
+          ? row['to_key']
+          : (missingOf(row) ?? keyOf(type, name, row['object']) ?? `${type} ${name}`);
       const op = typeof row['op'] === 'string' ? row['op'] : null;
       const reference: ReferenceEnds = { from: String(row['from_key']) as ComponentKey, to, kind, op };
       found.get(Number(row['version_id']))?.set(JSON.stringify([to, kind, op]), reference);

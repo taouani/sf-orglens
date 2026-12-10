@@ -4,6 +4,9 @@
 - Date: 2026-12-09
 - Decisions: none (a correction made after a snapshot of a large org, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0152](0152-a-call-of-a-member-a-class-does-not-declare-is-kept-unresolved.md), in points 1 and 3, as a
+  choice of its author: a call on a value of the class, and the class's own call, are kept as an `unresolved` reference
+  that names the class, the method and the number of arguments
 
 ## Context
 
