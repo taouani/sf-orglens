@@ -1649,8 +1649,10 @@ reached  11       Salesforce refuses the change because of what this refers to.
   rules in the engine (`engines/rules.ts`): by the change, the type of the result, how it names the component (`via`
   of the reference) and, where it matters, the type of what it names. A class, a trigger and every member of one are
   Apex. The most specific line holds: one with the type of the target, then one with the way, then one for every way.
-  Record [0122](adr/0122-the-verdicts-of-a-change.md) lists every line with its source. A result that refers in
-  several ways gets the strongest of their verdicts: `refused`, then `breaks`, then `unknown`, then `reached`.
+  Records [0122](adr/0122-the-verdicts-of-a-change.md) and
+  [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md) list every line with its source. A
+  result that refers in several ways gets the strongest of their verdicts: `refused`, then `breaks`, then `unknown`,
+  then `reached`.
 - **What is found through another result** gets its verdict from that one, the nearer end of its reference. Behind a
   result Salesforce refuses the change for, the change is not made, so it is `reached`. Behind one that still works, it
   is `reached` too. Behind one that breaks, it `breaks` where it runs it (a reference of the kind `calls`), and is
@@ -1679,9 +1681,11 @@ reached  11       Salesforce refuses the change because of what this refers to.
 What is not done, and what a user should know:
 
 - The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component, and
-  two corrections the test org showed (run 39 of "Live org"). A test holds them against what the test org said of the
-  validations of the history of the fixture project in that run, and no line contradicts it, but 23 of the 55 lines
-  are held by no validation (decision record [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md)).
+  what the test org showed (runs 39 and 51 of "Live org"). A test holds them against what the test org said of the
+  validations of the history of the fixture project in those runs, and no line contradicts it, but 23 of the 57 lines
+  are held by no validation (decision records
+  [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md) and
+  [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md)).
 - The verdict is of what refers to the component, not of the component itself. Salesforce refuses some changes
   whatever refers to them, such as the delete of a record type through the Metadata API, or a change of type between
   two types it does not convert. The answer does not say so.
