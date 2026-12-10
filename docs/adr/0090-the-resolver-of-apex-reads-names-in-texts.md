@@ -5,7 +5,9 @@
 - Decisions: none (builds part A of work package 5 of the Phase 3 plan, with the choices the author made in it, which
   the maintainer can strike)
 - Changed by: [0140](0140-an-alias-of-a-query-is-no-field.md): a name that `get` of a record reads is no field where it
-  is an alias of a query that gives records of the object and nothing knows a field of the object by that name
+  is an alias of a query that gives records of the object and nothing knows a field of the object by that name; and
+  [0157](0157-dml-on-records-of-a-text-writes-as-the-text-reads.md), in rule 5, as a choice of its author: DML on
+  records whose object only a text names writes the object `probable` at most, as the text reads it
 
 ## Context
 

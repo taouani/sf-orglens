@@ -56,7 +56,7 @@ describe('the code of the Apex of the fixture project', () => {
   });
 
   it('gives every reference of the key of a field, a variable, a token, DML, a query and a call, at its place, and no other', () => {
-    expect(keyed).toHaveLength(369);
+    expect(keyed).toHaveLength(370);
     expect(keyed.filter((one) => one.stretch)).toEqual([]);
     const found = references.map(idOf).sort();
     expect(keyed.map(idOfKeyed).filter((id) => !found.includes(id))).toEqual([]);
@@ -74,7 +74,7 @@ describe('the code of the Apex of the fixture project', () => {
       .map(idOf)
       .sort();
     const wanted = texts.filter((one) => !one.stretch).map(idOfKeyed);
-    expect(wanted).toHaveLength(50);
+    expect(wanted).toHaveLength(51);
     // Of them, the names that a record of custom metadata and a field set hold (decision record 0092).
     expect(texts.filter((one) => !one.stretch && ofMetadata(one))).toHaveLength(7);
     expect(wanted.filter((id) => !found.includes(id))).toEqual([]);
@@ -2435,6 +2435,91 @@ describe('the resolver of Apex', () => {
       '10:26 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
     ]);
     expect(warned(analysis.issues)).toEqual([]);
+  });
+
+  it('writes by DML the object of records that only a text names as the text reads it (decision record 0157)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Toucher',
+        code(
+          'public class Toucher {',
+          '    void m() {',
+          "        List<SObject> rows = Database.query('SELECT Id FROM Invoice__c');",
+          '        update rows;',
+          "        for (SObject row : Database.query('SELECT Id FROM Invoice__c')) {",
+          '            delete row;',
+          '        }',
+          "        List<Invoice__c> typed = Database.query('SELECT Id FROM Invoice__c');",
+          '        update typed;',
+          "        SObject made = Schema.getGlobalDescribe().get('Invoice__c').newSObject();",
+          '        insert made;',
+          '        Database.insert(made.getSObjectType().getDescribe().getSObjectType().newSObject());',
+          '        update Security.stripInaccessible(AccessType.UPDATABLE, rows).getRecords();',
+          '        List<Invoice__c> written = [SELECT Id FROM Invoice__c];',
+          '        update written;',
+          '        insert Invoice__c.SObjectType.newSObject();',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(said(analysis, new Set(['dml']))).toEqual([
+      // Only the text names the object of the records, so the write is no surer than the read of the text.
+      '4:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved update',
+      '6:13 writes CustomObject:invoice__c [Invoice__c] dml probable resolved delete',
+      // The type the code declares names the object.
+      '9:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      // A record that the token of an object of a text makes, and the token and the describe of that record.
+      '11:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved insert',
+      '12:18 writes CustomObject:invoice__c [Invoice__c] dml probable resolved insert',
+      // The records that stripInaccessible gives back of such records.
+      '13:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved update',
+      // A query in brackets and a token in the code name the object.
+      '15:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      '16:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved insert',
+    ]);
+  });
+
+  it('writes by DML as a text reads the records of a describe, a relationship and a branch it names (decision record 0157)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Wicket',
+        code(
+          'public class Wicket {',
+          '    void m(Invoice__c inv, Account acc, Boolean flag) {',
+          "        SObject made = Schema.describeSObjects(new List<String>{ 'Invoice__c' })[0].getSObjectType().newSObject();",
+          '        insert made;',
+          "        SObject parent = inv.getSObject('Account__r');",
+          '        update parent;',
+          "        List<SObject> kids = acc.getSObjects('Invoices__r');",
+          '        update kids;',
+          "        List<SObject> either = flag ? Database.query('SELECT Id FROM Invoice__c') : [SELECT Id FROM Invoice__c];",
+          '        update either;',
+          "        List<SObject> other = flag ? [SELECT Id FROM Invoice__c] : Database.query('SELECT Id FROM Invoice__c');",
+          '        update other;',
+          "        List<SObject> texts = flag ? Database.query('SELECT Id FROM Invoice__c') : Database.query('SELECT Id FROM Invoice__c');",
+          '        update texts;',
+          "        Invoice__c one = Database.query('SELECT Id FROM Invoice__c LIMIT 1');",
+          '        update one;',
+          "        update (List<Invoice__c>) Database.query('SELECT Id FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(said(analysis, new Set(['dml']))).toEqual([
+      // The object of a describe of a text, of a relationship and a child relationship a text names.
+      '4:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved insert',
+      '6:9 writes CustomObject:account [Account] dml probable external update',
+      '8:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved update',
+      // Where one way of the condition names the object in the code, in either order, the code says which it is.
+      '10:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      '12:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      '14:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved update',
+      // A declared record and a cast name the object.
+      '16:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      '17:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+    ]);
   });
 
   it('follows a text through the branches of the code, and not past a branch that returns', () => {

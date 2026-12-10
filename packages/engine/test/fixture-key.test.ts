@@ -1107,17 +1107,28 @@ describe('the answer key', () => {
 
   it('follows its own rules about tiers and operations', () => {
     const wrong: string[] = [];
+    /**
+     * Whether DML can write an object as a text reads it: the member reads the object through a text, so the records a
+     * statement writes can be of that text (decision record 0157). The key does not say which records a statement
+     * writes, so such a write can be `confirmed` or `probable`.
+     */
+    const mayWriteOfText = (reference: (typeof key.references)[number]): boolean =>
+      reference.via === 'dml' &&
+      key.references.some((one) => one.from === reference.from && one.to === reference.to && one.via === 'text');
     for (const reference of key.references) {
       const target = parseKey(reference.to);
       // A name that stands in text is never as certain as a name the compiler checks. Nor is the name of a named
       // credential in the text of a callout, a name in an attribute of a base component, a field that
-      // force:recordData loads, or a method that overrides the one a call names.
+      // force:recordData loads, or a method that overrides the one a call names. An object that DML writes of records
+      // that only a text names the object of is `probable` too, and the key does not say which records those are.
       const lessCertain =
         reference.via === 'text' ||
         (reference.via === 'credential' && isApex(reference.file)) ||
         (reference.via === 'attribute' && attributeTier(reference) === 'probable') ||
         (reference.via === 'call' && overridesAt(reference));
-      if (lessCertain === (reference.tier === 'confirmed')) wrong.push(`${reference.id}: ${reference.tier}`);
+      if (mayWriteOfText(reference)) {
+        if (reference.tier === 'possible') wrong.push(`${reference.id}: possible, expected confirmed or probable`);
+      } else if (lessCertain === (reference.tier === 'confirmed')) wrong.push(`${reference.id}: ${reference.tier}`);
       if (lessCertain && reference.via !== 'text' && reference.tier !== 'probable') {
         wrong.push(`${reference.id}: ${reference.tier}, expected probable`);
       }
@@ -1409,16 +1420,16 @@ describe('the answer key', () => {
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 5,
-      components: 159,
+      components: 160,
       phase1: 112,
       phase2: 222,
-      phase3: 603,
+      phase3: 605,
       phase4: 40,
       grants: 37,
       stretch: 14,
       negatives: 124,
       unknowns: 9,
-      sharing: 35,
+      sharing: 36,
       modes: 13,
       commits: 9,
       verdicts: 125,

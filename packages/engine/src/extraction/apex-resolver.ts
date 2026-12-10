@@ -206,6 +206,11 @@ type Type =
        * whose fields hold what the code puts in them (decision record 0092).
        */
       readonly names?: readonly (string | null)[];
+      /**
+       * Where only a text names the object, as of the records of `Database.query('SELECT Id FROM Invoice__c')`: DML on
+       * them writes the object `probable` at most, as the text reads it (issue 173, decision record 0157).
+       */
+      readonly ofText?: true;
     }
   /** A list, a set or an iterable. `coll` says which of a list and a set it is, where the code says so. */
   | { readonly k: 'list'; readonly of: Type; readonly coll?: 'list' | 'set' }
@@ -224,7 +229,8 @@ type Type =
   /** The name of an object in an expression, as in `Invoice__c.Amount__c` and `Billing_Settings__c.getInstance()`. */
   | { readonly k: 'object'; readonly name: Name }
   | { readonly k: 'ns'; readonly name: Namespace }
-  | { readonly k: 'objectToken'; readonly object: string | undefined }
+  /** The token of an object. `ofText` where only a text names the object, as in `getGlobalDescribe().get(name)`. */
+  | { readonly k: 'objectToken'; readonly object: string | undefined; readonly ofText?: true }
   /**
    * The token of a field (`described` false), or its describe (`described` true), which a method of Apex can take
    * apart from the token. `fields.Amount__c` of a describe of an object is either, as the code uses it, and says
@@ -238,7 +244,8 @@ type Type =
       /** The name of the field in a text, where a text named it (`fields.getMap().get('Amount__c')`). */
       readonly text?: Name;
     }
-  | { readonly k: 'describe'; readonly object: string | undefined }
+  /** The describe of an object. `ofText` where only a text names the object. */
+  | { readonly k: 'describe'; readonly object: string | undefined; readonly ofText?: true }
   /** `fields` of a describe: the next name is a field of the object. */
   | { readonly k: 'fields'; readonly object: string | undefined }
   /** The map of the fields of an object, by their names, which `getMap()` of `fields` gives. */
@@ -391,6 +398,26 @@ const NULL = prim('null');
 const isNull = (type: Type): boolean => type.k === 'prim' && type.name === 'null';
 /** A type that says something of a value: neither `null` nor what is not known. */
 const says = (type: Type): boolean => type.k !== 'other' && !isNull(type);
+
+/** `ofText` of a type that only a text names the object of, to give on to a type made from it (decision record 0157). */
+const byText = (type: { readonly ofText?: true }): { readonly ofText?: true } =>
+  type.ofText === true ? { ofText: true } : {};
+
+/** Whether only a text names the object of a record, a list of records, a token or a describe (decision record 0157). */
+const textOnly = (type: Type): boolean =>
+  type.k === 'list'
+    ? textOnly(type.of)
+    : (type.k === 'record' || type.k === 'objectToken' || type.k === 'describe') && type.ofText === true;
+
+/** A type with the mark `ofText` given to, or taken from, a record of a known object, its list, its token or describe. */
+function textMarked(type: Type, on: boolean): Type {
+  if (type.k === 'list') return { ...type, of: textMarked(type.of, on) };
+  if (type.k !== 'record' && type.k !== 'objectToken' && type.k !== 'describe') return type;
+  if (type.object === undefined) return type;
+  if (on) return { ...type, ofText: true };
+  const { ofText, ...rest } = type;
+  return ofText === undefined ? type : rest;
+}
 
 /** The type of a literal: a number, `true` and `false`, `null`, and a text of several lines. */
 function literalType(text: string): Type {
@@ -1609,6 +1636,17 @@ class Resolver implements ApexResolver {
     return undefined;
   }
 
+  /**
+   * What DML writes of records of this type: their object, `probable` at most where only a text names it (issue 173,
+   * decision record 0157), as the text reads it.
+   */
+  private static writtenBy(type: Type): { readonly object: string; readonly tier?: 'probable' } | undefined {
+    if (type.k === 'list') return Resolver.writtenBy(type.of);
+    const object = Resolver.objectOf(type);
+    if (object === undefined) return undefined;
+    return type.k === 'record' && type.ofText === true ? { object, tier: 'probable' } : { object };
+  }
+
   // -------------------------------------------------------------- scopes
 
   private lookup(name: string): Local | undefined {
@@ -2203,7 +2241,11 @@ class Resolver implements ApexResolver {
         : { k: 'record', object: a.object };
     }
     if (b.k === 'record' && b.names !== undefined) return a.k === 'record' ? a : { k: 'record', object: b.object };
-    return says(a) ? a : b;
+    const chosen = says(a) ? a : b;
+    const other = chosen === a ? b : a;
+    // Where the other way names the same object in the code, the code says which object it is (decision record 0157).
+    const named = textOnly(chosen) && !textOnly(other) && Resolver.objectOf(other) === Resolver.objectOf(chosen);
+    return named ? textMarked(chosen, false) : chosen;
   }
 
   // -------------------------------------------------------------- texts
@@ -2504,14 +2546,15 @@ class Resolver implements ApexResolver {
       case 'dml': {
         const values = stmt.targets.map((target) => this.ev(target));
         const at: Name = { text: stmt.op, at: stmt.at };
-        const object = values.map((value) => Resolver.objectOf(value.type)).find((name) => name !== undefined);
-        if (object === undefined) {
+        const written = values.map((value) => Resolver.writtenBy(value.type)).find((one) => one !== undefined);
+        if (written === undefined) {
           this.objectNotKnown(at, stmt.op);
           return;
         }
+        const { object } = written;
         const mode = this.modeNamed(stmt.as) ?? this.strippedMode(stmt.op, values) ?? this.checkedMode(object, stmt.at);
         this.running(mode, () => {
-          this.add(at, 'writes', this.schema.object(object), 'dml', { op: stmt.op, object, raw: object });
+          this.add(at, 'writes', this.schema.object(object), 'dml', { ...written, op: stmt.op, raw: object });
         });
         this.upsertKey(object, stmt.key);
         return;
@@ -3093,7 +3136,7 @@ class Resolver implements ApexResolver {
           return value;
         }
         rest(0);
-        if (method === 'getsobjecttype') return { type: { k: 'objectToken', object: type.object } };
+        if (method === 'getsobjecttype') return { type: { k: 'objectToken', object: type.object, ...byText(type) } };
         return method === 'clone' ? { type } : VALUE;
       case 'list':
         // `lists.add(account.Contacts)`, on a list of lists: what is added is of the type of the items.
@@ -3224,15 +3267,17 @@ class Resolver implements ApexResolver {
         return VALUE;
       case 'objectToken':
         rest(0);
-        if (method === 'getdescribe') return { type: { k: 'describe', object: type.object } };
-        return method === 'newsobject' ? { type: { k: 'record', object: type.object } } : VALUE;
+        if (method === 'getdescribe') return { type: { k: 'describe', object: type.object, ...byText(type) } };
+        return method === 'newsobject' ? { type: { k: 'record', object: type.object, ...byText(type) } } : VALUE;
       case 'describe':
         rest(0);
         // `Schema.sObjectType.Invoice__c.isAccessible()`: a check of the access of the user (decision record 0130).
         if (CHECKS.has(method) && type.object !== undefined) {
           (this.context.checks ??= []).push({ object: foldName(type.object), at: expr.name.at });
         }
-        return method === 'getsobjecttype' ? { type: { k: 'objectToken', object: type.object } } : VALUE;
+        return method === 'getsobjecttype'
+          ? { type: { k: 'objectToken', object: type.object, ...byText(type) } }
+          : VALUE;
       case 'fieldToken':
         rest(0);
         return method === 'getdescribe' ? { type: { ...type, described: true } } : VALUE;
@@ -3754,13 +3799,14 @@ class Resolver implements ApexResolver {
           : undefined;
     if (op !== undefined && first !== undefined) {
       const records = this.ev(first);
-      const object = Resolver.objectOf(records.type);
-      if (object === undefined) this.objectNotKnown(expr.name, op);
+      const written = Resolver.writtenBy(records.type);
+      if (written === undefined) this.objectNotKnown(expr.name, op);
       else {
+        const { object } = written;
         const mode =
           this.accessLevel(args.slice(1)) ?? this.strippedMode(op, [records]) ?? this.checkedMode(object, expr.name.at);
         this.running(mode, () => {
-          this.add(expr.name, 'writes', this.schema.object(object), 'dml', { op, object, raw: object });
+          this.add(expr.name, 'writes', this.schema.object(object), 'dml', { ...written, op, raw: object });
         });
       }
       if (op === 'upsert' && second !== undefined) {
@@ -3954,7 +4000,8 @@ class Resolver implements ApexResolver {
       else this.nameNotKnown(one.unknown, sink, 'field');
     }
     const [only] = found;
-    return write ? VALUE : found.length === 1 && only !== undefined ? { type: only.type } : none;
+    // Only the text names the object of what it gives (decision record 0157).
+    return write ? VALUE : found.length === 1 && only !== undefined ? { type: textMarked(only.type, true) } : none;
   }
 
   /** `fields.getMap().get(name)`: a text names a field of the object, which gives its token. */
@@ -4098,7 +4145,8 @@ class Resolver implements ApexResolver {
     this.atSink({ k: 'object' }, sink, [texts]);
     const objects = this.objectsNamed(texts, sink);
     const [only] = objects;
-    return { type: { k: 'objectToken', object: objects.length === 1 ? only : undefined } };
+    if (objects.length !== 1 || only === undefined) return { type: { k: 'objectToken', object: undefined } };
+    return { type: { k: 'objectToken', object: only, ofText: true } };
   }
 
   /** `Schema.describeSObjects(names)`: each text of the list the code writes out names an object. */
@@ -4112,7 +4160,8 @@ class Resolver implements ApexResolver {
     }
     const [only] = objects;
     const object = objects.length === 1 ? only : undefined;
-    return { type: { k: 'list', of: { k: 'describe', object }, coll: 'list' } };
+    // Only the texts name the object (decision record 0157).
+    return { type: { k: 'list', of: textMarked({ k: 'describe', object }, true), coll: 'list' } };
   }
 
   /** The texts of a value that can be a text, and none of one that cannot. */
@@ -4747,8 +4796,9 @@ class Resolver implements ApexResolver {
     if (query.gives === 'count') return OTHER;
     if (query.gives === 'aggregates') return { k: 'list', of: { k: 'named', name: 'AggregateResult' } };
     if (object === undefined) return { k: 'list', of: { k: 'record', object: undefined } };
+    // The records of a query of a text are of the object only the text names (issue 173).
     const records: Type = this.schema.isObject(object.text)
-      ? { k: 'record', object: object.text }
+      ? { k: 'record', object: object.text, ...(this.named === 'text' ? { ofText: true } : {}) }
       : { k: 'named', name: object.text };
     return { k: 'list', of: records };
   }

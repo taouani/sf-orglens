@@ -20,7 +20,7 @@ Invoice_No_Create  create      Billing_Team  force-app/main/default/mutingpermis
 
 Without a grant, a profile or a permission set can give access to it with the user permissions ViewAllData and ModifyAllData. No profile and no permission set holds one of them.
 
-Apex reads or writes it at 55 places, in 45 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
+Apex reads or writes it at 57 places, in 46 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
 MEMBER                                                                             TEST  SHARING    API   CONFIDENCE  KIND             VIA   RUNS                                WHERE
 ApexClass:accountinvoices#method:relatedcounts(set<id>)                            no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/AccountInvoices.cls:10
 ApexClass:dynamicaccess#method:valueof(invoice__c,string)                          no    with       65.0  possible    reads            text  -                                   force-app/main/default/classes/DynamicAccess.cls:22
@@ -50,6 +50,8 @@ ApexClass:invoicequeries#method:withfields(list<string>)                        
 ApexClass:invoicequeries#method:withfields(list<string>)                           no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:25
 ApexClass:invoicereminderjob#method:execute(queueablecontext)                      no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceReminderJob.cls:15
 ApexClass:invoicereminderschedule#method:execute(schedulablecontext)               no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceReminderSchedule.cls:6
+ApexClass:invoiceresaver#method:resaveall()                                        no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceResaver.cls:6
+ApexClass:invoiceresaver#method:resaveall()                                        no    with       65.0  probable    writes (update)  dml   -                                   force-app/main/default/classes/InvoiceResaver.cls:7
 ApexClass:invoiceselector#method:aboveamount(decimal)                              no    inherited  65.0  probable    reads            text  user (access-level at 43:25)        force-app/main/default/classes/InvoiceSelector.cls:41
 ApexClass:invoiceselector#method:bystatus(string)                                  no    inherited  65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:6
 ApexClass:invoiceselector#method:overdue()                                         no    inherited  65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:33

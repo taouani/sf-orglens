@@ -1735,6 +1735,54 @@
       "why": null
     },
     {
+      "key": "ApexClass:invoiceresaver",
+      "type": "ApexClass",
+      "name": "InvoiceResaver",
+      "file": "force-app/main/default/classes/InvoiceResaver.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceresaver#method:resaveall()",
+        "to": "CustomObject:invoice__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceResaver.cls",
+        "line": 6,
+        "column": 65
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:invoiceresaver#method:resaveall()",
+      "type": "ApexClass",
+      "name": "InvoiceResaver.resaveAll()",
+      "file": "force-app/main/default/classes/InvoiceResaver.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceresaver#method:resaveall()",
+        "to": "CustomObject:invoice__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceResaver.cls",
+        "line": 6,
+        "column": 65
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "ApexClass:invoiceselector",
       "type": "ApexClass",
       "name": "InvoiceSelector",
