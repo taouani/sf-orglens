@@ -98,7 +98,7 @@ describe('the rules', () => {
       }
     }
     expect(wrong).toEqual([]);
-    expect(held).toBe(128);
+    expect(held).toBe(130);
   });
 
   it('names the lines of which the key holds no case: each is held by the case of its own shape above', () => {

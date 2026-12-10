@@ -98,8 +98,8 @@ describe('the Visualforce pages of the fixture project', () => {
   it('counts the pages for the reader of markup, and has the type among those an answer counts as read in part', () => {
     // Two Lightning web components and the Aura component, and for the markup the two pages.
     expect(analysis.work.slice(4)).toEqual([
-      { origin: 'parser:javascript', components: 3, failedFiles: 0 },
-      { origin: 'parser:markup', components: 5, failedFiles: 0 },
+      { origin: 'parser:javascript', components: 4, failedFiles: 0 },
+      { origin: 'parser:markup', components: 6, failedFiles: 0 },
     ]);
     expect(analysis.types).not.toContain('ApexPage');
     expect(analysis.readInPart).toEqual(['ApexPage', 'AuraDefinitionBundle', 'LightningComponentBundle']);

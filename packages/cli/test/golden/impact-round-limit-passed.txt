@@ -18,7 +18,7 @@ Not analysed yet, or only in part. A component of these types may refer to it an
 TYPE                      LISTED  RETRIEVED  ANALYSED
 ApexComponent             1       1          no
 ApexPage                  2       2          in part
-AuraDefinitionBundle      1       1          in part
+AuraDefinitionBundle      2       2          in part
 CustomTab                 1       1          no
 ExternalCredential        1       1          no
 FlexiPage                 1       1          no

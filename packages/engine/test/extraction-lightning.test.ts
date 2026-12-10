@@ -86,8 +86,8 @@ describe('the Lightning web components of the fixture project', () => {
     // The two Lightning web components, and the Aura component of the project (`extraction-aura.test.ts`). The
     // markup of the two Visualforce pages is counted with theirs (`extraction-visualforce.test.ts`).
     expect(analysis.work.slice(4)).toEqual([
-      { origin: 'parser:javascript', components: 3, failedFiles: 0 },
-      { origin: 'parser:markup', components: 5, failedFiles: 0 },
+      { origin: 'parser:javascript', components: 4, failedFiles: 0 },
+      { origin: 'parser:markup', components: 6, failedFiles: 0 },
     ]);
     expect(analysis.types).not.toContain('LightningComponentBundle');
     expect(analysis.readInPart).toContain('LightningComponentBundle');

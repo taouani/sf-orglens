@@ -60,7 +60,7 @@ describe('the flows of the fixture project', () => {
   });
 
   it('give every reference of the key, from the element and with the tier the key says, and no other', () => {
-    expect(keyed).toHaveLength(132);
+    expect(keyed).toHaveLength(136);
     expect(answers.references.filter((one) => one.file.startsWith(FLOWS) && one.phase !== 2)).toHaveLength(3);
     const found = references.map(idOf).sort();
     // A stretch entry may be missed. Nothing may be found that the key does not hold.
@@ -146,6 +146,8 @@ describe('the flows of the fixture project', () => {
     expect(own.map((one) => `${one.name} ${String(one.references.length)}`)).toEqual([
       'Invoice_After_Save 0',
       'Invoice_Before_Save 0',
+      'Invoice_Desk_Actions 0',
+      'Invoice_Ledger_Notice 0',
       'Invoice_Line_Orphan 0',
       'Invoice_Object_Name 0',
       'Invoice_Purge_Void 0',
@@ -162,7 +164,7 @@ describe('the flows of the fixture project', () => {
       components: flows.length,
       failedFiles: 0,
     });
-    expect(flows).toHaveLength(68);
+    expect(flows).toHaveLength(76);
   });
 });
 
@@ -722,9 +724,7 @@ describe('small flows that are written here', () => {
     // A global action of Salesforce that the snapshot does not hold.
     expect(from(analysis, 'log_call')).toEqual(['20:21 references unresolved [LogACall] action confirmed']);
     // A local action is an Aura component, or a Lightning web component where the snapshot defines only that.
-    expect(from(analysis, 'show_lamp')).toEqual([
-      '25:23 references AuraDefinitionBundle:lamp [lamp] action confirmed',
-    ]);
+    expect(from(analysis, 'show_lamp')).toEqual(['25:23 references AuraDefinitionBundle:lamp [lamp] action confirmed']);
     expect(from(analysis, 'show_wick')).toEqual([
       '30:23 references LightningComponentBundle:wick [wick] action confirmed',
     ]);

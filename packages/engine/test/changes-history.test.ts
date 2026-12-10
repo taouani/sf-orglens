@@ -205,7 +205,7 @@ describe('what refers to the changes of the history of the fixture project', () 
     // profile, the permission sets and the group are 21 of them, 6, 13 and 2 (decision record 0125), 3 of them of the
     // application the commit `delete-page` deletes (decision record 0160), and 6 are of the members a commit takes away
     // from classes it keeps (decision record 0153).
-    expect(given).toBe(127);
+    expect(given).toBe(129);
   });
 
   it('judges a removed component on its delete and a field whose type changed on that change, as the key says', () => {
@@ -256,7 +256,7 @@ describe('what refers to the changes of the history of the fixture project', () 
     expect(wrong).toEqual([]);
     // As asked about the change alone: all but the verdict of the one stretch reference. Of the 6 of the members a
     // commit takes away, 5 read the second commit.
-    expect(given).toBe(127);
+    expect(given).toBe(129);
   });
 
   it('asks about a change in the snapshot of another source where that holds it', async () => {

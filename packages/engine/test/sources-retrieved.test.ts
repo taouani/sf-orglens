@@ -84,6 +84,7 @@ describe('the files of a retrieve', () => {
       'ApexTrigger:InvoiceLineLimit',
       'ApexTrigger:InvoiceLineTrigger',
       'ApexTrigger:InvoiceTrigger',
+      'AuraDefinitionBundle:invoiceNudge',
       'AuraDefinitionBundle:invoicePanel',
       'CustomApplication:Billing',
       'CustomLabels:CustomLabels',

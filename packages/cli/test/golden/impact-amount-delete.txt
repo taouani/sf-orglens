@@ -2,8 +2,8 @@ What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snaps
 Each component is judged on the delete.
 The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-98 components refer to it, 72 of them directly.
-Salesforce refuses the delete because of 61 of them. 7 break, 28 still work, and of 2 no rule says what the delete does.
+102 components refer to it, 72 of them directly.
+Salesforce refuses the delete because of 61 of them. 7 break, 32 still work, and of 2 no rule says what the delete does.
 5 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -94,6 +94,10 @@ reached  2      ApexClass:triggerhandler#method:run()                           
 reached  2      CustomField:invoice__c.grand_total__c                                              no    confirmed   reads       CustomField:invoice__c.total__c                                                    force-app/main/default/objects/Invoice__c/fields/Grand_Total__c.field-meta.xml:4
 reached  2      CustomMetadata:billing_rule.invoice_late_fee                                       no    probable    references  CustomField:invoice__c.late_fee__c                                                 force-app/main/default/customMetadata/Billing_Rule.Invoice_Late_Fee.md-meta.xml:7
 reached  2      Flow:invoice_after_save#element:recalculate                                        no    confirmed   calls       Flow:invoice_recalculate                                                           force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:251
+reached  2      Flow:invoice_desk_actions                                                          no    confirmed   references  QuickAction:invoice__c.new_line                                                    force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml:8
+reached  2      Flow:invoice_desk_actions#element:add_a_line                                       no    confirmed   references  QuickAction:invoice__c.new_line                                                    force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml:8
+reached  2      Flow:invoice_ledger_notice                                                         no    confirmed   references  WorkflowOutboundMessage:invoice__c.notify_ledger                                   force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml:8
+reached  2      Flow:invoice_ledger_notice#element:tell_the_ledger                                 no    confirmed   references  WorkflowOutboundMessage:invoice__c.notify_ledger                                   force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml:8
 reached  2      PermissionSetGroup:billing_team                                                    no    confirmed   references  PermissionSet:invoice_manager                                                      force-app/main/default/permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml:7
 reached  3      ApexClass:invoicebatch                                                             no    confirmed   reads       CustomField:invoice__c.grand_total__c                                              force-app/main/default/classes/InvoiceBatch.cls:11
 reached  3      ApexClass:invoicebatch#inner:result                                                no    confirmed   reads       CustomField:invoice__c.grand_total__c                                              force-app/main/default/classes/InvoiceBatch.cls:11
@@ -127,14 +131,14 @@ unknown  1        What it refers to breaks, and no rule says what that does to i
 unknown  1        No rule says what the change does to what it refers to.
 reached  3        The permission goes with it.
 reached  1        Salesforce takes the field out of the layout of the report type.
-reached  11       Salesforce refuses the change because of what this refers to.
+reached  15       Salesforce refuses the change because of what this refers to.
 reached  13       What it refers to still works.
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
 ApexComponent             1       1          no
 ApexPage                  2       2          in part
-AuraDefinitionBundle      1       1          in part
+AuraDefinitionBundle      2       2          in part
 CustomTab                 1       1          no
 ExternalCredential        1       1          no
 FlexiPage                 1       1          no
