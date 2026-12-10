@@ -294,7 +294,7 @@
   ],
   "testClasses": 0,
   "packagesLeftOut": 0,
-  "beyondLimit": 87,
+  "beyondLimit": 91,
   "unresolved": [],
   "newerVersions": [],
   "complete": false,
@@ -316,8 +316,8 @@
       },
       {
         "type": "AuraDefinitionBundle",
-        "listed": 1,
-        "retrieved": 1,
+        "listed": 2,
+        "retrieved": 2,
         "listing": "ok",
         "readInPart": true
       },

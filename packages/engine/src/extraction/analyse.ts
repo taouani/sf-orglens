@@ -1038,6 +1038,12 @@ export function analyseSource(
         'which stands in the settings of a console of the older kind of application (consoleConfig). They can name objects, fields and components, and are not read.',
       );
     }
+    if (unread.why === 'namespace') {
+      return issue(
+        'NAME_NOT_READ',
+        'which names a component of another namespace than `c`, or of none, so the component the action runs is not known.',
+      );
+    }
     if (unread.why === 'tag') {
       return issue(
         'NAME_NOT_READ',

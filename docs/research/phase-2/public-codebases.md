@@ -217,7 +217,7 @@ count every place.
 | Codebase | Where | Name | Rule |
 | --- | --- | --- | --- |
 | Nebula Logger | 4 components of screens | `c:loggerLWCGetLoggerImportDemo`, `c:loggerLWCCreateLoggerImportDemo`, `c:loggerLWCEmbedDemo`, `c:loggerAuraEmbedDemo` in `extensionName` | the component of a screen is not read (record 0061) |
-| Coral Cloud | an action of `PersonalizedSchedule` | the prompt template `Generate_Personalized_Schedule`, of the action type `generatePromptResponse`, which `cc-employee-app` holds | an action that is no Apex class, no flow and no alert is not read (record 0061, choice 18) |
+| Coral Cloud | an action of `PersonalizedSchedule` | the prompt template `Generate_Personalized_Schedule`, of the action type `generatePromptResponse`, which `cc-employee-app` holds | an action that is no Apex class, no flow and no alert is not read (record 0061, choice 18). Read since 10 December 2026 (record 0164) |
 | Coral Cloud | 4 more actions | `routeWork` twice, `emailSimple`, `generateVerificationCode` | standard actions, which name no component |
 | Apex Recipes, Nebula Logger, PMM, Coral Cloud | 17 variables: 1, 5, 4 and 7 | the object a variable declares (`objectType`) | not read (record 0061) |
 | Nebula Logger | 2 variables of plugins | the Apex types `LoggerBatchableContext` and `LoggerTriggerableContext` (`apexClass`) | not read (record 0061) |
@@ -249,6 +249,15 @@ changed in three places and nowhere else. Nebula Logger: six references of actio
 are `external`. Coral Cloud: one reference to the flow it overrides, `external`. PMM: the 10 warnings about `Id` go, and
 the 14 others stay, 12 to `CreatedDate` and 2 to `Name`. The digests of the three listings in the test of the checked
 codebases changed with it.
+
+**Since 10 December 2026.** An action of a flow of the type `generatePromptResponse` refers to the prompt template it
+names, as an outbound message, a quick action and a local action do of theirs (record
+[0164](../../adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md)). The listing of the eight codebases,
+printed before and after the change and compared, changed in one place and nowhere else: the action
+`Generate_Personalized_Schedule` of the flow `PersonalizedSchedule` of Coral Cloud refers, `confirmed`, to the prompt
+template `Generate_Personalized_Schedule`, which `cc-employee-app` holds, at line 10, column 21, where `actionName` holds
+its name. It is right. The second listing of Coral Cloud has 51 references, and its SHA-256 is
+`578a78f3c52214988b30b79ab7090c680a1a0e7274d50f4a75847ebb63e7c1e6`.
 
 **What the listing can hide, and the defect that was found.** The listing shows the references of a component under its
 entry, so a reference of a flow element cannot stand under another element. A test holds that the entries are exactly

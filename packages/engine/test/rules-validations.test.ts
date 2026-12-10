@@ -138,6 +138,17 @@ const SAID: readonly Said[] = [
  */
 const NOT_MEASURED: ReadonlySet<string> = new Set(['delete-component']);
 
+/**
+ * The components of the fixture project that the org did not hold when runs 39 and 51 made their validations: the two
+ * flows whose actions are of other kinds than Apex (decision record 0164). What they refer to is left out of the
+ * validations, which they could not refuse. The step `validate` of "Live org" measures them. Once `SAID` holds a run
+ * made while the org held them, this list is held to the validations of runs 39 and 51 alone, or goes.
+ */
+const NOT_IN_THE_ORG_THEN: readonly ComponentKey[] = [
+  component('Flow', 'Invoice_Desk_Actions'),
+  component('Flow', 'Invoice_Ledger_Notice'),
+];
+
 const key = loadAnswerKey();
 const validations = historyValidations().filter((one) => !NOT_MEASURED.has(one.commit));
 
@@ -169,6 +180,7 @@ function judgedReferences(validation: Validation): Map<ComponentKey, Judged[]> {
   for (const reference of key.references) {
     if (!validation.covers.some((covered) => isIn(reference.to, covered))) continue;
     if (validation.covers.some((covered) => isIn(reference.from, covered))) continue;
+    if (NOT_IN_THE_ORG_THEN.some((added) => isIn(reference.from, added))) continue;
     const shape = { from: reference.from, toType: parseKey(reference.to).type, attrs: { via: reference.via } };
     const rule = ruleFor(change, shape);
     const judgement = judgeReference(change, shape);

@@ -909,6 +909,9 @@ const REFERENCED_FROM: Readonly<Record<string, readonly string[]>> = {
   CustomTab: ['metadata tab'],
   // A Visualforce email template holds a component of the project as a tag (decision record 0163).
   ApexComponent: ['metadata tag'],
+  // Version 5: a flow runs a quick action, and an Aura component as a local action (record 0164).
+  QuickAction: ['metadata action'],
+  AuraDefinitionBundle: ['metadata action'],
 };
 
 /**
@@ -1454,9 +1457,9 @@ describe('the answer key', () => {
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 5,
-      components: 164,
+      components: 167,
       phase1: 112,
-      phase2: 234,
+      phase2: 238,
       phase3: 605,
       phase4: 40,
       grants: 37,
@@ -1466,7 +1469,7 @@ describe('the answer key', () => {
       sharing: 36,
       modes: 13,
       commits: 13,
-      verdicts: 128,
+      verdicts: 130,
     });
   });
 });
@@ -2080,7 +2083,27 @@ describe('the older versions of the answer key', () => {
     const classes = new Set(fourth.sharing.map((one) => one.file));
     expect(key.sharing.filter((one) => classes.has(one.file))).toEqual(fourth.sharing);
     expect(key.modes).toEqual(fourth.modes);
-    expect(key.changes.slice(0, fourth.changes.length)).toEqual(fourth.changes);
+    // A component that version 5 adds can refer to what a commit of version 4 takes away, such as the two flows that
+    // run a quick action and send an outbound message (decision record 0164). Of the components of version 4, a
+    // commit says what version 4 says.
+    const ofFourth = new Set(fourth.components.map((component) => component.key));
+    const topOf = (from: ComponentKey): ComponentKey => {
+      const { type, name } = parseKey(from);
+      return buildKey({ type, fullName: name });
+    };
+    const added = key.changes
+      .slice(0, fourth.changes.length)
+      .flatMap((change) => change.verdicts)
+      .filter((verdict) => !ofFourth.has(topOf(verdict.from)));
+    expect(added.map((verdict) => `${verdict.of} from ${verdict.from}`)).toEqual([
+      'QuickAction:invoice__c.new_line from Flow:invoice_desk_actions#element:add_a_line',
+      'WorkflowOutboundMessage:invoice__c.notify_ledger from Flow:invoice_ledger_notice#element:tell_the_ledger',
+    ]);
+    const without = key.changes.slice(0, fourth.changes.length).map((change) => ({
+      ...change,
+      verdicts: change.verdicts.filter((verdict) => ofFourth.has(topOf(verdict.from))),
+    }));
+    expect(without).toEqual(fourth.changes);
     expect(fourth.changes.flatMap((change) => change.changed).filter((one) => one.removed.length > 0)).toEqual([]);
     expect(fourth.changes.flatMap((change) => change.verdicts).filter((one) => one.alone !== undefined)).toEqual([]);
   });

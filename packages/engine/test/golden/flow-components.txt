@@ -18,6 +18,14 @@ Flow:invoice_before_save#element:default_tax_rate  Invoice_Before_Save.Default_T
 Flow:invoice_before_save#element:flow-start  Invoice_Before_Save.flow-start  {"kind":"start","active":true}
 Flow:invoice_before_save#element:is_above_limit  Invoice_Before_Save.Is_Above_Limit  {"kind":"decision","active":true}
 Flow:invoice_before_save#element:set_defaults  Invoice_Before_Save.Set_Defaults  {"kind":"assignment","active":true}
+Flow:invoice_desk_actions  Invoice_Desk_Actions  {"status":"Active","active":true,"processType":"Flow"}
+Flow:invoice_desk_actions#element:add_a_line  Invoice_Desk_Actions.Add_A_Line  {"kind":"action","actionType":"quickAction","active":true}
+Flow:invoice_desk_actions#element:flow-start  Invoice_Desk_Actions.flow-start  {"kind":"start","active":true}
+Flow:invoice_desk_actions#element:nudge_the_clerk  Invoice_Desk_Actions.Nudge_The_Clerk  {"kind":"action","actionType":"component","active":true}
+Flow:invoice_desk_actions#element:recordid  Invoice_Desk_Actions.recordId  {"kind":"variable","active":true}
+Flow:invoice_ledger_notice  Invoice_Ledger_Notice  {"status":"Active","active":true,"processType":"AutoLaunchedFlow","triggerType":"RecordAfterSave","recordTriggerType":"Create"}
+Flow:invoice_ledger_notice#element:flow-start  Invoice_Ledger_Notice.flow-start  {"kind":"start","active":true}
+Flow:invoice_ledger_notice#element:tell_the_ledger  Invoice_Ledger_Notice.Tell_The_Ledger  {"kind":"action","actionType":"outboundMessage","active":true}
 Flow:invoice_line_orphan  Invoice_Line_Orphan  {"status":"Active","active":true,"processType":"AutoLaunchedFlow","triggerType":"RecordBeforeSave","recordTriggerType":"CreateAndUpdate"}
 Flow:invoice_line_orphan#element:flag_orphan  Invoice_Line_Orphan.Flag_Orphan  {"kind":"assignment","active":true}
 Flow:invoice_line_orphan#element:flow-start  Invoice_Line_Orphan.flow-start  {"kind":"start","active":true}

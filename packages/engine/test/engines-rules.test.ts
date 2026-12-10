@@ -98,7 +98,9 @@ describe('the rules', () => {
       }
     }
     expect(wrong).toEqual([]);
-    expect(held).toBe(128);
+    // Two of them are of the flows that run the quick action and send the outbound message that the commit
+    // `delete-configuration` deletes (decision record 0164).
+    expect(held).toBe(130);
   });
 
   it('names the lines of which the key holds no case: each is held by the case of its own shape above', () => {

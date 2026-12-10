@@ -2,8 +2,8 @@ What refers to CustomField:invoice__c.due_date__c (Invoice__c.Due_Date__c), in s
 Each component is judged on the change of its type from Date to Text.
 The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
-46 components refer to it, 27 of them directly.
-Salesforce refuses the change of its type from Date to Text because of 18 of them. 4 break and 24 still work.
+48 components refer to it, 27 of them directly.
+Salesforce refuses the change of its type from Date to Text because of 18 of them. 4 break and 26 still work.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 
@@ -46,6 +46,8 @@ reached  2      ApexClass:triggerhandler#method:run()                           
 reached  2      CustomField:invoice__c.late_fee__c                                                 confirmed   reads       CustomField:invoice__c.days_overdue__c                              force-app/main/default/objects/Invoice__c/fields/Late_Fee__c.field-meta.xml:5
 reached  2      CustomField:invoice__c.status_notice__c                                            confirmed   reads       CustomField:invoice__c.days_overdue__c                              force-app/main/default/objects/Invoice__c/fields/Status_Notice__c.field-meta.xml:6
 reached  2      Flow:invoice_after_save#element:recalculate                                        confirmed   calls       Flow:invoice_recalculate                                            force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:251
+reached  2      Flow:invoice_ledger_notice                                                         confirmed   references  WorkflowOutboundMessage:invoice__c.notify_ledger                    force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml:8
+reached  2      Flow:invoice_ledger_notice#element:tell_the_ledger                                 confirmed   references  WorkflowOutboundMessage:invoice__c.notify_ledger                    force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml:8
 reached  2      PermissionSet:invoice_manager                                                      confirmed   grants      Flow:invoice_review_screen                                          force-app/main/default/permissionsets/Invoice_Manager.permissionset-meta.xml:55
 reached  2      WorkflowAlert:invoice__c.invoice_overdue_alert                                     confirmed   references  EmailTemplate:billing/invoice_overdue                               force-app/main/default/workflows/Invoice__c.workflow-meta.xml:19
 reached  2      WorkflowRule:invoice__c.follow_up_when_void                                        confirmed   references  WorkflowTask:invoice__c.follow_up_on_void                           force-app/main/default/workflows/Invoice__c.workflow-meta.xml:58
@@ -68,13 +70,13 @@ reached  1        The base component shows the field as what it is.
 reached  1        The permission stays.
 reached  1        The outbound message sends the value as what it is.
 reached  12       Salesforce refuses the change because of what this refers to.
-reached  7        What it refers to still works.
+reached  9        What it refers to still works.
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED
 ApexComponent             1       1          no
 ApexPage                  2       2          in part
-AuraDefinitionBundle      1       1          in part
+AuraDefinitionBundle      2       2          in part
 CustomTab                 1       1          no
 ExternalCredential        1       1          no
 FlexiPage                 1       1          no

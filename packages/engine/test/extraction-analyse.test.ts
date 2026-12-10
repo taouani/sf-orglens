@@ -93,9 +93,9 @@ describe('the analysis of the fixture project', () => {
     expect(analysis.components.filter((one) => !elements.includes(one)).map((one) => one.key)).toEqual(
       [...answers.components.map((one) => one.key), account, user].sort(),
     );
-    expect(elements).toHaveLength(60);
+    expect(elements).toHaveLength(66);
     expect(elements.every((one) => one.key.startsWith('Flow:'))).toBe(true);
-    expect(analysis.components).toHaveLength(226);
+    expect(analysis.components).toHaveLength(235);
     // Only those two are not defined: the project holds fields of them and no file of the object.
     expect(analysis.components.filter((one) => one.definition === null)).toEqual([
       { key: account, name: 'Account', definition: null, attrs: null, references: [] },
@@ -211,10 +211,10 @@ describe('the analysis of the fixture project', () => {
     expect(analysis.work).toEqual([
       { origin: 'parser:xml', components: 107, failedFiles: 0 },
       { origin: 'parser:formula', components: 47, failedFiles: 0 },
-      { origin: 'parser:flow', components: 68, failedFiles: 0 },
+      { origin: 'parser:flow', components: 76, failedFiles: 0 },
       NO_APEX,
-      { origin: 'parser:javascript', components: 3, failedFiles: 0 },
-      { origin: 'parser:markup', components: 5, failedFiles: 0 },
+      { origin: 'parser:javascript', components: 4, failedFiles: 0 },
+      { origin: 'parser:markup', components: 6, failedFiles: 0 },
     ]);
     const withFormula = analysis.components.filter((one) =>
       one.references.some((reference) => reference.origin === 'parser:formula'),
@@ -334,12 +334,12 @@ describe('the analysis of the fixture project', () => {
         work: analysis.work,
         issues: analysis.issues,
       });
-      // 112 references of fields and rules, 132 of flows, 33 of workflow rules, 33 of record types, a field set
+      // 112 references of fields and rules, 136 of flows, 33 of workflow rules, 33 of record types, a field set
       // and records of custom metadata, 27 of an email template, a report type and a quick action, 12 of a
-      // Lightning web component, 9 of the Aura component: without the reader of Apex, no method of its controller
+      // Lightning web component, 9 of the Aura components: without the reader of Apex, no method of a controller
       // is known, 4 of the two Visualforce pages, 1 of the named credential, 40 of the profile, the permission
       // sets, their group and the muting permission set, and 3 of the application.
-      expect(written).toMatchObject({ components: 226, references: 412 });
+      expect(written).toMatchObject({ components: 235, references: 416 });
 
       const graph = sqlGraph(store, snapshot);
       const status = graph.find(key('CustomField', 'Invoice__c.Status__c'));
