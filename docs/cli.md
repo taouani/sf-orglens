@@ -515,7 +515,9 @@ value and the condition of a rule. It reads flows too: every element and resourc
 named `<flow>.<element>`, with the fields and objects it reads, writes or names, in a value, in the name of a resource
 with a path, in a formula or in a merge field of a text, and what an action runs: a flow, an email alert, an outbound
 message, a quick action, an Aura or a Lightning web component and a prompt template (decision record
-[0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md)). It reads workflow rules: each rule, field
+[0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md)). The name of a screen action is a resource of
+its flow, which holds what the flow it runs gives back, also by its first 60 characters where it is longer (decision
+record [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)). It reads workflow rules: each rule, field
 update, email alert, outbound message and task of a file of workflow rules is a component that the file contains, with
 the fields in the criteria and the formula of a rule, the actions it starts and the date fields its time triggers count
 from, the field an update writes, also on the parent of the record, the fields in its formula, the fields an outbound
@@ -543,8 +545,8 @@ is read, are the warning `NAME_NOT_READ`. The merge fields of the body are read 
 types: the object, the lookup field behind each child relationship a report type joins, and each field it lists. It
 reads quick actions: the object and the record type of the records an action creates, each field it sets and the lookup
 to the record it runs on, the names in the formula of a value it sets, the fields its layout shows, which it also sets
-where the user types in them, the email template it starts with, and the flow, component, page or canvas app it opens.
-The icon of an action is not read. It reads Apex classes and triggers: each method, constructor, property, variable and
+where the user types in them, the email template it starts with, the flow, component, page or canvas app it opens, and
+the static resource it shows as its icon (`icon`, decision record [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)). It reads Apex classes and triggers: each method, constructor, property, variable and
 inner class is a component that its class contains, with the objects and fields its code reads, writes and queries, also
 where a query is built from texts, the methods and classes it calls, also through an interface or an override, the names
 of fields and objects in its texts, and the named credential of a callout. An Apex action of a flow calls the invocable
@@ -671,9 +673,10 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   the component the pair is from, or a part of it (decision record
   [0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). Three kinds of such pairs are no issue: what
   an expression of a page or an Aura component names (`notRead`), a pair to `AggregateResult`, the type of the rows of
-  a query with an aggregate function, which holds no metadata and which the analysis gives nothing for on purpose
-  (`noMetadata`, decision record
-  [0110](adr/0110-a-pair-to-a-type-that-holds-no-metadata-is-counted-apart.md)), and a pair from a flow to an object
+  a query with an aggregate function, or to `Name`, the object of the record that a relationship of several objects
+  such as `Owner` leads to, which hold no metadata and which the analysis gives nothing for on purpose (`noMetadata`,
+  decision records [0110](adr/0110-a-pair-to-a-type-that-holds-no-metadata-is-counted-apart.md) and
+  [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)), and a pair from a flow to an object
   where the flow refers to a lookup field whose file says that it leads to the object, and to no field or other part of
   the object (`throughLookup`, decision record [0159](adr/0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md)): the
   analysis has the reference to the field, which refers to the object. A pair from an object to a page or a component,
@@ -1029,8 +1032,9 @@ field of a page names, a field or an object, and what the path of an expression 
 is not read in this version: such a pair is listed apart and is no error (decision record
 [0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). A pair missed from a type that an answer reads
 only in part is listed apart too, as a warning. So is a pair to `AggregateResult`, which a class names as the type of
-the rows of a query with an aggregate function: it holds no metadata, and the analysis gives nothing for it on purpose,
-so such a pair is no error (decision record 0110).
+the rows of a query with an aggregate function, and one to `Name`, the object of the record that a relationship of
+several objects such as `Owner` leads to in a query: they hold no metadata, and the analysis gives nothing for them on
+purpose, so such a pair is no error (decision records 0110 and 0166).
 
 Several rows can name the same two components, so there are fewer pairs than rows. A list of pairs shows the
 first 20, and `--json` has all of them. A snapshot of an org that was taken with `--no-cross-check`, or before
@@ -1070,7 +1074,7 @@ In `--json`, `crossCheck` is `null` when the API was not asked. Otherwise it hol
 | `coveredByPart`                  | Pairs to an object for which the analysis has a reference from the same component to a part of the object, and none to the object.                                                                                                                                                                                                                                                                                              |
 | `missed`                         | Pairs Salesforce reports and the analysis lacks, each with the keys `from` and `to`. Each is also an issue `REFERENCE_MISSED`: an error from a type an answer reads, and a warning from one it reads only in part.                                                                                                                                                                                                              |
 | `notRead`                        | Pairs Salesforce reports and the analysis lacks, from a Visualforce page to a field or an object or from an Aura component to a field, which an expression names and this version does not read. They are no issue.                                                                                                                                                                                                             |
-| `noMetadata`                     | Pairs Salesforce reports and the analysis lacks, to `AggregateResult`, the type of the rows of a query with an aggregate function, which holds no metadata. They are no issue (decision record 0110). An earlier version counted them in `missed`.                                                                                                                                                                              |
+| `noMetadata`                     | Pairs Salesforce reports and the analysis lacks, to `AggregateResult`, the type of the rows of a query with an aggregate function, or to `Name`, the object of the record that a relationship of several objects leads to, which hold no metadata. They are no issue (decision records 0110 and 0166). An earlier version counted them in `missed`.                                                                             |
 | `throughLookup`                  | Pairs Salesforce reports and the analysis lacks, from a flow to an object, where the flow refers to a lookup or master-detail field whose file says that it leads to the object, in any way and at any confidence, and to no field or other part of the object. The analysis has the reference to the field, which refers to the object. They are no issue (decision record 0159). An earlier version counted them in `missed`. |
 | `byApplication`                  | Pairs Salesforce reports and the analysis lacks, from an object to a page or a component, where an application refers to that page or component and to that object in its overrides of actions. The analysis has the references from the application to both. They are no issue (decision record 0160). An earlier version counted them in `missed`.                                                                            |
 | `onlyOrgLens`                    | Pairs the analysis has, of a kind the API reports, without a row that was compared.                                                                                                                                                                                                                                                                                                                                             |

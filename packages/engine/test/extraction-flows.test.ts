@@ -1552,7 +1552,8 @@ describe('small flows that are written here', () => {
     expect(analysis.issues).toEqual([]);
   });
 
-  it('read what the actions of a screen and the steps of an orchestration start', () => {
+  it('read what the actions of a screen and the steps of an orchestration start, and what they give back', () => {
+    const LONG = 'Fetch_The_Lines_Of_The_Invoice_From_The_Ledger_And_Count_Them_Before_Saving';
     const analysis = analysed(
       [
         ACTIVE,
@@ -1561,6 +1562,11 @@ describe('small flows that are written here', () => {
           'Scr',
           '<actions>',
           '    <name>Act</name>',
+          '    <actionName>Other_Flow</actionName>',
+          '    <actionType>flow</actionType>',
+          '</actions>',
+          '<actions>',
+          `    <name>${LONG}</name>`,
           '    <actionName>Other_Flow</actionName>',
           '    <actionType>flow</actionType>',
           '</actions>',
@@ -1583,22 +1589,62 @@ describe('small flows that are written here', () => {
           '    <name>R</name>',
           ...condition('Step_1.Outputs'),
           ...condition('Stage_1.Step_1.Outputs.rec'),
+          // What a screen action gives back, also under the first 60 characters of a longer name.
+          ...condition('Act'),
+          ...condition('Act.Results.rec'),
+          ...condition(LONG.slice(0, 60)),
+          ...condition(`${LONG.slice(0, 60)}.Results.rec`),
+          // Fewer characters of it name nothing.
+          ...condition(LONG.slice(0, 59)),
           '</rules>',
         ),
       ],
       (source) => source.flow('Other_Flow', ACTIVE),
     );
-    expect(from(analysis, 'scr')).toEqual(['8:25 calls Flow:other_flow [Other_Flow] action confirmed']);
+    expect(from(analysis, 'scr')).toEqual([
+      '8:25 calls Flow:other_flow [Other_Flow] action confirmed',
+      '13:25 calls Flow:other_flow [Other_Flow] action confirmed',
+    ]);
     // No file here holds a step of an orchestration, so what it runs is less certain.
     expect(from(analysis, 'stage_1')).toEqual([
-      '16:25 calls Flow:other_flow [Other_Flow] action probable',
-      '18:30 calls Flow:other_flow [Other_Flow] action probable',
+      '21:25 calls Flow:other_flow [Other_Flow] action probable',
+      '23:30 calls Flow:other_flow [Other_Flow] action probable',
     ]);
-    // A stage and a step give values back under names of their own, as an action does.
+    // A stage, a step and a screen action give values back under names of their own, as an action does.
     expect(from(analysis, 'd')).toEqual([]);
     expect(messages(analysis)).toEqual([
-      `${FILE}, line 30: it is not known which object "Stage_1" holds, so "Step_1.Outputs.rec" after it was not followed.`,
+      `${FILE}, line 50: the element "leftValueReference" holds "${LONG.slice(0, 59)}", and the flow has no resource "${LONG.slice(0, 59)}". It is not read.`,
+      `${FILE}, line 35: it is not known which object "Stage_1" holds, so "Step_1.Outputs.rec" after it was not followed.`,
+      `${FILE}, line 41: it is not known which object "Act" holds, so "Results.rec" after it was not followed.`,
+      `${FILE}, line 47: it is not known which object "${LONG.slice(0, 60)}" holds, so "Results.rec" after it was not followed.`,
     ]);
+  });
+
+  it('keep a resource whose name is the first 60 characters of the name of a screen action as what it holds', () => {
+    const LONG = 'Fetch_The_Lines_Of_The_Invoice_From_The_Ledger_And_Count_Them_Before_Saving';
+    const analysis = analysed([
+      ACTIVE,
+      ...group(
+        'screens',
+        'Scr',
+        '<actions>',
+        `    <name>${LONG}</name>`,
+        '    <actionName>Other_Flow</actionName>',
+        '    <actionType>flow</actionType>',
+        '</actions>',
+      ),
+      ...group(
+        'decisions',
+        'D',
+        '<rules>',
+        '    <name>R</name>',
+        ...condition(`${LONG.slice(0, 60)}.Amount__c`),
+        '</rules>',
+      ),
+      ...variable(LONG.slice(0, 60), 'SObject', 'Invoice__c'),
+    ]);
+    expect(from(analysis, 'd')).toEqual(['17:94 reads CustomField:invoice__c.amount__c [Amount__c] path confirmed']);
+    expect(analysis.issues).toEqual([]);
   });
 
   it('read the records a wait waits for, the field an upsert finds records by, and the fields a transform sets', () => {
