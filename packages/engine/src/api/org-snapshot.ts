@@ -883,7 +883,8 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
         } else if (before !== undefined && before.notRefreshed !== null) {
           noteNotRefreshed(store, id, before, before.notRefreshed, session.apiVersion);
         }
-        if (sizedBy !== null && measured.length > 0) noteSizes(store, id, sizedBy, membersOf(toRetrieve, measured));
+        const weighed = measured.length === 0 ? [] : membersOf(toRetrieve, measured);
+        if (sizedBy !== null && weighed.length > 0) noteSizes(store, id, sizedBy, weighed);
         addChunks(store, id, chunks);
         return id;
       });

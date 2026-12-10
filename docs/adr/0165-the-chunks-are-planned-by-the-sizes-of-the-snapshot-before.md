@@ -57,7 +57,7 @@ The statements below are choices of the author of this record. The maintainer ca
    45 changed" of record 0133: the chunks of a refresh are no longer those of a whole snapshot less what it takes over.
 6. **The note `CHUNKS_SIZED`** (`info`) says which snapshot the sizes are of, how many components are retrieved by
    name and of how many of them the size was known (`details.snapshot`, `details.members` and `details.measured`). A
-   snapshot whose sizes are all estimated has no such note.
+   snapshot whose sizes are all estimated, or that retrieves nothing by name, has no such note.
 7. **The steps of "Live org".** The step `refresh` prints for each snapshot whether its chunks were planned by the
    sizes of a snapshot before it, and of how many components. The step `chunks` plans its three snapshots by the
    estimates, as before (`sizedChunks` of the tuning of a snapshot, which only a test sets), so that its first and third
