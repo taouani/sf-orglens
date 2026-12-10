@@ -405,9 +405,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // and the variable of the two Apex actions of flows (decision record 0102) 0 and 20, the two classes of
       // Phase 4, with their members, 16 and 52, and the profile, the permission sets, the muting permission set and
       // the group, with the application and the tab they grant, 7 and 149 (decision record 0125). The two methods
-      // of a class of Phase 4 that name a custom label and a Visualforce page added 2 and 7 (decision record 0136).
-      expect(asked.size).toBe(372);
-      expect(results).toBe(2008);
+      // of a class of Phase 4 that name a custom label and a Visualforce page added 2 and 7 (decision record 0136). The
+      // trigger of the gate whose statement starts with `Trigger.` added 1 and 2 (decision record 0155).
+      expect(asked.size).toBe(373);
+      expect(results).toBe(2010);
       // Of them, 301 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.

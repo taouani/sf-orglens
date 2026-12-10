@@ -80,6 +80,7 @@ describe('the files of a retrieve', () => {
         .map((path) => `ApexClass:${path.slice(path.lastIndexOf('/') + 1, -'.cls'.length)}`),
       'ApexPage:InvoiceDetail',
       'ApexPage:InvoiceList',
+      'ApexTrigger:InvoiceLineLimit',
       'ApexTrigger:InvoiceLineTrigger',
       'ApexTrigger:InvoiceTrigger',
       'AuraDefinitionBundle:invoicePanel',

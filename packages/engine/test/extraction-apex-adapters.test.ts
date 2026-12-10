@@ -30,7 +30,7 @@ const lowered = (reader: ApexReader, source: string, kind: 'class' | 'trigger'):
 describe('the two readers of Apex', () => {
   it('lower every Apex file of the fixture project into the same model, without a problem', () => {
     const files = readApexFiles(PROJECT);
-    expect(files).toHaveLength(32);
+    expect(files).toHaveLength(33);
     for (const file of files) {
       const model = lowered(second, file.source, file.kind);
       expect(model, file.path).toMatchObject({ problems: false });
@@ -81,6 +81,11 @@ describe('the two readers of Apex', () => {
       name: 'the modes of queries and of DML statements (decision record 0130)',
       source:
         'class C { void m(List<Account> a) { a = [SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Contact) WITH system_mode]; List<Article__kav> k = [SELECT Id FROM Article__kav WITH DATA CATEGORY Geo__c AT usa__c]; upsert as user a Account.Ext__c; merge as system a[0] a[1]; } }',
+    },
+    {
+      name: 'statements that start with Trigger (decision record 0155)',
+      source:
+        "class C { void m() { Trigger.new[0].addError('x'); trigger.old.clear(); if (true) Trigger.newMap.get(null).addError('x'); Trigger.new[0] = null; } }",
     },
     {
       name: 'a file that starts with a byte order mark',

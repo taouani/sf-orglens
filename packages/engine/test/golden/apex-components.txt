@@ -181,6 +181,7 @@ ApexClass:triggerhandler#method:afterupdate(list<sobject>,map<id,sobject>)  Trig
 ApexClass:triggerhandler#method:beforeinsert(list<sobject>)  TriggerHandler.beforeInsert(List<SObject>)  {}
 ApexClass:triggerhandler#method:beforeupdate(list<sobject>,map<id,sobject>)  TriggerHandler.beforeUpdate(List<SObject>, Map<Id,SObject>)  {}
 ApexClass:triggerhandler#method:run()  TriggerHandler.run()  {}
+ApexTrigger:invoicelinelimit  InvoiceLineLimit  {"object":"Invoice_Line__c","events":["before insert"],"apiVersion":"65.0"}
 ApexTrigger:invoicelinetrigger  InvoiceLineTrigger  {"object":"Invoice_Line__c","events":["before insert","before update"],"apiVersion":"65.0"}
 ApexTrigger:invoicelinetrigger#inner:linetotals  InvoiceLineTrigger.LineTotals  {"kind":"class","sharing":"none"}
 ApexTrigger:invoicelinetrigger#inner:linetotals/method:add(invoice_line__c)  InvoiceLineTrigger.LineTotals.add(Invoice_Line__c)  {}

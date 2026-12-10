@@ -1409,10 +1409,10 @@ describe('the answer key', () => {
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 5,
-      components: 157,
+      components: 158,
       phase1: 112,
       phase2: 222,
-      phase3: 600,
+      phase3: 602,
       phase4: 40,
       grants: 37,
       stretch: 14,

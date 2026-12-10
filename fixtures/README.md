@@ -24,8 +24,8 @@ The decision behind the format is [record 0029](../docs/adr/0029-fixture-and-ans
 
 ## The project
 
-`billing-sfdx` has 157 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
-rules, 30 Apex classes and 2 triggers, 7 flows, the workflow rules of two objects (2 files with 4 rules and the 6 actions
+`billing-sfdx` has 158 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
+rules, 30 Apex classes and 3 triggers, 7 flows, the workflow rules of two objects (2 files with 4 rules and the 6 actions
 they start), 2 record types, a field set, an email template with its folder, a report type, a quick action, 5 records of
 a custom metadata type, 2 Lightning web components, an Aura component, 2 Visualforce pages, a named credential with the
 external credential it signs in with, a profile, 2 permission sets, a permission set group and a muting permission set,
@@ -251,6 +251,10 @@ whether a deploy can create a profile there, whether a permission set takes `flo
 restrict who runs it, and whether the org takes "View All Fields" (`viewAllFields`). By the plan of Phase 4, a
 profile that a deploy cannot create becomes a file of the repository only. What the first deploy says is written
 here when it has run.
+
+The correctness gate added one component, and changed no file that was there: a trigger whose statement starts with
+`Trigger.new` (`InvoiceLineLimit`), which the grammar of the parser reads only once the reader repairs it (issue 112,
+decision record 0155). It has not been deployed to the test org yet.
 
 ## The answer key
 
@@ -786,8 +790,8 @@ analyser. It checks that:
   kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
   type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
   add while the project has it;
-- the numbers this page quotes are the numbers of the key: 974 references (112 of Phase 1, 222 of Phase 2, 600 of
-  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 122 negatives and 9 unknowns, in 157
+- the numbers this page quotes are the numbers of the key: 976 references (112 of Phase 1, 222 of Phase 2, 602 of
+  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 122 negatives and 9 unknowns, in 158
   components, the sharing of 34 classes and the modes of 13 statements, and 9 commits with 125 verdicts;
 - versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not. The Apex
   part of versions 0 and 1 is that of version 2. Versions 2 to 5 say nothing else about a file of fields or rules
