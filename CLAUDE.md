@@ -351,7 +351,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `generatePromptResponse` refers to what it runs, as an email alert does: an outbound message and a quick action of an
   object by `Object.Name`, a global quick action and a prompt template by their names, an Aura or a Lightning web
   component by `c:name`, and one of another namespace, or of none, is `NAME_NOT_READ` (`STARTS`, decision record
-  0164). A flow whose file holds no element and no status, only settings, as Salesforce hands
+  0164). The name of a screen action is a resource of its flow, which holds what the flow it runs gives back, of no
+  known object, and so are its first 60 characters where it is longer, as other elements of a flow of a large org held
+  it (decision record 0166). A flow whose file holds no element and no status, only settings, as Salesforce hands
   out a flow of a managed package that does not show its content, is not analysed, with the warning `FLOW_NO_CONTENT`
   (`holdsNoContent`, decision record 0144).
 - A file of workflow rules is read by `extraction/workflows.ts` (decision record 0063). The file is a component
