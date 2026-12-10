@@ -96,6 +96,7 @@ const NOTHING: Engine.CrossCheck = {
   notRead: [],
   noMetadata: [],
   throughLookup: [],
+  byApplication: [],
   onlyOrgLens: [],
   notReported: [],
 };
@@ -138,9 +139,9 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     }));
     engineState.crossCheck = {
       ...READ,
-      rows: 136,
+      rows: 137,
       comparison: {
-        rows: 136,
+        rows: 137,
         rowsNotAnalysed: 61,
         notAnalysed: [
           { type: 'CustomMetadata', rows: 1 },
@@ -149,8 +150,8 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         rowsNotMatched: 1,
         rowsNotHeld: 2,
         rowsOtherVersion: 16,
-        rowsCompared: 56,
-        pairs: 55,
+        rowsCompared: 57,
+        pairs: 56,
         agreed: 45,
         coveredByPart: 2,
         missed: [
@@ -167,6 +168,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
           { from: 'ApexClass:parsertorture', to: 'CustomObject:aggregateresult' },
         ],
         throughLookup: [{ from: 'Flow:invoice_line_orphan', to: 'CustomObject:invoice__c' }],
+        byApplication: [{ from: 'CustomObject:invoice__c', to: 'FlexiPage:invoice_record_page' }],
         onlyOrgLens: only,
         notReported: [
           { reason: 'lookup', pairs: 7 },
@@ -191,12 +193,12 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       },
     ];
     expect(await crossCheckLines(dir)).toEqual([
-      'Cross-check: the Dependency API of Salesforce reports 136 rows. No answer shows that a row is missing.',
+      'Cross-check: the Dependency API of Salesforce reports 137 rows. No answer shows that a row is missing.',
       '61 rows are from a component of a type whose rows this version does not compare: CustomMetadata 1, Layout 60.',
       '1 row names a component the org did not list, and is not compared.',
       '2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.',
       '16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.',
-      '56 rows were compared. They are 55 pairs of components: the analysis has 45 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, gives nothing on purpose for 2 to an object that holds no metadata, and has 1 from a flow through a lookup field that leads to the object.',
+      '57 rows were compared. They are 56 pairs of components: the analysis has 45 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, and has 1 from an object to a page through an application that assigns it.',
       '',
       'Salesforce reports these references, and the analysis has none. Each is an error of the analysis:',
       'FROM                                       TO',
@@ -223,6 +225,12 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'Salesforce reports this reference from a flow to an object. The flow names a lookup field that leads to the object, and no field or other part of it. The analysis has the reference to the field, which refers to the object, and it is no error:',
       'FROM                      TO',
       'Flow:invoice_line_orphan  CustomObject:invoice__c',
+      '',
+      // An application assigns a page to an object, and the analysis has the references from the application (decision
+      // record 0160).
+      'Salesforce reports this reference from an object to a page, which an application assigns to the object. The analysis has the references from the application to both, and it is no error:',
+      'FROM                     TO',
+      'CustomObject:invoice__c  FlexiPage:invoice_record_page',
       '',
       // One row names a component the org did not list, so a pair without a row can be the pair of that row.
       'The analysis has 22 references of a kind Salesforce reports, without a row that was compared. Either the analysis is wrong there, or the API left them out, or their rows are among those that are missing or not compared:',

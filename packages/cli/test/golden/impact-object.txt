@@ -3,7 +3,7 @@ The name also fits CustomTab:invoice__c, Workflow:invoice__c. The answer is abou
 It contains 44 components of the snapshot. The answer is about them too.
 The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 8 warnings of the analysis bear on the answer. The details are below the answer.
 
-189 components refer to it, 170 of them directly.
+190 components refer to it, 171 of them directly.
 6 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -122,6 +122,7 @@ DEPTH  COMPONENT                                                                
 1      ApexPage:invoicedetail                                                              no    confirmed   references   CustomObject:invoice__c                                                            force-app/main/default/pages/InvoiceDetail.page:1
 1      ApexTrigger:invoicetrigger                                                          no    confirmed   triggers-on  CustomObject:invoice__c                                                            force-app/main/default/triggers/InvoiceTrigger.trigger:1
 1      AuraDefinitionBundle:invoicepanel                                                   no    confirmed   references   CustomObject:invoice__c                                                            force-app/main/default/aura/invoicePanel/invoicePanel.cmp:2
+1      CustomApplication:billing                                                           no    confirmed   references   CustomObject:invoice__c                                                            force-app/main/default/applications/Billing.app-meta.xml:9
 1      CustomField:invoice_line__c.account_owner_email__c                                  no    confirmed   reads        CustomField:invoice__c.account__c                                                  force-app/main/default/objects/Invoice_Line__c/fields/Account_Owner_Email__c.field-meta.xml:4
 1      CustomField:invoice_line__c.invoice__c                                              no    confirmed   references   CustomObject:invoice__c                                                            force-app/main/default/objects/Invoice_Line__c/fields/Invoice__c.field-meta.xml:5
 1      CustomMetadata:billing_rule.invoice_amount                                          no    confirmed   references   CustomField:invoice__c.amount__c                                                   force-app/main/default/customMetadata/Billing_Rule.Invoice_Amount.md-meta.xml:11
@@ -203,9 +204,9 @@ Not analysed yet, or only in part. A component of these types may refer to it an
 TYPE                      LISTED  RETRIEVED  ANALYSED
 ApexPage                  2       2          in part
 AuraDefinitionBundle      1       1          in part
-CustomApplication         1       1          no
 CustomTab                 1       1          no
 ExternalCredential        1       1          no
+FlexiPage                 1       1          no
 LightningComponentBundle  2       2          in part
 Of a Visualforce page, the merge fields and every element after the first are not read. Of an Aura component, the expressions but for its labels and most texts of its JavaScript are not read. Of a Lightning web component, the texts of its JavaScript, the expressions of its templates and the file of metadata of its bundle are not read.
 

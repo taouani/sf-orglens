@@ -127,8 +127,15 @@ const RUN_39: readonly Said[] = [
   { title: 'the delete of CustomApplication Billing', answer: 'took' },
 ];
 
+/**
+ * The commits of the history that came after run 39, whose validations no run measured yet: `delete-page` deletes the
+ * Lightning page of the fixture project and its application (decision record 0160). The step `validate` of "Live org"
+ * measures them.
+ */
+const NOT_MEASURED: ReadonlySet<string> = new Set(['delete-page']);
+
 const key = loadAnswerKey();
-const validations = historyValidations();
+const validations = historyValidations().filter((one) => !NOT_MEASURED.has(one.commit));
 
 /** A line of the rules, as the tests of the rules name it. */
 const lineOf = (rule: VerdictRule): string =>

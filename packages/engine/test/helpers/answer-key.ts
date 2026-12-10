@@ -88,6 +88,9 @@ const KEY_VIAS = [
   // Version 4: an element of a profile or of a permission set that gives access, and a permission set of a group.
   'permission',
   'group',
+  // Version 5: what an application assigns in an override of an action, and a tab it shows.
+  'action-override',
+  'tab',
 ] as const;
 type KeyVia = (typeof KEY_VIAS)[number];
 

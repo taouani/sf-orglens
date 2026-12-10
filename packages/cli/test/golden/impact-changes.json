@@ -149,13 +149,6 @@
               "readInPart": true
             },
             {
-              "type": "CustomApplication",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
               "type": "CustomTab",
               "listed": 1,
               "retrieved": 1,
@@ -164,6 +157,13 @@
             },
             {
               "type": "ExternalCredential",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "FlexiPage",
               "listed": 1,
               "retrieved": 1,
               "listing": "ok",
@@ -661,13 +661,6 @@
               "readInPart": true
             },
             {
-              "type": "CustomApplication",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
               "type": "CustomTab",
               "listed": 1,
               "retrieved": 1,
@@ -676,6 +669,13 @@
             },
             {
               "type": "ExternalCredential",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "FlexiPage",
               "listed": 1,
               "retrieved": 1,
               "listing": "ok",
@@ -764,13 +764,6 @@
               "readInPart": true
             },
             {
-              "type": "CustomApplication",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
-            },
-            {
               "type": "CustomTab",
               "listed": 1,
               "retrieved": 1,
@@ -779,6 +772,13 @@
             },
             {
               "type": "ExternalCredential",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "FlexiPage",
               "listed": 1,
               "retrieved": 1,
               "listing": "ok",

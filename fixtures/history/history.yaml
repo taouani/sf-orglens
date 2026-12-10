@@ -429,3 +429,19 @@ commits:
       - file: force-app/main/default/classes/InvoiceConstants.cls
         old: public static final String STATUS_PAID = 'Paid';
         new: "public static String STATUS_PAID { get { return 'Paid'; } }"
+
+  - name: pages
+    parent: base
+    message: Add a page of the records of a line, and change the label of the page of the records of an invoice
+    files: true
+    edit:
+      - file: force-app/main/default/flexipages/Invoice_Record_Page.flexipage-meta.xml
+        old: <masterLabel>Invoice Record Page</masterLabel>
+        new: <masterLabel>Invoice Page</masterLabel>
+
+  - name: delete-page
+    parent: base
+    message: Delete the page of the records of an invoice, with the application that assigns it
+    delete:
+      - force-app/main/default/flexipages/Invoice_Record_Page.flexipage-meta.xml
+      - force-app/main/default/applications/Billing.app-meta.xml

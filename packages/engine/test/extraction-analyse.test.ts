@@ -73,12 +73,12 @@ describe('the analysis of the fixture project', () => {
     analysis = analyseSource(tree, listed);
     // What the objects, fields and rules say. What the flows, the workflow rules, the record types, the field sets,
     // the records of custom metadata, the email templates, the report types, the quick actions, the Lightning web
-    // components, the Aura component, the Visualforce pages, the named credential and the profile, the permission
-    // sets, their group and the muting permission set say is measured in their files.
+    // components, the Aura component, the Visualforce pages, the named credential, the profile, the permission sets,
+    // their group, the muting permission set and the application say is measured in their files.
     references = analysis.components
       .filter(
         (one) =>
-          !/^(?:Flow|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet):/.test(
+          !/^(?:Flow|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet|CustomApplication):/.test(
             one.key,
           ),
       )
@@ -95,7 +95,7 @@ describe('the analysis of the fixture project', () => {
     );
     expect(elements).toHaveLength(60);
     expect(elements.every((one) => one.key.startsWith('Flow:'))).toBe(true);
-    expect(analysis.components).toHaveLength(223);
+    expect(analysis.components).toHaveLength(224);
     // Only those two are not defined: the project holds fields of them and no file of the object.
     expect(analysis.components.filter((one) => one.definition === null)).toEqual([
       { key: account, name: 'Account', definition: null, attrs: null, references: [] },
@@ -202,14 +202,14 @@ describe('the analysis of the fixture project', () => {
     ]);
     // 6 objects, 59 fields and 11 rules, 2 files of workflow rules with 4 rules and 6 actions, 2 record types, a
     // field set, 5 records of custom metadata, an email template, a report type, a quick action, a named credential,
-    // a profile, 2 permission sets, their group and a muting permission set. The two objects without a file were not
-    // looked at. 35 of the fields and rules hold a formula or a
+    // a profile, 2 permission sets, their group, a muting permission set and an application. The two objects without
+    // a file were not looked at. 35 of the fields and rules hold a formula or a
     // default value, and so do 7 elements of flows, 2 workflow rules, 2 field updates and the quick action. The 8
     // flows have 60 elements. Both
     // Lightning web components have JavaScript and a template, the Aura component has JavaScript and markup, and
     // each of the two Visualforce pages is a file of markup.
     expect(analysis.work).toEqual([
-      { origin: 'parser:xml', components: 105, failedFiles: 0 },
+      { origin: 'parser:xml', components: 106, failedFiles: 0 },
       { origin: 'parser:formula', components: 47, failedFiles: 0 },
       { origin: 'parser:flow', components: 68, failedFiles: 0 },
       NO_APEX,
@@ -264,7 +264,7 @@ describe('the analysis of the fixture project', () => {
   it('leaves the components of every other type without attributes and without references', () => {
     const others = analysis.components.filter(
       (one) =>
-        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet):/.test(
+        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet|CustomApplication):/.test(
           one.key,
         ),
     );
@@ -337,9 +337,9 @@ describe('the analysis of the fixture project', () => {
       // 112 references of fields and rules, 132 of flows, 33 of workflow rules, 33 of record types, a field set
       // and records of custom metadata, 27 of an email template, a report type and a quick action, 12 of a
       // Lightning web component, 9 of the Aura component: without the reader of Apex, no method of its controller
-      // is known, 4 of the two Visualforce pages, 1 of the named credential and 40 of the profile, the permission
-      // sets, their group and the muting permission set.
-      expect(written).toMatchObject({ components: 223, references: 403 });
+      // is known, 4 of the two Visualforce pages, 1 of the named credential, 40 of the profile, the permission
+      // sets, their group and the muting permission set, and 3 of the application.
+      expect(written).toMatchObject({ components: 224, references: 406 });
 
       const graph = sqlGraph(store, snapshot);
       const status = graph.find(key('CustomField', 'Invoice__c.Status__c'));
