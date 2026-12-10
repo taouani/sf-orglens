@@ -751,8 +751,11 @@ class Resolver implements ApexResolver {
   private readonly all: ClassInfo[] = [];
   /** The classes and interfaces that extend or implement each, worked out at the first call that needs them. */
   private subtypes: Map<ClassInfo, ClassInfo[]> | undefined;
-  /** The names, folded, of the types that classes of the snapshot extend or implement, whole and by their last word. */
-  private supertypeNames: Set<string> | undefined;
+  /**
+   * The names, folded, of the types that classes of the snapshot extend or implement, whole and by their last word, and
+   * of every class of the snapshot, also an inner one, worked out at the first call that needs them.
+   */
+  private heldNames: Set<string> | undefined;
   /** The variables of classes that code of their class fills with the map of every object of the org. */
   private keptDescribes: Set<ComponentKey> | undefined;
   private readonly schema: ApexSchema;
@@ -1132,9 +1135,9 @@ class Resolver implements ApexResolver {
 
   /**
    * Whether every call of a method gives it what it is given where it uses a text: no code outside the snapshot can
-   * call it, code of the snapshot does, and no call of its name and number of arguments is made on a value of no
-   * class known here. Its calls then read what it does with a parameter of the type `String`, and it says nothing of
-   * the parameter itself (decision record 0091).
+   * call it, code of the snapshot does, and no call of its name and number of arguments that can reach it is made on
+   * something of no class known here. Its calls then read what it does with a parameter of the type `String`, and it
+   * says nothing of the parameter itself (decision records 0091 and 0156).
    */
   private covered(method: MethodInfo): boolean {
     const known = this.coverage.get(method);
@@ -1209,11 +1212,14 @@ class Resolver implements ApexResolver {
 
   /**
    * Whether code of a member can call a method: any can, but a private method only code of the class it is declared in,
-   * of a class around that or inside it. A method without a modifier of access is private, unless it is of an interface.
+   * of a class around that or inside it, and a test where the method is `@TestVisible`. A method without a modifier of
+   * access is private, unless it is of an interface.
    */
   private canCall(key: ComponentKey, method: MethodInfo): boolean {
     if (method.owner.kind === 'interface') return true;
     if (method.modifiers.some((one) => one !== 'private' && ACCESS_MODIFIERS.has(one))) return true;
+    // Salesforce lets only a test call such a method from another class, and what is a test is not read here.
+    if (method.annotations.includes('testvisible')) return true;
     const holder = this.members.get(key)?.holder;
     return holder !== undefined && Resolver.outermost(holder) === Resolver.outermost(method.owner);
   }
@@ -1226,25 +1232,27 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * Whether a value of a type of Salesforce or of a package can be of a class of the snapshot: a class of the snapshot
-   * extends or implements a type of its name (decision record 0156), as one that implements `Comparable` or
-   * `Database.Batchable` does. A name is compared whole and by its last word, so `System.Comparable` and `Comparable`
-   * are one.
+   * Whether a value of a type that names no class the resolver finds can be of a class of the snapshot (decision record
+   * 0156): a class of the snapshot extends or implements a type of its name, as one that implements `Comparable` or
+   * `Database.Batchable` does, or the name is that of a class of the snapshot, which the resolver did not find where it
+   * stands, as an inner class of a class that the class extends, or a class behind the prefix of the namespace of the
+   * project. A name is compared whole and by its last word, so `System.Comparable` and `Comparable` are one.
    */
   private holdsClassesOfTheSnapshot(name: string): boolean {
-    if (this.supertypeNames === undefined) {
-      const names = new Set<string>();
+    if (this.heldNames === undefined) {
+      const names = new Set<string>(this.classes.keys());
       for (const one of this.all) {
+        for (const inner of one.inner.keys()) names.add(inner);
         for (const ref of one.supertypes) {
           const folded = foldName(ref.name);
           names.add(folded);
           names.add(folded.slice(folded.lastIndexOf('.') + 1));
         }
       }
-      this.supertypeNames = names;
+      this.heldNames = names;
     }
     const folded = foldName(name);
-    return this.supertypeNames.has(folded) || this.supertypeNames.has(folded.slice(folded.lastIndexOf('.') + 1));
+    return this.heldNames.has(folded) || this.heldNames.has(folded.slice(folded.lastIndexOf('.') + 1));
   }
 
   /**

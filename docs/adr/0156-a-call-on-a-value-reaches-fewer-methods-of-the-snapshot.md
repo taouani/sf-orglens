@@ -21,7 +21,7 @@ that has the name and the number of arguments of a method of a type of Salesforc
 ## Decision
 
 1. **A call on a value runs no static method.** A call whose target is a value of no class known here, such as a local,
-   a parameter or a variable of a class, `this`, or what a call or a `new` gives, can only run a method of an object.
+   a parameter or a variable of a class, or what a call or a `new` gives, can only run a method of an object.
    Such a call no longer keeps a static method of its name from saying nothing of a parameter. A call whose target is a
    name that is no value, such as `Hatch.named(...)` where the snapshot holds no class `Hatch`, still counts for every
    method of its name, static or not, as before.
@@ -29,12 +29,18 @@ that has the name and the number of arguments of a method of a type of Salesforc
    snapshot extends or implements a type of its name.** Each class and interface of the snapshot names the types it
    extends and implements. A call on a value of a type that none of them names, such as `Http`, `HttpRequest` or
    `Messaging.SingleEmailMessage`, runs no method of the snapshot and no longer counts. A call on a value of a type one
-   of them names, such as `Comparable`, `Database.Batchable` or an interface of a package, counts as in point 1. A name
-   is compared whole and by its last word, so `System.Comparable` and `Comparable` are one.
-3. **A private method is reached only from its own class.** Such a call counts for a private method, also one without a
-   modifier of access, only where it is made in code of the class that declares the method, of a class around it or of
-   a class inside it: in code of the same outermost class. A method of an interface counts as public. A protected
-   method counts as one that any code can call, which is more than Apex lets.
+   of them names, such as `Comparable`, `Database.Batchable` or an interface of a package, counts as in point 1. The
+   resolver reads a name it does not find as a class as such a type, also where it is the name of a class of the
+   snapshot that it does not find where the name stands, as an inner class of a class that the class extends, or a
+   class behind the prefix of the namespace of the project (`ns.Name`). A call on a value of a type of the name of a
+   class of the snapshot, also of an inner one, counts too. A name is compared whole and by its last word, so
+   `System.Comparable` and `Comparable` are one.
+3. **A private method is reached only from its own class.** A call of no class known here, on a value or on a name,
+   counts for a private method, also one without a modifier of access, only where it is made in code of the class that
+   declares the method, of a class around it or of a class inside it: in code of the same outermost class. A private
+   method that is `@TestVisible` counts as one that any code can call: Salesforce lets a test call it from another
+   class, and the resolver does not ask whether the code is a test. A method of an interface counts as public. A
+   protected method counts as one that any code can call, which is more than Apex lets.
 4. **What stays.** A value whose type is not known at all is read as record 0091 reads it. The rest of rule 4 of record
    0091 stays as it is: the method must not be one that code outside the snapshot can call, code of the snapshot must
    call it, and it must not call itself.
@@ -46,8 +52,16 @@ that has the name and the number of arguments of a method of a type of Salesforc
   (`extraction-credentials.test.ts`). `extraction-apex-resolver.test.ts` holds each point: a static method, a private
   method called from another class and a method that has the name of a method of `HttpRequest` say nothing; a private
   method called on such a value from a class inside its own, and a static one called on a name of no class known here,
-  keep their warnings. The test of record 0091 keeps the warning of an instance method that a call on a value of a type
-  reaches which a class of the snapshot implements, and without that class it would lose it.
+  keep their warnings. Another test holds point 2 by its names: a value of the inner class of a class that the class of
+  the call extends, one of a class behind a prefix, one of `Comparable` where a class implements `System.Comparable` and
+  one of `System.Queueable` where a class implements `Queueable` keep the warnings of the methods of their names, and
+  one of `System.Callable`, which no class implements, does not. A third holds that a private method that is
+  `@TestVisible` keeps its warning where a test calls a method of its name on a value of no class known here, and one
+  that is not loses it.
+- The comparison of point 2 asks whether a class of the snapshot extends or implements the type, not which class. The
+  test of record 0091 holds what that costs: an instance method keeps its warning where a call on a value of an
+  interface that another class of the snapshot implements has its name, though its own class does not implement it and
+  the call can never run it. The warning is one too many, never one too few.
 - The fixture project holds the case: the class `InvoiceGatewayClient` asks the status page of a gateway through a
   `private static` method `send` that gives a request the address it is handed. Key v5 holds the call of it, says that
   `new Http().send(request)` in it calls no method of the snapshot, and holds no warning of the address, which the

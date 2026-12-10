@@ -3146,9 +3146,10 @@ describe('the resolver of Apex', () => {
       );
     });
     expect(byMember(analysis)).toEqual([
-      // A method of Lightning, one no call is known of, one that may be called on a value of a type a class of the
-      // snapshot implements, one that takes the text as an object, one of a class Salesforce runs and one of a global
-      // class keep theirs (decision record 0156).
+      // A method of Lightning, one no call is known of, one that takes the text as an object, one of a class Salesforce
+      // runs and one of a global class keep theirs. So does `hidden`, which a call on a value of `Handler` has the name
+      // of: a class of the snapshot implements `Handler`, and the comparison by name does not ask which, though `Open`
+      // does not and the call can never run its method (decision record 0156).
       'job#method:run(invoice__c,string) 3:70 reads CustomObject:invoice__c possible',
       'open#method:alone(invoice__c,string) 3:79 reads CustomObject:invoice__c possible',
       'open#method:hidden(invoice__c,string) 4:73 reads CustomObject:invoice__c possible',
@@ -3214,6 +3215,122 @@ describe('the resolver of Apex', () => {
       'shut#method:m(invoice__c) 11:22 reads CustomField:invoice__c.amount__c probable',
       'shut#method:m(invoice__c) 12:21 reads CustomField:invoice__c.amount__c probable',
       'shut#method:named(invoice__c,string) 6:79 reads CustomObject:invoice__c possible',
+    ]);
+  });
+
+  it('lets a test reach a private method that is @TestVisible from another class (decision record 0156)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Tinder',
+        code(
+          'public class Tinder {',
+          '    @TestVisible private Object glow(Invoice__c inv, String field) { return inv.get(field); }',
+          '    private Object shade(Invoice__c inv, String field) { return inv.get(field); }',
+          '    void m(Invoice__c inv) {',
+          "        glow(inv, 'Amount__c');",
+          "        shade(inv, 'Amount__c');",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'TinderTest',
+        code(
+          '@IsTest',
+          'private class TinderTest {',
+          '    @IsTest static void m() {',
+          '        Hatch.Lid.Ajar value = null;',
+          "        value.glow(new Invoice__c(), 'Status__c');",
+          "        value.shade(new Invoice__c(), 'Status__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A test can call the method that is @TestVisible from its own class, so the call on a value of no known class
+      // can reach it, and it keeps its warning. The other private method it cannot reach.
+      'tinder#method:glow(invoice__c,string) 2:85 reads CustomObject:invoice__c possible',
+      'tinder#method:m(invoice__c) 5:20 reads CustomField:invoice__c.amount__c probable',
+      'tinder#method:m(invoice__c) 6:21 reads CustomField:invoice__c.amount__c probable',
+    ]);
+  });
+
+  it('counts a type the resolver does not find as a class of the snapshot of its name or of a type one implements (decision record 0156)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Sconce',
+        code(
+          'public virtual class Sconce {',
+          '    public class Wick {',
+          '        public Object glow(Invoice__c inv, String field) { return inv.get(field); }',
+          '    }',
+          '    void m(Invoice__c inv) {',
+          "        new Wick().glow(inv, 'Amount__c');",
+          "        new Spark().shade(inv, 'Amount__c');",
+          "        new Spark().taper(inv, 'Amount__c');",
+          "        new Spark().beacon(inv, 'Amount__c');",
+          "        new Spark().lantern(inv, 'Amount__c');",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Spark',
+        code(
+          'public class Spark {',
+          '    public Object shade(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public Object taper(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public Object beacon(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public Object lantern(Invoice__c inv, String field) { return inv.get(field); }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Keeper',
+        code(
+          'public class Keeper implements System.Comparable {',
+          '    public Integer compareTo(Object other) { return 0; }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Tender',
+        code(
+          'public class Tender implements Queueable {',
+          '    public void execute(QueueableContext context) { }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Glimmer',
+        code(
+          'public class Glimmer extends Sconce {',
+          '    void m(Invoice__c inv, Wick wick, Lamp.Spark spark, Comparable one, System.Queueable two, System.Callable three) {',
+          "        wick.glow(inv, 'Status__c');",
+          "        spark.shade(inv, 'Status__c');",
+          "        one.taper(inv, 'Status__c');",
+          "        two.beacon(inv, 'Status__c');",
+          "        three.lantern(inv, 'Status__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A value of `Wick`, which names the inner class of the class `Glimmer` extends, and one of `Lamp.Spark`, which
+      // names a class of the snapshot behind a prefix, can be of those classes, and a value of `Comparable` and one of
+      // `System.Queueable` of a class that implements `System.Comparable` or `Queueable`: the methods keep their
+      // warnings. No class of the snapshot implements `System.Callable`, so `lantern` says nothing.
+      'sconce#inner:wick/method:glow(invoice__c,string) 3:75 reads CustomObject:invoice__c possible',
+      'sconce#method:m(invoice__c) 6:31 reads CustomField:invoice__c.amount__c probable',
+      'sconce#method:m(invoice__c) 7:33 reads CustomField:invoice__c.amount__c probable',
+      'sconce#method:m(invoice__c) 8:33 reads CustomField:invoice__c.amount__c probable',
+      'sconce#method:m(invoice__c) 9:34 reads CustomField:invoice__c.amount__c probable',
+      'sconce#method:m(invoice__c) 10:35 reads CustomField:invoice__c.amount__c probable',
+      'spark#method:beacon(invoice__c,string) 4:73 reads CustomObject:invoice__c possible',
+      'spark#method:shade(invoice__c,string) 2:72 reads CustomObject:invoice__c possible',
+      'spark#method:taper(invoice__c,string) 3:72 reads CustomObject:invoice__c possible',
     ]);
   });
 
