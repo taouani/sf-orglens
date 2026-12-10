@@ -507,7 +507,9 @@ The analysis finds the components that the files of a snapshot make up, and whic
 it reads objects, fields and validation rules: the names written in their XML, and the formula of a field, its
 default value and the condition of a rule. It reads flows too: every element and resource of a flow is a component
 of its own, named `<flow>.<element>`, with the fields and objects it reads, writes or names, in a value, in the
-name of a resource with a path, in a formula or in a merge field of a text. It reads workflow rules: each rule,
+name of a resource with a path, in a formula or in a merge field of a text, and what an action runs: a flow, an email
+alert, an outbound message, a quick action, an Aura or a Lightning web component and a prompt template (decision
+record [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md)). It reads workflow rules: each rule,
 field update, email alert, outbound message and task of a file of workflow rules is a component that the file
 contains, with the fields in the criteria and the formula of a rule, the actions it starts and the date fields its
 time triggers count from, the field an update writes, also on the parent of the record, the fields in its formula,
