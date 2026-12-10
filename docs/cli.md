@@ -297,6 +297,20 @@ they have below a package directory, such as `classes/Foo.cls`.
   entry for that flow: the warning `FLOW_ACCESS_UNKNOWN` names such profiles and flows, and an impact answer that
   holds one of those flows is not complete, for `--outgoing` one that holds a profile (decision record
   [0129](adr/0129-a-flow-without-its-definition-is-a-warning.md)).
+- **Translations are retrieved again, with what they translate.** As far as is known, Salesforce hands out a
+  translation with only the entries of the components of the same retrieve, as it hands out a profile. After the
+  retrieve of the access components, a snapshot retrieves every translation the org lists
+  (`CustomObjectTranslation`, `GlobalValueSetTranslation`, `StandardValueSetTranslation` and `Translations`) again, in
+  retrieves of their own, with every application, label, object, link of a page, tab, flow and its definition, value
+  set, page layout, record type, action, report type, s-control and file of workflow rules that the chunks brought
+  (decision record [0161](adr/0161-a-translation-is-retrieved-again-with-what-it-translates.md)). They are split and
+  given up as the retrieves of the access components are, with a count of failures of their own, so they cannot cost
+  the profiles and permission sets their retrieve. What comes back of a translation takes the place of what its chunk
+  gave, also the file of the translation of a field that its chunk gave and that did not come back. A translation of an
+  object or of a set of values is kept only where the object or the set came back with it, or the snapshot holds none
+  of that name, and a translation only where nothing of the retrieve that cannot be read as metadata is of it. A translation that did not come back so keeps what its chunk gave: the warning
+  `TRANSLATIONS_INCOMPLETE` names it and its type has a note. The analysis reads no translation, so the warning counts
+  for no impact answer. The note `ACCESS_RETRIEVED` says how many translations came back.
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
   came back although the org had not listed them, such as an object that came for the sake of its fields
   (`UNLISTED_COMPONENTS`), a snapshot that was continued (`SNAPSHOT_RESUMED`) or given up (`SNAPSHOT_GIVEN_UP`), a
@@ -476,7 +490,8 @@ Snapshot #4: its files are stored. Analysing them.
 A line about the rows so far, and one about the objects described so far, comes at most every five seconds, so an
 org that is done with one request has none. With `--no-cross-check` the lines about the Dependency API are not there.
 A snapshot that holds no object asks for no description and has no line about them. An org that lists no profile,
-permission set, group or muting permission set has no line about retrieving them again.
+permission set, group, muting permission set or translation has no line about retrieving them again, and one that lists
+translations says how many (decision record 0161).
 
 The files of an org are always in the standard form of a Salesforce project, whatever `sfdx-project.json` of the
 folder the command runs in says about the form of labels or permission sets.
@@ -1095,11 +1110,11 @@ In `--json`, `descriptions` is `null` for a snapshot the org was not asked for. 
 
 The issue codes of the reading (`stage` is `read`):
 
-| Severity  | A source of the kind `git`                                                                                          | An org or a sandbox                                                                                                                                                                                                                                                                                                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `error`   | `FOLDER_MISSING`, `FOLDER_UNREADABLE`, `FILE_UNREADABLE`, `NAME_NOT_UTF8`, `RESOLVE_FAILED`, `APEX_FILE_UNRESOLVED` | In the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`                                                                                                                                                                                                                                                                                                 |
-| `warning` | `LINK_SKIPPED`, `FILES_NOT_METADATA`, `COMPONENT_DEFINED_TWICE`, `PROJECT_FILE_INVALID`                             | Outside the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`. In any tier: `TYPE_NOT_READ`, `TYPE_NOT_EXCLUDED`, `ACCESS_INCOMPLETE`, `FLOW_ACCESS_UNKNOWN`, `RETRIEVE_MESSAGES`, `FILES_NOT_METADATA`, `FILE_RETRIEVED_TWICE`, `CROSS_CHECK_NOT_READ`, `CROSS_CHECK_PARTIAL`, `FLOW_VERSIONS_NOT_READ`, `FLOW_VERSION_UNKNOWN`, `DESCRIPTIONS_PARTIAL` |
-| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `SNAPSHOT_REFRESHED`, `SNAPSHOT_NOT_REFRESHED`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`                                                                                 |
+| Severity  | A source of the kind `git`                                                                                          | An org or a sandbox                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `error`   | `FOLDER_MISSING`, `FOLDER_UNREADABLE`, `FILE_UNREADABLE`, `NAME_NOT_UTF8`, `RESOLVE_FAILED`, `APEX_FILE_UNRESOLVED` | In the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`                                                                                                                                                                                                                                                                                                                            |
+| `warning` | `LINK_SKIPPED`, `FILES_NOT_METADATA`, `COMPONENT_DEFINED_TWICE`, `PROJECT_FILE_INVALID`                             | Outside the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`. In any tier: `TYPE_NOT_READ`, `TYPE_NOT_EXCLUDED`, `ACCESS_INCOMPLETE`, `FLOW_ACCESS_UNKNOWN`, `TRANSLATIONS_INCOMPLETE`, `RETRIEVE_MESSAGES`, `FILES_NOT_METADATA`, `FILE_RETRIEVED_TWICE`, `CROSS_CHECK_NOT_READ`, `CROSS_CHECK_PARTIAL`, `FLOW_VERSIONS_NOT_READ`, `FLOW_VERSION_UNKNOWN`, `DESCRIPTIONS_PARTIAL` |
+| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `SNAPSHOT_REFRESHED`, `SNAPSHOT_NOT_REFRESHED`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`                                                                                                            |
 
 An issue about several components of an org carries their number in `details.count` and at most the first 50
 names in `details.components`. `LISTING_FAILED`, `TYPE_NOT_READ`, `NOT_RETRIEVED`, `UNLISTED_COMPONENTS`,
@@ -1164,7 +1179,11 @@ file that is analysed is known not to be the active version.
 `details.asked`, how many components were asked for with them in `details.granted`, how many definitions of flows in
 `details.definitions`, the number of retrieves in `details.retrieves`, how many of those the snapshot holds in
 `details.held`, how many of them came back in `details.whole`, and when the first retrieve began and the last ended
-in `details.startedAt` and `details.endedAt`. `ACCESS_INCOMPLETE` names the types of the components that did not
+in `details.startedAt` and `details.endedAt`. It counts the translations the org listed in `details.translations`,
+how many of them the snapshot holds in `details.translationsHeld` and how many of those came back in
+`details.translationsWhole`, and `details.granted` counts what they translate too, each component once, as
+`details.retrieves` counts their retrieves (decision record 0161). A snapshot
+taken before that record has none of the three. `ACCESS_INCOMPLETE` names the types of the components that did not
 come back in `details.types`, sorted, counts them in `details.count` and names them in `details.components`, each as
 type and name. `details.givenUp` is `true` where the rest was not asked for after a retrieve that failed. Where a
 retrieve failed, `details.said` and `details.code` say what Salesforce said of the last one, as for
@@ -1174,6 +1193,9 @@ names `Profile` and `PermissionSet` where the org listed a component of the type
 `details.components`, each as type and name, names at most the first 50 flows the snapshot holds without a
 definition that came back from the retrieve in `details.flows`, by the names they came back with, and counts them in
 `details.flowCount`, and says in `details.excluded` whether the source leaves `FlowDefinition` out.
+`TRANSLATIONS_INCOMPLETE` names the types of the translations that did not come back in `details.types`, sorted,
+counts and names them in `details.count` and `details.components`, each as type and name, and has `details.givenUp`,
+and where a retrieve failed `details.said` and `details.code`, as `ACCESS_INCOMPLETE` does.
 
 `TYPES_EXCLUDED` carries the types a snapshot left out in `details.types`, sorted, and their number in
 `details.count`: the types `exclude_types` names, with their parts and their folders. `TYPE_NOT_EXCLUDED` carries
@@ -1630,8 +1652,10 @@ reached  11       Salesforce refuses the change because of what this refers to.
   rules in the engine (`engines/rules.ts`): by the change, the type of the result, how it names the component (`via`
   of the reference) and, where it matters, the type of what it names. A class, a trigger and every member of one are
   Apex. The most specific line holds: one with the type of the target, then one with the way, then one for every way.
-  Record [0122](adr/0122-the-verdicts-of-a-change.md) lists every line with its source. A result that refers in
-  several ways gets the strongest of their verdicts: `refused`, then `breaks`, then `unknown`, then `reached`.
+  Records [0122](adr/0122-the-verdicts-of-a-change.md) and
+  [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md) list every line with its source. A
+  result that refers in several ways gets the strongest of their verdicts: `refused`, then `breaks`, then `unknown`,
+  then `reached`.
 - **What is found through another result** gets its verdict from that one, the nearer end of its reference. Behind a
   result Salesforce refuses the change for, the change is not made, so it is `reached`. Behind one that still works, it
   is `reached` too. Behind one that breaks, it `breaks` where it runs it (a reference of the kind `calls`), and is
@@ -1660,9 +1684,11 @@ reached  11       Salesforce refuses the change because of what this refers to.
 What is not done, and what a user should know:
 
 - The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component, and
-  two corrections the test org showed (run 39 of "Live org"). A test holds them against what the test org said of the
-  validations of the history of the fixture project in that run, and no line contradicts it, but 23 of the 55 lines
-  are held by no validation (decision record [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md)).
+  what the test org showed (runs 39 and 51 of "Live org"). A test holds them against what the test org said of the
+  validations of the history of the fixture project in those runs, and no line contradicts it, but 23 of the 57 lines
+  are held by no validation (decision records
+  [0124](adr/0124-the-rules-held-against-the-validations-of-the-test-org.md) and
+  [0162](adr/0162-an-application-refuses-the-delete-of-the-page-it-assigns.md)).
 - The verdict is of what refers to the component, not of the component itself. Salesforce refuses some changes
   whatever refers to them, such as the delete of a record type through the Metadata API, or a change of type between
   two types it does not convert. The answer does not say so.
@@ -2091,7 +2117,14 @@ another snapshot, or than a repository, for its chunks alone (decision record
 after the table counts the components of these types that differ, and says that such a difference may be none: a
 component counts where it is changed, and a translation of a field, which the org does not list and hands out inside
 that of its object, also where it is added or removed. Between two repositories the line is not there: a repository
-holds what its files hold. The analysis reads no translation, so no impact answer depends on one.
+holds what its files hold. Since decision record
+[0161](adr/0161-a-translation-is-retrieved-again-with-what-it-translates.md) a snapshot of an org retrieves every
+translation again with what it translates, and the line counts only the types of which a side may hold a translation
+as its chunk gave it: every type for a snapshot of an org that holds a translation and was taken with an earlier
+version, or has no note `ACCESS_RETRIEVED`, and the types the warning `TRANSLATIONS_INCOMPLETE` names, with the
+translation of a field where it names that of an object. Between two snapshots that retrieved each translation
+again, a translation that differs is a difference of the org. The analysis reads no translation, so no impact answer
+depends on one.
 
 **What one side did not read.** A component that one side defines and the other may lack only because it did not
 read it is not compared, and is listed apart, by type, as not read. The reason is the first of these that holds for
@@ -2173,7 +2206,7 @@ type, at most 20 of each type. `--json` holds everything.
 | `components`        | Sorted by key: every component that is not the same, and every one that is the same but for what the table explains or for references found on one side only. Each has `key`, `type`, `fullName`, `change`, `files`, `references`, `analysed`, `parts`, `itself` and `mayBeDefault`.                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `notRead`           | Sorted by key: `key`, `type`, `fullName`, `heldBy` (`first` or `second`: the side that holds it) and `reason`: `notRetrieved`, `typeNotRead` or `readErrors`, as above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `notCompared`       | The components a source resolves whose name no key can hold: `side`, `type` and `fullName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `retrieveDependent` | Where a side is a snapshot of an org or a sandbox: each type of translation of which components differ, with how many (`type`, `components`), sorted by type: changed ones, and of a translation of a field also added and removed ones. Such a difference may come from the chunks alone, as above. Empty between two repositories.                                                                                                                                                                                                                                                                                                                                                         |
+| `retrieveDependent` | Where a side is a snapshot of an org or a sandbox: each type of translation of which components differ, with how many (`type`, `components`), sorted by type: changed ones, and of a translation of a field also added and removed ones. Such a difference may come from the chunks alone, as above. Empty between two repositories, and counts only the types of which a side may hold a translation as its chunk gave it (decision record 0161).                                                                                                                                                                                                                                           |
 | `access`            | With `--access`, the access the second side gives and the first does not, and the other way round, as below. `null` without it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 `access`:

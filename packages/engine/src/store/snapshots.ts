@@ -205,6 +205,25 @@ export function removeSnapshotFile(store: Store, snapshotId: number, path: strin
   return held !== undefined;
 }
 
+/**
+ * The paths of the files a snapshot that is still being taken holds below a folder, such as the folder of the
+ * translation of an object, which holds a file of each field it translates (decision record 0161). Sorted.
+ */
+export function snapshotFilesBelow(store: Store, snapshotId: number, folder: string): string[] {
+  const name = folder.endsWith('/') ? folder.slice(0, -1) : folder;
+  // Every path below the folder starts with its name and a slash, and sorts before its name and the character after
+  // the slash, `0`: so the key of the table finds them.
+  return store
+    .all(
+      'SELECT path FROM snapshot_file WHERE snapshot_id = ? AND path >= ? AND path < ?',
+      snapshotId,
+      `${name}/`,
+      `${name}0`,
+    )
+    .map((row) => String(row['path']))
+    .sort(byCodeUnit);
+}
+
 export interface TypeCoverage {
   readonly type: string;
   /** How many components of the type the source says it has. */

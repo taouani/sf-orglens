@@ -33,10 +33,12 @@ name: Live org
 #           holds the fixture project as before.
 #   chunks  takes three whole snapshots of the test org, the second with
 #           smaller chunks, and holds them against each other with the
-#           comparison of the engine (decision record 0154). It prints by
-#           type what the second holds otherwise than the first and the
-#           third, which hold it alike, and what the first and the third
-#           hold otherwise. It sends nothing to the org.
+#           comparison of the engine (decision records 0154 and 0161). It
+#           prints by type what the second holds otherwise than the first
+#           and the third, which hold it alike, and what the first and the
+#           third hold otherwise, and warns of what differs for the chunks
+#           alone where the comparison does not count it. It sends nothing
+#           to the org.
 #   probe   asks the org what Salesforce itself knows about references: the
 #           rows of the Dependency API and the symbol tables of the Apex
 #           compiler, both through the Tooling API, and which versions of

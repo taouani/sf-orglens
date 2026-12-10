@@ -1,6 +1,6 @@
 /**
  * A step of the live-org workflow: measures what the chunks of a snapshot change in what the test org hands out (the
- * point "What a chunk changes" of work package 1 of the plan of the correctness gate, decision record 0154).
+ * point "What a chunk changes" of work package 1 of the plan of the correctness gate, decision records 0154 and 0161).
  *
  * It takes three whole snapshots of the test org, in a folder that is removed when the step ends: the first and the
  * third with the chunks a snapshot plans, the second with chunks of a smaller weight (`SMALL_WEIGHT`), so that its
@@ -15,9 +15,10 @@
  * `retrieveDependent` of the comparison counts. A component that the second snapshot lacks, or alone holds, where the
  * first and the third agree, is set apart by the comparison as not read: the step counts it apart from what is not
  * read otherwise. It warns of a type of which a component differs for the chunks alone where `retrieveDependent` does
- * not count it: a type outside `RETRIEVE_DEPENDENT_TYPES`, or one that comes or goes outside
- * `RETRIEVE_DEPENDENT_PARTS`. It measures, and fails only where a snapshot cannot be taken or the comparison cannot be
- * made.
+ * not count it: a type outside `RETRIEVE_DEPENDENT_TYPES`, one that comes or goes outside `RETRIEVE_DEPENDENT_PARTS`,
+ * or a translation where each snapshot retrieved its translations again with what they translate, which the comparison
+ * then does not count (decision record 0161). It measures, and fails only where a snapshot cannot be taken or the
+ * comparison cannot be made.
  *
  * What is printed follows the rule of `public-log.ts`: times, numbers and names of metadata types. No component is
  * named.
@@ -154,11 +155,15 @@ export function chunksAgainst(
       )}.`,
     );
   }
-  // A component that `retrieveDependent` does not count: of a type outside the list, or one that comes or goes and is
-  // no part of the list.
+  // A component that `retrieveDependent` does not count: of a type outside the list, one that comes or goes and is no
+  // part of the list, or a translation where both snapshots retrieved their translations again with what they
+  // translate, and the comparison counts none (decision record 0161).
+  const countedTypes = new Set(counted.map((one) => one.type));
   const uncounted = chunks.filter(
     (one) =>
-      !RETRIEVE_DEPENDENT_TYPES.has(one.type) || (one.change !== 'changed' && !RETRIEVE_DEPENDENT_PARTS.has(one.type)),
+      !RETRIEVE_DEPENDENT_TYPES.has(one.type) ||
+      !countedTypes.has(one.type) ||
+      (one.change !== 'changed' && !RETRIEVE_DEPENDENT_PARTS.has(one.type)),
   );
   const unlisted = [...new Set(uncounted.map((one) => one.type))];
   return { lines, unlisted: unlisted.sort() };
@@ -258,7 +263,7 @@ export async function chunksOrg(
 
   try {
     log.say(
-      'What the chunks of a snapshot change in what the test org hands out (decision record 0154): three whole snapshots, the second with smaller chunks.',
+      'What the chunks of a snapshot change in what the test org hands out (decision records 0154 and 0161): three whole snapshots, the second with smaller chunks.',
     );
     const first = await take('The first snapshot', DEFAULT_CHUNK_WEIGHT);
     if (first === undefined) return { abandoned };
@@ -285,7 +290,7 @@ export async function chunksOrg(
     for (const line of lines) log.say(line);
     if (unlisted.length > 0) {
       log.say(
-        `::warning::Components of ${unlisted.map((type) => log.name(type) ?? 'a type not shown').join(', ')} differed for the chunks alone where the comparison does not count them as translations that may (RETRIEVE_DEPENDENT_TYPES and RETRIEVE_DEPENDENT_PARTS, decision record 0154).`,
+        `::warning::Components of ${unlisted.map((type) => log.name(type) ?? 'a type not shown').join(', ')} differed for the chunks alone where the comparison does not count them as differences that may come from the chunks (RETRIEVE_DEPENDENT_TYPES and RETRIEVE_DEPENDENT_PARTS, decision records 0154 and 0161).`,
       );
     }
     return { abandoned };
