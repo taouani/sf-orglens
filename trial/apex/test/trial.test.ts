@@ -37,6 +37,12 @@ function trialFiles(): ReturnType<typeof readApexFiles> {
   return readApexFiles(PROJECT).filter((file) => paths.has(file.path));
 }
 
+/**
+ * The files of the project that the grammar of the trial does not read: a statement that starts with `Trigger.`
+ * (issue 112). The reader of the engine repairs it (decision record 0155), and the trial stays as it was scored.
+ */
+const NOT_READ_BY_THE_TRIAL = new Set(['force-app/main/default/triggers/InvoiceLineLimit.trigger']);
+
 const adapters = new Map<string, SyntaxAdapter>();
 const analyses = new Map<string, Analysis>();
 
@@ -193,10 +199,15 @@ describe('the two parsers', () => {
   });
 
   it('are lowered into the same model for every file of the fixture project', () => {
-    for (const file of readApexFiles(PROJECT)) {
-      expect(lowered('tree-sitter', file.source, file.kind), file.path).toEqual(
-        lowered('apex-parser', file.source, file.kind),
-      );
+    const files = readApexFiles(PROJECT);
+    expect(files.filter((file) => NOT_READ_BY_THE_TRIAL.has(file.path))).toHaveLength(NOT_READ_BY_THE_TRIAL.size);
+    for (const file of files) {
+      const model = lowered('apex-parser', file.source, file.kind);
+      if (NOT_READ_BY_THE_TRIAL.has(file.path)) {
+        // The second parser reads it, and the grammar of the trial does not.
+        expect(model, file.path).toMatchObject({ problems: false });
+        expect(lowered('tree-sitter', file.source, file.kind), file.path).toMatchObject({ problems: true });
+      } else expect(lowered('tree-sitter', file.source, file.kind), file.path).toEqual(model);
     }
   });
 
@@ -228,7 +239,7 @@ describe('the two parsers', () => {
   });
 
   it('are lowered into the same model after the cache of apex-parser was emptied', () => {
-    const files = readApexFiles(PROJECT);
+    const files = readApexFiles(PROJECT).filter((file) => !NOT_READ_BY_THE_TRIAL.has(file.path));
     const before = files.map((file) => lowered('apex-parser', file.source, file.kind));
     emptyApexParserCache();
     expect(files.map((file) => lowered('apex-parser', file.source, file.kind))).toEqual(before);

@@ -884,6 +884,9 @@ function bracketsAroundTargets(text: string): { open: number; close: number; end
  * - `WITH USER_MODE` and `WITH SYSTEM_MODE` in a search: the grammar reads them in a query only. The clause is made
  *   white space, and the mode is kept apart (`TakenMode`), for the search to take.
  * - A target of an assignment in brackets, as in `(x) = 5;`: the brackets are made white space.
+ * - `Trigger` in front of a dot at the start of a statement, as in `Trigger.new[0].addError('x');`, is a keyword of the
+ *   grammar for a trigger there, and is read as a name only inside an expression (decision record 0155). Its first
+ *   letter is made `_`, which makes it a name of the same length; the text of the name is read as written.
  */
 function repaired(root: Node, text: string): Repair | undefined {
   const spans = errorSpans(root);
@@ -901,6 +904,11 @@ function repaired(root: Node, text: string): Repair | undefined {
     if (text.slice(type.startIndex, type.endIndex) !== 'boolean') continue;
     if (text[skipBlank(text, type.endIndex)] !== '.' || !near(type.startIndex, type.endIndex)) continue;
     chars[type.startIndex] = 'B';
+    changed = true;
+  }
+  for (const keyword of root.descendantsOfType('trigger')) {
+    if (keyword.parent?.isError !== true || text[skipBlank(text, keyword.endIndex)] !== '.') continue;
+    chars[keyword.startIndex] = '_';
     changed = true;
   }
   const modes: TakenMode[] = [];

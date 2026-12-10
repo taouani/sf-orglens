@@ -725,7 +725,7 @@ describe('the inventory of the mock org', () => {
     // account, of which it has only parts too, is the parent this org does not list.
     expect(Object.fromEntries(counts)).toMatchObject({
       ApexPage: 2,
-      ApexTrigger: 2,
+      ApexTrigger: 3,
       AuraDefinitionBundle: 1,
       CustomApplication: 1,
       CustomLabel: 1,

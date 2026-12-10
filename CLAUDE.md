@@ -120,13 +120,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   knows nothing of a parser, and frees the tree. Its grammar is loaded once in a process, by the analysis of a
   snapshot that holds a class or a trigger, and by nothing else. A class or a trigger that does not parse, or whose
   file holds more than the one it declares, is the error `APEX_MALFORMED` of its component, at the first place the
-  parser cannot read. Before that, three forms of Apex the grammar does not read are repaired where the parser fails,
+  parser cannot read. Before that, four forms of Apex the grammar does not read are repaired where the parser fails,
   `boolean.` in small letters, `WITH USER_MODE` or `SYSTEM_MODE` in a search, which the search keeps as its `mode`,
-  and brackets around the target of an assignment, without moving a character, and the text is parsed again; the
-  text of a node is read as written (`repaired` and `textOf`, decision record 0139). A fault of the reader is
-  `ANALYSIS_FAILED`. The tests hold the reader against a second parser, `@apexdevtools/apex-parser`, ported to the
-  same model (`test/helpers/apex-parser-adapter.ts`). No code of the engine imports it, and the tools of the layer
-  rules refuse it there.
+  brackets around the target of an assignment, and `Trigger.` at the start of a statement, without moving a
+  character, and the text is parsed again; the text of a node is read as written (`repaired` and `textOf`, decision
+  records 0139 and 0155). A fault of the reader is `ANALYSIS_FAILED`. The tests hold the reader against a second
+  parser, `@apexdevtools/apex-parser`, ported to the same model (`test/helpers/apex-parser-adapter.ts`). No code of
+  the engine imports it, and the tools of the layer rules refuse it there.
 - A class or a trigger is a component, and each of its members is a component below it: a method, a constructor, a
   property, a member variable, the static and the instance initialisers, and an inner class with its own members
   (`extraction/apex.ts`, decision record 0084). The key of a method holds its signature, with each type as written,

@@ -56,7 +56,7 @@ describe('the code of the Apex of the fixture project', () => {
   });
 
   it('gives every reference of the key of a field, a variable, a token, DML, a query and a call, at its place, and no other', () => {
-    expect(keyed).toHaveLength(367);
+    expect(keyed).toHaveLength(368);
     expect(keyed.filter((one) => one.stretch)).toEqual([]);
     const found = references.map(idOf).sort();
     expect(keyed.map(idOfKeyed).filter((id) => !found.includes(id))).toEqual([]);

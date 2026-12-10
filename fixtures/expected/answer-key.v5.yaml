@@ -5,7 +5,9 @@
 # another name, a method that gains a parameter, and a constant that becomes a property (decision record 0153). A
 # component that `changed` lists says under `removed` which of its parts the commit takes away, and a verdict of such a
 # part reads the second commit too: `alone` says the verdict of the change asked about alone, where it differs.
-# Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys has changed.
+# It keys one more trigger, `InvoiceLineLimit`, whose statement starts with `Trigger.`, which the grammar of the parser
+# reads only once it is repaired (issue 112, decision record 0155). Everything of version 4 is here, entry for entry,
+# and no file of the project that version 4 keys has changed.
 #
 # Version 4 was version 3 with what Phase 4 reads. It keyed the 9 components that work package 2 of Phase 4 added: two
 # permission sets, a permission set group that holds both with a muting permission set, a custom profile, the tab of
@@ -75,6 +77,7 @@ components:
     - TaskNotifier
     - TriggerHandler
   ApexTrigger:
+    - InvoiceLineLimit
     - InvoiceLineTrigger
     - InvoiceTrigger
   CustomObject:
@@ -1932,6 +1935,14 @@ references:
           - { line: 9, match: RecordObjectAction, kind: uses-type, to: ApexClass:recordobjectaction, via: type, note: "The class is its own type of request, as a flow hands it to the method." }
           - { line: 11, match: RecordObjectAction, kind: uses-type, to: ApexClass:recordobjectaction, via: type }
           - { line: 12, match: record, kind: reads, to: ApexClass:recordobjectaction#var:record, via: field }
+
+  - file: force-app/main/default/triggers/InvoiceLineLimit.trigger
+    phase: 3
+    members:
+      - from: ApexTrigger:invoicelinelimit
+        refs:
+          - { line: 1, match: Invoice_Line__c, kind: triggers-on, to: CustomObject:invoice_line__c, via: declaration }
+          - { line: 3, match: Status__c, kind: reads, to: CustomField:invoice_line__c.status__c, via: field, note: "A statement that starts with Trigger., which the grammar reads once it is repaired (issue 112, decision record 0155)." }
 
   - file: force-app/main/default/triggers/InvoiceLineTrigger.trigger
     phase: 3

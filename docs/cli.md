@@ -1943,7 +1943,7 @@ Snapshot #2 of "repo" held against snapshot #1 of "repo".
 Both snapshots are complete.
 What the analyses found is compared too: both snapshots were analysed by one version of OrgLens.
 
-2 changed, 1 added, 1 removed, 156 the same.
+2 changed, 1 added, 1 removed, 157 the same.
 Added: only in snapshot #2 of "repo". Removed: only in snapshot #1 of "repo".
 
 TYPE                      SAME  CHANGED  ADDED  REMOVED

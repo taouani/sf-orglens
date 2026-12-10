@@ -54,7 +54,7 @@ describe('the Apex of the fixture project', () => {
   });
 
   it('gives every reference of the key of a declaration and of a use of a type, at its place, and no other', () => {
-    expect(keyed).toHaveLength(156);
+    expect(keyed).toHaveLength(157);
     expect(keyed.filter((one) => one.stretch)).toEqual([]);
     const found = references.map(idOf).sort();
     expect(keyed.map(idOfKeyed).filter((id) => !found.includes(id))).toEqual([]);
@@ -73,6 +73,7 @@ describe('the Apex of the fixture project', () => {
     }
     // A trigger refers to its object with the events it runs on.
     expect(references.filter((one) => one.kind === 'triggers-on').map((one) => [one.from, one.attrs])).toEqual([
+      ['ApexTrigger:invoicelinelimit', { via: 'declaration', events: ['before insert'] }],
       ['ApexTrigger:invoicelinetrigger', { via: 'declaration', events: ['before insert', 'before update'] }],
       [
         'ApexTrigger:invoicetrigger',

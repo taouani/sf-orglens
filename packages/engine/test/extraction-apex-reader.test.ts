@@ -52,7 +52,12 @@ describe('the reader of Apex', () => {
 
   it('reads every Apex file of the fixture project without a problem', () => {
     const files = readApexFiles(join(FIXTURES_DIR, 'billing-sfdx'));
-    expect(files.map((file) => file.kind).sort()).toEqual([...Array<string>(30).fill('class'), 'trigger', 'trigger']);
+    expect(files.map((file) => file.kind).sort()).toEqual([
+      ...Array<string>(30).fill('class'),
+      'trigger',
+      'trigger',
+      'trigger',
+    ]);
     for (const file of files) expect(reader.parseUnit(file.source, file.kind).problems, file.path).toEqual([]);
   });
 
@@ -220,6 +225,47 @@ describe('the reader of Apex', () => {
     // A bracket after an operator does not hold the target of an assignment.
     const operator = 'public class C { Integer n; void m() { Integer y = 1 + (n) = 2; } }';
     expect(reader.parseUnit(operator, 'class').problems).not.toEqual([]);
+  });
+
+  it('reads a statement that starts with Trigger, and keeps the name as written (record 0155)', () => {
+    const source =
+      "trigger T on Account (before insert) { Trigger.new[0].addError('x'); if (true) trigger.old.clear(); }";
+    const unit = reader.parseUnit(source, 'trigger');
+    expect(unit.problems).toEqual([]);
+    const [first, second] = unit.trigger?.body ?? [];
+    expect(first).toEqual({
+      kind: 'expr',
+      expr: {
+        kind: 'call',
+        target: {
+          kind: 'index',
+          target: {
+            kind: 'dot',
+            target: { kind: 'name', name: { text: 'Trigger', at: at(source, 'Trigger.') } },
+            name: { text: 'new', at: at(source, 'new[') },
+            safe: false,
+          },
+          index: { kind: 'literal', at: at(source, '0]'), text: '0' },
+        },
+        name: { text: 'addError', at: at(source, 'addError') },
+        args: [{ kind: 'string', at: at(source, "'x'"), raw: 'x' }],
+      },
+    });
+    // After an `if`, and in small letters, it is the same.
+    if (second?.kind !== 'if' || second.then.kind !== 'expr' || second.then.expr.kind !== 'call')
+      throw new Error('No call after the if.');
+    const { target } = second.then.expr;
+    if (target?.kind !== 'dot') throw new Error('No dot.');
+    expect(target.target).toEqual({ kind: 'name', name: { text: 'trigger', at: at(source, 'trigger.old') } });
+    // In a class the name is no keyword of the grammar, but a statement that starts with it is repaired as well.
+    const inClass = 'public class C { void m() { Trigger.new.clear(); } }';
+    const [statement] = methodBody(onlyType(reader.parseUnit(inClass, 'class')).members[0]);
+    if (statement?.kind !== 'expr' || statement.expr.kind !== 'call' || statement.expr.target?.kind !== 'dot')
+      throw new Error('No call in the class.');
+    expect(statement.expr.target.target).toEqual({
+      kind: 'name',
+      name: { text: 'Trigger', at: at(inClass, 'Trigger') },
+    });
   });
 
   it('says where an error is that the repairs leave, and not where a form they repaired stands', () => {
