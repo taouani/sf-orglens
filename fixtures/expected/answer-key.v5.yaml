@@ -10,7 +10,9 @@
 # private helper `send` is handed the address of a request and has the name of the method of `Http` it calls: every
 # call of the helper is known, so the helper warns of no address it does not know (issue 125, decision record 0156),
 # and one more class, `InvoiceResaver`, which updates records that only the text of a query names the object of, so
-# that the update writes the object no surer than the text reads it (issue 173, decision record 0157).
+# that the update writes the object no surer than the text reads it (issue 173, decision record 0157). It keys one more
+# flow, `Invoice_Line_Orphan`, which names the lookup field of a line to its invoice and no field of the invoice, so
+# that the test org can show whether Salesforce reports the object of the invoice for it (decision record 0159).
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys has changed.
 #
 # Version 4 was version 3 with what Phase 4 reads. It keyed the 9 components that work package 2 of Phase 4 added: two
@@ -179,6 +181,7 @@ components:
   Flow:
     - Invoice_After_Save
     - Invoice_Before_Save
+    - Invoice_Line_Orphan
     - Invoice_Object_Name
     - Invoice_Purge_Void
     - Invoice_Recalculate
@@ -949,6 +952,19 @@ references:
           - { line: 116, match: Status__c, kind: reads, to: CustomField:invoice__c.status__c, via: formula, note: The formula that says which records start the flow. }
           - { line: 116, match: Account__c, kind: reads, to: CustomField:invoice__c.account__c, via: formula }
           - { line: 117, match: Invoice__c, kind: triggers-on, to: CustomObject:invoice__c, via: object }
+
+  - file: force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml
+    phase: 2
+    members:
+      - from: "Flow:invoice_line_orphan#element:flag_orphan"
+        refs:
+          - { line: 10, match: Is_Billable__c, kind: writes, to: CustomField:invoice_line__c.is_billable__c, via: path, note: An assignment to the line that is being saved. }
+      - from: "Flow:invoice_line_orphan#element:is_orphan"
+        refs:
+          - { line: 27, match: Invoice__c, kind: reads, to: CustomField:invoice_line__c.invoice__c, via: path, note: "The lookup field of the line, named like the object it leads to. No field of the invoice is named (decision record 0159)." }
+      - from: "Flow:invoice_line_orphan#element:flow-start"
+        refs:
+          - { line: 68, match: Invoice_Line__c, kind: triggers-on, to: CustomObject:invoice_line__c, via: object }
 
   - file: force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml
     phase: 2
@@ -2291,6 +2307,7 @@ negatives:
   - { file: force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml, line: 250, match: Invoice__c, not: CustomObject:invoice__c, why: "The lookup field of the line, not the object." }
   - { file: force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml, line: 67, match: Name, not: CustomField:invoice__c.name, why: "The name of the tax code, which the choice set reads, not of the invoice." }
   - { file: force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml, line: 122, match: Invoice__c, not: CustomObject:invoice__c, why: "The lookup field of the line, not the object." }
+  - { file: force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml, line: 27, match: Invoice__c, not: CustomObject:invoice__c, why: "The lookup field of the line, not the object. Added in version 5." }
   - { file: force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml, line: 269, match: Amount__c, not: CustomField:invoice__c.amount__c, why: "The text of a screen, outside a merge field." }
   - { file: force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml, line: 313, match: Tax_Rate__c, not: CustomField:invoice__c.tax_rate__c, why: "The text of a text template, outside a merge field." }
   - { file: force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml, line: 26, match: Status__c, not: CustomField:invoice__c.status__c, why: The description of a flow is text. }

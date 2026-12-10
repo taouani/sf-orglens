@@ -60,7 +60,7 @@ describe('the flows of the fixture project', () => {
   });
 
   it('give every reference of the key, from the element and with the tier the key says, and no other', () => {
-    expect(keyed).toHaveLength(129);
+    expect(keyed).toHaveLength(132);
     expect(answers.references.filter((one) => one.file.startsWith(FLOWS) && one.phase !== 2)).toHaveLength(3);
     const found = references.map(idOf).sort();
     // A stretch entry may be missed. Nothing may be found that the key does not hold.
@@ -89,7 +89,7 @@ describe('the flows of the fixture project', () => {
 
   it('report no reference where the key forbids one', () => {
     const forbidden = answers.negatives.filter((one) => one.file.startsWith(FLOWS));
-    expect(forbidden).toHaveLength(22);
+    expect(forbidden).toHaveLength(23);
     for (const negative of forbidden) {
       const hit = references.filter(
         (one) => one.location?.file === negative.file && one.location.line === negative.line && one.to === negative.not,
@@ -146,6 +146,7 @@ describe('the flows of the fixture project', () => {
     expect(own.map((one) => `${one.name} ${String(one.references.length)}`)).toEqual([
       'Invoice_After_Save 0',
       'Invoice_Before_Save 0',
+      'Invoice_Line_Orphan 0',
       'Invoice_Object_Name 0',
       'Invoice_Purge_Void 0',
       'Invoice_Recalculate 0',
@@ -161,7 +162,7 @@ describe('the flows of the fixture project', () => {
       components: flows.length,
       failedFiles: 0,
     });
-    expect(flows).toHaveLength(64);
+    expect(flows).toHaveLength(68);
   });
 });
 

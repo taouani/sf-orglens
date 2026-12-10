@@ -4399,6 +4399,54 @@
       "why": null
     },
     {
+      "key": "Flow:invoice_line_orphan",
+      "type": "Flow",
+      "name": "Invoice_Line_Orphan",
+      "file": "force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "Flow:invoice_line_orphan#element:is_orphan",
+        "to": "CustomField:invoice_line__c.invoice__c",
+        "kind": "reads",
+        "origin": "parser:flow",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml",
+        "line": 27,
+        "column": 45
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "Flow:invoice_line_orphan#element:is_orphan",
+      "type": "Flow",
+      "name": "Invoice_Line_Orphan.Is_Orphan",
+      "file": "force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "Flow:invoice_line_orphan#element:is_orphan",
+        "to": "CustomField:invoice_line__c.invoice__c",
+        "kind": "reads",
+        "origin": "parser:flow",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/flows/Invoice_Line_Orphan.flow-meta.xml",
+        "line": 27,
+        "column": 45
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "Flow:invoice_recalculate#element:get_lines",
       "type": "Flow",
       "name": "Invoice_Recalculate.Get_Lines",

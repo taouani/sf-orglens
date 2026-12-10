@@ -528,7 +528,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `engines/warnings.ts`). A pair from a page to a field or an object, or from an Aura component to a field, that the
   analysis lacks is what an expression names, which is not read: it is counted in `notRead` and is no issue. A pair to
   the object `AggregateResult`, the type of the rows of a query with an aggregate function, which holds no metadata, is
-  counted in `noMetadata` and is no issue either (decision record 0110).
+  counted in `noMetadata` and is no issue either (decision record 0110). A pair from a flow to an object that the
+  analysis lacks, where the flow refers to a lookup or master-detail field that leads to the object, is counted in
+  `throughLookup` and is no issue: an answer about the object holds the flow behind the field (decision record 0159).
   A pair the API does not report, as the test org showed, gets a reason and is not listed (`notReported`). An
   answer that Salesforce cut off can hold fewer rows than the limit, so the query for every row never stands for the
   org: the rows are always asked for per type, then whatever is of another type, and each type that shows there by name.

@@ -724,6 +724,7 @@ function crossCheckLines(report: CoverageReport): string[] {
   const missed = comparison.missed.length;
   const notRead = comparison.notRead.length;
   const noMetadata = comparison.noMetadata.length;
+  const throughLookup = comparison.throughLookup.length;
   // A pair missed from a type an answer reads only in part is a warning of the analysis, and not an error (decision
   // records 0100 and 0101). The issue says which.
   const warned = new Set(
@@ -745,6 +746,9 @@ function crossCheckLines(report: CoverageReport): string[] {
     ...(notRead > 0 ? [`does not read ${String(notRead)}`] : []),
     ...(noMetadata > 0
       ? [`gives nothing on purpose for ${String(noMetadata)} to an object that holds no metadata`]
+      : []),
+    ...(throughLookup > 0
+      ? [`has ${String(throughLookup)} from a flow through a lookup field that leads to the object`]
       : []),
   ];
   const last = besides.pop() ?? '';
@@ -777,6 +781,12 @@ function crossCheckLines(report: CoverageReport): string[] {
       noMetadata === 1
         ? 'Salesforce reports this reference to a type of Apex that it names as an object and that holds no metadata, such as the rows of a query with an aggregate function. The analysis gives nothing for such a type on purpose, and it is no error:'
         : 'Salesforce reports these references to a type of Apex that it names as an object and that holds no metadata, such as the rows of a query with an aggregate function. The analysis gives nothing for such a type on purpose, and they are no error:',
+    ),
+    ...pairLines(
+      comparison.throughLookup,
+      throughLookup === 1
+        ? 'Salesforce reports this reference from a flow to an object. The flow names a lookup field that leads to the object, and no field of it. The analysis has the reference to the field, which refers to the object, and it is no error:'
+        : 'Salesforce reports these references from flows to objects. Each flow names a lookup field that leads to the object, and no field of it. The analysis has the references to the fields, which refer to the objects, and they are no error:',
     ),
     ...pairLines(
       comparison.onlyOrgLens,
