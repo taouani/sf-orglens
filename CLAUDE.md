@@ -517,8 +517,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `RETRIEVE_DEPENDENT_PARTS`, the translation of a field, also added or removed: as far as is known, an org hands out a
   translation with only the entries of what else its retrieve asks for, so such a difference may come from the chunks
   alone, and the text says so (decision record 0154). It counts only the types of which a side may hold a translation
-  as its chunk gave it: every type for a snapshot of an org whose note `ACCESS_RETRIEVED` does not count the
-  translations, as an earlier version wrote it, or that holds a translation and has no such note, and the types
+  as its chunk gave it: every type for a snapshot of an org that holds a translation and whose note `ACCESS_RETRIEVED`
+  does not count the translations, as an earlier version wrote it, or that has no such note, and the types
   `TRANSLATIONS_INCOMPLETE` names, with the translation of a field where it names that of an object (decision record
   0161).
   `orglens impact --base <commit> --head <commit>` (`api/changes.ts`, decision record 0120) takes a snapshot of a Git

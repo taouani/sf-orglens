@@ -2633,6 +2633,52 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         });
       });
 
+      it('retrieves the translations where the retrieve of the access components was given up (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        // The retrieve of the access components holds 7 files and that of the translations 6.
+        metadata.maxFiles = 6;
+        const report = await snap(dir, { tuning: { ...CHUNKED, failuresInARow: 1 } });
+        expect(metadata.retrieves.slice(-2)).toEqual([ACCESS_MEMBERS, TRANSLATION_MEMBERS]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_INCOMPLETE')?.details).toMatchObject({
+          givenUp: true,
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('TRANSLATIONS_INCOMPLETE');
+        expect(content(dir, 1, LANGUAGE).toString('utf8')).toBe(TRANSLATED_PROJECT[LANGUAGE]);
+        expect(objectTranslations(dir)).toEqual([FIELD_TRANSLATION, OBJECT_TRANSLATION]);
+      });
+
+      it('keeps what the chunk gave of a translation of which a file cannot be read (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        // After the chunks, every retrieve holds a file beside the translation of the object that is no metadata.
+        const report = await snap(dir, {
+          tuning: CHUNKED,
+          onProgress: (event) => {
+            if (event.step === 'access') metadata.extraFiles.set('objectTranslations/Thing__c-fr.unknown', 'x');
+          },
+        });
+        expect(metadata.retrieves.at(-1)).toEqual(TRANSLATION_MEMBERS);
+        expect(ofReading(report).find((one) => one.code === 'TRANSLATIONS_INCOMPLETE')?.details).toMatchObject({
+          components: ['CustomObjectTranslation Thing__c-fr'],
+        });
+        expect(objectTranslations(dir)).toEqual([GONE_TRANSLATION, OBJECT_TRANSLATION]);
+        expect(content(dir, 1, LANGUAGE).toString('utf8')).toBe(TRANSLATED_PROJECT[LANGUAGE]);
+      });
+
+      it('keeps the translation of an object the snapshot does not hold as it comes back (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        metadata.withheld.add('CustomObject:Thing__c');
+        const report = await snap(dir, { tuning: CHUNKED });
+        // The object is not asked for, and the translation comes back with what the mock org gives for the layout
+        // alone, as from its chunk.
+        expect(metadata.retrieves.at(-1)).toEqual(TRANSLATION_MEMBERS.filter((one) => one !== 'CustomObject:Thing__c'));
+        expect(ofReading(report).map((one) => one.code)).not.toContain('TRANSLATIONS_INCOMPLETE');
+        expect(objectTranslations(dir)).toEqual([GONE_TRANSLATION, OBJECT_TRANSLATION]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.details).toMatchObject({
+          translationsHeld: 2,
+          translationsWhole: 2,
+        });
+      });
+
       it('gives the retrieve up after as many failures in a row as the chunks, and asks for nothing more', async () => {
         const dir = await accessOrg();
         metadata.maxFiles = 5;

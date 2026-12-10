@@ -51,9 +51,12 @@ The statements below are choices of the author of this record. The maintainer ca
 2. **What comes back of a translation takes the place of what its chunk gave.** The translation of an object holds a
    file of each field it translates in its folder: a file that its chunk gave and that the retrieve did not give is
    taken out of the snapshot, and the snapshot no longer holds the translation of that field. A translation of one
-   component, named `Name-language`, is kept only where that component came back in the same retrieve, or the snapshot
-   holds none of that name, and where the Salesforce library could read each file of it: otherwise it may lack the
-   entries of that component, and it keeps what its chunk gave, with its fields. A failure of a chunk that named only
+   component, named `Name-language`, is kept only where that component came back in the same retrieve, under a name
+   the snapshot holds it by, or the snapshot holds none of that name. Any translation is kept only where nothing of the
+   retrieve that the Salesforce library could not read, or that belongs to no component, is of it: a problem of the
+   translation or of the translation of one of its fields, one of its files, or a path through its folder or a file
+   named after it. Otherwise it may lack the entries of that component or of its fields, and it keeps what its chunk
+   gave, with its fields. A failure of a chunk that named only
    components of the four types and translations, each of which the snapshot holds now, is removed, as record 0126
    does for the four types. Nothing else of the retrieve is kept.
 3. **A translation that did not come back so keeps what its chunk gave**, and the warning `TRANSLATIONS_INCOMPLETE`
@@ -68,9 +71,9 @@ The statements below are choices of the author of this record. The maintainer ca
    counts the translations (`translations`), and the command line says so. The step "read" of "Live org" prints the
    three numbers.
 5. **`retrieveDependent` of `orglens compare` counts only the types of which a side may hold a translation as its chunk
-   gave it**: every type for a snapshot of an org whose note `ACCESS_RETRIEVED` does not count the translations, as an
-   earlier version wrote it, and for one without the note that holds a translation, and for one of this version the
-   types `TRANSLATIONS_INCOMPLETE` names, with the translation of a field where it names that of an object. It is empty
+   gave it**: every type for a snapshot of an org that holds a translation and whose note `ACCESS_RETRIEVED` does not
+   count the translations, as an earlier version wrote it, or that has no such note, and for one of this version the
+   types `TRANSLATIONS_INCOMPLETE` names, or every type where the warning names none, with the translation of a field where it names that of an object. It is empty
    where each side is a repository or a snapshot of an org that retrieved every translation again. This changes point 2
    of record 0154. A difference of a translation between two snapshots of this version that is not counted is one of
    the org, or of what this record does not ask for.
@@ -93,8 +96,10 @@ The statements below are choices of the author of this record. The maintainer ca
   counts the translations that differ as before.
 - `org-snapshot.test.ts` holds the retrieves on a mock org that hands out a translation with the entries of what its
   retrieve asks for: the translations come back whole in a retrieve after that of the access components, also where
-  the org lists no access component, the file of a field that the chunk gave and the retrieve did not give is taken
-  out with the translation of the field, a translation that does not come back keeps what its chunk gave and is named,
-  the retrieve of the translations is split on its own, and the translation of an object that does not come back with
-  the object keeps what its chunk gave. `compare.test.ts` holds `retrieveDependent` for each kind of side and a warning
-  of one type, and `live-chunks.test.ts` the step `chunks`.
+  the org lists no access component and where the retrieve of the access components was given up; the file of a field
+  that the chunk gave and the retrieve did not give is taken out with the translation of the field; a translation that
+  does not come back keeps what its chunk gave and is named; the retrieve of the translations is split on its own; and
+  the translation of an object keeps what its chunk gave where the object does not come back with it or a file beside
+  it cannot be read, and comes back as it is where the snapshot holds no such object. `compare.test.ts` holds
+  `retrieveDependent` for each kind of side and for warnings of one type, of the translation of an object and of no
+  type, `store-snapshots.test.ts` the files below a folder, and `live-chunks.test.ts` the step `chunks`.

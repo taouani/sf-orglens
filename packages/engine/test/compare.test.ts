@@ -471,6 +471,54 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('a compar
     );
     expect(narrowed.components.map((one) => one.key)).toContain('CustomObjectTranslation:invoice__c-fr');
     expect(narrowed.retrieveDependent).toEqual([]);
+    // A warning that names the translation of an object counts the translations of its fields, and one that names no
+    // type counts every type.
+    for (const [details, expected] of [
+      [
+        { types: ['CustomObjectTranslation'] },
+        [
+          { type: 'CustomFieldTranslation', components: 1 },
+          { type: 'CustomObjectTranslation', components: 1 },
+        ],
+      ],
+      [
+        {},
+        [
+          { type: 'CustomFieldTranslation', components: 1 },
+          { type: 'CustomObjectTranslation', components: 1 },
+          { type: 'Translations', components: 1 },
+        ],
+      ],
+    ] as const) {
+      const withField = orgSnapshot(database, {
+        more: (store, id) => {
+          addSnapshotFile(store, id, 'translations/fr.translation-meta.xml', Buffer.from(tabs(tab('Les autres'))));
+          addSnapshotFile(store, id, OBJECT_TRANSLATION, Buffer.from(objectTranslation('Facture')));
+          addSnapshotFile(
+            store,
+            id,
+            'objectTranslations/Invoice__c-fr/Amount__c.fieldTranslation-meta.xml',
+            Buffer.from(
+              `${XML}<CustomFieldTranslation ${META}><label>Montant</label><name>Amount__c</name></CustomFieldTranslation>\n`,
+            ),
+          );
+          retrieved(2)(store, id);
+          addIssue(store, id, {
+            severity: 'warning',
+            code: 'TRANSLATIONS_INCOMPLETE',
+            message: 'TRANSLATIONS_INCOMPLETE of the test.',
+            componentKey: null,
+            details,
+          });
+        },
+      });
+      await workspace.analyse('prod', { snapshot: withField });
+      const field = await workspace.compare(
+        { source: 'prod', snapshot: withField },
+        { source: 'prod', snapshot: whole },
+      );
+      expect(field.retrieveDependent).toEqual(expected);
+    }
   });
 
   it('holds the access of the org against that of the repository, and counts apart what the org writes for all', async () => {

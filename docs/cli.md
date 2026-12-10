@@ -307,8 +307,8 @@ they have below a package directory, such as `classes/Foo.cls`.
   given up as the retrieves of the access components are, with a count of failures of their own, so they cannot cost
   the profiles and permission sets their retrieve. What comes back of a translation takes the place of what its chunk
   gave, also the file of the translation of a field that its chunk gave and that did not come back. A translation of an
-  object or of a set of values is kept only where the object or the set came back with it, and where each of its files
-  can be read. A translation that did not come back so keeps what its chunk gave: the warning
+  object or of a set of values is kept only where the object or the set came back with it, or the snapshot holds none
+  of that name, and a translation only where nothing of the retrieve that cannot be read as metadata is of it. A translation that did not come back so keeps what its chunk gave: the warning
   `TRANSLATIONS_INCOMPLETE` names it and its type has a note. The analysis reads no translation, so the warning counts
   for no impact answer. The note `ACCESS_RETRIEVED` says how many translations came back.
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
@@ -2113,8 +2113,8 @@ that of its object, also where it is added or removed. Between two repositories 
 holds what its files hold. Since decision record
 [0161](adr/0161-a-translation-is-retrieved-again-with-what-it-translates.md) a snapshot of an org retrieves every
 translation again with what it translates, and the line counts only the types of which a side may hold a translation
-as its chunk gave it: every type for a snapshot of an org taken with an earlier version, or without the note
-`ACCESS_RETRIEVED` where it holds a translation, and the types the warning `TRANSLATIONS_INCOMPLETE` names, with the
+as its chunk gave it: every type for a snapshot of an org that holds a translation and was taken with an earlier
+version, or has no note `ACCESS_RETRIEVED`, and the types the warning `TRANSLATIONS_INCOMPLETE` names, with the
 translation of a field where it names that of an object. Between two snapshots that retrieved each translation
 again, a translation that differs is a difference of the org. The analysis reads no translation, so no impact answer
 depends on one.

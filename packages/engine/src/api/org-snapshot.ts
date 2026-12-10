@@ -307,6 +307,24 @@ const TRANSLATION_OF: Readonly<Record<string, string>> = {
   GlobalValueSetTranslation: 'GlobalValueSet',
   StandardValueSetTranslation: 'StandardValueSet',
 };
+/** The translation that holds the translations of the fields of its object, each a file in its folder. */
+const WITH_PARTS = 'CustomObjectTranslation';
+
+/**
+ * Whether a problem of a retrieve, or a file that belongs to no component, is of a translation: a problem of the
+ * translation or of a translation of a field of it, one of its files, or a path through its folder or a file named
+ * after it, in the form of a project or of the retrieve (decision record 0161).
+ */
+function isOfTranslation(
+  at: string,
+  component: { readonly type: string; readonly fullName: string; readonly files: readonly string[] },
+): boolean {
+  const name = component.fullName;
+  if (at === `${component.type} ${name}`) return true;
+  if ([...RETRIEVE_DEPENDENT_PARTS].some((part) => at.startsWith(`${part} ${name}.`))) return true;
+  if (component.files.includes(at)) return true;
+  return at.split('/').some((segment) => segment === name || segment.startsWith(`${name}.`));
+}
 
 /** At most this many names or messages are listed in the details of one issue. The count is always exact. */
 const NAMES_PER_ISSUE = 50;
@@ -1426,8 +1444,19 @@ async function retrieveAccess(
     failed: null,
     givenUp: false,
   };
-  /** What a translation of one component translates, by the type of the translation (decision record 0161). */
-  const asked = new Set(translated.map((one) => `${one.type}\n${one.fullName}`));
+  const idOf = (component: ChunkMember): string => `${component.type}\n${component.fullName}`;
+  /**
+   * Each name of each component the snapshot holds that a translation of one component translates, by each of them:
+   * the name the org listed it with and the one it came back with (decision record 0161).
+   */
+  const translatedNames = new Map<string, readonly string[]>();
+  if (translations.length > 0) {
+    for (const type of Object.values(TRANSLATION_OF)) {
+      for (const names of heldNames(store, snapshotId, [type])) {
+        for (const name of names) translatedNames.set(`${type}\n${name}`, names);
+      }
+    }
+  }
   const take = async (pass: Pass, part: readonly ChunkMember[]): Promise<void> => {
     if (pass.givenUp || part.length === 0) return;
     seq += 1;
@@ -1457,50 +1486,61 @@ async function retrieveAccess(
     }
     pass.failures = 0;
     pass.tooLarge = 0;
-    const all = new Set(got.unpacked.components.map((component) => `${component.type}\n${component.fullName}`));
+    const all = new Set(got.unpacked.components.map(idOf));
     const kept = got.unpacked.components.filter((component) => pass.keeps.has(component.type));
+    const unread = [...got.unpacked.problems.map((problem) => problem.at), ...got.unpacked.unresolved];
     // A translation of one component is kept only where that component came back with it, or the snapshot holds none
-    // of that name, and the library read each of its files: otherwise it may lack the entries of it.
+    // of that name, and where nothing the library could not read is of it: otherwise it may lack the entries of that
+    // component, or of its fields.
     const notWhole = new Set(
       kept
         .filter((component) => {
+          if (!TRANSLATION_TYPES.includes(component.type)) return false;
+          if (unread.some((at) => isOfTranslation(at, component))) return true;
           const of = TRANSLATION_OF[component.type];
           const dash = component.fullName.lastIndexOf('-');
-          const translatedOne =
-            of === undefined || dash <= 0 ? undefined : `${of}\n${component.fullName.slice(0, dash)}`;
-          if (translatedOne !== undefined && asked.has(translatedOne) && !all.has(translatedOne)) return true;
-          const folders = foldersUnderName(component.files, component.fullName);
-          return got.unpacked.problems.some(
-            (problem) =>
-              component.files.includes(problem.at) || folders.some((folder) => problem.at.startsWith(folder)),
-          );
+          if (of === undefined || dash <= 0) return false;
+          const names = translatedNames.get(`${of}\n${component.fullName.slice(0, dash)}`);
+          return names !== undefined && !names.some((name) => all.has(`${of}\n${name}`));
         })
-        .map((component) => `${component.type}\n${component.fullName}`),
+        .map(idOf),
     );
-    const came = kept.filter((component) => {
-      if (notWhole.has(`${component.type}\n${component.fullName}`)) return false;
-      // The translation of a field goes with that of its object.
-      if (!RETRIEVE_DEPENDENT_PARTS.has(component.type)) return true;
-      const parent = component.fullName.slice(0, component.fullName.indexOf('.'));
-      return !kept.some((one) => one.fullName === parent && notWhole.has(`${one.type}\n${one.fullName}`));
-    });
+    // The translation of a field goes with that of its object.
+    const objectsNotWhole = new Set(
+      kept.filter((one) => one.type === WITH_PARTS && notWhole.has(idOf(one))).map((one) => one.fullName),
+    );
+    const came = kept.filter(
+      (component) =>
+        !notWhole.has(idOf(component)) &&
+        !(
+          RETRIEVE_DEPENDENT_PARTS.has(component.type) &&
+          objectsNotWhole.has(component.fullName.slice(0, component.fullName.indexOf('.')))
+        ),
+    );
+    const cameIds = new Set(came.map(idOf));
     const files = new Set(came.flatMap((component) => component.files));
     store.write(() => {
       // A translation of an object holds a file of each field it translates in its folder. A file its chunk gave that
       // did not come back now is of a field the chunk asked for and this retrieve gave no entry of: it goes, and so does
       // the translation of the field (decision record 0161).
-      const parts = heldComponents(store, snapshotId, [...RETRIEVE_DEPENDENT_PARTS]);
+      const partsOf = new Map<string, ChunkMember[]>();
+      if (came.some((component) => component.type === WITH_PARTS)) {
+        for (const one of heldComponents(store, snapshotId, [...RETRIEVE_DEPENDENT_PARTS])) {
+          const parent = one.fullName.slice(0, one.fullName.indexOf('.'));
+          const list = partsOf.get(parent);
+          if (list === undefined) partsOf.set(parent, [one]);
+          else list.push(one);
+        }
+      }
       for (const component of came) {
-        if (!TRANSLATION_TYPES.includes(component.type)) continue;
+        if (component.type !== WITH_PARTS) continue;
         for (const folder of foldersUnderName(component.files, component.fullName)) {
           for (const path of snapshotFilesBelow(store, snapshotId, folder)) {
             if (!files.has(path)) removeSnapshotFile(store, snapshotId, path);
           }
         }
-        for (const part of parts) {
-          if (part.fullName.startsWith(`${component.fullName}.`) && !all.has(`${part.type}\n${part.fullName}`)) {
-            markNoLongerHeld(store, snapshotId, part);
-          }
+        for (const one of partsOf.get(component.fullName) ?? []) {
+          if (!cameIds.has(idOf(one))) markNoLongerHeld(store, snapshotId, one);
         }
       }
       for (const component of came) {

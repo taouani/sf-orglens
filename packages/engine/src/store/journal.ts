@@ -513,8 +513,8 @@ export function markNotRetrieved(store: Store, snapshotId: number, member: Chunk
 
 /**
  * Notes that the snapshot no longer holds a component whose files went when a later retrieve replaced those of its
- * parent without it, such as the translation of a field (decision record 0161): the row of one the org did not list
- * goes, and one it listed is no longer retrieved.
+ * parent without it, such as the translation of a field (decision record 0161), by the name it came back with: the
+ * row of one the org did not list goes, and one it listed is no longer retrieved.
  */
 export function markNoLongerHeld(store: Store, snapshotId: number, member: ChunkMember): void {
   store.run(
@@ -523,7 +523,15 @@ export function markNoLongerHeld(store: Store, snapshotId: number, member: Chunk
     member.type,
     member.fullName,
   );
-  markNotRetrieved(store, snapshotId, member);
+  // A listed one, by the name it was listed or came back with.
+  store.run(
+    `UPDATE inventory_item SET retrieved = 0, came_back_as = NULL
+      WHERE snapshot_id = ? AND type = ? AND (full_name = ? OR came_back_as = ?)`,
+    snapshotId,
+    member.type,
+    member.fullName,
+    member.fullName,
+  );
 }
 
 /** Per type: how many components the org listed, how many of those came back, and how many came back unlisted. */

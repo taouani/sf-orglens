@@ -442,16 +442,17 @@ async function readSide(
  * The types of `RETRIEVE_DEPENDENT_TYPES` of which a snapshot of an org may hold a component as its chunk gave it
  * (decision record 0161). Where its note `ACCESS_RETRIEVED` counts the translations, which an earlier version did not,
  * every translation was retrieved again but those `TRANSLATIONS_INCOMPLETE` names, by their types, and the translation
- * of a field with that of its object. A snapshot without the note retrieved nothing again: every type, where it holds a
- * translation.
+ * of a field with that of its object. A snapshot without the note retrieved nothing again, and one of an earlier
+ * version retrieved no translation again: every type, where it holds a translation.
  */
 function chunkedTranslationsOf(
   issues: readonly StoredIssue[],
   notes: readonly StoredIssue[],
   holdsTranslations: boolean,
 ): ReadonlySet<string> {
-  if (notes.length === 0) return holdsTranslations ? RETRIEVE_DEPENDENT_TYPES : new Set();
-  if (!notes.every((note) => typeof note.details?.['translations'] === 'number')) return RETRIEVE_DEPENDENT_TYPES;
+  if (notes.length === 0 || !notes.every((note) => typeof note.details?.['translations'] === 'number')) {
+    return holdsTranslations ? RETRIEVE_DEPENDENT_TYPES : new Set();
+  }
   const named = new Set<string>();
   for (const issue of issues) {
     if (issue.code !== 'TRANSLATIONS_INCOMPLETE') continue;
