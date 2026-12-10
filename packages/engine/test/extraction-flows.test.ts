@@ -1152,6 +1152,51 @@ describe('small flows that are written here', () => {
     expect(analysis.issues).toEqual([]);
   });
 
+  it('take a text for the name of a record type behind a relationship that says the kind of record it is (issue 86)', () => {
+    const compared = (left: string): string[] =>
+      condition(
+        left,
+        '<operator>EqualTo</operator>',
+        '<rightValue>',
+        '    <stringValue>Special</stringValue>',
+        '</rightValue>',
+      );
+    const analysis = analysed(
+      [
+        ACTIVE,
+        '<start>',
+        '    <object>Task</object>',
+        '    <triggerType>RecordAfterSave</triggerType>',
+        '</start>',
+        ...group(
+          'decisions',
+          'Kind',
+          '<rules>',
+          '    <name>Is</name>',
+          ...compared('$Record.What:Invoice__c.RecordType.DeveloperName'),
+          ...compared('$Record.What:Account.RecordType.DeveloperName'),
+          '</rules>',
+        ),
+      ],
+      (source) => {
+        const type = source.file('objects/Invoice__c/recordTypes/Special.recordType-meta.xml', xml('RecordType'));
+        source.listed.push({ type: 'RecordType', fullName: 'Invoice__c.Special', files: [type] });
+      },
+    );
+    // The relationship `What` of a task leads to the object it says. An account of the snapshot has no record type
+    // `Special`, so that text names nothing.
+    expect(from(analysis, 'kind')).toEqual([
+      '13:41 reads CustomField:task.whatid [What] path confirmed',
+      '13:57 reads CustomField:invoice__c.recordtypeid [RecordType] path confirmed',
+      '13:68 reads CustomField:recordtype.developername [DeveloperName] path confirmed',
+      '16:30 references RecordType:invoice__c.special [Special] text probable',
+      '20:41 reads CustomField:task.whatid [What] path confirmed',
+      '20:54 reads CustomField:account.recordtypeid [RecordType] path confirmed',
+      '20:65 reads CustomField:recordtype.developername [DeveloperName] path confirmed',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
   it('read the object and the formulas of a process of the Process Builder', () => {
     const builder = (name: string, value: string): string[] =>
       group('processMetadataValues', name, '<value>', `    <stringValue>${value}</stringValue>`, '</value>');

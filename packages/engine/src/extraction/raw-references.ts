@@ -237,9 +237,15 @@ export type RawReference = Raw &
     | { readonly form: 'record'; readonly start: string; readonly names: readonly NameAt[]; readonly at: NameAt }
     /**
      * A text that is compared with the name of a record type of the object at the end of a path of
-     * relationships. It is a reference only if the snapshot holds a record type of that name on that object.
+     * relationships. It is a reference only if the snapshot holds a record type of that name on that object. A
+     * relationship can say the object it leads to (`leadsTo`), as `What:Account` does.
      */
-    | { readonly form: 'record-type'; readonly start: string; readonly names: readonly NameAt[]; readonly at: NameAt }
+    | {
+        readonly form: 'record-type';
+        readonly start: string;
+        readonly names: readonly (NameAt & PathHint)[];
+        readonly at: NameAt;
+      }
     /**
      * Names that could not be followed, because nothing says which object the name before them holds. `after`
      * is that name, or `null` where the element names nothing that could say it.
@@ -490,7 +496,20 @@ export function resolveReferences(
   const recordValue = (one: Extract<RawReference, { form: 'record-value' }>): void => {
     const facts = model.facts(one.start, one.field);
     const [first, second] = one.names;
-    if (facts === undefined || first === undefined) return;
+    if (first === undefined) return;
+    if (facts === undefined) {
+      // Without the file of the field nothing says whether the value names an object, a field, a record or nothing
+      // (issue 86).
+      const value = one.names.map((at) => at.name).join('.');
+      issues.push({
+        severity: 'warning',
+        code: 'NAME_NOT_READ',
+        message: `${owner.file}, line ${String(first.line)}: the snapshot holds no file of the field "${cut(one.field, LONGEST_TEXT_SHOWN)}" of "${cut(one.start, LONGEST_TEXT_SHOWN)}", so what its value "${cut(value, LONGEST_TEXT_SHOWN)}" names is not known. It is not read.`,
+        componentKey: owner.key,
+        details: { path: owner.file, line: first.line, column: first.column, field: one.field, origin },
+      });
+      return;
+    }
     const target = relationshipTo(facts);
     if (target !== null) {
       // Salesforce accepts only a name as the value of a relationship.
@@ -543,16 +562,18 @@ export function resolveReferences(
    * known object. With `step`, each relationship is a read of the field behind it, and an issue says where the
    * walk ended. Without, nothing is recorded: another reference holds the same names.
    */
-  const through = (start: string, names: readonly NameAt[], step: Raw | null): string | null => {
+  const through = (start: string, names: readonly (NameAt & PathHint)[], step: Raw | null): string | null => {
     let current = start;
     for (const [index, at] of names.entries()) {
       const { field, leadsTo } = model.relationship(current, at.name);
       if (step !== null) add(at, field, 'reads', step, { object: current });
-      if (leadsTo === null) {
+      // The object a relationship says it leads to is believed before the model, as in `walkPath`.
+      const next = at.leadsTo ?? leadsTo;
+      if (next === null) {
         if (step !== null) notFollowed(at, names.slice(index + 1), 'leads to', 'object');
         return null;
       }
-      current = leadsTo;
+      current = next;
     }
     return current;
   };

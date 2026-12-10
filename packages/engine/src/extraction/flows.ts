@@ -21,6 +21,7 @@ import {
   type MergeFieldsReading,
   type StartOf,
 } from './names-in-text.ts';
+import type { PathHint } from './model.ts';
 import type { ElementReading } from './objects.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference, type RecordOp, type Unread, type Via } from './raw-references.ts';
 import { placesIn, textOf, valueOf, type NameAt, type PlaceOf, type Value } from './values.ts';
@@ -194,6 +195,8 @@ export const PROCESS_ON_RECORDS: ReadonlySet<string> = new Set(['Workflow', 'Cus
 
 /** A name of an object or a field. */
 const NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
+/** A relationship of a path, and after a colon the kind of record it is taken as, as `What:Account` (issue 86). */
+const RELATIONSHIP = /^([A-Za-z][A-Za-z0-9_]*)(?::([A-Za-z][A-Za-z0-9_]*))?$/;
 /** A text that holds a merge field, or the start of one. */
 const OPENS = '{!';
 
@@ -542,11 +545,13 @@ class Reader {
     const start = this.#startOf(first);
     if (start === undefined || start.object === null) return;
     const at = this.#places(left);
-    const names: NameAt[] = [];
+    const names: (NameAt & PathHint)[] = [];
     let from = first.length + 1;
     for (const part of rest.slice(0, -2)) {
-      if (!NAME.test(part)) return;
-      names.push(at(from, from + part.length));
+      // A polymorphic relationship says the kind of record it is taken as, which the walk believes (issue 86).
+      const [, name, kind] = RELATIONSHIP.exec(part) ?? [];
+      if (name === undefined) return;
+      names.push({ ...at(from, from + name.length), ...(kind === undefined ? {} : { leadsTo: kind }) });
       from += part.length + 1;
     }
     sink.references.push({

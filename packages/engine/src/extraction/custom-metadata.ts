@@ -12,7 +12,16 @@
 import { foldName } from '../core/keys.ts';
 import { Reader, type ElementReading } from './objects.ts';
 import { textOf } from './values.ts';
-import { childOf, childrenOf, type XmlDocument, type XmlElement } from './xml.ts';
+import { attributeOf, childOf, childrenOf, XSI_NAMESPACE, type XmlDocument, type XmlElement } from './xml.ts';
+
+/**
+ * Whether a value is a text by its file: one of `xsd:string`, or of no type. A value the file gives another type, as
+ * `xsd:boolean` or `xsd:double`, names nothing, also where the snapshot holds no file of its field (issue 86).
+ */
+const isText = (value: XmlElement): boolean => {
+  const type = attributeOf(value, 'type', XSI_NAMESPACE)?.value.value;
+  return type === undefined || type.slice(type.indexOf(':') + 1) === 'string';
+};
 
 /**
  * What the element of a record says. `type` is the name of the custom metadata type the record is of, with its
@@ -36,7 +45,7 @@ export function readRecord(document: XmlDocument, element: XmlElement, type: str
     if (field === null) continue;
     reader.references.push({ form: 'path', start: type, names: [field], kind: 'references', via: 'listed-field' });
     if (!record.has(foldName(field.name))) record.set(foldName(field.name), text);
-    const names = reader.namesIn(value);
+    const names = value !== null && isText(value) ? reader.namesIn(value) : null;
     if (names !== null) {
       reader.references.push({ form: 'record-value', start: type, field: field.name, names, record, via: 'value' });
     }
