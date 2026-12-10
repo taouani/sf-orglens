@@ -162,3 +162,29 @@ application refuses the delete of the Lightning page it assigns, which validatio
 shows go, which validation 32 holds, in run 39 and in run 51. The step `validate` now counts a component that the commit
 takes away as well and that the rules have refuse a validation as one that refuses it, so that validation 34 is in
 part as the key says from the next run on `[my reading]`.
+
+## 5. Run 52: the chunks once a translation is retrieved with what it translates (record 0161)
+
+Run 52 ran the step `chunks` on 10 December 2026 at 17:49 UTC, at the commit of pull request 221 (`6ea75b6`), which
+holds record [0161](../../adr/0161-a-translation-is-retrieved-again-with-what-it-translates.md): after the chunks and the
+retrieve of the access components, a snapshot of an org retrieves every translation again with what it translates. The
+step is the one of run 49 (section 2), and warns of every type of which a component differs for the chunks alone where
+the comparison does not count it.
+
+**The snapshots** `[run 52]`. Each was `partial`. The org listed 1,802 components each time. The first took 320.2
+seconds in 2 chunks of a weight of 3,000 at most, 3 after the splits of failed retrieves; the second 243.2 seconds in 5
+chunks of a weight of 1,000 at most, 6 after the splits; the third 239.9 seconds in the same chunks as the first. Each
+took longer than in run 49, by 40 to 144 seconds: the retrieves of the translations are new, and the log does not say
+how long they took, nor whether the org answered more slowly that day.
+
+**What the chunks change** `[run 52]`. No component differs for the chunks alone: the second snapshot holds each
+component as the first or the third does, where 52 translations differed in run 49. The comparison of the first and
+the second snapshot counts no translation that differs, and the step printed no warning.
+
+**What the org changes** `[run 52]`. The org handed out 1 component otherwise in the first and the third snapshot,
+whose chunks were planned alike, with 6 differences of its files: a component of the type `CleanDataService`, as in runs
+45, 46 and 49.
+
+So the translations no longer depend on the chunks in the test org, and nothing else does that the three snapshots
+show. Step 1 of the faster refresh (record [0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md)) follows,
+as record [0165](../../adr/0165-the-chunks-are-planned-by-the-sizes-of-the-snapshot-before.md).

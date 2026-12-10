@@ -634,9 +634,19 @@ describe('orglens snapshot of an org', () => {
     await orglens(dir, ['snapshot', 'prod', '--full'], env);
     mock.retrieveFault = null;
     const restarted = await orglensJson(dir, ['snapshot', 'prod', '--restart', '--full'], env);
-    expect(restarted).toMatchObject({ code: 0, data: { snapshot: { id: 3, status: 'complete' }, issues: [] } });
+    // Its chunks are planned by the sizes of snapshot #1, the latest that ended (decision record 0165).
+    expect(restarted).toMatchObject({
+      code: 0,
+      data: {
+        snapshot: { id: 3, status: 'complete' },
+        issues: [{ code: 'CHUNKS_SIZED', details: { snapshot: 1, members: 2, measured: 2 } }],
+      },
+    });
     expect(await orglensJson(dir, ['coverage', 'prod', '--snapshot', '2'])).toMatchObject({
-      data: { snapshot: { id: 2, status: 'failed' }, issues: [{ code: 'SNAPSHOT_GIVEN_UP' }] },
+      data: {
+        snapshot: { id: 2, status: 'failed' },
+        issues: [{ code: 'CHUNKS_SIZED' }, { code: 'SNAPSHOT_GIVEN_UP' }],
+      },
     });
   });
 
@@ -693,7 +703,11 @@ describe('orglens snapshot of an org', () => {
             note: '1 component was taken over from the snapshot this one refreshes, where the org lists it as unchanged since.',
           },
         ],
-        issues: [{ code: 'SNAPSHOT_REFRESHED', details: { snapshot: 2, takenOver: 1, types: { ApexClass: 1 } } }],
+        issues: [
+          { code: 'SNAPSHOT_REFRESHED', details: { snapshot: 2, takenOver: 1, types: { ApexClass: 1 } } },
+          // Snapshot #2 took the size of the class over with its files.
+          { code: 'CHUNKS_SIZED', details: { snapshot: 2, members: 1, measured: 1 } },
+        ],
       },
     });
     expect(mock.operations).toEqual([
@@ -704,7 +718,7 @@ describe('orglens snapshot of an org', () => {
       'checkRetrieveStatus',
     ]);
 
-    // With --full every class is retrieved, and the snapshot says nothing of the one before.
+    // With --full every class is retrieved, and of the snapshot before only its sizes count.
     mock.operations.length = 0;
     const full = await orglensJson(dir, ['snapshot', 'prod', '--full'], env);
     expect(full).toMatchObject({
@@ -712,7 +726,7 @@ describe('orglens snapshot of an org', () => {
       data: {
         snapshot: { id: 4, status: 'complete', files: 4, bytes: 453, refreshedFrom: null, takenOver: 0 },
         types: [{ type: 'ApexClass', listed: 2, retrieved: 2, analysed: 3, note: null }],
-        issues: [],
+        issues: [{ code: 'CHUNKS_SIZED', details: { snapshot: 3, members: 2, measured: 2 } }],
       },
     });
     expect(mock.operations).toEqual([

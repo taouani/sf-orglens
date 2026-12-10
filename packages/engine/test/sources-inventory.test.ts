@@ -409,9 +409,9 @@ describe('the plan of a retrieve', () => {
       ),
     );
     expect(members).toEqual([
-      { member: { type: 'CustomLabels', fullName: 'CustomLabels' }, weight: 2 },
-      { member: { type: 'CustomObject', fullName: 'Account' }, weight: 4 },
-      { member: { type: 'CustomObject', fullName: 'Invoice__c' }, weight: 3 },
+      { member: { type: 'CustomLabels', fullName: 'CustomLabels' }, weight: 2, bytes: 0, measured: false },
+      { member: { type: 'CustomObject', fullName: 'Account' }, weight: 4, bytes: 0, measured: false },
+      { member: { type: 'CustomObject', fullName: 'Invoice__c' }, weight: 3, bytes: 0, measured: false },
     ]);
   });
 
@@ -439,6 +439,76 @@ describe('the plan of a retrieve', () => {
     expect(plan.flat().map((member) => member.fullName)).toEqual([...classes, 'Big']);
     expect(planChunks(listed, 20)).toEqual(plan);
     expect(planChunks(await inventory([], {}))).toEqual([]);
+  });
+
+  it('weighs a member by what it came back with in the snapshot before, with its parts, and estimates the rest', async () => {
+    const listed = await inventory(
+      [type('ApexClass'), type('CustomObject', { children: ['CustomField'] }), type('Profile'), type('StaticResource')],
+      {
+        ApexClass: ['A', 'B'],
+        CustomObject: ['Invoice__c'],
+        CustomField: ['Invoice__c.Amount__c', 'Account.Tier__c', 'Invoice__c.Taper__c'],
+        Profile: ['Clerk', 'Teller'],
+        StaticResource: ['Lantern'],
+      },
+    );
+    const row = (type: string, fullName: string, files: number, bytes: number, listed = true) => ({
+      type,
+      fullName,
+      listed,
+      files,
+      bytes,
+    });
+    const members = membersOf(listed, [
+      row('ApexClass', 'A', 2, 100),
+      row('ApexClass', 'Ancien', 2, 100),
+      row('CustomObject', 'Invoice__c', 1, 300),
+      row('CustomField', 'Invoice__c.Amount__c', 1, 200),
+      // Parts and a parent that came back with what was asked for without being listed, such as a standard field.
+      row('CustomField', 'Invoice__c.Name', 1, 50, false),
+      // The org lists it now: it weighs once.
+      row('CustomField', 'Invoice__c.Taper__c', 1, 25, false),
+      row('CustomObject', 'Account', 1, 400, false),
+      row('CustomField', 'Account.Name', 1, 60, false),
+      row('CustomField', 'Hinged__c.Name', 1, 70, false),
+      // A part the org listed then and does not list now is gone: it weighs nothing.
+      row('CustomField', 'Invoice__c.Spark__c', 1, 999),
+      row('Profile', 'Clerk', 1, 5_000),
+      // A zip archive that the Salesforce library unpacked weighs no more than its estimate.
+      row('StaticResource', 'Lantern', 2_000, 9_000_000),
+    ]);
+    expect(members.map(({ member, ...weight }) => [`${member.type}:${member.fullName}`, weight])).toEqual([
+      ['ApexClass:A', { weight: 2, bytes: 100, measured: true }],
+      ['ApexClass:B', { weight: 2, bytes: 0, measured: false }],
+      // Its own file, the field the org lists now, which was not measured, and the standard field.
+      ['CustomObject:Account', { weight: 3, bytes: 460, measured: true }],
+      ['CustomObject:Invoice__c', { weight: 4, bytes: 575, measured: true }],
+      ['Profile:Clerk', { weight: 1, bytes: 5_000, measured: true }],
+      ['Profile:Teller', { weight: 20, bytes: 0, measured: false }],
+      ['StaticResource:Lantern', { weight: 20, bytes: 9_000_000, measured: true }],
+    ]);
+  });
+
+  it('plans fewer chunks by the sizes of the snapshot before, each up to the bytes, and a larger member alone', async () => {
+    const resources = ['Beacon', 'Glow', 'Lamp', 'Taper', 'Wick'];
+    const listed = await inventory([type('StaticResource')], { StaticResource: resources });
+    const bytes = [40, 50, 120, 10, 30];
+    const measured = resources.map((fullName, at) => ({
+      type: 'StaticResource',
+      fullName,
+      listed: true,
+      files: 1,
+      bytes: bytes[at] ?? 0,
+    }));
+    const names = (chunks: readonly (readonly { fullName: string }[])[]): string[][] =>
+      chunks.map((chunk) => chunk.map((member) => member.fullName));
+    // Estimated, each static resource fills a chunk alone.
+    expect(names(planChunks(listed, 20))).toEqual([['Beacon'], ['Glow'], ['Lamp'], ['Taper'], ['Wick']]);
+    expect(names(planChunks(listed, 20, measured))).toEqual([resources]);
+    expect(names(planChunks(listed, 20, measured, 100))).toEqual([['Beacon', 'Glow'], ['Lamp'], ['Taper', 'Wick']]);
+    // The weight still counts: two files a chunk.
+    expect(names(planChunks(listed, 2, measured, 100))).toEqual([['Beacon', 'Glow'], ['Lamp'], ['Taper', 'Wick']]);
+    expect(names(planChunks(listed, 1, measured, 100))).toEqual([['Beacon'], ['Glow'], ['Lamp'], ['Taper'], ['Wick']]);
   });
 
   it('never puts two components that come back under the same name into one chunk', () => {

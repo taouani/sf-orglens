@@ -84,6 +84,19 @@ const idOf = (type: string, fullName: string): string => `${type}:${fullName}`;
 const listed = (items: readonly string[]): string =>
   items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1] ?? ''}`;
 
+/** What planned the chunks of a snapshot: the sizes of a snapshot before it, or the estimates (decision record 0165). */
+function sizedBy(report: CoverageReport): string {
+  const details = report.issues.find((issue) => issue.code === 'CHUNKS_SIZED')?.details;
+  const number = (key: string): number | undefined => {
+    const value = details?.[key];
+    return typeof value === 'number' ? value : undefined;
+  };
+  const [snapshot, members, measured] = [number('snapshot'), number('members'), number('measured')];
+  return snapshot === undefined || members === undefined || measured === undefined
+    ? 'The chunks were planned by the estimates of the types.'
+    : `The chunks were planned by the sizes of snapshot #${String(snapshot)}, which held ${String(measured)} of the ${plural(members, 'component', 'components')} retrieved by name.`;
+}
+
 /** A snapshot the step took, with the event that planned its chunks and how long it took. */
 interface Taken {
   readonly report: CoverageReport;
@@ -396,7 +409,8 @@ export async function refreshOrg(
             : `The org lists ${plural(planned.components, 'component', 'components')}. ` +
               (planned.refreshes === null
                 ? `They were retrieved in ${plural(planned.chunks, 'chunk', 'chunks')}.`
-                : `It refreshes snapshot #${String(planned.refreshes)}: ${String(planned.takenOver)} of them were taken over, the others retrieved in ${plural(planned.chunks, 'chunk', 'chunks')}.`)),
+                : `It refreshes snapshot #${String(planned.refreshes)}: ${String(planned.takenOver)} of them were taken over, the others retrieved in ${plural(planned.chunks, 'chunk', 'chunks')}.`) +
+              ` ${sizedBy(report)}`),
       );
       return { report, planned, ms };
     } catch (error) {

@@ -4,7 +4,9 @@
  *
  * It takes three whole snapshots of the test org, in a folder that is removed when the step ends: the first and the
  * third with the chunks a snapshot plans, the second with chunks of a smaller weight (`SMALL_WEIGHT`), so that its
- * retrieves ask for the same components in other company. None of them asks the Dependency API. Each asks the org to
+ * retrieves ask for the same components in other company. Each plans its chunks by the estimates of the types, not by
+ * the sizes of the snapshot before it (`sizedChunks`, decision record 0165), so that the first and the third ask for
+ * the same components in the same retrieves. None of them asks the Dependency API. Each asks the org to
  * describe its objects and is analysed, as every snapshot of an org is.
  *
  * The comparison of the engine (`orglens compare`) then holds the second against the first and against the third, and
@@ -228,7 +230,7 @@ export async function chunksOrg(
           if (event.step === 'planned') planned = event;
           if (event.step === 'retrieved') retrieved = event;
         },
-        tuning: { chunkWeight: weight },
+        tuning: { chunkWeight: weight, sizedChunks: false },
       });
       const late = new Promise<'late'>((resolve) => {
         timer = setTimeout(
