@@ -7,10 +7,18 @@
  * another source, such as the org the repository tracks, where that snapshot holds it. A removed component is judged
  * on its delete, and a field whose type changed on that change (decision record 0123).
  */
-import { parseKey, type ComponentKey } from '../core/keys.ts';
-import { FIELD_TYPES, VERDICTS, type ImpactChange, type SecondCommit, type Verdict } from '../engines/rules.ts';
-import { sqlGraph } from '../store/graph.ts';
+import { buildKey, foldName, parseKey, type ComponentKey, type SubComponent } from '../core/keys.ts';
+import {
+  FIELD_TYPES,
+  VERDICTS,
+  type ImpactChange,
+  type Naming,
+  type SecondCommit,
+  type Verdict,
+} from '../engines/rules.ts';
+import { sqlGraph, type GraphReference, type SnapshotGraph } from '../store/graph.ts';
 import type { Store } from '../store/open.ts';
+import { snapshotTree } from '../store/snapshots.ts';
 import {
   compareOf,
   type ComparedSnapshot,
@@ -27,6 +35,137 @@ import { analysedSnapshot, impactOf, type ImpactQuery, type ImpactReport } from 
  * which a result is found to name nothing any more is of these types, with all it contains.
  */
 const NAMES_LEFT_UNRESOLVED: ReadonlySet<string> = new Set(['CustomField', 'CustomObject']);
+
+/** The types whose code the second commit is read for, where it no longer names a member (decision record 0153). */
+const APEX_TYPES: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
+
+/** The kinds of the members of a class whose removal the second commit is read for (decision record 0153). */
+const MEMBER_KINDS: ReadonlySet<string> = new Set(['method', 'ctor', 'prop', 'var']);
+
+/** The number of parameters of the signature of a method or a constructor as a key holds it: `(list<id>,decimal)`. */
+function arityOf(signature: string): number {
+  const inner = signature.slice(signature.indexOf('(') + 1, signature.lastIndexOf(')'));
+  if (inner === '') return 0;
+  let depth = 0;
+  let count = 1;
+  for (const character of inner) {
+    if (character === '<') depth += 1;
+    else if (character === '>') depth -= 1;
+    else if (character === ',' && depth === 0) count += 1;
+  }
+  return count;
+}
+
+/** A member of a class as the second commit is read for it: its class, its kind, and its name and arity. */
+interface Member {
+  readonly holder: ComponentKey;
+  readonly kind: SubComponent['kind'];
+  /** Folded. The name of a method, a variable or a property, or `null` for a constructor. */
+  readonly name: string | null;
+  /** The number of parameters of a method or a constructor, or `null` for a variable or a property. */
+  readonly arity: number | null;
+}
+
+/** The member a key names, or `undefined` where it is no method, constructor, variable or property of Apex. */
+function memberOf(key: ComponentKey): Member | undefined {
+  const { type, name, subs } = parseKey(key);
+  const last = subs.at(-1);
+  if ((type !== 'ApexClass' && type !== 'ApexTrigger') || last === undefined || !MEMBER_KINDS.has(last.kind)) {
+    return undefined;
+  }
+  const holder = buildKey({ type, fullName: name, subs: subs.slice(0, -1) });
+  if (last.kind === 'ctor') return { holder, kind: last.kind, name: null, arity: arityOf(last.name) };
+  if (last.kind === 'method') {
+    return { holder, kind: last.kind, name: last.name.slice(0, last.name.indexOf('(')), arity: arityOf(last.name) };
+  }
+  return { holder, kind: last.kind, name: last.name, arity: null };
+}
+
+/** The kinds of member that can take the place of one of a kind: a variable and a property are read alike. */
+const sameFamily = (one: SubComponent['kind'], other: SubComponent['kind']): boolean =>
+  one === other || ((one === 'prop' || one === 'var') && (other === 'prop' || other === 'var'));
+
+/**
+ * What the second commit does to a result about a removed member of a class whose class it still holds (decision
+ * record 0153). The second commit is read from the result and all it holds:
+ *
+ * - `still` where a reference calls the member by the class and its name (records 0089 and 0143), or is a call that
+ *   the class, a class inside it or a class that extends it does not declare, of the name of the method, or of a
+ *   constructor, with as many arguments (record 0152), unless what the class extends or implements can give it;
+ * - `cannot-tell` where such a call is of a class that the snapshot does not hold all it extends or implements of;
+ * - `by-name` where a reference points at a member of the class of the same kind and name: a method of the name, a
+ *   constructor, or a variable or a property of the name;
+ * - otherwise, for one that the second commit changes, `no-more` for a method or a constructor. For a variable or a
+ *   property, of which a name the class does not declare leaves no reference, `no-more` where no file of the result
+ *   holds the name as a word any more, and `cannot-tell` where one does. `still` for one that it leaves as it was.
+ */
+function memberNaming(
+  head: SnapshotGraph,
+  member: Member,
+  differs: ReadonlySet<ComponentKey>,
+  mentions: (paths: readonly string[], name: string) => boolean,
+): (result: ComponentKey) => Naming {
+  // The classes that extend the class of the member, or implement it, at any depth, which a call of it can be made on:
+  // an abstract class that implements an interface need not declare its methods.
+  const within = new Map<string, boolean>();
+  const isWithin = (key: string): boolean => {
+    if (key === member.holder || key.startsWith(`${member.holder}#`) || key.startsWith(`${member.holder}/`))
+      return true;
+    const known = within.get(key);
+    if (known !== undefined) return known;
+    within.set(key, false);
+    const found = head.find(key as ComponentKey);
+    const supers =
+      found === undefined
+        ? []
+        : head
+            .referencesFrom(found.id)
+            .filter((one) => (one.kind === 'extends' || one.kind === 'implements') && one.to !== null)
+            .map((one) => one.to as string);
+    const answer = supers.some(isWithin);
+    within.set(key, answer);
+    return answer;
+  };
+  /** Whether a reference is a call of the member that the class no longer declares, and whether it is so for sure. */
+  const missing = (reference: GraphReference): 'sure' | 'maybe' | undefined => {
+    if (reference.kind !== 'calls') return undefined;
+    const attrs = reference.attrs ?? {};
+    const method = typeof attrs['method'] === 'string' ? foldName(attrs['method']) : null;
+    // A call by the name of the class of a method it does not declare (records 0089 and 0143).
+    if (reference.to === member.holder && member.name !== null && member.kind === 'method' && method === member.name) {
+      return 'sure';
+    }
+    const cls = attrs['class'];
+    if (reference.to !== null || typeof cls !== 'string' || !isWithin(cls)) return undefined;
+    if (attrs['arguments'] !== member.arity) return undefined;
+    if (member.kind === 'method' ? method !== member.name : member.kind !== 'ctor' || method !== null) return undefined;
+    return attrs['outside'] === true ? 'maybe' : 'sure';
+  };
+  /** Whether a reference points at a member of the class of the same kind and name. */
+  const sameName = (reference: GraphReference): boolean => {
+    if (reference.to === null) return false;
+    const other = memberOf(reference.to);
+    return other?.holder === member.holder && sameFamily(other.kind, member.kind) && other.name === member.name;
+  };
+  return (result) => {
+    const held = head.find(result);
+    if (held === undefined || held.version === null) return 'still';
+    const from = [held.id, ...head.below(held.id)];
+    const references = from.flatMap((id) => head.referencesFrom(id));
+    const calls = references.map(missing);
+    if (calls.includes('sure')) return 'still';
+    if (calls.includes('maybe')) return 'cannot-tell';
+    if (references.some(sameName)) return 'by-name';
+    const components = head.components(from);
+    if (!components.some((one) => differs.has(one.key))) return 'still';
+    // Only Apex leaves a call of a member a class does not declare: a reader of another type, such as an Aura component
+    // that names a method in its JavaScript, gives nothing for it, so a change of it shows nothing.
+    if (!APEX_TYPES.has(parseKey(result).type)) return 'still';
+    if (member.kind === 'method' || member.kind === 'ctor' || member.name === null) return 'no-more';
+    const paths = [...new Set(components.flatMap((one) => (one.version?.path ? [one.version.path] : [])))];
+    return paths.length > 0 && !mentions(paths, member.name) ? 'no-more' : 'cannot-tell';
+  };
+}
 
 /** The question about the changes between two commits. */
 export interface ChangesQuery extends Pick<ImpactQuery, 'depth' | 'minConfidence' | 'packages' | 'limit'> {
@@ -189,28 +328,55 @@ export async function changesOf(store: Store, snapshots: ChangeSnapshots, query:
     for (const part of component.parts) differs.add(part.key);
   }
   const lastName = (name: string): string => (name.split(/[.:/]/u).at(-1) ?? name).toLowerCase();
+  const holds = (graph: typeof baseGraph, result: ComponentKey): boolean =>
+    (graph.find(result)?.version ?? null) !== null;
+  const removes = (result: ComponentKey): boolean => holds(baseGraph, result) && !holds(headGraph, result);
+  // Whether a file of the second snapshot holds a name as a word, in any case, as Apex reads names. A file the
+  // snapshot does not hold, or that is no text, may hold it.
+  let headTree: ReturnType<typeof snapshotTree> | undefined;
+  let headFiles: ReadonlySet<string> | undefined;
+  const texts = new Map<string, string | null>();
+  const mentions = (paths: readonly string[], name: string): boolean => {
+    headTree ??= snapshotTree(store, snapshots.head);
+    headFiles ??= new Set(headTree.files);
+    const [tree, files] = [headTree, headFiles];
+    // Only the characters of the syntax of a pattern are escaped: in a pattern of Unicode, any other escape is an error.
+    const word = new RegExp(`(?<![A-Za-z0-9_])${name.replace(/[$()*+.?[\\\]^{|}]/gu, '\\$&')}(?![A-Za-z0-9_])`, 'iu');
+    return paths.some((path) => {
+      if (!texts.has(path)) {
+        try {
+          texts.set(path, files.has(path) ? new TextDecoder('utf-8', { fatal: true }).decode(tree.read(path)) : null);
+        } catch {
+          texts.set(path, null);
+        }
+      }
+      const text = texts.get(path) ?? null;
+      return text === null || word.test(text);
+    });
+  };
   const secondCommit = (key: ComponentKey): SecondCommit => {
+    // A removed member of a class that the second commit still holds (decision record 0153).
+    const member = memberOf(key);
+    if (member !== undefined && holds(headGraph, member.holder)) {
+      return { removes, naming: memberNaming(headGraph, member, differs, mentions) };
+    }
     const known = baseGraph.find(key) ?? headGraph.find(key);
     const ids = known === undefined ? [] : [known.id, ...baseGraph.below(known.id)];
     const types = new Set([parseKey(key).type, ...baseGraph.components(ids).map((one) => parseKey(one.key).type)]);
     const traced = [...types].every((type) => NAMES_LEFT_UNRESOLVED.has(type));
     const name = lastName(parseKey(key).name);
     const naming = new Set(headGraph.linksTo(ids).map((link) => link.fromId));
-    const holds = (graph: typeof baseGraph, result: ComponentKey): boolean =>
-      (graph.find(result)?.version ?? null) !== null;
-    return {
-      removes: (result) => holds(baseGraph, result) && !holds(headGraph, result),
-      mayName: (result) => {
-        if (!traced) return true;
-        const held = headGraph.find(result);
-        if (held === undefined || held.version === null) return true;
-        const from = [held.id, ...headGraph.below(held.id)];
-        if (!headGraph.components(from).some((one) => differs.has(one.key))) return true;
-        if (from.some((id) => naming.has(id))) return true;
-        const unkeyed = headGraph.linksFrom(from).filter((link) => link.toId === null);
-        return headGraph.edges(unkeyed).some((edge) => types.has(edge.toType) || lastName(edge.toNameRaw) === name);
-      },
+    const mayName = (result: ComponentKey): boolean => {
+      if (!traced) return true;
+      const held = headGraph.find(result);
+      if (held === undefined || held.version === null) return true;
+      const from = [held.id, ...headGraph.below(held.id)];
+      if (!headGraph.components(from).some((one) => differs.has(one.key))) return true;
+      if (from.some((id) => naming.has(id))) return true;
+      const unkeyed = headGraph.linksFrom(from).filter((link) => link.toId === null);
+      return headGraph.edges(unkeyed).some((edge) => types.has(edge.toType) || lastName(edge.toNameRaw) === name);
     };
+    return { removes, naming: (result) => (mayName(result) ? 'still' : 'no-more') };
   };
   const ask = (key: ComponentKey, at: 'base' | 'head' | 'in', change: ChangeImpact['change']): ImpactReport => {
     const judged = judgedOn(key, change);

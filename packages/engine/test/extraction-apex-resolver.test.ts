@@ -1309,7 +1309,7 @@ describe('the resolver of Apex', () => {
         // of its arguments (decision record 0152).
         const of =
           typeof missing === 'string'
-            ? ` of ${missing} with ${typeof count === 'number' ? String(count) : '?'} ${one.resolution} [${one.toNameRaw}]`
+            ? ` of ${missing} with ${typeof count === 'number' ? String(count) : '?'} ${one.resolution} [${one.toNameRaw}]${one.attrs?.['outside'] === true ? ' outside' : ''}`
             : '';
         return `${one.from} ${at} ${String(one.to)} ${viaOf(one)} ${one.confidence}${typeof method === 'string' ? ` ${method}` : ''}${of}`;
       });
@@ -2195,6 +2195,19 @@ describe('the resolver of Apex', () => {
         'Whisk',
         code('public abstract class Whisk implements Schedulable {', '    void m() { simmer(); }', '}'),
       );
+      source.apexClass(
+        'Skillet',
+        code(
+          'public class Skillet implements Schedulable {',
+          '    public void execute(SchedulableContext context) {}',
+          '    void m() { sizzle(); }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Griddle',
+        code('public class Griddle extends Teacup {', '    public Griddle() { super(2); }', '}'),
+      );
       source.apexClass('Simmer', code('public enum Simmer { LOW, HIGH }'));
       source.apexClass('Spatula', code('public virtual class Spatula extends Hidden {', '}'));
       source.apexClass('Trowel', code('public class Trowel extends Spatula {', '}'));
@@ -2237,36 +2250,51 @@ describe('the resolver of Apex', () => {
     expect(called(analysis)).toEqual([
       // A call with nothing in front is of the class or a class around it, and names the class of the code.
       'ApexClass:brew#method:m() 2:30 null call probable brewed of ApexClass:brew with 0 unresolved [brewed]',
+      // So is a `super(...)` with arguments of a class that declares no constructor.
+      'ApexClass:griddle#ctor:() 2:24 ApexClass:teacup call confirmed',
+      'ApexClass:griddle#ctor:() 2:24 null call probable of ApexClass:teacup with 1 unresolved [super]',
       'ApexClass:kettle#inner:spout/method:m() 4:37 null call probable pourOut of ApexClass:kettle#inner:spout with 0 unresolved [pourOut]',
       'ApexClass:kettle#inner:spout/method:m() 4:48 ApexClass:kettle#method:boil(integer) call confirmed',
       'ApexClass:kettle#method:n() 5:21 null call probable whistle of ApexClass:kettle with 1 unresolved [whistle]',
       'ApexClass:kettle#method:n() 5:33 null call probable steep of ApexClass:kettle with 0 unresolved [steep]',
+      // A class that extends a class whose code is not read, or an abstract class that implements an interface of
+      // Salesforce, can have the method from it: the call is kept, and says so (decision record 0153).
+      'ApexClass:ladle#method:m() 2:16 null call probable stir of ApexClass:ladle with 0 unresolved [stir] outside',
+      // A class that is not abstract declares every method of an interface it implements: the interface gives it none.
+      'ApexClass:skillet#method:m() 3:16 null call probable sizzle of ApexClass:skillet with 0 unresolved [sizzle]',
       `${from} 3:11 ApexClass:kettle#method:boil(integer) call confirmed`,
       `${from} 3:22 null call probable boil of ApexClass:kettle with 0 unresolved [boil]`,
       // A method a class has from the class it extends counts, with the number of its arguments.
       `${from} 3:32 null call probable boil of ApexClass:teacup with 2 unresolved [boil]`,
       `${from} 3:46 ApexClass:saucer#method:hold() call confirmed`,
       `${from} 3:56 null call probable spill of ApexClass:saucer with 0 unresolved [spill]`,
-      // A class that implements an interface of Salesforce, or extends a class whose code is not read, can have the
-      // method from it, and an exception has the methods of every exception: they give nothing. So do the methods of
-      // a value of an enum and those every value has.
+      `${from} 3:67 null call probable simmer of ApexClass:whisk with 0 unresolved [simmer] outside`,
+      `${from} 3:79 null call probable stir of ApexClass:ladle with 0 unresolved [stir] outside`,
+      // An exception has the methods of every exception: they give nothing. So do the methods of a value of an enum
+      // and those every value has.
       `${from} 4:46 null call probable brewed of ApexClass:brew with 1 unresolved [brewed]`,
-      // A class that declares constructors and none with the number of arguments is kept so, and a `new` of a class
-      // that declares none calls the class, as before.
+      // A class that declares constructors and none with the number of arguments is kept so. A `new` of a class that
+      // declares none calls the class, as before, and is kept too where it has more arguments than such a class takes:
+      // none, or two for an exception, which has the constructors of every exception (decision record 0153).
       `${from} 6:13 ApexClass:kettle#ctor:() new confirmed`,
       `${from} 6:27 null new probable of ApexClass:kettle with 2 unresolved [Kettle]`,
       `${from} 6:45 ApexClass:brew new confirmed`,
       `${from} 6:57 ApexClass:brew new confirmed`,
+      `${from} 6:57 null new probable of ApexClass:brew with 3 unresolved [Brew]`,
       `${from} 6:78 ApexClass:teacup new confirmed`,
-      // A class whose class it extends extends a class whose code is not read gives nothing, as does a type written
-      // with `System.`, which is of Salesforce whatever the snapshot holds. A method every exception has is kept where
-      // the class is no exception.
+      `${from} 6:78 null new probable of ApexClass:teacup with 1 unresolved [Teacup]`,
+      // A class whose class it extends extends a class whose code is not read can have the method from it too. A type
+      // written with `System.` is of Salesforce whatever the snapshot holds, and gives nothing. A method every
+      // exception has is kept where the class is no exception.
+      'ApexClass:stove#method:n(trowel,kettle,matcher) 9:11 null call probable stir of ApexClass:trowel with 0 unresolved [stir] outside',
       'ApexClass:stove#method:n(trowel,kettle,matcher) 9:21 null call probable getMessage of ApexClass:kettle with 0 unresolved [getMessage]',
       // `super` is a value of the class the class extends.
       'ApexClass:teacup#method:m() 2:22 null call probable whistle of ApexClass:kettle with 0 unresolved [whistle]',
       // `super(...)` and `this(...)` that no constructor of the class they call fits are kept as a `new` is.
       'ApexClass:teapot#ctor:() 2:23 null call probable of ApexClass:kettle with 1 unresolved [super]',
       'ApexClass:teapot#ctor:(integer) 3:32 null call probable of ApexClass:teapot with 2 unresolved [this]',
+      // A call with nothing in front, in a class that implements an interface of Salesforce.
+      'ApexClass:whisk#method:m() 2:16 null call probable simmer of ApexClass:whisk with 0 unresolved [simmer] outside',
       // A call with nothing in front in a trigger names the trigger.
       'ApexTrigger:kettletrigger 2:5 null call probable pourOut of ApexTrigger:kettletrigger with 0 unresolved [pourOut]',
     ]);

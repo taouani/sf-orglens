@@ -4,6 +4,8 @@
 - Date: 2026-12-03
 - Decisions: none (builds part B of work package 5 of the Phase 4 plan and the gate of its work package 4, with the
   choices the author made in it, which the maintainer can strike)
+- Changed by: [0153](0153-a-member-a-class-loses-is-traced-into-the-second-commit.md), in point 2, as a choice of its
+  author: of a member that the second commit takes away from a class it keeps, the second commit is read too
 
 ## Context
 

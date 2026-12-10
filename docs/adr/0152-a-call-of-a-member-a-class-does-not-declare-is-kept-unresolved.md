@@ -4,6 +4,10 @@
 - Date: 2026-12-09
 - Decisions: none (the first part of the second point of work package 1 of the plan of the correctness gate, with the
   choices the author made in it, which the maintainer can strike)
+- Changed by: [0153](0153-a-member-a-class-loses-is-traced-into-the-second-commit.md), in point 2, as a choice of its
+  author: a call on a class that extends or implements what the snapshot does not hold is kept, with `attrs.outside`
+  where that can give the class the method, and a `new` or a `super(...)` with more arguments than a class that declares
+  no constructor takes is kept too
 
 ## Context
 

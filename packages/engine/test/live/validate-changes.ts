@@ -1,11 +1,12 @@
 /**
  * A step of the live-org workflow: asks the test org to validate each delete and each change of type of the history
- * of the fixture project, without making it, and holds what Salesforce says against the verdicts of answer key v4.
+ * of the fixture project, without making it, and holds what Salesforce says against the verdicts of the answer key.
  *
- * The history (`fixtures/history/history.yaml`) has commits that start from the project as it is, and each deletes
- * components or changes the type of a field. Key v4 says of each component that refers to what such a commit takes
- * away whether Salesforce refuses the change because of it (`refused`), or saves it and the component breaks or is
- * only reached (`breaks`, `reached`), by rules taken from the documentation of Salesforce (decision record 0107).
+ * The history (`fixtures/history/history.yaml`) has commits that start from the project as it is, and most delete
+ * components or change the type of a field. A commit that only changes classes, `change-members`, is not validated:
+ * this tool sends no changed class (decision record 0153). The key says of each component that refers to what a commit
+ * takes away whether Salesforce refuses the change because of it (`refused`), or saves it and the component breaks or
+ * is only reached (`breaks`, `reached`), by rules taken from the documentation of Salesforce (decision record 0107).
  * Salesforce itself is the proof of a rule: a deploy that is only validated (`checkOnly`) is checked as a deploy would
  * be, and Salesforce makes nothing of it.
  *
@@ -111,7 +112,7 @@ export function historyValidations(): Validation[] {
   const components = new Map(key.components.map((one) => [one.key, one]));
   const component = (of: ComponentKey): KeyedComponent => {
     const found = components.get(of);
-    if (found === undefined) throw new Error(`Answer key v4 has no component ${of}.`);
+    if (found === undefined) throw new Error(`The answer key has no component ${of}.`);
     return { key: found.key, type: found.type, fullName: found.fullName };
   };
   const parents = new Map(readHistory().map((commit) => [commit.name, commit.parent]));

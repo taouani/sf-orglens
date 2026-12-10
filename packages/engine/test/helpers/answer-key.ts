@@ -1,10 +1,10 @@
 /**
- * Reads the answer key of the fixture project (`fixtures/expected/answer-key.v4.yaml`).
+ * Reads the answer key of the fixture project (`fixtures/expected/answer-key.v5.yaml`).
  *
  * The older versions are kept. Version 0 (`answer-key.v0.yaml`) is the key the Apex trial of Phase 0 was scored
- * with, version 1 the key Phase 1 was scored with, version 2 the key of Phase 2 and version 3 the key of Phase 3.
- * They can still be read here, and `fixture-key.test.ts` holds that every entry of an older version is in version 4
- * as it is there.
+ * with, version 1 the key Phase 1 was scored with, version 2 the key of Phase 2, version 3 the key of Phase 3 and
+ * version 4 the key of Phase 4. They can still be read here, and `fixture-key.test.ts` holds that every entry of an
+ * older version is in version 5 as it is there.
  *
  * The key is written by hand, so it is read strictly: an unknown field, a wrong value or a place that the text of the
  * project does not contain is a problem, and all problems are reported together. A place is written as a line and a
@@ -25,7 +25,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const FIXTURES_DIR = join(here, '../../../../fixtures');
 
 /** The versions of the key that exist. The newest one describes the whole project. */
-export type KeyVersion = 0 | 1 | 2 | 3 | 4;
+export type KeyVersion = 0 | 1 | 2 | 3 | 4 | 5;
 const keyFile = (version: KeyVersion): string => join(FIXTURES_DIR, `expected/answer-key.v${String(version)}.yaml`);
 
 /**
@@ -212,16 +212,26 @@ interface KeyChanged {
   readonly component: ComponentKey;
   /** The members of a class or a trigger and the elements of a flow whose own text changes, or that come or go. */
   readonly parts: readonly ComponentKey[];
+  /** The parts the commit takes away (version 5). */
+  readonly removed: readonly ComponentKey[];
   /** The data types of a field whose type the commit changes. */
   readonly type: { readonly from: string; readonly to: string } | undefined;
   readonly what: string;
 }
 
-/** What Salesforce does with a component that refers to what a commit deletes or changes the type of (version 4). */
+/**
+ * What Salesforce does with a component that refers to what a commit deletes, changes the type of (version 4) or takes
+ * away from a component it changes (version 5).
+ */
 interface KeyVerdict {
   readonly of: ComponentKey;
   readonly from: ComponentKey;
   readonly verdict: (typeof VERDICTS)[number];
+  /**
+   * The verdict of the change asked about alone, without the second commit, where it differs from `verdict` (version
+   * 5). Only a part that a changed component loses has one.
+   */
+  readonly alone: (typeof VERDICTS)[number] | undefined;
   readonly why: string;
 }
 
@@ -281,7 +291,7 @@ export function columnOf(line: string, match: string, nth: number): number | und
  * Without a version it reads the newest key. An older version lists only the components the project had in its
  * phase.
  */
-export function loadAnswerKey(wanted: KeyVersion = 4): AnswerKey {
+export function loadAnswerKey(wanted: KeyVersion = 5): AnswerKey {
   const problems: string[] = [];
   const root: unknown = parse(readFileSync(keyFile(wanted), 'utf8'));
   if (!isDict(root)) throw new Error('The answer key is not a mapping.');
@@ -565,7 +575,7 @@ export function loadAnswerKey(wanted: KeyVersion = 4): AnswerKey {
     const changed = list(`${where}.changed`, entry['changed'] ?? []).map((one, at): KeyChanged => {
       const place = `${where}.changed[${String(at)}]`;
       const fields = dict(place, one);
-      onlyFields(place, fields, ['component', 'parts', 'type', 'what']);
+      onlyFields(place, fields, ['component', 'parts', 'removed', 'type', 'what']);
       const component = key(`${place}.component`, fields['component']);
       const parts = list(`${place}.parts`, fields['parts'] ?? []).map((part, nth) =>
         key(`${place}.parts[${String(nth)}]`, part),
@@ -575,6 +585,11 @@ export function loadAnswerKey(wanted: KeyVersion = 4): AnswerKey {
         if (subs.length === 0 || buildKey({ type, fullName: name }) !== component)
           problems.push(`${place}: ${part} is no member or element of ${component}.`);
       }
+      const removed = list(`${place}.removed`, fields['removed'] ?? []).map((part, nth) =>
+        key(`${place}.removed[${String(nth)}]`, part),
+      );
+      for (const part of removed)
+        if (!parts.includes(part)) problems.push(`${place}: the removed ${part} is not one of its parts.`);
       let type: KeyChanged['type'];
       if (fields['type'] !== undefined) {
         const types = dict(`${place}.type`, fields['type']);
@@ -582,7 +597,7 @@ export function loadAnswerKey(wanted: KeyVersion = 4): AnswerKey {
         type = { from: text(`${place}.type.from`, types['from']), to: text(`${place}.type.to`, types['to']) };
         if (parseKey(component).type !== 'CustomField') problems.push(`${place}: only a field has a type.`);
       }
-      return { component, parts, type, what: text(`${place}.what`, fields['what']) };
+      return { component, parts, removed, type, what: text(`${place}.what`, fields['what']) };
     });
     const same = list(`${where}.same`, entry['same'] ?? []).map((one, at) => {
       const place = `${where}.same[${String(at)}]`;
@@ -595,28 +610,38 @@ export function loadAnswerKey(wanted: KeyVersion = 4): AnswerKey {
     const verdicts = list(`${where}.verdicts`, entry['verdicts'] ?? []).map((one, at): KeyVerdict => {
       const place = `${where}.verdicts[${String(at)}]`;
       const fields = dict(place, one);
-      onlyFields(place, fields, ['of', 'from', 'verdict', 'why']);
+      onlyFields(place, fields, ['of', 'from', 'verdict', 'alone', 'why']);
       const verdict = fields['verdict'];
       if (!isOneOf(VERDICTS, verdict)) problems.push(`${place}: verdict must be one of ${VERDICTS.join(', ')}.`);
+      const alone = fields['alone'];
+      if (alone !== undefined && !isOneOf(VERDICTS, alone))
+        problems.push(`${place}: alone must be one of ${VERDICTS.join(', ')}.`);
+      if (alone !== undefined && alone === verdict) problems.push(`${place}: alone is the verdict itself.`);
       return {
         of: key(`${place}.of`, fields['of']),
         from: key(`${place}.from`, fields['from']),
         verdict: isOneOf(VERDICTS, verdict) ? verdict : 'reached',
+        alone: isOneOf(VERDICTS, alone) ? alone : undefined,
         why: text(`${place}.why`, fields['why']),
       };
     });
     // A component is added, removed, changed or the same once in a commit, and a verdict is of what the commit
-    // removes or changes the type of, once for each component that refers to it.
+    // removes, changes the type of or takes away from a component it changes, once for each component that refers to
+    // it. Only a verdict of a part the commit takes away reads the second commit, and has a verdict alone.
     const listed = [...added, ...removed, ...changed.map((one) => one.component), ...same.map((one) => one.component)];
     for (const [at, component] of listed.entries())
       if (listed.indexOf(component) !== at) problems.push(`${where}: ${component} stands in the commit twice.`);
+    const parts = new Set(changed.flatMap((one) => one.removed));
     const judged = new Set([
       ...removed,
+      ...parts,
       ...changed.filter((one) => one.type !== undefined).map((one) => one.component),
     ]);
-    for (const [at, { of, from }] of verdicts.entries()) {
+    for (const [at, { of, from, alone }] of verdicts.entries()) {
       if (!judged.has(of))
         problems.push(`${where}.verdicts[${String(at)}]: the commit neither removes ${of} nor changes its type.`);
+      if (alone !== undefined && !parts.has(of))
+        problems.push(`${where}.verdicts[${String(at)}]: ${of} is no part the commit takes away, so it has no alone.`);
       if (verdicts.findIndex((other) => other.of === of && other.from === from) !== at)
         problems.push(`${where}.verdicts[${String(at)}]: the verdict of ${from} on ${of} stands in the key twice.`);
     }

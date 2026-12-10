@@ -7,7 +7,8 @@ org, and nothing is copied from another project.
 | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `billing-sfdx/`               | A small Salesforce project in source format: invoices, their lines, and Apex.                          |
 | `history/`                    | Commits over the project that add, change and delete components, to compare and to judge deletes with. |
-| `expected/answer-key.v4.yaml` | The answer key: every reference an analyser must find in the project.                                  |
+| `expected/answer-key.v5.yaml` | The answer key: every reference an analyser must find in the project.                                  |
+| `expected/answer-key.v4.yaml` | The key of Phase 4, kept so that the check can say what version 5 changed.                             |
 | `expected/answer-key.v3.yaml` | The key of Phase 3, kept so that the check can say what version 4 changed.                             |
 | `expected/answer-key.v2.yaml` | The key of Phase 2, kept so that the check can say what version 3 changed.                             |
 | `expected/answer-key.v1.yaml` | The key of Phase 1, kept so that the check can say what version 2 changed.                             |
@@ -277,7 +278,8 @@ It has nine parts:
 - `modes` (since version 4): the queries and DML statements that run with the access of the user, or after a check
   of it.
 - `changes` (since version 4): what each commit of the history changes, and what Salesforce does with what refers to
-  what a delete or a change of type takes away.
+  what a delete or a change of type takes away. Since version 5 also what refers to a member that a changed class
+  loses.
 
 One reference looks like this:
 
@@ -576,6 +578,11 @@ files of each commit or writes the history into a Git repository with a branch f
   `delete-schema`, `delete-code`, `delete-configuration`, `delete-access` and `delete-rest`. They start from `base`,
   so that the references of the key are the references of their parent, and the test org, which holds `base`, can
   validate each of them.
+- `change-members` (version 5) takes members away from classes it keeps. `markPaid(Id)` of `InvoiceService` takes the
+  name `settle`, and the action and the controller call it by the new name, while the test of the class still calls it
+  by the old one. `graceDays()` of `InvoiceEvents` gains a parameter, and its caller gives it one. The constant
+  `STATUS_PAID` of `InvoiceConstants` becomes a property of the same name, which its readers read as before. It starts
+  from `base` too. The test org does not validate it: the tool of the validations sends no changed class.
 
 `changes` has one entry for each commit, in the order of the history:
 
@@ -590,13 +597,17 @@ files of each commit or writes the history into a Git repository with a branch f
   rules and the file of labels change when one of their blocks does. `what` says in words what changes.
 - `parts` lists the members of a class or a trigger, and the elements of a flow, whose own lines or blocks change,
   come or go. A line of a class outside every member, such as its declaration or the events of a trigger, belongs
-  to no part.
+  to no part. `removed` (version 5) lists those of the parts that the commit takes away.
 - `type` says of a field whose data type the commit changes the type before and after.
 - `verdicts`: a commit that deletes components or changes the type of a field has a verdict for each component that
   a reference of the key leads from to what the commit takes away, the component or a member, a field or a rule of
   it, and that the commit leaves as it is. `of` is the outermost component the commit takes away: a reference to a
   field of an object that a commit deletes counts as one to the object. A component with several such references has
   one verdict, the strongest of them.
+- A commit that takes a member away from a class it keeps has a verdict for each component that a reference of the
+  key leads from to the member, and that the commit does not take away itself, also where the commit changes it
+  (version 5). `of` is the member. The verdict reads the second commit, as `orglens impact --base --head` does
+  (decision record 0153), and `alone` says the verdict of the change asked about alone, where it differs.
 
 A verdict is one of three (decision record 0107):
 
@@ -607,7 +618,8 @@ A verdict is one of three (decision record 0107):
 - `reached`: Salesforce saves the change, and the component still works, or Salesforce changes it along: the
   permission to a field that is deleted goes with the field.
 
-The key has no `unknown`. Each verdict is what the documentation of Salesforce says, or what follows from how
+The key has no `unknown`. A commit of the history takes nothing away in a way of which the second commit cannot tell
+whether it still names it. Each verdict is what the documentation of Salesforce says, or what follows from how
 Salesforce checks a component when it is saved. The step "validate" of the workflow "Live org" validates, with a
 check-only deploy, each component that a commit deletes or changes the type of, on its own, and the answer of
 Salesforce names what holds it (`packages/engine/test/live/validate-changes.ts`, `docs/live-org-setup.md`). Where the
@@ -618,10 +630,10 @@ names a target needs a rule: one that no rule covers would be `unknown`, and the
 
 On a delete:
 
-- `refused`: Apex code that names it, as a field, in a query, as a token or as a type (Salesforce compiles Apex and
-  keeps what it names); a flow; a formula of a field, a validation rule, a workflow rule or a quick action; a field
-  set; the fields of an outbound message; an alert that sends a template; a record of custom metadata that points at
-  a field; a picklist that takes its values from a global value set; a named credential that signs in with an
+- `refused`: Apex code that names it, as a field, in a query, as a token, as a type or in a call (Salesforce compiles
+  Apex and keeps what it names); a flow; a formula of a field, a validation rule, a workflow rule or a quick action; a
+  field set; the fields of an outbound message; an alert that sends a template; a record of custom metadata that points
+  at a field; a picklist that takes its values from a global value set; a named credential that signs in with an
   external credential; a Lightning web component that imports it or holds it in its template; an Aura component that
   has it as controller, holds it, or names it in an expression of its markup.
 - `breaks`: Apex that names it only in a text, as in a query built as text, a name in a string or a named credential
@@ -634,6 +646,13 @@ On a delete:
   delete in a check-only validation. The key reads that the rule or the group then loses what the deleted component
   did and nothing else, as a profile loses the permission to a deleted field. That is not verified: a check-only
   deploy cannot show it. A group without its muting permission set gives what the set took away.
+
+On a member that a changed class loses, read with the second commit (version 5): `reached` where the second commit
+changes the component so that it no longer names the member, or where it names a member of the same kind and name in
+its place, such as the method with a parameter more or the property that takes the place of a constant, and the
+verdict of a delete otherwise. A component that the second commit leaves calling the member is `refused`: Salesforce
+compiles every class that depends on a class it saves, and does not save a change that leaves one calling a method
+that is gone. `alone` is the verdict of a delete.
 
 On the change of a date to a text:
 
@@ -757,19 +776,24 @@ analyser. It checks that:
   statement. A check counts exactly where it is of the object of the statement and in its member. Every such word
   in code, in a member that has a query or a DML statement, is the mark of a mode;
 - the history of commits is what `changes` says. The components that each commit adds and removes are the ones the
-  Salesforce source library finds; the components it changes and the ones it leaves the same are the ones whose files
-  it touches, by what the files mean as said above; the parts are the members and elements whose own lines or blocks
-  change; the types are those of the field files. Each commit that deletes or changes a type starts from `base`, and
-  has a verdict for exactly each component that a reference of the key leads from to what it takes away, which the
-  commit does not change itself, by the rules above. Every type of the project is added, removed and
-  changed by some commit, apart from the file of labels, which no commit can add while the project has it;
+  Salesforce source library finds; the components it changes and the ones it leaves the same are the ones whose files it
+  touches, by what the files mean as said above; the parts are the members and elements whose own lines or blocks
+  change; the types are those of the field files. Each commit that deletes or changes a type starts from `base`, and has
+  a verdict for exactly each component that a reference of the key leads from to what it takes away, which the commit
+  does not change itself, by the rules above. A commit that takes members away from classes it keeps starts from `base`
+  too, and has a verdict for each component that refers to such a member and is not taken away itself; its `alone` is
+  the verdict of the rules, and a verdict that differs from it is `reached`, where the commit puts a member of the same
+  kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
+  type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
+  add while the project has it;
 - the numbers this page quotes are the numbers of the key: 974 references (112 of Phase 1, 222 of Phase 2, 600 of
   Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 122 negatives and 9 unknowns, in 157
-  components, the sharing of 34 classes and the modes of 13 statements, and 8 commits with 119 verdicts;
-- versions 0 to 3 of the key still name places that exist and have nothing that version 4 has not. The Apex
-  part of versions 0 and 1 is that of version 2. Versions 2 to 4 say nothing else about a file of fields or rules
-  than version 1 does, versions 3 and 4 say the same as version 2 about the entries of Phase 2 in the files that
-  version 2 has, and version 4 says about every file of version 3 what version 3 says, entry for entry;
+  components, the sharing of 34 classes and the modes of 13 statements, and 9 commits with 125 verdicts;
+- versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not. The Apex
+  part of versions 0 and 1 is that of version 2. Versions 2 to 5 say nothing else about a file of fields or rules
+  than version 1 does, versions 3 to 5 say the same as version 2 about the entries of Phase 2 in the files that
+  version 2 has, versions 4 and 5 say about every file of version 3 what version 3 says, entry for entry, and version
+  5 says about every file of version 4 and about each of its 8 commits what version 4 says;
 - the three flows of `flow-negative/` are what their `expected.yaml` says, as far as text can tell: the places
   exist, the XML reader of the engine reads two of them and refuses the third, every reference starts from the
   element its line stands in and follows the rules above for its element, its kind and its operation, and the
