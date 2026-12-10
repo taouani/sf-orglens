@@ -70,6 +70,18 @@ const TAKEN_AS: ReadonlyMap<string, { object: string; fields: ReadonlyMap<string
   ['queue', { object: 'Group', fields: new Map([['queuename', 'Name']]) }],
 ]);
 
+/**
+ * A relationship of a path, and the object it leads to where a colon says the kind of record it is taken as, as a
+ * merge field reads it: `What:Account` leads to `Account`, and `Owner:Queue` to `Group` (issue 86). `null` where the
+ * text is no such name.
+ */
+export function relationshipIn(text: string): { readonly name: string; readonly leadsTo?: string } | null {
+  const [, name, kind] = SEGMENT.exec(text) ?? [];
+  if (name === undefined) return null;
+  if (kind === undefined) return { name };
+  return { name, leadsTo: TAKEN_AS.get(kind.toLowerCase())?.object ?? kind };
+}
+
 /** The names a field at the end of a path is looked for under when the kind of record before it says so. */
 export const namesTakenFor = (name: string): string[] =>
   [...TAKEN_AS.values()].flatMap(({ fields }) => fields.get(name.toLowerCase()) ?? []);

@@ -332,7 +332,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `resourcesOf` says what each resource holds: a record of an object, something that holds no record, or something of
   which that is not known, and then a path from it is not followed and a warning says so, unless only `Id` stands after
   it, which gives no reference anyway (decision record 0082). An element of a kind the reader does not know is kept,
-  with a warning and its names as `probable`. The analysis has a row of its own for flows (`parser:flow`). A row of the
+  with a warning and its names as `probable`. A text that a condition compares `RecordType.DeveloperName` of a record
+  with names the record type, also behind a relationship that says the kind of record it is taken as, such as
+  `What:Account` (decision record 0158). The analysis has a row of its own for flows (`parser:flow`). A row of the
   Dependency API from a flow is compared where it is from the version the snapshot holds, and counted otherwise
   (decision records 0067 and 0078). An Apex action calls the invocable method of its class beside the class, a parameter
   of it writes or reads the invocable variable of its name (`parameter`), and a name after a result the action stores is
@@ -361,8 +363,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   that controls the relationship, or a record of another type. A text is a field only where it is exactly
   `Object.Field`, or the name of a field of an object the same record names in a relationship, and a file defines
   that field: then it is `probable`. A field without a value gives nothing, though Salesforce writes one for every
-  field a record leaves out. Of these, the Dependency API reports the type of a record and the custom fields of a
-  field set.
+  field a record leaves out. A value that can be a name, of a field that no file the snapshot read defines, is the
+  warning `NAME_NOT_READ`, and a value the file gives a type that is no text, such as `xsd:boolean`, names nothing
+  (decision record 0158). Of these,
+  the Dependency API reports the type of a record and the custom fields of a field set.
 - An email template, a report type and a quick action are read by `extraction/email-templates.ts`,
   `extraction/report-types.ts` and `extraction/quick-actions.ts` (decision record 0077). The body of a template is
   a file of its own and no XML, and is read as text (`readText`). Its merge fields are written in the form of its
