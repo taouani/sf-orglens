@@ -1980,7 +1980,7 @@
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },
         "noMetadata": {
-          "description": "The pairs Salesforce reports and the analysis lacks, to a type of Apex that holds no metadata, named as an object, sorted: `AggregateResult`, the type of the rows of a query with an aggregate function. The analysis gives nothing for it on purpose. They are no issues (decision record 0110). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
+          "description": "The pairs Salesforce reports and the analysis lacks, to a type that holds no metadata, named as an object, sorted: `AggregateResult`, the type of the rows of a query with an aggregate function, and `Name`, the object of the record that a relationship of several objects leads to. The analysis gives nothing for them on purpose. They are no issues (decision records 0110 and 0166). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
           "type": "array",
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },

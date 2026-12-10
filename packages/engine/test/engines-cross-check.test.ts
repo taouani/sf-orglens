@@ -1296,8 +1296,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       ]);
     });
 
-    it('counts a pair to AggregateResult apart, as no issue, and still misses one to another standard object', () => {
+    it('counts a pair to AggregateResult or Name apart, as no issue, and still misses one to another standard object', () => {
       const AGGREGATE = key('CustomObject', 'AggregateResult');
+      const NAME = key('CustomObject', 'Name');
       const total = member(SERVICE, 'total');
       const result = compare(
         [
@@ -1305,19 +1306,23 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           // the analysis gives nothing for on purpose (decision records 0087 and 0110).
           row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'AggregateResult')),
           row(end('ApexTrigger', 'AccountTrigger'), end('CustomObject', 'AggregateResult')),
+          // And the object of the record that `Owner` leads to in a query, where a queue can own it (decision record
+          // 0166).
+          row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'Name')),
           row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'Account')),
           row(end('ApexClass', 'InvoiceService'), end('CustomField', 'Invoice__c.Amount__c')),
         ],
         [component(SERVICE, {}), component(total, {}, [code(total, AMOUNT, 'field')]), component(TRIGGER, {})],
       );
       expect(result).toMatchObject({
-        rowsCompared: 4,
-        pairs: 4,
+        rowsCompared: 5,
+        pairs: 5,
         agreed: 1,
         missed: [{ from: SERVICE, to: ACCOUNT }],
         notRead: [],
         noMetadata: [
           { from: SERVICE, to: AGGREGATE },
+          { from: SERVICE, to: NAME },
           { from: TRIGGER, to: AGGREGATE },
         ],
       });

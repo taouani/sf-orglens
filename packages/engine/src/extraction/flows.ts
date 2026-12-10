@@ -221,6 +221,12 @@ const NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 /** A text that holds a merge field, or the start of one. */
 const OPENS = '{!';
 
+/**
+ * The characters of the name of a screen action that another element of the flow holds, where the name is longer: an
+ * org of the maintainer's own choosing showed such names `[my reading]` (decision record 0166).
+ */
+const SCREEN_ACTION_CUT = 60;
+
 const HOLDS_NOTHING: MergeStart = { object: null };
 const SOME_RECORD: MergeStart = { object: null, notKnown: 'record' };
 const OUTPUTS: MergeStart = { object: null, notKnown: 'outputs' };
@@ -251,8 +257,8 @@ function outputObjects(element: XmlElement): Map<string, string> {
  * `$Record` and `$Record__Prior` are a record of the object of the start. A record variable is one of the
  * object it declares. A lookup holds what it reads. A loop holds one of the list it goes over, and so does a
  * step that filters or sorts a list. A step that makes records of another object out of a list holds those.
- * What an action or a subflow gives back is of no known object, and neither is what a stage of an orchestration,
- * a step of it, a lookup of data or a filter of a list of the newer kinds holds.
+ * What an action, a screen action or a subflow gives back is of no known object, and neither is what a stage of an
+ * orchestration, a step of it, a lookup of data or a filter of a list of the newer kinds holds.
  */
 function resourcesOf(root: XmlElement): StartOf {
   const resources = new Map<string, () => MergeStart>();
@@ -274,6 +280,20 @@ function resourcesOf(root: XmlElement): StartOf {
       return resources.get(fold(list))?.() ?? SOME_RECORD;
     } finally {
       resolving.delete(fold(list));
+    }
+  };
+
+  /** The names of the screen actions that are longer than other elements write them, as other elements write them. */
+  const cut: string[] = [];
+  /**
+   * A screen action gives back what the flow it runs gives, under its own name. An element that names a screen action
+   * whose name is longer than 60 characters can hold the first 60 of them (decision record 0166).
+   */
+  const ofActions = (screen: XmlElement): void => {
+    for (const action of childrenOf(screen, 'actions')) {
+      const name = textOf(childOf(action, 'name'));
+      set(name, fixed(OUTPUTS));
+      if (name !== null && name.length > SCREEN_ACTION_CUT) cut.push(name.slice(0, SCREEN_ACTION_CUT));
     }
   };
 
@@ -331,13 +351,18 @@ function resourcesOf(root: XmlElement): StartOf {
       set(name, fixed(OUTPUTS));
     } else {
       set(name, fixed(HOLDS_NOTHING));
-      if (group === 'screens') ofFields(element);
+      if (group === 'screens') {
+        ofFields(element);
+        ofActions(element);
+      }
       // The outcome of a decision and the event of a wait are names of the flow that hold no record.
       for (const inner of [...childrenOf(element, 'rules'), ...childrenOf(element, 'waitEvents')]) {
         set(textOf(childOf(inner, 'name')), fixed(HOLDS_NOTHING));
       }
     }
   }
+  // A name as cut is the screen action only where no resource has that name.
+  for (const name of cut) set(name, fixed(OUTPUTS));
   return (first) => resources.get(fold(first))?.();
 }
 
