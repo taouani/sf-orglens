@@ -128,17 +128,37 @@ const ADDED_SINCE_THE_DRAW: readonly { record: string; identity: string }[] = [
 
 /**
  * The forms of references that work after the draw added, by the decision record that added them. Every reference of
- * such a form is new since the draw, and none is drawn: there are too many to list one by one. Each was checked by a
- * script against the text at its place when the form was added here.
+ * such a form is new since the draw, and none is drawn: there are too many to list one by one. Each reference of such a
+ * form was checked by a script against the text at its place when the form was added here, and `counts` holds how many
+ * there are by codebase, type of target, tier and resolution.
  */
-const FORMS_SINCE_THE_DRAW: readonly { record: string; form: string; is: (one: Drawn) => boolean }[] = [
-  // `Label.Name`, `System.Label.Name`, `Label.ns.Name` and `Page.Name` in Apex: 3,737 references of the eight
-  // codebases, in six of them, of which 134 are `probable`, of labels of a namespace no file of the codebase defines.
+const FORMS_SINCE_THE_DRAW: readonly {
+  record: string;
+  form: string;
+  is: (one: Drawn) => boolean;
+  counts: Readonly<Record<string, number>>;
+}[] = [
+  // `Label.Name`, `System.Label.Name`, `Label.ns.Name`, `Page.Name` and the like in Apex: 3,737 references in six of
+  // the eight codebases, of which 134 are `probable`, of labels of a namespace no file of the codebase defines.
   {
     record: '0136',
     form: 'a custom label or a Visualforce page that Apex names with the via token',
     is: (one) =>
-      one.kind === 'references' && one.via === 'token' && (one.toType === 'CustomLabel' || one.toType === 'ApexPage'),
+      one.origin === 'parser:apex' &&
+      one.kind === 'references' &&
+      one.via === 'token' &&
+      (one.toType === 'CustomLabel' || one.toType === 'ApexPage'),
+    counts: {
+      'eda CustomLabel confirmed resolved': 1245,
+      'nebula-logger ApexPage confirmed resolved': 3,
+      'npsp ApexPage confirmed resolved': 116,
+      'npsp CustomLabel confirmed resolved': 2044,
+      'npsp CustomLabel probable external': 134,
+      'outbound-funds CustomLabel confirmed resolved': 25,
+      'pmm CustomLabel confirmed resolved': 39,
+      'volunteers-for-salesforce ApexPage confirmed resolved': 22,
+      'volunteers-for-salesforce CustomLabel confirmed resolved': 109,
+    },
   },
 ];
 
@@ -193,7 +213,13 @@ describe('the sample of references of Phase 3', () => {
       expect(new Set(population.map((one) => one.codebase)).size).toBe(manifest.corpus.length);
       const reported = new Set(population.map(identityOf));
       expect(ADDED_SINCE_THE_DRAW.filter((one) => !reported.has(one.identity))).toEqual([]);
-      expect(FORMS_SINCE_THE_DRAW.filter((form) => !population.some(form.is)).map((form) => form.form)).toEqual([]);
+      for (const form of FORMS_SINCE_THE_DRAW) {
+        const found = population.filter(form.is);
+        expect(
+          counted(found.map((one) => `${one.codebase} ${one.toType} ${one.tier} ${one.resolution}`)),
+          form.form,
+        ).toEqual(form.counts);
+      }
       const later = new Set(ADDED_SINCE_THE_DRAW.map((one) => one.identity));
       const isLater = (one: Drawn): boolean =>
         later.has(identityOf(one)) || FORMS_SINCE_THE_DRAW.some((form) => form.is(one));

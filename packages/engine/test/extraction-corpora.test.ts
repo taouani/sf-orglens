@@ -258,12 +258,14 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * `Database.upsert` of `ServiceDeliveryDomain`. Each of the 7 places was read by hand. `EXPECTED_SHARING` below counts
  * the keywords of sharing and the checks of access of every codebase against finding 6 of the Phase 4 plan.
  *
- * Since 9 December 2026 Apex names a custom label as `Label.Name`, `System.Label.Name` or `Label.ns.Name`, and a
- * Visualforce page as `Page.Name` (decision record 0136): a reference with the `via` `token`. Nebula Logger has 3 more
- * `token`, all of pages, NPSP 2,294 (2,178 of labels, 134 of them `probable`, of a namespace no file of NPSP defines, and
- * 116 of pages), PMM 39, V4S 131 (109 of labels and 22 of pages), Outbound Funds 25 and EDA 1,245, all of labels. A
- * script compared the references of every codebase one by one with those of the version before: nothing else was
- * added, none was taken away, and no resolution changed. It checked each of the 3,737 against the text at its place.
+ * Since 9 December 2026 Apex names a custom label as `Label.Name`, `System.Label.Name`, `Label.ns.Name` and the like,
+ * and a Visualforce page as `Page.Name` (decision record 0136): a reference with the `via` `token`. Nebula Logger has 3
+ * more `token`, all of pages, NPSP 2,294 (2,178 of labels, 134 of them `probable`, of a namespace no file of NPSP
+ * defines, and 116 of pages), PMM 39 of labels, V4S 131 (109 of labels and 22 of pages), Outbound Funds 25 and EDA
+ * 1,245, both of labels. A script compared the references of every codebase one by one with those of commit `e735aac`
+ * (#172), the last to change these counts: the 3,737 were added, nothing else was, none was taken away, and no
+ * resolution changed. It checked each of the 3,737 against the text at its place. The sample test counts them by
+ * codebase, type, tier and resolution (`FORMS_SINCE_THE_DRAW`).
  */
 interface Expected {
   readonly components: number;
