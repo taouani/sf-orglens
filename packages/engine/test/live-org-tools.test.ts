@@ -1784,13 +1784,15 @@ describe('validating the changes of the history', () => {
       'delete-rest: the delete of CustomTab Invoice__c',
       'delete-rest: the delete of CustomApplication Billing',
     ]);
-    // Every component a commit takes away, and every verdict, is of a validation of its commit.
+    // Every component a commit takes away, and every verdict, is of a validation of its commit. A member that a class
+    // the commit changes loses is not validated: the tool sends no changed class (decision record 0153).
     for (const change of key.changes) {
       const ofCommit = validations.filter((one) => one.commit === change.commit);
       const covered = new Set(ofCommit.flatMap((one) => one.covers));
+      const lost = new Set(change.changed.flatMap((one) => one.removed));
       for (const removed of change.removed) expect(covered.has(removed), `${change.commit}: ${removed}`).toBe(true);
       for (const verdict of change.verdicts) {
-        expect(covered.has(verdict.of), `${change.commit}: ${verdict.of}`).toBe(true);
+        expect(covered.has(verdict.of) !== lost.has(verdict.of), `${change.commit}: ${verdict.of}`).toBe(true);
       }
       // A component the key has refuse is never one that only breaks or is reached in the same validation.
       for (const one of ofCommit) {

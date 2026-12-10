@@ -1597,7 +1597,12 @@ class Resolver implements ApexResolver {
       /** The method a call names in a class whose code is not read, or that the class does not declare. */
       readonly method?: string;
       /** What a call of a method or a constructor that a class of the snapshot does not declare names of it. */
-      readonly missing?: { readonly class: ComponentKey; readonly method?: string; readonly arguments: number };
+      readonly missing?: {
+        readonly class: ComponentKey;
+        readonly method?: string;
+        readonly arguments: number;
+        readonly outside?: true;
+      };
     } = {},
   ): string | undefined {
     const ctx = this.context;
@@ -1887,13 +1892,15 @@ class Resolver implements ApexResolver {
    * Reports a call of a method or a constructor that a class of the snapshot does not declare with that number of
    * arguments, as code that no longer compiles makes it: `unresolved`, with the class, the method as written, or none
    * for a constructor, also of `this(...)` and `super(...)`, and the number of arguments (decision record 0152). It is
-   * `probable`, since a method of Salesforce that the resolver does not know can run for it.
+   * `probable`, since a method of Salesforce that the resolver does not know can run for it. `outside` says that what
+   * the class extends or implements and the snapshot does not hold can give it the method (decision record 0153).
    */
   private addMissing(
     at: Name,
     cls: ClassInfo,
     via: 'call' | 'new',
     args: number,
+    outside = false,
     constructor: boolean = via === 'new',
   ): void {
     // A class of another namespace than the code is one the resolver may have taken for another of the same name.
@@ -1906,7 +1913,12 @@ class Resolver implements ApexResolver {
     };
     this.add(at, 'calls', target, via, {
       tier: 'probable',
-      missing: { class: cls.key, ...(constructor ? {} : { method: at.text }), arguments: args },
+      missing: {
+        class: cls.key,
+        ...(constructor ? {} : { method: at.text }),
+        arguments: args,
+        ...(outside ? { outside: true } : {}),
+      },
     });
   }
 
@@ -3076,7 +3088,8 @@ class Resolver implements ApexResolver {
         }
         // A call of the class's own code by its name, or one on a value of it, is kept with the class, the method and
         // the number of its arguments, where nothing of Salesforce can run for it (decision record 0152).
-        if (!declares && this.lacks(declared, method)) this.addMissing(expr.name, declared, 'call', values.length);
+        const has = declares ? undefined : this.missing(declared, method);
+        if (has !== undefined) this.addMissing(expr.name, declared, 'call', values.length, has === 'outside');
         if (type.k === 'static' && !declares) return VALUE;
         const on = type.k === 'instance' && expr.target.kind !== 'super' ? type.cls : undefined;
         return this.choose(expr.name, methods, values, on, 'call', args);
@@ -3312,7 +3325,7 @@ class Resolver implements ApexResolver {
       else {
         // No constructor of the class, or of the class it extends, with the number of arguments (decision record 0152).
         if (!constructors.some((one) => one.params.length === values.length)) {
-          this.addMissing(expr.name, of, 'call', values.length, true);
+          this.addMissing(expr.name, of, 'call', values.length, false, true);
         }
         this.choose(expr.name, constructors, values, undefined, 'call', expr.args);
       }
@@ -3325,9 +3338,9 @@ class Resolver implements ApexResolver {
     this.unknownCall(method, values.length);
     // A method that neither the class nor a class around it declares, with the number of arguments (decision record
     // 0152).
-    let lacking = true;
-    for (let at: ClassInfo | undefined = cls; at !== undefined; at = at.outer) lacking &&= this.lacks(at, method);
-    if (lacking) this.addMissing(expr.name, cls, 'call', values.length);
+    const has: ('none' | 'outside' | undefined)[] = [];
+    for (let at: ClassInfo | undefined = cls; at !== undefined; at = at.outer) has.push(this.missing(at, method));
+    if (!has.includes(undefined)) this.addMissing(expr.name, cls, 'call', values.length, has.includes('outside'));
     return VALUE;
   }
 
@@ -3378,20 +3391,22 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * Whether a value of a class of the snapshot has no method of the name but those the snapshot declares: it is no
-   * enum, the name is of no method of Salesforce that every value or every exception has, and every class and
-   * interface it extends or implements is of the snapshot, but `Exception` (decision record 0152).
+   * Whether a value of a class of the snapshot can have no method of the name but those the snapshot declares.
+   * `undefined` where Salesforce gives it one: a method every value has, one every exception has on an exception, and
+   * one of an enum (decision record 0152). `outside` where the class, or one it extends, extends or implements a class
+   * or an interface the snapshot does not hold, but `Exception`, which can give it one (decision record 0153), and
+   * `none` otherwise.
    */
-  private lacks(cls: ClassInfo, method: string): boolean {
-    if (cls.kind === 'enum' || OF_EVERY_VALUE.has(method)) return false;
-    if (this.isException(cls) && OF_EVERY_EXCEPTION.has(method)) return false;
+  private missing(cls: ClassInfo, method: string): 'none' | 'outside' | undefined {
+    if (cls.kind === 'enum' || OF_EVERY_VALUE.has(method)) return undefined;
+    if (this.isException(cls) && OF_EVERY_EXCEPTION.has(method)) return undefined;
     for (const at of this.ancestors(cls)) {
       for (const ref of at.supertypes) {
         if (this.supertypeOf(ref, at) !== undefined) continue;
-        if (ref !== at.extends || foldName(unsystem(ref.name)) !== 'exception') return false;
+        if (ref !== at.extends || foldName(unsystem(ref.name)) !== 'exception') return 'outside';
       }
     }
-    return true;
+    return 'none';
   }
 
   /** The class whose code is not read that a class extends. */

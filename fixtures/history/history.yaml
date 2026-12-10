@@ -395,3 +395,37 @@ commits:
                   <template>Billing/Invoice_Overdue</template>
               </alerts>
         new: ''
+
+  - name: change-members
+    parent: base
+    message: Rename a method, give another a parameter, and make a constant a property
+    edit:
+      # A method takes another name. Two callers call it by the new name, and the test of the class still calls it by
+      # the old one.
+      - file: force-app/main/default/classes/InvoiceService.cls
+        old: public static void markPaid(Id invoiceId) {
+        new: public static void settle(Id invoiceId) {
+      - file: force-app/main/default/classes/InvoicePaidAction.cls
+        old: InvoiceService.markPaid(invoiceId);
+        new: InvoiceService.settle(invoiceId);
+      - file: force-app/main/default/classes/InvoiceController.cls
+        old: InvoiceService.markPaid(invoiceId);
+        new: InvoiceService.settle(invoiceId);
+      - file: force-app/main/default/classes/InvoiceServiceTest.cls
+        old: System.assertEquals('Paid', invoice.Status__c);
+        new: System.assertEquals('Paid', invoice.Status__c, 'The invoice is paid.');
+      # A method gains a parameter, and its caller gives it one.
+      - file: force-app/main/default/classes/InvoiceEvents.cls
+        old: |2
+              public static Integer graceDays() {
+                  return Billing_Settings__c.getOrgDefaults().Grace_Days__c?.intValue() ?? 0;
+        new: |2
+              public static Integer graceDays(Integer extraDays) {
+                  return (Billing_Settings__c.getOrgDefaults().Grace_Days__c?.intValue() ?? 0) + extraDays;
+      - file: force-app/main/default/classes/EmailNotifier.cls
+        old: InvoiceEvents.graceDays()
+        new: InvoiceEvents.graceDays(0)
+      # A constant becomes a property of the same name, which its readers read as before.
+      - file: force-app/main/default/classes/InvoiceConstants.cls
+        old: public static final String STATUS_PAID = 'Paid';
+        new: "public static String STATUS_PAID { get { return 'Paid'; } }"

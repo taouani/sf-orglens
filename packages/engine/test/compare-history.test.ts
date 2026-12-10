@@ -1,5 +1,5 @@
 /**
- * The history of the fixture project held against answer key v4 (decision record 0118).
+ * The history of the fixture project held against answer key v5 (decision record 0118).
  *
  * The history (`fixtures/history`) is written into a repository with a branch for each commit. Each commit is read with
  * `ref`, as `orglens snapshot <source> --ref <commit>` reads it, and compared with the snapshot of its parent. The
@@ -16,7 +16,7 @@ import { readHistory, writeHistory } from './helpers/fixture-history.ts';
 import { tempDirs } from './helpers/store.ts';
 
 const temp = tempDirs();
-const key = loadAnswerKey(4);
+const key = loadAnswerKey();
 const history = readHistory();
 
 const sorted = (keys: Iterable<string>): string[] => [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -128,6 +128,14 @@ describe('the history of the fixture project', () => {
             .map((one) => [one.component, sorted(one.parts)]),
         ),
       );
+      // The members a class loses, which the key lists as `removed` (version 5).
+      expect(
+        sorted(
+          report.components.flatMap((one) =>
+            one.parts.filter((part) => part.key.includes('#') && part.change === 'removed').map((part) => part.key),
+          ),
+        ),
+      ).toEqual(sorted((change?.changed ?? []).flatMap((one) => one.removed)));
       // A component of the history that changes through parts changes only through them, and one without parts itself.
       for (const one of change?.changed ?? []) {
         const component = report.components.find((held) => held.key === one.component);

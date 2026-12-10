@@ -159,12 +159,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   name it so and is not of it (decision record 0143). Such a call of the class's own code, one on a value of a class of
   the snapshot or with nothing in front, and a `new`, `this(...)` or `super(...)` that no constructor the class declares
   fits by the number of arguments, is an `unresolved` reference, `probable`, with the class, the method and the number
-  of arguments in `attrs.class`, `attrs.method` and `attrs.arguments`, where no method of Salesforce can run for it
-  (`lacks`) and the class is of the namespace of the code. A type written with `System.` is never a class of the
-  snapshot (decision record 0152). A variable or a constant that code reads or sets through a class whose code is not
-  read reads or writes the class, `Label.Name`, `Label.ns.Name` and `Page.Name` refer to the custom label and the
-  Visualforce page, with the `via` `token`, unless code of the name `Label` or `Page` hides the namespace, and the file
-  of a lookup field says where it leads only where it names the object or is a hierarchy field: otherwise the
+  of arguments in `attrs.class`, `attrs.method` and `attrs.arguments`, where no method every value, every exception or
+  an enum has can run for it (`missing`) and the class is of the namespace of the code. A type written with `System.` is
+  never a class of the snapshot (decision record 0152). Where the class, or one it extends, extends or implements a
+  class or an interface that the snapshot does not hold, but `Exception`, which can give it the method, the reference
+  has `attrs.outside` (decision record 0153). A variable or a constant that code reads or sets through a class whose
+  code is not read reads or writes the class, `Label.Name`, `Label.ns.Name` and `Page.Name` refer to the custom label
+  and the Visualforce page, with the `via` `token`, unless code of the name `Label` or `Page` hides the namespace, and
+  the file of a lookup field says where it leads only where it names the object or is a hierarchy field: otherwise the
   description of the org does, and the short lists only where it does not name the relationship (decision record 0136).
   A text that a query or a search of `Database` or `Search` runs,
   that `get`, `put` or `getSObject` of a record, the map of fields of a describe, `Schema.getGlobalDescribe()` or
@@ -377,7 +379,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   A Git source is read, and its snapshot analysed, with the layout of files its own project file asks for, which
   the snapshot keeps. The project of the folder a command runs in plays no part. A Git source is read at another
   commit with `orglens snapshot <source> --ref <commit>`, as a snapshot like any other (decision record 0118), and a
-  test holds each commit of `fixtures/history` against `changes` of key v4 (`compare-history.test.ts`).
+  test holds each commit of `fixtures/history` against `changes` of key v5 (`compare-history.test.ts`).
   An analysis that fails as a whole never loses the snapshot.
 - An impact question is answered by `engines/impact.ts` through the interface `SnapshotGraph` of the store
   (`api/impact.ts`, decision record 0044). The walk goes level by level, with one question to the store per
@@ -407,12 +409,19 @@ packages/cli   the `orglens` binary                            imports only `@sf
   (`judgeChain`), the strongest of every way its level found it by (`ways` of the walk), and a class, a flow or a
   constructor also the strongest of the part it is listed with and of what it holds of its depth or nearer. What the
   start holds besides the component, the flow of an element or the constructors of an initialiser, still works. Each
-  line has a test, and a test holds every verdict of key v4 against the references of the key. A change of type is of
+  line has a test, and a test holds every verdict of key v5 against the references of the key. A change of type is of
   a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`. Between two commits, a
   removed component is judged on its delete, and a field whose type changed on that change, with the type of the first
   commit (`api/changes.ts`, decision record 0123), and `counts.verdicts` adds up the verdicts of the answers. A result
   that the second commit removes as well is `reached`, and so is one it changes so that nothing of it names a removed
-  field or object any more (`SecondCommit` of `engines/rules.ts`). Any other is judged as the rules say.
+  field or object any more (`SecondCommit` of `engines/rules.ts`). Of a method, a constructor, a variable or a property
+  that the second commit takes away from a class it keeps, a result is judged by the rules where the second commit
+  still calls it by the class or as a call the class does not declare (decision records 0143 and 0152), `reached` where
+  it names a member of the class of the same kind and name in its place, or changes so that it calls the method no more,
+  and `unknown` where the class can have the method from what it extends or implements outside the snapshot
+  (`attrs.outside` of the call). A changed result of a removed variable or property is `reached` where no file of it in
+  the second snapshot holds the name as a word, and `unknown` where one does (`memberNaming` of `api/changes.ts`,
+  decision record 0153). Any other is judged as the rules say.
   `--fail-on refused|breaks|unknown` ends the command with `3` where a result has that verdict or a stronger one,
   before any `5`, and the JSON stays as it is. A test holds the rules against what the test org said of the validations
   of the history in run 39 of "Live org" (`rules-validations.test.ts`, decision record 0124): no line contradicts it.
@@ -479,7 +488,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   for one component: each component added, removed or changed that differs itself, whole, and each member or element
   in its `parts`, but not a component that differs only through its parts. A removed one is asked in the first
   snapshot, any other in the second, or with `--in` in the latest snapshot of another source where that holds it. The
-  test of the history holds the changes of each commit against `changes` of key v4. `--markdown` writes the answer
+  test of the history holds the changes of each commit against `changes` of key v5. `--markdown` writes the answer
   also into a file, as a comment for a pull request of at most 60,000 characters (decision record 0121), and
   `docs/ci.md` has a workflow of GitHub Actions that posts it. It is not a workflow of this repository:
   `ci-workflow.test.ts` reads its block, and the package smoke test runs its steps with the packed build.
@@ -616,18 +625,21 @@ Run `pnpm run check` before every push.
 - Expected outputs larger than a few lines are golden files in `test/golden/`, compared byte for byte with
   `toMatchFileSnapshot`. Review a changed golden file like code. Never regenerate one just to make a test pass.
 - All text is LF on every platform. Fixtures record line and column positions.
-- `fixtures/billing-sfdx` and its answer key `fixtures/expected/answer-key.v4.yaml` belong together
+- `fixtures/billing-sfdx` and its answer key `fixtures/expected/answer-key.v5.yaml` belong together
   (`fixtures/README.md`). The key is written by hand and is never changed to make an analyser pass. Change a fixture
   file and its entries in the key in the same pull request. `fixture-key.test.ts` says which entries moved.
   `answer-key.v0.yaml` is the key of Phase 0, which the Apex trial is scored with, `answer-key.v1.yaml` the key of
-  Phase 1, `answer-key.v2.yaml` the key of Phase 2 and `answer-key.v3.yaml` the key of Phase 3. Every entry of an
-  older version is in the newer ones as it is there: the Apex part of versions 0 to 2 is the same, every later
-  version says about a file of fields or rules what version 1 says, versions 3 and 4 say about the files of Phase 2
-  what version 2 says, and version 4 says about every file of version 3 what version 3 says. The test fails when
+  Phase 1, `answer-key.v2.yaml` the key of Phase 2, `answer-key.v3.yaml` the key of Phase 3 and `answer-key.v4.yaml`
+  the key of Phase 4. Every entry of an older version is in the newer ones as it is there: the Apex part of versions 0
+  to 2 is the same, every later version says about a file of fields or rules what version 1 says, versions 3 to 5 say
+  about the files of Phase 2 what version 2 says, versions 4 and 5 say about every file of version 3 what version 3
+  says, and version 5 says about every file and every commit of version 4 what version 4 says. The test fails when
   they differ: change such an entry in every file that has it.
-- The history of commits over the project, `fixtures/history/`, belongs to key v4 as well: its `changes` say what
-  each commit changes, and the verdicts of a commit follow from the references of the key. A change of the project, of
-  the history or of a reference can move them, and `fixture-key.test.ts` says which.
+- The history of commits over the project, `fixtures/history/`, belongs to key v5 as well: its `changes` say what
+  each commit changes, with the members a changed class loses (`removed`), and the verdicts of a commit follow from
+  the references of the key, and for such a member from the second commit too, with the verdict of the change alone
+  as `alone` where it differs. A change of the project, of the history or of a reference can move them, and
+  `fixture-key.test.ts` says which.
 - A test of how a retrieve is split, repeated or continued uses the part of the project that `org-snapshot.test.ts`
   names, so that its numbers do not move when the project grows. A new file in a folder of that part is added to
   the list of what is left out of it.

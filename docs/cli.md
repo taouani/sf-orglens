@@ -1696,10 +1696,21 @@ The example is shortened, as the one above is.
   deletes the two in one deploy, and so is a result found only through such a one, which the answer about that removal
   judges. Of a removed field, or an object that holds nothing but fields, a result that the second commit changes so
   that nothing of it names the component any more is `reached` where its references to the component are, and the
-  reason says so. A result that the second commit leaves as it was, or changes and still names the component, is
-  judged as `--change delete` judges it, and so is a changed result of the delete of anything else: the analysis may
-  keep nothing of a name that the second snapshot does not define, such as a call of a removed class, so it cannot be
-  told whether the result still names it.
+  reason says so. Of a method, a constructor, a variable or a property that the second commit takes away from a class
+  it keeps (decision record [0153](adr/0153-a-member-a-class-loses-is-traced-into-the-second-commit.md)), a result is
+  judged as `--change delete` judges it where the second commit still calls it, by the class or on a value of it or of
+  a class that extends it. It is `reached` where the second commit names a member of the class of the same kind and
+  name in its place, such as a method of the name with another parameter or a property in the place of a variable,
+  with the reason "The second commit names a member of the same name in the place of what the change takes away.",
+  and where it changes the result so that it calls the method or the constructor no more. It is `unknown`, with the
+  reason "Whether the second commit still names what the change takes away cannot be told.", where the class can have
+  the method from what it extends or implements outside the snapshot. A name a class does not declare leaves no
+  reference, so of a removed variable or property, a result that the second commit changes is `reached` where no file
+  of it in the second commit holds the name as a word, and `unknown` where one still does, as a local of the name.
+  A result that the second commit leaves as it was, or changes and still names the component, is judged as
+  `--change delete` judges it, and so is a changed result of the delete of anything else: the analysis may keep
+  nothing of a name that the second snapshot does not define, such as a call of a removed class, so it cannot be told
+  whether the result still names it.
 - **Where it is asked.** A removed component in the snapshot of the first commit, any other in that of the second, or
   with `--in` as below.
   With `--in <source>`, a change that the latest snapshot of that source holds is asked about there, such as the org
@@ -1816,9 +1827,11 @@ What is not done, and what a user should know:
   sets, is not judged and breaches no gate: `complete` and `notCovered` of the answer say what it does not cover.
 - Between two commits, an added component and one that changes in another way than a delete or a change of type are
   not judged, and breach no gate, whatever refers to them.
-- Between two commits, only of a removed field or object is a result that the second commit changes found to name it
-  no more. A pull request that removes a class and changes its callers away from it is judged as though they still
-  called it.
+- Between two commits, only of a removed field or object, and of a member that a class the second commit keeps loses,
+  is a result that the second commit changes found to name it no more. A pull request that removes a class and changes
+  its callers away from it is judged as though they still called it. A method of the same name that takes the place of
+  a removed one is taken to be what a result calls where it has as many parameters as the call has arguments, whatever
+  their types.
 - Between two commits, a component that the second commit renames is removed under its old name and added under its
   new one, which is not judged: what the new one still names of a removed component breaches no gate.
 

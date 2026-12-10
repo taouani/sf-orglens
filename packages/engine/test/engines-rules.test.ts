@@ -80,7 +80,8 @@ describe('the rules', () => {
     }
   });
 
-  it('holds every verdict of answer key v4, by the references of the key', () => {
+  it('holds every verdict of answer key v5, by the references of the key', () => {
+    // The rules judge a change alone. A verdict that reads the second commit has the verdict alone as `alone`.
     const wrong: string[] = [];
     let held = 0;
     for (const change of key.changes) {
@@ -90,14 +91,14 @@ describe('the rules', () => {
         const judgements = referencesOf(verdict).map((reference) => judgeReference(asked, reference));
         held += 1;
         const found = strongest(judgements);
-        if (found?.verdict !== verdict.verdict)
+        if (found?.verdict !== (verdict.alone ?? verdict.verdict))
           wrong.push(
             `${change.commit}: ${verdict.from} on ${verdict.of} is ${String(found?.verdict)}: ${String(found?.why)}`,
           );
       }
     }
     expect(wrong).toEqual([]);
-    expect(held).toBe(119);
+    expect(held).toBe(125);
   });
 
   it('names the lines of which the key holds no case: each is held by the case of its own shape above', () => {
@@ -118,7 +119,6 @@ describe('the rules', () => {
     expect(RULES.filter((rule) => !used.has(rule)).map(lineOf)).toEqual([
       'delete Apex sosl (any type)',
       'delete Apex new (any type)',
-      'delete Apex call (any type)',
       'delete Apex dml (any type)',
       'delete Apex declaration (any type)',
       'delete MutingPermissionSet permission (any type)',

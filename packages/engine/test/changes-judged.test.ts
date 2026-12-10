@@ -1,5 +1,6 @@
 /**
- * What a change between two commits is judged on, and what the second commit does besides it (decision record 0123).
+ * What a change between two commits is judged on, and what the second commit does besides it (decision records 0123
+ * and 0153).
  *
  * A removed component is judged on its delete, and a field whose file gives it another type in each commit on that
  * change. A type the rules do not know, or a file that gives no type, is not judged, and fails nothing.
@@ -9,7 +10,9 @@
  * second commit removes as well, or changes so that nothing of it names the field any more, is no refusal. One that
  * the second commit leaves as it was, or changes and still names the field, is judged by the rules as before. Only a
  * name of a field or an object is known to stay a reference where the second commit no longer defines it, so a result
- * of the delete of anything else that the second commit changes is taken to name it still.
+ * of the delete of anything else that the second commit changes is taken to name it still. A member that the second
+ * commit takes away from a class it keeps is the exception: a call of it leaves a reference there (record 0152), and a
+ * member of the same name can take its place (record 0153), which the last part of this file holds.
  *
  * For that, the first commit holds an object with two fields, a formula field that reads one of them, classes that read
  * it, two classes that call one of them, a class with two methods and a class that calls one, and an Aura component
@@ -232,4 +235,149 @@ describe('what a change of a field between two commits is judged on', () => {
       expect(one.answer?.results.map((result) => result.key)).toContain('ApexClass:reader#method:weigh()');
     }
   }, 60_000);
+});
+
+describe('a member that the second commit takes away from a class it keeps (decision record 0153)', () => {
+  /** A class whose code is given, with its file of metadata. */
+  const apex = (name: string, code: string): Record<string, string> => ({
+    [`${DIR}/classes/${name}.cls`]: code,
+    [`${DIR}/classes/${name}.cls-meta.xml`]: CLASS_META,
+  });
+  const lamp = (members: string): Record<string, string> => apex('Lamp', `public virtual class Lamp {\n${members}}\n`);
+  const LAMP_FIRST =
+    '    public static Integer level = 1;\n    public static Integer kindle = 2;\n    public static Integer wax = 3;\n' +
+    '    public Lamp() {}\n    public Lamp(Integer level) {}\n' +
+    '    public static Integer shine() {\n        return 2;\n    }\n' +
+    '    public Integer flicker() {\n        return 3;\n    }\n';
+  const LAMP_SECOND =
+    '    public static Integer level {\n        get {\n            return 1;\n        }\n    }\n' +
+    '    public Lamp() {}\n    public Lamp(Integer level, Integer more) {}\n' +
+    '    public static Integer shine(Integer more) {\n        return 2 + more;\n    }\n';
+  const beacon = (members: string): Record<string, string> =>
+    apex(
+      'Beacon',
+      `public class Beacon implements Schedulable {\n    public void execute(SchedulableContext context) {}\n${members}}\n`,
+    );
+  const method = (name: string, body: string): string =>
+    `    public static Object ${name}() {\n        ${body}\n    }\n`;
+  // Left as it is: it calls and reads what the second commit takes away, or replaces by a member of the same name.
+  const KEEPER = apex(
+    'Keeper',
+    'public class Keeper {\n' +
+      method('shines', 'return Lamp.shine();') +
+      method('builds', 'return new Lamp(5);') +
+      method('levels', 'return Lamp.level;') +
+      method('snuffs', 'return new Beacon().snuff();') +
+      '}\n',
+  );
+  /** A class the second commit changes, one method for each way of the change. */
+  const tender = (methods: readonly (readonly [string, string])[]): Record<string, string> =>
+    apex('Tender', `public class Tender {\n${methods.map(([name, body]) => method(name, body)).join('')}}\n`);
+  const TENDER_FIRST = tender([
+    ['flicks', 'return new Wick().flicker();'],
+    ['keeps', 'return new Wick().flicker();'],
+    ['shines', 'return Lamp.shine();'],
+    ['builds', 'return new Lamp(1);'],
+    ['kindles', 'return Lamp.kindle;'],
+    ['waxes', 'return Lamp.wax;'],
+  ]);
+  const TENDER_SECOND = tender([
+    // Away from the method.
+    ['flicks', 'return 0;'],
+    // Changed, and still calls it, on a value of a class that extends the class.
+    ['keeps', 'Object kept = new Wick().flicker();\n        return kept;'],
+    // To the method of the same name with a parameter more.
+    ['shines', 'return Lamp.shine(2);'],
+    // To the constructor with an argument more.
+    ['builds', 'return new Lamp(1, 2);'],
+    // Away from the variable, whose name the file no longer holds.
+    ['kindles', 'return 0;'],
+    // Away from the variable, to a local of its name.
+    ['waxes', 'Integer wax = 0;\n        return wax;'],
+  ]);
+
+  let report: ChangesReport;
+
+  beforeAll(async () => {
+    const repo = createRepo(temp.next());
+    for (const [path, content] of Object.entries({
+      ...projectFiles(),
+      'sfdx-project.json': PROJECT_JSON,
+      'orglens.toml': 'schema_version = 1\n[sources.work]\nkind = "git"\n',
+      ...lamp(LAMP_FIRST),
+      ...apex('Wick', 'public class Wick extends Lamp {}\n'),
+      ...beacon('    public Integer snuff() {\n        return 4;\n    }\n'),
+      ...KEEPER,
+      ...TENDER_FIRST,
+    })) {
+      repo.write(path, content);
+    }
+    const base = repo.commit('first');
+    for (const [path, content] of Object.entries({ ...lamp(LAMP_SECOND), ...beacon(''), ...TENDER_SECOND })) {
+      repo.write(path, content);
+    }
+    const head = repo.commit('second');
+    const workspace = await openWorkspace({ root: repo.dir, env: {} });
+    report = await workspace.impactOfChanges('work', { base, head });
+  }, 60_000);
+
+  /** The verdict and the reason of each member of a class that the answer about a lost member finds. */
+  const judged = (key: string): Record<string, string> => {
+    const answer = report.changes.find((one) => one.key === key)?.answer;
+    expect(answer?.change, key).toEqual({ kind: 'delete' });
+    return Object.fromEntries(
+      (answer?.results ?? [])
+        .filter((result) => result.key.includes('#'))
+        .map((result) => [result.key, `${String(result.verdict)}: ${String(result.why)}`]),
+    );
+  };
+  const NO_LONGER = 'reached: The second commit changes it so that it no longer names what the change takes away.';
+  const BY_NAME =
+    'reached: The second commit names a member of the same name in the place of what the change takes away.';
+  const CANNOT_TELL = 'unknown: Whether the second commit still names what the change takes away cannot be told.';
+  const REFUSED = 'refused: Apex names it in code, and Salesforce does not delete what a class or a trigger names.';
+
+  it('lists the members the classes lose', () => {
+    expect(
+      report.changes.filter((one) => one.partOf !== null && one.change === 'removed').map((one) => one.key),
+    ).toEqual([
+      'ApexClass:beacon#method:snuff()',
+      'ApexClass:lamp#ctor:(integer)',
+      'ApexClass:lamp#method:flicker()',
+      'ApexClass:lamp#method:shine()',
+      'ApexClass:lamp#var:kindle',
+      'ApexClass:lamp#var:level',
+      'ApexClass:lamp#var:wax',
+    ]);
+  });
+
+  it('is reached where the second commit changes a caller away from a method, and refused where it still calls it', () => {
+    expect(judged('ApexClass:lamp#method:flicker()')).toEqual({
+      'ApexClass:tender#method:flicks()': NO_LONGER,
+      // On a value of a class that extends the class, which declares no such method either.
+      'ApexClass:tender#method:keeps()': REFUSED,
+    });
+  });
+
+  it('is reached where the second commit names a member of the same name, and refused where the call fits none', () => {
+    expect(judged('ApexClass:lamp#method:shine()')).toEqual({
+      'ApexClass:tender#method:shines()': BY_NAME,
+      'ApexClass:keeper#method:shines()': REFUSED,
+    });
+    expect(judged('ApexClass:lamp#ctor:(integer)')).toEqual({
+      'ApexClass:tender#method:builds()': BY_NAME,
+      'ApexClass:keeper#method:builds()': REFUSED,
+    });
+    // A property of the name takes the place of the variable, and its reader compiles as before.
+    expect(judged('ApexClass:lamp#var:level')).toEqual({ 'ApexClass:keeper#method:levels()': BY_NAME });
+  });
+
+  it('reads the text for a variable read no more, and cannot tell where the text or the class leaves it open', () => {
+    // A name of a variable a class does not declare leaves no reference. Where no file of the result holds the name as
+    // a word, nothing reads it. Where one does, as a local of the name, a read that remains cannot be told from none.
+    expect(judged('ApexClass:lamp#var:kindle')).toEqual({ 'ApexClass:tender#method:kindles()': NO_LONGER });
+    expect(judged('ApexClass:lamp#var:wax')).toEqual({ 'ApexClass:tender#method:waxes()': CANNOT_TELL });
+    // The class implements an interface of Salesforce, which the analysis does not know the methods of.
+    expect(judged('ApexClass:beacon#method:snuff()')).toEqual({ 'ApexClass:keeper#method:snuffs()': CANNOT_TELL });
+  });
 });

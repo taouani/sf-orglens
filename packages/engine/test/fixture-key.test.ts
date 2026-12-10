@@ -1408,7 +1408,7 @@ describe('the answer key', () => {
       commits: key.changes.length,
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
-      version: 4,
+      version: 5,
       components: 157,
       phase1: 112,
       phase2: 222,
@@ -1420,8 +1420,8 @@ describe('the answer key', () => {
       unknowns: 9,
       sharing: 34,
       modes: 13,
-      commits: 8,
-      verdicts: 119,
+      commits: 9,
+      verdicts: 125,
     });
   });
 });
@@ -1880,13 +1880,14 @@ describe('the flows that cannot be deployed', () => {
 });
 
 describe('the older versions of the answer key', () => {
-  // The Apex trial of Phase 0 was scored with version 0, Phase 1 with version 1, Phase 2 with version 2 and Phase 3
-  // with version 3, and their reports quote the numbers of those keys. An old version lists the project as it was
-  // then, so it is not checked against the components of the project of today.
+  // The Apex trial of Phase 0 was scored with version 0, Phase 1 with version 1, Phase 2 with version 2, Phase 3 with
+  // version 3 and Phase 4 with version 4, and their reports quote the numbers of those keys. An old version lists the
+  // project as it was then, so it is not checked against the components of the project of today.
   const old = loadAnswerKey(0);
   const first = loadAnswerKey(1);
   const second = loadAnswerKey(2);
   const third = loadAnswerKey(3);
+  const fourth = loadAnswerKey(4);
   const idOf = (place: { file: string; line: number; column: number }, target: string): string =>
     `${place.file}:${String(place.line)}:${String(place.column)}:${target}`;
   const numbers = (of: typeof key): Record<string, number> => {
@@ -1944,7 +1945,23 @@ describe('the older versions of the answer key', () => {
       negatives: 98,
       unknowns: 9,
     });
-    // Sharing, the modes of statements and the history are parts of version 4 only.
+    expect({
+      ...numbers(fourth),
+      commits: fourth.changes.length,
+      verdicts: fourth.changes.flatMap((change) => change.verdicts).length,
+    }).toEqual({
+      version: 4,
+      components: 157,
+      phase1: 112,
+      phase2: 222,
+      phase3: 600,
+      stretch: 14,
+      negatives: 122,
+      unknowns: 9,
+      commits: 8,
+      verdicts: 119,
+    });
+    // Sharing, the modes of statements and the history are parts of version 4 and later only.
     for (const older of [old, first, second, third])
       expect([older.sharing, older.modes, older.changes]).toEqual([[], [], []]);
   });
@@ -1960,13 +1977,13 @@ describe('the older versions of the answer key', () => {
     }
   });
 
-  it('have nothing that version 4 has not', () => {
+  it('have nothing that version 5 has not', () => {
     const whole = (reference: (typeof key.references)[number]): string =>
       `${reference.id}:${reference.from}:${reference.via}:${reference.tier}:${String(reference.stretch)}:${String(reference.phase)}`;
     const now = new Set(key.references.map(whole));
     const forbidden = new Set(key.negatives.map((negative) => idOf(negative, negative.not)));
     const unknown = new Set(key.unknowns.map((one) => idOf(one, one.from)));
-    for (const older of [old, first, second, third]) {
+    for (const older of [old, first, second, third, fourth]) {
       expect(older.references.filter((reference) => !now.has(whole(reference)))).toEqual([]);
       expect(older.negatives.filter((negative) => !forbidden.has(idOf(negative, negative.not)))).toEqual([]);
       expect(older.unknowns.filter((one) => !unknown.has(idOf(one, one.from)))).toEqual([]);
@@ -1975,12 +1992,13 @@ describe('the older versions of the answer key', () => {
     }
   });
 
-  it('say the same about a field or a rule in versions 1 to 4, and nothing else about its files', () => {
+  it('say the same about a field or a rule in versions 1 to 5, and nothing else about its files', () => {
     const files = new Set(first.references.filter((reference) => reference.phase === 1).map((one) => one.file));
     const about = (of: typeof key): string[] =>
       of.references.filter((reference) => files.has(reference.file)).map((reference) => reference.id);
     expect(about(second)).toEqual(about(first));
     expect(about(third)).toEqual(about(first));
+    expect(about(fourth)).toEqual(about(first));
     expect(about(key)).toEqual(about(first));
   });
 
@@ -1993,6 +2011,7 @@ describe('the older versions of the answer key', () => {
         .filter((reference) => files.has(reference.file) && reference.phase === 2)
         .map((reference) => reference.id);
     expect(ofPhase2(third)).toEqual(ofPhase2(second));
+    expect(ofPhase2(fourth)).toEqual(ofPhase2(second));
     expect(ofPhase2(key)).toEqual(ofPhase2(second));
   });
 
@@ -2002,7 +2021,21 @@ describe('the older versions of the answer key', () => {
     const files = new Set([...third.references, ...third.negatives, ...third.unknowns].map((one) => one.file));
     const of = (from: typeof key): unknown[] =>
       [...from.references, ...from.negatives, ...from.unknowns].filter((one) => files.has(one.file));
+    expect(of(fourth)).toEqual(of(third));
     expect(of(key)).toEqual(of(third));
+  });
+
+  it('say in version 5 what version 4 says, entry for entry, and of each commit of version 4 what it says', () => {
+    // No file that version 4 keys changed in version 5. Version 5 keys one more commit of the history, and says of
+    // the commits of version 4 what version 4 says.
+    const files = new Set([...fourth.references, ...fourth.negatives, ...fourth.unknowns].map((one) => one.file));
+    const of = (from: typeof key): unknown[] =>
+      [...from.references, ...from.negatives, ...from.unknowns].filter((one) => files.has(one.file));
+    expect(of(key)).toEqual(of(fourth));
+    expect([key.sharing, key.modes]).toEqual([fourth.sharing, fourth.modes]);
+    expect(key.changes.slice(0, fourth.changes.length)).toEqual(fourth.changes);
+    expect(fourth.changes.flatMap((change) => change.changed).filter((one) => one.removed.length > 0)).toEqual([]);
+    expect(fourth.changes.flatMap((change) => change.verdicts).filter((one) => one.alone !== undefined)).toEqual([]);
   });
 });
 
@@ -2092,6 +2125,7 @@ function partsOf(file: string, bytes: Buffer, component: ComponentKey): Map<Comp
  * key has none. "What is keyed in the history" in `fixtures/README.md` gives the reason of each line.
  */
 const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdicts'][number]['verdict']>> = {
+  'delete Apex call': 'refused',
   'delete Apex field': 'refused',
   'delete Apex soql': 'refused',
   'delete Apex token': 'refused',
@@ -2141,7 +2175,7 @@ const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdi
 const STRENGTH = ['reached', 'breaks', 'refused'] as const;
 
 describe('the history of the project', () => {
-  // Answer key v4 says under `changes` what each commit of `fixtures/history/history.yaml` changes. The files of each
+  // Answer key v5 says under `changes` what each commit of `fixtures/history/history.yaml` changes. The files of each
   // commit and of its parent are written to a folder of their own, and read as the fixture project is read.
   // Read when the tests run, so that a history that cannot be read fails them, and no other test of this file.
   let commits: readonly HistoryCommit[] = [];
@@ -2249,7 +2283,7 @@ describe('the history of the project', () => {
     for (const commit of commits) {
       const was = contentsOf(commit.parent);
       const is = contentsOf(commit.name);
-      for (const { component, parts } of changeOf(commit.name)?.changed ?? []) {
+      for (const { component, parts, removed } of changeOf(commit.name)?.changed ?? []) {
         const { type } = parseKey(component);
         const file = is.get(component)?.files.find((one) => isApex(one) || one.endsWith('.flow-meta.xml'));
         if (file === undefined) {
@@ -2263,6 +2297,10 @@ describe('the history of the project', () => {
           (part) => before.get(part) !== after.get(part),
         );
         expect([...parts].sort(), `${commit.name}: ${type} ${component}`).toEqual(differ.sort());
+        // The parts the commit takes away (version 5).
+        expect([...removed].sort(), `${commit.name}: ${type} ${component}`).toEqual(
+          differ.filter((part) => !after.has(part)).sort(),
+        );
       }
     }
   });
@@ -2294,7 +2332,9 @@ describe('the history of the project', () => {
   it('gives a verdict for every component that refers to what a delete or a change of type takes away, and no other', () => {
     for (const commit of commits) {
       const change = changeOf(commit.name);
-      const removed = new Set(change?.removed);
+      // A part that a changed component loses is taken away as a removed component is (version 5).
+      const lost = new Set((change?.changed ?? []).flatMap((one) => one.removed));
+      const removed = new Set([...(change?.removed ?? []), ...lost]);
       const judged = new Set([
         ...removed,
         ...(change?.changed ?? []).filter((one) => one.type !== undefined).map((one) => one.component),
@@ -2317,13 +2357,18 @@ describe('the history of the project', () => {
       }
       const keyed = (change?.verdicts ?? []).map((verdict) => `${verdict.of} from ${verdict.from}`);
       expect([...keyed].sort(), commit.name).toEqual([...expected].sort());
-      // What refers is not itself changed by the commit, so it refers as the key says.
+      // What refers is not itself changed by the commit, so it refers as the key says. Only a verdict of a part that a
+      // changed component loses reads the second commit, where what refers can change too.
       const touched = new Set([
         ...(change?.same ?? []).map((one) => one.component),
         ...(change?.changed ?? []).flatMap((one) => (one.parts.length > 0 ? one.parts : [one.component])),
       ]);
-      for (const { from } of change?.verdicts ?? [])
-        expect([touched.has(from), touched.has(componentOf(from))], `${commit.name}: ${from}`).toEqual([false, false]);
+      for (const { of, from } of change?.verdicts ?? [])
+        if (!lost.has(of))
+          expect([touched.has(from), touched.has(componentOf(from))], `${commit.name}: ${from}`).toEqual([
+            false,
+            false,
+          ]);
     }
   });
 
@@ -2331,8 +2376,9 @@ describe('the history of the project', () => {
     const wrong: string[] = [];
     const used = new Set<string>();
     for (const change of key.changes) {
+      const lost = new Set(change.changed.flatMap((one) => one.removed));
       for (const verdict of change.verdicts) {
-        const kind = change.removed.includes(verdict.of) ? 'delete' : 'type';
+        const kind = change.removed.includes(verdict.of) || lost.has(verdict.of) ? 'delete' : 'type';
         const { type } = parseKey(componentOf(verdict.from));
         const group = type === 'ApexClass' || type === 'ApexTrigger' ? 'Apex' : type;
         const ruled = key.references
@@ -2354,8 +2400,12 @@ describe('the history of the project', () => {
             return rule === undefined ? 'unknown' : VERDICT_RULES[rule];
           });
         const strongest = STRENGTH[Math.max(...ruled.map((one) => STRENGTH.indexOf(one as (typeof STRENGTH)[number])))];
-        if (strongest !== verdict.verdict)
+        // The rules give the verdict of the change alone. Where the second commit no longer names what the change
+        // takes away, or names a member of the same name in its place, the verdict is reached (version 5).
+        if (strongest !== (verdict.alone ?? verdict.verdict))
           wrong.push(`${change.commit}: ${verdict.from} on ${verdict.of} is ${String(strongest)}`);
+        if (verdict.alone !== undefined && verdict.verdict !== 'reached')
+          wrong.push(`${change.commit}: ${verdict.from} on ${verdict.of} reads the second commit, and is not reached`);
       }
     }
     expect(wrong).toEqual([]);
