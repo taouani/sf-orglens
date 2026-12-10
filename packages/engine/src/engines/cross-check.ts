@@ -98,10 +98,10 @@ export interface CrossCheck {
    */
   readonly notRead: readonly CrossCheckPair[];
   /**
-   * Pairs Salesforce reports and the analysis lacks, to a type of Apex that holds no metadata, named as an object,
-   * sorted: `AggregateResult`, the type of the rows of a query with an aggregate function. The analysis gives nothing
-   * for it on purpose: it is no object the analysis knows (decision record 0087). They are no issue of the analysis
-   * (decision record 0110).
+   * Pairs Salesforce reports and the analysis lacks, to a type that holds no metadata, named as an object, sorted:
+   * `AggregateResult`, the type of the rows of a query with an aggregate function, and `Name`, the object of the record
+   * a relationship of several objects leads to. The analysis gives nothing for them on purpose: they are no objects the
+   * analysis knows (decision record 0087). They are no issue of the analysis (decision records 0110 and 0166).
    */
   readonly noMetadata: readonly CrossCheckPair[];
   /**
@@ -432,7 +432,8 @@ function notReported(
   // of. Of a report type it reports nothing. Of a quick action it reports the object it creates records of and the
   // field `targetParentField`, which is `assignment` as a field a predefined value sets is, and the object was
   // measured for one action of one kind: a pair of a quick action without a row is counted and not listed too
-  // (decision record 0077).
+  // (decision record 0077). A large org of the maintainer's own choosing reported the static resource of its icon
+  // (decision record 0166).
   if (type === 'EmailTemplate') return null;
   if (type === 'ReportType') return 'report-type';
   if (type === 'QuickAction') return 'quick-action';
@@ -479,10 +480,15 @@ const expressionOf = ({ from, to }: CrossCheckPair): boolean =>
 
 /**
  * The objects Salesforce reports that hold no metadata, as keys: `AggregateResult`, which Apex names as the type of the
- * rows of a query with an aggregate function. The test org reports a pair to it from each class of the fixture project
- * that names it, as the author reads the public log of run 37 of "Live org" (decision record 0110).
+ * rows of a query with an aggregate function, and `Name`, the object of the record that a relationship of several
+ * objects, such as `Owner`, leads to in a query. The test org reports a pair to `AggregateResult` from each class of
+ * the fixture project that names it, as the author reads the public log of run 37 of "Live org" (decision record 0110).
+ * A large org of the maintainer's own choosing reported a pair to `Name` from three classes, two of which read
+ * `Owner.Name` of an object that a queue can own in a query (decision record 0166).
  */
-const NO_METADATA: ReadonlySet<string> = new Set([buildKey({ type: 'CustomObject', fullName: 'AggregateResult' })]);
+const NO_METADATA: ReadonlySet<string> = new Set(
+  ['AggregateResult', 'Name'].map((fullName) => buildKey({ type: 'CustomObject', fullName })),
+);
 
 /** True for the key of an object Salesforce reports that holds no metadata (decision record 0110). */
 export const holdsNoMetadata = (key: string): boolean => NO_METADATA.has(key);

@@ -126,7 +126,9 @@ export type Via =
   /** The asset file an application shows as its logo, or the document the older kind of application shows. */
   | 'logo'
   /** The field by which a console of an application opens a record of a tab under the record the field leads to. */
-  | 'console-field';
+  | 'console-field'
+  /** The static resource a quick action shows as its icon. */
+  | 'icon';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';
