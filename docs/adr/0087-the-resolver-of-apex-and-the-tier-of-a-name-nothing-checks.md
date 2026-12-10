@@ -5,6 +5,7 @@
 - Decisions: none (builds part B of work package 4 of the Phase 3 plan and record 0080, with the choices the author
   made in it, which the maintainer can strike)
 - Changed by: [0088](0088-the-resolver-of-apex-reads-queries-and-searches.md), in one point: queries and searches, with their binds, are read
+- Changed by: [0152](0152-a-call-of-a-member-a-class-does-not-declare-is-kept-unresolved.md), in point 2, as a choice of its author: a type written with `System.` is of Salesforce, and never a class of the snapshot
 - Corrected by: work package 9 of the [Phase 3 plan](../plans/phase-3.md), in point 2: `SObjectType` alone is read as `Schema.SObjectType`, as Apex reads it. The record had left it out, and the search for missed names of that work package found it
 
 ## Context

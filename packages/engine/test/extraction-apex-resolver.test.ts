@@ -2137,6 +2137,7 @@ describe('the resolver of Apex', () => {
           '        Lantern.Wick.stitch(); Lantern.Wick.snuff(); Nib.dip(1); Nib.dip();',
           '        Thimble.prick(); alpha.Thimble.prick(); alpha__Thimble.prick();',
           '    }',
+          '    void n(alpha.Thimble t, Thimble u) { t.prick(); u.prick(); }',
           '}',
         ),
       );
@@ -2165,6 +2166,7 @@ describe('the resolver of Apex', () => {
       'ApexClass:sewing#method:m() 4:64 ApexClass:alpha__thimble call confirmed prick',
       'ApexTrigger:sewingtrigger 2:11 ApexClass:quill call confirmed dip',
       'ApexTrigger:sewingtrigger 2:24 ApexClass:quill#method:dip(integer) call confirmed',
+      // A call on a value of a class of a package, from code of another namespace, is not kept (decision record 0152).
     ]);
     expect(analysis.issues).toEqual([]);
   });
@@ -2194,6 +2196,22 @@ describe('the resolver of Apex', () => {
         code('public abstract class Whisk implements Schedulable {', '    void m() { simmer(); }', '}'),
       );
       source.apexClass('Simmer', code('public enum Simmer { LOW, HIGH }'));
+      source.apexClass('Spatula', code('public virtual class Spatula extends Hidden {', '}'));
+      source.apexClass('Trowel', code('public class Trowel extends Spatula {', '}'));
+      source.apexClass(
+        'Teapot',
+        code(
+          'public class Teapot extends Kettle {',
+          '    public Teapot() { super(5); }',
+          '    public Teapot(Integer a) { this(a, a); }',
+          '}',
+        ),
+      );
+      source.apexClass('Matcher', code('public class Matcher {', '    public Matcher(Integer n) {}', '}'));
+      source.apexTrigger(
+        'KettleTrigger',
+        code('trigger KettleTrigger on Invoice__c (before insert) {', '    pourOut();', '}'),
+      );
       source.apexClass(
         'Brew',
         code('public class Brew extends Exception {', '    void m() { getMessage(); brewed(); }', '}'),
@@ -2207,6 +2225,9 @@ describe('the resolver of Apex', () => {
           '        b.getMessage(); b.getLineNumber(); b.brewed(3); Simmer.LOW.name(); Simmer.LOW.stir();',
           '        k.equals(t); k.hashCode(); k.toString(); k.clone();',
           "        new Kettle(); new Kettle(1, 2); new Brew(); new Brew('a', b, 3); new Teacup(4);",
+          '    }',
+          '    void n(Trowel r, Kettle k, System.Matcher x) {',
+          '        r.stir(); k.getMessage(); x.matches(); new System.Matcher();',
           '    }',
           '}',
         ),
@@ -2237,8 +2258,17 @@ describe('the resolver of Apex', () => {
       `${from} 6:45 ApexClass:brew new confirmed`,
       `${from} 6:57 ApexClass:brew new confirmed`,
       `${from} 6:78 ApexClass:teacup new confirmed`,
+      // A class whose class it extends extends a class whose code is not read gives nothing, as does a type written
+      // with `System.`, which is of Salesforce whatever the snapshot holds. A method every exception has is kept where
+      // the class is no exception.
+      'ApexClass:stove#method:n(trowel,kettle,matcher) 9:21 null call probable getMessage of ApexClass:kettle with 0 unresolved [getMessage]',
       // `super` is a value of the class the class extends.
       'ApexClass:teacup#method:m() 2:22 null call probable whistle of ApexClass:kettle with 0 unresolved [whistle]',
+      // `super(...)` and `this(...)` that no constructor of the class they call fits are kept as a `new` is.
+      'ApexClass:teapot#ctor:() 2:23 null call probable of ApexClass:kettle with 1 unresolved [super]',
+      'ApexClass:teapot#ctor:(integer) 3:32 null call probable of ApexClass:teapot with 2 unresolved [this]',
+      // A call with nothing in front in a trigger names the trigger.
+      'ApexTrigger:kettletrigger 2:5 null call probable pourOut of ApexTrigger:kettletrigger with 0 unresolved [pourOut]',
     ]);
     expect(analysis.issues.map((one) => one.code)).toEqual(['APEX_NO_CODE']);
   });

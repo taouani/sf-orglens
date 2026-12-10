@@ -157,15 +157,16 @@ packages/cli   the `orglens` binary                            imports only `@sf
   code names reads the enum (decision record 0089). A call by the name of a class of the snapshot of a method it does
   not declare with that name and number of arguments refers to the class with `attrs.method` too, where the code can
   name it so and is not of it (decision record 0143). Such a call of the class's own code, one on a value of a class of
-  the snapshot or with nothing in front, and a `new` of a class that declares constructors and none with that number of
-  arguments, is an `unresolved` reference, `probable`, with the class, the method and the number of arguments in
-  `attrs.class`, `attrs.method` and `attrs.arguments`, where no method of Salesforce can run for it (`lacks`, decision
-  record 0152). A variable or a constant that code reads or sets through a class whose code is not read reads or writes
-  the class, `Label.Name`, `Label.ns.Name` and `Page.Name` refer to the custom label and the Visualforce page, with the
-  `via` `token`, unless code of the name `Label` or `Page` hides the namespace, and the file of a lookup field says
-  where it leads only where it names the object or is a hierarchy field: otherwise the description of the org does, and
-  the short lists only where it does not name the relationship (decision record
-  0136). A text that a query or a search of `Database` or `Search` runs,
+  the snapshot or with nothing in front, and a `new`, `this(...)` or `super(...)` that no constructor the class declares
+  fits by the number of arguments, is an `unresolved` reference, `probable`, with the class, the method and the number
+  of arguments in `attrs.class`, `attrs.method` and `attrs.arguments`, where no method of Salesforce can run for it
+  (`lacks`) and the class is of the namespace of the code. A type written with `System.` is never a class of the
+  snapshot (decision record 0152). A variable or a constant that code reads or sets through a class whose code is not
+  read reads or writes the class, `Label.Name`, `Label.ns.Name` and `Page.Name` refer to the custom label and the
+  Visualforce page, with the `via` `token`, unless code of the name `Label` or `Page` hides the namespace, and the file
+  of a lookup field says where it leads only where it names the object or is a hierarchy field: otherwise the
+  description of the org does, and the short lists only where it does not name the relationship (decision record 0136).
+  A text that a query or a search of `Database` or `Search` runs,
   that `get`, `put` or `getSObject` of a record, the map of fields of a describe, `Schema.getGlobalDescribe()` or
   `Type.forName` is given, names what it holds, with the `via` `text`, at `probable` at most (decision record 0090).
   The resolver follows how a member builds the text, with its constants and the texts that methods of the snapshot

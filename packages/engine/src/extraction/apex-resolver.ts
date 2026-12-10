@@ -539,6 +539,12 @@ const RECORD_METHODS: ReadonlySet<string> = new Set(['getinstance', 'getorgdefau
 
 const wordsOf = (name: string): string[] => name.replace(/\s+/g, '').split('.');
 
+/** The namespace of the package of the class or trigger a class is part of, folded, or `undefined` for the org's own. */
+function namespaceOfUnit(cls: ClassInfo): string | undefined {
+  const prefix = plainNamespaceOf(nameOfKey(cls.unit.key));
+  return prefix === null ? undefined : foldName(prefix);
+}
+
 /** A dotted name without the namespace `System` in front. */
 function unsystem(name: string): string {
   const words = wordsOf(name);
@@ -1326,12 +1332,8 @@ class Resolver implements ApexResolver {
    * Salesforce.
    */
   private canName(written: Expr | undefined, cls: ClassInfo): boolean {
-    const namespace = (key: ComponentKey): string | undefined => {
-      const prefix = plainNamespaceOf(nameOfKey(key));
-      return prefix === null ? undefined : foldName(prefix);
-    };
-    const of = namespace(cls.unit.key);
-    if (of === namespace(this.context.cls.unit.key)) return true;
+    const of = namespaceOfUnit(cls);
+    if (of === namespaceOfUnit(this.context.cls)) return true;
     if (of === undefined) return false;
     let first = written;
     while (first?.kind === 'dot') first = first.target;
@@ -1414,7 +1416,9 @@ class Resolver implements ApexResolver {
     if (ref === undefined || ref.name === '') return OTHER;
     if (ref.array > 0) return { k: 'list', of: this.resolveType({ ...ref, array: ref.array - 1 }, cls), coll: 'list' };
     let words = wordsOf(ref.name);
-    if (words.length > 1 && foldName(words[0] ?? '') === 'system') words = words.slice(1);
+    // A type written with `System.` in front is of Salesforce, and never a class of the snapshot (decision record 0152).
+    const ofSystem = words.length > 1 && foldName(words[0] ?? '') === 'system';
+    if (ofSystem) words = words.slice(1);
     const arg = (index: number): Type => this.resolveType(ref.args[index], cls);
     switch (words.map(foldName).join('.')) {
       case 'list':
@@ -1443,7 +1447,7 @@ class Resolver implements ApexResolver {
     }
     const [only = ''] = words;
     if (words.length === 1 && PRIMITIVES.has(foldName(only))) return prim(foldName(only));
-    const found = this.findClass(words, cls);
+    const found = ofSystem ? undefined : this.findClass(words, cls);
     if (isOpaque(found)) return { k: 'opaque', target: found.opaque };
     if (found !== undefined) return { k: 'instance', cls: found };
     const [first = '', second = ''] = words;
@@ -1882,10 +1886,18 @@ class Resolver implements ApexResolver {
   /**
    * Reports a call of a method or a constructor that a class of the snapshot does not declare with that number of
    * arguments, as code that no longer compiles makes it: `unresolved`, with the class, the method as written, or none
-   * for a constructor, and the number of arguments (decision record 0152). It is `probable`, since a method of
-   * Salesforce that the resolver does not know can run for it.
+   * for a constructor, also of `this(...)` and `super(...)`, and the number of arguments (decision record 0152). It is
+   * `probable`, since a method of Salesforce that the resolver does not know can run for it.
    */
-  private addMissing(at: Name, cls: ClassInfo, via: 'call' | 'new', args: number): void {
+  private addMissing(
+    at: Name,
+    cls: ClassInfo,
+    via: 'call' | 'new',
+    args: number,
+    constructor: boolean = via === 'new',
+  ): void {
+    // A class of another namespace than the code is one the resolver may have taken for another of the same name.
+    if (namespaceOfUnit(cls) !== namespaceOfUnit(this.context.cls)) return;
     const target: Checked = {
       target: { to: null, toType: cls.unit.type, resolution: 'unresolved' },
       checked: true,
@@ -1894,7 +1906,7 @@ class Resolver implements ApexResolver {
     };
     this.add(at, 'calls', target, via, {
       tier: 'probable',
-      missing: { class: cls.key, ...(via === 'call' ? { method: at.text } : {}), arguments: args },
+      missing: { class: cls.key, ...(constructor ? {} : { method: at.text }), arguments: args },
     });
   }
 
@@ -3297,7 +3309,13 @@ class Resolver implements ApexResolver {
       }
       const constructors = this.constructorsOf(of);
       if (constructors.length === 0 && of !== cls) this.addCall(expr.name, Resolver.targetOf(of), 'confirmed', 'call');
-      else this.choose(expr.name, constructors, values, undefined, 'call', expr.args);
+      else {
+        // No constructor of the class, or of the class it extends, with the number of arguments (decision record 0152).
+        if (!constructors.some((one) => one.params.length === values.length)) {
+          this.addMissing(expr.name, of, 'call', values.length, true);
+        }
+        this.choose(expr.name, constructors, values, undefined, 'call', expr.args);
+      }
       return VALUE;
     }
     for (let at: ClassInfo | undefined = cls; at !== undefined; at = at.outer) {

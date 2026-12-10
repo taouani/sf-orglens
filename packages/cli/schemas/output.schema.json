@@ -906,7 +906,7 @@
                 "type": "string"
               },
               "name": {
-                "description": "The target as the source writes it. For DML of Apex, the name of the object it writes.",
+                "description": "The target as the source writes it. For DML of Apex, the name of the object it writes. For a call of a method or a constructor that a class does not declare (decision record 0152), the method, or the class, `this` or `super` as written: `type` is the type of the class.",
                 "type": "string"
               },
               "kind": {
