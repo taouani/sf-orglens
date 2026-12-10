@@ -52,7 +52,7 @@ The statements below are choices of the author of this record. The maintainer ca
   a query and of a modifier, 109 in all. Each is read where it can be a name. The words the grammar refuses there are
   keywords of Apex, such as `insert`, `static`, `void`, `switch` and `new`. Whether Salesforce refuses each of them
   there too was not checked.
-- Not verified on the test org: the new trigger is deployed with the next run of "Live org" with the step
-  `deploy and read`, which shows whether Salesforce takes it and what the Dependency API reports of it.
+- Run 48 of "Live org" deployed the new trigger: Salesforce took it, and the Dependency API reported both of its pairs,
+  which the analysis has ([test-org.md](../research/gate/test-org.md)).
 - Not verified on a large org: whether its snapshots hold such a statement. One that does showed the class or the
   trigger as `APEX_MALFORMED` before this change.

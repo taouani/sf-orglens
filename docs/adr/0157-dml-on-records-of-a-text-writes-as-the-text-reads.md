@@ -63,9 +63,9 @@ The statements below are choices of the author of this record. The maintainer ca
   statement writes, so `fixture-key.test.ts` lets a write by DML of an object that the member reads through a text be
   `confirmed` or `probable`, and the tests that hold the analysis against the key hold which one it is.
 - The mock org of the tests does not report the pair of the class and the object: of Apex, the test org reported no
-  pair that only a text names in run 31, and whether it reports one that DML on such records writes was not measured.
-  The step "read" of "Live org" lists it under the references of a kind Salesforce reports for which it has no row,
-  which is no error. A run of "Live org" with the step `deploy and read` will show what the test org says.
+  pair that only a text names in run 31, and it did not report the pair of this class in run 48 either
+  ([test-org.md](../research/gate/test-org.md)). The step "read" of "Live org" lists it under the references of a kind
+  Salesforce reports for which it has no row, which is no error.
 - On the eight public codebases nothing changes: a script compared every reference and every issue of them, 286,619
   lines in all, before and after the change, and they are the same. None of them writes by DML records whose object
   only a text names. Whether a large org holds such code was not checked.
