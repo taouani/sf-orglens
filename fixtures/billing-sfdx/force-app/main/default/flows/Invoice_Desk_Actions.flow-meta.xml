@@ -10,7 +10,7 @@
         <connector>
             <targetReference>Nudge_The_Clerk</targetReference>
         </connector>
-        <flowTransactionModel>Automatic</flowTransactionModel>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <inputParameters>
             <name>contextId</name>
             <value>
