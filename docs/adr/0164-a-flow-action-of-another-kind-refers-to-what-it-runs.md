@@ -100,3 +100,13 @@ The statements below are choices of the author of this record. The maintainer ca
   is read. The large org showed no pair for one.
 - `extraction-flows.test.ts` holds each type and each form of name, `fixture-key.test.ts` the references of the key, and
   the listing of the public codebases moved in one place, the prompt template of Coral Cloud, which was checked by hand.
+
+## What run 53 showed
+
+Run 53 of "Live org" (steps `deploy and read`, 10 December 2026) stopped at the deploy: the test org accepted 166 of the
+167 components and refused the flow `Invoice_Desk_Actions`. The public log kept only the everyday words of the message,
+and the maintainer read it in the Setup of the test org: "Add_A_Line (Action) - The action 'QUICKACTION' only supports
+'CurrentTransaction' in 'FlowTransactionModel'". The quick action of the flow asked for `Automatic`. It now asks for
+`CurrentTransaction`, which changes no name the analysis reads and no place in the file. The deploy refused nothing
+else, but whether Salesforce checks the local action of the same flow once the quick action passes is not known: the
+next run shows it.
