@@ -3389,8 +3389,8 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       '- no metadata  ApexClass:invoicetriggerhandler -> a type of Apex that holds no metadata',
       '- no metadata  ApexClass:parsertorture -> a type of Apex that holds no metadata',
       // Two pairs of Apex that the test org did not report in run 31 (`org-cross-check.test.ts`), and the write by DML
-      // of the class of the gate on records that only a text names, which the mock org does not report either. Whether
-      // the test org reports it was not measured (decision record 0157).
+      // of the class of the gate on records that only a text names, which the mock org does not report either, as the
+      // test org did not in run 48 (decision record 0157).
       'References of the analysis of a kind Salesforce reports, for which it has no row: 3.',
       '- only OrgLens  ApexClass:dynamicaccess -> CustomField:invoice__c.amount__c',
       '- only OrgLens  ApexClass:invoiceresaver -> CustomObject:invoice__c',
@@ -3576,7 +3576,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     // method or of an override; of a component no field that only an attribute names; and nothing of a named
     // credential. The 14 pairs of the two classes of Phase 4 and the 2 of the trigger of the gate (decision record
     // 0155) follow the same rules, and so does the pair of the class of the gate that writes by DML the records that
-    // only a text names, which the mock org does not report (decision record 0157).
+    // only a text names, which the mock org does not report, as the test org did not in run 48 (decision record 0157).
     expect(section).toContain(
       'The answer key holds 261 pairs of a component and a component it refers to for these entries. The Dependency API reports 201 of them.',
     );
