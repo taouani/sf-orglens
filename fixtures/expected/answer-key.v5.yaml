@@ -15,7 +15,10 @@
 # that the test org can show whether Salesforce reports the object of the invoice for it (decision record 0159). It
 # keys what the application `Billing` names, which version 4 keyed only as a target: it assigns a Lightning page of the
 # project, `Invoice_Record_Page`, to the records of invoices, so that the test org can show whether Salesforce reports
-# the page for the object (decision record 0160).
+# the page for the object (decision record 0160). It keys two more flows, whose actions are of other kinds than Apex:
+# `Invoice_Desk_Actions` runs the quick action `Invoice__c.New_Line` and the Aura component `invoiceNudge` as a local
+# action, and `Invoice_Ledger_Notice` sends the outbound message `Invoice__c.Notify_Ledger`, so that the test org can
+# show whether Salesforce reports them for the flow (decision record 0164).
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
 # changed.
 #
@@ -185,6 +188,8 @@ components:
   Flow:
     - Invoice_After_Save
     - Invoice_Before_Save
+    - Invoice_Desk_Actions
+    - Invoice_Ledger_Notice
     - Invoice_Line_Orphan
     - Invoice_Object_Name
     - Invoice_Purge_Void
@@ -222,6 +227,7 @@ components:
     - InvoiceDetail
     - InvoiceList
   AuraDefinitionBundle:
+    - invoiceNudge
     - invoicePanel
   LightningComponentBundle:
     - invoiceBadge
@@ -982,6 +988,26 @@ references:
       - from: "Flow:invoice_line_orphan#element:flow-start"
         refs:
           - { line: 68, match: Invoice_Line__c, kind: triggers-on, to: CustomObject:invoice_line__c, via: object }
+
+  - file: force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml
+    phase: 2
+    members:
+      - from: "Flow:invoice_desk_actions#element:add_a_line"
+        refs:
+          - { line: 8, match: New_Line, kind: references, to: QuickAction:invoice__c.new_line, via: action, note: "A quick action the flow runs. The name starts with the object of the action, and the reference stands at the name of the action (decision record 0164). The names of its parameters are not read." }
+      - from: "Flow:invoice_desk_actions#element:nudge_the_clerk"
+        refs:
+          - { line: 33, match: invoiceNudge, kind: references, to: AuraDefinitionBundle:invoicenudge, via: action, note: "An Aura component the flow runs as a local action, named as a tag of Aura names it." }
+
+  - file: force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml
+    phase: 2
+    members:
+      - from: "Flow:invoice_ledger_notice#element:tell_the_ledger"
+        refs:
+          - { line: 8, match: Notify_Ledger, kind: references, to: WorkflowOutboundMessage:invoice__c.notify_ledger, via: action, note: "An outbound message the flow sends. The name starts with its object (decision record 0164)." }
+      - from: "Flow:invoice_ledger_notice#element:flow-start"
+        refs:
+          - { line: 43, match: Invoice__c, kind: triggers-on, to: CustomObject:invoice__c, via: object }
 
   - file: force-app/main/default/flows/Invoice_Purge_Void.flow-meta.xml
     phase: 2
@@ -2706,8 +2732,10 @@ changes:
       - { of: EmailTemplate:billing/invoice_overdue, from: WorkflowAlert:invoice__c.invoice_overdue_alert, verdict: refused, why: "An email alert sends the template, and Salesforce does not delete a template an alert sends." }
       - { of: FieldSet:invoice__c.invoice_summary, from: "ApexClass:invoicequeries#method:summaries()", verdict: breaks, why: "Apex names it only in a text, which nothing checks before the code runs." }
       - { of: Flow:invoice_recalculate, from: "Flow:invoice_after_save#element:recalculate", verdict: refused, why: "A flow runs it as a subflow, and Salesforce does not delete what a version of a flow names." }
+      - { of: QuickAction:invoice__c.new_line, from: "Flow:invoice_desk_actions#element:add_a_line", verdict: refused, why: "A flow runs it as an action, and Salesforce does not delete what a version of a flow names." }
       - { of: RecordType:invoice__c.credit_note, from: "Flow:invoice_review_screen#element:is_paid_now", verdict: breaks, why: "The flow compares a text with the name of the record type, which nothing checks." }
       - { of: RecordType:invoice__c.credit_note, from: PermissionSet:invoice_manager, verdict: reached, why: The visibility of the record type goes with it. }
+      - { of: WorkflowOutboundMessage:invoice__c.notify_ledger, from: "Flow:invoice_ledger_notice#element:tell_the_ledger", verdict: refused, why: "A flow sends it as an action, and Salesforce does not delete what a version of a flow names." }
       - { of: WorkflowFieldUpdate:invoice__c.stamp_legacy_code, from: WorkflowRule:invoice__c.stamp_code_when_paid, verdict: reached, why: "A workflow rule runs it as an action. Salesforce takes the delete in a check-only validation (run 39 of Live org), and the rule loses only that action." }
       - { of: WorkflowOutboundMessage:invoice__c.notify_ledger, from: WorkflowRule:invoice__c.remind_when_sent, verdict: reached, why: "A workflow rule runs it as an action. Salesforce takes the delete in a check-only validation (run 39 of Live org), and the rule loses only that action." }
       - { of: WorkflowTask:invoice__c.follow_up_on_void, from: WorkflowRule:invoice__c.follow_up_when_void, verdict: reached, why: "A workflow rule, which is inactive, runs it as an action. Salesforce takes the delete in a check-only validation (run 39 of Live org), and the rule loses only that action." }

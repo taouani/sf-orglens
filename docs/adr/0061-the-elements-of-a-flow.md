@@ -8,6 +8,7 @@
 - Changed by: [0102](0102-an-apex-action-of-a-flow-calls-its-invocable-method.md), in one point: an Apex action calls the invocable method of its class, the names of its parameters are read, and what it gives back is followed where its class says which object a result holds
 - Changed by: [0144](0144-a-flow-whose-file-holds-no-content-is-not-analysed.md), in points 6 and 23, as a choice of its author: a flow whose file holds no status and no element that holds others is not analysed, keeps no status and process type, and is not counted in `parser:flow`
 - Changed by: [0158](0158-two-names-the-analysis-dropped-are-read-or-warned.md), in point 19, as a choice of its author: a relationship of the path that says the kind of record it is taken as, such as `What:Account` or `Owner:Queue`, is read as a merge field reads it
+- Changed by: [0164](0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md), in point 18, as a choice of its author: an action of the type `outboundMessage`, `quickAction`, `component`, `lwcComponent` or `generatePromptResponse` refers to the outbound message, the quick action, the component or the prompt template it runs
 
 ## Context
 

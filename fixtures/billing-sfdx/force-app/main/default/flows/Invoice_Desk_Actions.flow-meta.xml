@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <actionCalls>
+        <name>Add_A_Line</name>
+        <label>Add A Line</label>
+        <locationX>176</locationX>
+        <locationY>134</locationY>
+        <actionName>Invoice__c.New_Line</actionName>
+        <actionType>quickAction</actionType>
+        <connector>
+            <targetReference>Nudge_The_Clerk</targetReference>
+        </connector>
+        <flowTransactionModel>Automatic</flowTransactionModel>
+        <inputParameters>
+            <name>contextId</name>
+            <value>
+                <elementReference>recordId</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>Quantity__c</name>
+            <value>
+                <numberValue>1.0</numberValue>
+            </value>
+        </inputParameters>
+        <nameSegment>Invoice__c.New_Line</nameSegment>
+    </actionCalls>
+    <actionCalls>
+        <name>Nudge_The_Clerk</name>
+        <label>Nudge The Clerk</label>
+        <locationX>176</locationX>
+        <locationY>242</locationY>
+        <actionName>c:invoiceNudge</actionName>
+        <actionType>component</actionType>
+        <nameSegment>c:invoiceNudge</nameSegment>
+    </actionCalls>
+    <apiVersion>65.0</apiVersion>
+    <description>Adds a line to an invoice with its quick action, then runs a local action.</description>
+    <environments>Default</environments>
+    <interviewLabel>Invoice Desk Actions {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Invoice Desk Actions</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>OriginBuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>Flow</processType>
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Add_A_Line</targetReference>
+        </connector>
+    </start>
+    <status>Active</status>
+    <variables>
+        <name>recordId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+</Flow>

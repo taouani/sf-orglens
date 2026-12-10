@@ -190,12 +190,13 @@ const CHECKED_MORE: Readonly<Record<string, CheckedMore>> = {
     issues: {},
     digest: 'a386af5c01d065a6a878d1194a6ef6c05202cc46f0c5660fb2df5c8f1b14e217',
   },
-  // Since 26 November 2026 one flow gives the flow of a package that it overrides (`overriddenFlow`).
+  // Since 26 November 2026 one flow gives the flow of a package that it overrides (`overriddenFlow`), and since
+  // 10 December 2026 one action gives the prompt template it runs (record 0164).
   'coral-cloud': {
     entries: { element: 85, flow: 10 },
-    references: 50,
+    references: 51,
     issues: {},
-    digest: '2aafece8e4ba896c0e895a0aa4f7ef5238f0a515ac21f2c17220d0d888ad8011',
+    digest: '578a78f3c52214988b30b79ab7090c680a1a0e7274d50f4a75847ebb63e7c1e6',
   },
   eda: {
     entries: { 'record-type': 8 },
