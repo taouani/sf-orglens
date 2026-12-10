@@ -181,7 +181,7 @@ describe('the lock of the configuration', () => {
     try {
       symlinkSync(nowhere, lock);
     } catch (error) {
-      // Windows lets only some users make a link, and the runners of CI cannot: there the case is not tested.
+      // Windows lets only some users make a link. Where it refuses, the case is not tested.
       if (process.platform !== 'win32') throw error;
       context.skip();
     }
@@ -386,7 +386,7 @@ describe('a lock of the configuration that was left behind', () => {
     try {
       symlinkSync(join(dirname(lock), 'nowhere'), lock);
     } catch (error) {
-      // Windows lets only some users make a link, and the runners of CI cannot: there the case is not tested.
+      // Windows lets only some users make a link. Where it refuses, the case is not tested.
       if (process.platform !== 'win32') throw error;
       context.skip();
     }

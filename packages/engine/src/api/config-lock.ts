@@ -90,6 +90,13 @@ function createLock(
   write: (descriptor: number, mark: string) => void,
   busy: BusySystem,
 ): void {
+  // Windows creates the file where a link at its place leads, where the other systems fail with `EEXIST`: two CI runs
+  // on Windows took the lock through a link that led nowhere and made a file there (issue 49). So a link at the place
+  // of the file is a file that is there, on every system. A link made between this look and the creation is still
+  // followed on Windows.
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true) {
+    throw Object.assign(new Error(`EEXIST: a link is at the place of the file, open '${file}'`), { code: 'EEXIST' });
+  }
   const descriptor = openSync(file, 'wx');
   let closed = false;
   try {

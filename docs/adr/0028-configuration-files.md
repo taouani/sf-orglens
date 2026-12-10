@@ -83,8 +83,10 @@ The files are documented for users in [configuration.md](../configuration.md).
   than 30 seconds still loses its lock, and its change can be lost. Since 10 December 2026 (issue 49) a link at the
   place of the lock counts as a lock, by its own time, where a command looked through it at a file that was not
   there and tried again without an end, and a lock whose content cannot be written, on a full disk for example, is
-  removed again at once instead of keeping the next command out for 30 seconds. The tests of the link run on Linux
-  and macOS only: the runners of Windows in CI cannot make a link.
+  removed again at once instead of keeping the next command out for 30 seconds. Windows creates a file where a link at
+  its place leads, where the other systems refuse to, so the command looks for a link before it creates the lock, on
+  every system, and a link made between the look and the creation is still followed on Windows. A test of the link is
+  skipped where Windows refuses to make one.
 - Settings that will be needed later (which metadata to retrieve, retention of snapshots, limits) have no place in
   the file yet. Each arrives with its feature, and with a decision if it changes this contract.
 - The layout reader is a second, smaller reading of TOML. It is only used on text the parser accepted, and for
