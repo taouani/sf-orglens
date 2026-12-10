@@ -1,7 +1,7 @@
 /**
  * What an application says (`extraction/applications.ts`, decision record 0160): the page or component of each
- * override of an action, the object, the record type and the profile it is for, the utility bar, the asset of the logo
- * and the tabs.
+ * override of an action, the object and the record type it is for, the profile it is for as a note, the utility bar,
+ * the logo, the tabs and the fields of the mappings of a console.
  *
  * The first part runs on the fixture project and is measured with its answer key. The second runs on small files
  * that are written here, for what the fixture does not have.
@@ -90,8 +90,26 @@ describe('small applications that are written here', () => {
       'references FlexiPage:Invoice_Credit_Page action-override 5',
       'references CustomObject:invoice__c action-override 5',
       'references RecordType:invoice__c.standard_invoice action-override 5',
-      'references Profile:Custom: Keeper Profile action-override 5',
     ]);
+    // The profile is no reference, so that a walk does not go through it: each reference of its override keeps it.
+    const application = analysis.components.find((one) => one.key === key('CustomApplication', 'Lantern'));
+    expect(application?.references.map((one) => one.attrs?.['profile'] ?? null)).toEqual([
+      null,
+      null,
+      null,
+      'Custom: Keeper Profile',
+      'Custom: Keeper Profile',
+      'Custom: Keeper Profile',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('reads nothing of an override that assigns no page', () => {
+    const analysis = written(
+      '<actionOverrides><actionName>View</actionName><formFactor>Large</formFactor><skipRecordTypeSelect>false</skipRecordTypeSelect><type>Default</type><pageOrSobjectType>Invoice__c</pageOrSobjectType></actionOverrides>',
+      '<profileActionOverrides><actionName>View</actionName><formFactor>Large</formFactor><pageOrSobjectType>Invoice__c</pageOrSobjectType><recordType>Invoice__c.Standard_Invoice</recordType><type>Standard</type><profile>Admin</profile></profileActionOverrides>',
+    ).analyse();
+    expect(told(analysis)).toEqual([]);
     expect(analysis.issues).toEqual([]);
   });
 
@@ -116,6 +134,81 @@ describe('small applications that are written here', () => {
     expect(analysis.issues).toEqual([]);
   });
 
+  it('reads the tabs and the document of the logo of an older file', () => {
+    const source = written(
+      '<logo>Lantern_Documents/Lantern_Logo.gif</logo>',
+      '<tab>Wick</tab>',
+      '<tab>standard-Contact</tab>',
+      '<tab>Invoice__c</tab>',
+    );
+    // The name of a document holds its folder and its own name, without the ending of its file.
+    const logo = source.file('documents/Lantern_Documents/Lantern_Logo.gif', 'GIF89a');
+    source.listed.push({ type: 'Document', fullName: 'Lantern_Documents/Lantern_Logo', files: [logo] });
+    const analysis = source.analyse();
+    expect(told(analysis)).toEqual([
+      'references Document:lantern_documents/lantern_logo logo 3',
+      'references CustomTab:Wick tab 4',
+      'references CustomTab:Invoice__c tab 6',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('reads the field by which a console opens a record of a tab under another, from the object of the tab', () => {
+    const source = written(
+      '<workspaceConfig>',
+      '<mappings><fieldName>AccountId</fieldName><tab>standard-Contact</tab></mappings>',
+      '<mappings><fieldName>Account__c</fieldName><tab>Invoice__c</tab></mappings>',
+      '<mappings><tab>standard-Account</tab></mappings>',
+      '</workspaceConfig>',
+    );
+    source.field(
+      'Invoice__c',
+      'Account__c',
+      '<label>Account</label>',
+      '<referenceTo>Account</referenceTo>',
+      '<relationshipName>Invoices</relationshipName>',
+      '<type>Lookup</type>',
+    );
+    const analysis = source.analyse();
+    expect(told(analysis)).toEqual([
+      'references CustomTab:Invoice__c tab 5',
+      'references CustomField:contact.accountid console-field 4',
+      'references CustomField:invoice__c.account__c console-field 5',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('says that a field of a console is not read where its tab is no tab of an object', () => {
+    const analysis = written(
+      '<workspaceConfig><mappings><fieldName>Account__c</fieldName><tab>Wick</tab></mappings></workspaceConfig>',
+    ).analyse();
+    expect(told(analysis)).toEqual(['references CustomTab:Wick tab 3']);
+    expect(analysis.issues.map((one) => `${one.severity} ${one.code} ${one.message}`)).toEqual([
+      'warning NAME_NOT_READ applications/Lantern.app-meta.xml, line 3: the element "fieldName" holds "Account__c", a field of the records of the tab of the mapping, and the tab is no tab of an object. It is not read.',
+    ]);
+  });
+
+  it('says that the settings of a console of the older kind are not read where they name something', () => {
+    const named = written(
+      '<consoleConfig><componentList><alignment>left</alignment><components>LanternView</components></componentList><headerColor>#0070D2</headerColor></consoleConfig>',
+    ).analyse();
+    expect(told(named)).toEqual([]);
+    expect(named.issues.map((one) => [one.severity, one.code, one.details?.['element']])).toEqual([
+      ['warning', 'NAME_NOT_READ', 'components'],
+    ]);
+    const notified = written(
+      '<consoleConfig><pushNotifications><fieldNames>Status__c</fieldNames><objectName>Invoice__c</objectName></pushNotifications></consoleConfig>',
+    ).analyse();
+    expect(notified.issues.map((one) => one.message)).toEqual([
+      'applications/Lantern.app-meta.xml, line 3: the element "objectName" holds "Invoice__c", which stands in the settings of a console of the older kind of application (consoleConfig). They can name objects, fields and components, and are not read.',
+    ]);
+    // Colours, the side of the list of components and the ways a list is refreshed name nothing.
+    const colours = written(
+      '<consoleConfig><componentList><alignment>left</alignment></componentList><headerColor>#0070D2</headerColor><listRefreshMethod>none</listRefreshMethod></consoleConfig>',
+    ).analyse();
+    expect(colours.issues).toEqual([]);
+  });
+
   it('says that a record type without its object is not read', () => {
     const analysis = written(
       '<profileActionOverrides><actionName>View</actionName><content>Invoice_Credit_Page</content><formFactor>Large</formFactor><pageOrSobjectType>Invoice__c</pageOrSobjectType><recordType>Standard_Invoice</recordType><type>Flexipage</type><profile>Admin</profile></profileActionOverrides>',
@@ -123,7 +216,6 @@ describe('small applications that are written here', () => {
     expect(told(analysis)).toEqual([
       'references FlexiPage:Invoice_Credit_Page action-override 3',
       'references CustomObject:invoice__c action-override 3',
-      'references Profile:Admin action-override 3',
     ]);
     expect(analysis.issues.map((one) => `${one.severity} ${one.code} ${String(one.componentKey)}`)).toEqual([
       'warning NAME_NOT_READ CustomApplication:lantern',

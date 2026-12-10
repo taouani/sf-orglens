@@ -285,7 +285,7 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
   // `throughLookup`, and counted them in `missed`, as it is shown (decision record 0159).
   if (throughLookup !== undefined && !isPairs(throughLookup)) return null;
   // One stored before the pages that an application assigns to an object were counted apart has no `byApplication`,
-  // and did not compare the rows of applications, which it did not read (decision record 0160).
+  // and counted them in `missed`, as it is shown (decision record 0160).
   if (byApplication !== undefined && !isPairs(byApplication)) return null;
   const isTally = (value: unknown, name: 'type' | 'reason', count: 'rows' | 'pairs'): boolean =>
     Array.isArray(value) &&

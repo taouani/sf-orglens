@@ -1022,6 +1022,18 @@ export function analyseSource(
           : 'and the override has no type';
       return issue('NAME_NOT_READ', `${said}. The override is not read.`);
     }
+    if (unread.why === 'console-tab') {
+      return issue(
+        'NAME_NOT_READ',
+        'a field of the records of the tab of the mapping, and the tab is no tab of an object. It is not read.',
+      );
+    }
+    if (unread.why === 'console') {
+      return issue(
+        'NAME_NOT_READ',
+        'which stands in the settings of a console of the older kind of application (consoleConfig). They can name objects, fields and components, and are not read.',
+      );
+    }
     if (unread.why === 'start') {
       const [first = ''] = unread.text.split('.', 1);
       if (type === 'Flow')

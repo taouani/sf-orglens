@@ -406,11 +406,12 @@ function notReported(
   }
   // Of an application, the test org reported no row to a tab in run 48 of "Live org", though the application of the
   // fixture project shows the tab of the invoice. What else it reports of an application was not measured: the utility
-  // bar, the asset of the logo and the page an override assigns are compared, and the object, the record type and the
-  // profile of an override are counted as those of an override of an object are, below (decision record 0160).
+  // bar, the logo and the field of a mapping of a console are compared. An override is counted as one of an object is,
+  // below: the Lightning page it assigns is compared, and a Visualforce page, a Lightning component or an s-control,
+  // the object and the record type it is for are counted with the reason `action-override` (decision record 0160).
   if (type === 'CustomApplication') {
     if (typeOf(to) === 'CustomTab') return 'application-tab';
-    if (found.vias.has('utility-bar') || found.vias.has('logo')) return null;
+    if (found.vias.has('utility-bar') || found.vias.has('logo') || found.vias.has('console-field')) return null;
   }
   if (type === 'ValidationRule' && from.attrs?.['active'] === false) return 'inactive-rule';
   // Of a file of workflow rules, the test org reports the custom fields the formula of a field update reads, and
@@ -460,10 +461,10 @@ function notReported(
 const pairId = (from: string, to: string): string => `${from}\u0000${to}`;
 
 /**
- * The types an override of an application names besides the page or component it assigns: the object, the record type
- * and the profile it is for (decision record 0160).
+ * The types an override of an application names besides the page or component it assigns: the object and the record
+ * type it is for (decision record 0160).
  */
-const NOT_A_PAGE: ReadonlySet<string> = new Set(['CustomObject', 'RecordType', 'Profile']);
+const NOT_A_PAGE: ReadonlySet<string> = new Set(['CustomObject', 'RecordType']);
 
 /**
  * True for a pair that an expression can give, which this version does not read, and that nothing it reads gives

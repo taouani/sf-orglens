@@ -359,10 +359,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the object.
 - An application is read by `extraction/applications.ts` (decision record 0160). It refers, `confirmed`, with the
   origin `parser:xml`, to the page or component each override of an action assigns, of every user or of a profile, as
-  an object does, and to the object, the record type and the profile the override is for (`action-override`), to its
-  utility bar (`utility-bar`), to the asset of its logo (`logo`) and to each tab it shows, opens first or opens records
-  in (`tab`). An override of the home page names no object, and a standard tab gives nothing. `CustomApplication` is in
-  `analysis.types` and of the logic tier. An answer about a page an application assigns holds the application.
+  an object does, and to the object and the record type the override is for (`action-override`), to its utility bar
+  (`utility-bar`), to its logo, an asset or a document (`logo`), to each tab it shows, opens first or opens records in
+  (`tab`), and to the field by which a console opens a record of a tab under another (`console-field`). An override of
+  the home page names no object, one that assigns no page gives nothing, and a standard tab gives nothing. The profile
+  of an override is no reference, so that a walk does not go through it: its references keep it in `attrs.profile`.
+  The settings of a console of the older kind are not read, with a warning. `CustomApplication` is in `analysis.types`
+  and of the logic tier. An answer about a page an application assigns holds the application. A pair the Dependency API
+  reports from an object to a page that an application assigns to it is counted apart (`byApplication`).
 - A record type and a field set are read by `extraction/objects.ts`, and a record of a custom metadata type by
   `extraction/custom-metadata.ts` (decision record 0065). A record refers to its type, to each field it gives a
   value, and to what the value of a relationship names: an object, a field, whose object is the value of the field

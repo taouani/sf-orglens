@@ -269,13 +269,15 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  *
  * Since 10 December 2026 the applications are read (decision record 0160): each codebase holds one in its package
  * folders, Coral Cloud two, and they are counted in `analysed`. `tab` is a tab an application shows, its first tab or a
- * tab of its console (Apex Recipes 1, Nebula Logger 10, NPSP 7, PMM 7, V4S 1, Outbound Funds 4, Coral Cloud 5, EDA 6),
- * and a standard tab gives none. `action-override` is now also the page an application assigns and the object it
- * assigns it to (Nebula Logger 1, a home page, PMM 23 and Outbound Funds 10), `utility-bar` its utility bar (Nebula
- * Logger 1, Outbound Funds 1, Coral Cloud 2) and `logo` the asset of its logo (PMM, Outbound Funds and Coral Cloud 1
- * each). A script compared the references and the issues of every codebase one by one with those of commit `f809a0b`
- * (#217): the 82 were added, the applications are marked as read, and nothing else changed. The overrides of PMM and
- * Outbound Funds, the tabs of NPSP and the logos were read by hand against the files.
+ * tab of its console (Apex Recipes 1, Nebula Logger 10, NPSP 7, PMM 7, V4S 6, Outbound Funds 4, Coral Cloud 5, EDA 6),
+ * and a standard tab gives none: V4S writes its tabs in the older element `tab`. `action-override` is now also the page
+ * an application assigns and the object it assigns it to (Nebula Logger 1, a home page, PMM 23 and Outbound Funds 10),
+ * `utility-bar` its utility bar (Nebula Logger 1, Outbound Funds 1, Coral Cloud 2), `logo` the asset of its logo (PMM,
+ * Outbound Funds and Coral Cloud 1 each) or the document of the logo of the older kind (V4S 1), and `console-field` the
+ * field by which the console of Nebula Logger opens a record under another (2). A script compared the references and the
+ * issues of every codebase one by one with those of commit `f809a0b` (#217): the 90 were added, the applications are
+ * marked as read, and nothing else changed. The overrides of PMM and Outbound Funds, the tabs of NPSP and V4S, the
+ * fields of the console and the logos were read by hand against the files.
  */
 interface Expected {
   readonly components: number;
@@ -322,6 +324,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'action-override': 11,
       attribute: 2,
       call: 13_771,
+      'console-field': 2,
       'controlling-field': 3,
       declaration: 45,
       'display-field': 4,
@@ -442,13 +445,14 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       formula: 43,
       join: 6,
       'listed-field': 766,
+      logo: 1,
       lookup: 10,
       'merge-field': 404,
       new: 384,
       object: 4,
       soql: 1217,
       summary: 24,
-      tab: 1,
+      tab: 6,
       template: 13,
       text: 197,
       token: 320,

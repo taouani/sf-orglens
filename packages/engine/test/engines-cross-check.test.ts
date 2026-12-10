@@ -1050,6 +1050,27 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       });
     });
 
+    it('counts apart a Visualforce page an override assigns, as of an object, and compares the field of a console', () => {
+      const VISUALFORCE = key('ApexPage', 'LanternView');
+      const result = crossCheck(
+        ofApplication(
+          [],
+          [
+            defined(BILLING, VISUALFORCE, 'action-override'),
+            defined(BILLING, INVOICE, 'action-override'),
+            defined(BILLING, LOOKUP, 'console-field'),
+          ],
+        ),
+      );
+      expect(result).toMatchObject({
+        missed: [],
+        byApplication: [],
+        // The field of a mapping of a console is compared, and without a row it is listed.
+        onlyOrgLens: [{ from: BILLING, to: LOOKUP }],
+        notReported: [{ reason: 'action-override', pairs: 2 }],
+      });
+    });
+
     it('takes each page of an application with each object of its overrides', () => {
       // An application that assigns a page to invoices and a page to payments joins each page with each object.
       const OTHER = key('FlexiPage', 'Billing_Utility_Bar');

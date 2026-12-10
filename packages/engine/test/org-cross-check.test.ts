@@ -976,6 +976,49 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
     });
 
+    // A version before decision record 0160 did not read applications, counted a pair from an object to the page an
+    // application assigns to it in `missed`, and stored no `byApplication`. Its comparison is shown as it was, with that
+    // list empty, until `analyse` compares again.
+    it('shows a comparison an earlier version stored without the pages an application assigns, with none', async () => {
+      // The application of the fixture project assigns the page of invoices to them, and the object does not name it.
+      dependencies.rows.push(
+        dependencyRow(metadata, ['CustomObject', 'Invoice__c'], ['FlexiPage', 'Invoice_Record_Page']),
+      );
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.byApplication).toEqual([
+        { from: 'CustomObject:invoice__c', to: 'FlexiPage:invoice_record_page' },
+      ]);
+      expect(comparison.missed).toEqual([]);
+      const earlier = [...comparison.missed, ...comparison.byApplication];
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(
+          `UPDATE snapshot_analysis SET cross_check = json_set(json_remove(cross_check, '$.byApplication'), '$.missed', json(?))`,
+          JSON.stringify(earlier),
+        );
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({
+        ...report.crossCheck,
+        comparison: { ...comparison, missed: earlier, byApplication: [] },
+      });
+      // `analyse` compares again, and the pair is counted apart.
+      expect((await workspace.analyse('prod')).crossCheck).toEqual(report.crossCheck);
+      // A list that is not one is not shown.
+      const broken = openStore({ path: databaseOf(dir), driver });
+      try {
+        broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.byApplication', 1)`);
+      } finally {
+        broken.close();
+      }
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
+    });
+
     it('takes the snapshot of an org without the Dependency API all the same, and says that nothing was compared', async () => {
       mock.dependencies = null;
       const dir = workspaceDir();
