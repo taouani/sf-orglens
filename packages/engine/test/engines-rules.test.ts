@@ -115,13 +115,15 @@ describe('the rules', () => {
     }
     // What Apex names in other ways, what a muting permission set mutes, and a change of type of a field that Apex
     // names in a search or by a token, or that a permission set grants: the fixture project deletes or changes no
-    // component that is named so.
+    // component that is named so. The application is deleted with its page and with its tab, so it has no verdict.
     expect(RULES.filter((rule) => !used.has(rule)).map(lineOf)).toEqual([
       'delete Apex sosl (any type)',
       'delete Apex new (any type)',
       'delete Apex dml (any type)',
       'delete Apex declaration (any type)',
       'delete MutingPermissionSet permission (any type)',
+      'delete CustomApplication action-override FlexiPage',
+      'delete CustomApplication tab (any type)',
       'type Apex sosl (any type)',
       'type Apex token (any type)',
       'type PermissionSet permission (any type)',
@@ -138,6 +140,11 @@ describe('the rules', () => {
       [DELETE, ref(apex, 'ApexClass', 'call')],
       [DELETE, ref(apex, 'CustomObject', 'dml')],
       [DELETE, ref(apex, 'ApexClass', 'declaration')],
+      // An application does not let its Lightning page go, and lets its tab go (decision record 0162). Nothing
+      // covers the object it assigns the page for.
+      [DELETE, ref(component('CustomApplication', 'Shipping'), 'FlexiPage', 'action-override')],
+      [DELETE, ref(component('CustomApplication', 'Shipping'), 'CustomTab', 'tab')],
+      [DELETE, ref(component('CustomApplication', 'Shipping'), 'CustomObject', 'action-override')],
       // What a muting permission set mutes goes with what it names.
       [DELETE, ref(component('MutingPermissionSet', 'No_Shipping'), 'CustomField', 'permission')],
       // Salesforce does not change the type of a field Apex names in a search or by a token.
@@ -158,6 +165,9 @@ describe('the rules', () => {
       ['delete Apex call (any type)', 'refused'],
       ['delete Apex dml (any type)', 'refused'],
       ['delete Apex declaration (any type)', 'refused'],
+      ['delete CustomApplication action-override FlexiPage', 'refused'],
+      ['delete CustomApplication tab (any type)', 'reached'],
+      ['no line', 'unknown'],
       ['delete MutingPermissionSet permission (any type)', 'reached'],
       ['type Apex sosl (any type)', 'refused'],
       ['type Apex token (any type)', 'refused'],

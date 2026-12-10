@@ -86,6 +86,8 @@ const SAVED = 'How Salesforce saves the component: it checks what it names when 
 const NOT_CHECKED = 'How Salesforce saves the component: it does not check what a text names.';
 const GOES_ALONG = 'How Salesforce deletes a component: it takes the entries that name it out of these files.';
 const RUN_39 = 'Run 39 of "Live org": Salesforce took the delete in a check-only validation.';
+const RUN_51 =
+  'Run 51 of "Live org": Salesforce refused the delete of the page in a check-only validation while the application that assigns it was in the org, and took the delete of the application.';
 const DATES = ['Date', 'DateTime'];
 
 /**
@@ -335,6 +337,25 @@ export const RULES: readonly VerdictRule[] = [
     why: 'The permission goes with it.',
     source: GOES_ALONG,
   })),
+  // An application: it assigns a Lightning page to the records of an object, and shows tabs (decision record 0162).
+  {
+    change: 'delete',
+    from: 'CustomApplication',
+    via: 'action-override',
+    to: 'FlexiPage',
+    verdict: 'refused',
+    why: 'An application assigns it to the records of an object, and Salesforce does not delete a Lightning page an application assigns.',
+    source: RUN_51,
+  },
+  {
+    change: 'delete',
+    from: 'CustomApplication',
+    via: 'tab',
+    to: null,
+    verdict: 'reached',
+    why: 'An application shows it as a tab, and loses only that tab.',
+    source: RUN_39,
+  },
   {
     change: 'delete',
     from: 'PermissionSetGroup',

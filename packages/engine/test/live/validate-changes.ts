@@ -11,10 +11,12 @@
  * be, and Salesforce makes nothing of it.
  *
  * Each validation takes away one component of a commit with what the commit takes away inside it, as the fixture
- * README says: one component that Salesforce refuses to delete does not hide whether it would delete another. A file
- * of workflow rules and the file of labels are not deleted as such: their rules, actions and labels are. A folder of
- * email templates is deleted with the templates the commit deletes in it. The change of type sends the one field,
- * as the commit writes it.
+ * README says: one component that Salesforce refuses to delete does not hide whether it would delete another. What the
+ * commit takes away as well is still in the org then, and a component of it that refers to what a validation takes
+ * away can refuse it, as the application of the project refuses the delete of the page it assigns. A file of workflow
+ * rules and the file of labels are not deleted as such: their rules, actions and labels are. A folder of email
+ * templates is deleted with the templates the commit deletes in it. The change of type sends the one field, as the
+ * commit writes it.
  *
  * The step says of each validation whether Salesforce would take it, and of each problem what `deploy-fixture.ts`
  * shows of a problem of a deploy, and which components of the fixture project it names. Those names come from the
@@ -32,6 +34,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import JSZip from 'jszip';
 import { buildKey, parentKey, parseKey, type ComponentKey } from '../../src/core/keys.ts';
+import { judgeReference, type ImpactChange } from '../../src/engines/rules.ts';
 import { loadSourceLibrary } from '../../src/sources/library.ts';
 import { connectToOrg } from '../../src/sources/org.ts';
 import { loadAnswerKey } from '../helpers/answer-key.ts';
@@ -83,6 +86,11 @@ export interface Validation {
    * verdict, and are still in the org when the validation is made.
    */
   readonly alsoBy: readonly KeyedComponent[];
+  /**
+   * Of `alsoBy`, those that a reference of the key to it makes refuse the change by the rules of the engine
+   * (`engines/rules.ts`): while the org holds them, Salesforce refuses the change made alone (decision record 0162).
+   */
+  readonly alsoRefusing: readonly KeyedComponent[];
 }
 
 /** The key of the component a key belongs to: itself, or the class of a method, or the flow of an element. */
@@ -124,7 +132,10 @@ export function historyValidations(): Validation[] {
     if (parents.get(change.commit) !== 'base')
       throw new Error(`The commit ${change.commit} does not start from the project.`);
 
-    const judged = (covers: readonly ComponentKey[]): Pick<Validation, 'refusedBy' | 'passedBy' | 'alsoBy'> => {
+    const judged = (
+      covers: readonly ComponentKey[],
+      asked: ImpactChange,
+    ): Pick<Validation, 'refusedBy' | 'passedBy' | 'alsoBy' | 'alsoRefusing'> => {
       const verdicts = change.verdicts.filter((verdict) => covers.includes(verdict.of));
       const refusedBy = [
         ...new Set(verdicts.filter((one) => one.verdict === 'refused').map((one) => componentOf(one.from))),
@@ -133,14 +144,19 @@ export function historyValidations(): Validation[] {
         (one) => !refusedBy.includes(one),
       );
       const alsoBy = new Set<ComponentKey>();
+      const alsoRefusing = new Set<ComponentKey>();
       for (const reference of key.references) {
-        if (isIn(reference.to, covers) && isIn(reference.from, change.removed) && !isIn(reference.from, covers))
-          alsoBy.add(componentOf(reference.from));
+        if (!isIn(reference.to, covers) || !isIn(reference.from, change.removed) || isIn(reference.from, covers))
+          continue;
+        alsoBy.add(componentOf(reference.from));
+        const shape = { from: reference.from, toType: parseKey(reference.to).type, attrs: { via: reference.via } };
+        if (judgeReference(asked, shape).verdict === 'refused') alsoRefusing.add(componentOf(reference.from));
       }
       return {
         refusedBy: refusedBy.sort().map(component),
         passedBy: passedBy.sort().map(component),
         alsoBy: [...alsoBy].sort().map(component),
+        alsoRefusing: [...alsoRefusing].sort().map(component),
       };
     };
 
@@ -152,7 +168,7 @@ export function historyValidations(): Validation[] {
         members: [component(field)],
         types: type,
         covers: [field],
-        ...judged([field]),
+        ...judged([field], { kind: 'type', to: type.to }),
       });
     }
 
@@ -194,7 +210,7 @@ export function historyValidations(): Validation[] {
         members: members.map(component),
         types: null,
         covers: covered,
-        ...judged(covered),
+        ...judged(covered, { kind: 'delete' }),
       });
     }
   }
@@ -440,7 +456,9 @@ export type Agreement = 'as' | 'unnamed' | 'not';
  * What is printed of one validation once Salesforce has answered, and how it compares with the key. Salesforce
  * answers as the key says where it takes a change that no component refuses in the key, and where it refuses one
  * that a component refuses, its problems name one of those, and none of the components that the key has only break
- * or be reached. A validation that fails with warnings only, as for a component the org does not hold, is no refusal.
+ * or be reached. A component that the commit takes away as well has no verdict, and is still in the org: where the
+ * rules of the engine have it refuse the change, it counts as one that refuses it (decision record 0162). A validation
+ * that fails with warnings only, as for a component the org does not hold, is no refusal.
  */
 export function verdictLines(
   validation: Validation,
@@ -453,23 +471,29 @@ export function verdictLines(
   const namedOf = (list: readonly KeyedComponent[]): KeyedComponent[] => list.filter((one) => keys.has(one.key));
   const namedRefusing = namedOf(validation.refusedBy);
   const namedPassing = namedOf(validation.passedBy);
+  // What the commit takes away as well and the rules have refuse it, which the org holds while the validation is made.
+  const alsoRefusing = validation.alsoRefusing.length;
+  const namedAlso = namedOf(validation.alsoRefusing);
   const keyed =
     refused > 0
       ? `the key has ${count(refused, 'component that refuses', 'components that refuse')} it` +
         (passed > 0 ? `, and ${count(passed, 'that breaks or is', 'that break or are')} only reached` : '')
       : passed > 0
         ? `the key has ${count(passed, 'component that refers', 'components that refer')} to it, and ${passed === 1 ? 'it breaks or is' : 'they break or are'} only reached`
-        : 'nothing refers to it in the key';
+        : validation.alsoBy.length > 0
+          ? 'only what the commit takes away as well refers to it in the key'
+          : 'nothing refers to it in the key';
   const warningsOnly =
     outcome.failures.length > 0 && outcome.failures.every((failure) => failure.problemType === 'Warning');
 
   let agreement: Agreement = 'not';
   let answer: string;
   if (outcome.succeeded) {
-    if (refused === 0) agreement = 'as';
+    if (refused === 0 && alsoRefusing === 0) agreement = 'as';
     answer = 'Salesforce would take it';
   } else if (outcome.state === 'Failed' && !warningsOnly) {
-    if (refused > 0 && namedPassing.length === 0) agreement = namedRefusing.length > 0 ? 'as' : 'unnamed';
+    if (refused + alsoRefusing > 0 && namedPassing.length === 0)
+      agreement = namedRefusing.length + namedAlso.length > 0 ? 'as' : 'unnamed';
     answer = 'Salesforce would refuse it';
   } else if (outcome.state === 'Failed') {
     answer = 'Salesforce answered with warnings only, as it does for a component the org does not hold';
@@ -480,7 +504,10 @@ export function verdictLines(
   const lines = [`${opening}: ${answer}, and ${keyed}.`];
   if (validation.alsoBy.length > 0) {
     lines.push(
-      `The commit also takes away ${count(validation.alsoBy.length, 'component that refers', 'components that refer')} to it, which the org still holds and which ${validation.alsoBy.length === 1 ? 'has' : 'have'} no verdict: ${listed(validation.alsoBy.map(said))}.`,
+      `The commit also takes away ${count(validation.alsoBy.length, 'component that refers', 'components that refer')} to it, which the org still holds and which ${validation.alsoBy.length === 1 ? 'has' : 'have'} no verdict: ${listed(validation.alsoBy.map(said))}.` +
+        (alsoRefusing > 0
+          ? ` By the rules of the engine, ${listed(validation.alsoRefusing.map(said))} ${alsoRefusing === 1 ? 'refuses' : 'refuse'} it.`
+          : ''),
     );
   }
   if (outcome.succeeded) return { lines, agreement };
@@ -492,6 +519,10 @@ export function verdictLines(
     );
   } else if (passed > 0) {
     lines.push(`The problems name ${passing}.`);
+  } else if (alsoRefusing > 0) {
+    lines.push(
+      `The problems name ${String(namedAlso.length)} of the ${String(alsoRefusing)} that the rules have refuse it${namedAlso.length > 0 ? `: ${listed(namedAlso.map(said))}` : ''}.`,
+    );
   }
   const keyedAs = new Set(
     [...validation.refusedBy, ...validation.passedBy, ...validation.alsoBy].map((one) => one.key),

@@ -1978,7 +1978,7 @@ describe('validating the changes of the history', () => {
     ).toEqual({
       lines: [
         'As the key says: Salesforce would refuse it, and the key has 5 components that refuse it.',
-        'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: Flow Invoice_Recalculate.',
+        'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: Flow Invoice_Recalculate. By the rules of the engine, Flow Invoice_Recalculate refuses it.',
         'The problems name 1 of the 5 that refuse it in the key.',
       ],
       agreement: 'as',
@@ -1987,7 +1987,7 @@ describe('validating the changes of the history', () => {
     expect(verdictLines(label, refused, [])).toEqual({
       lines: [
         'In part as the key says: Salesforce would refuse it, and the key has 5 components that refuse it.',
-        'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: Flow Invoice_Recalculate.',
+        'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: Flow Invoice_Recalculate. By the rules of the engine, Flow Invoice_Recalculate refuses it.',
         'The problems name 0 of the 5 that refuse it in the key.',
       ],
       agreement: 'unnamed',
@@ -2082,6 +2082,17 @@ describe('validating the changes of the history', () => {
           fullName: 'Secret_App',
           fileName: 'applications/Secret_App.app',
           problem: 'Invoice__c is used here',
+        },
+      ];
+    }
+    // The page alone, while the application that assigns it is in the org (decision record 0162).
+    if (deleted.includes('<name>FlexiPage</name>')) {
+      return [
+        {
+          type: 'FlexiPage',
+          fullName: 'Invoice_Record_Page',
+          fileName: 'destructiveChanges.xml',
+          problem: 'You cannot delete Invoice_Record_Page while an app assigns it.',
         },
       ];
     }
@@ -2207,10 +2218,22 @@ describe('validating the changes of the history', () => {
       'The problems name 0 of the 3 that break or are only reached.',
       'They name 1 component of the fixture project that the key does not have refer to it: EmailFolder Billing.',
     ]);
+    // Only the application refers to the page, and the commit takes it away as well: the rules have it refuse the page.
+    const page = lines.indexOf(
+      'The validation of the delete of FlexiPage Invoice_Record_Page ended as Failed after N seconds.',
+    );
+    expect(lines.slice(page + 2, page + 8)).toEqual([
+      '1. FlexiPage Invoice_Record_Page, file destructiveChanges.xml',
+      '   Problem: not shown, because it is not of a known form. The page "Deployment Status" in the Setup of the test org shows it. Its everyday words: You cannot … while an … it.',
+      '   It names: FlexiPage Invoice_Record_Page.',
+      'In part as the key says: Salesforce would refuse it, and only what the commit takes away as well refers to it in the key.',
+      'The commit also takes away 1 component that refers to it, which the org still holds and which has no verdict: CustomApplication Billing. By the rules of the engine, CustomApplication Billing refuses it.',
+      'The problems name 0 of the 1 that the rules have refuse it.',
+    ]);
     expect(lines.slice(-3)).toEqual([
       // The mock org takes every other validation, also where the key has components that refuse it.
-      'Validations as the key says: 20 of 35, in N minutes.',
-      'In part as the key says: 3. Salesforce would refuse it as the key says, and the problems name none of the components that refuse it in the key.',
+      'Validations as the key says: 19 of 35, in N minutes.',
+      'In part as the key says: 3 and 34. Salesforce would refuse them as the key says, and the problems name none of the components that refuse them in the key.',
       '::warning::14 validations did not end as the key says: 2, 4, 5, 8, 10, 11, 12, 22, 23, 26, 27, 29, 31 and 32. The note of the run is to say why, and the key takes what Salesforce says where it is right (decision record 0107).',
     ]);
     expectNoSecret(text());
@@ -2230,7 +2253,8 @@ describe('validating the changes of the history', () => {
       const deleted = sent.texts.get('destructiveChanges.xml');
       const names = [...(deleted ?? '').matchAll(/<members>([^<]*)<\/members>/g)].map(([, name = '']) => name);
       const validation = deleted === undefined ? typeChange : byMembers.get(membersOf(names));
-      const [refuser] = validation?.refusedBy ?? [];
+      // What the commit takes away as well and the rules have refuse it is still in the org (decision record 0162).
+      const [refuser] = [...(validation?.refusedBy ?? []), ...(validation?.alsoRefusing ?? [])];
       const [member] = validation?.members ?? [];
       return refuser === undefined || member === undefined
         ? []
