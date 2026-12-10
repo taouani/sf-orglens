@@ -23,7 +23,8 @@
 # `Invoice__c.Notify_Ledger`, so that the test org can show whether Salesforce reports them for the flow (decision
 # record 0164).
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
-# changed.
+# changed. The commit `delete-configuration` of version 4 has two verdicts more here, of the two flows of decision
+# record 0164, which version 5 adds.
 #
 # Version 4 was version 3 with what Phase 4 reads. It keyed the 9 components that work package 2 of Phase 4 added: two
 # permission sets, a permission set group that holds both with a muting permission set, a custom profile, the tab of

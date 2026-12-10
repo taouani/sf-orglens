@@ -24,16 +24,16 @@ The decision behind the format is [record 0029](../docs/adr/0029-fixture-and-ans
 
 ## The project
 
-`billing-sfdx` has 164 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
-rules, 32 Apex classes and 3 triggers, 8 flows, the workflow rules of two objects (2 files with 4 rules and the 6
+`billing-sfdx` has 167 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
+rules, 32 Apex classes and 3 triggers, 10 flows, the workflow rules of two objects (2 files with 4 rules and the 6
 actions they start), 2 record types, a field set, 2 email templates with their folder, one of them of Visualforce with
 the Visualforce component it holds, a report type, a quick action, 5 records of a custom metadata type, 2 Lightning web
-components, an Aura component, 2 Visualforce pages, a named credential with the external credential it signs in with, a
-profile, 2 permission sets, a permission set group and a muting permission set, an application with the Lightning page
-of the records of an invoice that it assigns, and five components that are only there to be referred to: the file of
-custom labels with one label, a custom permission, a global value set and the tab of the invoice. Four of the objects
-are targets too: a custom setting, a custom metadata type, `Tax_Code__c` and the platform event `Invoice_Paid__e`. It is
-small on purpose. Each file is there for a case that an analyser can get wrong:
+components, 2 Aura components, one of which a flow runs as a local action, 2 Visualforce pages, a named credential with
+the external credential it signs in with, a profile, 2 permission sets, a permission set group and a muting permission
+set, an application with the Lightning page of the records of an invoice that it assigns, and five components that are
+only there to be referred to: the file of custom labels with one label, a custom permission, a global value set and the
+tab of the invoice. Four of the objects are targets too: a custom setting, a custom metadata type, `Tax_Code__c` and the
+platform event `Invoice_Paid__e`. It is small on purpose. Each file is there for a case that an analyser can get wrong:
 
 - formulas on formulas, across a lookup, through the owner, with a comment and with a field name inside text;
 - two roll-up summaries and a lookup filter;
@@ -344,7 +344,7 @@ a query built as a string, or `get` and `put` by name) and `declaration` in Apex
 | `output`       | A field a query of a flow asks for or stores.                                                                                                                                                        |
 | `sort`         | The field a query or a choice set is sorted by.                                                                                                                                                      |
 | `time`         | The date field a scheduled path, a time trigger or the due date of a task counts from.                                                                                                               |
-| `action`       | What a flow or a workflow rule starts: an Apex class, a subflow, an alert, a field update, an outbound message, a task.                                                                              |
+| `action`       | What a flow or a workflow rule starts: an Apex class, a subflow, an alert, a field update, an outbound message, a task, a quick action, a local action, a prompt template.                           |
 | `template`     | The email template of an alert.                                                                                                                                                                      |
 | `listed-field` | A field in a list: of a field set, of an outbound message, of the recipients of an alert, of the picklists of a record type, of the values of a record of a custom metadata type.                    |
 | `value`        | A value of such a record in a field that is a relationship to the definition of a field or of an object.                                                                                             |
@@ -435,8 +435,10 @@ what a reference is: `'... FROM Invoice__c ORDER BY ' + fieldName` holds a `prob
 - The hierarchy field of the user names no object in its file, so it has no entry of its own. A formula that goes
   through it reads it.
 - The global variables that name nothing that can change: `$Api`, `$System`, `$Flow`.
-- In a flow: the object a variable is declared with, the name of an action beside the name that is keyed, and
-  the object in the name of an alert (`Invoice__c.Invoice_Overdue_Alert` is a reference to the alert).
+- In a flow: the object a variable is declared with, the name of an action beside the name that is keyed, the
+  object in the name of an alert, an outbound message or a quick action (`Invoice__c.Invoice_Overdue_Alert` is a
+  reference to the alert), the namespace `c` of a local action (`c:invoiceNudge` is a reference to the component),
+  and the parameters of a quick action, which name fields of the object it creates records of.
 - In a file of workflow rules: a recipient or an assignee that is the owner of the record, which names no field
   in its file. In the name of an email template, the folder (`Billing/Invoice_Overdue` is a reference to the
   template).
@@ -470,9 +472,10 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
 - The object of a record-triggered flow or of a process is `triggers-on`. The object of an element that reads,
   creates, updates or deletes records is `references` with the `op` of the element. So is the object of a flow
   that runs on a schedule, with `op: lookup`: it reads the records it runs for.
-- A subflow and an Apex action are `calls`, from the element to the flow or to the class. An email alert a flow
-  sends is a `references` to the alert. The actions of a workflow rule and of its time triggers are `references`
-  from the rule: to a field update, an alert, an outbound message and a task.
+- A subflow and an Apex action are `calls`, from the element to the flow or to the class. An email alert, an outbound
+  message, a quick action, a local action and a prompt template a flow runs are a `references` to it. The actions of a
+  workflow rule and of its time triggers are `references` from the rule: to a field update, an alert, an outbound
+  message and a task.
 - A field a flow or a field update sets is `writes`. A field an assignment adds to or subtracts from is one of
   each, and so is a field of a record that a screen shows for input.
 - A step through a relationship is a read of the lookup field, as in a formula. `$Record.Account__r` as the record
@@ -821,14 +824,15 @@ analyser. It checks that:
   kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
   type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
   add while the project has it;
-- the numbers this page quotes are the numbers of the key: 991 references (112 of Phase 1, 234 of Phase 2, 605 of
-  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 125 negatives and 9 unknowns, in 164
-  components, the sharing of 36 classes and the modes of 13 statements, and 13 commits with 128 verdicts;
+- the numbers this page quotes are the numbers of the key: 995 references (112 of Phase 1, 238 of Phase 2, 605 of
+  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 125 negatives and 9 unknowns, in 167
+  components, the sharing of 36 classes and the modes of 13 statements, and 13 commits with 130 verdicts;
 - versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not. The Apex
   part of versions 0 and 1 is that of version 2. Versions 2 to 5 say nothing else about a file of fields or rules
   than version 1 does, versions 3 to 5 say the same as version 2 about the entries of Phase 2 in the files that
   version 2 has, versions 4 and 5 say about every file of version 3 what version 3 says, entry for entry, and version
-  5 says about every file of version 4 and about each of its 8 commits what version 4 says;
+  5 says about every file of version 4 and about each of its 8 commits what version 4 says, but for the verdicts of
+  components that version 5 adds, which a commit of version 4 can take away from (decision record 0164);
 - the three flows of `flow-negative/` are what their `expected.yaml` says, as far as text can tell: the places
   exist, the XML reader of the engine reads two of them and refuses the third, every reference starts from the
   element its line stands in and follows the rules above for its element, its kind and its operation, and the

@@ -2,8 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Decisions: none (a known gap that work package 2 of the plan of the correctness gate reads, with the choices the author
-  made in it, which the maintainer can strike)
+- Decisions: none (a known gap that work package 2 of the plan of the correctness gate reads, with the choices the
+  author made in it, which the maintainer can strike)
 
 ## Context
 
@@ -87,6 +87,15 @@ The statements below are choices of the author of this record. The maintainer ca
   `Invoice_Line__c`, through the parameters of the quick action (point 6), that pair is missed and the run says so.
 - The next run with the step `validate` shows whether Salesforce refuses the deletes of the quick action and the
   outbound message while the flows run them, as the key says.
+- A local action of a component of a managed package, `ns:name`, is the warning `NAME_NOT_READ`, which has no name,
+  so it bears on every answer about what refers to a component, as a tag of another namespace does in the markup of
+  Aura (record 0095). Such a pair of the Dependency API stays `REFERENCE_MISSED`. Reading it as `ns__name` would make it
+  `external` where the snapshot does not hold it, but how Salesforce names an Aura component of a package there is not
+  verified `[unverified]`, and the large org showed only pairs of the form `c:name`.
+- That the deploy of the two flows and the component succeeds is not verified. The local action has no
+  `flowTransactionModel`, and the component no `access="global"`, which Salesforce asks of a component of a managed
+  package. Where Salesforce writes an element back that the table of defaults does not explain, the step `read` of
+  "Live org" shows the flow as changed.
 - An action of another type, such as `externalService`, `submit` or `customNotificationAction`, still names nothing that
   is read. The large org showed no pair for one.
 - `extraction-flows.test.ts` holds each type and each form of name, `fixture-key.test.ts` the references of the key, and

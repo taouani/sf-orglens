@@ -324,8 +324,8 @@ export interface Unread {
    * tab is no tab of an object, `console` for the settings of a console of the older kind of application, `tag` for
    * a tag of the markup of a Visualforce email template of a namespace not known here or of a name of a form not known
    * here, `markup` for the place where the reader of markup cannot read such a markup on (decision record 0163), and
-   * `namespace` for a component of a local action of a flow of a namespace that is not known here (decision record
-   * 0164).
+   * `namespace` for a component of a local action of a flow of a namespace that is not known here, or of none
+   * (decision record 0164).
    */
   readonly why?: 'start' | 'action-type' | 'override-type' | 'console-tab' | 'console' | 'tag' | 'markup' | 'namespace';
 }

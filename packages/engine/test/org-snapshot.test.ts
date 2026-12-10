@@ -468,8 +468,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // Neither the reading nor the analysis has anything to say about the whole project, but for the places the
       // answer key calls unknown, and the note that the profile, the permission sets, the group and the muting
       // permission set were asked for again with the 57 components they can give access to, and came back whole
-      // (decision record 0126): 32 classes, 2 pages, the application, 8 objects, the permission, the tab, 8 flows and
-      // the 2 record types. The fixture project has no page layout, and every object a field names is listed. The 8
+      // (decision record 0126): 32 classes, 2 pages, the application, 8 objects, the permission, the tab, 10 flows and
+      // the 2 record types. The fixture project has no page layout, and every object a field names is listed. The 10
       // definitions of the flows were asked for with them (decision record 0128).
       expect(besidesKnownGap(report.issues)).toEqual([
         {

@@ -1041,7 +1041,7 @@ export function analyseSource(
     if (unread.why === 'namespace') {
       return issue(
         'NAME_NOT_READ',
-        'which names a component of a namespace that is not known here, so the component the action runs is not known.',
+        'which names a component of another namespace than `c`, or of none, so the component the action runs is not known.',
       );
     }
     if (unread.why === 'tag') {

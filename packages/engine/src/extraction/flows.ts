@@ -743,25 +743,25 @@ class Reader {
     let from = 0;
     if (named === 'of-namespace') {
       // A local action names its component as a tag of Aura does: `c:name` for one of the project. A component of
-      // another namespace is not known here.
-      const namespace = /^([A-Za-z][A-Za-z0-9_]*):[A-Za-z][A-Za-z0-9_]*$/.exec(written)?.[1];
-      if (namespace === undefined) {
+      // another namespace, or a name without one, is not known here.
+      const namespace = /^(?:([A-Za-z][A-Za-z0-9_]*):)?[A-Za-z][A-Za-z0-9_]*$/.exec(written);
+      if (namespace === null) {
         this.#refuse(sink, holder, value);
         return;
       }
-      if (namespace.toLowerCase() !== 'c') {
+      if (namespace[1]?.toLowerCase() !== 'c') {
         this.#refuse(sink, holder, value, 'namespace');
         return;
       }
-      from = namespace.length + 1;
+      from = namespace[1].length + 1;
     } else if (named === 'of-object') {
       // The name of an alert, an outbound message or a quick action of an object starts with the object. The
       // reference stands at the name of the alert, the message or the action.
       from = written.lastIndexOf('.') + 1;
     }
     const at = this.#places(value)(from, written.length);
-    const name = named === 'of-namespace' || /^[A-Za-z][A-Za-z0-9_.]*$/.test(written);
-    if (!name || at.name === '') this.#refuse(sink, holder, value);
+    const readable = named === 'of-namespace' || /^[A-Za-z][A-Za-z0-9_.]*$/.test(written);
+    if (!readable || at.name === '') this.#refuse(sink, holder, value);
     else {
       const more = sure === undefined ? {} : { tier: sure };
       const action = invocable === undefined ? {} : { invocable };

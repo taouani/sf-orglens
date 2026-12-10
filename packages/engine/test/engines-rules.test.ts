@@ -98,6 +98,8 @@ describe('the rules', () => {
       }
     }
     expect(wrong).toEqual([]);
+    // Two of them are of the flows that run the quick action and send the outbound message that the commit
+    // `delete-configuration` deletes (decision record 0164).
     expect(held).toBe(130);
   });
 

@@ -738,8 +738,8 @@ describe('small flows that are written here', () => {
     expect(from(analysis, 'no_namespace')).toEqual([]);
     expect(from(analysis, 'odd_message')).toEqual([]);
     expect(messages(analysis)).toEqual([
-      `${FILE}, line 45: the element "actionName" holds "shine:lamp", which names a component of a namespace that is not known here, so the component the action runs is not known.`,
-      `${FILE}, line 50: the element "actionName" holds "lamp", which is not read as a name.`,
+      `${FILE}, line 45: the element "actionName" holds "shine:lamp", which names a component of another namespace than \`c\`, or of none, so the component the action runs is not known.`,
+      `${FILE}, line 50: the element "actionName" holds "lamp", which names a component of another namespace than \`c\`, or of none, so the component the action runs is not known.`,
       `${FILE}, line 55: the element "actionName" holds "Not a name", which is not read as a name.`,
     ]);
   });

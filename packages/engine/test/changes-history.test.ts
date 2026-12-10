@@ -203,8 +203,9 @@ describe('what refers to the changes of the history of the fixture project', () 
     expect(wrong).toEqual([]);
     // The verdicts of the components the answers find: all but the one of the stretch reference. Those of the
     // profile, the permission sets and the group are 21 of them, 6, 13 and 2 (decision record 0125), 3 of them of the
-    // application the commit `delete-page` deletes (decision record 0160), and 6 are of the members a commit takes away
-    // from classes it keeps (decision record 0153).
+    // application the commit `delete-page` deletes (decision record 0160), 6 are of the members a commit takes away
+    // from classes it keeps (decision record 0153), and 2 are of the two flows that run the quick action and send the
+    // outbound message the commit `delete-configuration` deletes (decision record 0164).
     expect(given).toBe(129);
   });
 

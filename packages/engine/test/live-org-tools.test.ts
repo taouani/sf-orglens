@@ -3411,7 +3411,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expect(output).toMatch(
       /^The comparison is complete\.\nWhat the analyses found is compared too\.\nComponents of the fixture project: (\d+)\. The same: \1\. The same but for defaults the table of the engine explains: 0\. Changed only by the user of the outbound message: 0\. Changed only by entries the snapshot reads in part: 0\. Changed otherwise: 0\. Not in the org: 0\. Not read by the org: 0\.\nComponents only the org holds: 12, by type: CustomObject 2, FlowDefinition 10\.$/m,
     );
-    // The org keeps a definition of each of the eight flows, which is a component of its own in the chunk.
+    // The org keeps a definition of each of the ten flows, which is a component of its own in the chunk.
     expect(output).toMatch(/^0 +95 +26 +\d+\.\d +1 +done$/m);
     expect(output).toMatch(
       /^Files by folder: applications 1, aura 7, classes 64, components 2, customMetadata 5, customPermissions 1, email 5, externalCredentials 1, flexipages 1, flowDefinitions 10, flows 10, globalValueSets 1, labels 1, lwc 6, mutingpermissionsets 1, namedCredentials 1, objects \d+, pages 4, permissionsetgroups 1, permissionsets 2, profiles 1, quickActions 1, reportTypes 1, tabs 1, triggers 6, workflows 2$/m,
