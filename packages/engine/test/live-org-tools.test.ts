@@ -3741,7 +3741,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       'Observations: 10.\n- info ACCESS_RETRIEVED: 1 observation\n- warning PATH_NOT_FOLLOWED: 9 observations\n',
     );
     expect(output).toMatch(
-      /\nThe retrieve of the access components \(decision record 0126\): 5 of the four types with 61 components they can give access to and 10 definitions of flows, in 1 retrieve and \d+\.\d s\. Of the 5 the snapshot holds, 5 came back whole\. Translations \(decision record 0161\): 0 listed, 0 held, 0 came back with what they translate\.\n/,
+      /\nThe retrieve of the access components \(decision record 0126\): 5 of the four types with 61 components they can give access to and 10 definitions of flows, in 1 retrieve and \d+\.\d s\. Of the 5 the snapshot holds, 5 came back whole\. Translations \(decision record 0161\): 0 listed, 0 held, 0 came back with what they translate\. Settings of profiles \(decision record 0178\): 0 listed, 0 held, 0 came back with the profiles\.\n/,
     );
     expect(output).toMatch(
       /After \d+\.\d s: 5 profiles, permission sets and groups are retrieved again, with 61 components they can give access to\./,

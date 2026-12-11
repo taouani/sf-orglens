@@ -139,9 +139,9 @@ const deploys = (...orgs: MockMetadata[]): boolean[] =>
 
 /** The line of the parts of the time of a snapshot of the mock org, without the times. */
 const TIME =
-  'Its time: N s to open the workspace and log in, N s to list the org, N s to plan the chunks, store the listing and take over files, N s to retrieve the chunks, N s to retrieve the access components and translations again, N s to describe and list the objects and end the snapshot, N s to analyse and store.';
+  'Its time: N s to open the workspace and log in, N s to list the org, N s to plan the chunks, store the listing and take over files, N s to retrieve the chunks, N s to retrieve the access components, translations and settings of profiles again, N s to describe and list the objects and end the snapshot, N s to analyse and store.';
 /** The same of a refresh that took over the four types that give access and found no translation (record 0177). */
-const TIME_LENT = TIME.replace(' N s to retrieve the access components and translations again,', '');
+const TIME_LENT = TIME.replace(' N s to retrieve the access components, translations and settings of profiles again,', '');
 /** The line of the time of the second refresh against that of the second whole snapshot, faster or not. */
 const SECOND_TIME =
   /^(::warning::)?The second refresh took (less|no less) time than the second whole snapshot: N s against N s\./;
@@ -673,7 +673,7 @@ describe('the parts of the time of a snapshot', () => {
       ['analysing', 30_000],
     ] as const;
     expect(partsOf(marks, 0, 41_000)).toBe(
-      '1.0 s to open the workspace and log in, 2.0 s to list the org, 0.5 s to plan the chunks, store the listing and take over files, 16.5 s to retrieve the chunks, 6.0 s to retrieve the access components and translations again, 1.0 s to retrieve the active versions of flows, 3.0 s to describe and list the objects and end the snapshot, 11.0 s to analyse and store',
+      '1.0 s to open the workspace and log in, 2.0 s to list the org, 0.5 s to plan the chunks, store the listing and take over files, 16.5 s to retrieve the chunks, 6.0 s to retrieve the access components, translations and settings of profiles again, 1.0 s to retrieve the active versions of flows, 3.0 s to describe and list the objects and end the snapshot, 11.0 s to analyse and store',
     );
   });
 
