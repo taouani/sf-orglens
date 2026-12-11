@@ -49,6 +49,8 @@ const reading = (more: Partial<DependencyReading> = {}): DependencyReading => ({
   failed: 0,
   unproven: 0,
   code: null,
+  scope: { wholeTypes: ['ApexClass', 'CustomField'], doubtful: [], unproven: [] },
+  kept: 0,
   ...more,
 });
 
@@ -81,7 +83,15 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
       writeDependencies(
         store,
         id,
-        reading({ state: 'partial', requests: 12, cutOff: 2, failed: 1, unproven: 3, code: 'TIMEOUT' }),
+        reading({
+          state: 'partial',
+          requests: 12,
+          cutOff: 2,
+          failed: 1,
+          unproven: 3,
+          code: 'TIMEOUT',
+          scope: { wholeTypes: ['CustomField'], doubtful: ['01pxx0000000001'], unproven: ['ApexClass'] },
+        }),
         T1,
       );
     });
@@ -94,6 +104,8 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
       unproven: 3,
       code: 'TIMEOUT',
       rows: 3,
+      // Of which components the rows were read whole, for a refresh (decision record 0179).
+      scope: { wholeTypes: ['CustomField'], doubtful: ['01pxx0000000001'], unproven: ['ApexClass'] },
     });
     expect(readDependencyRows(store, id)).toEqual(ROWS);
     store.close();
@@ -138,6 +150,7 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
       unproven: 0,
       code: 'INVALID_TYPE',
       rows: 0,
+      scope: { wholeTypes: ['ApexClass', 'CustomField'], doubtful: [], unproven: [] },
     });
     // A state the table does not know is refused by it.
     expect(
@@ -345,13 +358,15 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
       others: [],
     };
     old.write(() => {
-      writeDependencies(old, id, reading(), T1);
+      writeDependenciesBeforeScope(old, id);
       writeFlowVersions(old, id, [before]);
     });
     old.close();
 
     const store = openStore({ path, driver });
     expect(store.migrated).toEqual({ from: 10, to: MIGRATIONS.length });
+    // A reading from before migration 22 says nothing of which rows it read whole (decision record 0179).
+    expect(readDependencyReading(store, id)).toMatchObject({ state: 'whole', rows: ROWS.length, scope: null });
     // A snapshot taken before decision record 0078 keeps the active and the latest version, and no other one.
     expect(readFlowVersionIds(store, id)).toEqual([before]);
     expect(readDependencyRows(store, id)).toEqual(ROWS);
@@ -367,6 +382,33 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
     store.close();
   });
 });
+
+/** A reading of the rows as the engine wrote it before schema version 22, without its scope. */
+function writeDependenciesBeforeScope(store: Store, snapshotId: number): void {
+  store.run(
+    `INSERT INTO snapshot_dependency_reading (snapshot_id, state, read_at, requests, cut_off, failed, unproven, code)
+     VALUES (?, 'whole', ?, 1, 0, 0, 0, NULL)`,
+    snapshotId,
+    T1,
+  );
+  ROWS.forEach(({ from, to }, seq) => {
+    store.run(
+      `INSERT INTO snapshot_dependency
+         (snapshot_id, seq, from_type, from_id, from_name, from_namespace, to_type, to_id, to_name, to_namespace)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      snapshotId,
+      seq,
+      from.type,
+      from.id,
+      from.name,
+      from.namespace,
+      to.type,
+      to.id,
+      to.name,
+      to.namespace,
+    );
+  });
+}
 
 /** The row of an analysis as the engine wrote it at schema version 5, before an analysis kept a comparison. */
 function writeAnalysisBeforeCrossCheck(store: Store, snapshotId: number): void {

@@ -203,7 +203,7 @@ CREATE TABLE snapshot_dependency_reading (
   unproven    INTEGER NOT NULL CHECK (unproven >= 0),
   -- The code of the first failure.
   code        TEXT
-) STRICT;
+, scope TEXT CHECK (scope IS NULL OR (json_valid(scope) AND json_type(scope) = 'object'))) STRICT;
 
 CREATE TABLE snapshot_dependency (
   snapshot_id    INTEGER NOT NULL REFERENCES snapshot_dependency_reading (snapshot_id) ON DELETE CASCADE,

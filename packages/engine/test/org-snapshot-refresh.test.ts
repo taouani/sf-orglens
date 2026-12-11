@@ -957,14 +957,114 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await snap(dir, { crossCheck: true });
       changeFile('classes/InvoiceService.cls', commented);
       metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
+      const asked = mock.dependencies.queries.length;
       const refresh = await snap(dir, { crossCheck: true });
       expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED - 1 + ACCESS.length });
+      const ofRefresh = mock.dependencies.queries.slice(asked);
+      // The refresh keeps the rows of the components it took over and asks for those of the changed class by its id
+      // (decision record 0179).
+      expect(issueOf(refresh, 'CROSS_CHECK_KEPT')).toEqual({
+        message:
+          'The cross-check kept 204 rows of the Dependency API of snapshot #1, which the snapshot refreshes, of 49 components the refresh took over whose rows that snapshot read whole: ApexClass 35, ApexComponent 1, ApexPage 2, ApexTrigger 3, AuraDefinitionBundle 2, EmailTemplate 2, FlexiPage 1, LightningComponentBundle 2 and QuickAction 1. It asked the org for the rows of the other components of these types by their ids, and for the rows of every other type as a whole snapshot does.',
+        details: {
+          keptFrom: 1,
+          rows: 204,
+          components: 49,
+          types: {
+            ApexClass: 35,
+            ApexComponent: 1,
+            ApexPage: 2,
+            ApexTrigger: 3,
+            AuraDefinitionBundle: 2,
+            EmailTemplate: 2,
+            FlexiPage: 1,
+            LightningComponentBundle: 2,
+            QuickAction: 1,
+          },
+          why: null,
+        },
+      });
+      expect(ofRefresh.filter((soql) => soql.includes("MetadataComponentType = 'ApexClass'"))).toEqual([
+        expect.stringContaining(
+          `WHERE MetadataComponentType = 'ApexClass' AND MetadataComponentId IN ('${metadata.idOf('ApexClass', 'InvoiceService') ?? ''}')`,
+        ),
+      ]);
+      expect(ofRefresh.length).toBeLessThan(asked);
+      expect(refresh.crossCheck).toMatchObject({ state: 'whole', queriesCutOff: 0, queriesFailed: 0 });
       const whole = await snap(dir, { crossCheck: true, full: true });
       expect(whole.snapshot).toMatchObject({ id: 3, refreshedFrom: null });
       expect(refresh.crossCheck?.rows).toBe(whole.crossCheck?.rows);
       expect(refresh.crossCheck?.comparison).toEqual(whole.crossCheck?.comparison);
       expect(refresh.crossCheck?.comparison?.agreed).toBeGreaterThan(0);
       expect(refresh.crossCheck?.comparison?.missed).toEqual([]);
+      expect(issueOf(whole, 'CROSS_CHECK_KEPT')).toBeUndefined();
+      // A refresh of the refresh keeps the rows the refresh kept or read, of every class now.
+      const again = await snap(dir, { crossCheck: true });
+      expect(again.snapshot).toMatchObject({ id: 4, refreshedFrom: 3 });
+      expect(issueOf(again, 'CROSS_CHECK_KEPT')).toMatchObject({ details: { keptFrom: 3, types: { ApexClass: 36 } } });
+      expect(again.crossCheck?.comparison).toEqual(whole.crossCheck?.comparison);
+    });
+
+    it('keeps no row of the Dependency API where the snapshot before did not read them whole, and says why (decision record 0179)', async () => {
+      mock.dependencies = mockDependencies(fixtureDependencyRows(metadata));
+      const dir = workspaceDir();
+      // The snapshot before did not ask the Dependency API.
+      await snap(dir);
+      const unasked = await snap(dir, { crossCheck: true });
+      expect(issueOf(unasked, 'CROSS_CHECK_KEPT')).toMatchObject({
+        message:
+          'The cross-check kept no row of the Dependency API of snapshot #1, which the snapshot refreshes: that snapshot holds no rows of the Dependency API that the org gave. It asked the org for every row, as a whole snapshot does.',
+        details: { keptFrom: 1, rows: 0, components: 0, types: {}, why: 'not-read' },
+      });
+      // A reading that an earlier version stored without its scope, and that is not whole.
+      writing(dir, (store) => {
+        store.run(
+          "UPDATE snapshot_dependency_reading SET state = 'partial', cut_off = 1, scope = NULL WHERE snapshot_id = 2",
+        );
+      });
+      const unscoped = await snap(dir, { crossCheck: true });
+      expect(issueOf(unscoped, 'CROSS_CHECK_KEPT')).toMatchObject({ details: { keptFrom: 2, why: 'not-scoped' } });
+      // The same reading, whole: it read every row whole, also of the types it did not ask for by name, which have none.
+      writing(dir, (store) => {
+        store.run(
+          "UPDATE snapshot_dependency_reading SET state = 'whole', cut_off = 0, scope = NULL WHERE snapshot_id = 3",
+        );
+      });
+      const whole = await snap(dir, { crossCheck: true });
+      expect(issueOf(whole, 'CROSS_CHECK_KEPT')).toMatchObject({
+        details: { keptFrom: 3, components: 61, why: null },
+      });
+      // A reading that read no type of the components taken over to the end, or each of them in doubt.
+      writing(dir, (store) => {
+        store.run(
+          `UPDATE snapshot_dependency_reading SET scope = json_object('wholeTypes', json_array('CustomField'),
+             'doubtful', json_array(), 'unproven', json_array()) WHERE snapshot_id = 4`,
+        );
+      });
+      const none = await snap(dir, { crossCheck: true });
+      expect(issueOf(none, 'CROSS_CHECK_KEPT')).toMatchObject({ details: { keptFrom: 4, why: 'none-whole' } });
+      // One class in doubt is asked for by its id, the others are kept.
+      const id = metadata.idOf('ApexClass', 'InvoiceService') ?? '';
+      writing(dir, (store) => {
+        store.run(
+          `UPDATE snapshot_dependency_reading SET scope = json_object('wholeTypes', json_array('ApexClass'),
+             'doubtful', json_array(?), 'unproven', json_array()) WHERE snapshot_id = 5`,
+          id.slice(0, 15),
+        );
+      });
+      const asked = mock.dependencies.queries.length;
+      const doubted = await snap(dir, { crossCheck: true });
+      expect(issueOf(doubted, 'CROSS_CHECK_KEPT')).toMatchObject({
+        details: { keptFrom: 5, types: { ApexClass: 35 } },
+      });
+      expect(mock.dependencies.queries.slice(asked).filter((soql) => soql.includes("'ApexClass'"))).toEqual([
+        expect.stringContaining(`MetadataComponentId IN ('${id}')`),
+        expect.stringContaining('NOT IN ('),
+      ]);
+      for (const report of [unasked, unscoped, whole, none, doubted]) {
+        expect(report.crossCheck?.comparison?.missed).toEqual([]);
+        expect(report.crossCheck?.state).toBe('whole');
+      }
     });
 
     it('gives up an interrupted refresh with --full, and takes a whole snapshot', async () => {

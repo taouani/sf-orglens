@@ -311,7 +311,7 @@ describe('the Dependency API of orgs made at random', () => {
     expect(seen).toEqual({
       whole: 15,
       partial: 45,
-      disagreeing: 32,
+      disagreeing: 33,
       cutBelowHalf: 20,
       perComponent: 13,
       groupsLacking: 6,
