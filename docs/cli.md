@@ -417,22 +417,27 @@ they have below a package directory, such as `classes/Foo.cls`.
 - **A snapshot refreshes the one before** (decision records [0106](adr/0106-a-snapshot-of-an-org-can-refresh-the-one-before.md)
   and [0133](adr/0133-what-a-refresh-takes-over.md)). Where the latest snapshot of the source that ended, complete or
   partial, was read from the same org, by the same version of OrgLens and with the same version of the Metadata API,
-  the org is listed as before, and a class (`ApexClass`) or a Lightning web component (`LightningComponentBundle`)
-  that the org lists with the id and the date of change it had then is not retrieved: its files are taken over from
-  that snapshot, which costs nothing in the database. Those are the types whose date moved with a change in the test
-  org, and that are retrieved on their own. Every other component is retrieved as in a whole snapshot: a component of another type, one the org
-  lists with a new id or without a date, one that did not come back then, and one of a managed package installed in
-  the org, in chunks planned of them alone. The fields and rules of an object come with their object, which is
-  retrieved every time, and so are the profiles and permission sets with every component they can give access to. The analysis reads the whole new
+  the org is listed as before, and a component of one of 15 types that the org lists with the id and the date of
+  change it had then is not retrieved: its files are taken over from that snapshot, which costs nothing in the
+  database. The 15 types are `ApexClass`, `ApexComponent`, `ApexPage`, `ApexTrigger`, `AuraDefinitionBundle`,
+  `CustomApplication`, `CustomPermission`, `EmailFolder`, `EmailTemplate`, `ExternalCredential`, `FlexiPage`,
+  `LightningComponentBundle`, `NamedCredential`, `QuickAction` and `ReportType`: the types whose date moved with a
+  change in the test org, and that are retrieved by their own name (decision record
+  [0175](adr/0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md)). Every other component is retrieved
+  as in a whole snapshot: a component of another type, one the org lists with a new id or without a date, one that did
+  not come back then, and one of a managed package installed in the org, in chunks planned of them alone. The fields
+  and rules of an object come with their object, which is retrieved every time, as are the labels and the workflow
+  rules, and so are the profiles and permission sets with every component they can give access to. The analysis reads the whole new
   snapshot. The note `SNAPSHOT_REFRESHED` names the snapshot that was refreshed and counts per type what was taken
   over, the note of the type in the first table says how many of its components were taken over, and the JSON has
   `refreshedFrom` and `takenOver` in `snapshot`. Where the snapshot before cannot be refreshed, the note
-  `SNAPSHOT_NOT_REFRESHED` says why, and every component is retrieved. A refresh trusts the date: a class whose file
-  changed while the org kept its date is taken over as it was. `--full` retrieves every component, and the next
+  `SNAPSHOT_NOT_REFRESHED` says why, and every component is retrieved. A refresh trusts the date: a component whose
+  file changed while the org kept its date is taken over as it was. `--full` retrieves every component, and the next
   snapshot refreshes that one. A snapshot that is continued keeps what it took over when it began. With `--full`, an
   interrupted snapshot that refreshes another is given up (`SNAPSHOT_GIVEN_UP`) and a whole one is taken. Where the
   retrieve of the profiles and permission sets fails, a profile is kept as its chunk brought it, and so it can name
-  fewer classes in a refresh than in a whole snapshot, since the classes taken over are in no chunk:
+  fewer classes, pages, applications and custom permissions in a refresh than in a whole snapshot, since those taken
+  over are in no chunk:
   `ACCESS_INCOMPLETE` names it in both.
 - One snapshot of a source is taken at a time. A second command for the same source ends with `SNAPSHOT_RUNNING`
   and changes nothing. The lock is the file `.orglens/snapshot-<source>.lock`, which holds the id of the process.

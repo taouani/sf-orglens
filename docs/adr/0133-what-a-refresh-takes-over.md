@@ -10,6 +10,8 @@
 - Changed by: [0165](0165-the-chunks-are-planned-by-the-sizes-of-the-snapshot-before.md), in the section "What run 45
   changed": a refresh plans the chunks of what it does not take over, by the sizes of the snapshot before, since a
   translation is retrieved again with what it translates
+- Changed by: [0175](0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md), point 2: a refresh takes over
+  15 types, those whose date moved in run 60 and that a retrieve asks for by their own name
 
 ## Context
 

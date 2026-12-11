@@ -41,7 +41,7 @@ let changed: MockMetadata;
 
 /**
  * The mock org of the fixture project with the changed files, whose dates move but those `stay` names. With
- * `everyDate`, the date of every class and bundle moves.
+ * `everyDate`, the date of every component of the types a refresh takes over moves.
  */
 async function changedOrg(stay: readonly string[] = [], everyDate = false): Promise<MockMetadata> {
   const copy = join(dirs.next(), 'force-app');
@@ -162,7 +162,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
       'The first snapshot, snapshot #1, is complete after N s. The org lists 186 components. They were retrieved in 1 chunk. The chunks were planned by the estimates of the types.',
     ]);
     expect(lines).toContain(
-      'The refresh, snapshot #2, is complete after N s. The org lists 186 components. It refreshes snapshot #1: 36 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #1, which held 65 of the 65 components retrieved by name.',
+      'The refresh, snapshot #2, is complete after N s. The org lists 186 components. It refreshes snapshot #1: 41 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #1, which held 60 of the 60 components retrieved by name.',
     );
     expect(lines).toContain(
       'The whole snapshot, snapshot #3, is complete after N s. The org lists 186 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #2, which held 101 of the 101 components retrieved by name.',
@@ -170,7 +170,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     const at = lines.indexOf('');
     expect(lines.slice(at)).toEqual([
       '',
-      'The refresh took over 36 components (ApexClass 35, LightningComponentBundle 1). It took N s, the whole snapshot N s.',
+      'The refresh took over 41 components (ApexClass 35, ApexPage 1, ApexTrigger 2, AuraDefinitionBundle 1, EmailTemplate 1, LightningComponentBundle 1). It took N s, the whole snapshot N s.',
       '- ApexClass InvoiceService: retrieved; its file holds the change, and is the same as the whole snapshot.',
       '- CustomField Invoice__c.Amount__c: retrieved; its file holds the change, and is the same as the whole snapshot.',
       '- CustomField Account.Credit_Limit__c: retrieved; its file holds the change, and is the same as the whole snapshot.',
@@ -180,7 +180,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
         (one) =>
           `- ${one.type} ${one.fullName}: retrieved; its file holds the change, and is the same as the whole snapshot.`,
       ),
-      'Of the other 36 classes and bundles of the fixture project, the refresh took over 36.',
+      'Of the other 41 components of the fixture project of the types a refresh takes over, the refresh took over 41.',
       '',
       expect.stringMatching(
         /^Files: the refresh holds \d+, the whole snapshot \d+\. 0 paths differ in content or are held by one of them only: 0 of components the refresh took over, 0 that the first and the whole snapshot hold alike, 0 that the org handed out otherwise in the first and the whole snapshot\.$/,
@@ -210,7 +210,9 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     expect(lines).toContain(
       '- ApexClass InvoiceService: taken over; its file does not hold the change, and differs from the whole snapshot.',
     );
-    expect(lines).toContain('Of the other 36 classes and bundles of the fixture project, the refresh took over 36.');
+    expect(lines).toContain(
+      'Of the other 41 components of the fixture project of the types a refresh takes over, the refresh took over 41.',
+    );
     expect(lines).toContain(
       'Comparison: the engine finds 1 component that differs between the refresh and the whole snapshot: 1 the refresh took over, 0 both retrieved that the org did not change, 0 both retrieved that the org changed.',
     );
@@ -336,7 +338,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     ]);
   });
 
-  it('fails where the refresh took nothing over, and names each class and bundle it retrieved', async () => {
+  it('fails where the refresh took nothing over', async () => {
     changed = await changedOrg([], true);
     deploysSwap();
     const { log, text } = collected();
@@ -344,7 +346,9 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     expect(log.failed).toBe(true);
     expect(deploys(asIs, changed)).toEqual([true, false]);
     const lines = shown(text());
-    expect(lines).toContain('Of the other 36 classes and bundles of the fixture project, the refresh took over 0.');
+    expect(lines).toContain(
+      'Of the other 41 components of the fixture project of the types a refresh takes over, the refresh took over 0.',
+    );
     expect(lines).toContain('::error::The refresh took nothing over, so the run does not show a refresh at work.');
     expect(lines).not.toContain('The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).');
   });

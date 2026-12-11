@@ -187,6 +187,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0172](0172-a-field-of-the-object-of-an-aggregate-query.md)                      | A field of the object of an aggregate query, and AggregateResult on the list of the objects                              | Accepted                                                               |            |
 | [0173](0173-a-flag-that-a-call-hands-a-method-chooses-its-ways.md)               | A flag that a call hands a method chooses the ways of the method                                                         | Accepted                                                               |            |
 | [0174](0174-the-step-dates-changes-a-component-of-each-type-of-the-project.md)   | The step dates changes a component of each type of the project                                                           | Accepted                                                               |            |
+| [0175](0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md)       | A refresh takes over the types whose dates moved in run 60                                                               | Accepted                                                               |            |
 
 ## Writing a record
 

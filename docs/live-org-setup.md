@@ -338,7 +338,8 @@ the step asks the Dependency API, which the read step holds the analysis against
 
 The step prints the time and the counts of each snapshot, how many components of each type the refresh took over, of
 each of the 23 whether the refresh took it over, whether its file in the refresh holds the change and whether it is
-as in the whole snapshot, and how many of the other classes and bundles of the fixture project the refresh took over.
+as in the whole snapshot, and how many of the other components of the fixture project of the types a refresh takes
+over it took over.
 Then it holds the refresh against the whole snapshot: the files by path and content, the coverage of each type, the
 status, the number of components and references the analyses found, and the comparison of the engine. The first
 snapshot tells the refresh from the org. A difference in a component the refresh took over is the refresh's fault, and
@@ -347,7 +348,7 @@ fewer classes in the refresh: either fails the step, as does one of the 23 that 
 changed or took over, a refresh that took nothing over, another status, a missing analysis, and a component one of the two did not
 read. A difference in a component that the org changed between the first and the whole snapshot is the org's: the run
 does not show pass mark 4 for it, and the step ends with a warning and without the line of the pass mark. So does a
-class or bundle of the fixture project that did not change and that the refresh retrieved. The step names what differs
+component of the fixture project of those types that did not change and that the refresh retrieved. The step names what differs
 where it is of the fixture project, counts the other components by type and the other files in all.
 
 The step sends nothing once 20 of its 75 minutes have passed, takes no whole snapshot once 45 have passed, and does

@@ -16,14 +16,33 @@ import { ofInstalledPackage } from '../store/packages.ts';
 import { readSnapshot, snapshotTree, type SnapshotRecord } from '../store/snapshots.ts';
 
 /**
- * The types whose components a refresh takes over where the org lists them unchanged, sorted. The test org showed
- * the date of change of each to move with a change (run 39 of "Live org", `docs/research/phase-4/real-org.md`,
- * section 4): that of a class with a change of its code, and that of a Lightning web component with a change of one
- * file of its bundle. The dates of a field and of a validation rule moved too, but each comes with its object in a
- * retrieve, and an object is retrieved every time: its date did not move with its fields and rules, and a standard
- * object has none. No other type was measured, and each is retrieved every time.
+ * The types whose components a refresh takes over where the org lists them unchanged, sorted. The test org showed the
+ * date of change of each to move with a change of the component, and back with the deploy that put it as it was: a
+ * class and a Lightning web component in run 39 of "Live org" (`docs/research/phase-4/real-org.md`, section 4), and
+ * the others in run 60 (`docs/research/gate/test-org.md`, decision record 0175). Each is retrieved on its own, not as
+ * a part of the file of another. The dates of a field, a validation rule, a label and a field update of workflow rules
+ * moved too, but each comes with the file of its object, its labels or its workflow rules in a retrieve, which holds
+ * parts that were not measured, and the date of an object did not move with its fields. A global value set kept its
+ * date with a change, a record of custom metadata has none, and a profile and a permission set are retrieved again
+ * with what they give access to (decision record 0126). Every type that is not here is retrieved every time.
  */
-export const DATED_TYPES: readonly string[] = ['ApexClass', 'LightningComponentBundle'];
+export const DATED_TYPES: readonly string[] = [
+  'ApexClass',
+  'ApexComponent',
+  'ApexPage',
+  'ApexTrigger',
+  'AuraDefinitionBundle',
+  'CustomApplication',
+  'CustomPermission',
+  'EmailFolder',
+  'EmailTemplate',
+  'ExternalCredential',
+  'FlexiPage',
+  'LightningComponentBundle',
+  'NamedCredential',
+  'QuickAction',
+  'ReportType',
+];
 
 /** The date the org lists a component with that it has no date for, such as a standard object. It is no date. */
 const NO_DATE = /^1970-01-01T00:00:00(?:\.0+)?Z$/;
