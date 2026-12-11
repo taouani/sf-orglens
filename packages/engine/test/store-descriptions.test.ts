@@ -305,12 +305,20 @@ describe.each(DRIVERS)('the descriptions of the objects of a snapshot with $name
     // The table refuses a state it does not know, a reading that ended before it started, names that are no array,
     // and names where the state says that the org gave no list.
     for (const write of [
-      () => writeObjectList(store, id, listed({ state: 'most' as never }), AT_T1),
-      () => writeObjectList(store, id, listed(), { startedAt: T1, readAt: T0 }),
+      () => {
+        writeObjectList(store, id, listed({ state: 'most' as never }), AT_T1);
+      },
+      () => {
+        writeObjectList(store, id, listed(), { startedAt: T1, readAt: T0 });
+      },
       () => store.run(`UPDATE snapshot_object_list SET objects = '{}' WHERE snapshot_id = ?`, id),
       () => store.run(`UPDATE snapshot_object_list SET objects = '["Account"]' WHERE snapshot_id = ?`, id),
     ]) {
-      expect(codeOf(() => store.write(write))).toBe('STORE_FAILED');
+      expect(
+        codeOf(() => {
+          store.write(write);
+        }),
+      ).toBe('STORE_FAILED');
     }
     expect(readObjectList(store, id)).toMatchObject({ state: 'none', objects: [] });
     store.close();
