@@ -419,8 +419,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // read (decision record 0163). The two flows of the gate whose actions are of other kinds than Apex, and the Aura
       // component one of them runs, added 7 and 31: the flows and their elements in the answers about what their
       // actions run and about what those refer to, and the object one of them is triggered on (decision record 0164).
-      expect(asked.size).toBe(392);
-      expect(results).toBe(2067);
+      // The class of the gate whose aggregate query groups the lines of invoices by the status of their invoice added
+      // 2 and 8: the class and its method in the answers about the object of the lines, the lookup field of a line, the
+      // status of the invoice and the object of the invoice.
+      expect(asked.size).toBe(394);
+      expect(results).toBe(2075);
       // Of them, 301 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.

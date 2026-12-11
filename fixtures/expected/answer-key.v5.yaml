@@ -21,7 +21,10 @@
 # actions are of other kinds than Apex: `Invoice_Desk_Actions` runs the quick action `Invoice__c.New_Line` and the Aura
 # component `invoiceNudge` as a local action, and `Invoice_Ledger_Notice` sends the outbound message
 # `Invoice__c.Notify_Ledger`, so that the test org can show whether Salesforce reports them for the flow (decision
-# record 0164).
+# record 0164). It keys one more class, `InvoiceLineTally`, whose aggregate query groups the lines of invoices by the
+# status of their invoice, `Invoice__r.Status__c`, and names no field of the line, though the line has a field
+# `Status__c` too, so that the test org can show whether Salesforce reports that field of the line for the class (work
+# package 2 of the plan of the correctness gate).
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
 # changed. The commit `delete-configuration` of version 4 has two verdicts more here, of the two flows of decision
 # record 0164, which version 5 adds.
@@ -75,6 +78,7 @@ components:
     - InvoiceEvents
     - InvoiceGatewayClient
     - InvoiceLineService
+    - InvoiceLineTally
     - InvoiceNotifications
     - InvoiceNotifier
     - InvoicePageController
@@ -1557,6 +1561,17 @@ references:
           - { line: 6, match: Invoice__c, kind: reads, to: CustomObject:invoice__c, via: text, tier: probable }
           - { line: 7, match: update, kind: writes, to: CustomObject:invoice__c, via: dml, op: update, tier: probable, note: "Only the text of the query names the object of the records, so the update writes it no surer than the text reads it (issue 173, decision record 0157)." }
 
+  - file: force-app/main/default/classes/InvoiceLineTally.cls
+    phase: 3
+    members:
+      - from: ApexClass:invoicelinetally#method:byinvoicestatus()
+        refs:
+          - { line: 8, match: Invoice__r, kind: reads, to: CustomField:invoice_line__c.invoice__c, via: soql }
+          - { line: 8, match: Status__c, kind: reads, to: CustomField:invoice__c.status__c, via: soql, note: "The status of the invoice, through the lookup of the line, in an aggregate query." }
+          - { line: 9, match: Invoice_Line__c, kind: reads, to: CustomObject:invoice_line__c, via: soql }
+          - { line: 10, match: Invoice__r, kind: reads, to: CustomField:invoice_line__c.invoice__c, via: soql }
+          - { line: 10, match: Status__c, kind: reads, to: CustomField:invoice__c.status__c, via: soql }
+
   - file: force-app/main/default/classes/InvoiceServiceTest.cls
     phase: 3
     members:
@@ -2404,6 +2419,8 @@ negatives:
   - { file: force-app/main/default/classes/InvoiceCalloutService.cls, line: 15, match: send, not: ApexClass:invoicenotifier#method:send(invoice__c), why: "The method of the system class Http. An interface of the project has a method of the same name." }
   - { file: force-app/main/default/classes/InvoiceGatewayClient.cls, line: 13, match: send, not: "ApexClass:invoicegatewayclient#method:send(string)", why: "The method of the system class Http, which has the name of the method it stands in." }
   - { file: force-app/main/default/classes/InvoiceGatewayClient.cls, line: 13, match: send, not: ApexClass:invoicenotifier#method:send(invoice__c), why: "The method of the system class Http. An interface of the project has a method of the same name." }
+  - { file: force-app/main/default/classes/InvoiceLineTally.cls, line: 8, match: Status__c, not: CustomField:invoice_line__c.status__c, why: "The status of the invoice, through the lookup of the line. The line has a field of the same name, and the aggregate query names no field of the line." }
+  - { file: force-app/main/default/classes/InvoiceLineTally.cls, line: 10, match: Status__c, not: CustomField:invoice_line__c.status__c, why: "The status of the invoice, which the query groups by. The line has a field of the same name." }
   - { file: force-app/main/default/classes/InvoiceNotifications.cls, line: 18, match: send, not: ApexClass:invoicecalloutservice#method:send(invoice__c), why: "A call through the interface. A class that implements nothing has a method of the same name and parameters." }
   - { file: force-app/main/default/classes/InvoicePaidAction.cls, line: 8, match: markPaid, not: ApexClass:invoicepaidaction#method:markpaid(list<id>), why: "The method of InvoiceService, which has the name of the method it stands in." }
   - { file: force-app/main/default/classes/StandardPricing.cls, line: 8, match: price, not: ApexClass:standardpricing#method:price(invoice__c), why: "The argument is a line, so the overload for an invoice is not called." }
@@ -2491,6 +2508,7 @@ sharing:
   - { file: force-app/main/default/classes/InvoiceEvents.cls, line: 5, match: InvoiceEvents, class: "ApexClass:invoiceevents", sharing: with }
   - { file: force-app/main/default/classes/InvoiceGatewayClient.cls, line: 4, match: InvoiceGatewayClient, class: "ApexClass:invoicegatewayclient", sharing: with }
   - { file: force-app/main/default/classes/InvoiceLineService.cls, line: 4, match: InvoiceLineService, class: "ApexClass:invoicelineservice", sharing: with }
+  - { file: force-app/main/default/classes/InvoiceLineTally.cls, line: 5, match: InvoiceLineTally, class: "ApexClass:invoicelinetally", sharing: with }
   - { file: force-app/main/default/classes/InvoiceNotifications.cls, line: 4, match: InvoiceNotifications, class: "ApexClass:invoicenotifications", sharing: with }
   - { file: force-app/main/default/classes/InvoicePageController.cls, line: 4, match: InvoicePageController, class: "ApexClass:invoicepagecontroller", sharing: with }
   - { file: force-app/main/default/classes/InvoicePageExtension.cls, line: 5, match: InvoicePageExtension, class: "ApexClass:invoicepageextension", sharing: with }

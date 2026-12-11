@@ -3,7 +3,7 @@ The name also fits CustomTab:invoice__c, Workflow:invoice__c. The answer is abou
 It contains 44 components of the snapshot. The answer is about them too.
 The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 8 warnings of the analysis bear on the answer. The details are below the answer.
 
-196 components refer to it, 174 of them directly.
+198 components refer to it, 176 of them directly.
 6 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -55,6 +55,8 @@ DEPTH  COMPONENT                                                                
 1      ApexClass:invoicelineservice#method:billableamount(invoice__c)                      no    confirmed   uses-type    CustomObject:invoice__c                                                            force-app/main/default/classes/InvoiceLineService.cls:22
 1      ApexClass:invoicelineservice#method:billlines(id)                                   no    confirmed   reads        CustomField:invoice__c.account__c                                                  force-app/main/default/classes/InvoiceLineService.cls:9
 1      ApexClass:invoicelineservice#method:statusof(sobject)                               no    confirmed   reads        CustomField:invoice__c.status__c                                                   force-app/main/default/classes/InvoiceLineService.cls:46
+1      ApexClass:invoicelinetally                                                          no    confirmed   reads        CustomField:invoice__c.status__c                                                   force-app/main/default/classes/InvoiceLineTally.cls:8
+1      ApexClass:invoicelinetally#method:byinvoicestatus()                                 no    confirmed   reads        CustomField:invoice__c.status__c                                                   force-app/main/default/classes/InvoiceLineTally.cls:8
 1      ApexClass:invoicenotifications                                                      no    confirmed   uses-type    CustomObject:invoice__c                                                            force-app/main/default/classes/InvoiceNotifications.cls:16
 1      ApexClass:invoicenotifications#method:sendall(invoice__c)                           no    confirmed   uses-type    CustomObject:invoice__c                                                            force-app/main/default/classes/InvoiceNotifications.cls:16
 1      ApexClass:invoicenotifier                                                           no    confirmed   uses-type    CustomObject:invoice__c                                                            force-app/main/default/classes/InvoiceNotifier.cls:5
