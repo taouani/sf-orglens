@@ -4,7 +4,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  argText,
+  canHold,
   composed,
+  conditionsOf,
   credentialIn,
   distinct,
   escaped,
@@ -17,10 +20,12 @@ import {
   nameIn,
   placed as placedAt,
   trimmed,
+  under,
   usedAt,
   withoutEnd,
   withoutStart,
   wordText,
+  type Condition,
   type Text,
 } from '../src/extraction/apex-texts.ts';
 
@@ -68,6 +73,82 @@ describe('a text of Apex', () => {
     expect(usedAt([template], at, [[given]]).map(placed)).toEqual(['S4 E4 L4 E4 C4 T4  4 | I21 d22']);
     // A parameter the call gives nothing for is not known, and stands at the call.
     expect(usedAt([template], at).map(placed)).toEqual(['S4 E4 L4 E4 C4 T4  4 | ?9:4']);
+  });
+
+  it('remembers the conditions on parameters it is made under, and is not made where they rule each other out', () => {
+    // Decision record 0170. `is`: the parameter is one of the values; `folded`: the case of the letters does not count.
+    const of = (param: number, is: boolean, values: string[], folded = true): Condition => ({
+      param,
+      is,
+      values,
+      folded,
+    });
+    const text = (chars: string): Text => literalText({ line: 1, column: 1 }, chars);
+    const [field] = under([text('Status__c')], [of(0, true, ['Invoice__c'])]);
+    expect(field?.every((piece) => piece.under?.length === 1)).toBe(true);
+    // An empty text has no piece that could keep a condition, and is made under any.
+    expect(under([[]], [of(0, true, ['Invoice__c'])])).toEqual([[]]);
+    expect(under([text('a')], [])).toEqual([text('a')]);
+
+    expect(canHold([of(0, true, ['Account']), of(0, false, ['Account'])])).toBe(false);
+    expect(canHold([of(0, true, ['Account']), of(0, true, ['Contact'])])).toBe(false);
+    expect(canHold([of(0, true, ['Account', 'Contact']), of(0, false, ['account'])])).toBe(true);
+    expect(canHold([of(0, true, ['Account']), of(1, false, ['Account'])])).toBe(true);
+    expect(canHold([of(0, false, ['Account']), of(0, false, ['Contact'])])).toBe(true);
+    // The case counts only where every comparison counts it: `equals` of 'Account' and `!equals` of 'ACCOUNT' can both
+    // hold where the parameter is 'Account', and `==` of 'Account' with `!equals` of 'ACCOUNT' too.
+    expect(canHold([of(0, true, ['Account'], false), of(0, false, ['ACCOUNT'], false)])).toBe(true);
+    expect(canHold([of(0, true, ['Account'], false), of(0, false, ['Account'], false)])).toBe(false);
+    expect(canHold([of(0, true, ['Account']), of(0, false, ['Account'], false)])).toBe(true);
+    expect(canHold([of(0, true, ['Account'], false), of(0, false, ['ACCOUNT'])])).toBe(false);
+
+    // A text of one way joined to a text of another that rules it out is not made.
+    const account = under([text('Account')], [of(0, true, ['A'])]);
+    const contact = under([text('Contact')], [of(0, false, ['A'])]);
+    const name = under([text('Name')], [of(0, true, ['A'])]);
+    expect(joined([...account, ...contact], name).map(known)).toEqual(['AccountName']);
+    // Two ways that make the same text: it is made under the conditions both have.
+    const [both] = distinct([
+      ...under([text('x')], [of(0, true, ['A']), of(1, true, ['B'])]),
+      ...under([text('x')], [of(1, true, ['B'])]),
+    ]);
+    expect(both === undefined ? [] : conditionsOf(both)).toEqual([of(1, true, ['B'])]);
+    expect(distinct([...account, ...under([text('Account')], [of(0, false, ['A'])])])).toEqual([text('Account')]);
+    // Beyond the texts that are followed, none keeps a condition: one of the others could be the same text.
+    const many = Array.from({ length: MOST_TEXTS + 1 }, (_, index) =>
+      under([text(String(index))], [of(0, true, ['A'])]),
+    ).flat();
+    expect(distinct(many).flatMap(conditionsOf)).toEqual([]);
+  });
+
+  it('is made at a call only where the texts the call gives let its conditions hold', () => {
+    const at = { line: 9, column: 4 };
+    const text = (chars: string): Text => literalText({ line: 1, column: 1 }, chars);
+    const invoice: Condition = { param: 0, is: true, values: ['Invoice__c'], folded: true };
+    const other: Condition = { param: 0, is: false, values: ['Invoice__c'], folded: true };
+    const template = [
+      ...under([[...text('SELECT Status__c FROM '), ...holeText(undefined, 'text', 0)]], [invoice]),
+      ...under([[...text('SELECT Name FROM '), ...holeText(undefined, 'text', 0)]], [other]),
+    ];
+    const given = (...names: string[]): Text[] => names.map((one) => literalText({ line: 9, column: 20 }, one));
+    expect(usedAt(template, at, [given('INVOICE__C')]).map(known)).toEqual(['SELECT Status__c FROM INVOICE__C']);
+    expect(usedAt(template, at, [given('Account')]).map(known)).toEqual(['SELECT Name FROM Account']);
+    // Of several texts, each way takes those it can be made with.
+    expect(usedAt(template, at, [given('Invoice__c', 'Account')]).map(known)).toEqual([
+      'SELECT Status__c FROM Invoice__c',
+      'SELECT Name FROM Account',
+    ]);
+    // `null` is none of the values.
+    expect(usedAt(template, at, [[]])).toEqual([]);
+    expect(usedAt(under([text('Name')], [other]), at, [[]]).map(known)).toEqual(['Name']);
+    // A text the call does not know, or gives nothing for, lets every way be made, and the conditions go.
+    const unknown = usedAt(template, at, [[holeText(at, 'text')]]);
+    expect(unknown).toHaveLength(2);
+    expect(usedAt(template, at).flatMap(conditionsOf)).toEqual([]);
+    // A parameter of the caller handed on as it is: the conditions are on it, for the calls of the caller.
+    const handed = usedAt(template, at, [[holeText(undefined, 'text', 2)]]);
+    expect(handed.map(conditionsOf)).toEqual([[{ ...invoice, param: 2 }], [{ ...other, param: 2 }]]);
+    expect(usedAt(template, at, [[argText('text', 1)]]).map(conditionsOf)[0]?.[0]).toEqual({ ...invoice, param: 1 });
   });
 
   it('is changed as the methods of a text change it, and keeps the place of each character', () => {

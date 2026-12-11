@@ -7,7 +7,9 @@
 - Changed by: [0140](0140-an-alias-of-a-query-is-no-field.md): a name that `get` of a record reads is no field where it
   is an alias of a query that gives records of the object and nothing knows a field of the object by that name; and
   [0157](0157-dml-on-records-of-a-text-writes-as-the-text-reads.md), in rule 5, as a choice of its author: DML on
-  records whose object only a text names writes the object `probable` at most, as the text reads it
+  records whose object only a text names writes the object `probable` at most, as the text reads it; and
+  [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md), in rule 3: after a branch, a variable is any
+  text it is after one of the ways, under the conditions on the parameters of its method that the way stands under
 
 ## Context
 

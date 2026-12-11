@@ -24,7 +24,9 @@
 # record 0164). It keys one more class, `InvoiceLineTally`, whose aggregate query groups the lines of invoices by the
 # status of their invoice, `Invoice__r.Status__c`, and does not name the status of the line, though the line has a
 # field `Status__c` too, so that the test org can show whether Salesforce reports that field of the line for the class
-# (work package 2 of the plan of the correctness gate).
+# (work package 2 of the plan of the correctness gate). It keys one more class, `InvoiceAccountFilter`, whose helper
+# `pathToAccount` picks the field that leads to the account by the object it is handed, so that a query of one object
+# names only the field of that object (decision record 0170).
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
 # changed. The commit `delete-configuration` of version 4 has two verdicts more here, of the two flows of decision
 # record 0164, which version 5 adds.
@@ -70,6 +72,7 @@ components:
     - DynamicAccess
     - EmailNotifier
     - InvoiceAccess
+    - InvoiceAccountFilter
     - InvoiceArchive
     - InvoiceBatch
     - InvoiceCalloutService
@@ -1572,6 +1575,28 @@ references:
           - { line: 10, match: Invoice__r, kind: reads, to: CustomField:invoice_line__c.invoice__c, via: soql }
           - { line: 10, match: Status__c, kind: reads, to: CustomField:invoice__c.status__c, via: soql }
 
+  - file: force-app/main/default/classes/InvoiceAccountFilter.cls
+    phase: 3
+    members:
+      - from: ApexClass:invoiceaccountfilter#method:rowsofaccount(string,id)
+        refs:
+          - { line: 18, match: pathToAccount, kind: calls, to: "ApexClass:invoiceaccountfilter#method:pathtoaccount(string)", via: call }
+      - from: ApexClass:invoiceaccountfilter#method:invoicesofaccount(id)
+        refs:
+          - { line: 23, match: rowsOfAccount, kind: calls, to: "ApexClass:invoiceaccountfilter#method:rowsofaccount(string,id)", via: call }
+          - { line: 23, match: rowsOfAccount, kind: reads, to: CustomField:invoice__c.account__c, via: text, tier: probable, note: "The field the helper picks for an invoice, of the branch that the object the call hands takes (decision record 0170)." }
+          - { line: 23, match: Invoice__c, kind: reads, to: CustomObject:invoice__c, via: text, tier: probable }
+      - from: ApexClass:invoiceaccountfilter#method:linesofaccount(id)
+        refs:
+          - { line: 27, match: rowsOfAccount, kind: calls, to: "ApexClass:invoiceaccountfilter#method:rowsofaccount(string,id)", via: call }
+          - { line: 27, match: rowsOfAccount, kind: reads, to: CustomField:invoice_line__c.invoice__c, via: text, tier: probable, note: "The path the helper picks for a line, through the lookup of the line to its invoice." }
+          - { line: 27, match: rowsOfAccount, kind: reads, to: CustomField:invoice__c.account__c, via: text, tier: probable }
+          - { line: 27, match: Invoice_Line__c, kind: reads, to: CustomObject:invoice_line__c, via: text, tier: probable }
+      - from: ApexClass:invoiceaccountfilter#method:countofaccount(id)
+        refs:
+          - { line: 31, match: rowsOfAccount, kind: calls, to: "ApexClass:invoiceaccountfilter#method:rowsofaccount(string,id)", via: call }
+          - { line: 31, match: Account, kind: reads, to: CustomObject:account, via: text, tier: probable, note: "The helper picks Id for an account, which names no field." }
+
   - file: force-app/main/default/classes/InvoiceServiceTest.cls
     phase: 3
     members:
@@ -2497,6 +2522,7 @@ sharing:
   - { file: force-app/main/default/classes/DynamicAccess.cls, line: 4, match: DynamicAccess, class: "ApexClass:dynamicaccess", sharing: with }
   - { file: force-app/main/default/classes/EmailNotifier.cls, line: 4, match: EmailNotifier, class: "ApexClass:emailnotifier", sharing: with }
   - { file: force-app/main/default/classes/InvoiceAccess.cls, line: 5, match: InvoiceAccess, class: "ApexClass:invoiceaccess", sharing: with }
+  - { file: force-app/main/default/classes/InvoiceAccountFilter.cls, line: 6, match: InvoiceAccountFilter, class: "ApexClass:invoiceaccountfilter", sharing: with }
   - { file: force-app/main/default/classes/InvoiceArchive.cls, line: 4, match: InvoiceArchive, class: "ApexClass:invoicearchive", sharing: without }
   - { file: force-app/main/default/classes/InvoiceArchive.cls, line: 5, match: Entry, class: "ApexClass:invoicearchive#inner:entry", sharing: none }
   - { file: force-app/main/default/classes/InvoiceArchive.cls, line: 10, match: Tally, class: "ApexClass:invoicearchive#inner:tally", sharing: with }

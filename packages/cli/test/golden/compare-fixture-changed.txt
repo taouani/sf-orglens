@@ -2,11 +2,11 @@ Snapshot #2 of "fixture" held against snapshot #1 of "fixture".
 Both snapshots are complete.
 What the analyses found is compared too: both snapshots were analysed by one version of OrgLens.
 
-2 changed, 1 added, 1 removed, 167 the same.
+2 changed, 1 added, 1 removed, 168 the same.
 Added: only in snapshot #2 of "fixture". Removed: only in snapshot #1 of "fixture".
 
 TYPE                      SAME  CHANGED  ADDED  REMOVED
-ApexClass                 32    1        0      0
+ApexClass                 33    1        0      0
 ApexComponent             1     0        0      0
 ApexPage                  2     0        0      0
 ApexTrigger               3     0        0      0

@@ -421,13 +421,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // actions run and about what those refer to, and the object one of them is triggered on (decision record 0164).
       // The class of the gate whose aggregate query groups the lines of invoices by the status of their invoice added
       // 2 and 8: the class and its method in the answers about the object of the lines, the lookup field of a line, the
-      // status of the invoice and the object of the invoice.
-      expect(asked.size).toBe(394);
-      expect(results).toBe(2075);
-      // Of them, 301 are reached through a call: callers of callers, the classes found beside them, the flows and
+      // status of the invoice and the object of the invoice. The class of the gate whose helper picks the field of a
+      // query by the object it is handed added 6 and 23: the class and its methods in the answers about the objects and
+      // the fields the queries read, and about the methods they call (decision record 0170).
+      expect(asked.size).toBe(400);
+      expect(results).toBe(2098);
+      // Of them, 304 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.
-      expect(viaCalls).toBe(301);
+      expect(viaCalls).toBe(304);
 
       // The fields the key lists as referred to by nothing have an empty answer.
       for (const component of answers.unreferenced) {

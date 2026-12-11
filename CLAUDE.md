@@ -187,7 +187,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   know itself; a method that calls itself, also through others, keeps what it says. A call on a value reaches no static
   method, a call of no known class reaches a private one only from code of the same outermost class, unless it is
   `@TestVisible`, and a value of a type the resolver does not find is of a class of the snapshot only where one extends
-  or implements a type of that name or has that name (decision record 0156).
+  or implements a type of that name or has that name (decision record 0156). A text that a method makes or gives back
+  in a way of a condition on a `String` parameter it never assigns, `==` or `!=` with a known text, `equals`,
+  `equalsIgnoreCase` or a `when` of a `switch`, remembers the condition, a text is not built of values whose conditions
+  rule each other out, and a call reads such a text only where the texts it hands let the conditions hold (decision
+  record 0170).
   `get` of a map that a variable of a class keeps, where its value or code of the snapshot that assigns to it is
   `Schema.getGlobalDescribe()`, names an object that is not followed: a `PATH_NOT_FOLLOWED` with `details.endsAt`
   `object` and `details.keptIn`, the key of the variable, stands where the text stands (decision record 0112). A
