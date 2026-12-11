@@ -278,8 +278,9 @@ only the field of that object, and a class that runs a query for each record of 
 one field of the record names and the field another names (`BillingRuleRows`, decision record 0171), with the text
 field `From_Object__c` of the type and the two records `Invoice_Status` and `Line_Amount` that give it a value, so
 that a query names the field of a record only with the object of the same record. Runs 48 and 50 of "Live org"
-deployed the first five, and run 54 the next five. `InvoiceLineTally`, `InvoiceAccountFilter` and the last four have
-not been deployed yet.
+deployed the first five, run 54 the next five, and run 58 `InvoiceLineTally` and `InvoiceAccountFilter`: the test org
+reports the field of the same name of the line for the first (decision record 0172), and nothing of the second. The last
+four have not been deployed yet.
 
 ## The answer key
 

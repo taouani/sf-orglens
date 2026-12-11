@@ -19,6 +19,7 @@
 import type { JsonValue } from '../core/errors.ts';
 import { buildKey, parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
 import type { AnalysedComponent, AnalysisIssue } from '../extraction/analysed.ts';
+import { NO_METADATA_OBJECTS } from '../extraction/model.ts';
 import type { DependencyEnd, DependencyRow, FlowVersionIds } from '../sources/dependency-api.ts';
 import type { ListedId } from '../store/dependencies.ts';
 
@@ -120,6 +121,15 @@ export interface CrossCheck {
    * about the object. They are no issue of the analysis (decision record 0160).
    */
   readonly byApplication: readonly CrossCheckPair[];
+  /**
+   * Pairs Salesforce reports and the analysis lacks, from a class or a trigger to a field of an object, where Salesforce
+   * reports a pair from the same class or trigger to `AggregateResult`, and the analysis has from it references of a
+   * query to that object, to a lookup field of it that leads to another object, and to a field of the same name of that
+   * other object, sorted. Salesforce reports a field of the object of a query with an aggregate function where the query
+   * names a field of that name through a relationship, such as `Invoice__r.Status__c` of a line, as run 58 of "Live org"
+   * showed, and the code does not read it. They are no issue of the analysis (decision record 0172).
+   */
+  readonly ofAggregate: readonly CrossCheckPair[];
   /**
    * Pairs the analysis has, of a kind the API is known to report, for which no row was compared, sorted. Either
    * the analysis found a reference that is none, or the API left one out, or the row is one that is missing or
@@ -487,11 +497,17 @@ const expressionOf = ({ from, to }: CrossCheckPair): boolean =>
  * `Owner.Name` of an object that a queue can own in a query (decision record 0166).
  */
 const NO_METADATA: ReadonlySet<string> = new Set(
-  ['AggregateResult', 'Name'].map((fullName) => buildKey({ type: 'CustomObject', fullName })),
+  NO_METADATA_OBJECTS.map((fullName) => buildKey({ type: 'CustomObject', fullName })),
 );
 
 /** True for the key of an object Salesforce reports that holds no metadata (decision record 0110). */
 export const holdsNoMetadata = (key: string): boolean => NO_METADATA.has(key);
+
+/** The key of `AggregateResult`, the type of the rows of a query with an aggregate function. */
+const AGGREGATE = buildKey({ type: 'CustomObject', fullName: 'AggregateResult' });
+
+/** The name of a field without its object, from its key: `status__c` of `CustomField:invoice_line__c.status__c`. */
+const fieldOf = (key: string): string => key.slice(key.lastIndexOf('.') + 1);
 
 /** Compares the rows of the Dependency API with the references of an analysis. */
 export function crossCheck(input: CrossCheckInput): CrossCheck {
@@ -595,6 +611,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   const noMetadata: CrossCheckPair[] = [];
   const throughLookup: CrossCheckPair[] = [];
   const byApplication: CrossCheckPair[] = [];
+  const ofAggregate: CrossCheckPair[] = [];
   /**
    * The pairs of an object and a page or component that an application assigns to it in an override of an action, as
    * `pairId`. An application can assign several pages to several objects, and each of its pages is taken with each of
@@ -615,6 +632,33 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     [...(targets?.keys() ?? [])].some(
       (target) => typeOf(target) === 'CustomField' && found.get(target)?.get(to)?.vias.has('lookup') === true,
     );
+  /**
+   * True where Salesforce reports a pair from the class or the trigger of the pair to `AggregateResult`, which it does
+   * where the code names the type of the rows of a query with an aggregate function (decision record 0110), and the
+   * analysis has from it references of a query (`via` `soql`) to the object of the field of the pair, to a lookup or
+   * master-detail field of that object whose file says that it leads to another object, and to a field of that other
+   * object of the name of the field of the pair: `Invoice__r.Status__c` of a line (decision record 0172). Rows name a
+   * class, not a member, so the references need not be of one query.
+   */
+  const aggregateOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean => {
+    const type = typeOf(from);
+    if ((type !== 'ApexClass' && type !== 'ApexTrigger') || typeOf(to) !== 'CustomField') return false;
+    if (targets === undefined || !reported.has(pairId(from, AGGREGATE))) return false;
+    const object = parentKey(to as ComponentKey);
+    if (object === undefined || targets.get(object)?.vias.has('soql') !== true) return false;
+    const field = fieldOf(to);
+    const queried = [...targets].filter(([target, one]) => typeOf(target) === 'CustomField' && one.vias.has('soql'));
+    // The objects the lookup fields of the object that the code reads in a query lead to.
+    const across = new Set<string>();
+    for (const [lookup] of queried) {
+      if (parentKey(lookup as ComponentKey) !== object) continue;
+      for (const [leadsTo, one] of found.get(lookup) ?? []) if (one.vias.has('lookup')) across.add(leadsTo);
+    }
+    return queried.some(([target]) => {
+      const of = parentKey(target as ComponentKey);
+      return of !== undefined && of !== object && across.has(of) && fieldOf(target) === field;
+    });
+  };
   for (const pair of reported.values()) {
     const targets = found.get(pair.from);
     if (targets?.has(pair.to) === true) {
@@ -632,6 +676,8 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       throughLookup.push(pair);
     } else if (typeOf(pair.from) === 'CustomObject' && assigned.has(pairId(pair.from, pair.to))) {
       byApplication.push(pair);
+    } else if (aggregateOf(pair, targets)) {
+      ofAggregate.push(pair);
     } else {
       missed.push(pair);
     }
@@ -667,6 +713,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     noMetadata: noMetadata.sort(byPair),
     throughLookup: throughLookup.sort(byPair),
     byApplication: byApplication.sort(byPair),
+    ofAggregate: ofAggregate.sort(byPair),
     onlyOrgLens: onlyOrgLens.sort(byPair),
     notReported: [...reasons].sort(([a], [b]) => compare(a, b)).map(([reason, pairs]) => ({ reason, pairs })),
   };

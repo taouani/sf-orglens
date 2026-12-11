@@ -216,9 +216,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await workspace.snapshot('prod');
       const pairs = keyedPairs();
       const ofPhase3 = pairs.filter((pair) => pair.phase === 3);
-      // The three rows to an object that the key has no entry for, and the eight of Phase 3.
+      // The three rows to an object that the key has no entry for, the eight of Phase 3 and the three of the class of
+      // the gate whose aggregate query groups lines by the status of their invoice, which run 58 showed.
       const rows = pairs.length + BESIDES_THE_KEY;
-      expect(BESIDES_THE_KEY).toBe(11);
+      expect(BESIDES_THE_KEY).toBe(14);
 
       expect(report.snapshot.status).toBe('complete');
       expect(besidesKnownGap(besidesAccess(report.issues))).toEqual([]);
@@ -257,9 +258,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           pairs: rows,
           agreed: pairs.length,
           // The two rows from a rule to an object, where the analysis has the field and the record of it, the row
-          // from the email template to the object whose fields it names, and the three rows from Apex to an object
+          // from the email template to the object whose fields it names, and the four rows from Apex to an object
           // that a path passes, where the analysis has a field of it.
-          coveredByPart: 6,
+          coveredByPart: 7,
           missed: [],
           // What a merge field of a page and an expression of an Aura component name, which is not read.
           notRead: [
@@ -268,8 +269,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             { from: 'AuraDefinitionBundle:invoicepanel', to: 'CustomField:invoice__c.status__c' },
           ],
           // The type of the rows of a query with an aggregate function, which holds no metadata, as the test org
-          // reports it from the two classes that name it (decision record 0110). They are no issue.
+          // reports it from the three classes that name it (decision record 0110). They are no issue. The mock org
+          // lists it among its objects, as the test org does, and the analysis takes it for no object all the same
+          // (decision record 0172).
           noMetadata: [
+            { from: 'ApexClass:invoicelinetally', to: 'CustomObject:aggregateresult' },
             { from: 'ApexClass:invoicetriggerhandler', to: 'CustomObject:aggregateresult' },
             { from: 'ApexClass:parsertorture', to: 'CustomObject:aggregateresult' },
           ],
@@ -278,6 +282,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           throughLookup: [],
           // Nor does it report the page the application assigns to the invoice (decision record 0160).
           byApplication: [],
+          // The status of the line, which the aggregate query does not read and whose name it reads through the
+          // lookup of the line, as the test org reported it in run 58 (decision record 0172).
+          ofAggregate: [{ from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' }],
           onlyOrgLens: ONLY_ORGLENS,
           notReported: expect.any(Array) as unknown[],
         },
@@ -287,9 +294,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // classes of Phase 4, which the rules of `fixture-dependencies.ts` give and no run has measured yet, 2 of them to
       // the custom label and the page a class names (decision record 0136), 2 from the trigger of the gate whose
       // statement starts with `Trigger.`, which the same rules give (decision record 0155), 3 from the class of the
-      // gate whose aggregate query groups lines by the status of their invoice, and 3 from the class of the gate whose
-      // loop over records of custom metadata reads two of their fields (decision record 0171), which the same rules
-      // give and no run has measured yet.
+      // gate whose aggregate query groups lines by the status of their invoice, which run 58 measured, and 3 from the
+      // class of the gate whose loop over records of custom metadata reads two of their fields (decision record 0171),
+      // which the same rules give and no run has measured yet.
       const from = (type: string): number => ofPhase3.filter((pair) => pair.from[0] === type).length;
       expect([
         from('ApexClass'),
@@ -909,7 +916,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await snap(dir);
       const comparison = report.crossCheck?.comparison;
       if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
-      expect(comparison.noMetadata).toHaveLength(2);
+      expect(comparison.noMetadata).toHaveLength(3);
       const earlier = [...comparison.missed, ...comparison.noMetadata].sort((a, b) =>
         a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0,
       );
@@ -1016,6 +1023,46 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const broken = openStore({ path: databaseOf(dir), driver });
       try {
         broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.byApplication', 1)`);
+      } finally {
+        broken.close();
+      }
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
+    });
+
+    // A version before decision record 0172 counted a pair to a field of the object of an aggregate query, whose name the
+    // query reads through a relationship, in `missed`, and stored no `ofAggregate`. Its comparison is shown as it was,
+    // with that list empty, until `analyse` compares again.
+    it('shows a comparison an earlier version stored without the fields of the object of an aggregate query, with none', async () => {
+      // The mock org reports the status of the line for `InvoiceLineTally`, as the test org did in run 58.
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.ofAggregate).toEqual([
+        { from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' },
+      ]);
+      expect(comparison.missed).toEqual([]);
+      const earlier = [...comparison.missed, ...comparison.ofAggregate];
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(
+          `UPDATE snapshot_analysis SET cross_check = json_set(json_remove(cross_check, '$.ofAggregate'), '$.missed', json(?))`,
+          JSON.stringify(earlier),
+        );
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({
+        ...report.crossCheck,
+        comparison: { ...comparison, missed: earlier, ofAggregate: [] },
+      });
+      // `analyse` compares again, and the pair is counted apart.
+      expect((await workspace.analyse('prod')).crossCheck).toEqual(report.crossCheck);
+      // A list that is not one is not shown.
+      const broken = openStore({ path: databaseOf(dir), driver });
+      try {
+        broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.ofAggregate', 1)`);
       } finally {
         broken.close();
       }

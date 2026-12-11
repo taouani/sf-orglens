@@ -48,7 +48,8 @@ const LIST = /^GET \/services\/data\/v66\.0\/sobjects$/;
  * The objects the mock org lists: those of the fixture project, and those their lookups and child relationships name
  * (`objectsOfDescriptions`).
  */
-const LISTED = [...OBJECTS, 'Contact', 'Group', 'Opportunity', 'Organization', 'Profile'].sort();
+// The list of the mock org holds `AggregateResult`, as that of the test org does (decision record 0172).
+const LISTED = [...OBJECTS, 'AggregateResult', 'Contact', 'Group', 'Opportunity', 'Organization', 'Profile'].sort();
 
 const dirs = tempDirs();
 let mock: MockOrg;
@@ -341,11 +342,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     });
 
     it('gives the analysis the objects the org lists, also again without the org', async () => {
-      // A project of one class that uses an object of which the org hands out no file, and which the org lists.
+      // A project of one class that uses an object of which the org hands out no file, and which the org lists, and the
+      // type of the rows of a query with an aggregate function, which the org lists too and which holds no metadata
+      // (decision record 0172).
       const project = dirs.next();
       const classes = join(project, 'force-app', 'main', 'default', 'classes');
       mkdirSync(classes, { recursive: true });
-      writeFileSync(join(classes, 'Lit.cls'), 'public class Lit {\n    Lantern held;\n}\n');
+      writeFileSync(
+        join(classes, 'Lit.cls'),
+        'public class Lit {\n    Lantern held;\n    List<AggregateResult> tally;\n}\n',
+      );
       writeFileSync(
         join(classes, 'Lit.cls-meta.xml'),
         '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n    <apiVersion>66.0</apiVersion>\n    <status>Active</status>\n</ApexClass>\n',
@@ -365,7 +371,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             .map((row) => String(row['key'])),
         );
       const report = await snap(dir);
-      expect(report.descriptions).toMatchObject({ asked: 0, list: { state: 'whole', objects: 1 } });
+      expect(report.descriptions).toMatchObject({ asked: 0, list: { state: 'whole', objects: 2 } });
       expect(targets()).toEqual(['CustomObject:lantern']);
 
       mock.requests.length = 0;
