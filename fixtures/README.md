@@ -41,8 +41,8 @@ platform event `Invoice_Paid__e`. It is small on purpose. Each file is there for
 - a field `Status__c` on `Invoice__c` and another of the same name on `Invoice_Line__c`, and a lookup field
   `Invoice__c` that is named like the object;
 - queries with fields in `SELECT`, `WHERE`, `ORDER BY`, `GROUP BY` and `HAVING`, a sub-query, an aggregate with
-  aliases, an aggregate that groups by the status of the invoice of a line, `TYPEOF`, a search, and queries built as text from literals, from constants of another class and from
-  parameters;
+  aliases, an aggregate that groups by the status of the invoice of a line, `TYPEOF`, a search, and queries built as
+  text from literals, from constants of another class and from parameters;
 - `get` and `put` by name, each with a literal, a constant, a field token and a variable;
 - a trigger with a handler class, an inner class, a property with a body, `switch on` a record, and a local
   variable that is named like an object;
@@ -272,7 +272,7 @@ other kinds than Apex (decision record 0164): `Invoice_Desk_Actions`, a screen f
 and a class whose aggregate query groups the lines of invoices by the status of their invoice (`InvoiceLineTally`), so
 that the test org can show whether Salesforce reports the field of the same name of the line, which the query does not
 name (work package 2 of the plan of the correctness gate). Runs 48 and 50 of "Live org" deployed the first five, and
-run 54 the next five. The last has not been deployed yet.
+run 54 the next five. `InvoiceLineTally` has not been deployed yet.
 
 ## The answer key
 

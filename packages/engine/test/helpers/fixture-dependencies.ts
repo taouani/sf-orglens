@@ -28,7 +28,8 @@
  * token another class holds and a describe names, and an object that is only the type of a `when`. Of a Lightning web
  * component and an Aura component, everything but a standard field and a field that only an attribute names, and of
  * a page everything. Of a named credential, nothing. The two classes of Phase 4 follow the same rules, which no run
- * has held against them yet.
+ * has held against them yet, and so does the class of the correctness gate whose aggregate query groups the lines of
+ * invoices by the status of their invoice (`InvoiceLineTally`), which no run has read yet.
  *
  * Of the files of Phase 4, a profile, a permission set, a muting permission set and a permission set group, the mock
  * reports nothing: what the test org reports of them is measured in work package 2 of Phase 4.
@@ -217,7 +218,8 @@ const NOT_IN_THE_KEY: readonly (readonly [MockEnd, MockEnd])[] = [
   // The type of the rows of a query with an aggregate function, which each of the two classes names once and which
   // Salesforce reports as a standard object, as the author reads the public log of run 37 of "Live org"
   // (`docs/research/phase-3/real-org.md`, section 10). The analysis gives nothing for it on purpose (decision record
-  // 0087), and the cross-check counts the pair apart (decision record 0110).
+  // 0087), and the cross-check counts the pair apart (decision record 0110). `InvoiceLineTally` names it too, and its
+  // row is left out until a run has read that class.
   [
     ['ApexClass', 'InvoiceTriggerHandler'],
     ['CustomObject', 'AggregateResult'],
