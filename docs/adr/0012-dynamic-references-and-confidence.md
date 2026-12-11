@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-11
 - Decisions: D7
+- Changed by: [0167](0167-a-field-of-the-recipient-of-a-lightning-template.md), as the plan of the correctness gate asks:
+  `possible` is also a field whose name is known on one of a few objects that each have it
 
 ## Context
 

@@ -14,7 +14,9 @@
  *   the like as fields of the record: `{!Case.OwnerEmail}` is of the field `OwnerId`.
  * - A Lightning template (`uiType` `SFX`, or `SFX_Sample` for one that Salesforce provides) writes
  *   `{{{Recipient.FirstName}}}`, and one made before Winter '19 `{!Recipient.FirstName}`. `Recipient` is a
- *   contact, a lead or a user, and nothing says which: its fields are not followed. `Sender` is a user and
+ *   contact, a lead or a user, and nothing says which: a field alone after it is the field of each of the three
+ *   that a file or a description defines, at `possible`, and is not followed where none does, nor is a path through
+ *   a relationship of it (decision record 0167). `Sender` is a user and
  *   `Organization` the org. The related record is of the object `relatedEntityType` names, and is written with
  *   that name.
  * - A Visualforce template (type `visualforce`) writes `{!relatedTo.Name}` and `{!recipient.Name}`. The objects
@@ -56,6 +58,12 @@ const CLASSIC_STARTS: ReadonlyMap<string, MergeStart> = new Map([
 
 /** A record of which nothing says the object. */
 const NOT_KNOWN: MergeStart = { object: null, notKnown: 'record' };
+
+/**
+ * The recipient of a Lightning template: a contact, a lead or a user, and nothing says which. A field after it is
+ * that of each of the three that defines it, at `possible` (decision record 0167).
+ */
+const RECIPIENT: MergeStart = { ...NOT_KNOWN, oneOf: ['Contact', 'Lead', 'User'] };
 
 /** A name of an object, as an attribute of the markup of a Visualforce template holds it. */
 const NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -234,7 +242,7 @@ function kindOf(meta: XmlDocument, bodies: readonly TextDocument[]): Kind {
       forms: ['lightning', 'classic'],
       startOf: (first) => {
         const folded = foldName(first);
-        if (folded === 'recipient') return NOT_KNOWN;
+        if (folded === 'recipient') return RECIPIENT;
         if (folded === 'sender') return { object: 'User' };
         if (folded === 'organization') return { object: 'Organization' };
         return ofRelated !== null && folded === foldName(ofRelated) ? { object: ofRelated } : undefined;

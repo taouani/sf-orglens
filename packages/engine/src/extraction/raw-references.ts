@@ -138,9 +138,9 @@ interface Raw {
   readonly via: Via;
   /**
    * Set for a name that was found among the tokens of a formula that could not be read as a whole, and for a
-   * name in an element of a flow of a kind the reader does not know.
+   * name in an element of a flow of a kind the reader does not know. `possible` only where the resolution says it.
    */
-  readonly tier?: 'probable';
+  readonly tier?: 'probable' | 'possible';
   /** For a reference to an object from a record element of a flow: what the element does to its records. */
   readonly op?: RecordOp;
   /** For a reference to a picklist field from a record type: the values it allows, as the file writes them. */
@@ -263,9 +263,19 @@ export type RawReference = Raw &
       }
     /**
      * Names that could not be followed, because nothing says which object the name before them holds. `after`
-     * is that name, or `null` where the element names nothing that could say it.
+     * is that name, or `null` where the element names nothing that could say it. `oneOf` holds the objects that
+     * record can be of, where that is known: a field alone after it is then read on each of them that defines it, at
+     * `possible`, and is not followed only where none does, as the recipient of a Lightning email template (decision
+     * record 0167).
      */
-    | { readonly form: 'unfollowed'; readonly after: NameAt | null; readonly names: readonly NameAt[] }
+    | {
+        readonly form: 'unfollowed';
+        readonly after: NameAt | null;
+        readonly names: readonly NameAt[];
+        readonly oneOf?: readonly string[];
+        /** Where `oneOf` is set: the value of a picklist that a formula compares the field with. */
+        readonly value?: string;
+      }
     /**
      * A child relationship that a report type joins, at `at`, of the object reached from `start` through the child
      * relationships `joins`, which earlier joins of the same report type name. The reference is to the lookup
@@ -732,6 +742,31 @@ export function resolveReferences(
     }
   };
 
+  /**
+   * A field alone after a record that can be of several objects: it is read on each of them that a file of the
+   * snapshot or a description of the org says has it, at `possible`. True where that is every object that can have
+   * it, or where the field is `Id`, which gives no reference. False where none has it, or where one of them may have
+   * it and nothing says whether, as a standard field of an object the org did not describe: then it is not followed,
+   * as before, beside what was read (decision record 0167).
+   */
+  const oneOf = (one: Extract<RawReference, { form: 'unfollowed' }>): boolean => {
+    const [field, ...more] = one.names;
+    if (one.oneOf === undefined || field === undefined || more.length > 0) return false;
+    if (onlyId(one.names)) return true;
+    const possible: Raw = { ...one, tier: 'possible' };
+    const value = one.value === undefined ? {} : { value: one.value };
+    let found = false;
+    let unknown = false;
+    for (const object of one.oneOf) {
+      const on = model.fieldOn(object, field.name);
+      if (on.is === 'unknown') unknown = true;
+      if (on.is !== 'defined') continue;
+      add(field, on.target, 'reads', possible, value);
+      found = true;
+    }
+    return found && !unknown;
+  };
+
   for (const one of raw) {
     if (one.form === 'object') add(one.at, model.object(one.at.name), one.kind ?? 'references', one);
     else if (one.form === 'field') {
@@ -774,6 +809,7 @@ export function resolveReferences(
       // A text is a name only where it names something: the snapshot holds the record type, or it is no reference.
       if (target?.resolution === 'resolved') add(one.at, target, 'references', one);
     } else if (one.form === 'unfollowed') {
+      if (oneOf(one)) continue;
       // The record an element writes or deletes as a whole ends at its object, any other name at a field.
       const endsAt = one.via === 'record' ? 'object' : 'field';
       if (one.after !== null) notFollowed(one.after, one.names, 'holds', endsAt);
