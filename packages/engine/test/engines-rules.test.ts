@@ -149,6 +149,8 @@ describe('the rules', () => {
       [DELETE, ref(component('CustomApplication', 'Shipping'), 'FlexiPage', 'action-override')],
       [DELETE, ref(component('CustomApplication', 'Shipping'), 'CustomTab', 'tab')],
       [DELETE, ref(component('CustomApplication', 'Shipping'), 'CustomObject', 'action-override')],
+      // A Visualforce email template does not let the component it holds go (run 55, decision record 0163).
+      [DELETE, ref(component('EmailTemplate', 'Shipping/Shipping_Note'), 'ApexComponent', 'tag')],
       // What a muting permission set mutes goes with what it names.
       [DELETE, ref(component('MutingPermissionSet', 'No_Shipping'), 'CustomField', 'permission')],
       // Salesforce does not change the type of a field Apex names in a search or by a token.
@@ -172,6 +174,7 @@ describe('the rules', () => {
       ['delete CustomApplication action-override FlexiPage', 'refused'],
       ['delete CustomApplication tab (any type)', 'reached'],
       ['no line', 'unknown'],
+      ['delete EmailTemplate tag (any type)', 'refused'],
       ['delete MutingPermissionSet permission (any type)', 'reached'],
       ['type Apex sosl (any type)', 'refused'],
       ['type Apex token (any type)', 'refused'],

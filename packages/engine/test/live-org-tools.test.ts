@@ -420,6 +420,10 @@ describe('how the files that came back differ in what they mean', () => {
       '2 lines here and 3 lines from the org, the first that differs is line 3',
     );
     expect(textShape('secret', 'other')).toBe('1 line here and 1 line from the org, the first that differs is line 1');
+    expect(textShape('secret\nplans', '')).toBe(
+      '2 lines here and 0 lines from the org, the first that differs is line 1',
+    );
+    expect(textShape('secret\r\nplans', 'secret\nplans')).toBe('only in white space');
   });
 
   it('names a user permission an entry of a profile grants, which is a name of Salesforce, and no other name of an entry', () => {

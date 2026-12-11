@@ -15,7 +15,7 @@
  * element or initialiser the strongest of theirs.
  *
  * The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component.
- * Each has a test, and those that answer key v4 holds a case of are held against the validations of the test org.
+ * Each has a test, and those that answer key v5 holds a case of are held against the validations of the test org.
  */
 import type { ComponentKey } from '../core/keys.ts';
 import type { Reference } from '../core/references.ts';
@@ -247,7 +247,8 @@ export const RULES: readonly VerdictRule[] = [
     why: 'The markup of the template holds it, and Salesforce does not delete a Visualforce component an email template holds.',
     source: RUN_55_COMPONENT,
   },
-  // Flows: Salesforce keeps what a version of a flow names, in any way but a text it compares.
+  // Flows: Salesforce keeps what a version of a flow names, in any way but a text it compares and an outbound message it
+  // sends (run 55).
   {
     change: 'delete',
     from: 'Flow',

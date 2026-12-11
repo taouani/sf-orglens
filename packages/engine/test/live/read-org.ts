@@ -220,7 +220,9 @@ function shownElement(log: PublicLog, difference: Pick<Difference, 'type' | 'at'
  */
 export function textShape(ours: string, theirs: string): string {
   if (ours.replace(/\s+/g, '') === theirs.replace(/\s+/g, '')) return 'only in white space';
-  const [here, there] = [ours.split('\n'), theirs.split('\n')];
+  // An empty text has no line.
+  const linesOf = (text: string): string[] => (text === '' ? [] : text.split('\n'));
+  const [here, there] = [linesOf(ours), linesOf(theirs)];
   let first = 0;
   while (first < here.length && first < there.length && here[first] === there[first]) first += 1;
   const lines = (count: number): string => `${String(count)} ${count === 1 ? 'line' : 'lines'}`;

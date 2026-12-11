@@ -130,4 +130,4 @@ a line of their own for a flow that sends an outbound message as an action: `bre
 the action then fails when the flow runs is the reading of the author: a check-only deploy cannot show it, and
 Salesforce cannot take the action out of a version of a flow as it takes an action out of a workflow rule. The verdict
 of the key is `breaks` too. Which other actions of a flow Salesforce lets go in this way was not measured: the local
-action, the prompt template and the action of a record keep the line of the flow, `refused`.
+action of the types `component` and `lwcComponent` and the prompt template keep the line of the flow, `refused`.

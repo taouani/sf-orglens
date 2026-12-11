@@ -198,9 +198,9 @@ fixes what run 53 showed.
 
 **Run 53** `[run 53]`. The deploy failed and Salesforce made nothing of it: it checked 166 of the 167 components of the
 fixture project without an error and refused the flow `Invoice_Desk_Actions`. The log shows only the everyday words of
-the problem. The maintainer read it in the Setup of the test org: the quick action of the flow asked for the transaction
-model `Automatic`, and Salesforce allows only `CurrentTransaction` for one. Pull request 225 gives the action
-`CurrentTransaction`, and record 0164 says so.
+the problem. The maintainer read it in the Setup of the test org, outside the log: the quick action of the flow asked
+for the transaction model `Automatic`, and Salesforce allows only `CurrentTransaction` for one. Pull request 225 gives
+the action `CurrentTransaction`, and record 0164 says so.
 
 **The deploy of run 54** `[run 54]`. It ended as `Succeeded` after 76 seconds: 167 components counted and deployed, of
 which 5 were new in the org, 32 changed and 130 as they were. The new ones are the two flows and the Aura component of
@@ -246,8 +246,11 @@ components that refuse them), and 3 not as the key says:
 
 Validation 14, the delete of the quick action `New_Line`, was refused with a problem that names `Invoice_Desk_Actions`,
 as the key says: runs 39 and 51 took it, before the org held the flow. Validation 22 names the template
-`Invoice_Lines_Summary` beside the alert, as a template the email folder holds `[my reading]`. Validation 3 named no
-component, where run 39 named the validation rule that refuses it. The others answered as in runs 39 and 51 `[run 55]`.
+`Invoice_Lines_Summary` beside the alert, as a template the email folder holds `[my reading]`: the commit
+`delete-configuration` deletes the folder and leaves that template in it, so the folder is not empty either, which can
+refuse its delete on its own. The line of the alert still holds, since the problems name the alert. Moving the template
+to a folder of its own would keep validation 22 to what it measured before. Validation 3 named no component, where run
+39 named the validation rule that refuses it. The others answered as in runs 39 and 51 `[run 55]`.
 
 So the rules of the engine take two lines from run 55: a template refuses the delete of the Visualforce component it
 holds (record 0163), and a flow that sends an outbound message as an action lets it be deleted, and breaks (record
@@ -277,8 +280,8 @@ not change, as record 0165 expected `[my reading]`.
 
 **The times** `[my reading]`. The sizes changed no number of chunks in the test org: each snapshot retrieved in 2
 chunks, as with the estimates, so the run does not show whether planning by sizes is faster. The first snapshot took
-more than twice as long as the whole one in the same number of chunks, and run 54 took 356.5 seconds for its snapshot:
-the time of a retrieve in the test org varies by more than the chunks could change. In run 45 the refresh took 294.5
-seconds and the whole snapshot 204.4. A refresh still retrieves what it does not take over, here 1,779 of 1,811
-components. Steps 2 to 4 of record [0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md) are what make it
-faster.
+more than twice as long as the whole one in the same number of chunks, and run 54 took 356.5 seconds for its snapshot
+`[run 54]`: the time of a retrieve in the test org varies by more than the chunks could change. In run 45 the refresh
+took 294.5 seconds and the whole snapshot 204.4 `[run 45]`. A refresh still retrieves what it does not take over, here
+1,779 of 1,811 components. Steps 2 to 4 of record [0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md) are
+what make it faster.

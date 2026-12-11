@@ -168,7 +168,7 @@ interface Judged {
 }
 
 /**
- * The references of key v4 to what a validation takes away, or to a part of it, from components outside it, judged by
+ * The references of key v5 to what a validation takes away, or to a part of it, from components outside it, judged by
  * the rules on its change, by the component that refers. These components are in the org while the validation is
  * made, also one that the commit takes away as well.
  */
@@ -244,7 +244,7 @@ function holdRules(): { holding: Map<string, Holding>; wrong: string[] } {
 }
 
 describe('the rules against the validations of the test org', () => {
-  it('has what run 55 said of each validation of the history, in their order', () => {
+  it('has what the runs said of each validation of the history, in their order', () => {
     expect(SAID.map((said) => said.title)).toEqual(validations.map(validationTitle));
     expect(SAID.filter((said) => said.answer === 'took')).toHaveLength(19);
     expect(SAID.filter((said) => said.answer === 'refused')).toHaveLength(17);

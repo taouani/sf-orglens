@@ -101,6 +101,7 @@ two.
 Run 56 of "Live org" ran the step `refresh` on 10 December 2026. The refresh planned its chunks by the sizes of the
 first snapshot, the whole snapshot by those of the refresh, and both hold the same files and the same analysis, but for
 one component outside the fixture project that the org changed between the first and the whole snapshot, as in earlier
-runs. So the third consequence holds for a refresh in the test org. The first consequence is still not verified: every
-snapshot of the test org retrieved in 2 chunks, by the estimates as by the sizes, and the times of the three snapshots,
-547.2, 369.1 and 226.3 seconds, vary for other reasons. Section 7 of `docs/research/gate/test-org.md` has the numbers.
+runs. So the third consequence holds for a refresh in the test org. The first consequence is still not verified: each of
+the three snapshots of run 56 retrieved in 2 chunks, by the estimates as by the sizes, and the times of the three
+snapshots, 547.2, 369.1 and 226.3 seconds, vary for other reasons. Section 7 of `docs/research/gate/test-org.md` has the
+numbers.

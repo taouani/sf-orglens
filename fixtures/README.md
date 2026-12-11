@@ -269,7 +269,7 @@ test org can show whether Salesforce reports the component for the template, and
 other kinds than Apex (decision record 0164): `Invoice_Desk_Actions`, a screen flow that runs the quick action
 `Invoice__c.New_Line` and the Aura component `invoiceNudge`, which does nothing, as a local action, and
 `Invoice_Ledger_Notice`, which sends the outbound message `Invoice__c.Notify_Ledger` after an invoice is created.
-Runs 48 and 50 of "Live org" deployed the first five, and the last five are not deployed yet.
+Runs 48 and 50 of "Live org" deployed the first five, and run 54 the last five.
 
 ## The answer key
 
