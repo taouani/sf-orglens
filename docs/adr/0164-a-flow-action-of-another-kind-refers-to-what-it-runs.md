@@ -110,3 +110,24 @@ Setup of the test org: "Add_A_Line (Action) - The action 'QUICKACTION' only supp
 'FlowTransactionModel'". The quick action of the flow asked for `Automatic`. It now asks for `CurrentTransaction`, which
 changes no name the analysis reads and no place in the file. Whether Salesforce checks the local action of the same
 flow only once the quick action passes is not known: the next run shows it.
+
+## What runs 54 and 55 showed
+
+Run 54 of "Live org" ran the steps `deploy and read` on 10 December 2026, on the fix of run 53. Salesforce took the two
+flows and the Aura component as written, the local action too. The Dependency API reported each pair the key has from
+them: from `Invoice_Desk_Actions` to the quick action `Invoice__c.New_Line` and to the Aura component `invoiceNudge`,
+and from `Invoice_Ledger_Notice` to the outbound message `Invoice__c.Notify_Ledger`. The cross-check missed no pair.
+
+The org handed the local action back with an element `flowTransactionModel`, which every other action of the project
+already gives. The public log does not say its value. The file now gives `CurrentTransaction`, as the actions of the
+project that run a quick action, an alert and an outbound message do: that the org writes that value is the reading of
+the author `[unverified]`, and the next run with the step `read` shows it.
+
+Run 55 ran the step `validate` the same day, with the two flows in the org. Salesforce refused to delete the quick
+action, with a problem that names `Invoice_Desk_Actions`, as the key says. It took the delete of the outbound message,
+which the key had `Invoice_Ledger_Notice` refuse by the line of the rules for any reference of a flow. So the rules have
+a line of their own for a flow that sends an outbound message as an action: `breaks`, with run 55 as its source. That
+the action then fails when the flow runs is the reading of the author: a check-only deploy cannot show it, and
+Salesforce cannot take the action out of a version of a flow as it takes an action out of a workflow rule. The verdict
+of the key is `breaks` too. Which other actions of a flow Salesforce lets go in this way was not measured: the local
+action of the types `component` and `lwcComponent` and the prompt template keep the line of the flow, `refused`.

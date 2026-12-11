@@ -82,3 +82,26 @@ The statements below are choices of the author of this record. The maintainer ca
   read. Work package 5 shows it.
 - None of the 31 email templates of the eight public codebases is of the type `visualforce`, so the analysis of the
   codebases does not change.
+
+## What runs 54 and 55 showed
+
+Run 54 of "Live org" ran the steps `deploy and read` on 10 December 2026. Salesforce took the component and the template
+as written. The Dependency API reported the pair from the template to the component, and the pairs to the objects of the
+two attributes of its first element, `Contact` and `Invoice__c`. It did not report the two standard fields its merge
+fields read, `Contact.LastName` and `Invoice__c.Name`, as for the template of the classic kind (record
+[0077](0077-email-templates-report-types-and-quick-actions.md)). The cross-check missed no pair.
+
+The org handed the template back with an element `apiVersion` that the file of the project did not have, and with a text
+of the markup that differs from the file as a whole. The public log says no more of either. The file now gives
+`apiVersion` 65.0, the version of every other file of the project: that the org writes that version is the reading of
+the author `[unverified]`, and the next run with the step `read` shows it. Why the text differs is not known. The step
+`read` now says of a text that differs as a whole whether it differs only in white space, or how many lines each side
+has and which is the first that differs, in numbers alone.
+
+Run 55 ran the step `validate` the same day. Salesforce refused to delete the component alone while the template held
+it, with two problems: one whose everyday words name nothing, "A … access … must be set to … when it is being used by a
+…", and one that names the template. It took the delete of the template. So point 6 no longer holds: the rules of what
+breaks have a line for a template that holds a component, `refused`, with run 55 as its source, and an answer about the
+delete of the component gives the template that verdict. The key has no verdict for it, since the commit
+`delete-component` takes the template away with the component. `rules-validations.test.ts` holds the line against the
+answer of run 55, and the mock org of `live-org-tools.test.ts` answers as the test org did.
