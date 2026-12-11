@@ -502,6 +502,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(takenOver(dir, again.snapshot.id).filter((one) => ACCESS.includes(one))).toEqual(ACCESS);
     });
 
+    /**
+     * The limit of each of the two tests of the reasons, which take a dozen snapshots each: about 8 seconds on a machine
+     * of the author, and 20 on the Linux runner of CI that measures the coverage, where the limit of 20 seconds of every
+     * test stopped them. A Windows runner is slower still.
+     */
+    const REASONS_LIMIT_MS = 120_000;
+
     /** What a refresh did with the four types that give access, as the test of the reasons follows it. */
     interface Refreshes {
       readonly dir: string;
@@ -556,118 +563,126 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       return state;
     }
 
-    it('retrieves the profiles, permission sets and their groups again where one of them or what they can give access to changed', async () => {
-      const state = await withPackage();
-      const { dir, refreshed, pinListing } = state;
-      // One of them is listed with no date, which cannot tell a change, and then with a date again.
-      metadata.modifiedAt.set('Profile:Billing_Clerk', NO_DATE);
-      expect(await refreshed()).toEqual(['changed', 'Profile Billing_Clerk']);
-      metadata.modifiedAt.set('Profile:Billing_Clerk', LATER);
-      expect(await refreshed()).toEqual(['changed', 'Profile Billing_Clerk']);
-      // One of them was deleted and made again under its name.
-      metadata.ids.set('PermissionSetGroup:Billing_Team', '0PGxx0000000999AAA');
-      expect(await refreshed()).toEqual(['changed', 'PermissionSetGroup Billing_Team']);
-      // A class they can give access to was deleted and made again under its name: a profile loses its entry.
-      metadata.ids.set('ApexClass:InvoiceController', '01pxx0000000999AAA');
-      expect(await refreshed()).toEqual(['added-or-removed', 'ApexClass InvoiceController']);
-      // The package was upgraded, which can change what a permission set of it gives.
-      metadata.modifiedAt.set('InstalledPackage:Lantern', LATER);
-      expect(await refreshed()).toEqual(['added-or-removed', 'InstalledPackage Lantern']);
-      // The org lists the package with no date, which cannot tell an upgrade, and then with a date again.
-      metadata.modifiedAt.set('InstalledPackage:Lantern', NO_DATE);
-      expect(await refreshed()).toEqual(['changed', 'InstalledPackage Lantern']);
-      metadata.modifiedAt.set('InstalledPackage:Lantern', LATER);
-      expect(await refreshed()).toEqual(['added-or-removed', 'InstalledPackage Lantern']);
-      // The definition of a flow, which goes with their retrieve, was made again.
-      metadata.ids.set('FlowDefinition:Invoice_Object_Name', '300xx0000000999AAA');
-      expect(await refreshed()).toEqual(['added-or-removed', 'FlowDefinition Invoice_Object_Name']);
-      // A field was added, which a profile can hold an entry for.
-      pinListing();
-      const fields = join(FOLDER, 'main/default/objects/Invoice__c/fields');
-      writeFileSync(
-        join(fields, 'Wick__c.field-meta.xml'),
-        readFileSync(join(fields, 'Amount__c.field-meta.xml'), 'utf8').replaceAll('Amount', 'Wick'),
-      );
-      metadata.ids.set('CustomField:Invoice__c.Wick__c', '00Nxx0000000999AAA');
-      await orgChanged();
-      expect(await refreshed()).toEqual(['added-or-removed', 'CustomField Invoice__c.Wick__c']);
-      // One of them was deleted.
-      pinListing();
-      rmSync(join(FOLDER, 'main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml'));
-      await orgChanged();
-      metadata.retrieves.length = 0;
-      const removed = await snap(dir);
-      expect(removed.snapshot.refreshedFrom).toBe(state.latest);
-      expect(issueOf(removed, 'SNAPSHOT_REFRESHED')).toMatchObject({
-        details: { access: 'retrieved', accessWhy: 'added-or-removed', accessFirst: 'PermissionSet Invoice_Viewer' },
-      });
-      // Nothing changed since: they are taken over again.
-      const again = await snap(dir);
-      expect(issueOf(again, 'SNAPSHOT_REFRESHED')).toMatchObject({ details: { access: 'taken-over' } });
-      expect(takenOver(dir, again.snapshot.id).filter((one) => ACCESS.includes(one))).toHaveLength(ACCESS.length - 1);
-      await expectSameAsWhole(dir, again);
-    });
-
-    it('retrieves the profiles, permission sets and their groups again where the org or the snapshot before cannot tell whether they changed', async () => {
-      const state = await withPackage();
-      const { dir, refreshed } = state;
-      // The source leaves the installed packages out, also for the snapshot before, and then reads them again.
-      writeFileSync(join(dir, 'orglens.toml'), `${CONFIG}exclude_types = ["InstalledPackage"]\n`);
-      expect(await refreshed()).toEqual(['not-listed', 'InstalledPackage']);
-      expect(await refreshed()).toEqual(['not-listed', 'InstalledPackage']);
-      writeFileSync(join(dir, 'orglens.toml'), CONFIG);
-      expect(await refreshed()).toEqual(['not-listed', 'InstalledPackage']);
-      // The org refused to list the tabs, also for the snapshot before, and then listed them again.
-      metadata.failing.add('CustomTab');
-      expect(await refreshed()).toEqual(['not-listed', 'CustomTab']);
-      expect(await refreshed()).toEqual(['not-listed', 'CustomTab']);
-      metadata.failing.delete('CustomTab');
-      expect(await refreshed()).toEqual(['not-listed', 'CustomTab']);
-      // The snapshot before did not hold every access setting of them, or did not retrieve them again.
-      writing(dir, (store) => {
-        addIssue(store, state.latest, {
-          severity: 'warning',
-          code: 'ACCESS_INCOMPLETE',
-          message: 'Made up by the test.',
-          componentKey: null,
-          details: null,
+    it(
+      'retrieves the profiles, permission sets and their groups again where one of them or what they can give access to changed',
+      async () => {
+        const state = await withPackage();
+        const { dir, refreshed, pinListing } = state;
+        // One of them is listed with no date, which cannot tell a change, and then with a date again.
+        metadata.modifiedAt.set('Profile:Billing_Clerk', NO_DATE);
+        expect(await refreshed()).toEqual(['changed', 'Profile Billing_Clerk']);
+        metadata.modifiedAt.set('Profile:Billing_Clerk', LATER);
+        expect(await refreshed()).toEqual(['changed', 'Profile Billing_Clerk']);
+        // One of them was deleted and made again under its name.
+        metadata.ids.set('PermissionSetGroup:Billing_Team', '0PGxx0000000999AAA');
+        expect(await refreshed()).toEqual(['changed', 'PermissionSetGroup Billing_Team']);
+        // A class they can give access to was deleted and made again under its name: a profile loses its entry.
+        metadata.ids.set('ApexClass:InvoiceController', '01pxx0000000999AAA');
+        expect(await refreshed()).toEqual(['added-or-removed', 'ApexClass InvoiceController']);
+        // The package was upgraded, which can change what a permission set of it gives.
+        metadata.modifiedAt.set('InstalledPackage:Lantern', LATER);
+        expect(await refreshed()).toEqual(['added-or-removed', 'InstalledPackage Lantern']);
+        // The org lists the package with no date, which cannot tell an upgrade, and then with a date again.
+        metadata.modifiedAt.set('InstalledPackage:Lantern', NO_DATE);
+        expect(await refreshed()).toEqual(['changed', 'InstalledPackage Lantern']);
+        metadata.modifiedAt.set('InstalledPackage:Lantern', LATER);
+        expect(await refreshed()).toEqual(['added-or-removed', 'InstalledPackage Lantern']);
+        // The definition of a flow, which goes with their retrieve, was made again.
+        metadata.ids.set('FlowDefinition:Invoice_Object_Name', '300xx0000000999AAA');
+        expect(await refreshed()).toEqual(['added-or-removed', 'FlowDefinition Invoice_Object_Name']);
+        // A field was added, which a profile can hold an entry for.
+        pinListing();
+        const fields = join(FOLDER, 'main/default/objects/Invoice__c/fields');
+        writeFileSync(
+          join(fields, 'Wick__c.field-meta.xml'),
+          readFileSync(join(fields, 'Amount__c.field-meta.xml'), 'utf8').replaceAll('Amount', 'Wick'),
+        );
+        metadata.ids.set('CustomField:Invoice__c.Wick__c', '00Nxx0000000999AAA');
+        await orgChanged();
+        expect(await refreshed()).toEqual(['added-or-removed', 'CustomField Invoice__c.Wick__c']);
+        // One of them was deleted.
+        pinListing();
+        rmSync(join(FOLDER, 'main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml'));
+        await orgChanged();
+        metadata.retrieves.length = 0;
+        const removed = await snap(dir);
+        expect(removed.snapshot.refreshedFrom).toBe(state.latest);
+        expect(issueOf(removed, 'SNAPSHOT_REFRESHED')).toMatchObject({
+          details: { access: 'retrieved', accessWhy: 'added-or-removed', accessFirst: 'PermissionSet Invoice_Viewer' },
         });
-      });
-      expect(await refreshed()).toEqual(['not-retrieved-before', 'MutingPermissionSet Invoice_No_Create']);
-      writing(dir, (store) => {
-        removeIssues(store, state.latest, ['ACCESS_RETRIEVED']);
-      });
-      expect(await refreshed()).toEqual(['not-retrieved-before', 'MutingPermissionSet Invoice_No_Create']);
-      // The snapshot before holds a profile the org did not list, as a whole snapshot keeps one that came back.
-      writing(dir, (store) => {
-        store.run(
-          `INSERT INTO inventory_item (snapshot_id, type, full_name, listed, retrieved)
+        // Nothing changed since: they are taken over again.
+        const again = await snap(dir);
+        expect(issueOf(again, 'SNAPSHOT_REFRESHED')).toMatchObject({ details: { access: 'taken-over' } });
+        expect(takenOver(dir, again.snapshot.id).filter((one) => ACCESS.includes(one))).toHaveLength(ACCESS.length - 1);
+        await expectSameAsWhole(dir, again);
+      },
+      REASONS_LIMIT_MS,
+    );
+
+    it(
+      'retrieves the profiles, permission sets and their groups again where the org or the snapshot before cannot tell whether they changed',
+      async () => {
+        const state = await withPackage();
+        const { dir, refreshed } = state;
+        // The source leaves the installed packages out, also for the snapshot before, and then reads them again.
+        writeFileSync(join(dir, 'orglens.toml'), `${CONFIG}exclude_types = ["InstalledPackage"]\n`);
+        expect(await refreshed()).toEqual(['not-listed', 'InstalledPackage']);
+        expect(await refreshed()).toEqual(['not-listed', 'InstalledPackage']);
+        writeFileSync(join(dir, 'orglens.toml'), CONFIG);
+        expect(await refreshed()).toEqual(['not-listed', 'InstalledPackage']);
+        // The org refused to list the tabs, also for the snapshot before, and then listed them again.
+        metadata.failing.add('CustomTab');
+        expect(await refreshed()).toEqual(['not-listed', 'CustomTab']);
+        expect(await refreshed()).toEqual(['not-listed', 'CustomTab']);
+        metadata.failing.delete('CustomTab');
+        expect(await refreshed()).toEqual(['not-listed', 'CustomTab']);
+        // The snapshot before did not hold every access setting of them, or did not retrieve them again.
+        writing(dir, (store) => {
+          addIssue(store, state.latest, {
+            severity: 'warning',
+            code: 'ACCESS_INCOMPLETE',
+            message: 'Made up by the test.',
+            componentKey: null,
+            details: null,
+          });
+        });
+        expect(await refreshed()).toEqual(['not-retrieved-before', 'MutingPermissionSet Invoice_No_Create']);
+        writing(dir, (store) => {
+          removeIssues(store, state.latest, ['ACCESS_RETRIEVED']);
+        });
+        expect(await refreshed()).toEqual(['not-retrieved-before', 'MutingPermissionSet Invoice_No_Create']);
+        // The snapshot before holds a profile the org did not list, as a whole snapshot keeps one that came back.
+        writing(dir, (store) => {
+          store.run(
+            `INSERT INTO inventory_item (snapshot_id, type, full_name, listed, retrieved)
             VALUES (?, 'Profile', 'Some_Profile_Of_The_Org', 0, 1)`,
-          state.latest,
-        );
-      });
-      expect(await refreshed()).toEqual(['not-retrieved-before', 'Profile Some_Profile_Of_The_Org']);
-      // The snapshot before holds one of them under another name than the org lists it with.
-      writing(dir, (store) => {
-        store.run(
-          `UPDATE inventory_item SET came_back_as = 'Wick'
+            state.latest,
+          );
+        });
+        expect(await refreshed()).toEqual(['not-retrieved-before', 'Profile Some_Profile_Of_The_Org']);
+        // The snapshot before holds one of them under another name than the org lists it with.
+        writing(dir, (store) => {
+          store.run(
+            `UPDATE inventory_item SET came_back_as = 'Wick'
             WHERE snapshot_id = ? AND type = 'Profile' AND full_name = 'Billing_Clerk'`,
-          state.latest,
-        );
-      });
-      expect(await refreshed()).toEqual(['not-retrieved-before', 'Profile Billing_Clerk']);
-      // The snapshot before holds no file of one of them.
-      writing(dir, (store) => {
-        store.run(
-          'DELETE FROM snapshot_file WHERE snapshot_id = ? AND path = ?',
-          state.latest,
-          'mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml',
-        );
-      });
-      expect(await refreshed()).toEqual(['not-retrieved-before', 'MutingPermissionSet Invoice_No_Create']);
-      // Nothing changed since: they are taken over again.
-      expect(await refreshed()).toBe('taken-over');
-    });
+            state.latest,
+          );
+        });
+        expect(await refreshed()).toEqual(['not-retrieved-before', 'Profile Billing_Clerk']);
+        // The snapshot before holds no file of one of them.
+        writing(dir, (store) => {
+          store.run(
+            'DELETE FROM snapshot_file WHERE snapshot_id = ? AND path = ?',
+            state.latest,
+            'mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml',
+          );
+        });
+        expect(await refreshed()).toEqual(['not-retrieved-before', 'MutingPermissionSet Invoice_No_Create']);
+        // Nothing changed since: they are taken over again.
+        expect(await refreshed()).toBe('taken-over');
+      },
+      REASONS_LIMIT_MS,
+    );
 
     it('plans the chunks of what it does not take over by the sizes of the snapshot before, as a whole one does', async () => {
       // A translation is retrieved again with what it translates (decision record 0161), so a chunk can start anywhere,
