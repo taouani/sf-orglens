@@ -2530,6 +2530,13 @@ class Resolver implements ApexResolver {
    */
   private condition(expr: Expr): { readonly yes: readonly Condition[]; readonly no: readonly Condition[] } {
     const none = { yes: [], no: [] };
+    // A parameter of the type `Boolean` is `true` where it holds, and `false` or `null` where it does not (decision
+    // record 0173).
+    const flag = expr.kind === 'name' ? this.paramOf(expr, 'boolean') : undefined;
+    if (flag !== undefined) {
+      const yes: Condition = { param: flag, is: true, values: ['true'], folded: true };
+      return { yes: [yes], no: [{ ...yes, is: false }] };
+    }
     if (expr.kind === 'unary' && expr.op.trim() === '!') {
       const inner = this.condition(expr.operand);
       return { yes: inner.no, no: inner.yes };
@@ -2619,35 +2626,45 @@ class Resolver implements ApexResolver {
 
   /**
    * A parameter of the type `String` of the method that is read, which the method never assigns, compared with a value
-   * that is one text the code knows, a literal or a constant of one (`exact`): the parameter and the text. `undefined`
-   * for anything else, also for a parameter of another type, whose value a text does not say as Apex compares it, as
-   * `1.0` and `1`, and for a variable, which can be `null` or another text than those that are followed.
+   * that is one text the code knows, a literal or a constant of one (`exact`): the parameter and the text. Of a
+   * parameter of the type `Boolean`, the value is `true` or `false`, in small letters (decision record 0173).
+   * `undefined` for anything else, also for a parameter of another type, whose value a text does not say as Apex
+   * compares it, as `1.0` and `1`, and for a variable, which can be `null` or another text than those that are followed.
    */
   private compared(param: Expr, of: Expr, value: Value): Pick<Condition, 'param' | 'values'> | undefined {
     if (param.kind !== 'name' || value.texts?.length !== 1 || !this.exact(of)) return undefined;
-    const folded = foldName(param.name.text);
-    const { params, assigned } = this.context;
-    const local = this.lookup(folded);
-    const ofText = local?.type.k === 'prim' && local.type.name === 'string';
-    const index = local === undefined || !ofText ? undefined : params?.get(local);
     const [text] = value.texts;
     const whole = text === undefined ? undefined : known(text);
-    if (index === undefined || assigned.has(folded) || whole === undefined) return undefined;
-    return { param: index, values: [whole] };
+    if (whole === undefined) return undefined;
+    const ofText = this.paramOf(param, 'string');
+    if (ofText !== undefined) return { param: ofText, values: [whole] };
+    // Of a flag, only `true`, `false` or a constant of one: `equals` of a text is never a flag (decision record 0173).
+    const flag = whole.toLowerCase();
+    const isFlag = value.type.k === 'prim' && value.type.name === 'boolean' && (flag === 'true' || flag === 'false');
+    const ofFlag = isFlag ? this.paramOf(param, 'boolean') : undefined;
+    return ofFlag === undefined ? undefined : { param: ofFlag, values: [flag] };
+  }
+
+  /** The place in the list of parameters of a parameter of a type, of the method that is read, that it never assigns. */
+  private paramOf(name: Extract<Expr, { kind: 'name' }>, type: 'string' | 'boolean'): number | undefined {
+    const folded = foldName(name.name.text);
+    const local = this.lookup(folded);
+    if (local?.type.k !== 'prim' || local.type.name !== type || this.context.assigned.has(folded)) return undefined;
+    return this.context.params?.get(local);
   }
 
   /**
    * Whether the texts of an expression are every text it can be, and never one that is not followed (decision record
-   * 0170): a literal text, `null`, a constant whose value is built of literal texts alone, and `+` and `? :` of such. A
-   * variable can be `null` after a branch, or a text a loop builds that is not followed, and a method can give back
-   * `null`, so neither is.
+   * 0170): a literal text, `null`, `true` and `false` (decision record 0173), a constant whose value is built of such
+   * literals alone, and `+` and `? :` of such. A variable can be `null` after a branch, or a text a loop builds that is
+   * not followed, and a method can give back `null`, so neither is.
    */
   private exact(expr: Expr): boolean {
     switch (expr.kind) {
       case 'string':
         return true;
       case 'literal':
-        return foldName(expr.text) === 'null';
+        return ['null', 'true', 'false'].includes(foldName(expr.text));
       case 'binary':
         return expr.op.trim() === '+' && this.exact(expr.left) && this.exact(expr.right);
       case 'ternary':
@@ -2662,11 +2679,13 @@ class Resolver implements ApexResolver {
     }
   }
 
-  /** A literal text, and `+` and `? :` of literal texts. */
+  /** A literal text, `true` or `false`, and `+` and `? :` of such literals. */
   private static literalOnly(expr: Expr): boolean {
     switch (expr.kind) {
       case 'string':
         return true;
+      case 'literal':
+        return ['true', 'false'].includes(foldName(expr.text));
       case 'binary':
         return expr.op.trim() === '+' && Resolver.literalOnly(expr.left) && Resolver.literalOnly(expr.right);
       case 'ternary':
@@ -2921,9 +2940,11 @@ class Resolver implements ApexResolver {
       case 'string':
         return { type: prim('string'), texts: [literalText(expr.at, expr.raw)] };
       case 'literal': {
-        // A number, `true` or `false` is a text too where it is added to one. `null` is no text: it names nothing.
+        // A number, `true` or `false` is a text too where it is added to one, `true` and `false` in small letters as
+        // Apex writes them, whatever the code writes. `null` is no text: it names nothing.
         const type = literalType(expr.text);
-        return { type, texts: isNull(type) ? [] : [wordText(expr.at, expr.text)] };
+        const text = type === BOOLEAN ? expr.text.toLowerCase() : expr.text;
+        return { type, texts: isNull(type) ? [] : [wordText(expr.at, text)] };
       }
       case 'class':
         // `Invoice__c.class` is a `Type`.
@@ -3984,7 +4005,7 @@ class Resolver implements ApexResolver {
     for (const one of run) {
       const template = this.template(one);
       if (template === undefined) return { type };
-      texts.push(usedAt(template, at.at, given, exact));
+      texts.push(usedAt(template, at.at, given, this.looping.has(one.key) ? [] : exact));
     }
     return { type, texts: eitherText(texts) };
   }
@@ -4876,10 +4897,11 @@ class Resolver implements ApexResolver {
     if (ctx.quiet && ctx.uses === undefined) return;
     for (const one of run) {
       if (one.builtin === true) continue;
-      const strings = one.params.map((_, index) => {
+      const kinds = one.params.map((_, index) => {
         const type = this.paramType(one, index);
-        return type.k === 'prim' && type.name === 'string';
+        return type.k === 'prim' ? type.name : undefined;
       });
+      const strings = kinds.map((kind) => kind === 'string');
       if (!strings.includes(true)) continue;
       const worked = this.work(one.key);
       // What a method of a group that calls each other does is worked out without what the others do, and a method
@@ -4887,17 +4909,23 @@ class Resolver implements ApexResolver {
       if (worked === undefined || (ctx.uses !== undefined && this.looping.has(one.key))) continue;
       const { uses } = worked;
       if (uses.length === 0) continue;
+      // A flag the call gives chooses the ways of the method too, but stands in no text: what the method makes of it
+      // stays the method's to report (decision record 0173). A method of a group that calls each other was worked out
+      // without what the others do, so a call chooses none of its ways.
       const given = values.map((value, index) => {
         const arg = args[index];
-        return arg === undefined || strings[index] !== true
+        const kind = kinds[index];
+        return arg === undefined || (kind !== 'string' && kind !== 'boolean')
           ? undefined
           : Resolver.handed(this.textsOf(value, arg), arg);
       });
-      const exact = args.map((arg) => this.exact(arg));
+      const exact = this.looping.has(one.key) ? [] : args.map((arg) => this.exact(arg));
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       for (const use of uses) {
-        const slots = use.slots.map((slot) => (slot === undefined ? undefined : usedAt(slot, at.at, given, exact)));
+        const slots = use.slots.map((slot) =>
+          slot === undefined ? undefined : usedAt(slot, at.at, given, exact, strings),
+        );
         const sink = Resolver.movedSink(use.sink, at.at);
         const name: Name = { text: use.name.text, at: at.at };
         if (ctx.uses !== undefined) {

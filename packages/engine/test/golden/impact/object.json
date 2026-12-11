@@ -871,6 +871,78 @@
       "why": null
     },
     {
+      "key": "ApexClass:invoicecolumns",
+      "type": "ApexClass",
+      "name": "InvoiceColumns",
+      "file": "force-app/main/default/classes/InvoiceColumns.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicecolumns#method:invoiceswithamounts()",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceColumns.cls",
+        "line": 20,
+        "column": 65
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:invoicecolumns#method:invoiceswithamounts()",
+      "type": "ApexClass",
+      "name": "InvoiceColumns.invoicesWithAmounts()",
+      "file": "force-app/main/default/classes/InvoiceColumns.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicecolumns#method:invoiceswithamounts()",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceColumns.cls",
+        "line": 20,
+        "column": 65
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:invoicecolumns#method:openinvoices()",
+      "type": "ApexClass",
+      "name": "InvoiceColumns.openInvoices()",
+      "file": "force-app/main/default/classes/InvoiceColumns.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicecolumns#method:openinvoices()",
+        "to": "CustomField:invoice__c.status__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceColumns.cls",
+        "line": 16,
+        "column": 31
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "ApexClass:invoiceconstants",
       "type": "ApexClass",
       "name": "InvoiceConstants",

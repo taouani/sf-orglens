@@ -185,6 +185,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md)             | A value of a text remembers the branch of a condition on a parameter it is made in                                       | Accepted                                                               |            |
 | [0171](0171-the-fields-of-one-record-of-custom-metadata-go-together.md)          | The fields of one record of custom metadata go together in a text                                                        | Accepted                                                               |            |
 | [0172](0172-a-field-of-the-object-of-an-aggregate-query.md)                      | A field of the object of an aggregate query, and AggregateResult on the list of the objects                              | Accepted                                                               |            |
+| [0173](0173-a-flag-that-a-call-hands-a-method-chooses-its-ways.md)               | A flag that a call hands a method chooses the ways of the method                                                         | Accepted                                                               |            |
 
 ## Writing a record
 

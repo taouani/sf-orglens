@@ -222,6 +222,24 @@
       "column": 36
     },
     {
+      "from": "ApexClass:invoicecolumns#method:invoiceswithamounts()",
+      "name": "InvoiceColumns.invoicesWithAmounts()",
+      "class": "ApexClass:invoicecolumns",
+      "sharing": "with",
+      "apiVersion": "65.0",
+      "test": false,
+      "kind": "reads",
+      "via": "text",
+      "op": null,
+      "confidence": "probable",
+      "runs": null,
+      "how": null,
+      "mark": null,
+      "file": "force-app/main/default/classes/InvoiceColumns.cls",
+      "line": 20,
+      "column": 65
+    },
+    {
       "from": "ApexClass:invoicecontroller#method:saveamount(id,decimal)",
       "name": "InvoiceController.saveAmount(Id, Decimal)",
       "class": "ApexClass:invoicecontroller",

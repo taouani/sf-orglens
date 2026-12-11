@@ -192,7 +192,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   literal texts, `equals`, `equalsIgnoreCase` or a `when` of a `switch`, remembers the condition, a text is not built of
   values whose conditions rule each other out, and a call reads such a text unless an argument that is every text it
   can be, a literal text, `null` or such a constant, rules the conditions out. A variable never does, since it can be
-  `null` or a text a loop builds, and a `catch` runs under the conditions around its `try` (decision record 0170).
+  `null` or a text a loop builds, and a `catch` runs under the conditions around its `try` (decision record 0170). A
+  `Boolean` parameter the method never assigns is such a parameter too: a condition of it alone, or of `==` or `!=` with
+  `true`, `false` or a constant of one, says whether it is `true`, and a call that gives `true`, `false`, `null` or such
+  a constant chooses the ways of what the method gives back and, where the method has a `String` parameter, of what it
+  does with it, in whose text the flag stands as a part that is not known. A call into a method of a group that calls
+  each other rules out no way of it (decision record 0173).
   `get` of a map that a variable of a class keeps, where its value or code of the snapshot that assigns to it is
   `Schema.getGlobalDescribe()`, names an object that is not followed: a `PATH_NOT_FOLLOWED` with `details.endsAt`
   `object` and `details.keptIn`, the key of the variable, stands where the text stands (decision record 0112). A

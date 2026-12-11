@@ -54,6 +54,7 @@ const NOT_OF_THE_PART = [
     'InvoiceAccess',
     'InvoiceAccountFilter',
     'InvoiceArchive',
+    'InvoiceColumns',
     'InvoiceEvents',
     'InvoiceGatewayClient',
     'InvoiceLineTally',
@@ -470,8 +471,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.snapshot.finishedAt).toMatch(UTC);
       // Neither the reading nor the analysis has anything to say about the whole project, but for the places the
       // answer key calls unknown, and the note that the profile, the permission sets, the group and the muting
-      // permission set were asked for again with the 60 components they can give access to, and came back whole
-      // (decision record 0126): 35 classes, 2 pages, the application, 8 objects, the permission, the tab, 10 flows and
+      // permission set were asked for again with the 61 components they can give access to, and came back whole
+      // (decision record 0126): 36 classes, 2 pages, the application, 8 objects, the permission, the tab, 10 flows and
       // the 2 record types. The fixture project has no page layout, and every object a field names is listed. The 10
       // definitions of the flows were asked for with them (decision record 0128).
       expect(besidesKnownGap(report.issues)).toEqual([
@@ -481,11 +482,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           code: 'ACCESS_RETRIEVED',
           component: null,
           message: expect.stringMatching(
-            /^5 components of the types MutingPermissionSet, PermissionSet, PermissionSetGroup and Profile were asked for again with the 60 components they can give access to and 10 definitions of flows, in 1 retrieve\. Each holds every access setting\. It took (less than a second|\d+ seconds?)\.$/u,
+            /^5 components of the types MutingPermissionSet, PermissionSet, PermissionSetGroup and Profile were asked for again with the 61 components they can give access to and 10 definitions of flows, in 1 retrieve\. Each holds every access setting\. It took (less than a second|\d+ seconds?)\.$/u,
           ) as string,
           details: {
             asked: 5,
-            granted: 60,
+            granted: 61,
             definitions: 10,
             retrieves: 1,
             whole: 5,
@@ -500,8 +501,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       ]);
       expect(report.analysis?.complete).toBe(true);
       expect(report.types.filter((type) => type.listed > 0)).toEqual([
-        // A class and a trigger are counted with their members: 166 of the 38 files.
-        { type: 'ApexClass', listed: 35, retrieved: 35, analysed: 198, listing: 'ok', note: null, packaged: 0 },
+        // A class and a trigger are counted with their members: 169 of the 39 files.
+        { type: 'ApexClass', listed: 36, retrieved: 36, analysed: 202, listing: 'ok', note: null, packaged: 0 },
         { type: 'ApexComponent', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'ApexPage', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
         { type: 'ApexTrigger', listed: 3, retrieved: 3, analysed: 6, listing: 'ok', note: null, packaged: 0 },
@@ -587,10 +588,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(events.filter((event) => event.step === 'listing').length).toBeGreaterThan(5);
       const fromPlan = events.slice(events.findIndex((event) => event.step === 'planned'));
       expect(fromPlan.slice(0, 4)).toEqual([
-        { step: 'planned', snapshot: 1, components: 185, chunks: 1, refreshes: null, takenOver: 0 },
+        { step: 'planned', snapshot: 1, components: 186, chunks: 1, refreshes: null, takenOver: 0 },
         { step: 'retrieved', snapshot: 1, done: 1, chunks: 1 },
         // Before the retrieve of the access components (decision record 0126).
-        { step: 'access', snapshot: 1, components: 5, translations: 0, granted: 60 },
+        { step: 'access', snapshot: 1, components: 5, translations: 0, granted: 61 },
         // Before the first request to the Dependency API.
         { step: 'cross-checking', snapshot: 1, requests: 0, rows: 0 },
       ]);
@@ -630,7 +631,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'RecordType',
         'FlowDefinition',
       ]);
-      expect(metadata.retrieves[1]).toHaveLength(75);
+      expect(metadata.retrieves[1]).toHaveLength(76);
       expect(metadata.retrieves[1]).toContain('CustomObject:Account');
       expect(operations().filter((one) => one.startsWith('zip'))).toHaveLength(2);
 
@@ -646,7 +647,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
                   SUM(salesforce_id IS NOT NULL) AS ids, SUM(last_modified_at IS NOT NULL) AS dates
              FROM inventory_item WHERE snapshot_id = 1`,
           ),
-        ).toEqual({ items: 185, listed: 185, retrieved: 185, ids: 185, dates: 185 });
+        ).toEqual({ items: 186, listed: 186, retrieved: 186, ids: 186, dates: 186 });
       });
       expect(chunks(dir, 1)).toEqual(['0 done - 1']);
       // Nothing is left of the work: not the lock, and not the folder the files were converted in.
@@ -702,7 +703,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The same keys and the same references. A line of a reference is compared within one snapshot only: an
       // org rewrites the files.
       expect(org.components.map((one) => one.key)).toEqual(folder.components.map((one) => one.key));
-      expect(org.components).toHaveLength(407);
+      expect(org.components).toHaveLength(411);
       // But for a tier: the mock org describes the fields `Name` of the account and of the invoice and the fields
       // `OwnerId` and `CreatedDate` of the invoice, which no file of the project defines, and the description of the
       // account names the field `AccountId` of the contact behind its child relationship `Contacts`. The code of Apex
@@ -725,15 +726,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(20);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(1019);
-      // The classes and triggers among them: 38 with 166 members, and 592 references of them, which the answer key
+      expect(org.references).toHaveLength(1027);
+      // The classes and triggers among them: 39 with 169 members, and 600 references of them, which the answer key
       // holds, three of them a stretch (`extraction-apex-resolver.test.ts`), and one the named credential of a
       // callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark: two test classes
       // and their four methods.
       const ofApex = (one: { key?: string; from?: string }): boolean =>
         /^Apex(?:Class|Trigger):/.test(one.key ?? one.from ?? '');
-      expect(org.components.filter(ofApex)).toHaveLength(204);
-      expect(org.references.filter(ofApex)).toHaveLength(592);
+      expect(org.components.filter(ofApex)).toHaveLength(208);
+      expect(org.references.filter(ofApex)).toHaveLength(600);
       const tests = (components: readonly StoredComponent[]): string[] =>
         components.filter((one) => one.attrs?.['test'] === true).map((one) => one.key);
       expect(tests(org.components)).toEqual([
@@ -804,13 +805,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         texts: null,
       };
       const flow = { components: 76, failedFiles: 0, references: 120, unresolved: 0, pathsNotFollowed: 1, texts: null };
-      // Of Apex, 157 references of declarations and types, 323 of fields, tokens, DML, queries and searches, 47 of
-      // calls, 64 of names in texts and the named credential of a callout. The 8 places that the key calls unknown
+      // Of Apex, 157 references of declarations and types, 323 of fields, tokens, DML, queries and searches, 49 of
+      // calls, 70 of names in texts and the named credential of a callout. The 8 places that the key calls unknown
       // are not followed: a write by DML of a list of `SObject`, and 7 texts the code does not know. Of the names in
-      // texts, 17 stand in a literal, the named credential among them, 9 are held by metadata, 32 stand in a text the
+      // texts, 17 stand in a literal, the named credential among them, 9 are held by metadata, 38 stand in a text the
       // code builds, and 7 are `possible` (decision records 0093 and 0097).
-      const texts = { written: 17, metadata: 9, built: 32, possible: 7, pathsNotFollowed: 7 };
-      const apex = { components: 204, failedFiles: 0, references: 592, unresolved: 0, pathsNotFollowed: 8, texts };
+      const texts = { written: 17, metadata: 9, built: 38, possible: 7, pathsNotFollowed: 7 };
+      const apex = { components: 208, failedFiles: 0, references: 600, unresolved: 0, pathsNotFollowed: 8, texts };
       // Of the two Lightning web components, 8 references of the imports of their JavaScript and 4 of their templates.
       // Of the Aura component of Phase 3, 3 references of the strings of its JavaScript and 8 of its markup, and of the
       // one a flow runs as a local action, none (decision record 0164). Of the two Visualforce pages, 4 references of
@@ -823,8 +824,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(fromOrg.analysis).toEqual({
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
-        components: 417,
-        references: 1019,
+        components: 421,
+        references: 1027,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 112, ...xml },
@@ -836,8 +837,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ],
       });
       expect(fromFolder.analysis).toMatchObject({
-        components: 407,
-        references: 1019,
+        components: 411,
+        references: 1027,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 110, ...xml },
@@ -871,7 +872,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The application, which the gate reads (decision record 0160).
       const ofGate = { CustomApplication: 1 };
       expect(analysed(fromOrg)).toEqual({
-        ApexClass: 198,
+        ApexClass: 202,
         ApexTrigger: 6,
         CustomField: 60,
         CustomObject: 8,
@@ -884,7 +885,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ...ofGate,
       });
       expect(analysed(fromFolder)).toEqual({
-        ApexClass: 198,
+        ApexClass: 202,
         ApexTrigger: 6,
         CustomField: 60,
         CustomObject: 6,

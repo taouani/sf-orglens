@@ -1,7 +1,7 @@
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "fixture".
 The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-102 components refer to it, 72 of them directly.
+104 components refer to it, 74 of them directly.
 5 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -18,6 +18,8 @@ DEPTH  COMPONENT                                                                
 1      ApexClass:invoiceaccess#method:enforced()                                          no    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceAccess.cls:7
 1      ApexClass:invoicearchive                                                           no    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceArchive.cls:16
 1      ApexClass:invoicearchive#method:archive(set<id>)                                   no    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceArchive.cls:16
+1      ApexClass:invoicecolumns                                                           no    probable    reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceColumns.cls:20
+1      ApexClass:invoicecolumns#method:invoiceswithamounts()                              no    probable    reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceColumns.cls:20
 1      ApexClass:invoiceconstants                                                         no    confirmed   references  CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceConstants.cls:11
 1      ApexClass:invoiceconstants#var:amount                                              no    confirmed   references  CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceConstants.cls:11
 1      ApexClass:invoicecontroller                                                        no    confirmed   writes      CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceController.cls:28

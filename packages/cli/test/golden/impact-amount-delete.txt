@@ -2,8 +2,8 @@ What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snaps
 Each component is judged on the delete.
 The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-102 components refer to it, 72 of them directly.
-Salesforce refuses the delete because of 61 of them. 7 break, 32 still work, and of 2 no rule says what the delete does.
+104 components refer to it, 74 of them directly.
+Salesforce refuses the delete because of 61 of them. 9 break, 32 still work, and of 2 no rule says what the delete does.
 5 of them are tests, in 2 test classes, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -70,6 +70,8 @@ refused  1      ValidationRule:invoice__c.locked_when_paid                      
 refused  1      WorkflowOutboundMessage:invoice__c.notify_ledger                                   no    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/workflows/Invoice__c.workflow-meta.xml:45
 refused  1      WorkflowRule:invoice__c.remind_when_sent                                           no    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/workflows/Invoice__c.workflow-meta.xml:87
 refused  1      WorkflowRule:invoice_line__c.stamp_when_billed                                     no    confirmed   reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/workflows/Invoice_Line__c.workflow-meta.xml:21
+breaks   1      ApexClass:invoicecolumns                                                           no    probable    reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceColumns.cls:20
+breaks   1      ApexClass:invoicecolumns#method:invoiceswithamounts()                              no    probable    reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceColumns.cls:20
 breaks   1      ApexClass:invoicequeries                                                           no    probable    reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceQueries.cls:55
 breaks   1      ApexClass:invoicequeries#method:summaries()                                        no    probable    reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceQueries.cls:55
 breaks   1      ApexClass:invoiceselector                                                          no    probable    reads       CustomField:invoice__c.amount__c                                                   force-app/main/default/classes/InvoiceSelector.cls:41
@@ -124,7 +126,7 @@ refused  1        A value the quick action sets reads it in a formula, and Sales
 refused  4        The formula of a validation rule names it, and Salesforce does not delete what a formula names.
 refused  1        An outbound message sends it, and Salesforce does not delete a field an outbound message sends.
 refused  2        The criteria of a workflow rule name it, and Salesforce does not delete what they name.
-breaks   5        Apex names it only in a text, which nothing checks before the code runs.
+breaks   7        Apex names it only in a text, which nothing checks before the code runs.
 breaks   1        The markup names it in the text of an attribute, which nothing checks before the component runs.
 breaks   1        The template names it in a merge field, which nothing checks: the merge field stays empty.
 unknown  1        What it refers to breaks, and no rule says what that does to it.
