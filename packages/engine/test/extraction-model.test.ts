@@ -126,11 +126,21 @@ describe('what becomes of the name of an object', () => {
     expect(object('In\u0000voice')).toEqual({ to: null, toType: 'CustomObject', resolution: 'unresolved' });
   });
 
-  it('is an object, known and external, where the org lists it, also a custom one no file defines (record 0168)', () => {
-    const listed = model(['Lantern', 'Invoice__Share', 'Account']);
+  it('is an object and external where the org lists it, also a custom one no file defines (record 0168)', () => {
+    const listed = model(['Lantern', 'Invoice__Share', 'Account', 'wick__Glow__c']);
     const without = model();
-    expect([listed.isObject('lantern'), listed.knowsObject('LANTERN')]).toEqual([true, true]);
-    expect([without.isObject('Lantern'), without.knowsObject('Lantern')]).toEqual([false, false]);
+    // A name without a suffix that only the list knows is an object, but no known one: Salesforce has classes of
+    // some such names. A custom name the org lists is known, and so is a standard object of the short lists.
+    const checks = (on: ObjectModel, name: string): boolean[] => [
+      on.isObject(name),
+      on.knowsObject(name),
+      on.listedOnly(name),
+    ];
+    expect(checks(listed, 'LANTERN')).toEqual([true, false, true]);
+    expect(checks(without, 'Lantern')).toEqual([false, false, false]);
+    expect(checks(listed, 'invoice__share')).toEqual([true, true, false]);
+    expect(checks(without, 'Invoice__Share')).toEqual([true, false, false]);
+    expect(checks(listed, 'Account')).toEqual([true, true, false]);
     expect(listed.object('Lantern')).toEqual({
       to: 'CustomObject:lantern',
       toType: 'CustomObject',
@@ -147,6 +157,10 @@ describe('what becomes of the name of an object', () => {
     expect(listed.field('Invoice__Share', 'ParentId').resolution).toBe('external');
     expect(without.field('Invoice__Share', 'ParentId').resolution).toBe('unresolved');
     expect(listed.field('Lantern', 'Wick__c').resolution).toBe('unresolved');
+    // A field of an object of a package that the snapshot holds no part of is external, listed or not: the package
+    // explains it.
+    expect(listed.field('wick__Glow__c', 'Taper__c').resolution).toBe('external');
+    expect(without.field('wick__Glow__c', 'Taper__c').resolution).toBe('external');
     // A name the list lacks is as it was: the list says what is, not what is not.
     expect(listed.isObject('Contact')).toBe(true);
     expect(listed.object('Missing__c').resolution).toBe('unresolved');

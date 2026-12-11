@@ -142,10 +142,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the variables and properties of classes, the tokens of objects and fields, and the objects DML writes, with `op`.
   A name is a local or a parameter, then a member of its class, of a class it extends or around it, then a class,
   then an object. Each name of an object or a field is checked against the files and the descriptions of the snapshot
-  (`extraction/apex-schema.ts`): one that a file or a description defines, or an object every org has or the org
-  lists, keeps the tier of its syntax, and any other is `probable`, also a field of the short lists of the model. A field that an object the
-  org described lacks is `unresolved`, with `FIELD_NOT_DESCRIBED`. A `__r` name nothing defines is guessed as its
-  lookup, with `RELATIONSHIP_GUESSED`, and a name the code uses as a list is a child relationship that is not
+  (`extraction/apex-schema.ts`): one that a file or a description defines, or an object every org has or the org lists
+  by a custom name, keeps the tier of its syntax, and any other is `probable`, also a field of the short lists of the
+  model and an object only the list knows by a name without a suffix. A field that an object the org described lacks is
+  `unresolved`, with `FIELD_NOT_DESCRIBED`. A `__r` name nothing defines is guessed as its lookup, with
+  `RELATIONSHIP_GUESSED`, and a name the code uses as a list is a child relationship that is not
   followed. A relationship of no known end and DML on records of no known object leave `PATH_NOT_FOLLOWED`. A query
   in brackets reads its object and every field it names, also in a subquery through a child relationship, which refers
   to the lookup field behind it, and a search reads the objects it returns and their fields (decision record 0088),
@@ -593,9 +594,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   names with one object to that object, where no file says where it leads, and by the files and the short lists
   otherwise (`describedModel`, decision record 0141). After the descriptions the snapshot asks the org once for the
   list of its objects and keeps their names (`listObjects`, `snapshot_object_list`, decision records 0168 and 0169):
-  every reader takes a name on it for an object the org has, also where the snapshot holds no file of it, and a name of
-  it keeps the tier of its syntax (`ModelInput.listed`). A name the list lacks is as it was, and the list names no
-  relationship. An org that gives no list leaves the warning `OBJECT_LIST_NOT_READ`.
+  every reader takes a name on it for an object the org has, also where the snapshot holds no file of it
+  (`ModelInput.listed`). Salesforce has classes of some names an org lists, such as `Site`, so in Apex a name without a
+  suffix that only the list knows is `probable`, and a call of a method on it gives nothing (`listedOnly`). A name the
+  list lacks is as it was, and the list names no relationship. An org that gives no list leaves the warning
+  `OBJECT_LIST_NOT_READ`.
 - A snapshot of an org reads every type and is judged over the logic tier (decision records 0038, 0046 and 0068).
   The tier is a list of names of the Metadata API in `core/tiers.ts`, and a type is of it by its own name. Every
   type an analyser reads is on it: a type joins in the pull request that analyses it, and a test fails until it

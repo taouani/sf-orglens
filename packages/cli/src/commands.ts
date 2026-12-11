@@ -616,18 +616,21 @@ const tally = (parts: readonly (readonly [string, number])[]): string =>
 /**
  * The lines about how the org described and listed its objects for a snapshot of an org (decision records 0085 and
  * 0168). Nothing for a snapshot of a repository. A snapshot that holds no object asked for no description, and says
- * only how the org listed its objects.
+ * only how the org listed its objects. A snapshot that has not ended, or that failed, may not have got so far, and
+ * says nothing of what it lacks.
  */
 function descriptionLines(report: CoverageReport): string[] {
   const { snapshot, descriptions } = report;
+  const ended = snapshot.status !== 'running' && snapshot.status !== 'failed';
   if (descriptions === null) {
-    if (snapshot.kind === 'git' || snapshot.status === 'running' || snapshot.status === 'failed') return [];
+    if (snapshot.kind === 'git' || !ended) return [];
     return [
       '',
       'The org was not asked to describe its objects for this snapshot: an earlier version of OrgLens took it.',
     ];
   }
-  return ['', ...describedLine(descriptions), listLine(descriptions.list)];
+  const list = descriptions.list === null && !ended ? [] : [listLine(descriptions.list)];
+  return ['', ...describedLine(descriptions), ...list];
 }
 
 /** The line about how the org described its objects, or none where no object was asked for. */

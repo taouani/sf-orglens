@@ -1912,7 +1912,7 @@
           "type": ["string", "null"]
         },
         "list": {
-          "description": "How the org listed its objects, in one request of its REST API. Null if it was not asked: a version before the list took the snapshot.",
+          "description": "How the org listed its objects, in one request of its REST API. Null if it was not asked: a version before the list took the snapshot, or the snapshot has not got so far.",
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/objectList" }]
         }
       }

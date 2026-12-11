@@ -7,11 +7,14 @@
  * and of packages that no file defines.
  *
  * Each answer says whether the name was checked. A name that a file or a description defines keeps the tier of its
- * syntax, and so does an object that every org has or that the org lists (decision record 0168). The lookup field behind a child relationship is defined by the
- * description of the parent object, which names it, also where the org did not describe the child object. A field of Salesforce or of a package that nothing checks is
- * `external` and `probable`, as in a repository, also of an object the org did not describe: the short lists say
- * only that such a name is a field and not a child relationship. A name that an object the org described lacks, and
- * that no file defines, is `unresolved`: the org does not know it, or the user who took the snapshot cannot see it.
+ * syntax, and so does an object that every org has or that the org lists by a custom name. An object that only the
+ * list of the org knows by a name without a suffix is `probable`, since Salesforce has classes of some such names
+ * (decision record 0168). The lookup field behind a child relationship is defined by the description of the parent
+ * object, which names it, also where the org did not describe the child object. A field of Salesforce or of a package
+ * that nothing checks is `external` and `probable`, as in a repository, also of an object the org did not describe:
+ * the short lists say only that such a name is a field and not a child relationship. A name that an object the org
+ * described lacks, and that no file defines, is `unresolved`: the org does not know it, or the user who took the
+ * snapshot cannot see it.
  *
  * The schema also holds what records of custom metadata types and field sets of the snapshot say (decision record
  * 0092): the texts of each record, and the fields of each field set, which the code can read as names.
@@ -84,6 +87,11 @@ interface HeldTexts {
 export interface ApexSchema {
   /** Whether a name is that of an object (`ObjectModel.isObject`), or of one the org described. */
   isObject(name: string): boolean;
+  /**
+   * Whether only the list of the org makes the name one of an object (`ObjectModel.listedOnly`), and the org did not
+   * describe it: Salesforce can have a class of the name (decision record 0168).
+   */
+  listedOnly(name: string): boolean;
   object(name: string): Checked;
   /** The field `name` of the object `object`. */
   field(object: string, name: string): Checked;
@@ -283,6 +291,7 @@ export function buildApexSchema(
 
   return {
     isObject: (name) => model.isObject(name) || describedOf(name) !== undefined,
+    listedOnly: (name) => model.listedOnly(name) && describedOf(name) === undefined,
     object,
     field,
     relationship,

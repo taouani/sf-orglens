@@ -50,29 +50,38 @@ author of this record, which the maintainer can strike.
    of the reading, with the code of the failure and the number of requests in its details. It makes the snapshot
    neither partial nor its analysis incomplete. A fault of this machine or of the code is thrown, as for a description.
 5. **An object the org lists is an object to every reader** (`ModelInput.listed` of `extraction/model.ts`). It is an
-   object (`isObject`) and a known one (`knowsObject`), so a name of it keeps the tier of its syntax, as one of an object
-   every org has (record [0087](0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md), point 4), and
-   its reference is `external` with a key, also where the name has the suffix of a custom object that no file defines,
-   such as the share object `Invoice__Share`. A field of such an object is as one of an object of the snapshot: a
-   standard one is `external` and `probable`, and a custom one that no file defines is `unresolved`. So in Apex a type,
-   a token and a `new` of a listed object refer to it, and in Aura the type of an attribute and in a flow the type of a
-   variable of an Apex action do as well.
-6. **A name the list lacks is as it was.** The list says what is, not what is not: an object the user cannot see is
+   object (`isObject`), and its reference is `external` with a key, also where the name has the suffix of a custom
+   object that no file defines, such as the share object `Invoice__Share`. So in Apex a type, a token and a `new` of a
+   listed object refer to it, and in Aura the type of an attribute and in a flow the type of a variable of an Apex
+   action do as well. A field of such an object is as one of an object of the snapshot: a standard one is `external`
+   and `probable`, and a custom one that no file defines is `unresolved`. A field of an object of a package that the
+   snapshot holds no part of stays `external`, listed or not, since the package explains it.
+6. **The tier of a listed object.** One the org lists by a custom name is a known one (`knowsObject`), and a name of it
+   keeps the tier of its syntax, as one of an object every org has (record
+   [0087](0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md), point 4). One that only the list knows by
+   a name without a suffix (`listedOnly`) is not: Salesforce has Apex classes of some names that orgs list, such as
+   `Site`, `Network`, `Domain`, `Location` and `Address`, and nothing tells the analysis which of the two the code
+   means. A reference of Apex to it is `probable`, as one to an object nothing checks. A call of a method on such a
+   name, such as `Site.getBaseUrl()`, is one of the class, since an object has no method of its own to call so, and
+   gives nothing. Which of the two Apex takes for a type is not verified.
+7. **A name the list lacks is as it was.** The list says what is, not what is not: an object the user cannot see is
    missing from it, and the short lists of the model, the names of the files and the suffix of a custom object still
    make an object of a name. Nothing is made `unresolved` because the list lacks it.
-7. **The list names no relationship.** An object of the snapshot whose name is that of a relationship, such as
+8. **The list names no relationship.** An object of the snapshot whose name is that of a relationship, such as
    `Account`, leads a relationship of that name there where no file says where it leads. An object the org lists does
    not, so that an object such as `Name`, which an org lists, does not become where a relationship of that name leads.
-8. **The analysis reads the list from the store**, so `analyse` needs no org, and an analysis of a snapshot without a
+9. **The analysis reads the list from the store**, so `analyse` needs no org, and an analysis of a snapshot without a
    list, of a repository or taken by an earlier version, reads as before. The report of a snapshot says how the org
    listed its objects (`descriptions.list` of the JSON output of `snapshot` and `coverage`, and a line of text after
-   the one about the descriptions), and `null` for a snapshot an earlier version took.
+   the one about the descriptions), and `null` for a snapshot an earlier version took or that has not got so far.
 
 This changes the data rules of `CLAUDE.md`, which name every request the engine makes to an org: through the REST API
-the engine also asks once for the list of the objects of the org. It changes record 0080 in point 1, record
+the engine also asks once for the list of the objects of the org. It changes record [0009](0009-one-ingestion-path.md)
+in its point on what is read from an org, record 0080 in point 1, record
 [0085](0085-an-org-describes-its-objects-through-the-rest-api.md) in point 1, where a test holds every address the
-engine asks for, and record 0087 in point 4, where an object the org lists keeps the tier of its syntax. It corrects
-record 0084 in its consequence that a snapshot of an org has a component for each object the org has.
+engine asks for, and record 0087 in point 4, where an object the org lists by a custom name keeps the tier of its
+syntax. It corrects record 0084 in its consequence that a snapshot of an org has a component for each object the org
+has.
 
 ## Consequences
 

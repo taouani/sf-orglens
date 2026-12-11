@@ -3221,8 +3221,15 @@ class Resolver implements ApexResolver {
         this.addCall(expr.name, type.target, 'confirmed', 'call', expr.name.text);
         return VALUE;
       case 'object': {
-        // A method of a custom setting or of a custom metadata type: `Billing_Settings__c.getInstance()`.
         const object = type.name.text;
+        if (this.schema.listedOnly(object)) {
+          // `Site.getBaseUrl()`: an object has no method of its own to call so, and Salesforce has classes of some
+          // names its orgs list. A name that only the list makes an object is here such a class (decision record
+          // 0168), which gives nothing.
+          rest(0);
+          return VALUE;
+        }
+        // A method of a custom setting or of a custom metadata type: `Billing_Settings__c.getInstance()`.
         const metadata = /__mdt$/i.test(object);
         const [first] = args;
         if (metadata && method === 'getinstance' && args.length === 1 && first !== undefined) {

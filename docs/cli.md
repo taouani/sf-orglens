@@ -465,8 +465,9 @@ they have below a package directory, such as `classes/Foo.cls`.
   (`/services/data/v<version>/sobjects/<object>/describe`, decision record 0085): its fields, their types, the objects a
   lookup points at and the child relationships. A description says what an object holds and no value of a record.
   It also asks once for the list of the objects of the org (`/services/data/v<version>/sobjects`, decision record
-  0168), which names them and holds no record. One thing is not in its hands: when the session of a Salesforce CLI login expires while a snapshot is taken, the
-  Salesforce library renews it and asks the org about the org itself (decision record 0031 names the requests).
+  0168), which names them and holds no record. One thing is not in its hands: when the session of a Salesforce CLI
+  login expires while a snapshot is taken, the Salesforce library renews it and asks the org about the org itself
+  (decision record 0031 names the requests).
 - What stops the command, with the snapshot left to be continued: `LOGIN_FAILED` with the reason
   `SESSION_EXPIRED` or `ORG_UNREACHABLE`, `WORKSPACE_IO` when the work folder cannot be written, and
   `SOURCE_READ_FAILED` with the reason `REQUEST_REFUSED` (the org said no for a reason that holds whatever is
@@ -768,9 +769,11 @@ repetitions, and keeps the names of the objects with it (decision records
 [0168](adr/0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md) and
 [0169](adr/0169-the-list-of-the-objects-of-an-org-in-the-store.md)). The rest of the answer is not kept. Every reader
 of the analysis takes a name on the list for an object the org has, also where the snapshot holds no file of it: a
-type, a token or a `new` of it in Apex refers to it, `external`, with the tier of its syntax, and so does a share
-object such as `Invoice__Share`, which no file defines. A name the list lacks is as it was, since the list follows the
-permissions of the user who logs in and says what is, not what is not. An org that gives no list leaves the warning
+type, a token or a `new` of it in Apex refers to it, `external`. A share object such as `Invoice__Share`, which no file
+defines, keeps the tier of its syntax. A name without a suffix that only the list knows is `probable`, since
+Salesforce has classes of some such names, such as `Site` and `Location`, and a call of a method on it, such as
+`Site.getBaseUrl()`, is one of that class and gives nothing. A name the list lacks is as it was, since the list follows
+the permissions of the user who logs in and says what is, not what is not. An org that gives no list leaves the warning
 `OBJECT_LIST_NOT_READ`, and the snapshot goes on, neither partial nor with an incomplete analysis. A snapshot that is
 continued asks again. A snapshot of a repository, and one that an earlier version took, holds no list, and its
 analysis reads as before. Not verified: whether the test org answers the request as it is written here, and how large
@@ -1143,15 +1146,15 @@ snapshot that a version before the list took says that the org was not asked for
 
 In `--json`, `descriptions` is `null` for a snapshot the org was not asked for. Otherwise it holds:
 
-| Field                 | Meaning                                                                                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `state`               | `whole`: the org described every object it was asked for. `partial`: it described some. `none`: it described none. |
-| `startedAt`, `readAt` | When the first request was sent and when the reading ended. The difference is the time it took.                    |
-| `requests`            | How many requests were sent, the repetitions among them.                                                           |
-| `asked`, `described`  | The objects the snapshot holds a file of, which the org was asked to describe, and those it described.             |
-| `unknown`, `failed`   | The objects the org does not know, and those of which no description came.                                         |
-| `code`                | The code of the first failure, such as `TIMEOUT` or `INVALID_SESSION_ID`, or `null`.                               |
-| `list`                | How the org listed its objects, below, or `null` where it was not asked: a version before the list took it.        |
+| Field                 | Meaning                                                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state`               | `whole`: the org described every object it was asked for. `partial`: it described some. `none`: it described none.                              |
+| `startedAt`, `readAt` | When the first request was sent and when the reading ended. The difference is the time it took.                                                 |
+| `requests`            | How many requests were sent, the repetitions among them.                                                                                        |
+| `asked`, `described`  | The objects the snapshot holds a file of, which the org was asked to describe, and those it described.                                          |
+| `unknown`, `failed`   | The objects the org does not know, and those of which no description came.                                                                      |
+| `code`                | The code of the first failure, such as `TIMEOUT` or `INVALID_SESSION_ID`, or `null`.                                                            |
+| `list`                | How the org listed its objects, below, or `null` where it was not asked: a version before the list took it, or the snapshot has not got so far. |
 
 `list` holds `state`, `whole` where the org gave its list and `none` where it gave none, `startedAt` and `readAt` of the
 request, `requests`, with the repetitions, `objects`, how many objects the org listed, and `code`, the code of the

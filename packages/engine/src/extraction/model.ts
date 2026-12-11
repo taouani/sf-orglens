@@ -86,9 +86,16 @@ export interface ObjectModel {
   /**
    * Whether the snapshot, the short lists or the org say that an object of this name exists: one the snapshot has a
    * component for, one a file uses as the name of an object, a standard object of the short lists, or one the org
-   * lists (decision record 0168). A custom name alone does not say it (decision record 0087).
+   * lists by a custom name, such as a share object (decision record 0168). A custom name alone does not say it
+   * (decision record 0087), and neither does the list alone for a name without a suffix (`listedOnly`).
    */
   knowsObject(name: string): boolean;
+  /**
+   * Whether only the list of the org makes this name one of an object: the org lists it, it has no suffix of a custom
+   * object, and neither the snapshot nor the short lists know it. Salesforce has classes of some such names, such as
+   * `Site` and `Location`, so code that names it may mean the class (decision record 0168).
+   */
+  listedOnly(name: string): boolean;
 }
 
 export interface ModelInput {
@@ -324,10 +331,12 @@ export function buildModel(input: ModelInput): ObjectModel {
     if (wholeKey !== null && defined.has(wholeKey)) return resolved(wholeKey, 'CustomField');
 
     const ofObject = foldName(objectName);
-    if (!objects.has(ofObject) && !listed.has(ofObject) && isCustomName(objectName)) {
-      // The object is not in the snapshot, and the org does not list it. A package explains that, and nothing else
-      // does. An object the org lists, such as a share object, is as one the snapshot holds (decision record 0168).
-      return namespaceOf(objectName) === null ? unresolved('CustomField') : external(key, 'CustomField');
+    if (!objects.has(ofObject) && isCustomName(objectName)) {
+      // The object is not in the snapshot. A package explains that, whether or not the org lists the object. An
+      // object of the org's own that it lists, such as a share object, is as one the snapshot holds (decision record
+      // 0168), and nothing else explains one it does not list.
+      if (namespaceOf(objectName) !== null) return external(key, 'CustomField');
+      if (!listed.has(ofObject)) return unresolved('CustomField');
     }
     if (isCustomName(name) && namespaceOf(name) === null) return unresolved('CustomField');
     return external(key, 'CustomField');
@@ -400,9 +409,13 @@ export function buildModel(input: ModelInput): ObjectModel {
     const folded = foldName(name);
     return named.has(folded) || isCustomName(name) || STANDARD_OBJECTS.has(folded) || listed.has(folded);
   };
+  const listedOnly = (name: string): boolean => {
+    const folded = foldName(name);
+    return listed.has(folded) && !isCustomName(name) && !named.has(folded) && !STANDARD_OBJECTS.has(folded);
+  };
   const knowsObject = (name: string): boolean => {
     const folded = foldName(name);
-    return named.has(folded) || STANDARD_OBJECTS.has(folded) || listed.has(folded);
+    return named.has(folded) || STANDARD_OBJECTS.has(folded) || (listed.has(folded) && isCustomName(name));
   };
 
   const fieldOn = (objectName: string, name: string): FieldOn => {
@@ -421,6 +434,7 @@ export function buildModel(input: ModelInput): ObjectModel {
     facts: factsOf,
     isObject,
     knowsObject,
+    listedOnly,
   };
 }
 

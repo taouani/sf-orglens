@@ -23,6 +23,8 @@ const engineState = vi.hoisted(() => ({
   progress: [] as (readonly [number, number, number])[],
   /** How far the clock was moved on, in ms. */
   later: 0,
+  /** The status the report gives the snapshot, where it is not the one the snapshot has. */
+  status: undefined as Engine.CoverageReport['snapshot']['status'] | undefined,
 }));
 
 vi.mock('@sf-orglens/engine', async (original) => {
@@ -30,7 +32,8 @@ vi.mock('@sf-orglens/engine', async (original) => {
   const asOrg = (report: Engine.CoverageReport): Engine.CoverageReport => {
     const { descriptions } = engineState;
     if (descriptions === undefined) return report;
-    return { ...report, snapshot: { ...report.snapshot, kind: 'org', commit: null }, descriptions, issues: [] };
+    const status = engineState.status ?? report.snapshot.status;
+    return { ...report, snapshot: { ...report.snapshot, kind: 'org', commit: null, status }, descriptions, issues: [] };
   };
   return {
     ...engine,
@@ -57,6 +60,7 @@ afterEach(() => {
   engineState.descriptions = undefined;
   engineState.progress = [];
   engineState.later = 0;
+  engineState.status = undefined;
   vi.restoreAllMocks();
   dirs.cleanUp();
 });
@@ -191,6 +195,13 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
       'The org was not asked for the list of its objects: an earlier version of OrgLens took this snapshot.',
     );
     expect(await orglensJson(dir, ['coverage', 'work'])).toMatchObject({ data: { descriptions: { list: null } } });
+    // A snapshot that has not ended, or that failed, may not have got so far, and says nothing of the list it lacks.
+    for (const status of ['running', 'failed'] as const) {
+      engineState.status = status;
+      expect(await lastLines(dir)).toEqual([
+        'Descriptions: the org described the 12 objects the snapshot holds a file of. It took 42 seconds.',
+      ]);
+    }
   });
 
   it('says on the standard error stream when it asks the org to describe the objects, and how far it is', async () => {

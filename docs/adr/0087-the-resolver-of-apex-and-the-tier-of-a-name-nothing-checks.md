@@ -7,7 +7,7 @@
 - Changed by: [0088](0088-the-resolver-of-apex-reads-queries-and-searches.md), in one point: queries and searches, with their binds, are read
 - Changed by: [0152](0152-a-call-of-a-member-a-class-does-not-declare-is-kept-unresolved.md), in point 2, as a choice of its author: a type written with `System.` is of Salesforce, and never a class of the snapshot
 - Changed by: [0157](0157-dml-on-records-of-a-text-writes-as-the-text-reads.md), in point 4, as a choice of its author: DML on records whose object only a text names writes the object `probable` at most, as the text reads it
-- Changed by: [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md), in point 4, as a choice of its author: an object the org lists is checked, as one every org has, also where the snapshot holds no file of it
+- Changed by: [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md), in point 4, as a choice of its author: an object the org lists by a custom name is checked, as one every org has, also where the snapshot holds no file of it. One that only the list knows by a name without a suffix is not, since Salesforce has classes of some such names
 - Corrected by: work package 9 of the [Phase 3 plan](../plans/phase-3.md), in point 2: `SObjectType` alone is read as `Schema.SObjectType`, as Apex reads it. The record had left it out, and the search for missed names of that work package found it
 
 ## Context
