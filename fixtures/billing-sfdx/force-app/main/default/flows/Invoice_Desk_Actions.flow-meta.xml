@@ -32,6 +32,7 @@
         <locationY>242</locationY>
         <actionName>c:invoiceNudge</actionName>
         <actionType>component</actionType>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
         <nameSegment>c:invoiceNudge</nameSegment>
     </actionCalls>
     <apiVersion>65.0</apiVersion>

@@ -466,8 +466,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `api/changes.ts`, decision record 0153). Any other is judged as the rules say.
   `--fail-on refused|breaks|unknown` ends the command with `3` where a result has that verdict or a stronger one,
   before any `5`, and the JSON stays as it is. A test holds the rules against what the test org said of the validations
-  of the history in runs 39 and 51 of "Live org" (`rules-validations.test.ts`, decision records 0124 and 0162): no line
-  contradicts it. An application refuses the delete of the Lightning page it assigns, and lets a tab it shows go.
+  of the history in runs 39, 51 and 55 of "Live org" (`rules-validations.test.ts`, decision records 0124 and 0162 to
+  0164): no line contradicts it. An application refuses the delete of the Lightning page it assigns, and lets a tab it
+  shows go. A Visualforce email template refuses the delete of the component it holds, and a flow that sends an
+  outbound message breaks when the message is deleted.
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is
   found brings its flow, a result of the same depth with the reference of that element, unless the flow was found
   nearer, and the walk goes on from the flow. An element that is asked about brings its flow into the start of what

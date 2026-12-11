@@ -23,7 +23,9 @@
  *   of the repository in what it means (decision records 0103, 0113 and 0117):
  *   the type and the element, whether the org added it, left it out or
  *   wrote another value or another order, and whether the table of
- *   defaults of the engine explains it, and never a value,
+ *   defaults of the engine explains it, and never a value. Of a text that
+ *   differs as a whole, whether only in white space, or how many lines each
+ *   side has and which is the first that differs,
  * - the test org held against a snapshot of the fixture project by the
  *   comparison of the engine (decision records 0114 and 0115): the change
  *   of each component of the fixture project, with the elements of its
@@ -210,6 +212,23 @@ function shownElement(log: PublicLog, difference: Pick<Difference, 'type' | 'at'
   return shown === null ? names.join('/') : [`userPermissions[${shown}]`, ...names.slice(1)].join('/');
 }
 
+/**
+ * How a text differs from the text of the repository as a whole, in numbers alone: only in white space, or by its lines,
+ * how many each side has and the first that differs. Both texts are as the comparison reads them: with the line ends of
+ * Unix, and none at the end. Run 54 showed the text of an email template of the fixture project differing as a whole,
+ * and the log could not say how.
+ */
+export function textShape(ours: string, theirs: string): string {
+  if (ours.replace(/\s+/g, '') === theirs.replace(/\s+/g, '')) return 'only in white space';
+  // An empty text has no line.
+  const linesOf = (text: string): string[] => (text === '' ? [] : text.split('\n'));
+  const [here, there] = [linesOf(ours), linesOf(theirs)];
+  let first = 0;
+  while (first < here.length && first < there.length && here[first] === there[first]) first += 1;
+  const lines = (count: number): string => `${String(count)} ${count === 1 ? 'line' : 'lines'}`;
+  return `${lines(here.length)} here and ${lines(there.length)} from the org, the first that differs is line ${String(first + 1)}`;
+}
+
 /** How a difference is counted: the table explains it, it is one the tools of the tests make, or neither. */
 function kindOf(
   difference: Pick<Difference, 'type' | 'element' | 'change' | 'first'> & { readonly explained: unknown },
@@ -277,7 +296,11 @@ export function meaningLines(
       const said = differences
         .filter((difference) => kindOf(difference) === 'other')
         .map((difference) => {
-          const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}`;
+          const shape =
+            difference.element === '' && here.form === 'text' && there.form === 'text'
+              ? `, ${textShape(here.text, there.text)}`
+              : '';
+          const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}${shape}`;
           return `${typeName(difference, forms)} ${shownElement(log, difference)} (${how})`;
         });
       files.other.push(`- ${path}: ${[...new Set(said)].join('; ')}`);

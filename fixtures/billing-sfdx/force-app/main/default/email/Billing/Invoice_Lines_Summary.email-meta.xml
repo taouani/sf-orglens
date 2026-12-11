@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>65.0</apiVersion>
     <available>true</available>
     <description>Lists the lines of an invoice with a Visualforce component. Fixture template of the OrgLens tests.</description>
     <encodingKey>UTF-8</encodingKey>
