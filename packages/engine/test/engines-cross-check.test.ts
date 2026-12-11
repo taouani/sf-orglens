@@ -1371,7 +1371,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       });
     });
 
-    it('counts apart a field of the object of an aggregate query of the name of one it reads through a relationship (decision record 0172)', () => {
+    it('counts apart a field of the object of an aggregate query of the name of one it reads through a lookup (decision record 0172)', () => {
       const AGGREGATE = key('CustomObject', 'AggregateResult');
       const PAYMENT_INVOICE = key('CustomField', 'Payment__c.Invoice__c');
       const PAYMENT_TOTAL = key('CustomField', 'Payment__c.Total__c');
@@ -1380,6 +1380,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       // `InvoiceLineTally`.
       const sums = member(SERVICE, 'sums');
       const query = [code(sums, PAYMENT, 'soql'), code(sums, PAYMENT_INVOICE, 'soql'), code(sums, AMOUNT, 'soql')];
+      // The file of the lookup of the payment says that it leads to the invoice.
+      const lookup = (to: ComponentKey = INVOICE): AnalysedComponent =>
+        component(PAYMENT_INVOICE, { type: 'Lookup' }, [defined(PAYMENT_INVOICE, to, 'lookup')]);
       const service = (...to: DependencyEnd[]): DependencyRow[] =>
         to.map((one) => row(end('ApexClass', 'InvoiceService'), one));
       const rows = service(
@@ -1390,7 +1393,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         end('CustomObject', 'Invoice__c'),
         end('CustomField', 'Payment__c.Amount__c'),
       );
-      const result = compare(rows, [component(SERVICE, {}), component(sums, {}, query)]);
+      const result = compare(rows, [component(SERVICE, {}), component(sums, {}, query), lookup()]);
       expect(result).toMatchObject({
         pairs: 6,
         agreed: 3,
@@ -1406,25 +1409,57 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           row(end('ApexTrigger', 'AccountTrigger'), end('CustomObject', 'AggregateResult')),
           row(end('ApexTrigger', 'AccountTrigger'), end('CustomField', 'Payment__c.Amount__c')),
         ],
-        [component(TRIGGER, {}, [code(TRIGGER, PAYMENT, 'soql'), code(TRIGGER, AMOUNT, 'soql')])],
+        [
+          component(TRIGGER, {}, [
+            code(TRIGGER, PAYMENT, 'soql'),
+            code(TRIGGER, PAYMENT_INVOICE, 'soql'),
+            code(TRIGGER, AMOUNT, 'soql'),
+          ]),
+          lookup(),
+        ],
       );
       expect(trigger).toMatchObject({ ofAggregate: [{ from: TRIGGER, to: PAYMENT_AMOUNT }], missed: [] });
 
-      const missed = (rowsOf: readonly DependencyRow[], references: readonly Reference[]): readonly object[] =>
-        compare(rowsOf, [component(SERVICE, {}), component(sums, {}, references)]).missed;
-      // Where Salesforce reports no pair to `AggregateResult`, the query has no aggregate function.
-      expect(missed(rows.slice(1), query)).toEqual([{ from: SERVICE, to: PAYMENT_AMOUNT }]);
+      const missed = (
+        rowsOf: readonly DependencyRow[],
+        references: readonly Reference[],
+        field: AnalysedComponent = lookup(),
+      ): readonly object[] => compare(rowsOf, [component(SERVICE, {}), component(sums, {}, references), field]).missed;
+      const amountOfPayment = [{ from: SERVICE, to: PAYMENT_AMOUNT }];
+      // Where Salesforce reports no pair to `AggregateResult`, the code does not name the type of the rows of a query
+      // with an aggregate function.
+      expect(missed(rows.slice(1), query)).toEqual(amountOfPayment);
       // Where the analysis does not read the object in a query, or the field of the same name not in a query.
-      expect(missed(rows, [code(sums, PAYMENT, 'declaration', 'uses-type'), ...query.slice(1)])).toEqual([
-        { from: SERVICE, to: PAYMENT_AMOUNT },
-      ]);
-      expect(missed(rows, [...query.slice(0, 2), code(sums, AMOUNT, 'field')])).toEqual([
-        { from: SERVICE, to: PAYMENT_AMOUNT },
-      ]);
+      expect(missed(rows, [code(sums, PAYMENT, 'declaration', 'uses-type'), ...query.slice(1)])).toEqual(
+        amountOfPayment,
+      );
+      expect(missed(rows, [...query.slice(0, 2), code(sums, AMOUNT, 'field')])).toEqual(amountOfPayment);
+      // Where the code reads the field of the same name in a query of its own object, and no lookup of the payment,
+      // as `SELECT COUNT(Id) FROM Payment__c` beside `SELECT Amount__c FROM Invoice__c`.
+      const withoutLookup = rows.filter(({ to }) => to.type !== 'CustomField' || to.name !== 'Invoice');
+      expect(missed(withoutLookup, [code(sums, PAYMENT, 'soql'), code(sums, AMOUNT, 'soql')])).toEqual(amountOfPayment);
+      // Where the lookup it reads leads to another object than that of the field of the same name.
+      expect(missed(rows, query, lookup(ACCOUNT))).toEqual(amountOfPayment);
       // A field of the object of another name than any field the query reads.
       expect(missed([...rows, ...service(end('CustomField', 'Payment__c.Total__c'))], query)).toEqual([
         { from: SERVICE, to: PAYMENT_TOTAL },
       ]);
+      // A pair from a type other than a class or a trigger stays missed, however its references read.
+      const bundle = compare(
+        [
+          row(end('LightningComponentBundle', 'summary'), end('CustomObject', 'AggregateResult')),
+          row(end('LightningComponentBundle', 'summary'), end('CustomField', 'Payment__c.Amount__c')),
+        ],
+        [
+          component(SUMMARY, {}, [
+            code(SUMMARY, PAYMENT, 'soql'),
+            code(SUMMARY, PAYMENT_INVOICE, 'soql'),
+            code(SUMMARY, AMOUNT, 'soql'),
+          ]),
+          lookup(),
+        ],
+      );
+      expect(bundle).toMatchObject({ ofAggregate: [], missed: [{ from: SUMMARY, to: PAYMENT_AMOUNT }] });
     });
   });
 

@@ -6,8 +6,8 @@
   the correctness gate on 9 December 2026, with the choices the author made in building it, which the maintainer can
   strike)
 - Changed by: [0172](0172-a-field-of-the-object-of-an-aggregate-query.md), in point 5 and in the consequence about
-  `AggregateResult`, as a choice of its author: the test org lists `AggregateResult`, as run 58 of "Live org" showed, and
-  neither it nor `Name` is an object to a reader where the org lists it
+  `AggregateResult`, as a choice of its author: the test org lists `AggregateResult` `[my reading]`, as what run 58 of
+  "Live org" printed suggests, and neither it nor `Name` is an object to a reader where the org lists it
 
 ## Context
 

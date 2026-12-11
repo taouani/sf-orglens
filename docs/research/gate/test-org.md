@@ -326,7 +326,8 @@ Of `InvoiceLineTally`, the API reported six pairs: the object of the lines, the 
 the status of the invoice, which key v5 holds, the invoice, which the analysis has through its status, `AggregateResult`,
 and the status of the line, which the query does not name. So Salesforce reports a field of the object of an aggregate
 query that has the name of a field the query reads through a relationship, as finding 11 of the plan took a pair of the
-large org to be `[my reading]`. Record 0172 counts such a pair apart, in `ofAggregate`, and the mock org reports the
+large org to be `[my reading]`. Record 0172 counts such a pair apart, in `ofAggregate`, where the code reads the field
+of the same name through a lookup of that object, which a file of the lookup shows, and the mock org reports the
 three pairs that key v5 does not hold. With it, the analysis of run 58 would miss nothing `[my reading]`.
 
 Of `InvoiceAccountFilter`, the API reported no pair: the class names every field and object in texts, which the API does

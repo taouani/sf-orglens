@@ -131,8 +131,8 @@ const SELF = '';
  * type of the rows of a query with an aggregate function, and `Name`, the object of the record that a relationship of
  * several objects, such as `Owner`, leads to in a query. The analysis gives nothing for them on purpose (decision record
  * 0087), the cross-check counts a pair to one apart (decision records 0110 and 0166), and the list of the objects of an
- * org does not make one an object (decision record 0172): the test org lists `AggregateResult`, as run 58 of "Live org"
- * showed.
+ * org does not make one an object (decision record 0172): the test org lists `AggregateResult`, as what run 58 of
+ * "Live org" printed suggests.
  */
 export const NO_METADATA_OBJECTS: readonly string[] = ['AggregateResult', 'Name'];
 const NO_METADATA: ReadonlySet<string> = new Set(NO_METADATA_OBJECTS.map((name) => foldName(name)));

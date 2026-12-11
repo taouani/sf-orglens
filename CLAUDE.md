@@ -585,9 +585,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   snapshot refers to both in its overrides of actions, is counted in `byApplication` and is no issue: an answer about
   the page holds the application (decision record 0160). A pair from a class or a trigger to a field of an object that
   the analysis lacks, where Salesforce reports a pair from it to `AggregateResult` and the analysis has from it a query
-  of the object and of a field of the same name of another object, is counted in `ofAggregate` and is no issue:
-  Salesforce reports such a field of the object of a query with an aggregate function that reads a field of that name
-  through a relationship, as run 58 showed (decision record 0172). A pair from an application to a tab has the reason
+  of the object, of a lookup field of it that leads to another object and of a field of the same name of that object, is
+  counted in `ofAggregate` and is no issue: Salesforce reports such a field of the object of a query with an aggregate
+  function that reads a field of that name through the lookup, as run 58 showed (decision record 0172). A pair from an application to a tab has the reason
   `application-tab`, as the test org reported none in run 48.
   A pair the API does not report, as the test org showed, gets a reason and is not listed (`notReported`). An
   answer that Salesforce cut off can hold fewer rows than the limit, so the query for every row never stands for the

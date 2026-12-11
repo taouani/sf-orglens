@@ -2045,7 +2045,7 @@
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },
         "ofAggregate": {
-          "description": "The pairs Salesforce reports and the analysis lacks, from a class or a trigger to a field of an object, where Salesforce reports a pair from the same class or trigger to `AggregateResult`, and the analysis has from it a reference of a query to that object and one of a query to a field of the same name of another object, sorted. Salesforce reports a field of the object of a query with an aggregate function where the query names a field of that name through a relationship, and the code does not read it. They are no issues (decision record 0172). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
+          "description": "The pairs Salesforce reports and the analysis lacks, from a class or a trigger to a field of an object, where Salesforce reports a pair from the same class or trigger to `AggregateResult`, and the analysis has from it references of a query to that object, to a lookup field of it that leads to another object, and to a field of the same name of that other object, sorted. Salesforce reports a field of the object of a query with an aggregate function where the query names a field of that name through the lookup, and the code does not read it. They are no issues (decision record 0172). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
           "type": "array",
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },

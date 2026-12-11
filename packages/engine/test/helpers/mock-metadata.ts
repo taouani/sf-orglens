@@ -230,7 +230,7 @@ export interface MockMetadata {
   /**
    * The list of the objects of the org, as `GET /services/data/v<version>/sobjects` gives it (decision record 0168):
    * the objects of its descriptions, an object of a package by the name the org lists it with, `AggregateResult`, which
-   * the test org lists as run 58 of "Live org" showed and the analysis takes for no object (decision record 0172), and
+   * the test org lists as what run 58 of "Live org" printed suggests, and the analysis takes for no object (decision record 0172), and
    * `listedObjects`.
    */
   objectList(): Record<string, unknown>;

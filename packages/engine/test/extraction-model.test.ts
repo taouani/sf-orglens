@@ -169,8 +169,8 @@ describe('what becomes of the name of an object', () => {
   });
 
   it('takes no name of the list for an object that holds no metadata (record 0172)', () => {
-    // The test org lists `AggregateResult`, the type of the rows of a query with an aggregate function. Neither it nor
-    // `Name` is an object the analysis knows, as without the list.
+    // The test org lists `AggregateResult`, the type of the rows of a query with an aggregate function, as what run 58
+    // of "Live org" printed suggests. Neither it nor `Name` is an object the analysis knows, as without the list.
     const listed = model(['AggregateResult', 'NAME', 'Lantern']);
     for (const name of ['AggregateResult', 'aggregateresult', 'Name']) {
       expect([listed.isObject(name), listed.knowsObject(name), listed.listedOnly(name)]).toEqual([false, false, false]);

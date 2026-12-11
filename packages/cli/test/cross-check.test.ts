@@ -200,7 +200,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       '1 row names a component the org did not list, and is not compared.',
       '2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.',
       '16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.',
-      '57 rows were compared. They are 56 pairs of components: the analysis has 44 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 1 from an object to a page through an application that assigns it, and has 1 to a field of the object of an aggregate query by its name through a relationship.',
+      '57 rows were compared. They are 56 pairs of components: the analysis has 44 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 1 from an object to a page through an application that assigns it, and counts apart 1 to a field of the object of an aggregate query, which the code does not read.',
       '',
       'Salesforce reports these references, and the analysis has none. Each is an error of the analysis:',
       'FROM                                       TO',
@@ -235,7 +235,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'CustomObject:invoice__c  FlexiPage:invoice_record_page',
       '',
       // An aggregate query names a field of the same name through a relationship (decision record 0172).
-      'Salesforce reports this reference to a field of the object of a query with an aggregate function. The query names a field of the same name through a relationship, which the analysis has, and it is no error:',
+      'Salesforce reports this reference to a field of the object of a query with an aggregate function. The code reads a field of the same name through a lookup of that object in a query, and not this field, and it is no error:',
       'FROM                        TO',
       'ApexClass:invoicelinetally  CustomField:invoice_line__c.status__c',
       '',

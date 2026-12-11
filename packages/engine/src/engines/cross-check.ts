@@ -123,11 +123,11 @@ export interface CrossCheck {
   readonly byApplication: readonly CrossCheckPair[];
   /**
    * Pairs Salesforce reports and the analysis lacks, from a class or a trigger to a field of an object, where Salesforce
-   * reports a pair from the same class or trigger to `AggregateResult`, and the analysis has from it a reference of a
-   * query to that object and one to a field of the same name of another object, sorted. Salesforce reports a field of
-   * the object of a query with an aggregate function where the query names a field of that name through a relationship,
-   * such as `Invoice__r.Status__c` of a line, as run 58 of "Live org" showed, and the code does not read it. They are no
-   * issue of the analysis (decision record 0172).
+   * reports a pair from the same class or trigger to `AggregateResult`, and the analysis has from it references of a
+   * query to that object, to a lookup field of it that leads to another object, and to a field of the same name of that
+   * other object, sorted. Salesforce reports a field of the object of a query with an aggregate function where the query
+   * names a field of that name through a relationship, such as `Invoice__r.Status__c` of a line, as run 58 of "Live org"
+   * showed, and the code does not read it. They are no issue of the analysis (decision record 0172).
    */
   readonly ofAggregate: readonly CrossCheckPair[];
   /**
@@ -633,10 +633,12 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       (target) => typeOf(target) === 'CustomField' && found.get(target)?.get(to)?.vias.has('lookup') === true,
     );
   /**
-   * True where the class or the trigger of the pair runs a query with an aggregate function, as Salesforce reports a pair
-   * from it to `AggregateResult`, and the analysis has from it a reference of a query to the object of the field of the
-   * pair and one to a field of the same name of another object (decision record 0172). Rows name a class, not a member,
-   * so the three need not be of one query.
+   * True where Salesforce reports a pair from the class or the trigger of the pair to `AggregateResult`, which it does
+   * where the code names the type of the rows of a query with an aggregate function (decision record 0110), and the
+   * analysis has from it references of a query (`via` `soql`) to the object of the field of the pair, to a lookup or
+   * master-detail field of that object whose file says that it leads to another object, and to a field of that other
+   * object of the name of the field of the pair: `Invoice__r.Status__c` of a line (decision record 0172). Rows name a
+   * class, not a member, so the references need not be of one query.
    */
   const aggregateOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean => {
     const type = typeOf(from);
@@ -645,13 +647,17 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     const object = parentKey(to as ComponentKey);
     if (object === undefined || targets.get(object)?.vias.has('soql') !== true) return false;
     const field = fieldOf(to);
-    return [...targets].some(
-      ([target, one]) =>
-        typeOf(target) === 'CustomField' &&
-        parentKey(target as ComponentKey) !== object &&
-        fieldOf(target) === field &&
-        one.vias.has('soql'),
-    );
+    const queried = [...targets].filter(([target, one]) => typeOf(target) === 'CustomField' && one.vias.has('soql'));
+    // The objects the lookup fields of the object that the code reads in a query lead to.
+    const across = new Set<string>();
+    for (const [lookup] of queried) {
+      if (parentKey(lookup as ComponentKey) !== object) continue;
+      for (const [leadsTo, one] of found.get(lookup) ?? []) if (one.vias.has('lookup')) across.add(leadsTo);
+    }
+    return queried.some(([target]) => {
+      const of = parentKey(target as ComponentKey);
+      return of !== undefined && of !== object && across.has(of) && fieldOf(target) === field;
+    });
   };
   for (const pair of reported.values()) {
     const targets = found.get(pair.from);

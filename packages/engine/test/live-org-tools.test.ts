@@ -1098,9 +1098,17 @@ describe('the lines about the list of the objects of the org', () => {
       'Objects the mock org of the tests lists (those of the fixture project, and those their lookups and child relationships name): 3. On the list of the org: 2.',
       '- Depot__c: not on the list',
       'Objects only the org lists: 2.',
+      'The list holds the type of the rows of a query with an aggregate function, which the analysis takes for no object: no.',
     ]);
     expect(said.verdict).toBe('objects missing');
     expect(said.lines.join('\n')).not.toMatch(/Secret/);
+    // The test org lists `AggregateResult`, as what run 58 printed suggests (decision record 0172). The step says whether
+    // it does, without the name.
+    const aggregate = objectListLines(log, list, ['Account', 'Parcel__c', 'AggregateResult'], ['Parcel__c', 'Account']);
+    expect(aggregate.lines.at(-1)).toBe(
+      'The list holds the type of the rows of a query with an aggregate function, which the analysis takes for no object: yes.',
+    );
+    expect(aggregate.lines.join('\n')).not.toMatch(/AggregateResult/i);
     expect(objectListLines(log, list, ['Account', 'Depot__c', 'Parcel__c'], ['Parcel__c', 'Depot__c']).verdict).toBe(
       'ok',
     );
@@ -3539,7 +3547,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       'Rows that are not compared, from a component of a type that is not analysed: 0.',
       'Rows with an end that is no component the org listed: 0. Rows from a component the snapshot does not hold or that was not analysed: 0.',
       'Rows from a version of a flow that the snapshot does not hold, such as a draft, which are not compared: 0.',
-      'Rows compared: 365, which are 365 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, has 1 to a field of the object of an aggregate query by its name through a relationship, and missed 0.',
+      'Rows compared: 365, which are 365 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, and missed 0.',
       // The merge field and the column of the page, and the expression of the Aura component (decision record 0100).
       '- not read  ApexPage:invoicelist -> CustomField:invoice__c.amount__c',
       '- not read  ApexPage:invoicelist -> CustomObject:invoice__c',
@@ -3722,7 +3730,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       'Rows with an end that is no component the org listed: 1. Rows from a component the snapshot does not hold or that was not analysed: 0.',
     );
     expect(output).toContain(
-      'Rows compared: 367, which are 367 pairs of components. The analysis has 353 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, has 1 to a field of the object of an aggregate query by its name through a relationship, and missed 0.',
+      'Rows compared: 367, which are 367 pairs of components. The analysis has 353 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, and missed 0.',
     );
     expectNoSecret(output);
   });
@@ -3915,7 +3923,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       `Rows from a version of a flow that the snapshot does not hold, such as a draft, which are not compared: ${String(ofFlow.length + 1)}.`,
     );
     expect(output).toContain(
-      'Rows compared: 365, which are 365 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, has 1 to a field of the object of an aggregate query by its name through a relationship, and missed 0.',
+      'Rows compared: 365, which are 365 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, and missed 0.',
     );
     expect(output).toMatch(
       /^Read once more with every answer cut off at 30 rows: .+ the engine calls the reading whole\. /m,
@@ -3948,7 +3956,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     ]);
     // The org lists each flow with the id of its one version, so the rows are compared as where it names them.
     expect(output).toContain(
-      'Rows compared: 365, which are 365 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, has 1 to a field of the object of an aggregate query by its name through a relationship, and missed 0.',
+      'Rows compared: 365, which are 365 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, and missed 0.',
     );
     expectNoSecret(output);
   });
@@ -3967,7 +3975,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const output = text();
     expect(log.failed).toBe(true);
     expect(output).toContain(
-      'Rows compared: 366, which are 366 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, has 1 to a field of the object of an aggregate query by its name through a relationship, and missed 1.',
+      'Rows compared: 366, which are 366 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, and missed 1.',
     );
     expect(output).toContain(
       '- missed  ValidationRule:invoice__c.tax_rate_matches_code -> CustomField:invoice__c.amount__c',
@@ -3990,7 +3998,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const output = text();
     expect(log.failed).toBe(false);
     expect(output).toContain(
-      'Rows compared: 366, which are 366 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, has 1 to a field of the object of an aggregate query by its name through a relationship, and missed 0.',
+      'Rows compared: 366, which are 366 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 3 to a type of Apex that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, and missed 0.',
     );
     expect(output).toContain('- through a lookup  Flow:invoice_line_orphan -> CustomObject:invoice__c\n');
     expect(output).not.toContain('REFERENCE_MISSED');
@@ -4697,7 +4705,7 @@ describe('reading an org that holds more than the fixture project', () => {
       'Rows with an end that is no component the org listed: 1. Rows from a component the snapshot does not hold or that was not analysed: 0.',
     );
     expect(output).toContain(
-      'Rows compared: 368, which are 368 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 4 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, has 1 to a field of the object of an aggregate query by its name through a relationship, and missed 2.',
+      'Rows compared: 368, which are 368 pairs of components. The analysis has 351 of them, has 7 as a reference to a part of the object Salesforce names, does not read 3 that an expression of a Visualforce page or an Aura component names, gives nothing on purpose for 4 to a type of Apex that holds no metadata, has 0 from a flow through a lookup field that leads to the object, has 0 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, and missed 2.',
     );
     // The pair to the type from the class of the org is counted, and neither end is named.
     expect(output).toContain(

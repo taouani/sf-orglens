@@ -1818,7 +1818,7 @@ export const OBJECT_LIST_HEADING = 'The list of the objects of the org (REST API
  * their lookups and child relationships name. A name is printed only where the mock org writes it, which this
  * repository holds. What only the org lists is counted. Returns what the step makes of it: `ok`, `objects missing`
  * where an object the mock org lists is not on the list of the org, and `none` where the org gave no list or was not
- * asked for it.
+ * asked for it. It says too whether the list holds `AggregateResult`, without its name (decision record 0172).
  */
 export function objectListLines(
   log: PublicLog,
@@ -1846,6 +1846,9 @@ export function objectListLines(
     ...missing.slice(0, MISSING_SHOWN).map((name) => `- ${name}: not on the list`),
     ...(missing.length > MISSING_SHOWN ? [`- and ${String(missing.length - MISSING_SHOWN)} more objects.`] : []),
     `Objects only the org lists: ${String(listed.filter((name) => !ours.has(name)).length)}.`,
+    // Whether the org lists `AggregateResult`, which the analysis takes for no object all the same (decision record
+    // 0172). The name is not printed, as the step prints only names the mock org writes into its descriptions.
+    `The list holds the type of the rows of a query with an aggregate function, which the analysis takes for no object: ${listed.some((name) => name.toLowerCase() === 'aggregateresult') ? 'yes' : 'no'}.`,
   );
   return { lines, verdict: missing.length > 0 ? 'objects missing' : 'ok' };
 }
@@ -2102,7 +2105,7 @@ export function crossCheckLines(
       `gives nothing on purpose for ${String(comparison.noMetadata.length)} to a type of Apex that holds no metadata, ` +
       `has ${String(comparison.throughLookup.length)} from a flow through a lookup field that leads to the object, ` +
       `has ${String(comparison.byApplication.length)} from an object to a page through an application that assigns it, ` +
-      `has ${String(comparison.ofAggregate.length)} to a field of the object of an aggregate query by its name through a relationship, and missed ${String(comparison.missed.length)}.`,
+      `counts apart ${String(comparison.ofAggregate.length)} to a field of the object of an aggregate query, which the code does not read, and missed ${String(comparison.missed.length)}.`,
   );
 
   const fixture = fixtureKeys();

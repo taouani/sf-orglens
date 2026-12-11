@@ -772,7 +772,9 @@ function crossCheckLines(report: CoverageReport): string[] {
       ? [`has ${String(byApplication)} from an object to a page through an application that assigns it`]
       : []),
     ...(ofAggregate > 0
-      ? [`has ${String(ofAggregate)} to a field of the object of an aggregate query by its name through a relationship`]
+      ? [
+          `counts apart ${String(ofAggregate)} to a field of the object of an aggregate query, which the code does not read`,
+        ]
       : []),
   ];
   const last = besides.pop() ?? '';
@@ -821,8 +823,8 @@ function crossCheckLines(report: CoverageReport): string[] {
     ...pairLines(
       comparison.ofAggregate,
       ofAggregate === 1
-        ? 'Salesforce reports this reference to a field of the object of a query with an aggregate function. The query names a field of the same name through a relationship, which the analysis has, and it is no error:'
-        : 'Salesforce reports these references to fields of the objects of queries with an aggregate function. Each query names a field of the same name through a relationship, which the analysis has, and they are no error:',
+        ? 'Salesforce reports this reference to a field of the object of a query with an aggregate function. The code reads a field of the same name through a lookup of that object in a query, and not this field, and it is no error:'
+        : 'Salesforce reports these references to fields of the objects of queries with an aggregate function. The code reads a field of the same name through a lookup of that object in a query, and not the field, and they are no error:',
     ),
     ...pairLines(
       comparison.onlyOrgLens,
