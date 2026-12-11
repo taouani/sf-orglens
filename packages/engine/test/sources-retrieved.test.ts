@@ -92,6 +92,8 @@ describe('the files of a retrieve', () => {
       'CustomMetadata:Billing_Rule.Default',
       'CustomMetadata:Billing_Rule.Invoice_Amount',
       'CustomMetadata:Billing_Rule.Invoice_Late_Fee',
+      'CustomMetadata:Billing_Rule.Invoice_Status',
+      'CustomMetadata:Billing_Rule.Line_Amount',
       'CustomMetadata:Billing_Rule.Line_Quantity',
       'CustomObject:Account',
       'CustomObject:Billing_Rule__mdt',

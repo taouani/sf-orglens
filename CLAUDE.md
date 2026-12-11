@@ -199,7 +199,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   constant that holds the map is the map itself. A field of a record of a custom metadata type that holds a text by
   its file gives the texts the records of the snapshot hold, of the records the code names with `getInstance` or
   `getAll().get` or of every one, at the place where the code reads the field, and a field set the code names, by a
-  text or a token, reads the fields it shows there (decision record 0092). Each name in a text says in `attrs.step`
+  text or a token, reads the fields it shows there (decision record 0092). Where the code reads the field on a local
+  variable, a parameter or the variable of a loop that it never assigns again, each text is made under the condition
+  that the variable holds a record that holds it, so the texts of two fields of one record go together only as one
+  record holds them. A call drops such a condition, and so does a text that leaves the loop whose variable it is on
+  (decision record 0171). Each name in a text says in `attrs.step`
   which step of decision record 0012 found it, `written`, `metadata` or `built`, a `PATH_NOT_FOLLOWED` that a text
   leads to has `details.via` `text`, and the coverage of `parser:apex` counts both (`texts`, decision record 0093).
   A name that `get` of a record reads is no field where it is an alias of the select list of a query in brackets that

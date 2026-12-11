@@ -4,6 +4,9 @@
 - Date: 2026-11-27
 - Decisions: none (builds part C of work package 5 of the Phase 3 plan, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0171](0171-the-fields-of-one-record-of-custom-metadata-go-together.md), in rule 1: a text that a field
+  of a record holds, read on a variable that holds one record, is made under the condition that the variable holds a
+  record that holds the text, so that it goes only with the texts of the same record
 
 ## Context
 

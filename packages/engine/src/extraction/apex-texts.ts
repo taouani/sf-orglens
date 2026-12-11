@@ -17,10 +17,17 @@ export type HoleOf = 'number' | 'boolean' | 'date' | 'datetime' | 'text';
  * A condition on a parameter of the member that is read, under which a piece of a text is made (decision record 0170):
  * the parameter is one of `values`, or, where `is` is false, none of them. `folded` says that the case of the letters
  * does not count, as for `==` of Apex. A text can be made where every condition of its pieces holds at once.
+ *
+ * A condition can also be on a variable of the member that holds a record of a custom metadata type and is never
+ * assigned again (`record`, decision record 0171): a text that a field of the record holds is made where the record is
+ * one of those `values` names, which hold that text. So a text is not made of the field of one record and the field of
+ * another.
  */
 export interface Condition {
-  /** The parameter, by its place in the list of parameters. */
+  /** The parameter, by its place in the list of parameters, or, where `record` is set, the number of the variable. */
   readonly param: number;
+  /** The condition is on a variable that holds a record, which the resolver numbers, and not on a parameter. */
+  readonly record?: true;
   readonly is: boolean;
   readonly values: readonly string[];
   readonly folded: boolean;
@@ -106,7 +113,11 @@ export const holeText = (at: Pos | undefined, of: HoleOf, param?: number): Text 
  * A text that metadata of the snapshot holds, such as the value of a field of a record of a custom metadata type: all
  * its characters stand at `at`, where the code reads it (decision record 0092).
  */
-export const heldText = (text: string, at: Pos): Text => [{ k: 'chars', text, at, held: true }];
+export const heldText = (text: string, at: Pos, conditions?: readonly Condition[]): Text => [
+  conditions === undefined
+    ? { k: 'chars', text, at, held: true }
+    : { k: 'chars', text, at, held: true, under: conditions },
+];
 
 /**
  * The characters of a text that metadata holds, by the place where they stand (decision record 0093). They stand all at
@@ -202,7 +213,11 @@ const keyOf = (text: Text): string =>
 
 /** What tells conditions apart, whatever the order of their properties. */
 export const conditionKey = (condition: Condition): string =>
-  JSON.stringify([condition.param, condition.is, condition.values, condition.folded]);
+  JSON.stringify([condition.param, condition.record === true, condition.is, condition.values, condition.folded]);
+
+/** What a condition is on: a parameter, or a variable that holds a record. */
+const subjectOf = (condition: Condition): string =>
+  `${condition.record === true ? 'record' : 'param'} ${String(condition.param)}`;
 
 /**
  * A text that is made under the conditions of `a` or under those of `b`, which are the same text apart from them: each
@@ -250,10 +265,12 @@ const lower = (text: string): string => text.toLowerCase();
  * only where every comparison they meet counts the case.
  */
 export function canHold(conditions: readonly Condition[]): boolean {
-  const byParam = new Map<number, Condition[]>();
-  for (const condition of conditions)
-    byParam.set(condition.param, [...(byParam.get(condition.param) ?? []), condition]);
-  for (const all of byParam.values()) {
+  const bySubject = new Map<string, Condition[]>();
+  for (const condition of conditions) {
+    const subject = subjectOf(condition);
+    bySubject.set(subject, [...(bySubject.get(subject) ?? []), condition]);
+  }
+  for (const all of bySubject.values()) {
     const ins = all.filter((condition) => condition.is);
     const [first] = ins;
     if (first === undefined) continue;
@@ -315,6 +332,26 @@ export function joined(a: Texts, b: Texts): Texts {
   );
 }
 
+/**
+ * The texts as a loop leaves them: without the conditions on the variables that hold a record and that the loop
+ * declares, numbered `from` on, which hold another record at each round (decision record 0171). A text a round makes
+ * can go with a text another round makes.
+ */
+export function ofEveryRound(texts: Texts, from: number): Texts {
+  const own = (condition: Condition): boolean => condition.record === true && condition.param >= from;
+  if (!texts.some((text) => text.some((piece) => piece.under?.some(own) === true))) return texts;
+  return distinct(
+    texts.map((text) =>
+      text.map((piece) => {
+        if (piece.under?.some(own) !== true) return piece;
+        const kept = piece.under.filter((condition) => !own(condition));
+        const rest = unconditioned(piece);
+        return kept.length === 0 ? rest : { ...rest, under: kept };
+      }),
+    ),
+  );
+}
+
 /** The texts of a value that is one of several. */
 export function either(all: readonly Texts[]): Texts {
   return distinct(all.flat());
@@ -367,7 +404,9 @@ function fitting(
   args: readonly (Texts | undefined)[],
   exact: readonly boolean[],
 ): { readonly args: ReadonlyMap<number, Texts | undefined>; readonly under: readonly Condition[] } | null {
-  const conditions = conditionsOf(text);
+  // A condition on a variable that holds a record is the method's own: the call has no such variable, and a text it
+  // gives back was made of the fields of one record already (decision record 0171).
+  const conditions = conditionsOf(text).filter((condition) => condition.record !== true);
   const fits = new Map<number, Texts | undefined>();
   const caller: Condition[] = [];
   if (conditions.length === 0) return { args: fits, under: caller };

@@ -54,7 +54,7 @@ describe('the Apex of the fixture project', () => {
   });
 
   it('gives every reference of the key of a declaration and of a use of a type, at its place, and no other', () => {
-    expect(keyed).toHaveLength(157);
+    expect(keyed).toHaveLength(158);
     expect(keyed.filter((one) => one.stretch)).toEqual([]);
     const found = references.map(idOf).sort();
     expect(keyed.map(idOfKeyed).filter((id) => !found.includes(id))).toEqual([]);
@@ -135,7 +135,7 @@ describe('the Apex of the fixture project', () => {
       // The names in texts of each step and the unknown places of texts (decision record 0093): 7 of the 8 unknown
       // places of the key are of texts, and the DML on a list of `SObject` is not. One of the names that are written
       // is the named credential of a callout (decision record 0097).
-      texts: { written: 17, metadata: 5, built: 32, possible: 7, pathsNotFollowed: 7 },
+      texts: { written: 17, metadata: 9, built: 32, possible: 7, pathsNotFollowed: 7 },
     });
     // The issues of the code are those of the resolver (`extraction-apex-resolver.test.ts`): DML on a list of
     // `SObject`, and names in texts that the code does not know, the 8 unknown places of the key.

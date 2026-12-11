@@ -87,6 +87,7 @@ import {
   reshaped,
   trimmed,
   usedAt,
+  ofEveryRound,
   withoutEnd,
   withoutStart,
   wordText,
@@ -622,6 +623,11 @@ interface Local {
   readonly declared?: Type;
   /** Where the variable is never assigned again and starts with what `stripInaccessible` gives. */
   readonly stripped?: Stripped;
+  /**
+   * Where the variable is never assigned again: its number, which a condition on the record it holds names, so that
+   * the fields of one record it holds go together (decision record 0171).
+   */
+  readonly subject?: number;
 }
 
 interface Scope {
@@ -819,6 +825,8 @@ class Resolver implements ApexResolver {
   private textBinds = true;
   /** What gives the names of the text that is read their step (decision record 0093). */
   private textRead: TextRead = NO_TEXT_READ;
+  /** How many variables were numbered, so that a condition on the record a variable holds names it (`Local.subject`). */
+  private subjects = 0;
   /** While the fields a field set shows are read: they are names that metadata holds. */
   private ofMetadata = false;
   /** What each member does, as its callers need it, once it was worked out (`work`). */
@@ -1680,10 +1688,12 @@ class Resolver implements ApexResolver {
     const folded = foldName(name.text);
     const once = loop || (this.context.assigned.get(folded) ?? 0) === 0;
     const stripped = init?.stripped !== undefined && once ? { stripped: init.stripped } : {};
+    this.subjects += once ? 1 : 0;
+    const subject = once ? { subject: this.subjects } : {};
     const local: Local =
       init !== undefined && once
-        ? { type: this.refine(declared, init.type), declared, ...stripped }
-        : { type: declared };
+        ? { type: this.refine(declared, init.type), declared, ...stripped, ...subject }
+        : { type: declared, ...subject };
     this.context.scope.vars.set(folded, local);
     this.context.texts.set(local, init?.texts);
     return local;
@@ -2407,6 +2417,20 @@ class Resolver implements ApexResolver {
           );
   }
 
+  /**
+   * Reads a loop. A variable the loop declares holds another record at each round, so a text that leaves the loop in a
+   * variable around it is without the conditions on the records of the loop's variables (decision record 0171).
+   */
+  private loop(run: () => void): void {
+    const from = this.subjects + 1;
+    run();
+    if (this.subjects < from) return;
+    const ctx = this.context;
+    ctx.texts = new Map(
+      [...ctx.texts].map(([local, texts]) => [local, texts === undefined ? undefined : ofEveryRound(texts, from)]),
+    );
+  }
+
   /** Reads an expression of one way of a condition, under the conditions of that way. */
   private underWay<T>(conditions: readonly Condition[], run: () => T): T {
     const ctx = this.context;
@@ -2666,50 +2690,58 @@ class Resolver implements ApexResolver {
         return;
       }
       case 'for':
-        this.inScope(() => {
-          for (const init of stmt.init) this.stmt(init);
-          if (stmt.cond !== undefined) this.ev(stmt.cond);
-          // A loop runs its body any number of times. A text it changes is followed as if it ran it once or not.
-          this.branches([
-            () => {
-              this.stmt(stmt.body);
-              for (const update of stmt.update) this.ev(update);
-            },
-            () => undefined,
-          ]);
+        this.loop(() => {
+          this.inScope(() => {
+            for (const init of stmt.init) this.stmt(init);
+            if (stmt.cond !== undefined) this.ev(stmt.cond);
+            // A loop runs its body any number of times. A text it changes is followed as if it ran it once or not.
+            this.branches([
+              () => {
+                this.stmt(stmt.body);
+                for (const update of stmt.update) this.ev(update);
+              },
+              () => undefined,
+            ]);
+          });
         });
         return;
       case 'foreach': {
         const items = this.asList(this.ev(stmt.iterable)).type;
         const declared = this.resolveType(stmt.type, this.context.cls);
-        this.inScope(() => {
-          // The variable of a loop is given each item, and keeps the type of the items where the loop does not
-          // assign it.
-          const again = assignments([stmt.body]).has(foldName(stmt.name.text));
-          this.bind(stmt.name, declared, items.k === 'list' ? { type: items.of } : undefined, !again);
-          this.branches([
-            () => {
-              this.stmt(stmt.body);
-            },
-            () => undefined,
-          ]);
+        this.loop(() => {
+          this.inScope(() => {
+            // The variable of a loop is given each item, and keeps the type of the items where the loop does not
+            // assign it.
+            const again = assignments([stmt.body]).has(foldName(stmt.name.text));
+            this.bind(stmt.name, declared, items.k === 'list' ? { type: items.of } : undefined, !again);
+            this.branches([
+              () => {
+                this.stmt(stmt.body);
+              },
+              () => undefined,
+            ]);
+          });
         });
         return;
       }
       case 'while':
         if (stmt.bodyFirst === true) {
           // `do { ... } while (cond)` runs its body once at least, and is followed as if it ran it once.
-          this.stmt(stmt.body);
-          this.ev(stmt.cond);
+          this.loop(() => {
+            this.stmt(stmt.body);
+            this.ev(stmt.cond);
+          });
           return;
         }
         this.ev(stmt.cond);
-        this.branches([
-          () => {
-            this.stmt(stmt.body);
-          },
-          () => undefined,
-        ]);
+        this.loop(() => {
+          this.branches([
+            () => {
+              this.stmt(stmt.body);
+            },
+            () => undefined,
+          ]);
+        });
         return;
       case 'return': {
         if (stmt.expr === undefined) {
@@ -2867,7 +2899,9 @@ class Resolver implements ApexResolver {
         const target = this.ev(expr.target, 'read', true);
         // `[SELECT Name FROM Account].Name` reads the field of the one record the query gives.
         const value = expr.target.kind === 'soql' && target.type.k === 'list' ? { type: target.type.of } : target;
-        return this.dot(value, expr.name, access, step);
+        // `rule.Field_Name__c` of a variable that is never assigned again: a field of the one record it holds.
+        const subject = expr.target.kind === 'name' ? this.lookup(foldName(expr.target.name.text))?.subject : undefined;
+        return this.dot(value, expr.name, access, step, subject);
       }
       case 'call':
         return this.invoke(expr);
@@ -3055,12 +3089,13 @@ class Resolver implements ApexResolver {
     return texts === undefined ? { type: member.value, declared } : { type: member.value, declared, texts };
   }
 
-  private dot(target: Value, name: Name, access: Access, step: boolean): Value {
+  private dot(target: Value, name: Name, access: Access, step: boolean, subject?: number): Value {
     const folded = foldName(name.text);
     const { type } = target;
     switch (type.k) {
       case 'record':
-        if (type.object !== undefined) return this.heldIn(type, name, this.field(type.object, name, access, step));
+        if (type.object !== undefined)
+          return this.heldIn(type, name, this.field(type.object, name, access, step), subject);
         // `task.What.Name`: the relationship can lead to records of several objects, or to one not known here.
         if (type.through !== undefined && folded !== 'id')
           return { type: this.notFollowed(type.through, [name.text], name.at) };
@@ -4326,12 +4361,22 @@ class Resolver implements ApexResolver {
   /**
    * A field of a record of a custom metadata type: the texts the records of the snapshot hold in it, which stand
    * where the code reads it (decision record 0092). The field is a text by its file. A record of another object has
-   * no record of the snapshot. Where the code writes the field, the value is not used.
+   * no record of the snapshot. Where the code writes the field, the value is not used. Where the record is that of a
+   * variable that is never assigned again (`subject`), each text is made under the condition that the variable holds
+   * one of the records that hold it, so that it goes only with the fields of the same record (decision record 0171).
    */
-  private heldIn(record: RecordType, name: Name, value: Value): Value {
+  private heldIn(record: RecordType, name: Name, value: Value, subject?: number): Value {
     const held = record.object === undefined ? undefined : this.schema.held(record.object, name.text, record.names);
     if (held === undefined) return value;
-    const texts = held.texts.map((text) => heldText(text, name.at));
+    const texts = held.texts.map((text, index) =>
+      heldText(
+        text,
+        name.at,
+        subject === undefined
+          ? undefined
+          : [{ param: subject, record: true, is: true, values: held.records[index] ?? [], folded: true }],
+      ),
+    );
     return { type: prim('string'), texts: distinct(held.unknown ? [...texts, holeText(name.at, 'text')] : texts) };
   }
 

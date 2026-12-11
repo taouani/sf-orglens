@@ -12,12 +12,14 @@ import {
   distinct,
   escaped,
   formatted,
+  heldText,
   holeText,
   joined,
   known,
   literalText,
   MOST_TEXTS,
   nameIn,
+  ofEveryRound,
   placed as placedAt,
   reshaped,
   trimmed,
@@ -161,6 +163,44 @@ describe('a text of Apex', () => {
     const changed = usedAt(template, at, [[holeText(undefined, 'text', 2)].map(reshaped)]);
     expect(changed.flatMap(conditionsOf)).toEqual([]);
     expect(reshaped(literalText(at, 'Name'))).toEqual(literalText(at, 'Name'));
+  });
+
+  it('goes with the fields of the record it is a field of, where a variable that holds one record gives it', () => {
+    // Decision record 0171: the field of one record is not put together with the field of another.
+    const at = { line: 9, column: 4 };
+    const of = (variable: number, ...records: string[]): Condition => ({
+      param: variable,
+      record: true,
+      is: true,
+      values: records,
+      folded: true,
+    });
+    const field = heldText('Status__c', at, [of(3, 'Invoice_Status', 'Stale_Status')]);
+    const other = heldText('Quantity__c', at, [of(3, 'Line_Quantity')]);
+    const object = heldText('Invoice__c', at, [of(3, 'INVOICE_STATUS')]);
+    expect(joined([field, other], [object]).map(known)).toEqual(['Status__cInvoice__c']);
+    // A condition on a record is not one on the parameter of the same number, and one on another variable says nothing
+    // of this one.
+    expect(canHold([of(0, 'Invoice_Status'), { param: 0, is: true, values: ['Line_Quantity'], folded: true }])).toBe(
+      true,
+    );
+    expect(canHold([of(3, 'Invoice_Status'), of(4, 'Line_Quantity')])).toBe(true);
+    expect(canHold([of(3, 'Invoice_Status'), of(3, 'Line_Quantity')])).toBe(false);
+    // A call has no variable of the method: what it gives back was made of one record, and goes with any other text.
+    const gives = joined([field], [object]);
+    expect(usedAt(gives, at, [], []).flatMap(conditionsOf)).toEqual([]);
+    expect(usedAt(gives, at, [[literalText(at, 'Line_Quantity')]], [true]).map(known)).toEqual(['Status__cInvoice__c']);
+    // A loop gives its variables another record at each round: a text that leaves it goes with any text, and the
+    // conditions on a variable declared before the loop stay.
+    const before = heldText('Invoice__c', at, [of(2, 'Invoice_Status')]);
+    const left = ofEveryRound([field, other, before], 3);
+    expect(left.map(conditionsOf)).toEqual([[], [], [of(2, 'Invoice_Status')]]);
+    expect(joined(left.slice(0, 2), [object]).map(known)).toEqual(['Status__cInvoice__c', 'Quantity__cInvoice__c']);
+    expect(ofEveryRound([before], 3)).toEqual([before]);
+    // Two texts that are the same once the loop is left are one.
+    expect(ofEveryRound([field, heldText('Status__c', at, [of(3, 'Elsewhere')])], 3)).toEqual([
+      heldText('Status__c', at),
+    ]);
   });
 
   it('is changed as the methods of a text change it, and keeps the place of each character', () => {

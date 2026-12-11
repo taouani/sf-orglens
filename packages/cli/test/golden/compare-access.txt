@@ -2,19 +2,19 @@ Snapshot #2 of "fixture" held against snapshot #1 of "fixture".
 Both snapshots are complete.
 What the analyses found is compared too: both snapshots were analysed by one version of OrgLens.
 
-4 changed, 0 added, 0 removed, 167 the same.
+4 changed, 0 added, 0 removed, 171 the same.
 
 TYPE                      SAME  CHANGED  ADDED  REMOVED
-ApexClass                 34    0        0      0
+ApexClass                 35    0        0      0
 ApexComponent             1     0        0      0
 ApexPage                  2     0        0      0
 ApexTrigger               3     0        0      0
 AuraDefinitionBundle      2     0        0      0
 CustomApplication         1     0        0      0
-CustomField               59    0        0      0
+CustomField               60    0        0      0
 CustomLabel               1     0        0      0
 CustomLabels              1     0        0      0
-CustomMetadata            5     0        0      0
+CustomMetadata            7     0        0      0
 CustomObject              8     0        0      0
 CustomPermission          1     0        0      0
 CustomTab                 1     0        0      0

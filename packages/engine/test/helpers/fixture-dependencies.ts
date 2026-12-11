@@ -28,10 +28,12 @@
  * token another class holds and a describe names, and an object that is only the type of a `when`. Of a Lightning web
  * component and an Aura component, everything but a standard field and a field that only an attribute names, and of
  * a page everything. Of a named credential, nothing. The two classes of Phase 4 follow the same rules, which no run
- * has held against them yet, and so do the two classes of the correctness gate whose aggregate query groups the lines
- * of invoices by the status of their invoice (`InvoiceLineTally`) and whose helper picks the field of a query by the
- * object it is handed (`InvoiceAccountFilter`), which no run has read yet. The second names every field and object in
- * texts, so the mock reports nothing of it.
+ * has held against them yet, and so do the three classes of the correctness gate whose aggregate query groups the lines
+ * of invoices by the status of their invoice (`InvoiceLineTally`), whose helper picks the field of a query by the
+ * object it is handed (`InvoiceAccountFilter`), and whose loop over the records of a custom metadata type takes the
+ * field of a query from one field of a record and the object from another (`BillingRuleRows`), which no run has read
+ * yet. The second names every field and object in texts, so the mock reports nothing of it, and of the third only the
+ * type and the two fields it reads.
  *
  * Of the files of Phase 4, a profile, a permission set, a muting permission set and a permission set group, the mock
  * reports nothing: what the test org reports of them is measured in work package 2 of Phase 4.

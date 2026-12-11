@@ -20,9 +20,10 @@ Invoice_No_Create  create      Billing_Team  force-app/main/default/mutingpermis
 
 Without a grant, a profile or a permission set can give access to it with the user permissions ViewAllData and ModifyAllData. No profile and no permission set holds one of them.
 
-Apex reads or writes it at 58 places, in 47 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
+Apex reads or writes it at 59 places, in 48 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
 MEMBER                                                                             TEST  SHARING    API   CONFIDENCE  KIND             VIA   RUNS                                WHERE
 ApexClass:accountinvoices#method:relatedcounts(set<id>)                            no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/AccountInvoices.cls:10
+ApexClass:billingrulerows#method:rowsbyrule()                                      no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/BillingRuleRows.cls:9
 ApexClass:dynamicaccess#method:valueof(invoice__c,string)                          no    with       65.0  possible    reads            text  -                                   force-app/main/default/classes/DynamicAccess.cls:22
 ApexClass:invoiceaccess#method:checked()                                           no    with       65.0  confirmed   reads            soql  checked (check at 24:44)            force-app/main/default/classes/InvoiceAccess.cls:27
 ApexClass:invoiceaccess#method:checkedonanotherobject()                            no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceAccess.cls:40

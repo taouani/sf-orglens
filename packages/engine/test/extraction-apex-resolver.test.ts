@@ -56,7 +56,7 @@ describe('the code of the Apex of the fixture project', () => {
   });
 
   it('gives every reference of the key of a field, a variable, a token, DML, a query and a call, at its place, and no other', () => {
-    expect(keyed).toHaveLength(379);
+    expect(keyed).toHaveLength(382);
     expect(keyed.filter((one) => one.stretch)).toEqual([]);
     const found = references.map(idOf).sort();
     expect(keyed.map(idOfKeyed).filter((id) => !found.includes(id))).toEqual([]);
@@ -74,9 +74,9 @@ describe('the code of the Apex of the fixture project', () => {
       .map(idOf)
       .sort();
     const wanted = texts.filter((one) => !one.stretch).map(idOfKeyed);
-    expect(wanted).toHaveLength(57);
+    expect(wanted).toHaveLength(61);
     // Of them, the names that a record of custom metadata and a field set hold (decision record 0092).
-    expect(texts.filter((one) => !one.stretch && ofMetadata(one))).toHaveLength(7);
+    expect(texts.filter((one) => !one.stretch && ofMetadata(one))).toHaveLength(11);
     expect(wanted.filter((id) => !found.includes(id))).toEqual([]);
     const all = new Set(texts.map(idOfKeyed));
     expect(found.filter((id) => !all.has(id))).toEqual([]);
@@ -4523,6 +4523,92 @@ describe('the resolver of Apex', () => {
     };
     expect(gone(17)).toEqual(['Gone', null, 'unresolved', 'Rule__mdt']);
     expect(gone(34)).toEqual(['Late', 'CustomMetadata:rule.late', 'resolved', undefined]);
+  });
+
+  it('puts the texts of two fields together only as one record holds them, where a variable holds one record', () => {
+    // Decision record 0171.
+    const analysis = analysed((source) => {
+      source.object('Pairing__mdt', '<label>Pairing</label>');
+      source.field('Pairing__mdt', 'Field__c', '<type>Text</type>');
+      source.field('Pairing__mdt', 'Whence__c', '<type>Text</type>');
+      source.metadataRecord('Pairing', 'Sums', { Field__c: 'Amount__c', Whence__c: 'Invoice__c' });
+      source.metadataRecord('Pairing', 'Titles', { Field__c: 'Name', Whence__c: 'Account' });
+      source.apexClass(
+        'Yoked',
+        code(
+          'public class Yoked {',
+          '    void rounds() {',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          "            Database.query('SELECT ' + p.Field__c + ' FROM ' + p.Whence__c);",
+          '        }',
+          '    }',
+          '    void byParameter(Pairing__mdt p) {',
+          "        Database.query('SELECT ' + p.Field__c + ' FROM ' + p.Whence__c);",
+          '    }',
+          '    void reassigned() {',
+          "        Pairing__mdt p = Pairing__mdt.getInstance('Sums');",
+          '        String f = p.Field__c;',
+          "        p = Pairing__mdt.getInstance('Titles');",
+          "        Database.query('SELECT ' + f + ' FROM ' + p.Whence__c);",
+          '    }',
+          '    void inRounds() {',
+          '        String f;',
+          '        String w;',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          '            if (f == null) f = p.Field__c;',
+          '            w = p.Whence__c;',
+          '        }',
+          "        Database.query('SELECT ' + f + ' FROM ' + w);",
+          '    }',
+          '    void viaCall() {',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          "            Database.query('SELECT ' + fieldOf(p) + ' FROM ' + p.Whence__c);",
+          '        }',
+          '    }',
+          '    static String fieldOf(Pairing__mdt p) {',
+          '        return p.Field__c;',
+          '    }',
+          '    void ofList() {',
+          '        List<Pairing__mdt> rowsOfType = Pairing__mdt.getAll().values();',
+          "        Database.query('SELECT ' + rowsOfType[0].Field__c + ' FROM ' + rowsOfType[0].Whence__c);",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const pairs = (field: string, object: string): string[] => [
+      `${field} reads CustomField:account.name [Name] text probable external`,
+      `${field} reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved`,
+      `${object} reads CustomObject:account [Account] text probable external`,
+      `${object} reads CustomObject:invoice__c [Invoice__c] text probable resolved`,
+    ];
+    // The field of each record and the object of any record: the name of one on the object of the other as well.
+    const every = (field: string, object: string): string[] => [
+      `${field} reads CustomField:account.name [Name] text probable external`,
+      `${field} reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved`,
+      `${field} reads CustomField:invoice__c.name [Name] text probable external`,
+      `${field} reads null [Amount__c] text probable unresolved of Account`,
+      `${object} reads CustomObject:account [Account] text probable external`,
+      `${object} reads CustomObject:invoice__c [Invoice__c] text probable resolved`,
+    ];
+    expect(said(analysis, TEXT)).toEqual([
+      // A parameter holds one record: the field goes only with the object of the same record.
+      ...pairs('8:38', '8:62'),
+      // What a loop leaves in variables declared before it can be of two rounds.
+      ...every('20:34', '21:19'),
+      // A record of a list is any record, at each read.
+      ...every('35:50', '35:86'),
+      // A variable that the code assigns again holds another record after it, and its texts go with any other.
+      '11:52 references CustomMetadata:pairing.sums [Sums] text probable resolved',
+      ...every('12:22', '').slice(0, 4),
+      '13:39 references CustomMetadata:pairing.titles [Titles] text probable resolved',
+      ...every('', '14:53').slice(4),
+      // The variable of a loop holds one record at each round.
+      ...pairs('4:42', '4:66'),
+      // A call drops what a text remembers of the variables of the method it calls.
+      ...every('27:40', '27:66'),
+    ]);
+    expect(warned(analysis.issues)).toEqual([]);
   });
 
   it('reads a record that a method is handed the name of at each call, and what a method gives of any record', () => {

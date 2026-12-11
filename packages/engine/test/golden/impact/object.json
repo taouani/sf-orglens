@@ -103,6 +103,54 @@
       "why": null
     },
     {
+      "key": "ApexClass:billingrulerows",
+      "type": "ApexClass",
+      "name": "BillingRuleRows",
+      "file": "force-app/main/default/classes/BillingRuleRows.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:billingrulerows#method:rowsbyrule()",
+        "to": "CustomField:invoice__c.status__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/BillingRuleRows.cls",
+        "line": 9,
+        "column": 45
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:billingrulerows#method:rowsbyrule()",
+      "type": "ApexClass",
+      "name": "BillingRuleRows.rowsByRule()",
+      "file": "force-app/main/default/classes/BillingRuleRows.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:billingrulerows#method:rowsbyrule()",
+        "to": "CustomField:invoice__c.status__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/BillingRuleRows.cls",
+        "line": 9,
+        "column": 45
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "ApexClass:dynamicaccess",
       "type": "ApexClass",
       "name": "DynamicAccess",

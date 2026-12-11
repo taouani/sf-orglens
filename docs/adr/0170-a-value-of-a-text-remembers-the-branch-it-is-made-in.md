@@ -10,6 +10,9 @@
   [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rules 1, 2 and 6: what a method gives back and
   what it does with a text it is handed are made under the conditions they stand under, a call reads them again only
   where the texts it gives let those conditions hold, and a use is kept once for each set of conditions
+- Changed by: [0171](0171-the-fields-of-one-record-of-custom-metadata-go-together.md), in rules 2 to 4: a condition
+  can also be that a variable holds one of some records of custom metadata, a call drops such a condition, and a text
+  that leaves a loop drops those on the variables of the loop
 
 ## Context
 

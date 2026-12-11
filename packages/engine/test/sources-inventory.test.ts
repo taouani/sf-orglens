@@ -803,7 +803,7 @@ describe('the inventory of the mock org', () => {
       CustomApplication: 1,
       CustomLabel: 1,
       CustomLabels: 1,
-      CustomMetadata: 5,
+      CustomMetadata: 7,
       CustomObject: 7,
       CustomPermission: 1,
       CustomTab: 1,

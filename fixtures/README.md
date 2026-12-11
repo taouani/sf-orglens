@@ -24,10 +24,10 @@ The decision behind the format is [record 0029](../docs/adr/0029-fixture-and-ans
 
 ## The project
 
-`billing-sfdx` has 169 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
-rules, 34 Apex classes and 3 triggers, 10 flows, the workflow rules of two objects (2 files with 4 rules and the 6
+`billing-sfdx` has 173 components: 6 custom objects, 60 custom fields on them, on `Account` and on `User`, 11 validation
+rules, 35 Apex classes and 3 triggers, 10 flows, the workflow rules of two objects (2 files with 4 rules and the 6
 actions they start), 2 record types, a field set, 2 email templates with their folder, one of them of Visualforce with
-the Visualforce component it holds, a report type, a quick action, 5 records of a custom metadata type, 2 Lightning web
+the Visualforce component it holds, a report type, a quick action, 7 records of a custom metadata type, 2 Lightning web
 components, 2 Aura components, one of which a flow runs as a local action, 2 Visualforce pages, a named credential with
 the external credential it signs in with, a profile, 2 permission sets, a permission set group and a muting permission
 set, an application with the Lightning page of the records of an invoice that it assigns, and five components that are
@@ -256,7 +256,7 @@ restrict who runs it, and whether the org takes "View All Fields" (`viewAllField
 profile that a deploy cannot create becomes a file of the repository only. What the first deploy says is written
 here when it has run.
 
-The correctness gate added twelve components, and changed one file that was there: a trigger whose statement starts with
+The correctness gate added 16 components, and changed one file that was there: a trigger whose statement starts with
 `Trigger.new` (`InvoiceLineLimit`), which the grammar of the parser reads only once the reader repairs it (issue 112,
 decision record 0155), a class whose private helper `send` is handed the address of a request and has the name of the
 method of `Http` it calls (`InvoiceGatewayClient`, issue 125, decision record 0156), a class that updates the
@@ -274,8 +274,12 @@ and a class whose aggregate query groups the lines of invoices by the status of 
 that the test org can show whether Salesforce reports the field of the same name of the line, which the query does not
 name (work package 2 of the plan of the correctness gate), and a class whose helper picks the field that leads to the
 account by the object it is handed (`InvoiceAccountFilter`, decision record 0170), so that a query of one object names
-only the field of that object. Runs 48 and 50 of "Live org" deployed the first five, and run 54 the next five.
-`InvoiceLineTally` and `InvoiceAccountFilter` have not been deployed yet.
+only the field of that object, and a class that runs a query for each record of the custom metadata type, of the object
+one field of the record names and the field another names (`BillingRuleRows`, decision record 0171), with the text
+field `From_Object__c` of the type and the two records `Invoice_Status` and `Line_Amount` that give it a value, so
+that a query names the field of a record only with the object of the same record. Runs 48 and 50 of "Live org"
+deployed the first five, and run 54 the next five. `InvoiceLineTally`, `InvoiceAccountFilter` and the last four have
+not been deployed yet.
 
 ## The answer key
 
@@ -839,9 +843,9 @@ analyser. It checks that:
   kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
   type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
   add while the project has it;
-- the numbers this page quotes are the numbers of the key: 1,010 references (112 of Phase 1, 238 of Phase 2, 620 of
-  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 127 negatives and 9 unknowns, in 169
-  components, the sharing of 38 classes and the modes of 13 statements, and 13 commits with 130 verdicts;
+- the numbers this page quotes are the numbers of the key: 1,024 references (112 of Phase 1, 244 of Phase 2, 628 of
+  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 127 negatives and 9 unknowns, in 173
+  components, the sharing of 39 classes and the modes of 13 statements, and 13 commits with 130 verdicts;
 - versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not. The Apex
   part of versions 0 and 1 is that of version 2. Versions 2 to 5 say nothing else about a file of fields or rules
   than version 1 does, versions 3 to 5 say the same as version 2 about the entries of Phase 2 in the files that
