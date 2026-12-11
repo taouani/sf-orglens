@@ -1135,6 +1135,54 @@
       "why": null
     },
     {
+      "key": "ApexClass:invoicelinetally",
+      "type": "ApexClass",
+      "name": "InvoiceLineTally",
+      "file": "force-app/main/default/classes/InvoiceLineTally.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicelinetally#method:byinvoicestatus()",
+        "to": "CustomField:invoice__c.status__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceLineTally.cls",
+        "line": 8,
+        "column": 31
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:invoicelinetally#method:byinvoicestatus()",
+      "type": "ApexClass",
+      "name": "InvoiceLineTally.byInvoiceStatus()",
+      "file": "force-app/main/default/classes/InvoiceLineTally.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicelinetally#method:byinvoicestatus()",
+        "to": "CustomField:invoice__c.status__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceLineTally.cls",
+        "line": 8,
+        "column": 31
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "ApexClass:invoicenotifications",
       "type": "ApexClass",
       "name": "InvoiceNotifications",

@@ -34,7 +34,7 @@ const LATER = '2026-03-01T10:00:00.000Z';
 /** The date the test org gives a component it has no date for. */
 const NO_DATE = '1970-01-01T00:00:00.000Z';
 /** The classes and the Lightning web components of the fixture project, which the org lists. */
-const CLASSES = 32;
+const CLASSES = 33;
 const BUNDLES = 2;
 
 const dirs = tempDirs();
@@ -274,7 +274,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(events.find((event) => event.step === 'planned')).toEqual({
         step: 'planned',
         snapshot: 2,
-        components: 179,
+        components: 180,
         chunks: 1,
         refreshes: 1,
         takenOver: unchanged,
@@ -296,13 +296,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(takenOver(dir, 2)).toHaveLength(unchanged);
       expect(takenOver(dir, 2)).not.toContain('ApexClass:InvoiceService');
       expect(issueOf(refresh, 'SNAPSHOT_REFRESHED')).toEqual({
-        message: `The snapshot refreshes snapshot #1. ${String(unchanged)} components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 31 of the type ApexClass and 1 of the type LightningComponentBundle. What else the org lists was retrieved.`,
-        details: { snapshot: 1, takenOver: unchanged, types: { ApexClass: 31, LightningComponentBundle: 1 } },
+        message: `The snapshot refreshes snapshot #1. ${String(unchanged)} components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 32 of the type ApexClass and 1 of the type LightningComponentBundle. What else the org lists was retrieved.`,
+        details: { snapshot: 1, takenOver: unchanged, types: { ApexClass: 32, LightningComponentBundle: 1 } },
       });
       expect(refresh.types.find((type) => type.type === 'ApexClass')).toMatchObject({
         listed: CLASSES,
         retrieved: CLASSES,
-        note: '31 components were taken over from the snapshot this one refreshes, where the org lists them as unchanged since.',
+        note: '32 components were taken over from the snapshot this one refreshes, where the org lists them as unchanged since.',
       });
       expect(refresh.types.find((type) => type.type === 'CustomObject')?.note).toBeNull();
 

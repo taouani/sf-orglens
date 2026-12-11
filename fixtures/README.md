@@ -24,8 +24,8 @@ The decision behind the format is [record 0029](../docs/adr/0029-fixture-and-ans
 
 ## The project
 
-`billing-sfdx` has 167 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
-rules, 32 Apex classes and 3 triggers, 10 flows, the workflow rules of two objects (2 files with 4 rules and the 6
+`billing-sfdx` has 168 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
+rules, 33 Apex classes and 3 triggers, 10 flows, the workflow rules of two objects (2 files with 4 rules and the 6
 actions they start), 2 record types, a field set, 2 email templates with their folder, one of them of Visualforce with
 the Visualforce component it holds, a report type, a quick action, 5 records of a custom metadata type, 2 Lightning web
 components, 2 Aura components, one of which a flow runs as a local action, 2 Visualforce pages, a named credential with
@@ -41,8 +41,8 @@ platform event `Invoice_Paid__e`. It is small on purpose. Each file is there for
 - a field `Status__c` on `Invoice__c` and another of the same name on `Invoice_Line__c`, and a lookup field
   `Invoice__c` that is named like the object;
 - queries with fields in `SELECT`, `WHERE`, `ORDER BY`, `GROUP BY` and `HAVING`, a sub-query, an aggregate with
-  aliases, `TYPEOF`, a search, and queries built as text from literals, from constants of another class and from
-  parameters;
+  aliases, an aggregate that groups by the status of the invoice of a line, `TYPEOF`, a search, and queries built as
+  text from literals, from constants of another class and from parameters;
 - `get` and `put` by name, each with a literal, a constant, a field token and a variable;
 - a trigger with a handler class, an inner class, a property with a body, `switch on` a record, and a local
   variable that is named like an object;
@@ -255,7 +255,7 @@ restrict who runs it, and whether the org takes "View All Fields" (`viewAllField
 profile that a deploy cannot create becomes a file of the repository only. What the first deploy says is written
 here when it has run.
 
-The correctness gate added ten components, and changed one file that was there: a trigger whose statement starts with
+The correctness gate added eleven components, and changed one file that was there: a trigger whose statement starts with
 `Trigger.new` (`InvoiceLineLimit`), which the grammar of the parser reads only once the reader repairs it (issue 112,
 decision record 0155), a class whose private helper `send` is handed the address of a request and has the name of the
 method of `Http` it calls (`InvoiceGatewayClient`, issue 125, decision record 0156), a class that updates the
@@ -268,8 +268,11 @@ with a Visualforce email template that holds it as a tag (`Invoice_Lines_Summary
 test org can show whether Salesforce reports the component for the template, and two flows whose actions are of
 other kinds than Apex (decision record 0164): `Invoice_Desk_Actions`, a screen flow that runs the quick action
 `Invoice__c.New_Line` and the Aura component `invoiceNudge`, which does nothing, as a local action, and
-`Invoice_Ledger_Notice`, which sends the outbound message `Invoice__c.Notify_Ledger` after an invoice is created.
-Runs 48 and 50 of "Live org" deployed the first five, and run 54 the last five.
+`Invoice_Ledger_Notice`, which sends the outbound message `Invoice__c.Notify_Ledger` after an invoice is created,
+and a class whose aggregate query groups the lines of invoices by the status of their invoice (`InvoiceLineTally`), so
+that the test org can show whether Salesforce reports the field of the same name of the line, which the query does not
+name (work package 2 of the plan of the correctness gate). Runs 48 and 50 of "Live org" deployed the first five, and
+run 54 the next five. `InvoiceLineTally` has not been deployed yet.
 
 ## The answer key
 
@@ -833,9 +836,9 @@ analyser. It checks that:
   kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
   type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
   add while the project has it;
-- the numbers this page quotes are the numbers of the key: 995 references (112 of Phase 1, 238 of Phase 2, 605 of
-  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 125 negatives and 9 unknowns, in 167
-  components, the sharing of 36 classes and the modes of 13 statements, and 13 commits with 130 verdicts;
+- the numbers this page quotes are the numbers of the key: 1,000 references (112 of Phase 1, 238 of Phase 2, 610 of
+  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 127 negatives and 9 unknowns, in 168
+  components, the sharing of 37 classes and the modes of 13 statements, and 13 commits with 130 verdicts;
 - versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not. The Apex
   part of versions 0 and 1 is that of version 2. Versions 2 to 5 say nothing else about a file of fields or rules
   than version 1 does, versions 3 to 5 say the same as version 2 about the entries of Phase 2 in the files that
