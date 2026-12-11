@@ -173,8 +173,9 @@ export type SnapshotProgress =
   /**
    * Every chunk is stored, and the `components` profiles, permission sets, groups and muting permission sets and the
    * `translations` translations are retrieved again with the `granted` components they can give access to or
-   * translate (decision records 0126 and 0161). Not sent where nothing is asked for: a refresh that took the four types
-   * over and finds no translation (decision record 0177).
+   * translate (decision records 0126 and 0161), and the `settings` settings of profiles with the profiles (decision
+   * record 0178). Not sent where nothing is asked for: a refresh that took the four types over and finds no translation
+   * and no setting of a profile (decision record 0177).
    */
   | {
       readonly step: 'access';
@@ -182,6 +183,7 @@ export type SnapshotProgress =
       readonly components: number;
       readonly translations: number;
       readonly granted: number;
+      readonly settings: number;
     }
   /** Every chunk is stored, and the active versions of `flows` flows are asked for by their numbers. */
   | { readonly step: 'flow-versions'; readonly snapshot: number; readonly flows: number }
@@ -334,6 +336,13 @@ const TRANSLATED_TYPES: readonly string[] = [
   'Workflow',
 ];
 const TRANSLATION_NOTE = 'May hold only the entries of what its chunk asked for.';
+/**
+ * The settings of a profile the org lists, sorted: its password policy and its settings of a session. Runs 45 and 65 of
+ * "Live org" showed one of each come back otherwise from a chunk that did not hold the profiles, so a snapshot of an
+ * org asks for them again with every profile it holds, and keeps only them (decision record 0178).
+ */
+const PROFILE_SETTING_TYPES: readonly string[] = ['ProfilePasswordPolicy', 'ProfileSessionSetting'];
+const SETTINGS_NOTE = 'May be held as its chunk gave it, without the profiles.';
 /**
  * The type of what a translation of one component translates, by the type of the translation. Such a translation is
  * named after it, `Name-language`, and is kept from a retrieve only where it came back with it (decision record 0161).
@@ -1532,12 +1541,18 @@ function keptLent(store: Store, snapshotId: number): number | null {
  * of it could not be read. One that did not come back so keeps what its chunk gave, and the warning
  * `TRANSLATIONS_INCOMPLETE` names it.
  *
+ * Then the settings of profiles the org listed (`PROFILE_SETTING_TYPES`) are asked for again in retrieves of their own,
+ * with every profile the snapshot holds, also one that a refresh took over, in halves where one fails and with a count
+ * of failures of their own (decision record 0178). What comes back of them takes the place of what their chunk gave, and
+ * nothing else of those retrieves is kept. One that did not come back keeps what its chunk gave, and the warning
+ * `PROFILE_SETTINGS_INCOMPLETE` names it. Where the snapshot holds no profile, they are not asked for.
+ *
  * A refresh that took the components of the four types over from the snapshot before asks only for the translations
- * (decision record 0177), where its chunks retrieved what they can give access to as the snapshot before did
- * (`keptLent`). Each holds every access setting it held there, where the snapshot before had no `ACCESS_INCOMPLETE`,
- * and its `FLOW_ACCESS_UNKNOWN` is kept. The note `ACCESS_RETRIEVED` says so. One that took them over and retrieved
- * other components retrieves them here as a whole snapshot does: one that does not come back keeps what it took over,
- * and `ACCESS_INCOMPLETE` names it.
+ * and the settings of profiles (decision record 0177), where its chunks retrieved what they can give access to as the
+ * snapshot before did (`keptLent`). Each holds every access setting it held there, where the snapshot before had no
+ * `ACCESS_INCOMPLETE`, and its `FLOW_ACCESS_UNKNOWN` is kept. The note `ACCESS_RETRIEVED` says so. One that took them
+ * over and retrieved other components retrieves them here as a whole snapshot does: one that does not come back keeps
+ * what it took over, and `ACCESS_INCOMPLETE` names it.
  */
 async function retrieveAccess(
   store: Store,
@@ -1555,7 +1570,11 @@ async function retrieveAccess(
   const lentBy = keptLent(store, snapshotId);
   const access = lentBy === null ? listedComponents(store, snapshotId, ACCESS_TYPES).sort(byName) : [];
   const translations = listedComponents(store, snapshotId, TRANSLATION_TYPES).sort(byName);
-  if (lentBy === null && access.length === 0 && translations.length === 0) return;
+  // The settings of profiles go with the profiles the snapshot holds, also those a refresh took over (decision record
+  // 0178).
+  const profiles = retrievedComponents(store, snapshotId, ['Profile']).sort(byName);
+  const settings = profiles.length === 0 ? [] : listedComponents(store, snapshotId, PROFILE_SETTING_TYPES).sort(byName);
+  if (lentBy === null && access.length === 0 && translations.length === 0 && settings.length === 0) return;
   const granted = access.length === 0 ? [] : retrievedComponents(store, snapshotId, GRANTED_TYPES).sort(byName);
   const translated =
     translations.length === 0 ? [] : retrievedComponents(store, snapshotId, TRANSLATED_TYPES).sort(byName);
@@ -1564,31 +1583,33 @@ async function retrieveAccess(
     access.length + translations.length === 0 ? [] : retrievedComponents(store, snapshotId, BESIDE_TYPES).sort(byName);
   /** What is asked for with them besides the definitions of flows, each component once. */
   const besides = new Set([...granted, ...translated].map((one) => `${one.type}\n${one.fullName}`)).size;
-  if (access.length + translations.length > 0) {
+  if (access.length + translations.length + settings.length > 0) {
     progress({
       step: 'access',
       snapshot: snapshotId,
       components: access.length,
       translations: translations.length,
       granted: besides,
+      settings: settings.length,
     });
   }
   const startedAt = now();
 
-  /** The components of the four types and the translations that came back, as `Type\nName`. */
+  /** The components of the four types, the translations and the settings of profiles that came back, as `Type\nName`. */
   const cameBack = new Set<string>();
   /** The definitions of flows that came back with the four types, by the names they came back with. */
   const definitions = new Set<string>();
   let seq = 0;
   /**
-   * One kind of retrieve: the components of the four types, or the translations, each with what goes with every
-   * retrieve of it, what is kept of it, and how many of its retrieves failed in a row, so that the translations cannot
-   * cost the four types their retrieve (decision record 0161).
+   * One kind of retrieve: the components of the four types, the translations, or the settings of profiles, each with
+   * what goes with every retrieve of it, what is kept of it, how many retrieves it made, and how many of them failed in a
+   * row, so that the translations cannot cost the four types their retrieve (decision records 0161 and 0178).
    */
   interface Pass {
     readonly with: readonly ChunkMember[];
     readonly keeps: ReadonlySet<string>;
     readonly split: (members: number, said: string) => string;
+    retrieves: number;
     failures: number;
     /** The retrieves in a row whose zip file was too large to be read. */
     tooLarge: number;
@@ -1601,6 +1622,7 @@ async function retrieveAccess(
     keeps: new Set(ACCESS_TYPES),
     split: (members, said) =>
       `A retrieve of ${plural(members, 'profile, permission set or group', 'profiles, permission sets and groups')} with the components they can give access to failed and was tried again in two halves, each with all those components. ${said}`,
+    retrieves: 0,
     failures: 0,
     tooLarge: 0,
     failed: null,
@@ -1611,6 +1633,18 @@ async function retrieveAccess(
     keeps: RETRIEVE_DEPENDENT_TYPES,
     split: (members, said) =>
       `A retrieve of ${plural(members, 'translation', 'translations')} with the components they translate failed and was tried again in two halves, each with all those components. ${said}`,
+    retrieves: 0,
+    failures: 0,
+    tooLarge: 0,
+    failed: null,
+    givenUp: false,
+  };
+  const settingsPass: Pass = {
+    with: profiles,
+    keeps: new Set(PROFILE_SETTING_TYPES),
+    split: (members, said) =>
+      `A retrieve of ${plural(members, 'setting of a profile', 'settings of profiles')} with the profiles failed and was tried again in two halves, each with all the profiles. ${said}`,
+    retrieves: 0,
     failures: 0,
     tooLarge: 0,
     failed: null,
@@ -1632,6 +1666,7 @@ async function retrieveAccess(
   const take = async (pass: Pass, part: readonly ChunkMember[]): Promise<void> => {
     if (pass.givenUp || part.length === 0) return;
     seq += 1;
+    pass.retrieves += 1;
     const dir = join(workDir, `access-${String(seq)}`);
     const got = await retrieveBeside(api, [...part, ...pass.with], source, dir, tuning);
     if (got.kind !== 'got') {
@@ -1718,7 +1753,8 @@ async function retrieveAccess(
       for (const component of came) {
         for (const path of component.files) putSnapshotFile(store, snapshotId, path, got.unpacked.tree.read(path));
       }
-      // A component of the four types or a translation that its chunk did not bring is in the snapshot now.
+      // A component of the four types, a translation or a setting of a profile that its chunk did not bring is in the
+      // snapshot now.
       noteOtherNames(store, snapshotId, markRetrieved(store, snapshotId, came, { asked: part, notFound: [] }));
       refreshCoverage(store, snapshotId);
     });
@@ -1732,14 +1768,21 @@ async function retrieveAccess(
   };
   await take(accessPass, access);
   await take(translationPass, translations);
-  // What is kept of a retrieve: the four types, and the translations with the translations of fields.
-  const ofAccess = new Set([...ACCESS_TYPES, ...RETRIEVE_DEPENDENT_TYPES]);
+  await take(settingsPass, settings);
+  // What is kept of a retrieve: the four types, the translations with the translations of fields, and the settings of
+  // profiles.
+  const ofAccess = new Set([...ACCESS_TYPES, ...RETRIEVE_DEPENDENT_TYPES, ...PROFILE_SETTING_TYPES]);
 
   const { failed, givenUp } = accessPass;
   store.write(() => {
-    removeIssues(store, snapshotId, ['ACCESS_INCOMPLETE', 'FLOW_ACCESS_UNKNOWN', 'TRANSLATIONS_INCOMPLETE']);
-    // The failure of a chunk that named only components of the four types and translations, each of which the snapshot
-    // holds now.
+    removeIssues(store, snapshotId, [
+      'ACCESS_INCOMPLETE',
+      'FLOW_ACCESS_UNKNOWN',
+      'TRANSLATIONS_INCOMPLETE',
+      'PROFILE_SETTINGS_INCOMPLETE',
+    ]);
+    // The failure of a chunk that named only components of the four types, translations and settings of profiles, each
+    // of which the snapshot holds now.
     removeIssuesWhere(store, snapshotId, 'RETRIEVE_FAILED', (one) => {
       const names = one.details?.['components'];
       if (!Array.isArray(names) || names.length === 0 || one.details?.['count'] !== names.length) return false;
@@ -1788,10 +1831,10 @@ async function retrieveAccess(
       .filter((names) => !names.some((name) => definitions.has(name)))
       .map((names) => names.at(-1) ?? '')
       .sort(byCodeUnit);
-    const profiles = held
+    const profilesBack = held
       .filter((one) => one.type === 'Profile' && cameBack.has(`${one.type}\n${one.fullName}`))
       .map((one) => `${one.type} ${one.fullName}`);
-    const flowGap = withoutDefinition.length > 0 && profiles.length > 0;
+    const flowGap = withoutDefinition.length > 0 && profilesBack.length > 0;
     // A translation that did not come back holds what its chunk gave (decision record 0161).
     const heldTranslations = heldComponents(store, snapshotId, TRANSLATION_TYPES).sort(byName);
     const staleTranslations = heldTranslations
@@ -1818,8 +1861,34 @@ async function retrieveAccess(
         },
       );
     }
+    // A setting of a profile that did not come back holds what its chunk gave (decision record 0178).
+    const heldSettings = settings.length === 0 ? [] : heldComponents(store, snapshotId, PROFILE_SETTING_TYPES).sort(byName);
+    const staleSettings = heldSettings
+      .filter((one) => !cameBack.has(`${one.type}\n${one.fullName}`))
+      .map((one) => `${one.type} ${one.fullName}`);
+    if (staleSettings.length > 0) {
+      const staleTypes = [...new Set(staleSettings.map((one) => one.slice(0, one.indexOf(' '))))].sort(byCodeUnit);
+      const one = staleSettings.length === 1;
+      const { failed: lastFailed, givenUp: gaveUp } = settingsPass;
+      const why =
+        (lastFailed === null ? '' : ` The last retrieve that failed: ${asSentence(lastFailed.said)}`) +
+        (gaveUp ? ' After it, the rest was not asked for.' : '');
+      issue(
+        store,
+        snapshotId,
+        'warning',
+        'PROFILE_SETTINGS_INCOMPLETE',
+        `${plural(staleSettings.length, 'setting of a profile', 'settings of profiles')} of the ${staleTypes.length === 1 ? 'type' : 'types'} ${andList(staleTypes)} did not come back with the profiles in a retrieve of the settings, so ${one ? 'it' : 'they'} may be held as ${one ? 'its' : 'their'} chunk gave ${one ? 'it' : 'them'}, which the org may hand out otherwise without the profiles.${why} The first: ${staleSettings[0] ?? ''}`,
+        {
+          types: staleTypes,
+          ...named(staleSettings),
+          givenUp: gaveUp,
+          ...(lastFailed === null ? {} : { said: lastFailed.said, code: lastFailed.code }),
+        },
+      );
+    }
     if (flowGap) {
-      const one = profiles.length === 1;
+      const one = profilesBack.length === 1;
       const leftOut = readCoverage(store, snapshotId).some(
         (type) => type.type === 'FlowDefinition' && type.listing === 'excluded',
       );
@@ -1831,10 +1900,10 @@ async function retrieveAccess(
         snapshotId,
         'warning',
         'FLOW_ACCESS_UNKNOWN',
-        `${plural(profiles.length, 'profile', 'profiles')} came back from the retrieve of the access components without the ${withoutDefinition.length === 1 ? 'definition' : 'definitions'} of ${plural(withoutDefinition.length, 'flow', 'flows')}, so ${one ? 'it' : 'they'} may lack ${one ? 'its' : 'their'} access to ${withoutDefinition.length === 1 ? 'it' : 'them'}: a profile of the test org came back with its entries for flows only where the retrieve held their definitions. ${why} The first flow: ${withoutDefinition[0] ?? ''}`,
+        `${plural(profilesBack.length, 'profile', 'profiles')} came back from the retrieve of the access components without the ${withoutDefinition.length === 1 ? 'definition' : 'definitions'} of ${plural(withoutDefinition.length, 'flow', 'flows')}, so ${one ? 'it' : 'they'} may lack ${one ? 'its' : 'their'} access to ${withoutDefinition.length === 1 ? 'it' : 'them'}: a profile of the test org came back with its entries for flows only where the retrieve held their definitions. ${why} The first flow: ${withoutDefinition[0] ?? ''}`,
         {
           types: ['Profile'],
-          ...named(profiles),
+          ...named(profilesBack),
           flows: withoutDefinition.slice(0, NAMES_PER_ISSUE),
           flowCount: withoutDefinition.length,
           excluded: leftOut,
@@ -1850,7 +1919,7 @@ async function retrieveAccess(
       `, but ${plural(profileCount, 'profile', 'profiles')} may lack ${profileCount === 1 ? 'its' : 'their'} access to ${plural(flowCount, 'flow', 'flows')}`;
     const lentGap = lentGaps[0]?.details;
     const but = flowGap
-      ? gapOf(profiles.length, withoutDefinition.length)
+      ? gapOf(profilesBack.length, withoutDefinition.length)
       : lentGap !== undefined && lentGap !== null
         ? gapOf(Number(lentGap['count'] ?? 0), Number(lentGap['flowCount'] ?? 0))
         : '';
@@ -1897,17 +1966,30 @@ async function retrieveAccess(
     const asked =
       count === 0
         ? ''
-        : `${askedFor} ${count === 1 ? 'was' : 'were'} asked for again with the ${plural(besides, 'component', 'components')} ${they} ${does}${beside.length === 0 ? '' : ` and ${plural(beside.length, 'definition of a flow', 'definitions of flows')}`}, in ${plural(seq, 'retrieve', 'retrieves')}.`;
+        : `${askedFor} ${count === 1 ? 'was' : 'were'} asked for again with the ${plural(besides, 'component', 'components')} ${they} ${does}${beside.length === 0 ? '' : ` and ${plural(beside.length, 'definition of a flow', 'definitions of flows')}`}, in ${plural(accessPass.retrieves + translationPass.retrieves, 'retrieve', 'retrieves')}.`;
+    const settingTypes = [...new Set(settings.map((one) => one.type))].sort(byCodeUnit);
+    const settingsWhole = heldSettings.length - staleSettings.length;
+    const settingsCame =
+      heldSettings.length === 0
+        ? ` The snapshot holds ${settings.length === 1 ? 'no such setting' : 'none of them'}.`
+        : staleSettings.length === 0 && heldSettings.length === settings.length
+          ? ` ${heldSettings.length === 1 ? 'It' : 'Each'} came back.`
+          : ` Of the ${plural(heldSettings.length, 'setting', 'settings')} the snapshot holds, ${String(settingsWhole)} came back.`;
+    const settingsAsked =
+      settings.length === 0
+        ? ''
+        : `${ofTypes(settings.length, ['setting of a profile', 'settings of profiles'], settingTypes)} ${settings.length === 1 ? 'was' : 'were'} asked for again with the ${plural(profiles.length, 'profile', 'profiles')} the snapshot holds, in ${plural(settingsPass.retrieves, 'retrieve', 'retrieves')}.${settingsCame}`;
     const lent =
       lentBy === null
         ? ''
         : `${plural(held.length, 'component', 'components')} of the four types ${held.length === 1 ? 'was' : 'were'} taken over from snapshot #${String(lentBy)}, which the snapshot refreshes, and not asked for again.`;
+    const said = `${lent}${lent !== '' && asked !== '' ? ' ' : ''}${asked}${holds}${translationsCame}`;
     issue(
       store,
       snapshotId,
       'info',
       'ACCESS_RETRIEVED',
-      `${lent}${lent !== '' && asked !== '' ? ' ' : ''}${asked}${holds}${translationsCame} ${took(startedAt, endedAt)}`,
+      `${settingsAsked === '' ? said : said === '' ? settingsAsked : `${said} ${settingsAsked}`} ${took(startedAt, endedAt)}`,
       {
         ...(lentBy === null ? {} : { takenOverFrom: lentBy, takenOver: held.length }),
         asked: access.length,
@@ -1919,6 +2001,9 @@ async function retrieveAccess(
         translations: translations.length,
         translationsHeld: heldTranslations.length,
         translationsWhole,
+        settings: settings.length,
+        settingsHeld: heldSettings.length,
+        settingsWhole,
         startedAt,
         endedAt,
       },
@@ -2343,6 +2428,8 @@ function finish(store: Store, snapshotId: number): void {
     const incomplete = typesOf('ACCESS_INCOMPLETE');
     // The types of the translations that did not come back in that retrieve (decision record 0161).
     const untranslated = typesOf('TRANSLATIONS_INCOMPLETE');
+    // The types of the settings of profiles that did not come back with the profiles (decision record 0178).
+    const unsettled = typesOf('PROFILE_SETTINGS_INCOMPLETE');
     for (const [type, count] of [...counts].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const row = coverage.get(type);
       const notes = [row?.note ?? null];
@@ -2415,6 +2502,7 @@ function finish(store: Store, snapshotId: number): void {
       ) {
         notes.push(TRANSLATION_NOTE);
       }
+      if (unsettled.has(type)) notes.push(SETTINGS_NOTE);
       const note = notes.filter((one) => one !== null).join(' ');
       addCoverage(store, snapshotId, {
         type,
