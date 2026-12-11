@@ -6,9 +6,9 @@
  * 1. It takes a snapshot of the test org, in a folder that is removed when the step ends. That snapshot must hold the
  *    components the step changes as the repository holds them: one that holds a change already shows that a run
  *    before stopped between its two deploys, and nothing is sent.
- * 2. It deploys the components of the step "dates" changed (`CHANGES` and `changeZips` of `measure-dates.ts`): one of
- *    each type of the project that a refresh could take over but three that give access, and two fields (decision
- *    record 0174).
+ * 2. It deploys components of the step "dates" changed (`REFRESH_CHANGES` and `changeZips` of `measure-dates.ts`):
+ *    one of each type of the project that a refresh could take over but the permission sets and their group, and two
+ *    fields (decision records 0174 and 0176).
  * 3. It takes a second snapshot, which refreshes the first: it takes over each component of `DATED_TYPES` that the org
  *    lists with the id and the date of change it had, and retrieves everything else.
  * 4. It takes a whole snapshot (`full`).
@@ -55,7 +55,7 @@ import { getBlob } from '../../src/store/blobs.ts';
 import { openStore, type Store } from '../../src/store/open.ts';
 import { snapshotTree } from '../../src/store/snapshots.ts';
 import { deploy, failureLinesOf, fixtureWords, type Known } from './deploy-fixture.ts';
-import { changeZips, CHANGES, SENT } from './measure-dates.ts';
+import { changeZips, REFRESH_CHANGES, sentOf } from './measure-dates.ts';
 import { asStep } from './own-output.ts';
 import type { PublicLog } from './public-log.ts';
 import { failureLines, fixtureComponents, fixtureFiles, loginEnvironment, SOURCE, SOURCE_NAME } from './test-org.ts';
@@ -107,6 +107,40 @@ interface Taken {
   readonly ms: number;
 }
 
+/**
+ * What a snapshot does from an event of its progress to the next that is kept, as a line names it. The first event of
+ * each step is kept, but of the listing the last, after which the snapshot plans the chunks, stores the listing and
+ * takes over the files of the snapshot before. A part holds whatever the snapshot does between its two events: the
+ * part of the access components also reads the flows the snapshot holds, and the part of the descriptions asks for the
+ * list of the objects of the org and ends the snapshot. A snapshot of the step starts in a folder of its own, so none
+ * is continued (`resumed`).
+ */
+const PARTS: Readonly<Record<string, string>> = {
+  connected: 'to list the org',
+  listing: 'to plan the chunks, store the listing and take over files',
+  planned: 'to retrieve the chunks',
+  resumed: 'to retrieve the chunks',
+  access: 'to retrieve the access components and translations again',
+  'flow-versions': 'to retrieve the active versions of flows',
+  'cross-checking': 'to ask the Dependency API',
+  describing: 'to describe and list the objects and end the snapshot',
+  analysing: 'to analyse and store',
+};
+
+/**
+ * The parts of the time of a snapshot, from its start to its end in milliseconds, by the events of its progress that
+ * `marks` keeps, in their order: the time before the first is the time to open the workspace and log in, and the last
+ * lasts until the end. A step that `PARTS` does not name adds its time to the part before it.
+ */
+export function partsOf(marks: readonly (readonly [string, number])[], start: number, end: number): string {
+  const kept = marks.filter(([step]) => PARTS[step] !== undefined);
+  const parts = [`${seconds((kept[0]?.[1] ?? end) - start)} s to open the workspace and log in`];
+  kept.forEach(([step, at], index) => {
+    parts.push(`${seconds((kept[index + 1]?.[1] ?? end) - at)} s ${PARTS[step] ?? ''}`);
+  });
+  return parts.join(', ');
+}
+
 /** What the store holds of one snapshot: the content of each file by its path, and the components it took over. */
 export interface Held {
   /** The blob of each file, by its path. */
@@ -140,7 +174,7 @@ async function heldOf(store: Store, snapshotId: number): Promise<Held> {
 /** The text of each file of the changed components that a snapshot holds, by its path. */
 function changedFilesOf(store: Store, snapshotId: number): Map<string, string> {
   const texts = new Map<string, string>();
-  for (const one of CHANGES) {
+  for (const one of REFRESH_CHANGES) {
     const [row] = store.all(
       'SELECT blob_id FROM snapshot_file WHERE snapshot_id = ? AND path = ?',
       snapshotId,
@@ -343,7 +377,7 @@ export async function refreshOrg(
   const started = Date.now();
   let zips: Awaited<ReturnType<typeof changeZips>>;
   try {
-    zips = await changeZips();
+    zips = await changeZips(REFRESH_CHANGES);
   } catch {
     log.fail(['The changed files could not be made from the fixture project. Nothing was read or sent.']);
     return { abandoned };
@@ -354,7 +388,7 @@ export async function refreshOrg(
     fixture,
     entries,
     words: fixtureWords(),
-    counted: `Components sent: ${String(SENT.length)}. `,
+    counted: `Components sent: ${String(sentOf(REFRESH_CHANGES).length)}. `,
   };
 
   let session: OrgSession;
@@ -381,6 +415,7 @@ export async function refreshOrg(
   const take = async (what: string, full: boolean): Promise<Taken | undefined> => {
     const at = Date.now();
     let planned: Taken['planned'];
+    const marks: [string, number][] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const workspace = await openWorkspace({ root, env });
@@ -389,6 +424,10 @@ export async function refreshOrg(
         crossCheck: false,
         onProgress: (event) => {
           if (event.step === 'planned') planned = event;
+          // The first event of each step, and the last of the listing (`PARTS`).
+          const known = marks.find(([step]) => step === event.step);
+          if (known === undefined) marks.push([event.step, Date.now()]);
+          else if (event.step === 'listing') known[1] = Date.now();
         },
       });
       const late = new Promise<'late'>((resolve) => {
@@ -408,7 +447,8 @@ export async function refreshOrg(
         ]);
         return undefined;
       }
-      const ms = Date.now() - at;
+      const end = Date.now();
+      const ms = end - at;
       const status = log.name(report.snapshot.status) ?? 'in a state that is not shown';
       log.say(
         `${what}, snapshot #${String(report.snapshot.id)}, is ${status} after ${seconds(ms)} s. ` +
@@ -420,6 +460,7 @@ export async function refreshOrg(
                 : `It refreshes snapshot #${String(planned.refreshes)}: ${String(planned.takenOver)} of them were taken over, the others retrieved in ${plural(planned.chunks, 'chunk', 'chunks')}.`) +
               ` ${sizedBy(report)}`),
       );
+      log.say(`Its time: ${partsOf(marks, at, end)}.`);
       return { report, planned, ms };
     } catch (error) {
       log.fail(failureLines(log, `${what} did not end`, error));
@@ -446,9 +487,9 @@ export async function refreshOrg(
 
   try {
     log.say(
-      'A refresh of a snapshot of the test org after components of the fixture project changed (decision records 0106, 0133 and 0174)',
+      'A refresh of a snapshot of the test org after components of the fixture project changed (decision records 0106, 0133, 0174 and 0176)',
     );
-    for (const one of CHANGES) log.say(`- ${one.type} ${one.fullName} (${one.path}): ${one.what}.`);
+    for (const one of REFRESH_CHANGES) log.say(`- ${one.type} ${one.fullName} (${one.path}): ${one.what}.`);
 
     const first = await take('The first snapshot', false);
     if (first === undefined) return { abandoned };
@@ -457,8 +498,8 @@ export async function refreshOrg(
       changedFilesOf(store, first.report.snapshot.id),
     );
     if (before === undefined) return { abandoned };
-    const absent = CHANGES.filter((one) => !before.has(one.path)).map((one) => `${one.type} ${one.fullName}`);
-    const already = CHANGES.filter((one) => before.get(one.path)?.includes(one.marker) === true).map(
+    const absent = REFRESH_CHANGES.filter((one) => !before.has(one.path)).map((one) => `${one.type} ${one.fullName}`);
+    const already = REFRESH_CHANGES.filter((one) => before.get(one.path)?.includes(one.marker) === true).map(
       (one) => `${one.type} ${one.fullName}`,
     );
     if (absent.length > 0 || already.length > 0) {
@@ -573,7 +614,7 @@ export async function refreshOrg(
     if (held === undefined) return { abandoned };
 
     const missed: string[] = [];
-    for (const one of CHANGES) {
+    for (const one of REFRESH_CHANGES) {
       const id = idOf(one.type, one.fullName);
       const takenOver = held.refresh.takenOver.has(id);
       const holdsChange = held.texts.get(one.path)?.includes(one.marker) === true;
@@ -587,7 +628,7 @@ export async function refreshOrg(
     const unchanged = fixtureComponents().filter(
       (one) =>
         DATED_TYPES.includes(one.type) &&
-        !CHANGES.some((change) => change.type === one.type && change.fullName === one.fullName),
+        !REFRESH_CHANGES.some((change) => change.type === one.type && change.fullName === one.fullName),
     );
     const notTakenOver = unchanged.filter((one) => !held.refresh.takenOver.has(idOf(one.type, one.fullName)));
     log.say(

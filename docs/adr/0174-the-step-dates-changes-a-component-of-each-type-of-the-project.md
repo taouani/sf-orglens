@@ -7,6 +7,9 @@
   with the choices the author made in building it, which the maintainer can strike)
 - Changes: [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md), whose step "dates" changed five components,
   and [0033](0033-the-test-org.md), in what the test org is sent
+- Changed by: [0176](0176-the-step-dates-changes-the-permission-sets-and-their-group.md), in point 3: the step
+  "dates" changes the permission set `Invoice_Manager`, the muting permission set `Invoice_No_Create` and their group
+  as well, and the step "refresh" sends the 23 of this record without them
 
 ## Context
 

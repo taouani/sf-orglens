@@ -23,13 +23,14 @@ name: Live org
 #           the step prints how its rows compare with the analysis. It
 #           fails when the analysis missed a reference Salesforce reports.
 #   refresh takes a snapshot of the test org, sends it the changed
-#           components of the step "dates", takes a snapshot that
-#           refreshes the first and a whole one, and sends them back
-#           as the repository holds them (decision records 0106 and
-#           0133). It prints what the refresh took over and how it
-#           compares with the whole snapshot, and fails where the
-#           refresh holds something else than the whole snapshot and
-#           the org did not change it in between. After it the org
+#           components of the step "dates" but the permission sets and
+#           their group, takes a snapshot that refreshes the first and a
+#           whole one, and sends them back as the repository holds them
+#           (decision records 0106, 0133 and 0176). It prints how long
+#           each part of each snapshot took, what the refresh took over
+#           and how it compares with the whole snapshot, and fails where
+#           the refresh holds something else than the whole snapshot
+#           and the org did not change it in between. After it the org
 #           holds the fixture project as before.
 #   chunks  takes three whole snapshots of the test org, the second with
 #           smaller chunks, and holds them against each other with the
@@ -55,12 +56,12 @@ name: Live org
 #           prints what each retrieve gives against the repository, how
 #           long it takes and how large it is, and which rows of the
 #           Dependency API have an end of these types. It writes nothing.
-#   dates   lists the test org as a snapshot does, sends it 23
+#   dates   lists the test org as a snapshot does, sends it 26
 #           components of the fixture project changed, one of each type
-#           a refresh could take over but three that give access, and
-#           two fields, lists it again, sends them back as the
-#           repository holds them, and lists it a third time (decision
-#           records 0106 and 0174). It prints which dates of change moved,
+#           a refresh could take over or that gives access, and two
+#           fields, lists it again, sends them back as the repository
+#           holds them, and lists it a third time (decision records
+#           0106, 0174 and 0176). It prints which dates of change moved,
 #           by type, and of the changed components by name. After it the
 #           org holds the fixture project as before.
 #   validate
@@ -247,7 +248,7 @@ jobs:
           ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/measure-access.ts
-      # 23 changed components and then the same as the repository holds them: two deploys of 10 minutes at most
+      # 26 changed components and then the same as the repository holds them: two deploys of 10 minutes at most
       # and three listings of the org. The tool sends nothing after 15 minutes, and stops the listing after the change
       # at 25, so that the deploy back keeps its 10 minutes.
       - name: Measure which dates of change move

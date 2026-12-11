@@ -15,9 +15,9 @@ import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { metadataFromSource, type MockMetadata } from './helpers/mock-metadata.ts';
 import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
 import { tempDirs } from './helpers/store.ts';
-import { CHANGES } from './live/measure-dates.ts';
+import { REFRESH_CHANGES as CHANGES } from './live/measure-dates.ts';
 import { publicLog, type PublicLog } from './live/public-log.ts';
-import { heldAgainstWhole, refreshOrg, type Compared, type Held } from './live/refresh-org.ts';
+import { heldAgainstWhole, partsOf, refreshOrg, type Compared, type Held } from './live/refresh-org.ts';
 import { fixtureComponents } from './live/test-org.ts';
 
 const FIXTURE = join(FIXTURES_DIR, 'billing-sfdx', 'force-app');
@@ -127,6 +127,7 @@ const shown = (text: string): string[] =>
     .replace(/took \d+\.\d s, the whole snapshot \d+\.\d s/, 'took N s, the whole snapshot N s')
     .replace(/in \d+\.\d s/g, 'in N s')
     .replace(/after \d+ seconds/g, 'after N seconds')
+    .replace(/\d+\.\d s to /g, 'N s to ')
     .split('\n');
 
 /** The deploys the mock org was sent, each as whether it held the changed class. */
@@ -134,6 +135,10 @@ const deploys = (...orgs: MockMetadata[]): boolean[] =>
   orgs
     .flatMap((org) => org.deploys)
     .map((sent) => sent.texts.get('classes/InvoiceService.cls')?.includes('// Changed by the step') === true);
+
+/** The line of the parts of the time of a snapshot of the mock org, without the times. */
+const TIME =
+  'Its time: N s to open the workspace and log in, N s to list the org, N s to plan the chunks, store the listing and take over files, N s to retrieve the chunks, N s to retrieve the access components and translations again, N s to describe and list the objects and end the snapshot, N s to analyse and store.';
 
 describe('refreshing a snapshot of the test org after components changed', { timeout: 120_000 }, () => {
   it('takes a snapshot, sends the components changed, refreshes it, takes a whole one, sends them back and compares', async () => {
@@ -148,10 +153,15 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     // The components changed, then as the repository holds them, and the org holds the project as it is again.
     expect(deploys(asIs, changed)).toEqual([true, false]);
     expect(mock.metadata).toBe(asIs);
+    // Both deploys hold the profile and no permission set, muting permission set or group (decision record 0176).
+    for (const sent of [...asIs.deploys, ...changed.deploys]) {
+      expect(sent.files).toContain('profiles/Billing_Clerk.profile');
+      expect(sent.files.filter((file) => /^(muting)?permissionset(group)?s\//.test(file))).toEqual([]);
+    }
 
     const lines = shown(text());
-    expect(lines.slice(0, 2 + CHANGES.length)).toEqual([
-      'A refresh of a snapshot of the test org after components of the fixture project changed (decision records 0106, 0133 and 0174)',
+    expect(lines.slice(0, 3 + CHANGES.length)).toEqual([
+      'A refresh of a snapshot of the test org after components of the fixture project changed (decision records 0106, 0133, 0174 and 0176)',
       '- ApexClass InvoiceService (classes/InvoiceService.cls): a comment line is added at its end.',
       '- CustomField Invoice__c.Amount__c (objects/Invoice__c/fields/Amount__c.field-meta.xml): its label is changed.',
       '- CustomField Account.Credit_Limit__c (objects/Account/fields/Credit_Limit__c.field-meta.xml): its label is changed.',
@@ -160,7 +170,10 @@ describe('refreshing a snapshot of the test org after components changed', { tim
       // The others of the step "dates", whose test holds their lines.
       ...CHANGES.slice(5).map((one) => `- ${one.type} ${one.fullName} (${one.path}): ${one.what}.`),
       'The first snapshot, snapshot #1, is complete after N s. The org lists 186 components. They were retrieved in 1 chunk. The chunks were planned by the estimates of the types.',
+      TIME,
     ]);
+    // Each snapshot says what took its time.
+    expect(lines.filter((line) => line.startsWith('Its time: '))).toEqual([TIME, TIME, TIME]);
     expect(lines).toContain(
       'The refresh, snapshot #2, is complete after N s. The org lists 186 components. It refreshes snapshot #1: 41 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #1, which held 60 of the 60 components retrieved by name.',
     );
@@ -606,5 +619,27 @@ describe('the refresh held against the whole snapshot', () => {
       fixture,
     );
     expect(faults).toEqual(['the number of components or references the analyses found, where no component differs']);
+  });
+});
+
+describe('the parts of the time of a snapshot', () => {
+  it('names the time from each event that is kept to the next, and from the last to the end', () => {
+    const marks = [
+      ['connected', 1_000],
+      ['listing', 3_000],
+      ['planned', 3_500],
+      ['retrieved', 9_000],
+      ['access', 20_000],
+      ['flow-versions', 26_000],
+      ['describing', 27_000],
+      ['analysing', 30_000],
+    ] as const;
+    expect(partsOf(marks, 0, 41_000)).toBe(
+      '1.0 s to open the workspace and log in, 2.0 s to list the org, 0.5 s to plan the chunks, store the listing and take over files, 16.5 s to retrieve the chunks, 6.0 s to retrieve the access components and translations again, 1.0 s to retrieve the active versions of flows, 3.0 s to describe and list the objects and end the snapshot, 11.0 s to analyse and store',
+    );
+  });
+
+  it('counts the whole time as opening and logging in where no event came', () => {
+    expect(partsOf([], 0, 2_500)).toBe('2.5 s to open the workspace and log in');
   });
 });

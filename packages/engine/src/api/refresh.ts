@@ -98,7 +98,7 @@ const idOf = (member: ChunkMember): string => `${member.type}\n${member.fullName
  * The components a refresh of the snapshot `before` takes over, in the order of `listed`: each of `DATED_TYPES` that
  * the org lists now with the id and the date of change it listed it with then, where that is a date, and that the
  * snapshot before holds under that name, with files that are its own. A component of a managed package installed in
- * the org is retrieved every time: the test org has none, so no date of one was seen to move.
+ * the org is retrieved every time: no run measured whether its date moves where the package is upgraded.
  */
 export async function unchangedSince(
   store: Store,

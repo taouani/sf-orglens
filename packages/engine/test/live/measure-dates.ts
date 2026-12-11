@@ -1,7 +1,7 @@
 /**
  * A step of the live-org workflow: measures which dates of change the listing of the test org moves when a component
- * changes, for decision records 0106 and 0174 (work package 2 of Phase 4, and steps 2 and 3 of the faster refresh of
- * record 0150).
+ * changes, for decision records 0106, 0174 and 0176 (work package 2 of Phase 4, and steps 2 and 3 of the faster
+ * refresh of record 0150).
  *
  * A refresh of a snapshot retrieves what the org lists with another date of change than before, and trusts the date
  * only for the types where the test org shows that it moves (record 0106). Nothing in the test org changes otherwise,
@@ -16,14 +16,15 @@
  * Lightning web component. Record 0174 adds one of each other such type the project holds: a trigger, a Visualforce
  * page and component, an Aura component, an application, a label, a record of custom metadata, a custom permission,
  * an email template and its folder, an external and a named credential, a Lightning page, a global value set, a quick
- * action, a report type, a field update of workflow rules, and a profile, whose date step 3 of record 0150 needs. Code
- * gets a comment, and metadata a changed description, label or name. Four types are parts of the file of another,
- * whose date a refresh goes by as well: the two fields, the validation rule, the label and the field update. The
- * project holds types with no such component: a tab, whose only text is its motif, of which the values the org takes
- * are not written down here; flows, since every deploy of a flow leaves a version of it in the org; a permission set,
- * its group and a muting permission set, since a change of a set that a group holds makes Salesforce calculate the
- * group again, which step 3 measures with a refresh of its own; and the other parts of an object and of a file of
- * workflow rules, rules, alerts, tasks and outbound messages, which come with it.
+ * action, a report type, a field update of workflow rules, and a profile, whose date step 3 of record 0150 needs.
+ * Record 0176 adds the other three types that give access, for step 3: a permission set and a muting permission set,
+ * which the group of the project holds, and the group. Code gets a comment, and metadata a changed description, label
+ * or name. Four types are parts of the file of another, whose date a refresh goes by as well: the two fields, the
+ * validation rule, the label and the field update. The project holds types with no such component: a tab, whose only
+ * text is its motif, of which the values the org takes are not written down here; flows, since every deploy of a flow
+ * leaves a version of it in the org; and the other parts of an object and of a file of workflow rules, rules, alerts,
+ * tasks and outbound messages, which come with it. The step "refresh" sends the changes but the permission sets and
+ * the group (`REFRESH_CHANGES`): a change of a set that a group holds makes Salesforce calculate the group again.
  *
  * What is sent: each component with the other files that are its own, as they are, for each object a file that holds
  * only its changed parts, and the files of the labels and of the workflow rules of `Invoice_Line__c` whole. The
@@ -377,7 +378,49 @@ export const CHANGES: readonly Change[] = [
     'description',
     'Enters invoices of the standard record type. Sees no credit note.',
   ),
+  retold(
+    {
+      type: 'PermissionSet',
+      fullName: 'Invoice_Manager',
+      path: 'permissionsets/Invoice_Manager.permissionset-meta.xml',
+      sentAs: 'permissionsets/Invoice_Manager.permissionset',
+      why: 'a permission set that a group holds',
+    },
+    'description',
+    'Everything on invoices and their lines. Grants no access to Unused_Field__c.',
+  ),
+  retold(
+    {
+      type: 'MutingPermissionSet',
+      fullName: 'Invoice_No_Create',
+      path: 'mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml',
+      sentAs: 'mutingpermissionsets/Invoice_No_Create.mutingpermissionset',
+      why: 'a muting permission set that a group holds',
+    },
+    'label',
+    'Invoice No Create',
+  ),
+  retold(
+    {
+      type: 'PermissionSetGroup',
+      fullName: 'Billing_Team',
+      path: 'permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml',
+      sentAs: 'permissionsetgroups/Billing_Team.permissionsetgroup',
+      why: 'the permission set group that holds them',
+    },
+    'description',
+    'Manages and reads invoices, and creates none: Invoice_No_Create mutes it.',
+  ),
 ];
+
+/**
+ * The types of `CHANGES` that a permission set group holds, or that is the group. A change of one of them makes
+ * Salesforce calculate the group again (decision record 0176), so the step "refresh" does not send them.
+ */
+const OF_GROUPS: readonly string[] = ['MutingPermissionSet', 'PermissionSet', 'PermissionSetGroup'];
+
+/** The changed components that the step "refresh" sends: those of `CHANGES` but the permission sets and their group. */
+export const REFRESH_CHANGES: readonly Change[] = CHANGES.filter((one) => !OF_GROUPS.includes(one.type));
 
 /** A component whose file holds a changed part, whose date is watched as well, and what it is. */
 interface Parent {
@@ -404,10 +447,14 @@ const seconds = (ms: number): string => (ms / 1000).toFixed(1);
 const minutes = (ms: number): string => plural(Math.round(ms / 60_000), 'minute', 'minutes');
 const flag = (value: unknown): boolean => value === true || value === 'true';
 
-/** What the manifest of each of the two deploys names, as `Type:FullName`, sorted. */
-export const SENT: readonly string[] = [
-  ...new Set(CHANGES.flatMap((one) => [one.namedAs ?? idOf(one.type, one.fullName), ...(one.alsoSent ?? [])])),
-].sort(byCodeUnit);
+/** What the manifest of each of the two deploys of these changes names, as `Type:FullName`, sorted. */
+export const sentOf = (changes: readonly Change[]): readonly string[] =>
+  [...new Set(changes.flatMap((one) => [one.namedAs ?? idOf(one.type, one.fullName), ...(one.alsoSent ?? [])]))].sort(
+    byCodeUnit,
+  );
+
+/** What the manifest of each of the two deploys of the step names, as `Type:FullName`, sorted. */
+export const SENT: readonly string[] = sentOf(CHANGES);
 
 /** The members a manifest names, as `Type:FullName`, sorted. */
 export function membersOf(manifest: string): string[] {
@@ -439,13 +486,15 @@ export function partsOnly(text: string, parts: readonly string[]): string {
  * that a project that does not fit fails before anything is sent. In the first, the file of each component holds its
  * change, and in the second it does not.
  */
-export async function changeZips(): Promise<{ changed: Buffer; back: Buffer; entries: Set<string> }> {
+export async function changeZips(
+  changes: readonly Change[] = CHANGES,
+): Promise<{ changed: Buffer; back: Buffer; entries: Set<string> }> {
   const { ComponentSet, MetadataConverter } = await loadSourceLibrary();
   const project = JSON.parse(readFileSync(join(FIXTURE_PROJECT, 'sfdx-project.json'), 'utf8')) as {
     sourceApiVersion?: string;
   };
   const zipOf = async (dir: string, holdsChanges: boolean): Promise<{ zip: Buffer; entries: string[] }> => {
-    const set = ComponentSet.fromSource({ fsPaths: CHANGES.map((one) => join(dir, 'main/default', one.path)) });
+    const set = ComponentSet.fromSource({ fsPaths: changes.map((one) => join(dir, 'main/default', one.path)) });
     if (project.sourceApiVersion !== undefined) {
       set.apiVersion = project.sourceApiVersion;
       set.sourceApiVersion = project.sourceApiVersion;
@@ -454,15 +503,16 @@ export async function changeZips(): Promise<{ changed: Buffer; back: Buffer; ent
     if (converted.zipBuffer === undefined) throw new Error('The changed files could not be converted.');
     const archive = await JSZip.loadAsync(converted.zipBuffer);
     const named = membersOf((await archive.file('package.xml')?.async('string')) ?? '');
-    if (named.join('\n') !== SENT.join('\n')) throw new Error('The manifest does not name the changed components.');
+    if (named.join('\n') !== sentOf(changes).join('\n'))
+      throw new Error('The manifest does not name the changed components.');
     for (const object of OBJECTS) {
       const path = `objects/${object}.object`;
       const text = await archive.file(path)?.async('string');
       if (text === undefined) throw new Error('The file of an object is missing.');
-      const parts = CHANGES.filter((one) => one.sentAs === path).map((one) => one.fullName.slice(object.length + 1));
+      const parts = changes.filter((one) => one.sentAs === path).map((one) => one.fullName.slice(object.length + 1));
       archive.file(path, partsOnly(text, parts));
     }
-    for (const one of CHANGES) {
+    for (const one of changes) {
       const text = await archive.file(one.sentAs)?.async('string');
       if (text?.includes(one.marker) !== holdsChanges) {
         throw new Error(`The zip file does not hold ${one.sentAs} as expected.`);
@@ -475,7 +525,7 @@ export async function changeZips(): Promise<{ changed: Buffer; back: Buffer; ent
   const copy = mkdtempSync(join(tmpdir(), 'orglens-dates-'));
   try {
     cpSync(FIXTURE_DIR, copy, { recursive: true });
-    for (const one of CHANGES) {
+    for (const one of changes) {
       const file = join(copy, 'main/default', one.path);
       writeFileSync(file, one.change(readFileSync(file, 'utf8')));
     }
@@ -877,7 +927,7 @@ export async function measureDates(
   const counter = { requests: 0 };
   try {
     log.say(
-      'Which dates of change the listing of the test org moves when a component changes (decision records 0106 and 0174)',
+      'Which dates of change the listing of the test org moves when a component changes (decision records 0106, 0174 and 0176)',
     );
     for (const one of CHANGES) {
       log.say(`- ${one.type} ${one.fullName} (${one.path}), ${one.why}: ${one.what}.`);
