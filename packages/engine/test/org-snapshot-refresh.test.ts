@@ -33,9 +33,10 @@ const CONFIG = `schema_version = 1\n\n[sources.prod]\nkind = "org"\norg_id = "${
 const LATER = '2026-03-01T10:00:00.000Z';
 /** The date the test org gives a component it has no date for. */
 const NO_DATE = '1970-01-01T00:00:00.000Z';
-/** The classes and the Lightning web components of the fixture project, which the org lists. */
+/** The classes of the fixture project, which the org lists. */
 const CLASSES = 36;
-const BUNDLES = 2;
+/** The components of the fixture project of the types a refresh takes over (`DATED_TYPES`), the classes among them. */
+const DATED = 56;
 
 const dirs = tempDirs();
 const copies = tempDirs();
@@ -138,6 +139,12 @@ const chunkRetrieves = (): string[][] =>
       !members.some((member) => member.startsWith('ApexClass:')) ||
       !members.every((member) => OF_ACCESS.has(member.slice(0, member.indexOf(':')))),
   );
+
+/** The members of each retrieve of the access components, sorted. */
+const accessRetrieves = (): string[][] => {
+  const chunks = chunkRetrieves();
+  return metadata.retrieves.filter((members) => !chunks.includes(members)).map((members) => [...members].sort());
+};
 
 /** The members of these types among a list of members. */
 const ofTypes = (members: readonly string[], types: readonly string[]): string[] =>
@@ -247,21 +254,22 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       return whole;
     }
 
-    it('takes over the classes and bundles the org lists unchanged, and holds what a whole snapshot holds', async () => {
+    it('takes over what the org lists unchanged of the types whose dates move, and holds what a whole snapshot holds', async () => {
       const dir = workspaceDir();
       const first = await snap(dir);
       expect(first.snapshot).toMatchObject({ id: 1, status: 'complete', refreshedFrom: null, takenOver: 0 });
       expect(codesOf(first).filter((code) => code.includes('REFRESHED'))).toEqual([]);
       const [wholeChunk = []] = chunkRetrieves();
+      const wholeAccess = accessRetrieves();
+      expect(wholeAccess).toHaveLength(1);
 
-      // The changes of the step "dates" of "Live org", each with a new date, as the test org gave the five of run 39. The
-      // date of the object of a changed field or rule does not move. Another trigger and a flow change too, without a
-      // new date: their types are retrieved every time.
+      // The changes of the step "dates" of "Live org", each with a new date, as the test org gave them in run 60, but
+      // the global value set, whose date did not move there. The date of the object of a changed field or rule does not
+      // move. A flow changes too, without a new date. A global value set and a flow are retrieved every time.
       for (const one of CHANGES) {
         changeFile(one.path, one.change);
-        metadata.modifiedAt.set(`${one.type}:${one.fullName}`, LATER);
+        if (one.type !== 'GlobalValueSet') metadata.modifiedAt.set(`${one.type}:${one.fullName}`, LATER);
       }
-      changeFile('triggers/InvoiceTrigger.trigger', commented);
       changeFile('flows/Invoice_After_Save.flow-meta.xml', (text) =>
         text.replace('<label>Invoice After Save</label>', '<label>Invoice After Save (changed)</label>'),
       );
@@ -269,7 +277,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const events: SnapshotProgress[] = [];
       const refresh = await snap(dir, { onProgress: (event) => events.push(event) });
 
-      const unchanged = CLASSES + BUNDLES - 2;
+      // A component of each type a refresh takes over changed.
+      const changedDated = CHANGES.filter((one) => DATED_TYPES.includes(one.type));
+      const unchanged = DATED - changedDated.length;
       expect(refresh.snapshot).toMatchObject({ id: 2, status: 'complete', refreshedFrom: 1, takenOver: unchanged });
       expect(events.find((event) => event.step === 'planned')).toEqual({
         step: 'planned',
@@ -279,15 +289,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         refreshes: 1,
         takenOver: unchanged,
       });
-      // The chunk asks for the changed class and bundle, and for no other class or bundle: the rest it asks for as a
-      // whole snapshot does.
+      // The chunk asks for the changed components of the types a refresh takes over, and for no other of those types: the
+      // rest it asks for as a whole snapshot does.
       const [chunk = [], ...others] = chunkRetrieves();
       expect(others).toEqual([]);
-      expect(ofTypes(chunk, DATED_TYPES)).toEqual([
-        'ApexClass:InvoiceService',
-        'LightningComponentBundle:invoiceBadge',
-      ]);
-      expect(ofTypes(wholeChunk, DATED_TYPES)).toHaveLength(CLASSES + BUNDLES);
+      // A retrieve names the folder as a template, as a manifest does.
+      expect(ofTypes(chunk, DATED_TYPES).sort()).toEqual(
+        changedDated.map((one) => one.namedAs ?? `${one.type}:${one.fullName}`).sort(),
+      );
+      expect(ofTypes(wholeChunk, DATED_TYPES)).toHaveLength(DATED);
       expect(chunk).toEqual(
         wholeChunk.filter(
           (member) => !DATED_TYPES.includes(member.slice(0, member.indexOf(':'))) || chunk.includes(member),
@@ -296,9 +306,25 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(takenOver(dir, 2)).toHaveLength(unchanged);
       expect(takenOver(dir, 2)).not.toContain('ApexClass:InvoiceService');
       expect(issueOf(refresh, 'SNAPSHOT_REFRESHED')).toEqual({
-        message: `The snapshot refreshes snapshot #1. ${String(unchanged)} components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 35 of the type ApexClass and 1 of the type LightningComponentBundle. What else the org lists was retrieved.`,
-        details: { snapshot: 1, takenOver: unchanged, types: { ApexClass: 35, LightningComponentBundle: 1 } },
+        message: `The snapshot refreshes snapshot #1. ${String(unchanged)} components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 35 of the type ApexClass, 1 of the type ApexPage, 2 of the type ApexTrigger, 1 of the type AuraDefinitionBundle, 1 of the type EmailTemplate and 1 of the type LightningComponentBundle. What else the org lists was retrieved.`,
+        details: {
+          snapshot: 1,
+          takenOver: unchanged,
+          types: {
+            ApexClass: 35,
+            ApexPage: 1,
+            ApexTrigger: 2,
+            AuraDefinitionBundle: 1,
+            EmailTemplate: 1,
+            LightningComponentBundle: 1,
+          },
+        },
       });
+      // The retrieve of the access components asks for what a whole snapshot asks for, also for the classes and the
+      // page that were taken over, so that the profile holds their entries.
+      expect(accessRetrieves()).toEqual(wholeAccess);
+      expect(wholeAccess[0]).toContain('ApexPage:InvoiceDetail');
+      expect(takenOver(dir, 2)).toContain('ApexPage:InvoiceDetail');
       expect(refresh.types.find((type) => type.type === 'ApexClass')).toMatchObject({
         listed: CLASSES,
         retrieved: CLASSES,
@@ -311,7 +337,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       for (const path of [
         'classes/InvoiceService.cls',
         'lwc/invoiceBadge/invoiceBadge.js',
-        'triggers/InvoiceTrigger.trigger',
+        'triggers/InvoiceLineTrigger.trigger',
+        'pages/InvoiceList.page',
+        'aura/invoiceNudge/invoiceNudgeController.js',
+        'email/Billing/Invoice_Overdue.email',
       ]) {
         expect(files[path], path).toBe(readFileSync(join(FOLDER, 'main/default', path), 'utf8'));
       }
@@ -322,10 +351,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(changes.components.filter((one) => one.change === 'changed').map((one) => one.key)).toEqual(
         expect.arrayContaining([
           'ApexClass:invoiceservice',
-          'ApexTrigger:invoicetrigger',
+          'ApexTrigger:invoicelinetrigger',
           'CustomField:account.credit_limit__c',
           'CustomField:invoice__c.amount__c',
           'Flow:invoice_after_save',
+          'GlobalValueSet:billing_region',
           'LightningComponentBundle:invoicebadge',
           'ValidationRule:invoice__c.paid_requires_paid_date',
         ]),
@@ -369,9 +399,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
       metadata.retrieves.length = 0;
       const refresh = await snap(dir, { tuning });
-      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: CLASSES + BUNDLES - 1 });
+      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED - 1 });
       const sized = chunkRetrieves();
-      const taken = new Set(takenOver(dir, 2));
+      // A retrieve names the folder of email templates as a template, as a manifest does.
+      const taken = new Set(takenOver(dir, 2).map((id) => id.replace(/^EmailFolder:/, 'EmailTemplate:')));
       // Each member that is not taken over is asked for once, and the chunks are fewer: a profile, a layout and a flow
       // are one file each, which the estimates put at more.
       expect(sized.flat().sort()).toEqual(
@@ -405,7 +436,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       );
       metadata.retrieves.length = 0;
       const unsized = await snap(dir, { tuning });
-      expect(unsized.snapshot).toMatchObject({ refreshedFrom: whole.snapshot.id, takenOver: CLASSES + BUNDLES });
+      expect(unsized.snapshot).toMatchObject({ refreshedFrom: whole.snapshot.id, takenOver: DATED });
       expect(issueOf(unsized, 'CHUNKS_SIZED')).toBeUndefined();
       expect(chunkRetrieves().length).toBeGreaterThan(sized.length);
     });
@@ -417,10 +448,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The date of change is trusted: a class whose date did not move is not retrieved, also by a refresh of a refresh.
       changeFile('classes/InvoiceService.cls', commented);
       const refresh = await snap(dir);
-      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: CLASSES + BUNDLES });
+      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED });
       expect(filesOf(dir, 2)['classes/InvoiceService.cls']).toBe(before);
       const again = await snap(dir);
-      expect(again.snapshot).toMatchObject({ id: 3, refreshedFrom: 2, takenOver: CLASSES + BUNDLES });
+      expect(again.snapshot).toMatchObject({ id: 3, refreshedFrom: 2, takenOver: DATED });
       expect(filesOf(dir, 3)['classes/InvoiceService.cls']).toBe(before);
       expect(filesOf(dir, 3)).toEqual(filesOf(dir, 1));
 
@@ -431,7 +462,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         readFileSync(join(FOLDER, 'main/default/classes/InvoiceService.cls'), 'utf8'),
       );
       // The next refresh takes over from the whole snapshot.
-      expect((await snap(dir)).snapshot).toMatchObject({ id: 5, refreshedFrom: 4, takenOver: CLASSES + BUNDLES });
+      expect((await snap(dir)).snapshot).toMatchObject({ id: 5, refreshedFrom: 4, takenOver: DATED });
       expect(filesOf(dir, 5)).toEqual(filesOf(dir, 4));
     });
 
@@ -460,7 +491,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(refresh.snapshot).toMatchObject({
         status: 'complete',
         refreshedFrom: 1,
-        takenOver: CLASSES + BUNDLES - asked.length,
+        takenOver: DATED - asked.length,
       });
       // A partial snapshot is refreshed as any other.
       expect(codesOf(refresh)).not.toContain('error NOT_RETRIEVED');
@@ -497,7 +528,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           'The snapshot before this one, #2, was read with version 65.0 of the Metadata API, and the org is read with version 66.0 now, in which a file can differ. So this snapshot does not refresh it, and retrieved every component.',
         details: { snapshot: 2, reason: 'api', apiVersion: '65.0' },
       });
-      expect(ofTypes(chunkRetrieves().at(-1) ?? [], DATED_TYPES)).toHaveLength(CLASSES + BUNDLES);
+      expect(ofTypes(chunkRetrieves().at(-1) ?? [], DATED_TYPES)).toHaveLength(DATED);
       // A snapshot that was given up is no snapshot before: the one before it is.
       writing(dir, (store) => store.run("UPDATE snapshot SET status = 'failed' WHERE id = 3"));
       const afterGivenUp = await snap(dir);
@@ -514,7 +545,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
       metadata.hold = true;
       await expect(snap(dir, { tuning: { jobMs: 20 } })).rejects.toThrow(/did not end/);
-      expect(takenOver(dir, 2)).toHaveLength(CLASSES + BUNDLES - 1);
+      expect(takenOver(dir, 2)).toHaveLength(DATED - 1);
       metadata.hold = false;
       metadata.retrieves.length = 0;
       const events: string[] = [];
@@ -527,7 +558,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         id: 2,
         status: 'complete',
         refreshedFrom: 1,
-        takenOver: CLASSES + BUNDLES - 1,
+        takenOver: DATED - 1,
       });
       expect(codesOf(refresh)).toEqual(expect.arrayContaining(['info SNAPSHOT_REFRESHED', 'info SNAPSHOT_RESUMED']));
       await expectSameAsWhole(dir, refresh);
@@ -541,7 +572,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       changeFile('classes/InvoiceService.cls', commented);
       metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
       const refresh = await snap(dir, { crossCheck: true });
-      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: CLASSES + BUNDLES - 1 });
+      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED - 1 });
       const whole = await snap(dir, { crossCheck: true, full: true });
       expect(whole.snapshot).toMatchObject({ id: 3, refreshedFrom: null });
       expect(refresh.crossCheck?.rows).toBe(whole.crossCheck?.rows);
@@ -555,7 +586,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await snap(dir);
       metadata.hold = true;
       await expect(snap(dir, { tuning: { jobMs: 20 } })).rejects.toThrow(/did not end/);
-      expect(takenOver(dir, 2)).toHaveLength(CLASSES + BUNDLES);
+      expect(takenOver(dir, 2)).toHaveLength(DATED);
       metadata.hold = false;
       metadata.retrieves.length = 0;
       const events: string[] = [];
@@ -563,7 +594,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(events).toContain('planned');
       expect(events).not.toContain('resumed');
       expect(whole.snapshot).toMatchObject({ id: 3, status: 'complete', refreshedFrom: null, takenOver: 0 });
-      expect(ofTypes(chunkRetrieves().flat(), DATED_TYPES)).toHaveLength(CLASSES + BUNDLES);
+      expect(ofTypes(chunkRetrieves().flat(), DATED_TYPES)).toHaveLength(DATED);
       reading(dir, (store) => {
         expect(readSnapshot(store, 'prod', 2)?.status).toBe('failed');
         expect(
@@ -575,7 +606,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ]);
       });
       // Without --full, the next snapshot refreshes the whole one, not the one that was given up.
-      expect((await snap(dir)).snapshot).toMatchObject({ id: 4, refreshedFrom: 3, takenOver: CLASSES + BUNDLES });
+      expect((await snap(dir)).snapshot).toMatchObject({ id: 4, refreshedFrom: 3, takenOver: DATED });
     });
   },
 );

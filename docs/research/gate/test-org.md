@@ -333,3 +333,70 @@ three pairs that key v5 does not hold. With it, the analysis of run 58 would mis
 Of `InvoiceAccountFilter`, the API reported no pair: the class names every field and object in texts, which the API does
 not see, as the mock org expected. Key v5 holds 186 pairs of its entries of Phase 2, of which the API reports 91, and
 269 of its entries of Phase 3, of which it reports 204.
+
+## 9. Run 59: the aggregate query counted apart, and the classes of the values that go together (record 0172)
+
+Run 59 ran the steps `deploy and read` on 11 December 2026 at 10:52 UTC, at `def7e2c`, which holds record
+[0172](../../adr/0172-a-field-of-the-object-of-an-aggregate-query.md) and the class `BillingRuleRows` of record
+[0171](../../adr/0171-the-fields-of-one-record-of-custom-metadata-go-together.md).
+
+**The deploy** `[run 59]`. It ended as `Succeeded` after 60 seconds: 173 components counted and deployed, of which 4
+were new in the org, 38 changed and 131 as they were.
+
+**The read** `[run 59]`. The snapshot took 293.0 seconds and was `partial`, as in run 58, for components that are not of
+the fixture project. The org listed 1,817 components. As in run 58, one file of the fixture project differs from the
+repository where the table of defaults does not explain it, the text of the template `Invoice_Lines_Summary`, only in
+white space, and the comparison of the engine found that template changed and 3 components the same with references
+that only one of the two analyses found, a profile and two record types.
+
+**The cross-check** `[run 59]`. The Dependency API gave 998 rows in 26 requests, and no answer shows that a row is
+missing. 374 rows were compared, which are 372 pairs: the analysis has 356, has 7 as a reference to a part of the object
+Salesforce names, does not read 3 that an expression names, gives nothing on purpose for 3 to a type of Apex that holds
+no metadata, has 1 through a lookup and 1 through an application, counts apart 1 to a field of the object of an
+aggregate query, `ApexClass:invoicelinetally -> CustomField:invoice_line__c.status__c`, and missed 0. So the pair that
+run 58 missed is counted apart, as record 0172 expected, and the three pairs to `AggregateResult` are counted as of no
+metadata. Read once more with every answer cut off at 30 rows, the rows took 161 requests, came to the
+same 998, and the engine called the reading whole.
+
+Of `BillingRuleRows`, the API reported the custom metadata type and the two fields of it that the class reads, and none
+of the four objects and fields that the records of the type name in texts, as the mock org reports them.
+
+## 10. Run 60: which dates of change move (records 0174 and 0175)
+
+Run 60 ran the step `dates` on 11 December 2026 at 13:55 UTC, at `852cd4d`, which holds record
+[0174](../../adr/0174-the-step-dates-changes-a-component-of-each-type-of-the-project.md): the step changes 23
+components of the fixture project, one of each type of the project that a refresh could take over, with two fields and
+the profile, and none of the permission set, its group and the muting permission set, which step 3 measures. It sends
+them to the test org, and sends them back as the repository holds them, with a listing of the org before and after each
+deploy.
+
+**The deploys** `[run 60]`. Both ended as `Succeeded`, after 16 and 25 seconds: 26 components counted and deployed each
+time, of which 24 changed and 2 as they were. The org listed 1,817 components of 336 types, 915 with a date of change,
+in each of the three listings, and refused to list `ContentWorkspace` each time.
+
+**The dates** `[run 60]`. 23 dates moved from each listing to the next, and no component got a new id, came or went.
+
+- The date moved with both deploys for `ApexClass`, `ApexComponent`, `ApexPage`, `ApexTrigger`,
+  `AuraDefinitionBundle`, `CustomApplication`, `CustomField` (of a custom object and of a standard object),
+  `CustomLabel`, `CustomPermission`, `EmailFolder`, `EmailTemplate`, `ExternalCredential`, `FlexiPage`,
+  `LightningComponentBundle`, `NamedCredential`, `Profile`, `QuickAction`, `ReportType`, `ValidationRule` and
+  `WorkflowFieldUpdate`, and Salesforce named each in the answers of both deploys as changed.
+- The date of the global value set `Billing_Region` did not move with either deploy, and Salesforce named it in neither
+  answer, though its description changed. The step warns of it.
+- The org lists the record of custom metadata `Billing_Rule.Default` without a date. Salesforce named it changed in both
+  answers.
+- Of the components whose file holds a changed part, the date of the object `Invoice__c` did not move with its field and
+  its validation rule, and Salesforce named it in neither answer. The object `Account` and the file of the labels have
+  no date. The date of the workflow rules of `Invoice_Line__c` moved with their field update.
+- The date of the object `Invoice_Line__c` moved with both deploys too, though no file of its folder was sent. The quick
+  action `Invoice__c.New_Line` creates its records, and its workflow rules were sent. Which of the two moved it is not
+  known `[unverified]`.
+
+The step asked the org 1,032 times and took 60.7 seconds.
+
+**What it changes** `[my reading]`. A refresh took over classes and Lightning web components only (record 0133).
+Record [0175](../../adr/0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md) adds the 13 other types
+whose date moved and that a retrieve asks for by their own name. In the listing of run 60 the 15 types hold 176 of the
+1,817 components, where the two held 48. The parts of an object, a label and a field update stay out, since the
+component a retrieve asks for is their file, and the global value set, the record of custom metadata and the profile
+stay out too. Whether a refresh of these types holds what a whole snapshot holds is for a run of the step `refresh`.

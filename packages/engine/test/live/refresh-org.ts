@@ -9,8 +9,8 @@
  * 2. It deploys the components of the step "dates" changed (`CHANGES` and `changeZips` of `measure-dates.ts`): one of
  *    each type of the project that a refresh could take over but three that give access, and two fields (decision
  *    record 0174).
- * 3. It takes a second snapshot, which refreshes the first: it takes over each class and Lightning web component that
- *    the org lists with the id and the date of change it had, and retrieves everything else.
+ * 3. It takes a second snapshot, which refreshes the first: it takes over each component of `DATED_TYPES` that the org
+ *    lists with the id and the date of change it had, and retrieves everything else.
  * 4. It takes a whole snapshot (`full`).
  * 5. It logs in again and deploys them as the repository holds them. That is sent whatever became of the steps
  *    before it, once the deploy of the changed files was begun. If the step stops in between, the next deploy of the
@@ -26,10 +26,10 @@
  * it alike: the org handed it out the same before and after the refresh. Either fails the step. A difference where the
  * first and the whole snapshot differ too is the org's, which changed the component between them, and the run does not
  * show pass mark 4 for it: the step ends with a warning. Each changed component must be in the refresh as changed, and
- * must have been retrieved: the class and the bundle among them, whose types it takes over, since their dates moved
- * with the change in run 39, and every other since it takes over no other type. The
- * refresh must take something over, and each other class and bundle of the fixture project is expected to be taken
- * over: one that is not is a warning.
+ * must have been retrieved: one of the types it takes over, since its date moved with the change in runs 39 and 60
+ * (decision record 0175), and every other since it takes over no other type. The refresh must take something over, and
+ * each other component of the fixture project of those types is expected to be taken over: one that is not is a
+ * warning.
  *
  * What is printed follows the rule of `public-log.ts`: times, numbers, codes, names of metadata types, and names and
  * paths of the fixture project. A component of the org outside the project is counted by its type and never named.
@@ -583,7 +583,7 @@ export async function refreshOrg(
       );
       if (takenOver || !holdsChange || !asWhole) missed.push(`${one.type} ${one.fullName}`);
     }
-    // Every other class and bundle of the fixture project kept its id and its date.
+    // Every other component of the fixture project of the types a refresh takes over kept its id and its date.
     const unchanged = fixtureComponents().filter(
       (one) =>
         DATED_TYPES.includes(one.type) &&
@@ -591,7 +591,7 @@ export async function refreshOrg(
     );
     const notTakenOver = unchanged.filter((one) => !held.refresh.takenOver.has(idOf(one.type, one.fullName)));
     log.say(
-      `Of the other ${plural(unchanged.length, 'class or bundle', 'classes and bundles')} of the fixture project, the refresh took over ${String(unchanged.length - notTakenOver.length)}.`,
+      `Of the other ${plural(unchanged.length, 'component', 'components')} of the fixture project of the types a refresh takes over, the refresh took over ${String(unchanged.length - notTakenOver.length)}.`,
     );
 
     let compared: { refresh: Compared; org: Compared };
@@ -638,7 +638,7 @@ export async function refreshOrg(
     } else if (notTakenOver.length > 0) {
       const names = notTakenOver.flatMap((one) => (log.clean(one.fullName) ? [`${one.type} ${one.fullName}`] : []));
       log.say(
-        `::warning::The refresh retrieved ${plural(notTakenOver.length, 'class or bundle', 'classes and bundles')} of the fixture project that did not change${names.length === 0 ? '' : `: ${listed(names.slice(0, SHOWN))}`}. The org listed ${notTakenOver.length === 1 ? 'it' : 'them'} with another id or date than in the first snapshot.`,
+        `::warning::The refresh retrieved ${plural(notTakenOver.length, 'component', 'components')} of the fixture project that did not change, of the types it takes over${names.length === 0 ? '' : `: ${listed(names.slice(0, SHOWN))}`}. The org listed ${notTakenOver.length === 1 ? 'it' : 'them'} with another id or date than in the first snapshot.`,
       );
     }
     if (missed.length > 0) {

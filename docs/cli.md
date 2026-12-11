@@ -303,20 +303,21 @@ they have below a package directory, such as `classes/Foo.cls`.
   entry for that flow: the warning `FLOW_ACCESS_UNKNOWN` names such profiles and flows, and an impact answer that
   holds one of those flows is not complete, for `--outgoing` one that holds a profile (decision record
   [0129](adr/0129-a-flow-without-its-definition-is-a-warning.md)).
-- **Translations are retrieved again, with what they translate.** As far as is known, Salesforce hands out a
-  translation with only the entries of the components of the same retrieve, as it hands out a profile. After the
-  retrieve of the access components, a snapshot retrieves every translation the org lists
-  (`CustomObjectTranslation`, `GlobalValueSetTranslation`, `StandardValueSetTranslation` and `Translations`) again, in
-  retrieves of their own, with every application, label, object, link of a page, tab, flow and its definition, value
-  set, page layout, record type, action, report type, s-control and file of workflow rules that the chunks brought
+- **Translations are retrieved again, with what they translate.** As far as is known, Salesforce hands out a translation
+  with only the entries of the components of the same retrieve, as it hands out a profile. After the retrieve of the
+  access components, a snapshot retrieves every translation the org lists (`CustomObjectTranslation`,
+  `GlobalValueSetTranslation`, `StandardValueSetTranslation` and `Translations`) again, in retrieves of their own, with
+  every application, label, object, link of a page, tab, flow and its definition, value set, page layout, record type,
+  action, report type, s-control and file of workflow rules that the snapshot holds, also one that a refresh took over
   (decision record [0161](adr/0161-a-translation-is-retrieved-again-with-what-it-translates.md)). They are split and
-  given up as the retrieves of the access components are, with a count of failures of their own, so they cannot cost
-  the profiles and permission sets their retrieve. What comes back of a translation takes the place of what its chunk
-  gave, also the file of the translation of a field that its chunk gave and that did not come back. A translation of an
-  object or of a set of values is kept only where the object or the set came back with it, or the snapshot holds none
-  of that name, and a translation only where nothing of the retrieve that cannot be read as metadata is of it. A translation that did not come back so keeps what its chunk gave: the warning
-  `TRANSLATIONS_INCOMPLETE` names it and its type has a note. The analysis reads no translation, so the warning counts
-  for no impact answer. The note `ACCESS_RETRIEVED` says how many translations came back.
+  given up as the retrieves of the access components are, with a count of failures of their own, so they cannot cost the
+  profiles and permission sets their retrieve. What comes back of a translation takes the place of what its chunk gave,
+  also the file of the translation of a field that its chunk gave and that did not come back. A translation of an object
+  or of a set of values is kept only where the object or the set came back with it, or the snapshot holds none of that
+  name, and a translation only where nothing of the retrieve that cannot be read as metadata is of it. A translation
+  that did not come back so keeps what its chunk gave: the warning `TRANSLATIONS_INCOMPLETE` names it and its type has a
+  note. The analysis reads no translation, so the warning counts for no impact answer. The note `ACCESS_RETRIEVED` says
+  how many translations came back.
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
   came back although the org had not listed them, such as an object that came for the sake of its fields
   (`UNLISTED_COMPONENTS`), a snapshot that was continued (`SNAPSHOT_RESUMED`) or given up (`SNAPSHOT_GIVEN_UP`), a
@@ -414,26 +415,32 @@ they have below a package directory, such as `classes/Foo.cls`.
 - `--restart` gives the unfinished snapshot up and takes a new one. The snapshot that was given up keeps its
   number and gets the status `failed`. An unfinished snapshot that another version of OrgLens began is given up in
   the same way, without the option.
-- **A snapshot refreshes the one before** (decision records [0106](adr/0106-a-snapshot-of-an-org-can-refresh-the-one-before.md)
-  and [0133](adr/0133-what-a-refresh-takes-over.md)). Where the latest snapshot of the source that ended, complete or
-  partial, was read from the same org, by the same version of OrgLens and with the same version of the Metadata API,
-  the org is listed as before, and a class (`ApexClass`) or a Lightning web component (`LightningComponentBundle`)
-  that the org lists with the id and the date of change it had then is not retrieved: its files are taken over from
-  that snapshot, which costs nothing in the database. Those are the types whose date moved with a change in the test
-  org, and that are retrieved on their own. Every other component is retrieved as in a whole snapshot: a component of another type, one the org
-  lists with a new id or without a date, one that did not come back then, and one of a managed package installed in
-  the org, in chunks planned of them alone. The fields and rules of an object come with their object, which is
-  retrieved every time, and so are the profiles and permission sets with every component they can give access to. The analysis reads the whole new
-  snapshot. The note `SNAPSHOT_REFRESHED` names the snapshot that was refreshed and counts per type what was taken
+- **A snapshot refreshes the one before** (decision records
+  [0106](adr/0106-a-snapshot-of-an-org-can-refresh-the-one-before.md) and
+  [0133](adr/0133-what-a-refresh-takes-over.md)). Where the latest snapshot of the source that ended, complete or
+  partial, was read from the same org, by the same version of OrgLens and with the same version of the Metadata API, the
+  org is listed as before, and a component of one of 15 types that the org lists with the id and the date of change it
+  had then is not retrieved: its files are taken over from that snapshot, which costs nothing in the database. The 15
+  types are `ApexClass`, `ApexComponent`, `ApexPage`, `ApexTrigger`, `AuraDefinitionBundle`, `CustomApplication`,
+  `CustomPermission`, `EmailFolder`, `EmailTemplate`, `ExternalCredential`, `FlexiPage`, `LightningComponentBundle`,
+  `NamedCredential`, `QuickAction` and `ReportType`: the types whose date moved with a change in the test org, and that
+  are retrieved on their own, not as a part of the file of another component, but the profile (decision record
+  [0175](adr/0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md)). Every other component is retrieved as
+  in a whole snapshot: a component of another type, one the org lists with a new id or without a date, one that did not
+  come back then, and one of a managed package installed in the org, in chunks planned of them alone. The fields and
+  rules of an object come with their object, which is retrieved every time, as are the labels and the workflow rules,
+  and so are the profiles and permission sets with every component they can give access to. The analysis reads the whole
+  new snapshot. The note `SNAPSHOT_REFRESHED` names the snapshot that was refreshed and counts per type what was taken
   over, the note of the type in the first table says how many of its components were taken over, and the JSON has
   `refreshedFrom` and `takenOver` in `snapshot`. Where the snapshot before cannot be refreshed, the note
-  `SNAPSHOT_NOT_REFRESHED` says why, and every component is retrieved. A refresh trusts the date: a class whose file
-  changed while the org kept its date is taken over as it was. `--full` retrieves every component, and the next
-  snapshot refreshes that one. A snapshot that is continued keeps what it took over when it began. With `--full`, an
-  interrupted snapshot that refreshes another is given up (`SNAPSHOT_GIVEN_UP`) and a whole one is taken. Where the
-  retrieve of the profiles and permission sets fails, a profile is kept as its chunk brought it, and so it can name
-  fewer classes in a refresh than in a whole snapshot, since the classes taken over are in no chunk:
-  `ACCESS_INCOMPLETE` names it in both.
+  `SNAPSHOT_NOT_REFRESHED` says why, and every component is retrieved. A refresh trusts the date: a component whose file
+  changed while the org kept its date is taken over as it was. `--full` retrieves every component, and the next snapshot
+  refreshes that one. A snapshot that is continued keeps what it took over when it began. With `--full`, an interrupted
+  snapshot that refreshes another is given up (`SNAPSHOT_GIVEN_UP`) and a whole one is taken. Where the retrieve of the
+  profiles and permission sets fails, a profile is kept as its chunk brought it, and so it can name fewer classes,
+  pages, applications and custom permissions in a refresh than in a whole snapshot, since those taken over are in no
+  chunk: `ACCESS_INCOMPLETE` names it in both. So it is with a translation whose retrieve fails, which can lack the
+  entries of an application, a quick action or a report type that was taken over: `TRANSLATIONS_INCOMPLETE` names it.
 - One snapshot of a source is taken at a time. A second command for the same source ends with `SNAPSHOT_RUNNING`
   and changes nothing. The lock is the file `.orglens/snapshot-<source>.lock`, which holds the id of the process.
   A lock whose process no longer exists is taken over.
