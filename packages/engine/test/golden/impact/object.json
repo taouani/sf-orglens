@@ -535,6 +535,78 @@
       "why": null
     },
     {
+      "key": "ApexClass:invoiceaccountfilter",
+      "type": "ApexClass",
+      "name": "InvoiceAccountFilter",
+      "file": "force-app/main/default/classes/InvoiceAccountFilter.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccountfilter#method:invoicesofaccount(id)",
+        "to": "CustomField:invoice__c.account__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccountFilter.cls",
+        "line": 23,
+        "column": 16
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:invoiceaccountfilter#method:invoicesofaccount(id)",
+      "type": "ApexClass",
+      "name": "InvoiceAccountFilter.invoicesOfAccount(Id)",
+      "file": "force-app/main/default/classes/InvoiceAccountFilter.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccountfilter#method:invoicesofaccount(id)",
+        "to": "CustomField:invoice__c.account__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccountFilter.cls",
+        "line": 23,
+        "column": 16
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:invoiceaccountfilter#method:linesofaccount(id)",
+      "type": "ApexClass",
+      "name": "InvoiceAccountFilter.linesOfAccount(Id)",
+      "file": "force-app/main/default/classes/InvoiceAccountFilter.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceaccountfilter#method:linesofaccount(id)",
+        "to": "CustomField:invoice__c.account__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceAccountFilter.cls",
+        "line": 27,
+        "column": 16
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "ApexClass:invoicearchive",
       "type": "ApexClass",
       "name": "InvoiceArchive",

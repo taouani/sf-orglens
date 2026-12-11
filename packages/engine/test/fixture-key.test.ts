@@ -698,20 +698,25 @@ const STANDARD_CHILD_RELATIONSHIPS: ReadonlyMap<string, ComponentKey> = new Map(
 ]);
 
 /** Whether a method of an Apex file, by its name in lower case, holds a whole word in its lines. */
-function methodHolds(file: string, method: string, word: string): boolean {
+function methodHolds(file: string, method: string, word: string, seen = new Set<string>()): boolean {
+  if (seen.has(method)) return false;
+  seen.add(method);
   const lines = readProjectFile(file).split('\n');
+  const methods = outline(file).members.flatMap(({ subs }) => {
+    const last = subs.at(-1);
+    return last?.kind === 'method' ? [last.name.toLowerCase().replace(/\(.*$/, '')] : [];
+  });
   return outline(file).members.some(({ subs, from, to }) => {
     const last = subs.at(-1);
     if (last?.kind !== 'method' || last.name.toLowerCase().replace(/\(.*$/, '') !== method) return false;
+    const body = lines
+      .slice(from - 1, to)
+      .join(' ')
+      .toLowerCase();
+    // Also through a method of the class that the method calls, which gives the text on (decision record 0170).
     return (
-      columnOf(
-        lines
-          .slice(from - 1, to)
-          .join(' ')
-          .toLowerCase(),
-        word,
-        1,
-      ) !== undefined
+      columnOf(body, word, 1) !== undefined ||
+      methods.some((other) => columnOf(body, other, 1) !== undefined && methodHolds(file, other, word, seen))
     );
   });
 }
@@ -1457,16 +1462,16 @@ describe('the answer key', () => {
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 5,
-      components: 168,
+      components: 169,
       phase1: 112,
       phase2: 238,
-      phase3: 610,
+      phase3: 620,
       phase4: 40,
       grants: 37,
       stretch: 14,
       negatives: 127,
       unknowns: 9,
-      sharing: 37,
+      sharing: 38,
       modes: 13,
       commits: 13,
       verdicts: 130,

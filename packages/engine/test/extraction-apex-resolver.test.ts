@@ -56,7 +56,7 @@ describe('the code of the Apex of the fixture project', () => {
   });
 
   it('gives every reference of the key of a field, a variable, a token, DML, a query and a call, at its place, and no other', () => {
-    expect(keyed).toHaveLength(375);
+    expect(keyed).toHaveLength(379);
     expect(keyed.filter((one) => one.stretch)).toEqual([]);
     const found = references.map(idOf).sort();
     expect(keyed.map(idOfKeyed).filter((id) => !found.includes(id))).toEqual([]);
@@ -74,7 +74,7 @@ describe('the code of the Apex of the fixture project', () => {
       .map(idOf)
       .sort();
     const wanted = texts.filter((one) => !one.stretch).map(idOfKeyed);
-    expect(wanted).toHaveLength(51);
+    expect(wanted).toHaveLength(57);
     // Of them, the names that a record of custom metadata and a field set hold (decision record 0092).
     expect(texts.filter((one) => !one.stretch && ofMetadata(one))).toHaveLength(7);
     expect(wanted.filter((id) => !found.includes(id))).toEqual([]);
@@ -3246,6 +3246,214 @@ describe('the resolver of Apex', () => {
       'reader#method:rows(string) 9:59 reads CustomObject:invoice__c probable',
       // The record is of the object the method declares, which says nothing here.
       'caller#method:m(invoice__c,string) PATH_NOT_FOLLOWED 4:26 ["Status__c"]',
+    ]);
+  });
+
+  it('reads a text a method makes in a branch of a condition on a parameter only where a call takes the branch', () => {
+    // Decision record 0170.
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Sifter',
+        code(
+          'public class Sifter {',
+          "    private static final String THE_INVOICE = 'Invoice__c';",
+          '    public static String fieldFor(String whichObject) {',
+          "        if (whichObject == 'Invoice__c') {",
+          "            return 'Account__c';",
+          "        } else if (whichObject.equalsIgnoreCase('account')) {",
+          "            return 'Name';",
+          '        }',
+          "        return 'Status__c';",
+          '    }',
+          '    public static String whereFor(String whichObject) {',
+          "        String f = whichObject != THE_INVOICE ? 'Name' : 'Status__c';",
+          "        return ' WHERE ' + f + ' != null';",
+          '    }',
+          '    public static List<SObject> rowsFor(String whichObject) {',
+          '        String f;',
+          '        switch on whichObject {',
+          "            when 'Invoice__c' { f = 'Amount__c'; }",
+          "            when else { f = 'Name'; }",
+          '        }',
+          "        return Database.query('SELECT ' + f + ' FROM ' + whichObject);",
+          '    }',
+          '    public static List<SObject> passedOn(String whichObject) {',
+          "        return Database.query('SELECT ' + fieldFor(whichObject) + ' FROM ' + whichObject);",
+          '    }',
+          '    public static String trimmedFirst(String whichObject) {',
+          '        whichObject = whichObject.trim();',
+          "        return whichObject == 'Invoice__c' ? 'Amount__c' : 'Name';",
+          '    }',
+          '    public static List<SObject> guardedRows(String whichObject) {',
+          "        if (!whichObject.equals('Invoice__c') && whichObject != 'Account') {",
+          '            return null;',
+          '        }',
+          "        String f = whichObject == 'Account' || whichObject == 'Contact' ? 'Name' : 'Status__c';",
+          "        return Database.query('SELECT ' + f + ' FROM ' + whichObject);",
+          '    }',
+          '    public static List<SObject> paired(String mode) {',
+          "        String o = mode == 'tally' ? 'Invoice__c' : 'Account';",
+          "        String f = mode == 'tally' ? 'Amount__c' : 'Name';",
+          "        return Database.query('SELECT ' + f + ' FROM ' + o);",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Caller',
+        code(
+          'public class Caller {',
+          '    void m(String whatever) {',
+          "        Database.query('SELECT ' + Sifter.fieldFor('Invoice__c') + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Sifter.fieldFor('ACCOUNT') + ' FROM Account');",
+          "        Database.query('SELECT Id FROM Invoice__c' + Sifter.whereFor('invoice__c'));",
+          "        Sifter.rowsFor('Invoice__c');",
+          "        Sifter.rowsFor('Account');",
+          "        Sifter.passedOn('Account');",
+          "        Database.query('SELECT ' + Sifter.trimmedFirst('Invoice__c') + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Sifter.fieldFor(whatever) + ' FROM Invoice__c');",
+          "        Sifter.guardedRows('Invoice__c');",
+          "        Sifter.guardedRows('account');",
+          "        Sifter.guardedRows('ACCOUNT');",
+          "        Sifter.guardedRows('Contact');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // The field of the branch the object takes, of `==` in any case, of `equalsIgnoreCase` and of a constant.
+      'caller#method:m(string) 3:43 reads CustomField:invoice__c.account__c probable',
+      'caller#method:m(string) 3:75 reads CustomObject:invoice__c probable',
+      'caller#method:m(string) 4:43 reads CustomField:account.name probable',
+      'caller#method:m(string) 4:72 reads CustomObject:account probable',
+      'caller#method:m(string) 5:40 reads CustomObject:invoice__c probable',
+      'caller#method:m(string) 5:61 reads CustomField:invoice__c.status__c probable',
+      // Of a `switch`, and of a query the method runs, which each call reads again.
+      'caller#method:m(string) 6:16 reads CustomField:invoice__c.amount__c probable',
+      'caller#method:m(string) 6:25 reads CustomObject:invoice__c probable',
+      'caller#method:m(string) 7:16 reads CustomField:account.name probable',
+      'caller#method:m(string) 7:25 reads CustomObject:account probable',
+      // Through a method that hands the parameter on to the method that picks the field.
+      'caller#method:m(string) 8:16 reads CustomField:account.name probable',
+      'caller#method:m(string) 8:26 reads CustomObject:account probable',
+      // A parameter the method assigns says nothing, and nor does a text the call does not know.
+      'caller#method:m(string) 9:43 reads CustomField:invoice__c.amount__c probable',
+      'caller#method:m(string) 9:43 reads CustomField:invoice__c.name probable',
+      'caller#method:m(string) 9:79 reads CustomObject:invoice__c probable',
+      'caller#method:m(string) 10:43 reads CustomField:invoice__c.account__c probable',
+      'caller#method:m(string) 10:43 reads CustomField:invoice__c.name probable',
+      'caller#method:m(string) 10:43 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(string) 10:71 reads CustomObject:invoice__c probable',
+      // `!`, `&&` and `||`, and what runs after a branch that returns: the contact never reaches the query.
+      'caller#method:m(string) 11:16 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(string) 11:29 reads CustomObject:invoice__c probable',
+      'caller#method:m(string) 12:16 reads CustomField:account.name probable',
+      'caller#method:m(string) 12:29 reads CustomObject:account probable',
+      'caller#method:m(string) 13:16 reads CustomField:account.name probable',
+      'caller#method:m(string) 13:29 reads CustomObject:account probable',
+      // Two values of one branch go together in the method itself too, whatever its calls give.
+      'sifter#method:paired(string) 38:39 reads CustomObject:invoice__c probable',
+      'sifter#method:paired(string) 38:54 reads CustomObject:account probable',
+      'sifter#method:paired(string) 39:39 reads CustomField:invoice__c.amount__c probable',
+      'sifter#method:paired(string) 39:53 reads CustomField:account.name probable',
+    ]);
+  });
+
+  it('keeps a way of a method where the code can take it, though the texts that are followed do not show it', () => {
+    // Decision record 0170: a `catch`, a parameter a method of a text changed, a variable that can be `null` or that
+    // a loop builds, and a comparison with a variable.
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Kettle',
+        code(
+          'public class Kettle {',
+          '    public static String afterTry(String whichObject, String mode) {',
+          '        try {',
+          '            Integer i = 1;',
+          '        } catch (Exception e) {',
+          "            if (mode == 'strict') {",
+          '                throw e;',
+          '            }',
+          '        }',
+          "        return 'Status__c';",
+          '    }',
+          '    public static String inCatch(String whichObject) {',
+          '        try {',
+          "            if (whichObject == 'Invoice__c') {",
+          '                throw new DmlException();',
+          '            }',
+          "            return 'Amount__c';",
+          '        } catch (Exception e) {',
+          "            return 'Name';",
+          '        }',
+          '    }',
+          '    public static String plainPick(String whichObject) {',
+          "        if (whichObject.equals('invoice__c')) {",
+          "            return 'Amount__c';",
+          '        }',
+          "        return 'Name';",
+          '    }',
+          '    public static List<SObject> lowered(String whichObject) {',
+          "        return Database.query('SELECT ' + plainPick(whichObject.toLowerCase()) + ' FROM ' + whichObject);",
+          '    }',
+          '    public static List<SObject> byLocal(String whichObject, Boolean looped) {',
+          '        String t;',
+          '        if (looped) {',
+          "            t = 'Invoice__c';",
+          '        }',
+          "        String f = whichObject == t ? 'Amount__c' : 'Name';",
+          "        return Database.query('SELECT ' + f + ' FROM ' + whichObject);",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Skewer',
+        code(
+          'public class Skewer {',
+          '    void m(Boolean looped) {',
+          "        Database.query('SELECT ' + Kettle.afterTry('Invoice__c', 'strict') + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Kettle.inCatch('Invoice__c') + ' FROM Invoice__c');",
+          "        Kettle.lowered('Invoice__c');",
+          '        String o;',
+          '        if (looped) {',
+          "            o = 'invoice__c';",
+          '        }',
+          "        Database.query('SELECT ' + Kettle.plainPick(o) + ' FROM Invoice__c');",
+          "        String s = 'invoice';",
+          '        do {',
+          "            s += '__c';",
+          '        } while (looped);',
+          "        Database.query('SELECT ' + Kettle.plainPick(s) + ' FROM Invoice__c');",
+          "        Kettle.byLocal('Invoice__c', looped);",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis).filter((line) => line.startsWith('skewer#'))).toEqual([
+      // What follows a `try` whose `catch` goes on only for one mode runs for every mode.
+      'skewer#method:m(boolean) 3:43 reads CustomField:invoice__c.status__c probable',
+      'skewer#method:m(boolean) 3:85 reads CustomObject:invoice__c probable',
+      // A `catch` runs from any statement of its block, also from the one that throws for the invoice.
+      'skewer#method:m(boolean) 4:43 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 4:74 reads CustomObject:invoice__c probable',
+      // `toLowerCase()` changed the parameter, which `equals` compares: both ways stay.
+      'skewer#method:m(boolean) 5:16 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 5:16 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 5:25 reads CustomObject:invoice__c probable',
+      // A variable that can be `null`, and one that a loop builds, rule no way out.
+      'skewer#method:m(boolean) 10:43 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 10:43 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 10:65 reads CustomObject:invoice__c probable',
+      'skewer#method:m(boolean) 15:43 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 15:43 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 15:65 reads CustomObject:invoice__c probable',
+      // A comparison with a variable, which can be `null`, says nothing.
+      'skewer#method:m(boolean) 16:16 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 16:16 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 16:25 reads CustomObject:invoice__c probable',
     ]);
   });
 

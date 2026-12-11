@@ -29,6 +29,12 @@ ApexClass:invoiceaccess#method:insertchecked(invoice__c)  InvoiceAccess.insertCh
 ApexClass:invoiceaccess#method:removelines(list<invoice_line__c>)  InvoiceAccess.removeLines(List<Invoice_Line__c>)  {}
 ApexClass:invoiceaccess#method:savestripped(list<invoice__c>)  InvoiceAccess.saveStripped(List<Invoice__c>)  {}
 ApexClass:invoiceaccess#method:stripped()  InvoiceAccess.stripped()  {}
+ApexClass:invoiceaccountfilter  InvoiceAccountFilter  {"kind":"class","sharing":"with","apiVersion":"65.0"}
+ApexClass:invoiceaccountfilter#method:countofaccount(id)  InvoiceAccountFilter.countOfAccount(Id)  {}
+ApexClass:invoiceaccountfilter#method:invoicesofaccount(id)  InvoiceAccountFilter.invoicesOfAccount(Id)  {}
+ApexClass:invoiceaccountfilter#method:linesofaccount(id)  InvoiceAccountFilter.linesOfAccount(Id)  {}
+ApexClass:invoiceaccountfilter#method:pathtoaccount(string)  InvoiceAccountFilter.pathToAccount(String)  {}
+ApexClass:invoiceaccountfilter#method:rowsofaccount(string,id)  InvoiceAccountFilter.rowsOfAccount(String, Id)  {}
 ApexClass:invoicearchive  InvoiceArchive  {"kind":"class","sharing":"without","apiVersion":"65.0"}
 ApexClass:invoicearchive#inner:entry  InvoiceArchive.Entry  {"kind":"class","sharing":"none"}
 ApexClass:invoicearchive#inner:entry/var:amount  InvoiceArchive.Entry.amount  {}

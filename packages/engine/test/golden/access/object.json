@@ -284,6 +284,24 @@
       "column": 42
     },
     {
+      "from": "ApexClass:invoiceaccountfilter#method:invoicesofaccount(id)",
+      "name": "InvoiceAccountFilter.invoicesOfAccount(Id)",
+      "class": "ApexClass:invoiceaccountfilter",
+      "sharing": "with",
+      "apiVersion": "65.0",
+      "test": false,
+      "kind": "reads",
+      "via": "text",
+      "op": null,
+      "confidence": "probable",
+      "runs": null,
+      "how": null,
+      "mark": null,
+      "file": "force-app/main/default/classes/InvoiceAccountFilter.cls",
+      "line": 23,
+      "column": 31
+    },
+    {
       "from": "ApexClass:invoicearchive#method:archive(set<id>)",
       "name": "InvoiceArchive.archive(Set<Id>)",
       "class": "ApexClass:invoicearchive",

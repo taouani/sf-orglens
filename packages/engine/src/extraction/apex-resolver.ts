@@ -59,9 +59,11 @@ import type {
   Stmt,
   TypeOf,
   TypeRef,
+  When,
 } from './apex-syntax.ts';
 import {
   composed,
+  conditionKey,
   credentialIn,
   distinct,
   either as eitherText,
@@ -82,12 +84,15 @@ import {
   mapped,
   nameIn,
   placed,
+  reshaped,
   trimmed,
   usedAt,
   withoutEnd,
   withoutStart,
   wordText,
+  under,
   type Composed,
+  type Condition,
   type HoleOf,
   type Text,
   type Texts,
@@ -643,6 +648,13 @@ interface Context {
   texts: Map<Local, Texts | undefined>;
   /** Whether the statements that are read cannot go on after the place that is read: after `return` or `throw`. */
   ended?: boolean;
+  /** The parameters of the method that is read, by their variables, with their places in the list of parameters. */
+  readonly params?: ReadonlyMap<Local, number>;
+  /**
+   * The conditions on parameters under which the statements that are read run, as far as the branches around them
+   * say (decision record 0170). What the method gives back and what it does with a text are made under them.
+   */
+  under?: readonly Condition[];
   /** What the body gives back is gathered here, where the texts a method gives back are worked out. */
   readonly gives?: { texts: Text[]; unknown: boolean };
   /** Where a member is worked out for its callers (`Resolver.work`): what it does with a text that holds a parameter. */
@@ -1004,9 +1016,12 @@ class Resolver implements ApexResolver {
       case 'method': {
         const { member: declared } = syntax;
         enter([declared.body], declared.returns);
+        const params = new Map<Local, number>();
+        this.ctx = { ...this.context, params };
         declared.params.forEach((param, index) => {
           const type = this.resolveType(param.type, holder);
           const local = this.bind(param.name, type);
+          params.set(local, index);
           if (work !== undefined) this.context.texts.set(local, [holeText(undefined, Resolver.holeOf(type), index)]);
           else if (type.k === 'prim' && type.name === 'string') this.context.texts.set(local, [argText('text', index)]);
         });
@@ -2207,13 +2222,19 @@ class Resolver implements ApexResolver {
   }
 
   /** The value of a conditional or of `??`, which is one of two values, with the type the code declares of it. */
-  private either(a: Value, b: Value, at?: { readonly a: Expr; readonly b: Expr }): Value {
+  private either(
+    a: Value,
+    b: Value,
+    at?: { readonly a: Expr; readonly b: Expr },
+    conditions: readonly [readonly Condition[], readonly Condition[]] = [[], []],
+  ): Value {
     const type = this.eitherType(a.type, b.type);
-    // A text where either is one: what the other is not known of stands where it is.
+    // A text where either is one: what the other is not known of stands where it is. Each is made under the conditions
+    // of its way (decision record 0170).
     const texts =
       at === undefined || (a.texts === undefined && b.texts === undefined)
         ? undefined
-        : eitherText([this.textsOf(a, at.a), this.textsOf(b, at.b)]);
+        : eitherText([under(this.textsOf(a, at.a), conditions[0]), under(this.textsOf(b, at.b), conditions[1])]);
     const withTexts = texts === undefined ? {} : { texts };
     if (a.declared === undefined && b.declared === undefined) return { type, ...withTexts };
     return { type, declared: this.eitherType(a.declared ?? a.type, b.declared ?? b.type), ...withTexts };
@@ -2355,38 +2376,252 @@ class Resolver implements ApexResolver {
 
   /**
    * Reads statements that run one of several ways, as the branches of an `if`: each from the texts of the variables
-   * before them. After them, a variable can be any text it is after one of them.
+   * before them, under the conditions on parameters that `conditions` gives it, if any. After them, a variable can be
+   * any text it is after one of them, under the conditions of that way (decision record 0170), and the statements that
+   * follow run under the conditions every way that goes on has.
    */
-  private branches(runs: readonly (() => void)[]): void {
+  private branches(runs: readonly (() => void)[], conditions: readonly (readonly Condition[])[] = []): void {
     const ctx = this.context;
     const before = ctx.texts;
     const ended = ctx.ended === true;
-    const after: Map<Local, Texts | undefined>[] = [];
-    for (const run of runs) {
+    const around = ctx.under ?? [];
+    const after: { readonly texts: Map<Local, Texts | undefined>; readonly under: readonly Condition[] }[] = [];
+    runs.forEach((run, index) => {
+      const own = conditions[index] ?? [];
       ctx.texts = new Map(before);
       ctx.ended = ended;
+      ctx.under = [...around, ...own];
       run();
-      // A way that returns or throws does not go on after the statement.
-      if (!ctx.ended) after.push(ctx.texts);
-    }
+      // A way that returns or throws does not go on after the statement. One that goes on does so under the conditions
+      // it was read under, and those that the statements in it add, as the branches of an `else if`.
+      if (!ctx.ended) after.push({ texts: ctx.texts, under: (ctx.under ?? []).slice(around.length) });
+    });
     ctx.ended = ended || after.length === 0;
-    ctx.texts = after.length === 0 ? before : Resolver.merged(after);
+    ctx.under = [...around, ...Resolver.common(after.map((way) => way.under))];
+    ctx.texts =
+      after.length === 0
+        ? before
+        : Resolver.merged(
+            after.map((way) => way.texts),
+            after.map((way) => way.under),
+          );
+  }
+
+  /** Reads an expression of one way of a condition, under the conditions of that way. */
+  private underWay<T>(conditions: readonly Condition[], run: () => T): T {
+    const ctx = this.context;
+    const around = ctx.under ?? [];
+    if (conditions.length === 0) return run();
+    ctx.under = [...around, ...conditions];
+    try {
+      return run();
+    } finally {
+      ctx.under = around;
+    }
+  }
+
+  /** The conditions that each list holds. */
+  private static common(lists: readonly (readonly Condition[])[]): Condition[] {
+    const [first = [], ...rest] = lists;
+    const others = rest.map((list) => new Set(list.map(conditionKey)));
+    return first.filter((condition) => others.every((keys) => keys.has(conditionKey(condition))));
   }
 
   /**
    * The texts of the variables after one of several ways. A variable that a way does not know is a part that is not
-   * known after that way, which stands where the variable is used, and a variable that no way knows is not known.
+   * known after that way, which stands where the variable is used, and a variable that no way knows is not known. A
+   * variable that a way changes is, after it, a text made under the conditions of that way (`conditions`).
    */
-  private static merged(ways: readonly Map<Local, Texts | undefined>[]): Map<Local, Texts | undefined> {
+  private static merged(
+    ways: readonly Map<Local, Texts | undefined>[],
+    conditions: readonly (readonly Condition[])[] = [],
+  ): Map<Local, Texts | undefined> {
     const out = new Map<Local, Texts | undefined>();
     const locals = new Set(ways.flatMap((way) => [...way.keys()]));
     for (const local of locals) {
-      const all = ways.filter((way) => way.has(local)).map((way) => way.get(local));
+      const known = ways.flatMap((way, index) =>
+        way.has(local) ? [{ texts: way.get(local), under: conditions[index] ?? [] }] : [],
+      );
       const unknown = [holeText(undefined, Resolver.holeOf(local.type))];
-      const texts = all.every((one) => one === undefined) ? undefined : eitherText(all.map((one) => one ?? unknown));
+      const [first] = known;
+      const same = known.every((one) => one.texts === first?.texts);
+      const texts = known.every((one) => one.texts === undefined)
+        ? undefined
+        : eitherText(known.map((one) => (same ? (one.texts ?? unknown) : under(one.texts ?? unknown, one.under))));
       out.set(local, texts);
     }
     return out;
+  }
+
+  /**
+   * Reads a condition, as `ev` reads it, and gives the conditions on parameters that hold where it is true (`yes`) and
+   * where it is false (`no`), as far as they can be written so (decision record 0170): a parameter that the method never
+   * assigns compared with a text the code knows by `==` or `!=`, or with a literal by `equals` or `equalsIgnoreCase`,
+   * and `!`, `&&` and `||` of such comparisons. Nothing is said where the condition says something else.
+   */
+  private condition(expr: Expr): { readonly yes: readonly Condition[]; readonly no: readonly Condition[] } {
+    const none = { yes: [], no: [] };
+    if (expr.kind === 'unary' && expr.op.trim() === '!') {
+      const inner = this.condition(expr.operand);
+      return { yes: inner.no, no: inner.yes };
+    }
+    if (expr.kind === 'binary') {
+      const op = expr.op.trim();
+      if (op === '&&' || op === '||') {
+        const [a, b] = [this.condition(expr.left), this.condition(expr.right)];
+        // Both sides hold where `&&` holds. Where it does not, one of them does not, which is a condition only where
+        // both say the same of one parameter.
+        return op === '&&'
+          ? { yes: [...a.yes, ...b.yes], no: Resolver.eitherOf(a.no, b.no) }
+          : { yes: Resolver.eitherOf(a.yes, b.yes), no: [...a.no, ...b.no] };
+      }
+      if (op === '==' || op === '!=') {
+        const [left, right] = [this.ev(expr.left), this.ev(expr.right)];
+        const compared = this.compared(expr.left, expr.right, right) ?? this.compared(expr.right, expr.left, left);
+        if (compared === undefined) return none;
+        const is = op === '==';
+        // `==` of two texts does not count the case of the letters.
+        return { yes: [{ ...compared, is, folded: true }], no: [{ ...compared, is: !is, folded: true }] };
+      }
+    }
+    this.ev(expr);
+    if (expr.kind !== 'call' || expr.target === undefined || expr.args.length !== 1) return none;
+    const method = foldName(expr.name.text);
+    if (method !== 'equals' && method !== 'equalsignorecase') return none;
+    const [arg] = expr.args;
+    const literal = (one: Expr | undefined): Value | undefined =>
+      one?.kind === 'string' ? { type: prim('string'), texts: [literalText(one.at, one.raw)] } : undefined;
+    const [on, given] = [literal(expr.target), literal(arg)];
+    const compared =
+      (given === undefined || arg === undefined ? undefined : this.compared(expr.target, arg, given)) ??
+      (on === undefined || arg === undefined ? undefined : this.compared(arg, expr.target, on));
+    if (compared === undefined) return none;
+    const folded = method === 'equalsignorecase';
+    return { yes: [{ ...compared, is: true, folded }], no: [{ ...compared, is: false, folded }] };
+  }
+
+  /**
+   * The conditions under which each `when` of a `switch` on a parameter runs, and then the way where none does, where
+   * every value of every `when` is a literal text (decision record 0170). A `when` runs where the parameter is one of its
+   * values, in any case of the letters, and `when else`, or no `when`, where it is none of them as they are written:
+   * whether a `switch` counts the case is not taken as known, and each way is given the wider of the two.
+   */
+  private whenConditions(on: Expr, whens: readonly When[]): (readonly Condition[])[] {
+    let param: number | undefined;
+    const values: string[][] = [];
+    for (const when of whens) {
+      if (when.binding !== undefined) return [];
+      const own: string[] = [];
+      for (const value of when.values) {
+        const text = value.kind === 'string' ? literalText(value.at, value.raw) : undefined;
+        const compared =
+          text === undefined ? undefined : this.compared(on, value, { type: prim('string'), texts: [text] });
+        if (compared === undefined) return [];
+        param = compared.param;
+        own.push(...compared.values);
+      }
+      values.push(own);
+    }
+    if (param === undefined) return [];
+    const none: Condition = { param, is: false, values: values.flat(), folded: false };
+    const at = param;
+    return [
+      ...values.map((own) => (own.length === 0 ? [none] : [{ param: at, is: true, values: own, folded: true }])),
+      [none],
+    ];
+  }
+
+  /**
+   * One of two conditions on the same parameter, where it can be written as one, or wider: a value of either list, in
+   * any case of the letters where one of them does not count it, or none of the values both lists give as they are
+   * written, in any case only where neither counts it.
+   */
+  private static eitherOf(a: readonly Condition[], b: readonly Condition[]): readonly Condition[] {
+    const [one] = a;
+    const [other] = b;
+    if (a.length !== 1 || b.length !== 1 || one === undefined || other === undefined) return [];
+    if (one.param !== other.param || one.is !== other.is) return [];
+    if (one.is) {
+      return [{ ...one, values: [...new Set([...one.values, ...other.values])], folded: one.folded || other.folded }];
+    }
+    const values = one.values.filter((value) => other.values.includes(value));
+    return values.length === 0 ? [] : [{ ...one, values, folded: one.folded && other.folded }];
+  }
+
+  /**
+   * A parameter of the type `String` of the method that is read, which the method never assigns, compared with a value
+   * that is one text the code knows, a literal or a constant of one (`exact`): the parameter and the text. `undefined`
+   * for anything else, also for a parameter of another type, whose value a text does not say as Apex compares it, as
+   * `1.0` and `1`, and for a variable, which can be `null` or another text than those that are followed.
+   */
+  private compared(param: Expr, of: Expr, value: Value): Pick<Condition, 'param' | 'values'> | undefined {
+    if (param.kind !== 'name' || value.texts?.length !== 1 || !this.exact(of)) return undefined;
+    const folded = foldName(param.name.text);
+    const { params, assigned } = this.context;
+    const local = this.lookup(folded);
+    const ofText = local?.type.k === 'prim' && local.type.name === 'string';
+    const index = local === undefined || !ofText ? undefined : params?.get(local);
+    const [text] = value.texts;
+    const whole = text === undefined ? undefined : known(text);
+    if (index === undefined || assigned.has(folded) || whole === undefined) return undefined;
+    return { param: index, values: [whole] };
+  }
+
+  /**
+   * Whether the texts of an expression are every text it can be, and never one that is not followed (decision record
+   * 0170): a literal text, `null`, a constant whose value is built of literal texts alone, and `+` and `? :` of such. A
+   * variable can be `null` after a branch, or a text a loop builds that is not followed, and a method can give back
+   * `null`, so neither is.
+   */
+  private exact(expr: Expr): boolean {
+    switch (expr.kind) {
+      case 'string':
+        return true;
+      case 'literal':
+        return foldName(expr.text) === 'null';
+      case 'binary':
+        return expr.op.trim() === '+' && this.exact(expr.left) && this.exact(expr.right);
+      case 'ternary':
+        return this.exact(expr.then) && this.exact(expr.else);
+      case 'name':
+      case 'dot': {
+        const init = this.constantOf(expr)?.init;
+        return init !== undefined && Resolver.literalOnly(init);
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** A literal text, and `+` and `? :` of literal texts. */
+  private static literalOnly(expr: Expr): boolean {
+    switch (expr.kind) {
+      case 'string':
+        return true;
+      case 'binary':
+        return expr.op.trim() === '+' && Resolver.literalOnly(expr.left) && Resolver.literalOnly(expr.right);
+      case 'ternary':
+        return Resolver.literalOnly(expr.then) && Resolver.literalOnly(expr.else);
+      default:
+        return false;
+    }
+  }
+
+  /** The constant, `static final`, that a name or `Class.NAME` is, where no variable has the name. */
+  private constantOf(expr: Extract<Expr, { kind: 'name' | 'dot' }>): VarInfo | undefined {
+    const { cls } = this.context;
+    if (expr.kind === 'name') {
+      const folded = foldName(expr.name.text);
+      const member = this.lookup(folded) === undefined ? this.findVar(cls, folded) : undefined;
+      return member?.constant === true ? member : undefined;
+    }
+    if (expr.target.kind !== 'name') return undefined;
+    const first = foldName(expr.target.name.text);
+    if (this.lookup(first) !== undefined || this.findVar(cls, first) !== undefined) return undefined;
+    const found = this.findClass([expr.target.name.text], cls);
+    if (found === undefined || isOpaque(found)) return undefined;
+    const member = this.findVar(found, foldName(expr.name.text), false);
+    return member?.constant === true ? member : undefined;
   }
 
   // -------------------------------------------------------------- statements
@@ -2415,17 +2650,21 @@ class Resolver implements ApexResolver {
       case 'expr':
         this.ev(stmt.expr);
         return;
-      case 'if':
-        this.ev(stmt.cond);
-        this.branches([
-          () => {
-            this.stmt(stmt.then);
-          },
-          () => {
-            this.stmt(stmt.else);
-          },
-        ]);
+      case 'if': {
+        const { yes, no } = this.condition(stmt.cond);
+        this.branches(
+          [
+            () => {
+              this.stmt(stmt.then);
+            },
+            () => {
+              this.stmt(stmt.else);
+            },
+          ],
+          [yes, no],
+        );
         return;
+      }
       case 'for':
         this.inScope(() => {
           for (const init of stmt.init) this.stmt(init);
@@ -2481,8 +2720,9 @@ class Resolver implements ApexResolver {
         const { gives } = this.context;
         if (gives !== undefined) {
           const texts = Resolver.isText(value) ? this.textsOf(value, stmt.expr) : undefined;
+          // A text is given back under the conditions the statement runs under (decision record 0170).
           if (texts === undefined) gives.unknown = true;
-          else gives.texts.push(...texts);
+          else gives.texts.push(...under(texts, this.context.under ?? []));
         }
         this.context.ended = true;
         return;
@@ -2493,9 +2733,11 @@ class Resolver implements ApexResolver {
         return;
       case 'try': {
         // A block can stop at any statement, and a clause runs from where it stopped: from the texts before it, or
-        // after any statement of it that does not end it.
+        // after any statement of it that does not end it. So a clause runs under the conditions on parameters around
+        // the statement only, and what follows under those that every way that goes on has (decision record 0170).
         const ctx = this.context;
         const ended = ctx.ended === true;
+        const around = ctx.under ?? [];
         const stops = [new Map(ctx.texts)];
         this.inScope(() => {
           for (const inner of stmt.block.kind === 'block' ? stmt.block.stmts : [stmt.block]) {
@@ -2504,21 +2746,26 @@ class Resolver implements ApexResolver {
             stops.push(new Map(ctx.texts));
           }
         });
-        const after = ctx.texts;
+        const own = (): readonly Condition[] => (ctx.under ?? []).slice(around.length);
         const caught = Resolver.merged(stops);
-        const ends = ctx.ended === true ? [] : [after];
+        const ends = ctx.ended === true ? [] : [{ texts: ctx.texts, under: own() }];
         for (const clause of stmt.catches) {
           ctx.texts = new Map(caught);
           ctx.ended = ended;
+          ctx.under = around;
           this.inScope(() => {
             this.bind(clause.name, this.resolveType(clause.type, this.context.cls));
             this.stmt(clause.block);
           });
-          if (!ctx.ended) ends.push(ctx.texts);
+          if (!ctx.ended) ends.push({ texts: ctx.texts, under: own() });
         }
         ctx.ended = ended || ends.length === 0;
-        ctx.texts = ends.length === 0 ? caught : Resolver.merged(ends);
+        ctx.texts = ends.length === 0 ? caught : Resolver.merged(ends.map((way) => way.texts));
+        // `finally` runs whichever way the statement ends.
+        const common = Resolver.common(ends.map((way) => way.under));
+        ctx.under = around;
         this.stmt(stmt.finally);
+        ctx.under = [...around, ...common, ...own()];
         return;
       }
       case 'switch': {
@@ -2540,7 +2787,7 @@ class Resolver implements ApexResolver {
         });
         // Without `when else`, none of them can run.
         const otherwise = stmt.whens.some((when) => when.binding === undefined && when.values.length === 0);
-        this.branches(otherwise ? runs : [...runs, () => undefined]);
+        this.branches(otherwise ? runs : [...runs, () => undefined], this.whenConditions(stmt.on, stmt.whens));
         return;
       }
       case 'dml': {
@@ -2677,9 +2924,10 @@ class Resolver implements ApexResolver {
         return op === '!' ? { type: BOOLEAN } : op === '+' ? operand : { type: operand.type };
       }
       case 'ternary': {
-        this.ev(expr.cond);
-        const then = this.ev(expr.then);
-        return this.either(then, this.ev(expr.else), { a: expr.then, b: expr.else });
+        const { yes, no } = this.condition(expr.cond);
+        const then = this.underWay(yes, () => this.ev(expr.then));
+        const otherwise = this.underWay(no, () => this.ev(expr.else));
+        return this.either(then, otherwise, { a: expr.then, b: expr.else }, [yes, no]);
       }
       case 'index': {
         const target = this.asList(this.ev(expr.target));
@@ -3399,7 +3647,7 @@ class Resolver implements ApexResolver {
           return eitherText(formats.map((format) => formatted(format, items, place)));
         }
         case 'escapesinglequotes':
-          return first.texts?.map(escaped);
+          return first.texts?.map((text) => reshaped(escaped(text)));
         default:
           // `String.valueOf(x)`: the text of a text, or of a number the code writes.
           return first.texts;
@@ -3431,7 +3679,8 @@ class Resolver implements ApexResolver {
       }
     })();
     if (!['tolowercase', 'touppercase', 'trim', 'removeend', 'removestart'].includes(method)) return VALUE;
-    const all = changed === undefined ? undefined : distinct(changed);
+    // The text of a parameter in it is no longer the parameter as it is (decision record 0170).
+    const all = changed === undefined ? undefined : distinct(changed.map(reshaped));
     return all === undefined ? { type } : { type, texts: all };
   }
 
@@ -3649,11 +3898,12 @@ class Resolver implements ApexResolver {
       const arg = args[index];
       return arg === undefined ? undefined : this.textsOf(value, arg);
     });
+    const exact = args.map((arg) => this.exact(arg));
     const texts: Texts[] = [];
     for (const one of run) {
       const template = this.template(one);
       if (template === undefined) return { type };
-      texts.push(usedAt(template, at.at, given));
+      texts.push(usedAt(template, at.at, given, exact));
     }
     return { type, texts: eitherText(texts) };
   }
@@ -4458,10 +4708,17 @@ class Resolver implements ApexResolver {
     }
   }
 
-  /** Keeps a use of a member that is worked out for its callers, once: a use kept twice would be read twice. */
-  private keep(use: Use): void {
-    const { uses, kept } = this.context;
+  /**
+   * Keeps a use of a member that is worked out for its callers, once: a use kept twice would be read twice. Its texts are
+   * made under the conditions the statement runs under (decision record 0170).
+   */
+  private keep(found: Use): void {
+    const { uses, kept, under: conditions = [] } = this.context;
     if (uses === undefined || kept === undefined) return;
+    const use =
+      conditions.length === 0
+        ? found
+        : { ...found, slots: found.slots.map((slot) => (slot === undefined ? undefined : under(slot, conditions))) };
     const key = JSON.stringify([use.sink, use.name, use.slots]);
     if (kept.has(key)) return;
     kept.add(key);
@@ -4544,10 +4801,11 @@ class Resolver implements ApexResolver {
           ? undefined
           : Resolver.handed(this.textsOf(value, arg), arg);
       });
+      const exact = args.map((arg) => this.exact(arg));
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       for (const use of uses) {
-        const slots = use.slots.map((slot) => (slot === undefined ? undefined : usedAt(slot, at.at, given)));
+        const slots = use.slots.map((slot) => (slot === undefined ? undefined : usedAt(slot, at.at, given, exact)));
         const sink = Resolver.movedSink(use.sink, at.at);
         const name: Name = { text: use.name.text, at: at.at };
         if (ctx.uses !== undefined) {
