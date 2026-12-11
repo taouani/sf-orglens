@@ -17,7 +17,7 @@ import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
 import { tempDirs } from './helpers/store.ts';
 import { REFRESH_CHANGES as CHANGES } from './live/measure-dates.ts';
 import { publicLog, type PublicLog } from './live/public-log.ts';
-import { heldAgainstWhole, refreshOrg, type Compared, type Held } from './live/refresh-org.ts';
+import { heldAgainstWhole, partsOf, refreshOrg, type Compared, type Held } from './live/refresh-org.ts';
 import { fixtureComponents } from './live/test-org.ts';
 
 const FIXTURE = join(FIXTURES_DIR, 'billing-sfdx', 'force-app');
@@ -138,7 +138,7 @@ const deploys = (...orgs: MockMetadata[]): boolean[] =>
 
 /** The line of the parts of the time of a snapshot of the mock org, without the times. */
 const TIME =
-  'Its time: N s to log in, N s to list the org, N s to retrieve the chunks, N s to retrieve the access components again, N s to describe the objects, N s to analyse and store.';
+  'Its time: N s to open the workspace and log in, N s to list the org, N s to plan the chunks, store the listing and take over files, N s to retrieve the chunks, N s to retrieve the access components and translations again, N s to describe and list the objects and end the snapshot, N s to analyse and store.';
 
 describe('refreshing a snapshot of the test org after components changed', { timeout: 120_000 }, () => {
   it('takes a snapshot, sends the components changed, refreshes it, takes a whole one, sends them back and compares', async () => {
@@ -153,6 +153,11 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     // The components changed, then as the repository holds them, and the org holds the project as it is again.
     expect(deploys(asIs, changed)).toEqual([true, false]);
     expect(mock.metadata).toBe(asIs);
+    // Both deploys hold the profile and no permission set, muting permission set or group (decision record 0176).
+    for (const sent of [...asIs.deploys, ...changed.deploys]) {
+      expect(sent.files).toContain('profiles/Billing_Clerk.profile');
+      expect(sent.files.filter((file) => /^(muting)?permissionset(group)?s\//.test(file))).toEqual([]);
+    }
 
     const lines = shown(text());
     expect(lines.slice(0, 3 + CHANGES.length)).toEqual([
@@ -614,5 +619,27 @@ describe('the refresh held against the whole snapshot', () => {
       fixture,
     );
     expect(faults).toEqual(['the number of components or references the analyses found, where no component differs']);
+  });
+});
+
+describe('the parts of the time of a snapshot', () => {
+  it('names the time from each event that is kept to the next, and from the last to the end', () => {
+    const marks = [
+      ['connected', 1_000],
+      ['listing', 3_000],
+      ['planned', 3_500],
+      ['retrieved', 9_000],
+      ['access', 20_000],
+      ['flow-versions', 26_000],
+      ['describing', 27_000],
+      ['analysing', 30_000],
+    ] as const;
+    expect(partsOf(marks, 0, 41_000)).toBe(
+      '1.0 s to open the workspace and log in, 2.0 s to list the org, 0.5 s to plan the chunks, store the listing and take over files, 16.5 s to retrieve the chunks, 6.0 s to retrieve the access components and translations again, 1.0 s to retrieve the active versions of flows, 3.0 s to describe and list the objects and end the snapshot, 11.0 s to analyse and store',
+    );
+  });
+
+  it('counts the whole time as opening and logging in where no event came', () => {
+    expect(partsOf([], 0, 2_500)).toBe('2.5 s to open the workspace and log in');
   });
 });

@@ -264,8 +264,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(wholeAccess).toHaveLength(1);
 
       // The changes of the step "dates" of "Live org", each with a new date, as the test org gave them in run 60, but
-      // the global value set, whose date did not move there. The date of the object of a changed field or rule does not
-      // move. A flow changes too, without a new date. A global value set and a flow are retrieved every time.
+      // the global value set, whose date did not move there. Run 60 did not change the permission sets and their group,
+      // whose dates are measured next (decision record 0176): they are retrieved again in any case. The date of the
+      // object of a changed field or rule does not move. A flow changes too, without a new date. A global value set and
+      // a flow are retrieved every time.
       for (const one of CHANGES) {
         changeFile(one.path, one.change);
         if (one.type !== 'GlobalValueSet') metadata.modifiedAt.set(`${one.type}:${one.fullName}`, LATER);

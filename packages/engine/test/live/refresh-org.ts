@@ -107,25 +107,34 @@ interface Taken {
   readonly ms: number;
 }
 
-/** What a snapshot does from the first event of each step of its progress to the next, as a line names it. */
+/**
+ * What a snapshot does from an event of its progress to the next that is kept, as a line names it. The first event of
+ * each step is kept, but of the listing the last, after which the snapshot plans the chunks, stores the listing and
+ * takes over the files of the snapshot before. A part holds whatever the snapshot does between its two events: the
+ * part of the access components also reads the flows the snapshot holds, and the part of the descriptions asks for the
+ * list of the objects of the org and ends the snapshot. A snapshot of the step starts in a folder of its own, so none
+ * is continued (`resumed`).
+ */
 const PARTS: Readonly<Record<string, string>> = {
   connected: 'to list the org',
+  listing: 'to plan the chunks, store the listing and take over files',
   planned: 'to retrieve the chunks',
   resumed: 'to retrieve the chunks',
-  access: 'to retrieve the access components again',
+  access: 'to retrieve the access components and translations again',
   'flow-versions': 'to retrieve the active versions of flows',
   'cross-checking': 'to ask the Dependency API',
-  describing: 'to describe the objects',
+  describing: 'to describe and list the objects and end the snapshot',
   analysing: 'to analyse and store',
 };
 
 /**
- * The parts of the time of a snapshot, from its start to its end in milliseconds, by the first event of each step of
- * its progress, in their order: the time before the first is the login, and the last lasts until the end.
+ * The parts of the time of a snapshot, from its start to its end in milliseconds, by the events of its progress that
+ * `marks` keeps, in their order: the time before the first is the time to open the workspace and log in, and the last
+ * lasts until the end. A step that `PARTS` does not name adds its time to the part before it.
  */
 export function partsOf(marks: readonly (readonly [string, number])[], start: number, end: number): string {
   const kept = marks.filter(([step]) => PARTS[step] !== undefined);
-  const parts = [`${seconds((kept[0]?.[1] ?? end) - start)} s to log in`];
+  const parts = [`${seconds((kept[0]?.[1] ?? end) - start)} s to open the workspace and log in`];
   kept.forEach(([step, at], index) => {
     parts.push(`${seconds((kept[index + 1]?.[1] ?? end) - at)} s ${PARTS[step] ?? ''}`);
   });
@@ -415,7 +424,10 @@ export async function refreshOrg(
         crossCheck: false,
         onProgress: (event) => {
           if (event.step === 'planned') planned = event;
-          if (!marks.some(([step]) => step === event.step)) marks.push([event.step, Date.now()]);
+          // The first event of each step, and the last of the listing (`PARTS`).
+          const known = marks.find(([step]) => step === event.step);
+          if (known === undefined) marks.push([event.step, Date.now()]);
+          else if (event.step === 'listing') known[1] = Date.now();
         },
       });
       const late = new Promise<'late'>((resolve) => {

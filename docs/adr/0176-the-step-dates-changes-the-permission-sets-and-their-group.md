@@ -46,18 +46,24 @@ The statements below are choices of the author of this record. The maintainer ca
    brought to the maintainer with the numbers before step 3 is built, as record 0150 says.
 4. **The step "refresh" does not send them.** The file of a group holds its `status`, which the project writes as
    `Updated`. A refresh and the whole snapshot after it could hold the group in two states of a calculation
-   `[unverified]`, which the step would count as a change of the org and which would take the line of the pass mark
-   away. The step "refresh" changes with the second part of step 3, which the plan says makes one refresh in which
-   nothing that gives access changed and one in which a permission set changed.
+   `[unverified]`. The step would count that as a change of the org, which takes the line of the pass mark away, or,
+   where the first and the whole snapshot hold the group alike and only the refresh holds it otherwise, as a fault of
+   the refresh, which fails the step. The step "refresh" changes with the second part of step 3, which the plan says
+   makes one refresh in which nothing that gives access changed and one in which a permission set changed.
 5. **The deploys may meet a calculation.** Whether Salesforce refuses or delays a deploy of a set while the group is
-   being calculated is not known `[unverified]`. The step sends the files back whatever became of the first deploy,
-   and where that fails it says that the test org may hold the changed files, as before. The step "deploy" puts them
-   back.
+   being calculated is not known `[unverified]`. The step sends the files back whatever became of the first deploy, and
+   where that fails it says that the test org may hold the changed files, as before. A deploy is taken back as a whole,
+   so the test org then holds all 26 changed, and the step "refresh" sends nothing until the step "deploy" has put them
+   back: it finds a change already in its first snapshot. The step does not send the files back a second time. Where a
+   run shows the refusal, the step gets a wait before its deploy back.
 6. **The parts of the time of a snapshot.** The step "refresh" keeps the time of the first event of each step of the
-   progress of a snapshot and prints the time between one and the next: to log in, to list the org, to retrieve the
-   chunks, to retrieve the access components again, to retrieve the active versions of flows, to describe the objects
-   and to analyse and store. A part that a snapshot does not make, such as the Dependency API, which the step does not
-   ask, is not printed. It prints times only.
+   progress of a snapshot, but of the listing the last, and prints the time from one to the next: to open the workspace
+   and log in, to list the org, to plan the chunks, store the listing and take over files, to retrieve the chunks, to
+   retrieve the access components and translations again, to retrieve the active versions of flows, to describe and list
+   the objects and end the snapshot, and to analyse and store. A part holds whatever the snapshot does between its two
+   events: the part of the access components also reads the flows the snapshot holds. A part that a snapshot does not
+   make is not printed, such as the Dependency API, which the step does not ask, or the active versions of flows where
+   no flow came back as another version. It prints times only.
 
 ## Consequences
 

@@ -288,11 +288,13 @@ set `Invoice_No_Create`. The group holds both permission sets of the project and
 that a group holds makes Salesforce calculate the group again. The three change in the same deploy as the others, so the
 date of the group cannot tell its own change from such a calculation. The step "refresh" does not send the three: the
 file of a group holds its status, and a refresh and the whole snapshot after it could hold two states of one
-calculation.
+calculation. Whether Salesforce refuses a deploy of a set while the group is being calculated is not known. Where it
+refuses the deploy back, the org holds all 26 changed, the step says so, and the step "refresh" sends nothing until the
+step "deploy" has put them back.
 
 The project holds more types, which get no measure, and a refresh retrieves each of them every time: the tab of
 `Invoice__c`, whose only text is its motif, of which the values the org takes are not written down here; flows, since
-every deploy of a flow leaves a version of it in the org; and the second permission set, `Invoice_Viewer`. Nor is any
+every deploy of a flow leaves a version of it in the org. Nor is the second permission set, `Invoice_Viewer`, nor any
 other part of an object changed, a record type or a field set among them, or of a file of workflow rules, a rule, an
 alert, a task or an outbound message: each comes with its file. A type that the project holds no component of, such as a
 layout, a report or a static resource, is not measured either. Four of the measured types are parts of the file of
@@ -340,21 +342,23 @@ snapshot that refreshes the first, takes a whole snapshot (`--full`), logs in ag
 repository holds them. The deploy back is sent whatever became of the snapshots once the deploy of the changed files was
 begun. No snapshot of the step asks the Dependency API, which the read step holds the analysis against.
 
-The step prints the time and the counts of each snapshot, how long each of its parts took (to log in, to list the org,
-to retrieve the chunks, to retrieve the access components again, to retrieve the active versions of flows, to describe
-the objects, and to analyse and store), how many components of each type the refresh took over, of each of the 23
-whether the refresh took it over, whether its file in the refresh holds the change and whether it is as in the whole
-snapshot, and how many of the other components of the fixture project of the types a refresh takes over it took over.
-Then it holds the refresh against the whole snapshot: the files by path and content, the coverage of each type, the
-status, the number of components and references the analyses found, and the comparison of the engine. The first snapshot
-tells the refresh from the org. A difference in a component the refresh took over is the refresh's fault, and so is one
-in a component both retrieved that the first and the whole snapshot hold alike, as a profile that names fewer classes,
-pages, applications or custom permissions in the refresh: either fails the step, as does one of the 23 that the refresh
-does not hold as changed or took over, a refresh that took nothing over, another status, a missing analysis, and a
-component one of the two did not read. A difference in a component that the org changed between the first and the whole
-snapshot is the org's: the run does not show pass mark 4 for it, and the step ends with a warning and without the line
-of the pass mark. A component of the fixture project of those types that did not change and that the refresh retrieved,
-since the org listed it with another date, ends the step with a warning too, but the refresh still holds what the whole
+The step prints the time and the counts of each snapshot, how long each of its parts took (to open the workspace and log
+in, to list the org, to plan the chunks, store the listing and take over files, to retrieve the chunks, to retrieve the
+access components and translations again, to retrieve the active versions of flows, to describe and list the objects and
+end the snapshot, and to analyse and store; a part runs from the first event of its step to that of the next, but the
+listing ends at its last event), how many components of each type the refresh took over, of each of the 23 whether the
+refresh took it over, whether its file in the refresh holds the change and whether it is as in the whole snapshot, and
+how many of the other components of the fixture project of the types a refresh takes over it took over. Then it holds
+the refresh against the whole snapshot: the files by path and content, the coverage of each type, the status, the number
+of components and references the analyses found, and the comparison of the engine. The first snapshot tells the refresh
+from the org. A difference in a component the refresh took over is the refresh's fault, and so is one in a component
+both retrieved that the first and the whole snapshot hold alike, as a profile that names fewer classes, pages,
+applications or custom permissions in the refresh: either fails the step, as does one of the 23 that the refresh does
+not hold as changed or took over, a refresh that took nothing over, another status, a missing analysis, and a component
+one of the two did not read. A difference in a component that the org changed between the first and the whole snapshot
+is the org's: the run does not show pass mark 4 for it, and the step ends with a warning and without the line of the
+pass mark. A component of the fixture project of those types that did not change and that the refresh retrieved, since
+the org listed it with another date, ends the step with a warning too, but the refresh still holds what the whole
 snapshot holds, and the line of the pass mark is shown. The step names what differs where it is of the fixture project,
 counts the other components by type and the other files in all.
 
