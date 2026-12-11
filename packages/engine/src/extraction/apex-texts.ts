@@ -47,6 +47,11 @@ type Piece = (
        * read what stands there (decision record 0091).
        */
       readonly arg?: number;
+      /**
+       * The text of the parameter, changed by a method of a text such as `toLowerCase` or `removeEnd`: no longer the
+       * parameter as it is, so a condition on it is not one on the parameter (decision record 0170).
+       */
+      readonly changed?: true;
       readonly of: HoleOf;
     }
 ) & {
@@ -195,7 +200,9 @@ const bare = (text: Text): Text => text.map(unconditioned);
 const keyOf = (text: Text): string =>
   JSON.stringify(text.some((piece) => piece.under !== undefined) ? bare(text) : text);
 
-const conditionKey = (condition: Condition): string => JSON.stringify(condition);
+/** What tells conditions apart, whatever the order of their properties. */
+export const conditionKey = (condition: Condition): string =>
+  JSON.stringify([condition.param, condition.is, condition.values, condition.folded]);
 
 /**
  * A text that is made under the conditions of `a` or under those of `b`, which are the same text apart from them: each
@@ -315,17 +322,25 @@ export function either(all: readonly Texts[]): Texts {
 
 /**
  * The texts of a constant or of what a method gives back, as the member that uses them has them: every character
- * stands at `at`, and the text a parameter stands for is the text the call gives (`args`).
+ * stands at `at`, and the text a parameter stands for is the text the call gives (`args`). `exact` says of each
+ * argument whether its texts are every text it can be, and never one that is not known: only such an argument rules a
+ * way of the method out (decision record 0170).
  */
-export function usedAt(texts: Texts, at: Pos, args: readonly (Texts | undefined)[] = []): Texts {
+export function usedAt(
+  texts: Texts,
+  at: Pos,
+  args: readonly (Texts | undefined)[] = [],
+  exact: readonly boolean[] = [],
+): Texts {
   let all: Texts = [];
   for (const text of texts) {
-    const fits = fitting(text, args);
+    const fits = fitting(text, args, exact);
     if (fits === null) continue;
     let made: Texts = [[]];
     for (const piece of text) {
       if (piece.k === 'hole' && piece.param !== undefined) {
-        made = joined(made, fits.args.get(piece.param) ?? args[piece.param] ?? [holeText(at, piece.of)]);
+        const given = fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param];
+        made = joined(made, given ?? [holeText(at, piece.of)]);
       } else {
         const moved: Piece =
           piece.k === 'chars'
@@ -341,17 +356,19 @@ export function usedAt(texts: Texts, at: Pos, args: readonly (Texts | undefined)
 
 /**
  * What a call that gives `args` makes of the conditions of a text that a method gives back (decision record 0170):
- * `null` where the call cannot make the text, as where it gives a parameter a value that a condition rules out.
- * Otherwise, by parameter, the texts the call gives it that the conditions let through, and the conditions on a
- * parameter of the caller that the call gives as it is. A condition on a parameter the call gives nothing known of says
- * nothing.
+ * `null` where the call cannot make the text, as where it gives a parameter a value that a condition rules out, which
+ * only an argument whose texts are every text it can be does (`exact`). Otherwise, by parameter, the texts the call
+ * gives it that the conditions let through, `undefined` where none of them does and the argument can be another text
+ * all the same, and the conditions on a parameter of the caller that the call gives as it is. A condition on a
+ * parameter the call gives nothing known of says nothing.
  */
 function fitting(
   text: Text,
   args: readonly (Texts | undefined)[],
-): { readonly args: ReadonlyMap<number, Texts>; readonly under: readonly Condition[] } | null {
+  exact: readonly boolean[],
+): { readonly args: ReadonlyMap<number, Texts | undefined>; readonly under: readonly Condition[] } | null {
   const conditions = conditionsOf(text);
-  const fits = new Map<number, Texts>();
+  const fits = new Map<number, Texts | undefined>();
   const caller: Condition[] = [];
   if (conditions.length === 0) return { args: fits, under: caller };
   const byParam = new Map<number, Condition[]>();
@@ -360,17 +377,25 @@ function fitting(
   for (const [param, all] of byParam) {
     const given = args[param];
     if (given === undefined) continue;
-    // A call that gives no text gives `null`, which is none of the values.
+    const sure = exact[param] === true;
+    // A call that gives `null`, and no text, gives none of the values.
     if (given.length === 0) {
-      if (all.some((condition) => condition.is)) return null;
+      if (sure && all.some((condition) => condition.is)) return null;
       continue;
     }
     const through = given.filter((one) => all.every((condition) => holds(condition, one)));
-    if (through.length === 0) return null;
+    if (through.length === 0) {
+      // An argument that can be a text it does not show, as a variable that can be `null` or that a loop builds, rules
+      // nothing out: the text is made with a text that is not known for the parameter.
+      if (sure) return null;
+      fits.set(param, undefined);
+      continue;
+    }
     fits.set(param, through);
     const [only] = given;
     const piece = given.length === 1 && only?.length === 1 ? only[0] : undefined;
-    const of = piece?.k === 'hole' ? (piece.param ?? piece.arg) : undefined;
+    // A parameter of the caller handed on as it is, and not changed by a method of a text: its calls choose in turn.
+    const of = piece?.k === 'hole' && piece.changed !== true ? (piece.param ?? piece.arg) : undefined;
     if (of !== undefined) caller.push(...all.map((condition) => ({ ...condition, param: of })));
   }
   return { args: fits, under: caller };
@@ -399,6 +424,18 @@ function slice(piece: Extract<Piece, { k: 'chars' }>, start: number, end = piece
       ...(piece.under === undefined ? {} : { under: piece.under }),
     },
   ];
+}
+
+/**
+ * The text, with the text of each parameter in it marked as changed by a method of a text (decision record 0170): it is
+ * no longer the parameter as it is.
+ */
+export function reshaped(text: Text): Text {
+  return text.map((piece) =>
+    piece.k === 'hole' && (piece.param !== undefined || piece.arg !== undefined) && piece.changed !== true
+      ? { ...piece, changed: true }
+      : piece,
+  );
 }
 
 /** The text, with each piece of characters changed by `change`, which keeps its length. */

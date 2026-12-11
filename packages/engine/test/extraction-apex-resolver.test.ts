@@ -3360,6 +3360,103 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('keeps a way of a method where the code can take it, though the texts that are followed do not show it', () => {
+    // Decision record 0170: a `catch`, a parameter a method of a text changed, a variable that can be `null` or that
+    // a loop builds, and a comparison with a variable.
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Kettle',
+        code(
+          'public class Kettle {',
+          '    public static String afterTry(String whichObject, String mode) {',
+          '        try {',
+          '            Integer i = 1;',
+          '        } catch (Exception e) {',
+          "            if (mode == 'strict') {",
+          '                throw e;',
+          '            }',
+          '        }',
+          "        return 'Status__c';",
+          '    }',
+          '    public static String inCatch(String whichObject) {',
+          '        try {',
+          "            if (whichObject == 'Invoice__c') {",
+          '                throw new DmlException();',
+          '            }',
+          "            return 'Amount__c';",
+          '        } catch (Exception e) {',
+          "            return 'Name';",
+          '        }',
+          '    }',
+          '    public static String plainPick(String whichObject) {',
+          "        if (whichObject.equals('invoice__c')) {",
+          "            return 'Amount__c';",
+          '        }',
+          "        return 'Name';",
+          '    }',
+          '    public static List<SObject> lowered(String whichObject) {',
+          "        return Database.query('SELECT ' + plainPick(whichObject.toLowerCase()) + ' FROM ' + whichObject);",
+          '    }',
+          '    public static List<SObject> byLocal(String whichObject, Boolean looped) {',
+          '        String t;',
+          '        if (looped) {',
+          "            t = 'Invoice__c';",
+          '        }',
+          "        String f = whichObject == t ? 'Amount__c' : 'Name';",
+          "        return Database.query('SELECT ' + f + ' FROM ' + whichObject);",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Skewer',
+        code(
+          'public class Skewer {',
+          '    void m(Boolean looped) {',
+          "        Database.query('SELECT ' + Kettle.afterTry('Invoice__c', 'strict') + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Kettle.inCatch('Invoice__c') + ' FROM Invoice__c');",
+          "        Kettle.lowered('Invoice__c');",
+          '        String o;',
+          '        if (looped) {',
+          "            o = 'invoice__c';",
+          '        }',
+          "        Database.query('SELECT ' + Kettle.plainPick(o) + ' FROM Invoice__c');",
+          "        String s = 'invoice';",
+          '        do {',
+          "            s += '__c';",
+          '        } while (looped);',
+          "        Database.query('SELECT ' + Kettle.plainPick(s) + ' FROM Invoice__c');",
+          "        Kettle.byLocal('Invoice__c', looped);",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis).filter((line) => line.startsWith('skewer#'))).toEqual([
+      // What follows a `try` whose `catch` goes on only for one mode runs for every mode.
+      'skewer#method:m(boolean) 3:43 reads CustomField:invoice__c.status__c probable',
+      'skewer#method:m(boolean) 3:85 reads CustomObject:invoice__c probable',
+      // A `catch` runs from any statement of its block, also from the one that throws for the invoice.
+      'skewer#method:m(boolean) 4:43 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 4:74 reads CustomObject:invoice__c probable',
+      // `toLowerCase()` changed the parameter, which `equals` compares: both ways stay.
+      'skewer#method:m(boolean) 5:16 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 5:16 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 5:25 reads CustomObject:invoice__c probable',
+      // A variable that can be `null`, and one that a loop builds, rule no way out.
+      'skewer#method:m(boolean) 10:43 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 10:43 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 10:65 reads CustomObject:invoice__c probable',
+      'skewer#method:m(boolean) 15:43 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 15:43 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 15:65 reads CustomObject:invoice__c probable',
+      // A comparison with a variable, which can be `null`, says nothing.
+      'skewer#method:m(boolean) 16:16 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 16:16 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 16:25 reads CustomObject:invoice__c probable',
+    ]);
+  });
+
   it('keeps the warnings of a method that code outside the snapshot can call, or that no call is known of', () => {
     const analysis = analysed((source) => {
       source.apexClass(

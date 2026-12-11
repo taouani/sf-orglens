@@ -19,6 +19,7 @@ import {
   MOST_TEXTS,
   nameIn,
   placed as placedAt,
+  reshaped,
   trimmed,
   under,
   usedAt,
@@ -131,24 +132,35 @@ describe('a text of Apex', () => {
       ...under([[...text('SELECT Name FROM '), ...holeText(undefined, 'text', 0)]], [other]),
     ];
     const given = (...names: string[]): Text[] => names.map((one) => literalText({ line: 9, column: 20 }, one));
-    expect(usedAt(template, at, [given('INVOICE__C')]).map(known)).toEqual(['SELECT Status__c FROM INVOICE__C']);
-    expect(usedAt(template, at, [given('Account')]).map(known)).toEqual(['SELECT Name FROM Account']);
+    // An argument whose texts are every text it can be, as a literal.
+    const sure = [true];
+    expect(usedAt(template, at, [given('INVOICE__C')], sure).map(known)).toEqual(['SELECT Status__c FROM INVOICE__C']);
+    expect(usedAt(template, at, [given('Account')], sure).map(known)).toEqual(['SELECT Name FROM Account']);
     // Of several texts, each way takes those it can be made with.
-    expect(usedAt(template, at, [given('Invoice__c', 'Account')]).map(known)).toEqual([
+    expect(usedAt(template, at, [given('Invoice__c', 'Account')], sure).map(known)).toEqual([
       'SELECT Status__c FROM Invoice__c',
       'SELECT Name FROM Account',
     ]);
     // `null` is none of the values.
-    expect(usedAt(template, at, [[]])).toEqual([]);
-    expect(usedAt(under([text('Name')], [other]), at, [[]]).map(known)).toEqual(['Name']);
+    expect(usedAt(template, at, [[]], sure)).toEqual([]);
+    expect(usedAt(under([text('Name')], [other]), at, [[]], sure).map(known)).toEqual(['Name']);
+    // An argument that can be a text it does not show, as a variable that can be `null`, rules no way out: a way none of
+    // its texts fits is made with a text that is not known.
+    const loose = usedAt(template, at, [given('Account')]);
+    expect(loose.map(known)).toEqual([undefined, 'SELECT Name FROM Account']);
+    expect(usedAt(under([text('Status__c')], [invoice]), at, [[]]).map(known)).toEqual(['Status__c']);
     // A text the call does not know, or gives nothing for, lets every way be made, and the conditions go.
-    const unknown = usedAt(template, at, [[holeText(at, 'text')]]);
+    const unknown = usedAt(template, at, [[holeText(at, 'text')]], sure);
     expect(unknown).toHaveLength(2);
     expect(usedAt(template, at).flatMap(conditionsOf)).toEqual([]);
     // A parameter of the caller handed on as it is: the conditions are on it, for the calls of the caller.
     const handed = usedAt(template, at, [[holeText(undefined, 'text', 2)]]);
     expect(handed.map(conditionsOf)).toEqual([[{ ...invoice, param: 2 }], [{ ...other, param: 2 }]]);
     expect(usedAt(template, at, [[argText('text', 1)]]).map(conditionsOf)[0]?.[0]).toEqual({ ...invoice, param: 1 });
+    // A parameter that a method of a text changed is no longer the parameter: the conditions go.
+    const changed = usedAt(template, at, [[holeText(undefined, 'text', 2)].map(reshaped)]);
+    expect(changed.flatMap(conditionsOf)).toEqual([]);
+    expect(reshaped(literalText(at, 'Name'))).toEqual(literalText(at, 'Name'));
   });
 
   it('is changed as the methods of a text change it, and keeps the place of each character', () => {

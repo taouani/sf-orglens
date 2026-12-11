@@ -7,9 +7,9 @@
   in building it, which the maintainer can strike)
 - Changes: [0090](0090-the-resolver-of-apex-reads-names-in-texts.md), in rule 3: after a branch, a variable is any text
   it is after one of the ways, under the conditions of that way; and
-  [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rules 1 and 2: what a method gives back and what
-  it does with a text it is handed are made under the conditions they stand under, and a call reads them again only
-  where the texts it gives let those conditions hold
+  [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rules 1, 2 and 6: what a method gives back and
+  what it does with a text it is handed are made under the conditions they stand under, a call reads them again only
+  where the texts it gives let those conditions hold, and a use is kept once for each set of conditions
 
 ## Context
 
@@ -38,8 +38,8 @@ own.
 1. **A condition on a parameter.** A condition is what the code says of a parameter of the type `String` of the method
    that is read, which the method never assigns: that it is one of some texts, or none of them, with or without the case
    of the letters. The resolver reads it from the condition of an `if` and of `? :`:
-   - `==` and `!=` of the parameter and a text the code knows, a literal or a constant, in either order. Apex compares
-     two texts with `==` without the case of the letters.
+   - `==` and `!=` of the parameter and a literal text, or a constant whose value is built of literal texts alone, in
+     either order. Apex compares two texts with `==` without the case of the letters.
    - `equals` of the parameter and a literal, which counts the case, and `equalsIgnoreCase`, which does not, on either
      side.
    - `!` of such a condition, and `&&` and `||` of two. Where `&&` holds, both hold, and where `||` does not, neither
@@ -53,16 +53,20 @@ own.
 
    Anything else says nothing: a parameter of another type, whose value a text does not give as Apex compares it (`1.0`
    and `1`, an id of 15 and of 18 characters, and a Boolean, which the third way reads), a parameter the method assigns,
-   a comparison through a method such as `toLowerCase()` or `startsWith`, a local variable, a field, `null`, and the
-   condition of a loop.
+   a comparison through a method such as `toLowerCase()` or `startsWith`, a comparison with a local variable, with a
+   field, with what a method gives back or with `null`, and the condition of a loop. A variable can be `null`, or a text
+   that is not followed, though it is known by one text.
 
 2. **Where a text remembers it.** Each piece of a text keeps the conditions it is made under, and a text can be made
    where the conditions of all its pieces hold at once. A way of an `if`, of `? :` and of a `switch` is read under the
    conditions of its own way and of the branches around it. After the statement, a variable that a way changes is, as
    record 0090 says, any text it is after one of the ways, each under the conditions of its way, and the statements
    that follow run under the conditions that every way that goes on has: after `if (name == 'Invoice__c') return x;`,
-   the rest of the method runs where the name is not `Invoice__c`. A text that a method gives back, and a text that it
-   hands to one of the methods of rule 1 of record 0091, are made under the conditions of the statement. A text without
+   the rest of the method runs where the name is not `Invoice__c`. A `catch` can run from any statement of its block,
+   also from one that throws under a condition, so it is read under the conditions around the `try` only, and what
+   follows the `try` runs under those that every way that goes on has; `finally` is read under those around it. A text
+   that a method gives back, and a text that it hands to one of the methods of rule 1 of record 0091, are made under
+   the conditions of the statement. A text without
    a character, `''`, has no piece that could keep a condition, and is made under any.
 3. **Combined only where they can hold at once.** `+`, `+=` and the other ways of record 0090 that put texts together
    make a text of two values only where their conditions can hold at once, whatever the parameters are. Where it is not
@@ -74,17 +78,24 @@ own.
 4. **At a call.** A call reads a text that a method gives back, and a use of a text that rule 2 of record 0091 reads
    again, only where the texts the call gives the parameters let the conditions of the text hold. Of several texts that
    a call gives one parameter, a text of the method is made with those that its conditions let through. A text the call
-   does not know lets every way be made. A parameter of the caller handed on as it is moves the conditions to that
-   parameter, so that each call of the caller chooses in turn, as a method that hands the name of the object on to the
-   helper does. `null`, a call that gives no text, is none of the values. A condition of the method that the call can
-   say nothing of stays with the method and goes.
+   does not know lets every way be made. Only an argument whose texts are every text it can be rules a way out: a
+   literal text, `null`, which is none of the values, a constant whose value is built of literal texts, and `+` and
+   `? :` of them. A variable can be `null` after a branch that does not set it, which the texts that are followed do not
+   show, or a text that a loop builds once more, and a method can give back `null`: a way that none of the texts of
+   such an argument fits is made all the same, with a text that is not known for the parameter. A parameter of the
+   caller handed on as it is moves the conditions to that parameter, so that each call of the caller chooses in turn,
+   as a method that hands the name of the object on to the helper does. A parameter that `toLowerCase`, `toUpperCase`,
+   `trim`, `removeEnd`, `removeStart` or `escapeSingleQuotes` changed is not handed on as it is, and the conditions go.
+   A condition of the method that the call can say nothing of stays with the method and goes. A use that rule 6 of
+   record 0091 keeps once is kept once for each set of conditions it is made under.
 5. **The same text of two ways.** Where two ways make the same text, it is made under the conditions both have, so that
    it can be made where either can. Of a value of more than 16 texts, where a part that is not known stands for the
    others, no text keeps a condition: one of the others could be the same text under other conditions.
 6. **What is not followed.** Two parameters that a call gives several texts each are taken each on its own: the texts
-   of one are not paired with those of the other. Conditions on anything but a parameter, a map that names the field of
-   each object, a value that depends on how many times a loop ran, and a condition that is not of rule 1 combine as
-   before. Where such code picks a field, a query can still name a field of another object.
+   of one are not paired with those of the other. Within a method, values made under conditions on anything but a
+   parameter, a map that names the field of each object, a value that depends on how many times a loop ran, and a
+   condition that is not of rule 1 combine as before, and a call that hands such a value rules no way out (rule 4).
+   Where such code picks a field, a query can still name a field of another object.
 
 ## Consequences
 
@@ -93,13 +104,17 @@ own.
   hands the name of the object on to it, as it is handed it by three methods with the names of an invoice, a line and
   an account. Key v5 keys the field of each object at the call that names it, and nothing of the others. Before this
   record, the analysis read the path of the line on the invoice, the field of the invoice on the line, and both on the
-  account: five references that are not resolved, and two warnings `RELATIONSHIP_GUESSED` and two `PATH_NOT_FOLLOWED`
+  account: four references that are not resolved, and two warnings `RELATIONSHIP_GUESSED` and two `PATH_NOT_FOLLOWED`
   for the relationship `Invoice__r` on the invoice and on the account. Now it gives the keyed references and no issue.
   The test org has not compiled the class yet: the next run of "Live org" with the step `deploy` does.
 - The tests of the resolver hold each form of rule 1, a branch that returns, a `switch` and its `when else`, a
-  parameter the method assigns, a text the call does not know, and two values of one branch in the method itself.
+  parameter the method assigns, a text the call does not know, and two values of one branch in the method itself. They
+  hold too where the code can take a way that the texts that are followed do not show: a `catch` and what follows a
+  `try`, a parameter `toLowerCase` changed, a variable that can be `null`, one that a loop builds, and a comparison with
+  a variable. A review of the pull request found each of these, which an earlier draft of this record ruled out.
 - The eight public codebases give the same references and the same warnings as before, which the author compared one
-  by one, and their analysis takes as long as before within the spread of runs.
+  by one. Their analysis takes about as long: the largest, npsp, 10.0 seconds before and 10.4 to 11.2 seconds in
+  single runs after.
 - Whether this removes the warnings of the large org is not verified: the helper there is read from the lines of its
   callers that a script printed, and the conditions it holds were not printed. The first snapshot of work package 5
   shows it.

@@ -63,6 +63,7 @@ import type {
 } from './apex-syntax.ts';
 import {
   composed,
+  conditionKey,
   credentialIn,
   distinct,
   either as eitherText,
@@ -83,6 +84,7 @@ import {
   mapped,
   nameIn,
   placed,
+  reshaped,
   trimmed,
   usedAt,
   withoutEnd,
@@ -2421,9 +2423,8 @@ class Resolver implements ApexResolver {
   /** The conditions that each list holds. */
   private static common(lists: readonly (readonly Condition[])[]): Condition[] {
     const [first = [], ...rest] = lists;
-    const keyOf = (condition: Condition): string => JSON.stringify(condition);
-    const others = rest.map((list) => new Set(list.map(keyOf)));
-    return first.filter((condition) => others.every((keys) => keys.has(keyOf(condition))));
+    const others = rest.map((list) => new Set(list.map(conditionKey)));
+    return first.filter((condition) => others.every((keys) => keys.has(conditionKey(condition))));
   }
 
   /**
@@ -2476,7 +2477,7 @@ class Resolver implements ApexResolver {
       }
       if (op === '==' || op === '!=') {
         const [left, right] = [this.ev(expr.left), this.ev(expr.right)];
-        const compared = this.compared(expr.left, right) ?? this.compared(expr.right, left);
+        const compared = this.compared(expr.left, expr.right, right) ?? this.compared(expr.right, expr.left, left);
         if (compared === undefined) return none;
         const is = op === '==';
         // `==` of two texts does not count the case of the letters.
@@ -2492,8 +2493,8 @@ class Resolver implements ApexResolver {
       one?.kind === 'string' ? { type: prim('string'), texts: [literalText(one.at, one.raw)] } : undefined;
     const [on, given] = [literal(expr.target), literal(arg)];
     const compared =
-      (given === undefined ? undefined : this.compared(expr.target, given)) ??
-      (on === undefined || arg === undefined ? undefined : this.compared(arg, on));
+      (given === undefined || arg === undefined ? undefined : this.compared(expr.target, arg, given)) ??
+      (on === undefined || arg === undefined ? undefined : this.compared(arg, expr.target, on));
     if (compared === undefined) return none;
     const folded = method === 'equalsignorecase';
     return { yes: [{ ...compared, is: true, folded }], no: [{ ...compared, is: false, folded }] };
@@ -2513,7 +2514,8 @@ class Resolver implements ApexResolver {
       const own: string[] = [];
       for (const value of when.values) {
         const text = value.kind === 'string' ? literalText(value.at, value.raw) : undefined;
-        const compared = text === undefined ? undefined : this.compared(on, { type: prim('string'), texts: [text] });
+        const compared =
+          text === undefined ? undefined : this.compared(on, value, { type: prim('string'), texts: [text] });
         if (compared === undefined) return [];
         param = compared.param;
         own.push(...compared.values);
@@ -2548,11 +2550,12 @@ class Resolver implements ApexResolver {
 
   /**
    * A parameter of the type `String` of the method that is read, which the method never assigns, compared with a value
-   * that is one text the code knows: the parameter and the text. `undefined` for anything else, also for a parameter of
-   * another type, whose value a text does not say as Apex compares it, as `1.0` and `1`.
+   * that is one text the code knows, a literal or a constant of one (`exact`): the parameter and the text. `undefined`
+   * for anything else, also for a parameter of another type, whose value a text does not say as Apex compares it, as
+   * `1.0` and `1`, and for a variable, which can be `null` or another text than those that are followed.
    */
-  private compared(param: Expr, value: Value): Pick<Condition, 'param' | 'values'> | undefined {
-    if (param.kind !== 'name' || value.texts?.length !== 1) return undefined;
+  private compared(param: Expr, of: Expr, value: Value): Pick<Condition, 'param' | 'values'> | undefined {
+    if (param.kind !== 'name' || value.texts?.length !== 1 || !this.exact(of)) return undefined;
     const folded = foldName(param.name.text);
     const { params, assigned } = this.context;
     const local = this.lookup(folded);
@@ -2562,6 +2565,63 @@ class Resolver implements ApexResolver {
     const whole = text === undefined ? undefined : known(text);
     if (index === undefined || assigned.has(folded) || whole === undefined) return undefined;
     return { param: index, values: [whole] };
+  }
+
+  /**
+   * Whether the texts of an expression are every text it can be, and never one that is not followed (decision record
+   * 0170): a literal text, `null`, a constant whose value is built of literal texts alone, and `+` and `? :` of such. A
+   * variable can be `null` after a branch, or a text a loop builds that is not followed, and a method can give back
+   * `null`, so neither is.
+   */
+  private exact(expr: Expr): boolean {
+    switch (expr.kind) {
+      case 'string':
+        return true;
+      case 'literal':
+        return foldName(expr.text) === 'null';
+      case 'binary':
+        return expr.op.trim() === '+' && this.exact(expr.left) && this.exact(expr.right);
+      case 'ternary':
+        return this.exact(expr.then) && this.exact(expr.else);
+      case 'name':
+      case 'dot': {
+        const init = this.constantOf(expr)?.init;
+        return init !== undefined && Resolver.literalOnly(init);
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** A literal text, and `+` and `? :` of literal texts. */
+  private static literalOnly(expr: Expr): boolean {
+    switch (expr.kind) {
+      case 'string':
+        return true;
+      case 'binary':
+        return expr.op.trim() === '+' && Resolver.literalOnly(expr.left) && Resolver.literalOnly(expr.right);
+      case 'ternary':
+        return Resolver.literalOnly(expr.then) && Resolver.literalOnly(expr.else);
+      default:
+        return false;
+    }
+  }
+
+  /** The constant, `static final`, that a name or `Class.NAME` is, where no variable has the name. */
+  private constantOf(expr: Extract<Expr, { kind: 'name' | 'dot' }>): VarInfo | undefined {
+    const { cls } = this.context;
+    if (expr.kind === 'name') {
+      const folded = foldName(expr.name.text);
+      const member = this.lookup(folded) === undefined ? this.findVar(cls, folded) : undefined;
+      return member?.constant === true ? member : undefined;
+    }
+    if (expr.target.kind !== 'name') return undefined;
+    const first = foldName(expr.target.name.text);
+    if (this.lookup(first) !== undefined || this.findVar(cls, first) !== undefined) return undefined;
+    const found = this.findClass([expr.target.name.text], cls);
+    if (found === undefined || isOpaque(found)) return undefined;
+    const member = this.findVar(found, foldName(expr.name.text), false);
+    return member?.constant === true ? member : undefined;
   }
 
   // -------------------------------------------------------------- statements
@@ -2673,9 +2733,11 @@ class Resolver implements ApexResolver {
         return;
       case 'try': {
         // A block can stop at any statement, and a clause runs from where it stopped: from the texts before it, or
-        // after any statement of it that does not end it.
+        // after any statement of it that does not end it. So a clause runs under the conditions on parameters around
+        // the statement only, and what follows under those that every way that goes on has (decision record 0170).
         const ctx = this.context;
         const ended = ctx.ended === true;
+        const around = ctx.under ?? [];
         const stops = [new Map(ctx.texts)];
         this.inScope(() => {
           for (const inner of stmt.block.kind === 'block' ? stmt.block.stmts : [stmt.block]) {
@@ -2684,21 +2746,26 @@ class Resolver implements ApexResolver {
             stops.push(new Map(ctx.texts));
           }
         });
-        const after = ctx.texts;
+        const own = (): readonly Condition[] => (ctx.under ?? []).slice(around.length);
         const caught = Resolver.merged(stops);
-        const ends = ctx.ended === true ? [] : [after];
+        const ends = ctx.ended === true ? [] : [{ texts: ctx.texts, under: own() }];
         for (const clause of stmt.catches) {
           ctx.texts = new Map(caught);
           ctx.ended = ended;
+          ctx.under = around;
           this.inScope(() => {
             this.bind(clause.name, this.resolveType(clause.type, this.context.cls));
             this.stmt(clause.block);
           });
-          if (!ctx.ended) ends.push(ctx.texts);
+          if (!ctx.ended) ends.push({ texts: ctx.texts, under: own() });
         }
         ctx.ended = ended || ends.length === 0;
-        ctx.texts = ends.length === 0 ? caught : Resolver.merged(ends);
+        ctx.texts = ends.length === 0 ? caught : Resolver.merged(ends.map((way) => way.texts));
+        // `finally` runs whichever way the statement ends.
+        const common = Resolver.common(ends.map((way) => way.under));
+        ctx.under = around;
         this.stmt(stmt.finally);
+        ctx.under = [...around, ...common, ...own()];
         return;
       }
       case 'switch': {
@@ -3580,7 +3647,7 @@ class Resolver implements ApexResolver {
           return eitherText(formats.map((format) => formatted(format, items, place)));
         }
         case 'escapesinglequotes':
-          return first.texts?.map(escaped);
+          return first.texts?.map((text) => reshaped(escaped(text)));
         default:
           // `String.valueOf(x)`: the text of a text, or of a number the code writes.
           return first.texts;
@@ -3612,7 +3679,8 @@ class Resolver implements ApexResolver {
       }
     })();
     if (!['tolowercase', 'touppercase', 'trim', 'removeend', 'removestart'].includes(method)) return VALUE;
-    const all = changed === undefined ? undefined : distinct(changed);
+    // The text of a parameter in it is no longer the parameter as it is (decision record 0170).
+    const all = changed === undefined ? undefined : distinct(changed.map(reshaped));
     return all === undefined ? { type } : { type, texts: all };
   }
 
@@ -3830,11 +3898,12 @@ class Resolver implements ApexResolver {
       const arg = args[index];
       return arg === undefined ? undefined : this.textsOf(value, arg);
     });
+    const exact = args.map((arg) => this.exact(arg));
     const texts: Texts[] = [];
     for (const one of run) {
       const template = this.template(one);
       if (template === undefined) return { type };
-      texts.push(usedAt(template, at.at, given));
+      texts.push(usedAt(template, at.at, given, exact));
     }
     return { type, texts: eitherText(texts) };
   }
@@ -4732,10 +4801,11 @@ class Resolver implements ApexResolver {
           ? undefined
           : Resolver.handed(this.textsOf(value, arg), arg);
       });
+      const exact = args.map((arg) => this.exact(arg));
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       for (const use of uses) {
-        const slots = use.slots.map((slot) => (slot === undefined ? undefined : usedAt(slot, at.at, given)));
+        const slots = use.slots.map((slot) => (slot === undefined ? undefined : usedAt(slot, at.at, given, exact)));
         const sink = Resolver.movedSink(use.sink, at.at);
         const name: Name = { text: use.name.text, at: at.at };
         if (ctx.uses !== undefined) {
