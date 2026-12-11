@@ -27,14 +27,16 @@ name: Live org
 #           their group, takes a snapshot that refreshes the first and a
 #           whole one, then a second refresh, of the whole snapshot, and
 #           a second whole one, and sends them back as the repository
-#           holds them (decision records 0106, 0133, 0176 and 0177). It
-#           prints how long each part of each snapshot took, what each
-#           refresh took over and how it compares with the whole
-#           snapshot after it, and fails where a refresh holds something
-#           else than that whole snapshot and the org did not change it
-#           in between, or where the second refresh retrieved the
-#           profiles and permission sets again. After it the org holds
-#           the fixture project as before.
+#           holds them (decision records 0106, 0133, 0176 and 0177). Each
+#           snapshot asks the Dependency API, and each refresh keeps the
+#           rows of what it took over (decision record 0179). It prints
+#           how long each part of each snapshot took, what each refresh
+#           took over and kept and how it and its cross-check compare
+#           with the whole snapshot after it, and fails where a refresh
+#           holds or finds something else than that whole snapshot and
+#           the org did not change it in between, or where the second
+#           refresh retrieved the profiles and permission sets again.
+#           After it the org holds the fixture project as before.
 #   chunks  takes three whole snapshots of the test org, the second with
 #           smaller chunks, and holds them against each other with the
 #           comparison of the engine (decision records 0154 and 0161). It
@@ -204,7 +206,7 @@ jobs:
           ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/read-org.ts
-      # Three snapshots of the org and two deploys of 23 components. The tool waits 10 minutes at most for a deploy,
+      # Five snapshots of the org and two deploys of 23 components. The tool waits 10 minutes at most for a deploy,
       # sends nothing after 20 minutes, takes no whole snapshot after 45 and waits for no snapshot after 60, so that
       # the deploy back keeps its time.
       - name: Refresh a snapshot of the org
