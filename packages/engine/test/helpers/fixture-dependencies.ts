@@ -29,14 +29,16 @@
  * token another class holds and a describe names, and an object that is only the type of a `when`. Of a Lightning web
  * component and an Aura component, everything but a standard field and a field that only an attribute names, and of
  * a page everything. Of a named credential, nothing. The two classes of Phase 4 follow the same rules, which no run
- * has held against them yet, and so do the three classes of the correctness gate whose aggregate query groups the lines
+ * has held against them yet, and so do the four classes of the correctness gate whose aggregate query groups the lines
  * of invoices by the status of their invoice (`InvoiceLineTally`), whose helper picks the field of a query by the
- * object it is handed (`InvoiceAccountFilter`), and whose loop over the records of a custom metadata type takes the
- * field of a query from one field of a record and the object from another (`BillingRuleRows`). Run 58 read the first
- * two. Of the first, the test org reported besides the object a path passes, `AggregateResult` and the field of the
- * line of the name of the field the query reads through the lookup, which the code does not read (decision record
- * 0172). The second names every field and object in texts, and the test org reported nothing of it, as the mock does.
- * Of the third, which no run has read yet, the mock reports only the type and the two fields it reads.
+ * object it is handed (`InvoiceAccountFilter`), whose loop over the records of a custom metadata type takes the field
+ * of a query from one field of a record and the object from another (`BillingRuleRows`), and whose methods build the
+ * fields of a query by a flag a call hands them (`InvoiceColumns`). Run 58 read the first two, run 59 the third and
+ * run 61 the fourth. Of the first, the test org reported besides the object a path passes, `AggregateResult` and the
+ * field of the line of the name of the field the query reads through the lookup, which the code does not read
+ * (decision record 0172). The second and the fourth name every field and object in texts, and the test org reported
+ * nothing of them, as the mock does. Of the third, the test org reported only the type and the two fields it reads, as
+ * the mock does.
  *
  * Of the files of Phase 4, a profile, a permission set, a muting permission set and a permission set group, the mock
  * reports nothing: what the test org reports of them is measured in work package 2 of Phase 4.
