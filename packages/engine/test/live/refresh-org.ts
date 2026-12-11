@@ -1,16 +1,17 @@
 /**
- * A step of the live-org workflow: refreshes a snapshot of the test org after five components of the fixture project
+ * A step of the live-org workflow: refreshes a snapshot of the test org after components of the fixture project
  * changed there, and holds the refresh against a whole snapshot taken right after it (work package 8 of Phase 4,
  * decision records 0106 and 0133, pass mark 4).
  *
  * 1. It takes a snapshot of the test org, in a folder that is removed when the step ends. That snapshot must hold the
- *    five as the repository holds them: one that holds a change already shows that a run before stopped between its
- *    two deploys, and nothing is sent.
- * 2. It deploys the five components of the step "dates" changed (`changeZips` of `measure-dates.ts`).
+ *    components the step changes as the repository holds them: one that holds a change already shows that a run
+ *    before stopped between its two deploys, and nothing is sent.
+ * 2. It deploys the components of the step "dates" changed (`CHANGES` and `changeZips` of `measure-dates.ts`): one of
+ *    each type of the project that a refresh could take over, and two fields (decision record 0174).
  * 3. It takes a second snapshot, which refreshes the first: it takes over each class and Lightning web component that
  *    the org lists with the id and the date of change it had, and retrieves everything else.
  * 4. It takes a whole snapshot (`full`).
- * 5. It logs in again and deploys the five as the repository holds them. That is sent whatever became of the steps
+ * 5. It logs in again and deploys them as the repository holds them. That is sent whatever became of the steps
  *    before it, once the deploy of the changed files was begun. If the step stops in between, the next deploy of the
  *    fixture project puts them back.
  *
@@ -23,8 +24,9 @@
  * over is the refresh's fault, and so is one in a component both retrieved where the first and the whole snapshot hold
  * it alike: the org handed it out the same before and after the refresh. Either fails the step. A difference where the
  * first and the whole snapshot differ too is the org's, which changed the component between them, and the run does not
- * show pass mark 4 for it: the step ends with a warning. Each of the five must be in the refresh as changed, and the
- * class and the bundle among them must have been retrieved, since their dates moved with the change in run 39. The
+ * show pass mark 4 for it: the step ends with a warning. Each changed component must be in the refresh as changed, and
+ * must have been retrieved: the class and the bundle among them, whose types it takes over, since their dates moved
+ * with the change in run 39, and every other since it takes over no other type. The
  * refresh must take something over, and each other class and bundle of the fixture project is expected to be taken
  * over: one that is not is a warning.
  *
@@ -52,12 +54,12 @@ import { getBlob } from '../../src/store/blobs.ts';
 import { openStore, type Store } from '../../src/store/open.ts';
 import { snapshotTree } from '../../src/store/snapshots.ts';
 import { deploy, failureLinesOf, fixtureWords, type Known } from './deploy-fixture.ts';
-import { changeZips, CHANGES } from './measure-dates.ts';
+import { changeZips, CHANGES, SENT } from './measure-dates.ts';
 import { asStep } from './own-output.ts';
 import type { PublicLog } from './public-log.ts';
 import { failureLines, fixtureComponents, fixtureFiles, loginEnvironment, SOURCE, SOURCE_NAME } from './test-org.ts';
 
-/** How long the step waits for one of the two deploys. Five components take seconds. */
+/** How long the step waits for one of the two deploys. The changed components take seconds. */
 const DEPLOY_MS = 10 * 60_000;
 /** Nothing is sent once this much time has passed since the start of the step. */
 const SEND_UNTIL_MS = 20 * 60_000;
@@ -134,7 +136,7 @@ async function heldOf(store: Store, snapshotId: number): Promise<Held> {
   return { files, takenOver, takenOverPaths };
 }
 
-/** The text of each file of the five that a snapshot holds, by its path. */
+/** The text of each file of the changed components that a snapshot holds, by its path. */
 function changedFilesOf(store: Store, snapshotId: number): Map<string, string> {
   const texts = new Map<string, string>();
   for (const one of CHANGES) {
@@ -342,12 +344,17 @@ export async function refreshOrg(
   try {
     zips = await changeZips();
   } catch {
-    log.fail(['The five changed files could not be made from the fixture project. Nothing was read or sent.']);
+    log.fail(['The changed files could not be made from the fixture project. Nothing was read or sent.']);
     return { abandoned };
   }
   const { changed, entries } = zips;
   const fixture = new Set(fixtureComponents().map((one) => idOf(one.type, one.fullName)));
-  const known: Known = { fixture, entries, words: fixtureWords(), counted: 'Components sent: 5. ' };
+  const known: Known = {
+    fixture,
+    entries,
+    words: fixtureWords(),
+    counted: `Components sent: ${String(SENT.length)}. `,
+  };
 
   let session: OrgSession;
   try {
@@ -438,13 +445,13 @@ export async function refreshOrg(
 
   try {
     log.say(
-      'A refresh of a snapshot of the test org after five components of the fixture project changed (decision records 0106 and 0133)',
+      'A refresh of a snapshot of the test org after components of the fixture project changed (decision records 0106, 0133 and 0174)',
     );
     for (const one of CHANGES) log.say(`- ${one.type} ${one.fullName} (${one.path}): ${one.what}.`);
 
     const first = await take('The first snapshot', false);
     if (first === undefined) return { abandoned };
-    // The org must hold the five as the repository does: otherwise a run before stopped between its two deploys.
+    // The org must hold them as the repository does: otherwise a run before stopped between its two deploys.
     const before = await reading('The first snapshot could not be read', (store) =>
       changedFilesOf(store, first.report.snapshot.id),
     );
@@ -473,13 +480,13 @@ export async function refreshOrg(
       return { abandoned };
     }
 
-    // The five changed. Whatever becomes of this deploy and of the snapshots after it, the files are sent back.
+    // The components changed. Whatever becomes of this deploy and of the snapshots after it, the files are sent back.
     const limits = { ...options, deployMs: options.deployMs ?? DEPLOY_MS };
     let sent: Awaited<ReturnType<typeof deploy>> = undefined;
     try {
-      sent = await deploy(log, session.connection.metadata, changed, 'the five changed files', known, limits);
+      sent = await deploy(log, session.connection.metadata, changed, 'the changed files', known, limits);
     } catch (error) {
-      log.fail(failureLines(log, 'The deploy of the five changed files did not end', error));
+      log.fail(failureLines(log, 'The deploy of the changed files did not end', error));
     }
     if (sent !== undefined) {
       if (sent.succeeded) for (const line of sent.lines) log.say(line);
@@ -513,26 +520,26 @@ export async function refreshOrg(
         log,
         fresh.connection.metadata,
         zips.back,
-        'the five files as the repository holds them',
+        'the files as the repository holds them',
         known,
         limits,
       );
     } catch (error) {
-      log.fail(failureLines(log, 'The deploy of the five files as the repository holds them did not end', error));
+      log.fail(failureLines(log, 'The deploy of the files as the repository holds them did not end', error));
     }
     if (sentBack?.succeeded !== true) {
       log.fail([
         ...(sentBack === undefined ? [] : [...sentBack.lines, ...failureLinesOf(log, sentBack.failures, known)]),
         sent?.succeeded === false
-          ? 'The deploy of the five changed files was refused as a whole, so the test org holds the five as the repository does.'
-          : 'The test org may still hold the five changed files. Deploy the fixture project again (the step "deploy").',
+          ? 'The deploy of the changed files was refused as a whole, so the test org holds the files as the repository does.'
+          : 'The test org may still hold the changed files. Deploy the fixture project again (the step "deploy").',
       ]);
     } else {
       for (const line of sentBack.lines) log.say(line);
     }
     if (refresh === undefined || whole === undefined) return { abandoned };
 
-    // What the refresh took over, and the five.
+    // What the refresh took over, and the changed components.
     log.say('');
     const refreshed = refresh.report.issues.find((issue) => issue.code === 'SNAPSHOT_REFRESHED');
     if (refresh.report.snapshot.refreshedFrom !== first.report.snapshot.id || refreshed === undefined) {

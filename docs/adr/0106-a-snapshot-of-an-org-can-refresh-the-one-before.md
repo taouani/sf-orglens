@@ -4,6 +4,7 @@
 - Date: 2026-12-01
 - Decisions: none (an answer of the maintainer to the Phase 4 plan)
 - Changed by: [0150](0150-the-refresh-is-made-faster-in-four-steps.md), which makes the refresh faster in four steps at the gate, each in the pull request that builds it
+- Changed by: [0174](0174-the-step-dates-changes-a-component-of-each-type-of-the-project.md), whose step "dates" changes one component of each type of the fixture project that a refresh could take over, where it changed five
 
 ## Context
 

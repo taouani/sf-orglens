@@ -44,6 +44,7 @@ import {
   moveLines,
   movesOf,
   partsOnly,
+  SENT,
   type Listing,
 } from './live/measure-dates.ts';
 import {
@@ -2919,67 +2920,84 @@ describe('measuring how the test org hands out access', () => {
 });
 
 describe('measuring which dates of change the test org moves', () => {
-  const FIVE = [
-    'ApexClass:InvoiceService',
-    'CustomField:Account.Credit_Limit__c',
-    'CustomField:Invoice__c.Amount__c',
-    'LightningComponentBundle:invoiceBadge',
-    'ValidationRule:Invoice__c.Paid_Requires_Paid_Date',
+  /** The changed components, as `Type:FullName`, sorted. */
+  const CHANGED = CHANGES.map((one) => `${one.type}:${one.fullName}`).sort();
+  /** Whether a deploy sends a changed component changed, by `Type:FullName`. */
+  const sentChanged = new Map(
+    CHANGES.map((one) => [
+      `${one.type}:${one.fullName}`,
+      (sent: SentDeploy): boolean => sent.texts.get(one.sentAs)?.includes(one.marker) === true,
+    ]),
+  );
+  /** The types of the changed components, whose dates do not move in the mock org, or which it gives no date. */
+  const STAYS = 'ValidationRule:';
+  const UNDATED = 'CustomLabel:';
+  /** The types of the changed components, sorted. */
+  const TYPES = [
+    'ApexClass',
+    'ApexComponent',
+    'ApexPage',
+    'ApexTrigger',
+    'AuraDefinitionBundle',
+    'CustomApplication',
+    'CustomField',
+    'CustomLabel',
+    'CustomMetadata',
+    'CustomPermission',
+    'EmailTemplate',
+    'ExternalCredential',
+    'FlexiPage',
+    'GlobalValueSet',
+    'LightningComponentBundle',
+    'MutingPermissionSet',
+    'NamedCredential',
+    'PermissionSet',
+    'PermissionSetGroup',
+    'Profile',
+    'QuickAction',
+    'ReportType',
+    'ValidationRule',
+    'WorkflowFieldUpdate',
   ];
-  const NOTE = 'Changed by the step "dates"';
-  /** For each of the five, its file in the zip file, and whether a deploy sends it changed. */
-  const SENT: Record<string, { readonly file: string; readonly changed: (sent: SentDeploy) => boolean }> = {
-    'ApexClass:InvoiceService': {
-      file: 'classes/InvoiceService.cls',
-      changed: (sent) => sent.texts.get('classes/InvoiceService.cls')?.includes(NOTE) === true,
-    },
-    'CustomField:Account.Credit_Limit__c': {
-      file: 'objects/Account.object',
-      changed: (sent) => sent.texts.get('objects/Account.object')?.includes('Credit Limit (changed)') === true,
-    },
-    'CustomField:Invoice__c.Amount__c': {
-      file: 'objects/Invoice__c.object',
-      changed: (sent) => sent.texts.get('objects/Invoice__c.object')?.includes('Amount (changed)') === true,
-    },
-    'LightningComponentBundle:invoiceBadge': {
-      file: 'lwc/invoiceBadge',
-      changed: (sent) => sent.texts.get('lwc/invoiceBadge/invoiceBadge.js')?.includes(NOTE) === true,
-    },
-    'ValidationRule:Invoice__c.Paid_Requires_Paid_Date': {
-      file: 'objects/Invoice__c.object',
-      changed: (sent) => sent.texts.get('objects/Invoice__c.object')?.includes('date (changed).') === true,
-    },
-  };
+  const andList = (items: readonly string[]): string =>
+    items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
+  /** The types of the changed components but those given, as a line lists them. */
+  const typesBut = (...left: string[]): string => andList(TYPES.filter((type) => !left.includes(type)));
+  /** The changed components but those of the types given, in the order of the step, as a line lists them. */
+  const changedBut = (...left: string[]): string =>
+    andList(CHANGES.filter((one) => !left.includes(one.type)).map((one) => `${one.type} ${one.fullName}`));
 
   /**
-   * The org holds each of the five as the repository does, or changed. A deploy that sends a component otherwise
-   * says that it changed it and moves its date, but not the date of a validation rule, and moves the date of the
-   * object `Invoice__c` with the first deploy only. It gives the object `Account` the date of 1970. What the real
-   * org says and does is what the run shows.
+   * The org holds each changed component as the repository does, or changed. A deploy that sends a component
+   * otherwise says that it changed it and moves its date, but not the date of a validation rule, and moves the date of
+   * the object `Invoice__c` with the first deploy only. It gives the object `Account` and the label the date of 1970.
+   * What the real org says and does is what the run shows.
    */
   const movingOrg = (holdsChanged = false): void => {
-    const held = new Map(FIVE.map((id) => [id, holdsChanged]));
+    const held = new Map(CHANGED.map((id) => [id, holdsChanged]));
     let made = 0;
     metadata.modifiedAt.set('CustomObject:Account', '1970-01-01T00:00:00.000Z');
+    metadata.modifiedAt.set('CustomLabel:Overdue_Notice', '1970-01-01T00:00:00.000Z');
     metadata.successesOf = (sent) =>
-      FIVE.map((id) => {
-        const at = id.indexOf(':');
-        const { file, changed } = SENT[id] ?? { file: '', changed: () => false };
+      CHANGES.map((one) => {
+        const id = `${one.type}:${one.fullName}`;
         return {
-          type: id.slice(0, at),
-          fullName: id.slice(at + 1),
-          fileName: file,
+          type: one.type,
+          fullName: one.fullName,
+          fileName: one.sentAs,
           created: false,
-          changed: held.get(id) !== changed(sent),
+          changed: held.get(id) !== sentChanged.get(id)?.(sent),
         };
       });
     metadata.onDeploy = (sent) => {
       made += 1;
-      for (const id of FIVE) {
-        const now = SENT[id]?.changed(sent) === true;
+      for (const id of CHANGED) {
+        const now = sentChanged.get(id)?.(sent) === true;
         if (held.get(id) === now) continue;
         held.set(id, now);
-        if (!id.startsWith('ValidationRule:')) metadata.modifiedAt.set(id, `2026-03-0${String(made)}T10:00:00.000Z`);
+        if (!id.startsWith(STAYS) && !id.startsWith(UNDATED)) {
+          metadata.modifiedAt.set(id, `2026-03-0${String(made)}T10:00:00.000Z`);
+        }
       }
       if (made === 1) metadata.modifiedAt.set('CustomObject:Invoice__c', '2026-03-01T10:00:00.000Z');
     };
@@ -2994,36 +3012,65 @@ describe('measuring which dates of change the test org moves', () => {
       .split('\n');
 
   const HEAD = [
-    'Which dates of change the listing of the test org moves when a component changes (decision record 0106)',
+    'Which dates of change the listing of the test org moves when a component changes (decision records 0106 and 0174)',
     '- ApexClass InvoiceService (classes/InvoiceService.cls), code, a component of its own: a comment line is added at its end.',
     '- CustomField Invoice__c.Amount__c (objects/Invoice__c/fields/Amount__c.field-meta.xml), a field of a custom object: its label is changed.',
     '- CustomField Account.Credit_Limit__c (objects/Account/fields/Credit_Limit__c.field-meta.xml), a field of a standard object: its label is changed.',
     '- ValidationRule Invoice__c.Paid_Requires_Paid_Date (objects/Invoice__c/validationRules/Paid_Requires_Paid_Date.validationRule-meta.xml), a part of an object that is not a field: its error message is changed.',
     '- LightningComponentBundle invoiceBadge (lwc/invoiceBadge/invoiceBadge.js), one file of a bundle of several files: a comment line is added at its end.',
-    'Listed before the change in N s: 186 components of 46 types, 185 with a date of change.',
+    '- ApexTrigger InvoiceLineTrigger (triggers/InvoiceLineTrigger.trigger), code of a trigger: a comment line is added at its end.',
+    '- ApexPage InvoiceList (pages/InvoiceList.page), the markup of a Visualforce page: a comment is added before `</apex:page>`.',
+    '- ApexComponent InvoiceLinesTable (components/InvoiceLinesTable.component), the markup of a Visualforce component: a comment is added before `</apex:component>`.',
+    '- AuraDefinitionBundle invoiceNudge (aura/invoiceNudge/invoiceNudgeController.js), the controller of an Aura component, one file of its bundle: a comment line is added before the end of its object.',
+    '- CustomApplication Billing (applications/Billing.app-meta.xml), an application: its description is changed.',
+    '- CustomLabel Overdue_Notice (labels/CustomLabels.labels-meta.xml), a label, a part of the file of the labels: its short description is changed.',
+    '- CustomMetadata Billing_Rule.Default (customMetadata/Billing_Rule.Default.md-meta.xml), a record of a custom metadata type: its label is changed.',
+    '- CustomPermission Approve_Large_Invoices (customPermissions/Approve_Large_Invoices.customPermission-meta.xml), a custom permission: its description is changed.',
+    '- EmailTemplate Billing/Invoice_Overdue (email/Billing/Invoice_Overdue.email), the text of an email template in a folder: a line is added at the end of its text.',
+    '- ExternalCredential Billing_Gateway_Auth (externalCredentials/Billing_Gateway_Auth.externalCredential-meta.xml), an external credential: its description is changed.',
+    '- FlexiPage Invoice_Record_Page (flexipages/Invoice_Record_Page.flexipage-meta.xml), a Lightning page: its description is changed.',
+    '- GlobalValueSet Billing_Region (globalValueSets/Billing_Region.globalValueSet-meta.xml), a global value set: its description is changed.',
+    '- NamedCredential Billing_Gateway (namedCredentials/Billing_Gateway.namedCredential-meta.xml), a named credential: its description is changed.',
+    '- QuickAction Invoice__c.New_Line (quickActions/Invoice__c.New_Line.quickAction-meta.xml), a quick action of an object: its description is changed.',
+    '- ReportType Invoices_with_Lines (reportTypes/Invoices_with_Lines.reportType-meta.xml), a report type: its description is changed.',
+    '- WorkflowFieldUpdate Invoice_Line__c.Stamp_Tax_Code_Of_Invoice (workflows/Invoice_Line__c.workflow-meta.xml), a field update, a part of a file of workflow rules: its description is changed.',
+    '- Profile Billing_Clerk (profiles/Billing_Clerk.profile-meta.xml), a profile, which gives access: its description is changed.',
+    '- PermissionSet Invoice_Viewer (permissionsets/Invoice_Viewer.permissionset-meta.xml), a permission set, which gives access: its description is changed.',
+    '- PermissionSetGroup Billing_Team (permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml), a permission set group, which gives access: its description is changed.',
+    '- MutingPermissionSet Invoice_No_Create (mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml), a muting permission set, which gives access: its label is changed.',
+    'Listed before the change in N s: 186 components of 46 types, 184 with a date of change.',
   ];
 
-  it('changes the five, lists the org three times, sends the five back and says which dates moved', async () => {
+  it('changes a component of each type, lists the org three times, sends them back and says which dates moved', async () => {
     movingOrg();
     const { log, text } = collected();
     await measureDates(log, { env: environment(), pollMs: 5 });
     expect(log.failed).toBe(false);
 
-    // Two deploys of the same five components, made and without tests: changed, and as the repository holds them.
+    // Two deploys of the same components, made and without tests: changed, and as the repository holds them.
     expect(metadata.deploys).toHaveLength(2);
     const [changed, back] = metadata.deploys;
     if (changed === undefined || back === undefined) throw new Error('A deploy is missing.');
     for (const sent of [changed, back]) {
-      expect(membersOf(sent.texts.get('package.xml') ?? '')).toEqual(FIVE);
+      expect(membersOf(sent.texts.get('package.xml') ?? '')).toEqual(SENT);
       expect(sent.options).toMatchObject({ testLevel: 'NoTestRun', rollbackOnError: 'true', singlePackage: 'true' });
       expect(sent.options['checkOnly']).toBeUndefined();
     }
     const repository = fixtureFiles();
     const note =
       '// Changed by the step "dates" or "refresh" of the live-org workflow, which sends the file back as the repository holds it.\n';
-    for (const path of ['classes/InvoiceService.cls', 'lwc/invoiceBadge/invoiceBadge.js']) {
+    for (const path of [
+      'classes/InvoiceService.cls',
+      'lwc/invoiceBadge/invoiceBadge.js',
+      'triggers/InvoiceLineTrigger.trigger',
+    ]) {
       expect(changed.texts.get(path)).toBe(`${repository.get(path)?.toString('utf8') ?? ''}${note}`);
       expect(back.texts.get(path)).toBe(repository.get(path)?.toString('utf8'));
+    }
+    // Each file that holds a change holds it in the first deploy only.
+    for (const one of CHANGES) {
+      expect(changed.texts.get(one.sentAs)).toContain(one.marker);
+      expect(back.texts.get(one.sentAs)).not.toContain(one.marker);
     }
     expect(changed.texts.get('objects/Invoice__c.object')).toContain('<label>Amount (changed)</label>');
     expect(changed.texts.get('objects/Invoice__c.object')).toContain(
@@ -3039,53 +3086,139 @@ describe('measuring which dates of change the test org moves', () => {
       expect(sent.texts.get('objects/Account.object')?.match(/^ {4}<\w+>/gm)).toEqual(['    <fields>']);
     }
     expect(back.texts.get('objects/Invoice__c.object')).toContain('<label>Amount</label>');
-    // Nothing else of the project is sent: the class with the file beside it, and the bundle as a whole.
+    // Nothing else of the project is sent: each component with the files that are its own, and a bundle as a whole.
     expect(changed.files).toEqual(back.files);
     expect(back.files).toEqual([
+      'applications/Billing.app',
+      'aura/invoiceNudge/invoiceNudge.cmp',
+      'aura/invoiceNudge/invoiceNudge.cmp-meta.xml',
+      'aura/invoiceNudge/invoiceNudgeController.js',
       'classes/InvoiceService.cls',
       'classes/InvoiceService.cls-meta.xml',
+      'components/InvoiceLinesTable.component',
+      'components/InvoiceLinesTable.component-meta.xml',
+      'customMetadata/Billing_Rule.Default.md',
+      'customPermissions/Approve_Large_Invoices.customPermission',
+      'email/Billing/Invoice_Overdue.email',
+      'email/Billing/Invoice_Overdue.email-meta.xml',
+      'externalCredentials/Billing_Gateway_Auth.externalCredential',
+      'flexipages/Invoice_Record_Page.flexipage',
+      'globalValueSets/Billing_Region.globalValueSet',
+      'labels/CustomLabels.labels',
       'lwc/invoiceBadge/invoiceBadge.html',
       'lwc/invoiceBadge/invoiceBadge.js',
       'lwc/invoiceBadge/invoiceBadge.js-meta.xml',
+      'mutingpermissionsets/Invoice_No_Create.mutingpermissionset',
+      'namedCredentials/Billing_Gateway.namedCredential',
       'objects/Account.object',
       'objects/Invoice__c.object',
       'package.xml',
+      'pages/InvoiceList.page',
+      'pages/InvoiceList.page-meta.xml',
+      'permissionsetgroups/Billing_Team.permissionsetgroup',
+      'permissionsets/Invoice_Viewer.permissionset',
+      'profiles/Billing_Clerk.profile',
+      'quickActions/Invoice__c.New_Line.quickAction',
+      'reportTypes/Invoices_with_Lines.reportType',
+      'triggers/InvoiceLineTrigger.trigger',
+      'triggers/InvoiceLineTrigger.trigger-meta.xml',
+      'workflows/Invoice_Line__c.workflow',
     ]);
 
     expect(shown(text())).toEqual([
       ...HEAD,
-      'The deploy of the five changed files ended as Succeeded after N seconds.',
-      'Components sent: 5. Salesforce counted 5, deployed 5 and found errors in 0.',
-      'Of the components Salesforce accepted, 0 are new in the org, 5 were changed, and 0 were as they are.',
-      'Listed after the change in N s: 186 components of 46 types, 185 with a date of change.',
-      'The deploy of the five files as the repository holds them ended as Succeeded after N seconds.',
-      'Components sent: 5. Salesforce counted 5, deployed 5 and found errors in 0.',
-      'Of the components Salesforce accepted, 0 are new in the org, 5 were changed, and 0 were as they are.',
-      'Listed after the files were sent back in N s: 186 components of 46 types, 185 with a date of change.',
+      'The deploy of the changed files ended as Succeeded after N seconds.',
+      'Components sent: 28. Salesforce counted 26, deployed 26 and found errors in 0.',
+      'Of the components Salesforce accepted, 0 are new in the org, 25 were changed, and 0 were as they are.',
+      'Listed after the change in N s: 186 components of 46 types, 184 with a date of change.',
+      'The deploy of the files as the repository holds them ended as Succeeded after N seconds.',
+      'Components sent: 28. Salesforce counted 26, deployed 26 and found errors in 0.',
+      'Of the components Salesforce accepted, 0 are new in the org, 25 were changed, and 0 were as they are.',
+      'Listed after the files were sent back in N s: 186 components of 46 types, 184 with a date of change.',
       '',
-      'From the listing before to the one after the change: 5 dates moved.',
+      'From the listing before to the one after the change: 24 dates moved.',
       'TYPE                      LISTED  DATED  MOVED  NAMED  NEW ID  NEW  GONE',
       'ApexClass                 36      36     1      1      0       0    0',
+      'ApexComponent             1       1      1      1      0       0    0',
+      'ApexPage                  2       2      1      1      0       0    0',
+      'ApexTrigger               3       3      1      1      0       0    0',
+      'AuraDefinitionBundle      2       2      1      1      0       0    0',
+      'CustomApplication         1       1      1      1      0       0    0',
       'CustomField               60      60     2      2      0       0    0',
+      'CustomMetadata            7       7      1      1      0       0    0',
       'CustomObject              8       7      1      1      0       0    0',
+      'CustomPermission          1       1      1      1      0       0    0',
+      'EmailTemplate             2       2      1      1      0       0    0',
+      'ExternalCredential        1       1      1      1      0       0    0',
+      'FlexiPage                 1       1      1      1      0       0    0',
+      'GlobalValueSet            1       1      1      1      0       0    0',
       'LightningComponentBundle  2       2      1      1      0       0    0',
-      'Components of the fixture project and its objects whose date moved: ApexClass InvoiceService, CustomField Account.Credit_Limit__c, CustomField Invoice__c.Amount__c, CustomObject Invoice__c and LightningComponentBundle invoiceBadge.',
-      'From the listing after the change to the one after the files were sent back: 4 dates moved.',
+      'MutingPermissionSet       1       1      1      1      0       0    0',
+      'NamedCredential           1       1      1      1      0       0    0',
+      'PermissionSet             2       2      1      1      0       0    0',
+      'PermissionSetGroup        1       1      1      1      0       0    0',
+      'Profile                   1       1      1      1      0       0    0',
+      'QuickAction               1       1      1      1      0       0    0',
+      'ReportType                1       1      1      1      0       0    0',
+      'WorkflowFieldUpdate       3       3      1      1      0       0    0',
+      'Components of the fixture project and its objects whose date moved: ApexClass InvoiceService, ApexComponent InvoiceLinesTable, ApexPage InvoiceList, ApexTrigger InvoiceLineTrigger, AuraDefinitionBundle invoiceNudge, CustomApplication Billing, CustomField Account.Credit_Limit__c, CustomField Invoice__c.Amount__c, CustomMetadata Billing_Rule.Default, CustomObject Invoice__c, CustomPermission Approve_Large_Invoices, EmailTemplate Billing/Invoice_Overdue, ExternalCredential Billing_Gateway_Auth, FlexiPage Invoice_Record_Page, GlobalValueSet Billing_Region, LightningComponentBundle invoiceBadge, MutingPermissionSet Invoice_No_Create, NamedCredential Billing_Gateway, PermissionSet Invoice_Viewer, PermissionSetGroup Billing_Team, Profile Billing_Clerk, QuickAction Invoice__c.New_Line, ReportType Invoices_with_Lines and WorkflowFieldUpdate Invoice_Line__c.Stamp_Tax_Code_Of_Invoice.',
+      'From the listing after the change to the one after the files were sent back: 23 dates moved.',
       'TYPE                      LISTED  DATED  MOVED  NAMED  NEW ID  NEW  GONE',
       'ApexClass                 36      36     1      1      0       0    0',
+      'ApexComponent             1       1      1      1      0       0    0',
+      'ApexPage                  2       2      1      1      0       0    0',
+      'ApexTrigger               3       3      1      1      0       0    0',
+      'AuraDefinitionBundle      2       2      1      1      0       0    0',
+      'CustomApplication         1       1      1      1      0       0    0',
       'CustomField               60      60     2      2      0       0    0',
+      'CustomMetadata            7       7      1      1      0       0    0',
+      'CustomPermission          1       1      1      1      0       0    0',
+      'EmailTemplate             2       2      1      1      0       0    0',
+      'ExternalCredential        1       1      1      1      0       0    0',
+      'FlexiPage                 1       1      1      1      0       0    0',
+      'GlobalValueSet            1       1      1      1      0       0    0',
       'LightningComponentBundle  2       2      1      1      0       0    0',
-      'Components of the fixture project and its objects whose date moved: ApexClass InvoiceService, CustomField Account.Credit_Limit__c, CustomField Invoice__c.Amount__c and LightningComponentBundle invoiceBadge.',
+      'MutingPermissionSet       1       1      1      1      0       0    0',
+      'NamedCredential           1       1      1      1      0       0    0',
+      'PermissionSet             2       2      1      1      0       0    0',
+      'PermissionSetGroup        1       1      1      1      0       0    0',
+      'Profile                   1       1      1      1      0       0    0',
+      'QuickAction               1       1      1      1      0       0    0',
+      'ReportType                1       1      1      1      0       0    0',
+      'WorkflowFieldUpdate       3       3      1      1      0       0    0',
+      'Components of the fixture project and its objects whose date moved: ApexClass InvoiceService, ApexComponent InvoiceLinesTable, ApexPage InvoiceList, ApexTrigger InvoiceLineTrigger, AuraDefinitionBundle invoiceNudge, CustomApplication Billing, CustomField Account.Credit_Limit__c, CustomField Invoice__c.Amount__c, CustomMetadata Billing_Rule.Default, CustomPermission Approve_Large_Invoices, EmailTemplate Billing/Invoice_Overdue, ExternalCredential Billing_Gateway_Auth, FlexiPage Invoice_Record_Page, GlobalValueSet Billing_Region, LightningComponentBundle invoiceBadge, MutingPermissionSet Invoice_No_Create, NamedCredential Billing_Gateway, PermissionSet Invoice_Viewer, PermissionSetGroup Billing_Team, Profile Billing_Clerk, QuickAction Invoice__c.New_Line, ReportType Invoices_with_Lines and WorkflowFieldUpdate Invoice_Line__c.Stamp_Tax_Code_Of_Invoice.',
       '',
       'ApexClass InvoiceService (code, a component of its own): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
       'CustomField Invoice__c.Amount__c (a field of a custom object): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
       'CustomField Account.Credit_Limit__c (a field of a standard object): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
       'ValidationRule Invoice__c.Paid_Requires_Paid_Date (a part of an object that is not a field): its date did not move with the change, and did not move with the files sent back. Salesforce says each deploy changed it.',
       'LightningComponentBundle invoiceBadge (one file of a bundle of several files): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'ApexTrigger InvoiceLineTrigger (code of a trigger): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'ApexPage InvoiceList (the markup of a Visualforce page): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'ApexComponent InvoiceLinesTable (the markup of a Visualforce component): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'AuraDefinitionBundle invoiceNudge (the controller of an Aura component, one file of its bundle): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'CustomApplication Billing (an application): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'CustomLabel Overdue_Notice (a label, a part of the file of the labels): its date is not known for either deploy, since the org gives it no date of change. Salesforce says each deploy changed it.',
+      'CustomMetadata Billing_Rule.Default (a record of a custom metadata type): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'CustomPermission Approve_Large_Invoices (a custom permission): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'EmailTemplate Billing/Invoice_Overdue (the text of an email template in a folder): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'ExternalCredential Billing_Gateway_Auth (an external credential): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'FlexiPage Invoice_Record_Page (a Lightning page): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'GlobalValueSet Billing_Region (a global value set): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'NamedCredential Billing_Gateway (a named credential): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'QuickAction Invoice__c.New_Line (a quick action of an object): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'ReportType Invoices_with_Lines (a report type): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'WorkflowFieldUpdate Invoice_Line__c.Stamp_Tax_Code_Of_Invoice (a field update, a part of a file of workflow rules): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'Profile Billing_Clerk (a profile, which gives access): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'PermissionSet Invoice_Viewer (a permission set, which gives access): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'PermissionSetGroup Billing_Team (a permission set group, which gives access): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
+      'MutingPermissionSet Invoice_No_Create (a muting permission set, which gives access): its date moved with the change, and moved with the files sent back. Salesforce says each deploy changed it.',
       'CustomObject Invoice__c, the object of a changed part: its date moved with the change, and did not move with the files sent back. Salesforce does not name it for either deploy.',
       'CustomObject Account, the object of a changed part: its date is not known for either deploy, since the org gives it no date of change. Salesforce does not name it for either deploy.',
+      'Workflow Invoice_Line__c, the workflow rules of an object, of a changed field update: its date did not move with the change, and did not move with the files sent back. Salesforce does not name it for either deploy.',
+      'CustomLabels CustomLabels, the labels of the org, of a changed label: its date did not move with the change, and did not move with the files sent back. Salesforce does not name it for either deploy.',
       '',
-      'Of the types of the five: the date moved with both deploys for ApexClass, CustomField and LightningComponentBundle; the date did not move with a deploy that changed it for ValidationRule.',
+      'Of the types of the changed components: the date moved with both deploys for ApexClass, ApexComponent, ApexPage, ApexTrigger, AuraDefinitionBundle, CustomApplication, CustomField, CustomMetadata, CustomPermission, EmailTemplate, ExternalCredential, FlexiPage, GlobalValueSet, LightningComponentBundle, MutingPermissionSet, NamedCredential, PermissionSet, PermissionSetGroup, Profile, QuickAction, ReportType and WorkflowFieldUpdate; the date did not move with a deploy that changed it for ValidationRule; the org gives no date of change for CustomLabel.',
       'Requests to the org: R. The step took N s.',
       '::warning::The date of ValidationRule Invoice__c.Paid_Requires_Paid_Date did not move with a deploy that changed it. Record 0106 retrieves such a type every time.',
     ]);
@@ -3111,7 +3244,7 @@ describe('measuring which dates of change the test org moves', () => {
     expect(metadata.deploys).toHaveLength(2);
     const lines = shown(text());
     expect(lines).toContain(
-      'Listed after the change in N s: 150 components of 46 types, 149 with a date of change. The org refused to list ApexClass.',
+      'Listed after the change in N s: 150 components of 46 types, 148 with a date of change. The org refused to list ApexClass.',
     );
     // The classes are not compared, rather than gone and new again.
     expect(lines.filter((line) => line.startsWith('ApexClass '))).toEqual([
@@ -3124,7 +3257,7 @@ describe('measuring which dates of change the test org moves', () => {
       'Not compared, since the org refused to list them in one of the two listings: ApexClass.',
     ]);
     expect(lines.slice(-4)).toEqual([
-      'Of the types of the five: the date moved with both deploys for CustomField and LightningComponentBundle; the date did not move with a deploy that changed it for ValidationRule; the date is not known for ApexClass.',
+      `Of the types of the changed components: the date moved with both deploys for ${typesBut('ApexClass', 'CustomLabel', 'ValidationRule')}; the date did not move with a deploy that changed it for ValidationRule; the org gives no date of change for CustomLabel; the date is not known for ApexClass.`,
       'Requests to the org: R. The step took N s.',
       '::warning::The date of ValidationRule Invoice__c.Paid_Requires_Paid_Date did not move with a deploy that changed it. Record 0106 retrieves such a type every time.',
       '::error::The date of ApexClass InvoiceService is not measured for both deploys, so this run does not say whether it moves with a change. Run the step again.',
@@ -3155,7 +3288,7 @@ describe('measuring which dates of change the test org moves', () => {
       '::error::The org could not be listed after the files were sent back (REQUEST_LIMIT_EXCEEDED).',
     );
     expect(lines.filter((line) => line.startsWith('From the listing'))).toEqual([
-      'From the listing before to the one after the change: 5 dates moved.',
+      'From the listing before to the one after the change: 24 dates moved.',
     ]);
     const after = lines.slice(
       lines.indexOf(
@@ -3164,30 +3297,33 @@ describe('measuring which dates of change the test org moves', () => {
     );
     expect(after.slice(-5)).toEqual([
       '',
-      'Of the types of the five: the date did not move with a deploy that changed it for ValidationRule; the date is not known for ApexClass, CustomField and LightningComponentBundle.',
+      `Of the types of the changed components: the date did not move with a deploy that changed it for ValidationRule; the date is not known for ${typesBut('ValidationRule')}.`,
       'Requests to the org: R. The step took N s.',
       '::warning::The date of ValidationRule Invoice__c.Paid_Requires_Paid_Date did not move with a deploy that changed it. Record 0106 retrieves such a type every time.',
-      '::error::The date of ApexClass InvoiceService, CustomField Invoice__c.Amount__c, CustomField Account.Credit_Limit__c and LightningComponentBundle invoiceBadge is not measured for both deploys, so this run does not say whether it moves with a change. Run the step again.',
+      `::error::The date of ${changedBut('ValidationRule')} is not measured for both deploys, so this run does not say whether it moves with a change. Run the step again.`,
     ]);
   });
 
   it('gives no verdict where Salesforce says a deploy left a component as it was', async () => {
-    // A run that stopped between the two deploys left the five changed in the org.
+    // A run that stopped between the two deploys left the components changed in the org.
     movingOrg(true);
     const { log, text } = collected();
     await measureDates(log, { env: environment(), pollMs: 5 });
     expect(log.failed).toBe(true);
     const lines = shown(text());
     expect(lines).toContain(
-      'Of the components Salesforce accepted, 0 are new in the org, 0 were changed, and 5 were as they are.',
+      'Of the components Salesforce accepted, 0 are new in the org, 0 were changed, and 25 were as they are.',
     );
     expect(lines).toContain(
       'ApexClass InvoiceService (code, a component of its own): its date is not known for the change, since Salesforce says the deploy left it as it was, and moved with the files sent back. Salesforce says the first deploy left it as it was, and says the second changed it.',
     );
-    expect(lines.at(-1)).toBe(
-      '::error::The date of ApexClass InvoiceService, CustomField Invoice__c.Amount__c, CustomField Account.Credit_Limit__c and LightningComponentBundle invoiceBadge is not measured for both deploys, so this run does not say whether it moves with a change. Run the step again.',
-    );
-    // The org holds the five as the repository does now.
+    expect(lines.slice(-4)).toEqual([
+      `Of the types of the changed components: the date did not move with a deploy that changed it for ValidationRule; the date is not known for ${typesBut('ValidationRule')}.`,
+      'Requests to the org: R. The step took N s.',
+      '::warning::The date of ValidationRule Invoice__c.Paid_Requires_Paid_Date did not move with a deploy that changed it. Record 0106 retrieves such a type every time.',
+      `::error::The date of ${changedBut('ValidationRule')} is not measured for both deploys, so this run does not say whether it moves with a change. Run the step again.`,
+    ]);
+    // The org holds the components as the repository does now.
     expect([...(metadata.deploys[1]?.texts.values() ?? [])].join('\n')).not.toMatch(/changed\)/);
   });
 
@@ -3275,13 +3411,13 @@ describe('measuring which dates of change the test org moves', () => {
     expect(metadata.deploys).toHaveLength(2);
     expect([...(metadata.deploys[1]?.texts.values() ?? [])].join('\n')).not.toMatch(/changed\)/);
     const lines = shown(text());
-    expect(lines).toContain('::error::The deploy of the five changed files ended as Failed after N seconds.');
+    expect(lines).toContain('::error::The deploy of the changed files ended as Failed after N seconds.');
     expect(lines).toContain('1. CustomField Invoice__c.Amount__c, file objects/Invoice__c.object');
     expect(lines.slice(-4)).toEqual([
-      'The deploy of the five files as the repository holds them ended as Succeeded after N seconds.',
-      'Components sent: 5. Salesforce counted 5, deployed 5 and found errors in 0.',
-      'Of the components Salesforce accepted, 0 are new in the org, 0 were changed, and 5 were as they are.',
-      'The five files are in the test org as the repository holds them. Nothing was measured.',
+      'The deploy of the files as the repository holds them ended as Succeeded after N seconds.',
+      'Components sent: 28. Salesforce counted 26, deployed 26 and found errors in 0.',
+      'Of the components Salesforce accepted, 0 are new in the org, 0 were changed, and 25 were as they are.',
+      'The files are in the test org as the repository holds them. Nothing was measured.',
     ]);
     // The org was listed once, before the change.
     expect(lines.filter((line) => line.startsWith('Listed '))).toHaveLength(1);
@@ -3297,7 +3433,7 @@ describe('measuring which dates of change the test org moves', () => {
     expect(refused.log.failed).toBe(true);
     expect(metadata.deploys).toHaveLength(2);
     expect(refused.text().split('\n').at(-1)).toBe(
-      'The deploy of the five changed files was refused as a whole, so the test org holds the five as the repository does.',
+      'The deploy of the changed files was refused as a whole, so the test org holds the files as the repository does.',
     );
 
     // Neither deploy is seen to end: the second is sent all the same.
@@ -3311,12 +3447,12 @@ describe('measuring which dates of change the test org moves', () => {
     const lines = unseen.text().split('\n');
     expect(lines.filter((line) => line.includes('did not end within'))).toHaveLength(2);
     expect(lines.at(-1)).toBe(
-      '::error::The test org may still hold the five changed files. Deploy the fixture project again (the step "deploy").',
+      '::error::The test org may still hold the changed files. Deploy the fixture project again (the step "deploy").',
     );
     expect(lines.filter((line) => line.startsWith('Listed '))).toHaveLength(1);
   });
 
-  it('sends nothing where the org does not list the five or refuses their types', async () => {
+  it('sends nothing where the org does not list the changed components or refuses their types', async () => {
     metadata.unlistedParents.add('ApexClass:InvoiceService');
     const unlisted = collected();
     await measureDates(unlisted.log, { env: environment(), pollMs: 5 });
@@ -3332,7 +3468,7 @@ describe('measuring which dates of change the test org moves', () => {
     await measureDates(refused.log, { env: environment(), pollMs: 5 });
     expect(refused.log.failed).toBe(true);
     expect(refused.text().split('\n').at(-1)).toBe(
-      '::error::The org refused to list ApexClass and CustomObject, so the dates of the five cannot be compared. Nothing was sent.',
+      '::error::The org refused to list ApexClass and CustomObject, so the dates of the changed components cannot be compared. Nothing was sent.',
     );
     expect(metadata.deploys).toEqual([]);
   });
@@ -3355,7 +3491,7 @@ describe('measuring which dates of change the test org moves', () => {
     expect(lines).toContain(
       '::error::Not listed after the change: 0 minutes have passed since the start of the step, and the files have to be sent back within its time limit.',
     );
-    expect(lines.at(-1)).toBe('The five files are in the test org as the repository holds them. Nothing was measured.');
+    expect(lines.at(-1)).toBe('The files are in the test org as the repository holds them. Nothing was measured.');
     expect(lines.filter((line) => line.startsWith('Listed '))).toHaveLength(1);
   });
 
@@ -3379,8 +3515,42 @@ describe('measuring which dates of change the test org moves', () => {
     expect(metadata.deploys).toEqual([]);
   });
 
-  it('makes the five files from the project, each changed in one place, and of an object only the changed parts', async () => {
-    expect(CHANGES.map((one) => `${one.type}:${one.fullName}`).sort()).toEqual(FIVE);
+  it('makes the changed files from the project, each changed in one place, and of an object only the changed parts', async () => {
+    // One component of each type of the project that a refresh could take over, and two fields.
+    expect(CHANGED).toEqual([
+      'ApexClass:InvoiceService',
+      'ApexComponent:InvoiceLinesTable',
+      'ApexPage:InvoiceList',
+      'ApexTrigger:InvoiceLineTrigger',
+      'AuraDefinitionBundle:invoiceNudge',
+      'CustomApplication:Billing',
+      'CustomField:Account.Credit_Limit__c',
+      'CustomField:Invoice__c.Amount__c',
+      'CustomLabel:Overdue_Notice',
+      'CustomMetadata:Billing_Rule.Default',
+      'CustomPermission:Approve_Large_Invoices',
+      'EmailTemplate:Billing/Invoice_Overdue',
+      'ExternalCredential:Billing_Gateway_Auth',
+      'FlexiPage:Invoice_Record_Page',
+      'GlobalValueSet:Billing_Region',
+      'LightningComponentBundle:invoiceBadge',
+      'MutingPermissionSet:Invoice_No_Create',
+      'NamedCredential:Billing_Gateway',
+      'PermissionSet:Invoice_Viewer',
+      'PermissionSetGroup:Billing_Team',
+      'Profile:Billing_Clerk',
+      'QuickAction:Invoice__c.New_Line',
+      'ReportType:Invoices_with_Lines',
+      'ValidationRule:Invoice__c.Paid_Requires_Paid_Date',
+      'WorkflowFieldUpdate:Invoice_Line__c.Stamp_Tax_Code_Of_Invoice',
+    ]);
+    expect([...new Set(CHANGES.map((one) => one.type))].sort()).toEqual(TYPES);
+    // The manifest names them, and the file of labels and the file of workflow rules with the other parts in it.
+    expect(SENT.filter((id) => !CHANGED.includes(id))).toEqual([
+      'CustomLabels:CustomLabels',
+      'Workflow:Invoice_Line__c',
+      'WorkflowRule:Invoice_Line__c.Stamp_When_Billed',
+    ]);
     const repository = fixtureFiles();
     for (const one of CHANGES) {
       const text = repository.get(one.path)?.toString('utf8');

@@ -1,6 +1,6 @@
 /**
  * The step "refresh" of the live-org workflow (`live/refresh-org.ts`, work package 8 of Phase 4), against a mock org on
- * this machine that holds the fixture project. A deploy of the five changed files makes the mock hold the project with
+ * this machine that holds the fixture project. A deploy of the changed files makes the mock hold the project with
  * them, and the deploy back the project as it is.
  */
 import { generateKeyPairSync } from 'node:crypto';
@@ -35,12 +35,12 @@ const pair = generateKeyPairSync('rsa', {
 
 const dirs = tempDirs();
 let mock: MockOrg;
-/** The org as the repository holds the project, and with the five changed. */
+/** The org as the repository holds the project, and with the components of the step "dates" changed. */
 let asIs: MockMetadata;
 let changed: MockMetadata;
 
 /**
- * The mock org of the fixture project with the five changed files, whose dates move but those `stay` names. With
+ * The mock org of the fixture project with the changed files, whose dates move but those `stay` names. With
  * `everyDate`, the date of every class and bundle moves.
  */
 async function changedOrg(stay: readonly string[] = [], everyDate = false): Promise<MockMetadata> {
@@ -77,7 +77,7 @@ const refusingTheChange = (sent: MockMetadata['deploys'][number]) =>
       ]
     : [];
 
-/** A deploy to the org as it is makes it hold the five changed, and the deploy back the project as it is. */
+/** A deploy to the org as it is makes it hold the components changed, and the deploy back the project as it is. */
 function deploysSwap(): void {
   asIs.onDeploy = () => {
     mock.metadata = changed;
@@ -135,8 +135,8 @@ const deploys = (...orgs: MockMetadata[]): boolean[] =>
     .flatMap((org) => org.deploys)
     .map((sent) => sent.texts.get('classes/InvoiceService.cls')?.includes('// Changed by the step') === true);
 
-describe('refreshing a snapshot of the test org after five components changed', { timeout: 120_000 }, () => {
-  it('takes a snapshot, sends the five changed, refreshes it, takes a whole one, sends the five back and compares', async () => {
+describe('refreshing a snapshot of the test org after components changed', { timeout: 120_000 }, () => {
+  it('takes a snapshot, sends the components changed, refreshes it, takes a whole one, sends them back and compares', async () => {
     changed = await changedOrg();
     deploysSwap();
     const { log, text } = collected();
@@ -145,18 +145,20 @@ describe('refreshing a snapshot of the test org after five components changed', 
     expect(log.failed).toBe(false);
     // The workspace with the files of the org is gone.
     expect(readdirSync(tmp)).toEqual([]);
-    // The five changed, then the five as the repository holds them, and the org holds the project as it is again.
+    // The components changed, then as the repository holds them, and the org holds the project as it is again.
     expect(deploys(asIs, changed)).toEqual([true, false]);
     expect(mock.metadata).toBe(asIs);
 
     const lines = shown(text());
-    expect(lines.slice(0, 7)).toEqual([
-      'A refresh of a snapshot of the test org after five components of the fixture project changed (decision records 0106 and 0133)',
+    expect(lines.slice(0, 2 + CHANGES.length)).toEqual([
+      'A refresh of a snapshot of the test org after components of the fixture project changed (decision records 0106, 0133 and 0174)',
       '- ApexClass InvoiceService (classes/InvoiceService.cls): a comment line is added at its end.',
       '- CustomField Invoice__c.Amount__c (objects/Invoice__c/fields/Amount__c.field-meta.xml): its label is changed.',
       '- CustomField Account.Credit_Limit__c (objects/Account/fields/Credit_Limit__c.field-meta.xml): its label is changed.',
       '- ValidationRule Invoice__c.Paid_Requires_Paid_Date (objects/Invoice__c/validationRules/Paid_Requires_Paid_Date.validationRule-meta.xml): its error message is changed.',
       '- LightningComponentBundle invoiceBadge (lwc/invoiceBadge/invoiceBadge.js): a comment line is added at its end.',
+      // The others of the step "dates", whose test holds their lines.
+      ...CHANGES.slice(5).map((one) => `- ${one.type} ${one.fullName} (${one.path}): ${one.what}.`),
       'The first snapshot, snapshot #1, is complete after N s. The org lists 186 components. They were retrieved in 1 chunk. The chunks were planned by the estimates of the types.',
     ]);
     expect(lines).toContain(
@@ -174,6 +176,10 @@ describe('refreshing a snapshot of the test org after five components changed', 
       '- CustomField Account.Credit_Limit__c: retrieved; its file holds the change, and is the same as the whole snapshot.',
       '- ValidationRule Invoice__c.Paid_Requires_Paid_Date: retrieved; its file holds the change, and is the same as the whole snapshot.',
       '- LightningComponentBundle invoiceBadge: retrieved; its file holds the change, and is the same as the whole snapshot.',
+      ...CHANGES.slice(5).map(
+        (one) =>
+          `- ${one.type} ${one.fullName}: retrieved; its file holds the change, and is the same as the whole snapshot.`,
+      ),
       'Of the other 36 classes and bundles of the fixture project, the refresh took over 36.',
       '',
       expect.stringMatching(
@@ -193,7 +199,7 @@ describe('refreshing a snapshot of the test org after five components changed', 
     for (const secret of [mock.url, '127.0.0.1', USERNAME, CLIENT_ID, ORG_ID]) expect(text()).not.toContain(secret);
   });
 
-  it('fails where the refresh took over a class whose date did not move, and still sends the five back', async () => {
+  it('fails where the refresh took over a class whose date did not move, and still sends the files back', async () => {
     changed = await changedOrg(['ApexClass:InvoiceService']);
     deploysSwap();
     const { log, text } = collected();
@@ -216,7 +222,7 @@ describe('refreshing a snapshot of the test org after five components changed', 
     );
   });
 
-  it('sends the five back after a deploy that was refused, and takes no snapshot after it', async () => {
+  it('sends the files back after a deploy that was refused, and takes no snapshot after it', async () => {
     changed = await changedOrg();
     deploysSwap();
     asIs.deployProblems.push({
@@ -232,7 +238,7 @@ describe('refreshing a snapshot of the test org after five components changed', 
     expect(asIs.deploys).toHaveLength(2);
     expect(text()).not.toContain('The refresh, snapshot');
     expect(text()).toContain(
-      'The deploy of the five changed files was refused as a whole, so the test org holds the five as the repository does.',
+      'The deploy of the changed files was refused as a whole, so the test org holds the files as the repository does.',
     );
   });
 
@@ -255,7 +261,7 @@ describe('refreshing a snapshot of the test org after five components changed', 
     expect(noWhole.text()).not.toContain('The whole snapshot, snapshot');
   });
 
-  it('sends the five back after the org refused the changed ones, and says that the org holds them as before', async () => {
+  it('sends the files back after the org refused the changed ones, and says that the org holds them as before', async () => {
     changed = await changedOrg();
     // The org refuses the changed files, and the files as the repository holds them leave it as it is.
     asIs.problemsOf = refusingTheChange;
@@ -268,7 +274,7 @@ describe('refreshing a snapshot of the test org after five components changed', 
     expect(text()).not.toContain('Deploy the fixture project again');
   });
 
-  it('says that the org may hold the five changed where the deploy back fails', async () => {
+  it('says that the org may hold the changed files where the deploy back fails', async () => {
     changed = await changedOrg();
     deploysSwap();
     changed.problemsOf = () => [
@@ -285,11 +291,11 @@ describe('refreshing a snapshot of the test org after five components changed', 
     expect(deploys(asIs, changed)).toEqual([true, false]);
     expect(mock.metadata).toBe(changed);
     expect(shown(text())).toContain(
-      'The test org may still hold the five changed files. Deploy the fixture project again (the step "deploy").',
+      'The test org may still hold the changed files. Deploy the fixture project again (the step "deploy").',
     );
   });
 
-  it('sends the five back where the refresh fails, with the first login where a new one fails', async () => {
+  it('sends the files back where the refresh fails, with the first login where a new one fails', async () => {
     changed = await changedOrg();
     asIs.onDeploy = () => {
       mock.metadata = changed;
@@ -320,7 +326,14 @@ describe('refreshing a snapshot of the test org after five components changed', 
     expect(log.failed).toBe(true);
     expect(changed.deploys).toEqual([]);
     expect(shown(text()).slice(-2)).toEqual([
-      '::error::The test org holds the change of ApexClass InvoiceService, CustomField Invoice__c.Amount__c, CustomField Account.Credit_Limit__c, ValidationRule Invoice__c.Paid_Requires_Paid_Date and LightningComponentBundle invoiceBadge already: a run before this one stopped between its two deploys.',
+      `::error::The test org holds the change of ApexClass InvoiceService, CustomField Invoice__c.Amount__c, CustomField Account.Credit_Limit__c, ValidationRule Invoice__c.Paid_Requires_Paid_Date, LightningComponentBundle invoiceBadge, ${CHANGES.slice(
+        5,
+        -1,
+      )
+        .map((one) => `${one.type} ${one.fullName}`)
+        .join(
+          ', ',
+        )} and MutingPermissionSet Invoice_No_Create already: a run before this one stopped between its two deploys.`,
       'Nothing was sent. Deploy the fixture project again (the step "deploy").',
     ]);
   });
