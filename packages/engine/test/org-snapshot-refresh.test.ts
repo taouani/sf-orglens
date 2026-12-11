@@ -254,9 +254,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(codesOf(first).filter((code) => code.includes('REFRESHED'))).toEqual([]);
       const [wholeChunk = []] = chunkRetrieves();
 
-      // The five changes of the step "dates" of "Live org", each with a new date as the test org gave it (run 39). The
-      // date of the object of a changed field or rule does not move. A trigger and a flow change too, without a new
-      // date: their types are retrieved every time.
+      // The changes of the step "dates" of "Live org", each with a new date, as the test org gave the five of run 39. The
+      // date of the object of a changed field or rule does not move. Another trigger and a flow change too, without a
+      // new date: their types are retrieved every time.
       for (const one of CHANGES) {
         changeFile(one.path, one.change);
         metadata.modifiedAt.set(`${one.type}:${one.fullName}`, LATER);

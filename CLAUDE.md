@@ -48,18 +48,19 @@ These rules come from the maintainer and apply to every phase.
   "publish" on cannot be undone and is started only after the maintainer has said so for that version. The
   assistant never approves a job in that environment, never reviews a deployment that waits there and never
   changes the environment, also where the access it works with would let it.
-- The fixture project is the only thing that is ever deployed to an org, and only to the test org, by a tool of
-  the tests (`packages/engine/test/live/deploy-fixture.ts`). The tool changes one thing on the way: the made-up
-  user of the outbound message becomes the user it logs in as. In a step of its own it sends one more thing, and
-  nothing else: one flow of the project as a draft, so that the org holds an active version of it and a newer
-  one. A second tool sends five components of the project changed, and then the same five as the project holds
-  them, so that the org holds the project as before (`packages/engine/test/live/measure-dates.ts`, decision record
-  0106). It sends the other files of the class and of the bundle as they are, and of an object only the changed
-  parts. A third tool sends the same two deploys around a refresh of a snapshot of the test org, and only where the
-  org holds the five as the project does (`packages/engine/test/live/refresh-org.ts`, decision record 0133). A fourth
-  tool asks the test org to validate the deletes and the changes of type of the history of the project
-  (`fixtures/history`) without making them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision
-  record 0107): Salesforce checks such a deploy as it would one that is made, and makes nothing of it.
+- The fixture project is the only thing that is ever deployed to an org, and only to the test org, by a tool of the
+  tests (`packages/engine/test/live/deploy-fixture.ts`). The tool changes one thing on the way: the made-up user of the
+  outbound message becomes the user it logs in as. In a step of its own it sends one more thing, and nothing else: one
+  flow of the project as a draft, so that the org holds an active version of it and a newer one. A second tool sends 23
+  components of the project changed, one of each type of the project that a refresh could take over but three types that
+  give access, and two fields, and then the same as the project holds them, so that the org holds the project as before
+  (`packages/engine/test/live/measure-dates.ts`, decision records 0106 and 0174). It sends the other files of each as
+  they are, of an object only the changed parts, and the files of the labels and of the workflow rules of one object
+  whole. A third tool sends the same two deploys around a refresh of a snapshot of the test org, and only where the org
+  holds the 23 as the project does (`packages/engine/test/live/refresh-org.ts`, decision record 0133). A fourth tool
+  asks the test org to validate the deletes and the changes of type of the history of the project (`fixtures/history`)
+  without making them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision record 0107): Salesforce
+  checks such a deploy as it would one that is made, and makes nothing of it.
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
   Salesforce library renews an expired login, it asks the org about the org itself. Decision record 0031 names those
   requests, and a test pins them. Through the Tooling API the engine queries three objects:
