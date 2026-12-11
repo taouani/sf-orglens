@@ -1545,7 +1545,8 @@ function keptLent(store: Store, snapshotId: number): number | null {
  * with every profile the snapshot holds, also one that a refresh took over, in halves where one fails and with a count
  * of failures of their own (decision record 0178). What comes back of them takes the place of what their chunk gave, and
  * nothing else of those retrieves is kept. One that did not come back keeps what its chunk gave, and the warning
- * `PROFILE_SETTINGS_INCOMPLETE` names it. Where the snapshot holds no profile, they are not asked for.
+ * `PROFILE_SETTINGS_INCOMPLETE` names it. Where the org lists no profile, they are not asked for, and where it lists one
+ * and the snapshot holds none, as where every retrieve of a profile failed, neither, and the warning names them.
  *
  * A refresh that took the components of the four types over from the snapshot before asks only for the translations
  * and the settings of profiles (decision record 0177), where its chunks retrieved what they can give access to as the
@@ -1570,10 +1571,11 @@ async function retrieveAccess(
   const lentBy = keptLent(store, snapshotId);
   const access = lentBy === null ? listedComponents(store, snapshotId, ACCESS_TYPES).sort(byName) : [];
   const translations = listedComponents(store, snapshotId, TRANSLATION_TYPES).sort(byName);
-  // The settings of profiles go with the profiles the snapshot holds, also those a refresh took over (decision record
-  // 0178).
-  const profiles = retrievedComponents(store, snapshotId, ['Profile']).sort(byName);
-  const settings = profiles.length === 0 ? [] : listedComponents(store, snapshotId, PROFILE_SETTING_TYPES).sort(byName);
+  // The settings of profiles, where the org lists a profile, which they go with (decision record 0178).
+  const settings =
+    listedComponents(store, snapshotId, ['Profile']).length === 0
+      ? []
+      : listedComponents(store, snapshotId, PROFILE_SETTING_TYPES).sort(byName);
   if (lentBy === null && access.length === 0 && translations.length === 0 && settings.length === 0) return;
   const granted = access.length === 0 ? [] : retrievedComponents(store, snapshotId, GRANTED_TYPES).sort(byName);
   const translated =
@@ -1633,17 +1635,6 @@ async function retrieveAccess(
     keeps: RETRIEVE_DEPENDENT_TYPES,
     split: (members, said) =>
       `A retrieve of ${plural(members, 'translation', 'translations')} with the components they translate failed and was tried again in two halves, each with all those components. ${said}`,
-    retrieves: 0,
-    failures: 0,
-    tooLarge: 0,
-    failed: null,
-    givenUp: false,
-  };
-  const settingsPass: Pass = {
-    with: profiles,
-    keeps: new Set(PROFILE_SETTING_TYPES),
-    split: (members, said) =>
-      `A retrieve of ${plural(members, 'setting of a profile', 'settings of profiles')} with the profiles failed and was tried again in two halves, each with all the profiles. ${said}`,
     retrieves: 0,
     failures: 0,
     tooLarge: 0,
@@ -1768,7 +1759,23 @@ async function retrieveAccess(
   };
   await take(accessPass, access);
   await take(translationPass, translations);
-  await take(settingsPass, settings);
+  // The profiles the snapshot holds now: those a refresh took over, those its chunks brought, and one whose chunk failed
+  // and that the retrieve of the access components brought (decision record 0178).
+  const profiles = settings.length === 0 ? [] : retrievedComponents(store, snapshotId, ['Profile']).sort(byName);
+  const settingsPass: Pass = {
+    with: profiles,
+    keeps: new Set(PROFILE_SETTING_TYPES),
+    split: (members, said) =>
+      `A retrieve of ${plural(members, 'setting of a profile', 'settings of profiles')} with the profiles failed and was tried again in two halves, each with all the profiles. ${said}`,
+    retrieves: 0,
+    failures: 0,
+    tooLarge: 0,
+    failed: null,
+    givenUp: false,
+  };
+  // Without a profile they would be asked for as their chunks asked for them: they keep what the chunks gave, and the
+  // warning names them.
+  if (profiles.length > 0) await take(settingsPass, settings);
   // What is kept of a retrieve: the four types, the translations with the translations of fields, and the settings of
   // profiles.
   const ofAccess = new Set([...ACCESS_TYPES, ...RETRIEVE_DEPENDENT_TYPES, ...PROFILE_SETTING_TYPES]);
@@ -1872,8 +1879,10 @@ async function retrieveAccess(
       const one = staleSettings.length === 1;
       const { failed: lastFailed, givenUp: gaveUp } = settingsPass;
       const why =
-        (lastFailed === null ? '' : ` The last retrieve that failed: ${asSentence(lastFailed.said)}`) +
-        (gaveUp ? ' After it, the rest was not asked for.' : '');
+        profiles.length === 0
+          ? ' The snapshot holds no profile to ask for them with.'
+          : (lastFailed === null ? '' : ` The last retrieve that failed: ${asSentence(lastFailed.said)}`) +
+            (gaveUp ? ' After it, the rest was not asked for.' : '');
       issue(
         store,
         snapshotId,
@@ -1979,7 +1988,9 @@ async function retrieveAccess(
     const settingsAsked =
       settings.length === 0
         ? ''
-        : `${ofTypes(settings.length, ['setting of a profile', 'settings of profiles'], settingTypes)} ${settings.length === 1 ? 'was' : 'were'} asked for again with the ${plural(profiles.length, 'profile', 'profiles')} the snapshot holds, in ${plural(settingsPass.retrieves, 'retrieve', 'retrieves')}.${settingsCame}`;
+        : profiles.length === 0
+          ? `${ofTypes(settings.length, ['setting of a profile', 'settings of profiles'], settingTypes)} ${settings.length === 1 ? 'was' : 'were'} not asked for again, since the snapshot holds no profile.${settingsCame}`
+          : `${ofTypes(settings.length, ['setting of a profile', 'settings of profiles'], settingTypes)} ${settings.length === 1 ? 'was' : 'were'} asked for again with the ${plural(profiles.length, 'profile', 'profiles')} the snapshot holds, in ${plural(settingsPass.retrieves, 'retrieve', 'retrieves')}.${settingsCame}`;
     const lent =
       lentBy === null
         ? ''

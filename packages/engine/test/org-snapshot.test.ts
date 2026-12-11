@@ -2760,6 +2760,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         for (const path of [POLICY, SESSION]) {
           expect(content(dir, 1, path).toString('utf8'), path).toBe(SETTINGS_PROJECT[path]);
         }
+        // The profile of the retrieve of the settings, which holds none of its entries, is not kept.
+        expect(content(dir, 1, PROFILE).toString('utf8')).toBe(SETTINGS_PROJECT[PROFILE]);
+        expect(grants(dir)).toEqual(WHOLE_GRANTS);
         expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')).toMatchObject({
           message: expect.stringMatching(
             new RegExp(
@@ -2821,7 +2824,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         }
       });
 
-      it('does not ask for the settings of profiles again where the snapshot holds no profile (decision record 0178)', async () => {
+      it('does not ask for the settings of profiles again where the org lists no profile (decision record 0178)', async () => {
         const dir = await settingsOrg(
           Object.fromEntries(Object.entries(SETTINGS_PROJECT).filter(([path]) => !path.startsWith('profiles/'))),
         );
@@ -2834,6 +2837,71 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           details: { retrieves: 1, settings: 0, settingsHeld: 0, settingsWhole: 0 },
         });
         expect(ofReading(report).map((one) => one.code)).not.toContain('PROFILE_SETTINGS_INCOMPLETE');
+      });
+
+      /** Salesforce refuses every retrieve of the profile alone, and of a setting alone where `settings` says so. */
+      const refuseAlone =
+        (settings: boolean) =>
+        (request: { readonly body: string }): ReturnType<typeof soapFault> | undefined => {
+          if (!request.body.includes('<retrieve>')) return undefined;
+          const profile = request.body.includes('<name>Profile</name>');
+          const setting = request.body.includes('<name>ProfileSessionSetting</name>');
+          return (profile && !setting && !request.body.includes('<members>Plain</members>')) ||
+            (settings && setting && !profile)
+            ? soapFault('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id')
+            : undefined;
+        };
+
+      it('asks for the settings with a profile whose chunk failed and that the retrieve of the access components brought (decision record 0178)', async () => {
+        const dir = await settingsOrg();
+        mock.intercept = refuseAlone(false);
+        const report = await snap(dir, { tuning: { ...SETTINGS_CHUNKED, pollMaxMs: 5 } });
+        // The chunk of the profile was refused, and the chunks of the settings were not.
+        expect(metadata.retrieves).not.toContainEqual(['Profile:Clerk']);
+        expect(metadata.retrieves).toContainEqual(['ProfileSessionSetting:Clerk']);
+        expect(report.snapshot.status).toBe('complete');
+        expect(metadata.retrieves.at(-1)).toEqual(SETTING_MEMBERS);
+        for (const path of [POLICY, SESSION, PROFILE]) {
+          expect(content(dir, 1, path).toString('utf8'), path).toBe(SETTINGS_PROJECT[path]);
+        }
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.details).toMatchObject({
+          settings: 2,
+          settingsWhole: 2,
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('PROFILE_SETTINGS_INCOMPLETE');
+      });
+
+      it('takes a setting whose chunk failed, and its chunk is no issue any more (decision record 0178)', async () => {
+        const dir = await settingsOrg();
+        // The chunk of the settings of a session fails, and the retrieve of the settings with the profile does not.
+        mock.intercept = refuseAlone(true);
+        const report = await snap(dir, { tuning: { ...SETTINGS_CHUNKED, pollMaxMs: 5 } });
+        expect(metadata.retrieves).not.toContainEqual(['ProfileSessionSetting:Clerk']);
+        expect(report.snapshot.status).toBe('complete');
+        expect(metadata.retrieves.at(-1)).toEqual(SETTING_MEMBERS);
+        expect(content(dir, 1, SESSION).toString('utf8')).toBe(SETTINGS_PROJECT[SESSION]);
+        expect(typeOf(report, 'ProfileSessionSetting')).toMatchObject({ listed: 1, retrieved: 1, note: null });
+        expect(ofReading(report).filter((one) => one.code === 'RETRIEVE_FAILED')).toEqual([]);
+      });
+
+      it('names the settings where the org lists a profile and the snapshot holds none (decision record 0178)', async () => {
+        const dir = await settingsOrg();
+        // Every retrieve of the profile fails, also with what it can give access to.
+        mock.intercept = (request) =>
+          request.body.includes('<retrieve>') && request.body.includes('<name>Profile</name>')
+            ? soapFault('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id')
+            : undefined;
+        const report = await snap(dir, { tuning: { ...SETTINGS_CHUNKED, pollMaxMs: 5 } });
+        // The settings are not asked for again: a retrieve of them alone is what their chunks were.
+        expect(metadata.retrieves.flat().filter((one) => one.startsWith('ProfileSessionSetting:'))).toHaveLength(1);
+        expect(ofReading(report).find((one) => one.code === 'PROFILE_SETTINGS_INCOMPLETE')).toMatchObject({
+          message:
+            '2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting did not come back with the profiles in a retrieve of the settings, so they may be held as their chunk gave them, which the org may hand out otherwise without the profiles. The snapshot holds no profile to ask for them with. The first: ProfilePasswordPolicy Clerk',
+          details: { count: 2, givenUp: false },
+        });
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.message).toContain(
+          '2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting were not asked for again, since the snapshot holds no profile. Of the 2 settings the snapshot holds, 0 came back.',
+        );
       });
 
       it('gives the retrieve up after as many failures in a row as the chunks, and asks for nothing more', async () => {

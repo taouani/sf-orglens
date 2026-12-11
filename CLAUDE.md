@@ -324,7 +324,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   that did not come back so, with its type in `details.types`. It counts for no answer.
   After them, where the snapshot holds a profile, every setting of a profile the org lists (`ProfilePasswordPolicy` and
   `ProfileSessionSetting`, `PROFILE_SETTING_TYPES`) is retrieved again in retrieves of its own with every profile the
-  snapshot holds, and nothing else, in halves and with a count of failures of their own, since an org hands out such a
+  snapshot holds then, and nothing else, in halves and with a count of failures of their own, since an org hands out such a
   setting otherwise from a chunk that holds no profile, as runs 45 and 65 of "Live org" showed (decision record 0178).
   What comes back of a setting replaces what its chunk gave, and `PROFILE_SETTINGS_INCOMPLETE` names each one that did
   not come back. It counts for no answer.
@@ -689,8 +689,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and a package also by its date (`takenOverSince`, decision record 0177). A refresh whose chunks then retrieved other
   components they can give access to than the snapshot before retrieves them after all (`retrievedApart`). Otherwise
   all are retrieved again, and `SNAPSHOT_REFRESHED` says why (`details.access`). The translations and the settings of
-  the profiles are retrieved every time. Every other component is retrieved, the objects with their parts, the labels and the workflow rules too, and
-  the analysis runs over the whole snapshot. The chunks are planned of what is not taken over (decision record 0165).
+  the profiles are retrieved every time. Every other component is retrieved, the objects with their parts, the labels
+  and the workflow rules too, and the analysis runs over the whole snapshot. The chunks are planned of what is not taken over (decision record 0165).
   The take-over is written with the plan of the chunks, with the note `SNAPSHOT_REFRESHED`, so a snapshot that is
   continued keeps it. `--full` takes a whole snapshot, and gives up a refresh that was interrupted.
 - Component keys never contain the org, the source or the snapshot.

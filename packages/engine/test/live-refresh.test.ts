@@ -140,7 +140,10 @@ const deploys = (...orgs: MockMetadata[]): boolean[] =>
 /** The line of the parts of the time of a snapshot of the mock org, without the times. */
 const TIME =
   'Its time: N s to open the workspace and log in, N s to list the org, N s to plan the chunks, store the listing and take over files, N s to retrieve the chunks, N s to retrieve the access components, translations and settings of profiles again, N s to describe and list the objects and end the snapshot, N s to analyse and store.';
-/** The same of a refresh that took over the four types that give access and found no translation (record 0177). */
+/**
+ * The same of a refresh that took over the four types that give access and found no translation and no setting of a
+ * profile (records 0177 and 0178).
+ */
 const TIME_LENT = TIME.replace(
   ' N s to retrieve the access components, translations and settings of profiles again,',
   '',

@@ -47,11 +47,14 @@ The statements below are choices of the author of this record. The maintainer ca
    `api/org-snapshot.ts`), as runs 45 and 65 showed them. As the author reads the two runs, the org hands out such a
    setting otherwise from a retrieve that holds no profile `[my reading]`. The author knows of no other type of the
    Metadata API that holds settings of a profile in a file of its own.
-2. **With every profile the snapshot holds**, by the name it is asked for with, also one a refresh took over, and with
-   nothing else: a whole snapshot and a refresh then ask for the settings with the same components, whatever their
-   chunks held, and it does not matter which profile a setting is of. The profiles of this retrieve are not kept: they
-   would hold only the entries of the components of the same retrieve. Where the snapshot holds no profile, the
-   settings are not asked for again, since a chunk then held none either.
+2. **With every profile the snapshot holds** once the components of the four types were retrieved again, by the name
+   it is asked for with, also one a refresh took over and one whose chunk failed and that the retrieve of the four
+   types brought, and with nothing else: a whole snapshot and a refresh then ask for the settings with the same
+   components, whatever their chunks held, and it does not matter which profile a setting is of. The profiles of this
+   retrieve are not kept: they would hold only the entries of the components of the same retrieve. Where the org lists
+   no profile, the settings are not asked for again and not counted. Where it lists one and the snapshot holds none, as
+   where every retrieve of a profile failed, they are not asked for again either, since a retrieve of them alone is
+   what their chunks were, and the warning of point 4 names them.
 3. **As the translations are asked for**: in halves where a retrieve fails, each half with every profile, with the
    note `CHUNK_SPLIT`, and with a count of failures of their own, so that they cannot cost the four types or the
    translations their retrieves.

@@ -318,13 +318,15 @@ they have below a package directory, such as `classes/Foo.cls`.
   that did not come back so keeps what its chunk gave: the warning `TRANSLATIONS_INCOMPLETE` names it and its type has a
   note. The analysis reads no translation, so the warning counts for no impact answer. The note `ACCESS_RETRIEVED` says
   how many translations came back.
-- **The settings of the profiles are retrieved again, with the profiles.** Runs 45 and 65 of "Live org" showed a password
-  policy (`ProfilePasswordPolicy`) and the settings of a session (`ProfileSessionSetting`) of a profile come back
-  otherwise from a chunk that held no profile. After the translations, a snapshot that holds a profile retrieves every
-  such setting the org lists again, in retrieves of their own with every profile the snapshot holds, also one that a
-  refresh took over, and nothing else (decision record
-  [0178](adr/0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md)). They are split and given up as the
-  translations are, with a count of failures of their own. What comes back of a setting takes the place of what its
+- **The settings of the profiles are retrieved again, with the profiles.** Runs 45 and 65 of "Live org" showed a
+  password policy (`ProfilePasswordPolicy`) and the settings of a session (`ProfileSessionSetting`) of a profile come
+  back otherwise from a chunk that held no profile. After the translations, where the org lists a profile, a snapshot
+  retrieves every such setting the org lists again, in retrieves of their own with every profile the snapshot holds,
+  also one whose chunk failed and that the retrieve of the access components brought or that a refresh took over, and
+  nothing else (decision record
+  [0178](adr/0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md)). They are split and given up as
+  the translations are, with a count of failures of their own. Where the snapshot holds no profile, they are not asked
+  for again. What comes back of a setting takes the place of what its
   chunk gave, and nothing else of those retrieves is kept. A setting that did not come back keeps what its chunk gave:
   the warning `PROFILE_SETTINGS_INCOMPLETE` names it and its type has a note. The analysis reads no setting of a
   profile, so the warning counts for no impact answer. The note `ACCESS_RETRIEVED` says how many settings came back.
@@ -449,9 +451,8 @@ they have below a package directory, such as `classes/Foo.cls`.
   retrieves them after all. Otherwise all of them are retrieved again, as in a whole snapshot. Whether the date of a
   profile or a permission set moves where access is given from the other side, such as the field-level security set on
   the page of a field, was not measured: where it does not, a refresh holds the access settings of the snapshot before,
-  and `--full` reads them again. The translations are retrieved again every time, and so are the settings of the profiles,
-  with the profiles it took over. The analysis reads the whole new snapshot. The note
-  `SNAPSHOT_REFRESHED` names the snapshot that was refreshed (`details.snapshot`), counts per type what was taken over
+  and `--full` reads them again. The translations are retrieved again every time, and so are the settings of the
+  profiles, with the profiles it took over. The analysis reads the whole new snapshot. The note `SNAPSHOT_REFRESHED` names the snapshot that was refreshed (`details.snapshot`), counts per type what was taken over
   (`details.types`, `details.takenOver`), and says what became of the profiles and permission sets: `details.access` is
   `taken-over`, `retrieved` or `none`, where the org lists none of them. Where they were retrieved, `details.accessWhy`
   says why, `not-retrieved-before` (the snapshot before did not retrieve them whole, or does not hold one of them under
@@ -539,8 +540,8 @@ A line about the rows so far, and one about the objects described so far, comes 
 org that is done with one request has none. With `--no-cross-check` the lines about the Dependency API are not there.
 A snapshot that holds no object asks for no description and has no line about them. An org that lists no profile,
 permission set, group, muting permission set or translation has no line about retrieving them again, and one that lists
-translations says how many (decision record 0161). One that lists settings of profiles says how many are retrieved again
-with the profiles, also where nothing else is (decision record 0178).
+translations says how many (decision record 0161). One that lists profiles and settings of profiles says how many
+settings are retrieved again with the profiles, also where nothing else is (decision record 0178).
 
 The files of an org are always in the standard form of a Salesforce project, whatever `sfdx-project.json` of the
 folder the command runs in says about the form of labels or permission sets.
@@ -1286,10 +1287,11 @@ in `details.startedAt` and `details.endedAt`. It counts the translations the org
 how many of them the snapshot holds in `details.translationsHeld` and how many of those came back in
 `details.translationsWhole`, and `details.granted` counts what they translate too, each component once, as
 `details.retrieves` counts their retrieves (decision record 0161). A snapshot taken before that record has none of the
-three. It counts the settings of profiles the org listed and that were asked for again with the profiles in
-`details.settings`, `0` where the snapshot holds no profile, how many of them the snapshot holds in
-`details.settingsHeld` and how many of those came back in `details.settingsWhole`, and `details.retrieves` counts their
-retrieves too (decision record 0178). A snapshot taken before that record has none of the three. A refresh that took the profiles and permission sets over from the snapshot before has `details.takenOverFrom`,
+three. It counts the settings of profiles the org listed in `details.settings`, `0` where the org lists no profile, how
+many of them the snapshot holds in `details.settingsHeld` and how many of those came back with the profiles in
+`details.settingsWhole`, and `details.retrieves` counts their retrieves too (decision record 0178). A snapshot taken
+before that record has none of the three. A refresh that took the profiles and permission sets over from the snapshot
+before has `details.takenOverFrom`,
 that snapshot, and `details.takenOver`, how many it took over, asks for none of them (`details.asked` is `0`), and holds
 the `FLOW_ACCESS_UNKNOWN` of that snapshot (decision record 0177). `ACCESS_INCOMPLETE` names the types of the components
 that did not come back in `details.types`, sorted, counts them in `details.count` and names them in
