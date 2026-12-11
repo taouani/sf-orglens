@@ -34,6 +34,8 @@ const LISTED: ListedId[] = [
   { type: 'CustomField', fullName: 'Payment__c.Amount__c', id: '00Nxx0000000004AAA' },
   { type: 'CustomField', fullName: 'Invoice__c.Status__c', id: '00Nxx0000000005AAA' },
   { type: 'CustomField', fullName: 'Billing_Rule__mdt.Rate__c', id: '00Nxx0000000006AAA' },
+  { type: 'CustomField', fullName: 'Payment__c.Invoice__c', id: '00Nxx0000000007AAA' },
+  { type: 'CustomField', fullName: 'Payment__c.Total__c', id: '00Nxx0000000008AAA' },
   { type: 'ValidationRule', fullName: 'Invoice__c.Amount_Positive', id: '03dxx0000000001AAA' },
   { type: 'ValidationRule', fullName: 'Invoice__c.Old_Rule', id: '03dxx0000000002AAA' },
   { type: 'CustomMetadata', fullName: 'Billing_Rule.Default', id: 'm00xx0000000001AAA' },
@@ -157,6 +159,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       noMetadata: [],
       throughLookup: [],
       byApplication: [],
+      ofAggregate: [],
       onlyOrgLens: [],
       notReported: [],
     });
@@ -475,7 +478,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.notRead.length +
           result.noMetadata.length +
           result.throughLookup.length +
-          result.byApplication.length,
+          result.byApplication.length +
+          result.ofAggregate.length,
       ).toBe(result.pairs);
       expect(crossCheckIssues(result, [...TYPES, 'Flow']).map(({ details }) => details)).toEqual([
         { from: REMIND, to: RULES, origin: 'dependency-api' },
@@ -1017,7 +1021,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.notRead.length +
           result.noMetadata.length +
           result.throughLookup.length +
-          result.byApplication.length,
+          result.byApplication.length +
+          result.ofAggregate.length,
       ).toBe(result.pairs);
       // Only the pair of the page and the object the application does not join is an issue.
       expect(crossCheckIssues(result, WITH_APPLICATIONS).map(({ details }) => details)).toEqual([
@@ -1332,7 +1337,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.missed.length +
           result.noMetadata.length +
           result.throughLookup.length +
-          result.byApplication.length,
+          result.byApplication.length +
+          result.ofAggregate.length,
       ).toBe(result.pairs);
       // Only the pair to another standard object is an issue.
       expect(crossCheckIssues(result, TYPES).map(({ details }) => details)).toEqual([
@@ -1364,6 +1370,62 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         missed: [],
       });
     });
+
+    it('counts apart a field of the object of an aggregate query of the name of one it reads through a relationship (decision record 0172)', () => {
+      const AGGREGATE = key('CustomObject', 'AggregateResult');
+      const PAYMENT_INVOICE = key('CustomField', 'Payment__c.Invoice__c');
+      const PAYMENT_TOTAL = key('CustomField', 'Payment__c.Total__c');
+      // `SELECT Invoice__r.Amount__c, COUNT(Id) FROM Payment__c GROUP BY Invoice__r.Amount__c`: Salesforce reports the
+      // amount of the payment too, which the query does not name, as run 58 of "Live org" showed of the fixture class
+      // `InvoiceLineTally`.
+      const sums = member(SERVICE, 'sums');
+      const query = [code(sums, PAYMENT, 'soql'), code(sums, PAYMENT_INVOICE, 'soql'), code(sums, AMOUNT, 'soql')];
+      const service = (...to: DependencyEnd[]): DependencyRow[] =>
+        to.map((one) => row(end('ApexClass', 'InvoiceService'), one));
+      const rows = service(
+        end('CustomObject', 'AggregateResult'),
+        end('CustomObject', 'Payment__c'),
+        end('CustomField', 'Payment__c.Invoice__c'),
+        end('CustomField', 'Invoice__c.Amount__c'),
+        end('CustomObject', 'Invoice__c'),
+        end('CustomField', 'Payment__c.Amount__c'),
+      );
+      const result = compare(rows, [component(SERVICE, {}), component(sums, {}, query)]);
+      expect(result).toMatchObject({
+        pairs: 6,
+        agreed: 3,
+        coveredByPart: 1,
+        noMetadata: [{ from: SERVICE, to: AGGREGATE }],
+        ofAggregate: [{ from: SERVICE, to: PAYMENT_AMOUNT }],
+        missed: [],
+      });
+      expect(crossCheckIssues(result, TYPES)).toEqual([]);
+      // A trigger is read as a class is.
+      const trigger = compare(
+        [
+          row(end('ApexTrigger', 'AccountTrigger'), end('CustomObject', 'AggregateResult')),
+          row(end('ApexTrigger', 'AccountTrigger'), end('CustomField', 'Payment__c.Amount__c')),
+        ],
+        [component(TRIGGER, {}, [code(TRIGGER, PAYMENT, 'soql'), code(TRIGGER, AMOUNT, 'soql')])],
+      );
+      expect(trigger).toMatchObject({ ofAggregate: [{ from: TRIGGER, to: PAYMENT_AMOUNT }], missed: [] });
+
+      const missed = (rowsOf: readonly DependencyRow[], references: readonly Reference[]): readonly object[] =>
+        compare(rowsOf, [component(SERVICE, {}), component(sums, {}, references)]).missed;
+      // Where Salesforce reports no pair to `AggregateResult`, the query has no aggregate function.
+      expect(missed(rows.slice(1), query)).toEqual([{ from: SERVICE, to: PAYMENT_AMOUNT }]);
+      // Where the analysis does not read the object in a query, or the field of the same name not in a query.
+      expect(missed(rows, [code(sums, PAYMENT, 'declaration', 'uses-type'), ...query.slice(1)])).toEqual([
+        { from: SERVICE, to: PAYMENT_AMOUNT },
+      ]);
+      expect(missed(rows, [...query.slice(0, 2), code(sums, AMOUNT, 'field')])).toEqual([
+        { from: SERVICE, to: PAYMENT_AMOUNT },
+      ]);
+      // A field of the object of another name than any field the query reads.
+      expect(missed([...rows, ...service(end('CustomField', 'Payment__c.Total__c'))], query)).toEqual([
+        { from: SERVICE, to: PAYMENT_TOTAL },
+      ]);
+    });
   });
 
   it('adds up: every row is counted once, and every pair is agreed, covered, missed or counted apart', () => {
@@ -1387,7 +1449,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         result.notRead.length +
         result.noMetadata.length +
         result.throughLookup.length +
-        result.byApplication.length,
+        result.byApplication.length +
+        result.ofAggregate.length,
     ).toBe(result.pairs);
     expect(result).toMatchObject({ pairs: 3, agreed: 1, coveredByPart: 1, missed: [{ from: POSITIVE, to: STATUS }] });
     // The same rows in another order give the same result.

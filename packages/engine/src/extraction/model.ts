@@ -127,6 +127,17 @@ const PERSON_ACCOUNT_OBJECTS: ReadonlySet<string> = new Set(['account', 'persona
 const SELF = '';
 
 /**
+ * The names Salesforce reports and lists as objects that hold no metadata: `AggregateResult`, which Apex names as the
+ * type of the rows of a query with an aggregate function, and `Name`, the object of the record that a relationship of
+ * several objects, such as `Owner`, leads to in a query. The analysis gives nothing for them on purpose (decision record
+ * 0087), the cross-check counts a pair to one apart (decision records 0110 and 0166), and the list of the objects of an
+ * org does not make one an object (decision record 0172): the test org lists `AggregateResult`, as run 58 of "Live org"
+ * showed.
+ */
+export const NO_METADATA_OBJECTS: readonly string[] = ['AggregateResult', 'Name'];
+const NO_METADATA: ReadonlySet<string> = new Set(NO_METADATA_OBJECTS.map((name) => foldName(name)));
+
+/**
  * Where the relationships lead that every org has, by their folded name. A relationship named like a standard
  * object leads to that object: `Contact.Account` is an account.
  *
@@ -287,9 +298,12 @@ export function buildModel(input: ModelInput): ObjectModel {
   for (const name of input.objects) objects.set(foldName(name), name);
   const named = new Map<string, string>(objects);
   for (const name of input.namedObjects) if (!named.has(foldName(name))) named.set(foldName(name), name);
-  /** The objects the org lists, by folded name. They name no relationship, as the names of the files do. */
+  /**
+   * The objects the org lists, by folded name, but for those that hold no metadata (decision record 0172). They name
+   * no relationship, as the names of the files do.
+   */
   const listed = new Set<string>();
-  for (const name of input.listed ?? []) listed.add(foldName(name));
+  for (const name of input.listed ?? []) if (!NO_METADATA.has(foldName(name))) listed.add(foldName(name));
 
   const resolved = (to: ComponentKey, toType: string): Target => ({ to, toType, resolution: 'resolved' });
   const external = (to: ComponentKey, toType: string): Target => ({ to, toType, resolution: 'external' });

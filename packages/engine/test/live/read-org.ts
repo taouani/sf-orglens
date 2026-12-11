@@ -2101,7 +2101,8 @@ export function crossCheckLines(
       `does not read ${String(comparison.notRead.length)} that an expression of a Visualforce page or an Aura component names, ` +
       `gives nothing on purpose for ${String(comparison.noMetadata.length)} to a type of Apex that holds no metadata, ` +
       `has ${String(comparison.throughLookup.length)} from a flow through a lookup field that leads to the object, ` +
-      `has ${String(comparison.byApplication.length)} from an object to a page through an application that assigns it, and missed ${String(comparison.missed.length)}.`,
+      `has ${String(comparison.byApplication.length)} from an object to a page through an application that assigns it, ` +
+      `has ${String(comparison.ofAggregate.length)} to a field of the object of an aggregate query by its name through a relationship, and missed ${String(comparison.missed.length)}.`,
   );
 
   const fixture = fixtureKeys();
@@ -2140,6 +2141,9 @@ export function crossCheckLines(
   list(comparison.throughLookup, 'through a lookup');
   // A pair from an object to the page that an application assigns to its records (decision record 0160).
   list(comparison.byApplication, 'through an application');
+  // A pair to a field of the object of a query with an aggregate function, whose name the query reads through a
+  // relationship (decision record 0172).
+  list(comparison.ofAggregate, 'of an aggregate query');
   list(comparison.missed, 'missed', true);
   log.say(
     `References of the analysis of a kind Salesforce reports, for which it has no row: ${String(comparison.onlyOrgLens.length)}.`,

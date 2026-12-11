@@ -285,3 +285,50 @@ more than twice as long as the whole one in the same number of chunks, and run 5
 took 294.5 seconds and the whole snapshot 204.4 `[run 45]`. A refresh still retrieves what it does not take over, here
 1,779 of 1,811 components. Steps 2 to 4 of record [0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md) are
 what make it faster.
+
+## 8. Run 58: the aggregate query, the helper of an object and the list of the objects (records 0168, 0170 and 0172)
+
+Run 58 ran the steps `deploy and read` on 11 December 2026 at 07:05 UTC, at `7981557`, which holds the list of the
+objects of an org (record [0168](../../adr/0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md)) and two
+classes the test org had not held: `InvoiceLineTally`, whose aggregate query groups the lines of invoices by the status
+of their invoice (pull request 229), and `InvoiceAccountFilter`, whose helper picks the field that leads to the account
+by the object it is handed (record [0170](../../adr/0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md)).
+
+**The deploy** `[run 58]`. It ended as `Succeeded` after 86 seconds: 169 components counted and deployed, of which 2
+were new in the org, 37 changed and 130 as they were. The two new ones are the two classes `[my reading]`: the log counts
+them and does not name them.
+
+**The read** `[run 58]`. The snapshot took 292.5 seconds and was `partial`, as in runs 48 and 54, for components that
+are not of the fixture project. By what they mean, one file of the fixture project differs from the repository where the
+table of defaults does not explain it: the text of the template `Invoice_Lines_Summary`, which the step now says differs
+only in white space. The comparison of the engine found that template changed otherwise, and 6 components the same with
+references that only one of the two analyses found, which make no difference (record
+[0117](../../adr/0117-what-run-40-changes-in-the-comparison.md)). Of them, the three classes `InvoiceLineTally`,
+`InvoiceTriggerHandler` and `ParserTorture` hold `uses-type`, and the last two `reads` too, to an object the step does
+not name, which only the analysis of the org has.
+
+**The list of the objects** `[run 58]`. The org listed 1,752 objects in one request, in 0.6 seconds. The 13 objects the
+mock org of the tests lists are all on it, and 1,739 objects only the org lists. The list holds `AggregateResult`, the
+type of the rows of a query with an aggregate function `[my reading]`: it is the only name the three classes use as a
+type or read that no file of the project and no short list of the model makes an object, and the cross-check agreed the
+three pairs Salesforce reports from them to it, where run 54 counted two such pairs in `noMetadata`. So the list made
+`AggregateResult` an object to the analysis of the org, which record 0168 left open. Record
+[0172](../../adr/0172-a-field-of-the-object-of-an-aggregate-query.md) takes it, and `Name`, off the list for every
+reader.
+
+**The cross-check** `[run 58]`. The Dependency API gave 929 rows in 26 requests, and no answer shows that a row is
+missing. 369 rows were compared, which are 367 pairs: the analysis has 354, has 7 as a reference to a part of the object
+Salesforce names, does not read 3 that an expression names, gives nothing on purpose for 0 to a type of Apex that holds
+no metadata, has 1 through a lookup and 1 through an application, and missed 1:
+`ApexClass:invoicelinetally -> CustomField:invoice_line__c.status__c`.
+
+Of `InvoiceLineTally`, the API reported six pairs: the object of the lines, the lookup of the line to its invoice and
+the status of the invoice, which key v5 holds, the invoice, which the analysis has through its status, `AggregateResult`,
+and the status of the line, which the query does not name. So Salesforce reports a field of the object of an aggregate
+query that has the name of a field the query reads through a relationship, as finding 11 of the plan took a pair of the
+large org to be `[my reading]`. Record 0172 counts such a pair apart, in `ofAggregate`, and the mock org reports the
+three pairs that key v5 does not hold. With it, the analysis of run 58 would miss nothing `[my reading]`.
+
+Of `InvoiceAccountFilter`, the API reported no pair: the class names every field and object in texts, which the API does
+not see, as the mock org expected. Key v5 holds 186 pairs of its entries of Phase 2, of which the API reports 91, and
+269 of its entries of Phase 3, of which it reports 204.

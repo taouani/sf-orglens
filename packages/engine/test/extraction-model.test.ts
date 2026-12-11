@@ -167,6 +167,22 @@ describe('what becomes of the name of an object', () => {
     // The list names no relationship: `Lantern` of an object is not a relationship to it.
     expect(listed.relationship('Invoice__c', 'Lantern').leadsTo).toBeNull();
   });
+
+  it('takes no name of the list for an object that holds no metadata (record 0172)', () => {
+    // The test org lists `AggregateResult`, the type of the rows of a query with an aggregate function. Neither it nor
+    // `Name` is an object the analysis knows, as without the list.
+    const listed = model(['AggregateResult', 'NAME', 'Lantern']);
+    for (const name of ['AggregateResult', 'aggregateresult', 'Name']) {
+      expect([listed.isObject(name), listed.knowsObject(name), listed.listedOnly(name)]).toEqual([false, false, false]);
+    }
+    expect(listed.object('AggregateResult')).toEqual({
+      to: 'CustomObject:aggregateresult',
+      toType: 'CustomObject',
+      resolution: 'external',
+    });
+    expect(model().object('AggregateResult')).toEqual(listed.object('AggregateResult'));
+    expect(listed.isObject('Lantern')).toBe(true);
+  });
 });
 
 describe('what becomes of the name of a field', () => {

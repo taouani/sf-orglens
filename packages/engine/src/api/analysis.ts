@@ -279,7 +279,17 @@ const COUNTS = [
 function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): CrossCheck | null {
   if (stored === null) return null;
   if (!COUNTS.every((name) => isCount(stored[name]))) return null;
-  const { missed, notRead, noMetadata, throughLookup, byApplication, onlyOrgLens, notAnalysed, notReported } = stored;
+  const {
+    missed,
+    notRead,
+    noMetadata,
+    throughLookup,
+    byApplication,
+    ofAggregate,
+    onlyOrgLens,
+    notAnalysed,
+    notReported,
+  } = stored;
   // A comparison stored before a version that compares classes, components and pages has no `notRead`, and did not
   // compare their rows (decision record 0100).
   if (!isPairs(missed) || !isPairs(notRead) || !isPairs(onlyOrgLens)) return null;
@@ -292,6 +302,9 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
   // One stored before the pages that an application assigns to an object were counted apart has no `byApplication`,
   // and counted them in `missed`, as it is shown (decision record 0160).
   if (byApplication !== undefined && !isPairs(byApplication)) return null;
+  // One stored before the fields of the object of a query with an aggregate function were counted apart has no
+  // `ofAggregate`, and counted them in `missed`, as it is shown (decision record 0172).
+  if (ofAggregate !== undefined && !isPairs(ofAggregate)) return null;
   const isTally = (value: unknown, name: 'type' | 'reason', count: 'rows' | 'pairs'): boolean =>
     Array.isArray(value) &&
     value.every((one: unknown) => {
@@ -319,6 +332,7 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     noMetadata: noMetadata === undefined ? [] : pairs(noMetadata),
     throughLookup: throughLookup === undefined ? [] : pairs(throughLookup),
     byApplication: byApplication === undefined ? [] : pairs(byApplication),
+    ofAggregate: ofAggregate === undefined ? [] : pairs(ofAggregate),
     onlyOrgLens: pairs(onlyOrgLens),
     notReported: (notReported as unknown as CrossCheck['notReported']).map(({ reason, pairs: n }) => ({
       reason,

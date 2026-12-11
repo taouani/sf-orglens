@@ -742,6 +742,7 @@ function crossCheckLines(report: CoverageReport): string[] {
   const noMetadata = comparison.noMetadata.length;
   const throughLookup = comparison.throughLookup.length;
   const byApplication = comparison.byApplication.length;
+  const ofAggregate = comparison.ofAggregate.length;
   // A pair missed from a type an answer reads only in part is a warning of the analysis, and not an error (decision
   // records 0100 and 0101). The issue says which.
   const warned = new Set(
@@ -769,6 +770,9 @@ function crossCheckLines(report: CoverageReport): string[] {
       : []),
     ...(byApplication > 0
       ? [`has ${String(byApplication)} from an object to a page through an application that assigns it`]
+      : []),
+    ...(ofAggregate > 0
+      ? [`has ${String(ofAggregate)} to a field of the object of an aggregate query by its name through a relationship`]
       : []),
   ];
   const last = besides.pop() ?? '';
@@ -813,6 +817,12 @@ function crossCheckLines(report: CoverageReport): string[] {
       byApplication === 1
         ? 'Salesforce reports this reference from an object to a page, which an application assigns to the object. The analysis has the references from the application to both, and it is no error:'
         : 'Salesforce reports these references from objects to pages, which applications assign to the objects. The analysis has the references from the applications to both, and they are no error:',
+    ),
+    ...pairLines(
+      comparison.ofAggregate,
+      ofAggregate === 1
+        ? 'Salesforce reports this reference to a field of the object of a query with an aggregate function. The query names a field of the same name through a relationship, which the analysis has, and it is no error:'
+        : 'Salesforce reports these references to fields of the objects of queries with an aggregate function. Each query names a field of the same name through a relationship, which the analysis has, and they are no error:',
     ),
     ...pairLines(
       comparison.onlyOrgLens,

@@ -229,7 +229,9 @@ export interface MockMetadata {
   readonly listedObjects: Set<string>;
   /**
    * The list of the objects of the org, as `GET /services/data/v<version>/sobjects` gives it (decision record 0168):
-   * the objects of its descriptions, an object of a package by the name the org lists it with, and `listedObjects`.
+   * the objects of its descriptions, an object of a package by the name the org lists it with, `AggregateResult`, which
+   * the test org lists as run 58 of "Live org" showed and the analysis takes for no object (decision record 0172), and
+   * `listedObjects`.
    */
   objectList(): Record<string, unknown>;
   /** The id the org lists a component with, or `null` for a component it does not list. */
@@ -642,7 +644,7 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
         const prefix = prefixes.get(name);
         return prefix === undefined ? name : `${prefix}__${name}`;
       });
-      return objectListAnswer([...new Set([...names, ...metadata.listedObjects])]);
+      return objectListAnswer([...new Set([...names, 'AggregateResult', ...metadata.listedObjects])]);
     },
     idOf: (type, fullName) => {
       const index = listed.findIndex((item) => item.type === type && item.fullName === fullName);

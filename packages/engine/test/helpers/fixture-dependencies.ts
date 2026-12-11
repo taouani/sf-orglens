@@ -7,8 +7,9 @@
  * flow, not a member or an element of one, at either end. To these come three rows to an object that the probe of
  * the test org saw (`docs/research/phase-1/real-org.md`, section 4, and `docs/research/phase-2/real-org.md`,
  * section 3) and that the key has no entry for, six rows from Apex, a page and an Aura component that the test org
- * reported and the key has no entry for (`docs/research/phase-3/real-org.md`, section 3), and two rows from Apex to
- * `AggregateResult` that runs 34 to 37 showed (section 10). The rows are written the way Salesforce writes them
+ * reported and the key has no entry for (`docs/research/phase-3/real-org.md`, section 3), two rows from Apex to
+ * `AggregateResult` that runs 34 to 37 showed (section 10), and three rows of the class `InvoiceLineTally` that run 58
+ * showed (`docs/research/gate/test-org.md`, section 8). The rows are written the way Salesforce writes them
  * (`mock-dependencies.ts`).
  *
  * Of the files of Phase 2, the mock reports what the test org reports (`docs/research/phase-2/real-org.md`,
@@ -31,9 +32,11 @@
  * has held against them yet, and so do the three classes of the correctness gate whose aggregate query groups the lines
  * of invoices by the status of their invoice (`InvoiceLineTally`), whose helper picks the field of a query by the
  * object it is handed (`InvoiceAccountFilter`), and whose loop over the records of a custom metadata type takes the
- * field of a query from one field of a record and the object from another (`BillingRuleRows`), which no run has read
- * yet. The second names every field and object in texts, so the mock reports nothing of it, and of the third only the
- * type and the two fields it reads.
+ * field of a query from one field of a record and the object from another (`BillingRuleRows`). Run 58 read the first
+ * two. Of the first, the test org reported besides the object a path passes, `AggregateResult` and the field of the
+ * line of the name of the field the query reads through the lookup, which the code does not read (decision record
+ * 0172). The second names every field and object in texts, and the test org reported nothing of it, as the mock does.
+ * Of the third, which no run has read yet, the mock reports only the type and the two fields it reads.
  *
  * Of the files of Phase 4, a profile, a permission set, a muting permission set and a permission set group, the mock
  * reports nothing: what the test org reports of them is measured in work package 2 of Phase 4.
@@ -189,7 +192,7 @@ const TO_AN_OBJECT: readonly (readonly [MockEnd, MockEnd])[] = [
 
 /**
  * The rows from Apex, a page and an Aura component that the test org reported and the key has no entry for
- * (`docs/research/phase-3/real-org.md`, sections 3 and 10).
+ * (`docs/research/phase-3/real-org.md`, sections 3 and 10, and `docs/research/gate/test-org.md`, section 8).
  */
 const NOT_IN_THE_KEY: readonly (readonly [MockEnd, MockEnd])[] = [
   // The objects that a path across relationships passes: the key has the lookups and the field at the end.
@@ -222,8 +225,8 @@ const NOT_IN_THE_KEY: readonly (readonly [MockEnd, MockEnd])[] = [
   // The type of the rows of a query with an aggregate function, which each of the two classes names once and which
   // Salesforce reports as a standard object, as the author reads the public log of run 37 of "Live org"
   // (`docs/research/phase-3/real-org.md`, section 10). The analysis gives nothing for it on purpose (decision record
-  // 0087), and the cross-check counts the pair apart (decision record 0110). `InvoiceLineTally` names it too, and its
-  // row is left out until a run has read that class.
+  // 0087), and the cross-check counts the pair apart (decision record 0110). Run 58 showed the row of
+  // `InvoiceLineTally` (`docs/research/gate/test-org.md`, section 8).
   [
     ['ApexClass', 'InvoiceTriggerHandler'],
     ['CustomObject', 'AggregateResult'],
@@ -231,6 +234,21 @@ const NOT_IN_THE_KEY: readonly (readonly [MockEnd, MockEnd])[] = [
   [
     ['ApexClass', 'ParserTorture'],
     ['CustomObject', 'AggregateResult'],
+  ],
+  [
+    ['ApexClass', 'InvoiceLineTally'],
+    ['CustomObject', 'AggregateResult'],
+  ],
+  // The object the lookup of the line leads to, which the aggregate query passes, and the field of the line of the
+  // name of the field it reads there, which the code does not read and the test org reported in run 58 (decision
+  // record 0172).
+  [
+    ['ApexClass', 'InvoiceLineTally'],
+    ['CustomObject', 'Invoice__c'],
+  ],
+  [
+    ['ApexClass', 'InvoiceLineTally'],
+    ['CustomField', 'Invoice_Line__c.Status__c'],
   ],
 ];
 

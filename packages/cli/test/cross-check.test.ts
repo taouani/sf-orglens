@@ -97,6 +97,7 @@ const NOTHING: Engine.CrossCheck = {
   noMetadata: [],
   throughLookup: [],
   byApplication: [],
+  ofAggregate: [],
   onlyOrgLens: [],
   notReported: [],
 };
@@ -152,7 +153,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         rowsOtherVersion: 16,
         rowsCompared: 57,
         pairs: 56,
-        agreed: 45,
+        agreed: 44,
         coveredByPart: 2,
         missed: [
           { from: 'CustomField:invoice__c.total__c', to: 'CustomField:invoice__c.status__c' },
@@ -169,6 +170,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         ],
         throughLookup: [{ from: 'Flow:invoice_line_orphan', to: 'CustomObject:invoice__c' }],
         byApplication: [{ from: 'CustomObject:invoice__c', to: 'FlexiPage:invoice_record_page' }],
+        ofAggregate: [{ from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' }],
         onlyOrgLens: only,
         notReported: [
           { reason: 'lookup', pairs: 7 },
@@ -198,7 +200,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       '1 row names a component the org did not list, and is not compared.',
       '2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.',
       '16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.',
-      '57 rows were compared. They are 56 pairs of components: the analysis has 45 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, and has 1 from an object to a page through an application that assigns it.',
+      '57 rows were compared. They are 56 pairs of components: the analysis has 44 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 1 from an object to a page through an application that assigns it, and has 1 to a field of the object of an aggregate query by its name through a relationship.',
       '',
       'Salesforce reports these references, and the analysis has none. Each is an error of the analysis:',
       'FROM                                       TO',
@@ -232,6 +234,11 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'FROM                     TO',
       'CustomObject:invoice__c  FlexiPage:invoice_record_page',
       '',
+      // An aggregate query names a field of the same name through a relationship (decision record 0172).
+      'Salesforce reports this reference to a field of the object of a query with an aggregate function. The query names a field of the same name through a relationship, which the analysis has, and it is no error:',
+      'FROM                        TO',
+      'ApexClass:invoicelinetally  CustomField:invoice_line__c.status__c',
+      '',
       // One row names a component the org did not list, so a pair without a row can be the pair of that row.
       'The analysis has 22 references of a kind Salesforce reports, without a row that was compared. Either the analysis is wrong there, or the API left them out, or their rows are among those that are missing or not compared:',
       'FROM                           TO',
@@ -243,7 +250,14 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     ]);
     // The output for a script has every pair, and matches the schema.
     const json = await orglensJson(dir, ['coverage', 'work']);
-    expect(json.data).toMatchObject({ crossCheck: { comparison: { onlyOrgLens: only } } });
+    expect(json.data).toMatchObject({
+      crossCheck: {
+        comparison: {
+          onlyOrgLens: only,
+          ofAggregate: [{ from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' }],
+        },
+      },
+    });
   });
 
   it('says that rows are missing, with the code, when a query was cut off or failed', async () => {

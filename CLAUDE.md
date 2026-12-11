@@ -583,7 +583,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   is counted in `throughLookup` and is no issue: an answer about the object holds the flow behind the field (decision
   record 0159). A pair from an object to a page or a component that the analysis lacks, where an application of the
   snapshot refers to both in its overrides of actions, is counted in `byApplication` and is no issue: an answer about
-  the page holds the application (decision record 0160). A pair from an application to a tab has the reason
+  the page holds the application (decision record 0160). A pair from a class or a trigger to a field of an object that
+  the analysis lacks, where Salesforce reports a pair from it to `AggregateResult` and the analysis has from it a query
+  of the object and of a field of the same name of another object, is counted in `ofAggregate` and is no issue:
+  Salesforce reports such a field of the object of a query with an aggregate function that reads a field of that name
+  through a relationship, as run 58 showed (decision record 0172). A pair from an application to a tab has the reason
   `application-tab`, as the test org reported none in run 48.
   A pair the API does not report, as the test org showed, gets a reason and is not listed (`notReported`). An
   answer that Salesforce cut off can hold fewer rows than the limit, so the query for every row never stands for the
@@ -605,7 +609,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   otherwise (`describedModel`, decision record 0141). After the descriptions the snapshot asks the org once for the
   list of its objects and keeps their names (`listObjects`, `snapshot_object_list`, decision records 0168 and 0169):
   every reader takes a name on it for an object the org has, also where the snapshot holds no file of it
-  (`ModelInput.listed`). Salesforce has classes of some names an org lists, such as `Site`, so in Apex a name without a
+  (`ModelInput.listed`), but `AggregateResult` and `Name`, which hold no metadata (`NO_METADATA_OBJECTS`, decision
+  record 0172). Salesforce has classes of some names an org lists, such as `Site`, so in Apex a name without a
   suffix that only the list knows is `probable`, and a call of a method on it gives nothing (`listedOnly`). A name the
   list lacks is as it was, and the list names no relationship. An org that gives no list leaves the warning
   `OBJECT_LIST_NOT_READ`.
