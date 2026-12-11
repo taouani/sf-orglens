@@ -362,13 +362,16 @@ export function either(all: readonly Texts[]): Texts {
  * The texts of a constant or of what a method gives back, as the member that uses them has them: every character
  * stands at `at`, and the text a parameter stands for is the text the call gives (`args`). `exact` says of each
  * argument whether its texts are every text it can be, and never one that is not known: only such an argument rules a
- * way of the method out (decision record 0170).
+ * way of the method out (decision record 0170). `stands`, where it is given, says of each argument whether its texts
+ * stand in the text, or whether it only chooses the ways, as a flag that a use of a method is read again with (decision
+ * record 0173), and leaves a part that is not known.
  */
 export function usedAt(
   texts: Texts,
   at: Pos,
   args: readonly (Texts | undefined)[] = [],
   exact: readonly boolean[] = [],
+  stands?: readonly boolean[],
 ): Texts {
   let all: Texts = [];
   for (const text of texts) {
@@ -377,7 +380,9 @@ export function usedAt(
     let made: Texts = [[]];
     for (const piece of text) {
       if (piece.k === 'hole' && piece.param !== undefined) {
-        const given = fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param];
+        // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
+        const shown = stands === undefined || stands[piece.param] === true;
+        const given = !shown ? undefined : fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param];
         made = joined(made, given ?? [holeText(at, piece.of)]);
       } else {
         const moved: Piece =

@@ -6,9 +6,10 @@
   the plan of the correctness gate, which the maintainer approved on 9 December 2026, with the choices the author made
   in building it, which the maintainer can strike)
 - Changes: [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md), in rules 1 and 4: a condition can also
-  be on a parameter of the type `Boolean`, and `true`, `false` and a constant of one rule a way out at a call; and
+  be on a parameter of the type `Boolean`, `true`, `false`, `null` and a constant of one rule a way out at a call, and a
+  call into a method of a group that calls each other rules out no way, also of a text; and
   [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md), in rule 2: a call reads a use of a method again also
-  with the `true` or `false` it hands a parameter of the type `Boolean`
+  with the flag it hands a parameter of the type `Boolean`, which chooses the ways of the use and stands in no text
 
 ## Context
 
@@ -46,10 +47,14 @@ word `SELECT` read as a field of an object, which the plan counts under this way
      does not, it is not `true`. `!` of it, `&&` and `||` are read as record 0170 says.
    - `==` and `!=` of the parameter and `true` or `false`, or a constant whose value is one of them, in either order.
 
-   Anything else of a `Boolean` says nothing: a comparison with `null`, with a variable or with what a method gives
-   back, `equals`, and a flag the method assigns. A condition that does not hold says that the parameter is not `true`,
-   and not that it is `false`: it can be `null`, which `flag == true` does not hold for. An `if` on a flag that is `null`
-   throws, which the resolver does not follow: the way where the flag does not hold is made all the same.
+   Anything else of a `Boolean` says nothing: a comparison with `null`, with a variable, with another parameter or with
+   what a method gives back, `equals`, also with the text `'true'`, and a flag the method assigns, also with `&=` or
+   `|=`. A condition that does not hold says that the parameter is not `true`, and not that it is `false`: it can be
+   `null`, for which `flag == true` does not hold and `flag != false` does. As far as the author knows, an `if` on a
+   flag that is `null` throws `[unverified]`; the resolver does not follow that, and makes the way where the flag does
+   not hold all the same. A literal `true` or `false` that the code adds to a text gives its characters in small
+   letters, as Apex writes them, whatever case the code writes it in: the characters Apex reads, as rule 2 of record
+   0090 says.
 
 2. **At a call.** Rule 4 of record 0170 applies to a flag as to a text: a call reads a text that a method gives back,
    and a use that rule 2 of record 0091 reads again, only where the flag the call gives lets the conditions of the text
@@ -58,12 +63,19 @@ word `SELECT` read as a field of an object, which the plan counts under this way
    and what a method gives back rule nothing out, and a parameter of the caller handed on as it is moves the conditions
    to that parameter, as for a text. A call reads a use of a method again (rule 2 of record 0091) where the method has a
    parameter of the type `String`, as before, and now gives it the flag of the call too, so that the flag chooses the
-   ways of the use.
-3. **What is not followed.** A method with no parameter of the type `String` is read once, as before, with both ways of
+   ways of the use. The flag stands in no text of the use: where the method puts it into a text, a part that is not
+   known stands there at the call, as before, so that the method reports what it does not know of it, once, and the
+   call adds nothing beside it (rule 3 of record 0091).
+3. **A group of methods that call each other.** Such a method is worked out without what the others do (record 0091),
+   so a way of it can run through another method of the group that the conditions do not show: in
+   `if (again) return b(); return 'Name';`, where `b` calls the method again with `false`, the way of `again` gives
+   `'Name'` too. A call from outside the group rules out no way of a method of the group, of a flag or of a text: each
+   way is made, with a part that is not known for an argument its conditions do not let through. Record 0170 ruled
+   out a way of such a method at a call of a text, and lost a reference so.
+4. **What is not followed.** A method with no parameter of the type `String` is read once, as before, with both ways of
    its flag: a method that is handed a flag, hands it on to a helper and runs the query itself reads both texts of the
    helper, since its calls read nothing of it again. A flag that the method assigns, a flag of another type such as
-   `Integer`, and a flag that a field of the class or a variable keeps combine as before. A method of a group that calls
-   each other keeps what record 0170 says of it: a call into the group chooses no way.
+   `Integer`, and a flag that a field of the class or a variable keeps combine as before.
 
 ## Consequences
 
@@ -77,9 +89,13 @@ word `SELECT` read as a field of an object, which the plan counts under this way
   `SELECT` as a field: the form of the code of the large org is not known. Now the analysis gives the keyed references and no
   other, and no issue. The test org has not compiled the class yet: the next run of "Live org" with the step
   `deploy` does.
-- A test of the resolver holds rules 1 to 3: the flag alone, `!`, `== false`, a constant, a flag handed on through a
-  method that gives back the text, and a call of a method with a parameter of the type `String` whose flag chooses the
-  ways of a use. Two tests of record 0170 called a method of a group that calls each other with `true`; they now call
-  it with `false`, which keeps what they hold.
+- Two tests of the resolver hold rules 1 to 4: the flag alone with `true`, `TRUE`, `null` and a constant, `!`,
+  `== false`, `== true` and `!= false` with `null`, a flag handed on through a method that gives back the text, a call
+  of a method with a parameter of the type `String` whose flag chooses the ways of a use, a flag in the text of such a
+  use, and `equals`, a comparison with another parameter, `&=`, a flag the method assigns and one the call does not
+  know, which say nothing. A test of record 0091 called a method whose `? :` on its flag leaves out the text it is
+  handed with `true`; it now calls it with `false`, which keeps what it holds. The test of a group of methods that call
+  each other calls the method of the group with `true` again, and holds the same group with a condition on a text,
+  which record 0170 read without the field.
 - What the public codebases give and how long their analysis takes is in the pull request.
 - Whether this removes the warnings of the large org is not verified: the first snapshot of work package 5 shows it.

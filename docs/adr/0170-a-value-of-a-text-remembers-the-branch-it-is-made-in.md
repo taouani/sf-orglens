@@ -15,7 +15,8 @@
   variables of the method it calls and keeps those on the caller's, so that two texts it hands go together as one record
   holds them, and a variable declared before a loop drops those on the variables of the loop; and
   [0173](0173-a-flag-that-a-call-hands-a-method-chooses-its-ways.md), in rules 1 and 4: a condition can also be on a
-  parameter of the type `Boolean`, and `true`, `false` and a constant of one rule a way out at a call
+  parameter of the type `Boolean`, `true`, `false`, `null` and a constant of one rule a way out at a call, and a call
+  into a method of a group that calls each other rules out no way, also of a text
 
 ## Context
 

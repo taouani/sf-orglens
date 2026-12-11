@@ -2638,8 +2638,10 @@ class Resolver implements ApexResolver {
     if (whole === undefined) return undefined;
     const ofText = this.paramOf(param, 'string');
     if (ofText !== undefined) return { param: ofText, values: [whole] };
+    // Of a flag, only `true`, `false` or a constant of one: `equals` of a text is never a flag (decision record 0173).
     const flag = whole.toLowerCase();
-    const ofFlag = flag === 'true' || flag === 'false' ? this.paramOf(param, 'boolean') : undefined;
+    const isFlag = value.type.k === 'prim' && value.type.name === 'boolean' && (flag === 'true' || flag === 'false');
+    const ofFlag = isFlag ? this.paramOf(param, 'boolean') : undefined;
     return ofFlag === undefined ? undefined : { param: ofFlag, values: [flag] };
   }
 
@@ -2938,9 +2940,11 @@ class Resolver implements ApexResolver {
       case 'string':
         return { type: prim('string'), texts: [literalText(expr.at, expr.raw)] };
       case 'literal': {
-        // A number, `true` or `false` is a text too where it is added to one. `null` is no text: it names nothing.
+        // A number, `true` or `false` is a text too where it is added to one, `true` and `false` in small letters as
+        // Apex writes them, whatever the code writes. `null` is no text: it names nothing.
         const type = literalType(expr.text);
-        return { type, texts: isNull(type) ? [] : [wordText(expr.at, expr.text)] };
+        const text = type === BOOLEAN ? expr.text.toLowerCase() : expr.text;
+        return { type, texts: isNull(type) ? [] : [wordText(expr.at, text)] };
       }
       case 'class':
         // `Invoice__c.class` is a `Type`.
@@ -4001,7 +4005,7 @@ class Resolver implements ApexResolver {
     for (const one of run) {
       const template = this.template(one);
       if (template === undefined) return { type };
-      texts.push(usedAt(template, at.at, given, exact));
+      texts.push(usedAt(template, at.at, given, this.looping.has(one.key) ? [] : exact));
     }
     return { type, texts: eitherText(texts) };
   }
@@ -4905,7 +4909,9 @@ class Resolver implements ApexResolver {
       if (worked === undefined || (ctx.uses !== undefined && this.looping.has(one.key))) continue;
       const { uses } = worked;
       if (uses.length === 0) continue;
-      // A flag the call gives chooses the ways of the method too (decision record 0173).
+      // A flag the call gives chooses the ways of the method too, but stands in no text: what the method makes of it
+      // stays the method's to report (decision record 0173). A method of a group that calls each other was worked out
+      // without what the others do, so a call chooses none of its ways.
       const given = values.map((value, index) => {
         const arg = args[index];
         const kind = kinds[index];
@@ -4913,11 +4919,13 @@ class Resolver implements ApexResolver {
           ? undefined
           : Resolver.handed(this.textsOf(value, arg), arg);
       });
-      const exact = args.map((arg) => this.exact(arg));
+      const exact = this.looping.has(one.key) ? [] : args.map((arg) => this.exact(arg));
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       for (const use of uses) {
-        const slots = use.slots.map((slot) => (slot === undefined ? undefined : usedAt(slot, at.at, given, exact)));
+        const slots = use.slots.map((slot) =>
+          slot === undefined ? undefined : usedAt(slot, at.at, given, exact, strings),
+        );
         const sink = Resolver.movedSink(use.sink, at.at);
         const name: Name = { text: use.name.text, at: at.at };
         if (ctx.uses !== undefined) {
