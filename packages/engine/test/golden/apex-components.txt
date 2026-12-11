@@ -57,6 +57,10 @@ ApexClass:invoicebatch#method:start(database.batchablecontext)  InvoiceBatch.sta
 ApexClass:invoicebatch#var:result  InvoiceBatch.result  {}
 ApexClass:invoicecalloutservice  InvoiceCalloutService  {"kind":"class","sharing":"with","apiVersion":"65.0"}
 ApexClass:invoicecalloutservice#method:send(invoice__c)  InvoiceCalloutService.send(Invoice__c)  {}
+ApexClass:invoicecolumns  InvoiceColumns  {"kind":"class","sharing":"with","apiVersion":"65.0"}
+ApexClass:invoicecolumns#method:columnsof(boolean)  InvoiceColumns.columnsOf(Boolean)  {}
+ApexClass:invoicecolumns#method:invoiceswithamounts()  InvoiceColumns.invoicesWithAmounts()  {}
+ApexClass:invoicecolumns#method:openinvoices()  InvoiceColumns.openInvoices()  {}
 ApexClass:invoiceconstants  InvoiceConstants  {"kind":"class","sharing":"with","apiVersion":"65.0"}
 ApexClass:invoiceconstants#var:amount  InvoiceConstants.AMOUNT  {}
 ApexClass:invoiceconstants#var:external_id  InvoiceConstants.EXTERNAL_ID  {}

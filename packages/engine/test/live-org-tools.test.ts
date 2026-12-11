@@ -1478,8 +1478,8 @@ describe('deploying the fixture project', () => {
     expect(text().replace(/after \d+ seconds/g, 'after N seconds')).toBe(
       [
         'The deploy of the fixture project ended as Succeeded after N seconds.',
-        'Components of the fixture project: 173. Salesforce counted 94, deployed 94 and found errors in 0.',
-        'Of the components Salesforce accepted, 47 are new in the org, 47 were changed, and 0 were as they are.',
+        'Components of the fixture project: 174. Salesforce counted 95, deployed 95 and found errors in 0.',
+        'Of the components Salesforce accepted, 47 are new in the org, 48 were changed, and 0 were as they are.',
         'The fixture project is in the test org. No Apex test was run.',
       ].join('\n'),
     );
@@ -1670,7 +1670,7 @@ describe('deploying the fixture project', () => {
         .concat(text().split('\n').slice(2)),
     ).toEqual([
       '::error::The deploy of the fixture project ended as Failed after N seconds.',
-      'Components of the fixture project: 173. Salesforce counted 94, deployed 0 and found errors in 5.',
+      'Components of the fixture project: 174. Salesforce counted 95, deployed 0 and found errors in 5.',
       '1. ApexClass InvoiceService, file classes/InvoiceService.cls, line 14, column 9',
       '   Problem: Variable does not exist: Amount__c',
       '2. ApexClass InvoiceSelector, file classes/InvoiceSelector.cls, line 3, column 1',
@@ -1889,8 +1889,9 @@ describe('validating the changes of the history', () => {
     // The counts the log says: of the 118 verdicts, by the components they are of.
     const byTitle = new Map(validations.map((one) => [validationTitle(one), one]));
     const amount = byTitle.get('the delete of CustomField Invoice__c.Amount__c');
-    expect([amount?.refusedBy.length, amount?.passedBy.length]).toEqual([31, 8]);
+    expect([amount?.refusedBy.length, amount?.passedBy.length]).toEqual([31, 9]);
     expect(amount?.passedBy.map((one) => `${one.type} ${one.fullName}`)).toEqual([
+      'ApexClass InvoiceColumns',
       'ApexClass InvoiceQueries',
       'ApexClass InvoiceSelector',
       'AuraDefinitionBundle invoicePanel',
@@ -2102,8 +2103,8 @@ describe('validating the changes of the history', () => {
       ]),
     ).toEqual({
       lines: [
-        'Not as the key says: Salesforce would refuse it, and the key has 31 components that refuse it, and 8 that break or are only reached.',
-        'The problems name 1 of the 31 that refuse it in the key, and 1 of the 8 that break or are only reached: ReportType Invoices_with_Lines.',
+        'Not as the key says: Salesforce would refuse it, and the key has 31 components that refuse it, and 9 that break or are only reached.',
+        'The problems name 1 of the 31 that refuse it in the key, and 1 of the 9 that break or are only reached: ReportType Invoices_with_Lines.',
       ],
       agreement: 'not',
     });
@@ -2294,8 +2295,8 @@ describe('validating the changes of the history', () => {
       '   Problem: not shown, because it is not of a known form. The page "Deployment Status" in the Setup of the test org shows it. Its everyday words: This custom field is referenced … in … Type …',
       '   It names: ApexClass InvoiceService, Flow Invoice_Recalculate (in words), ReportType Invoices_with_Lines.',
       // A component the key has only be reached is named, so it may hold the delete as well.
-      'Not as the key says: Salesforce would refuse it, and the key has 31 components that refuse it, and 8 that break or are only reached.',
-      'The problems name 2 of the 31 that refuse it in the key, and 1 of the 8 that break or are only reached: ReportType Invoices_with_Lines.',
+      'Not as the key says: Salesforce would refuse it, and the key has 31 components that refuse it, and 9 that break or are only reached.',
+      'The problems name 2 of the 31 that refuse it in the key, and 1 of the 9 that break or are only reached: ReportType Invoices_with_Lines.',
       'Validation 3 of 37, of the commit delete-schema.',
     ]);
     // A delete nothing refuses: Salesforce takes it.
@@ -2716,11 +2717,11 @@ describe('measuring how the test org hands out access', () => {
       'How the test org hands out profiles, permission sets, permission set groups and muting permission sets (decision record 0105)',
       'After N s: logged in. The org is read with API version 66.0.',
       'The org lists of the four types: Profile 2, PermissionSet 2, PermissionSetGroup 1, MutingPermissionSet 1.',
-      'It lists of what they can give access to: CustomObject 7, ApexClass 35, ApexPage 2, CustomTab 1, CustomApplication 1, CustomPermission 1, Flow 10, RecordType 2.',
+      'It lists of what they can give access to: CustomObject 7, ApexClass 36, ApexPage 2, CustomTab 1, CustomApplication 1, CustomPermission 1, Flow 10, RecordType 2.',
       'Fields it lists: 60. Objects that only a listed field or record type names, which retrieve 2 asks for as well: 1.',
       'Access components of the fixture project: 5. Listed by the org: 5.',
       'Retrieve 1, the access components of the fixture project alone: 5 members of 4 types. The retrieve ended as Succeeded after N s, with 5 files, B bytes zipped and U unzipped. Salesforce made no remark.',
-      'Retrieve 2, every access component the org lists with every component they can give access to: 66 members of 12 types. The retrieve ended as Succeeded after N s, with 101 files, B bytes zipped and U unzipped. Salesforce made no remark.',
+      'Retrieve 2, every access component the org lists with every component they can give access to: 67 members of 12 types. The retrieve ended as Succeeded after N s, with 103 files, B bytes zipped and U unzipped. Salesforce made no remark.',
       'Of its files, 6 are of the four types. The limits of a retrieve are 10,000 files, 39 MB zipped and 600 MB unzipped, taken here as 39,000,000 and 600,000,000 bytes: it holds 1 %, 0 % and 0 % of them.',
     ]);
     const manager = lines.indexOf(
@@ -2839,7 +2840,7 @@ describe('measuring how the test org hands out access', () => {
       .replace(/(after|After) \d+\.\d s/g, '$1 N s')
       .split('\n');
     expect(lines).toContain(
-      'Retrieve 2, every access component the org lists with every component they can give access to: 65 members of 12 types. After N s, the retrieve ended as Failed (LIMIT_EXCEEDED).',
+      'Retrieve 2, every access component the org lists with every component they can give access to: 66 members of 12 types. After N s, the retrieve ended as Failed (LIMIT_EXCEEDED).',
     );
     expect(lines).toContain(
       'Profile Billing_Clerk (profiles/Billing_Clerk.profile): 15 entries in the repository. No file of it that can be read came back in retrieve 2.',
@@ -2999,7 +3000,7 @@ describe('measuring which dates of change the test org moves', () => {
     '- CustomField Account.Credit_Limit__c (objects/Account/fields/Credit_Limit__c.field-meta.xml), a field of a standard object: its label is changed.',
     '- ValidationRule Invoice__c.Paid_Requires_Paid_Date (objects/Invoice__c/validationRules/Paid_Requires_Paid_Date.validationRule-meta.xml), a part of an object that is not a field: its error message is changed.',
     '- LightningComponentBundle invoiceBadge (lwc/invoiceBadge/invoiceBadge.js), one file of a bundle of several files: a comment line is added at its end.',
-    'Listed before the change in N s: 185 components of 46 types, 184 with a date of change.',
+    'Listed before the change in N s: 186 components of 46 types, 185 with a date of change.',
   ];
 
   it('changes the five, lists the org three times, sends the five back and says which dates moved', async () => {
@@ -3056,22 +3057,22 @@ describe('measuring which dates of change the test org moves', () => {
       'The deploy of the five changed files ended as Succeeded after N seconds.',
       'Components sent: 5. Salesforce counted 5, deployed 5 and found errors in 0.',
       'Of the components Salesforce accepted, 0 are new in the org, 5 were changed, and 0 were as they are.',
-      'Listed after the change in N s: 185 components of 46 types, 184 with a date of change.',
+      'Listed after the change in N s: 186 components of 46 types, 185 with a date of change.',
       'The deploy of the five files as the repository holds them ended as Succeeded after N seconds.',
       'Components sent: 5. Salesforce counted 5, deployed 5 and found errors in 0.',
       'Of the components Salesforce accepted, 0 are new in the org, 5 were changed, and 0 were as they are.',
-      'Listed after the files were sent back in N s: 185 components of 46 types, 184 with a date of change.',
+      'Listed after the files were sent back in N s: 186 components of 46 types, 185 with a date of change.',
       '',
       'From the listing before to the one after the change: 5 dates moved.',
       'TYPE                      LISTED  DATED  MOVED  NAMED  NEW ID  NEW  GONE',
-      'ApexClass                 35      35     1      1      0       0    0',
+      'ApexClass                 36      36     1      1      0       0    0',
       'CustomField               60      60     2      2      0       0    0',
       'CustomObject              8       7      1      1      0       0    0',
       'LightningComponentBundle  2       2      1      1      0       0    0',
       'Components of the fixture project and its objects whose date moved: ApexClass InvoiceService, CustomField Account.Credit_Limit__c, CustomField Invoice__c.Amount__c, CustomObject Invoice__c and LightningComponentBundle invoiceBadge.',
       'From the listing after the change to the one after the files were sent back: 4 dates moved.',
       'TYPE                      LISTED  DATED  MOVED  NAMED  NEW ID  NEW  GONE',
-      'ApexClass                 35      35     1      1      0       0    0',
+      'ApexClass                 36      36     1      1      0       0    0',
       'CustomField               60      60     2      2      0       0    0',
       'LightningComponentBundle  2       2      1      1      0       0    0',
       'Components of the fixture project and its objects whose date moved: ApexClass InvoiceService, CustomField Account.Credit_Limit__c, CustomField Invoice__c.Amount__c and LightningComponentBundle invoiceBadge.',
@@ -3473,13 +3474,13 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const output = text();
     expect(log.failed).toBe(false);
     expect(output).toContain(
-      'Components: 185 listed by the org, 185 of them retrieved, 0 retrieved that the org had not listed, 0 of a package with a namespace.',
+      'Components: 186 listed by the org, 186 of them retrieved, 0 retrieved that the org had not listed, 0 of a package with a namespace.',
     );
     expect(output).toContain('logged in. The org is read with API version 66.0.');
     expect(output).toMatch(/The snapshot of the test org is complete\. It took \d+\.\d s: /);
     expect(output).toMatch(/Requests to the Metadata API: [1-9]\d*\. Largest memory of the process: \d+ MB\./);
     expect(output).toMatch(/Retrieves: 1 chunk, 1 stored, 0 failed, 0 not ended\. Started more than once: 0\./);
-    expect(output).toMatch(/^ApexClass +35 +35 +ok$/m);
+    expect(output).toMatch(/^ApexClass +36 +36 +ok$/m);
     expect(output).toMatch(/^CustomField +60 +60 +ok$/m);
     expect(output).toMatch(/^CustomLabel +1 +1 +ok$/m);
     expect(output).toMatch(/^GlobalValueSet +1 +1 +ok$/m);
@@ -3490,10 +3491,10 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       'Observations: 10.\n- info ACCESS_RETRIEVED: 1 observation\n- warning PATH_NOT_FOLLOWED: 9 observations\n',
     );
     expect(output).toMatch(
-      /\nThe retrieve of the access components \(decision record 0126\): 5 of the four types with 60 components they can give access to and 10 definitions of flows, in 1 retrieve and \d+\.\d s\. Of the 5 the snapshot holds, 5 came back whole\. Translations \(decision record 0161\): 0 listed, 0 held, 0 came back with what they translate\.\n/,
+      /\nThe retrieve of the access components \(decision record 0126\): 5 of the four types with 61 components they can give access to and 10 definitions of flows, in 1 retrieve and \d+\.\d s\. Of the 5 the snapshot holds, 5 came back whole\. Translations \(decision record 0161\): 0 listed, 0 held, 0 came back with what they translate\.\n/,
     );
     expect(output).toMatch(
-      /After \d+\.\d s: 5 profiles, permission sets and groups are retrieved again, with 60 components they can give access to\./,
+      /After \d+\.\d s: 5 profiles, permission sets and groups are retrieved again, with 61 components they can give access to\./,
     );
     const components = fixtureComponents().length;
     expect(output).toContain(
@@ -3514,9 +3515,9 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       /^The comparison is complete\.\nWhat the analyses found is compared too\.\nComponents of the fixture project: (\d+)\. The same: \1\. The same but for defaults the table of the engine explains: 0\. Changed only by the user of the outbound message: 0\. Changed only by entries the snapshot reads in part: 0\. Changed otherwise: 0\. Not in the org: 0\. Not read by the org: 0\.\nComponents only the org holds: 12, by type: CustomObject 2, FlowDefinition 10\.$/m,
     );
     // The org keeps a definition of each of the ten flows, which is a component of its own in the chunk.
-    expect(output).toMatch(/^0 +100 +26 +\d+\.\d +1 +done$/m);
+    expect(output).toMatch(/^0 +101 +26 +\d+\.\d +1 +done$/m);
     expect(output).toMatch(
-      /^Files by folder: applications 1, aura 7, classes 70, components 2, customMetadata 7, customPermissions 1, email 5, externalCredentials 1, flexipages 1, flowDefinitions 10, flows 10, globalValueSets 1, labels 1, lwc 6, mutingpermissionsets 1, namedCredentials 1, objects \d+, pages 4, permissionsetgroups 1, permissionsets 2, profiles 1, quickActions 1, reportTypes 1, tabs 1, triggers 6, workflows 2$/m,
+      /^Files by folder: applications 1, aura 7, classes 72, components 2, customMetadata 7, customPermissions 1, email 5, externalCredentials 1, flexipages 1, flowDefinitions 10, flows 10, globalValueSets 1, labels 1, lwc 6, mutingpermissionsets 1, namedCredentials 1, objects \d+, pages 4, permissionsetgroups 1, permissionsets 2, profiles 1, quickActions 1, reportTypes 1, tabs 1, triggers 6, workflows 2$/m,
     );
     // The mock org hands out of a standard object what the project holds of it, and the file of the object, as the
     // Salesforce library writes a retrieve: of Account its seven custom fields, one a lookup, and its validation rule.
@@ -3569,7 +3570,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       '- only OrgLens  ApexClass:invoiceresaver -> CustomObject:invoice__c',
       '- only OrgLens  ApexClass:parsertorture -> CustomObject:invoice_line__c',
       '- only OrgLens  CustomApplication:billing -> FlexiPage:invoice_record_page',
-      'References of the analysis of kinds the API does not report: 247 (standard-field (72), permission (40), name-in-text (31), custom-metadata (23), workflow-rule (18), standard-object (9), report-type (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), controlling-field (2), credential (2), lookup-filter (2), value-set (2), action-override (1), application-tab (1), inherited (1), lookup (1), override (1), subflow (1)).',
+      'References of the analysis of kinds the API does not report: 250 (standard-field (72), permission (40), name-in-text (34), custom-metadata (23), workflow-rule (18), standard-object (9), report-type (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), controlling-field (2), credential (2), lookup-filter (2), value-set (2), action-override (1), application-tab (1), inherited (1), lookup (1), override (1), subflow (1)).',
       // The same reading once more, without the query for the versions of the flows. No answer of the mock org says
       // that it holds more rows than it gives.
       `Read once more as the snapshot does it: ${String(OF_ROWS)} requests, ${String(rows)} rows. Answers in one page: ${String(OF_ROWS)}. Of them, 0 answers said that they hold more rows than they gave (totalSize).`,
@@ -3755,15 +3756,15 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     // 0155) follow the same rules, and so does the pair of the class of the gate that writes by DML the records that
     // only a text names, which the mock org does not report, as the test org did not in run 48 (decision record 0157).
     expect(section).toContain(
-      'The answer key holds 276 pairs of a component and a component it refers to for these entries. The Dependency API reports 207 of them.',
+      'The answer key holds 279 pairs of a component and a component it refers to for these entries. The Dependency API reports 207 of them.',
     );
     // Key v2 holds the pairs of the Apex that was there before Phase 3, and the pair of a flow of Phase 2 and its
     // invocable action. The two pairs of a flow and a class have entries of Phase 2 as well.
     expect(section).toContain(
-      'Of them, 179 pairs are not in key v2, and the Dependency API reports 131 of those. 2 pairs have entries of another phase too, and are counted there as well.',
+      'Of them, 182 pairs are not in key v2, and the Dependency API reports 131 of those. 2 pairs have entries of another phase too, and are counted there as well.',
     );
     expect(section).toMatch(/^ApexClass +ApexClass +25 +24 +24 +23$/m);
-    expect(section).toMatch(/^ApexClass +CustomField +150 +100 +71 +42$/m);
+    expect(section).toMatch(/^ApexClass +CustomField +152 +100 +73 +42$/m);
     expect(section).toMatch(/^ApexClass +NamedCredential +1 +0 +1 +0$/m);
     expect(section).toMatch(/^ApexTrigger +ApexClass +2 +1 +2 +1$/m);
     expect(section).toMatch(/^ApexPage +ApexClass +3 +3 +3 +3$/m);
@@ -3791,7 +3792,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expect(section).toMatch(/^ApexPage +references +4 +4 +4 +4$/m);
     expect(section).toMatch(/^ApexClass +implements +2 +2 +2 +2$/m);
     expect(section).toMatch(/^ApexClass +uses-type +56 +55 +44 +43$/m);
-    expect(section).toMatch(/^ApexClass +reads +165 +114 +89 +57$/m);
+    expect(section).toMatch(/^ApexClass +reads +168 +114 +92 +57$/m);
     expect(section).toContain(
       '- reported  LightningComponentBundle:invoicesummary -> ApexClass:invoicecontroller  (import; calls)',
     );
@@ -4496,7 +4497,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     const output = text();
     expect(log.failed).toBe(true);
     expect(output).toContain('The snapshot of the test org is partial.');
-    expect(output).toMatch(/^ApexClass +35 +34 +ok$/m);
+    expect(output).toMatch(/^ApexClass +36 +35 +ok$/m);
     expect(output).toContain(
       '- error NOT_RETRIEVED: 1 observation, about 1 components, files or remarks. Types: ApexClass',
     );
@@ -4504,7 +4505,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expect(output).toContain('- ApexClass InvoiceSelector: listed, not retrieved');
     expect(output).toContain('- classes/InvoiceSelector.cls: not in the snapshot');
     expect(output).toContain(
-      '- ApexClass: 1 of 35 did not come back. State: unmanaged (1). Forms of the names: a (1).',
+      '- ApexClass: 1 of 36 did not come back. State: unmanaged (1). Forms of the names: a (1).',
     );
     expect(output.split('\n').slice(-2)).toEqual([
       '',
@@ -4529,8 +4530,8 @@ describe('reading the test org', { timeout: 60_000 }, () => {
     expect(log.failed).toBe(true);
     expect(output).toMatch(/Retrieves: 1 chunk, 0 stored, 0 failed, 1 not ended\./);
     expect(output).toMatch(/^ApexTrigger +0 +0 +failed$/m);
-    expect(output).toContain('- and 153 more components.');
-    expect(output).toContain('- and 194 more files that are not in the snapshot.');
+    expect(output).toContain('- and 154 more components.');
+    expect(output).toContain('- and 196 more files that are not in the snapshot.');
     expect(output).toContain(
       '- error LISTING_FAILED: 1 observation. Types: ApexTrigger. Codes of Salesforce: INVALID_TYPE (1)',
     );
@@ -4627,7 +4628,7 @@ describe('reading an org that holds more than the fixture project', () => {
     expect(output).toContain('The snapshot of the test org is partial.');
     // What is missing is described without a name.
     expect(output).toContain(
-      '- ApexClass: 1 of 36 did not come back. State: unmanaged (1). Forms of the names: a (1).',
+      '- ApexClass: 1 of 37 did not come back. State: unmanaged (1). Forms of the names: a (1).',
     );
     expect(output).toContain('- CustomObject: 1. Forms of the names: a (1).');
     expect(output).toContain(
@@ -4655,9 +4656,9 @@ describe('reading an org that holds more than the fixture project', () => {
       '- 1 time: in documents, 2 levels deep, a name that ends in (an ending that is not shown). In everyday words:',
     );
     expect(output).toContain("- 1 time: Entity of type 'ApexClass' named '(a name)' cannot be found");
-    expect(output).toMatch(/^ApexClass +36 +35 +ok$/m);
+    expect(output).toMatch(/^ApexClass +37 +36 +ok$/m);
     expect(output).toMatch(/^Report +0 +0 +failed$/m);
-    expect(output).toContain('Fixture project: 173 components. Listed by the org: 173. Retrieved: 173.');
+    expect(output).toContain('Fixture project: 174 components. Listed by the org: 174. Retrieved: 174.');
     expectNothingForeign(output);
   });
 
@@ -5195,7 +5196,7 @@ describe('asking the org what Salesforce knows about references', () => {
       'The rows with a component that is not of the fixture project, by type: ApexClass to CustomField 2, ApexClass to CustomObject 1, Flow to CustomField 1',
     );
     expect(output).toContain(
-      'The answer key holds 604 pairs of a component and a component it refers to. The Dependency API reports 5 of them.',
+      'The answer key holds 607 pairs of a component and a component it refers to. The Dependency API reports 5 of them.',
     );
     expect(output).toMatch(/^ApexClass +CustomField +\d+ +1$/m);
     expect(output).toMatch(/^ApexClass +CustomObject \(of Salesforce\) +\d+ +1$/m);
@@ -5210,7 +5211,7 @@ describe('asking the org what Salesforce knows about references', () => {
     expect(output).toContain('- reported  ApexClass:invoiceservicetest -> CustomObject:account  (dml, new, type)');
     // Every pair of the key has a line: the list is not cut off.
     expect(output.split('\n').filter((line) => /^- (?:reported|by name|missing) {2,3}\S+ -> /.test(line))).toHaveLength(
-      604,
+      607,
     );
     // Two fields are named Status. The id says which one the row is about.
     expect(output).toContain('Pairs the Dependency API reports that the answer key does not hold: 3.');
@@ -5769,12 +5770,12 @@ describe('asking the org what Salesforce knows about references', () => {
     expect(log.failed).toBe(false);
     // Only classes with a name of the fixture project are asked for. One of them is of a package.
     expect(asked.filter((soql) => soql.includes('SymbolTable FROM ApexClass'))).toEqual([
-      expect.stringMatching(/ FROM ApexClass WHERE Name IN \('[A-Za-z]+'(, '[A-Za-z]+'){34}\)$/),
+      expect.stringMatching(/ FROM ApexClass WHERE Name IN \('[A-Za-z]+'(, '[A-Za-z]+'){35}\)$/),
     ]);
     expect(output).toMatch(
       /Classes with a name of the fixture project: 3 in 2 pages, after \d+\.\d s\. With a symbol table: 1\./,
     );
-    expect(output).toContain('Classes of the fixture project: 35. Found: 2. With a symbol table: 1.');
+    expect(output).toContain('Classes of the fixture project: 36. Found: 2. With a symbol table: 1.');
     expect(output).toMatch(/^InvoiceSelector +no symbol table$/m);
     expect(output).toMatch(/^InvoiceService +1 +0 +0 +1 +0 +2 +5$/m);
     expect(output).toContain(
@@ -5811,7 +5812,7 @@ describe('asking the org what Salesforce knows about references', () => {
       'The query for the classes by their names failed (MALFORMED_QUERY). Every class of the org is asked for.',
     );
     expect(output).toMatch(/Classes: 4 in 1 page, after \d+\.\d s\. With a symbol table: 2\./);
-    expect(output).toContain('Classes of the fixture project: 35. Found: 2. With a symbol table: 1.');
+    expect(output).toContain('Classes of the fixture project: 36. Found: 2. With a symbol table: 1.');
     expectNothingForeign(output);
   });
 
@@ -5836,7 +5837,7 @@ describe('asking the org what Salesforce knows about references', () => {
       'Different rows in all: 2037. 1 query was cut off or failed, so rows are missing, or may be.',
     );
     expect(output).toContain(
-      'The answer key holds 604 pairs of a component and a component it refers to. The Dependency API reports 4 of them.',
+      'The answer key holds 607 pairs of a component and a component it refers to. The Dependency API reports 4 of them.',
     );
     // The step does not fail for it, and says at its end that the answer is not whole.
     expect(output.split('\n').at(-1)).toMatch(/^::warning::What the Dependency API gave is not whole: /);
@@ -6290,9 +6291,9 @@ describe('a tool of the live-org workflow as a program', { timeout: 60_000 }, ()
       'Different rows in all: 0. No query was cut off or failed, and no answer shows that a row is missing.\n',
     );
     expect(probed.stdout).toContain(
-      'The answer key holds 604 pairs of a component and a component it refers to. The Dependency API reports 0 of them.\n',
+      'The answer key holds 607 pairs of a component and a component it refers to. The Dependency API reports 0 of them.\n',
     );
-    expect(probed.stdout).toContain('Classes of the fixture project: 35. Found: 0. With a symbol table: 0.\n');
+    expect(probed.stdout).toContain('Classes of the fixture project: 36. Found: 0. With a symbol table: 0.\n');
     expect(probed.code).toBe(0);
     expectNoSecret(probed.stdout);
   });

@@ -1,7 +1,7 @@
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "fixture".
-The answer is not complete: --limit 10 leaves out 91 of the 102 components it found, and 4 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: --limit 10 leaves out 93 of the 104 components it found, and 4 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-102 components refer to it. The answer lists 11, by depth and then by key, of which 11 refer to it directly, and leaves out 91.
+104 components refer to it. The answer lists 11, by depth and then by key, of which 11 refer to it directly, and leaves out 93.
 That is 1 more than --limit 10: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists that one too.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 
@@ -18,7 +18,7 @@ DEPTH  COMPONENT                                                            CONF
 1      ApexClass:invoicearchive                                             confirmed   reads       CustomField:invoice__c.amount__c  force-app/main/default/classes/InvoiceArchive.cls:16
 1      ApexClass:invoicearchive#method:archive(set<id>)                     confirmed   reads       CustomField:invoice__c.amount__c  force-app/main/default/classes/InvoiceArchive.cls:16
 
-The answer leaves out 91 components beyond --limit 10. What it does not cover is of all 102 components it found, not only of those it lists. Ask again with a larger --limit, or without it.
+The answer leaves out 93 components beyond --limit 10. What it does not cover is of all 104 components it found, not only of those it lists. Ask again with a larger --limit, or without it.
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED

@@ -15,7 +15,7 @@ Invoice_Viewer   Billing_Team  none      nothing
 
 Without a grant, a profile or a permission set can give access to it with the user permissions ViewAllData and ModifyAllData, and view-all-fields in a grant of its object. No profile and no permission set holds one of them.
 
-Apex reads or writes it at 25 places, in 21 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
+Apex reads or writes it at 26 places, in 22 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
 MEMBER                                                                             TEST  SHARING    API   CONFIDENCE  KIND    VIA    RUNS                              WHERE
 ApexClass:accountinvoices#method:goldtotal(account)                                no    with       65.0  confirmed   reads   field  -                                 force-app/main/default/classes/AccountInvoices.cls:23
 ApexClass:accountinvoices#method:relatedcounts(set<id>)                            no    with       65.0  confirmed   reads   soql   -                                 force-app/main/default/classes/AccountInvoices.cls:10
@@ -24,6 +24,7 @@ ApexClass:dynamicaccess#method:setamountbytoken(invoice__c,decimal)             
 ApexClass:invoiceaccess#method:enforced()                                          no    with       65.0  confirmed   reads   soql   user (security-enforced at 7:59)  force-app/main/default/classes/InvoiceAccess.cls:7
 ApexClass:invoicearchive#method:archive(set<id>)                                   no    without    65.0  confirmed   reads   soql   system (system-mode at 16:102)    force-app/main/default/classes/InvoiceArchive.cls:16
 ApexClass:invoicearchive#method:archive(set<id>)                                   no    without    65.0  confirmed   reads   field  -                                 force-app/main/default/classes/InvoiceArchive.cls:19
+ApexClass:invoicecolumns#method:invoiceswithamounts()                              no    with       65.0  probable    reads   text   -                                 force-app/main/default/classes/InvoiceColumns.cls:20
 ApexClass:invoicecontroller#method:saveamount(id,decimal)                          no    with       65.0  confirmed   writes  field  -                                 force-app/main/default/classes/InvoiceController.cls:28
 ApexClass:invoiceevents#method:latefee(invoice__c)                                 no    with       65.0  confirmed   reads   field  -                                 force-app/main/default/classes/InvoiceEvents.cls:28
 ApexClass:invoicepagecontroller#ctor:()                                            no    with       65.0  confirmed   reads   soql   -                                 force-app/main/default/classes/InvoicePageController.cls:8

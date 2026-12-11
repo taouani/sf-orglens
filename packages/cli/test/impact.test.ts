@@ -596,11 +596,11 @@ describe('orglens impact', () => {
     expect(lines[1]).toBe(
       'The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
     );
-    // The 102 of the project without the field that could not be read, without the one that reads it, without the 5
+    // The 104 of the project without the field that could not be read, without the one that reads it, without the 5
     // methods that read only those, without the 3 that reach them only through calls of those methods, and without 3
     // classes and an inner class of which only such methods were found.
     expect(lines.find((line) => line.endsWith('of them directly.'))).toBe(
-      '88 components refer to it, 71 of them directly.',
+      '90 components refer to it, 73 of them directly.',
     );
     expect(lines.slice(-5)).toEqual([
       '',

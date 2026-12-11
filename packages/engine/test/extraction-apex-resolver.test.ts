@@ -56,7 +56,7 @@ describe('the code of the Apex of the fixture project', () => {
   });
 
   it('gives every reference of the key of a field, a variable, a token, DML, a query and a call, at its place, and no other', () => {
-    expect(keyed).toHaveLength(382);
+    expect(keyed).toHaveLength(384);
     expect(keyed.filter((one) => one.stretch)).toEqual([]);
     const found = references.map(idOf).sort();
     expect(keyed.map(idOfKeyed).filter((id) => !found.includes(id))).toEqual([]);
@@ -74,7 +74,7 @@ describe('the code of the Apex of the fixture project', () => {
       .map(idOf)
       .sort();
     const wanted = texts.filter((one) => !one.stretch).map(idOfKeyed);
-    expect(wanted).toHaveLength(61);
+    expect(wanted).toHaveLength(67);
     // Of them, the names that a record of custom metadata and a field set hold (decision record 0092).
     expect(texts.filter((one) => !one.stretch && ofMetadata(one))).toHaveLength(11);
     expect(wanted.filter((id) => !found.includes(id))).toEqual([]);
@@ -3457,6 +3457,104 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('reads a text a method makes in a branch of a flag only where a call gives the flag that takes the branch', () => {
+    // Decision record 0173.
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Folio',
+        code(
+          'public class Folio {',
+          '    public static final Boolean ENTIRE = true;',
+          '    public static String columnsOf(Boolean wholeQuery) {',
+          "        String columns = 'Id, Status__c';",
+          '        if (wholeQuery) {',
+          "            return 'SELECT ' + columns + ' FROM Invoice__c';",
+          '        }',
+          '        return columns;',
+          '    }',
+          '    public static String flipped(Boolean asQuery) {',
+          "        return !asQuery ? 'Amount__c' : 'SELECT Amount__c FROM Invoice__c';",
+          '    }',
+          '    public static String viaEquals(Boolean asQuery) {',
+          "        if (asQuery == false) return 'Name';",
+          "        return 'SELECT Name FROM Account';",
+          '    }',
+          '    public static String passedOn(Boolean asQuery) {',
+          '        return columnsOf(asQuery);',
+          '    }',
+          '    public static String afterReset(Boolean asQuery) {',
+          '        asQuery = !asQuery;',
+          "        return asQuery ? 'SELECT Name FROM Account' : 'Name';",
+          '    }',
+          '    public static List<SObject> sifted(String whichObject, Boolean asQuery) {',
+          "        String f = asQuery ? 'Amount__c' : 'Name';",
+          "        return Database.query('SELECT ' + f + ' FROM ' + whichObject);",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Caller',
+        code(
+          'public class Caller {',
+          '    void m(Boolean whatever) {',
+          '        Database.query(Folio.columnsOf(true));',
+          "        Database.query('SELECT ' + Folio.columnsOf(false) + ' FROM Invoice__c');",
+          '        Database.query(Folio.columnsOf(Folio.ENTIRE));',
+          "        Database.query('SELECT ' + Folio.flipped(FALSE) + ' FROM Invoice__c');",
+          '        Database.query(Folio.viaEquals(true));',
+          "        Database.query('SELECT ' + Folio.passedOn(false) + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Folio.afterReset(false) + ' FROM Account');",
+          "        Database.query('SELECT ' + Folio.columnsOf(whatever) + ' FROM Invoice__c');",
+          "        Folio.sifted('Invoice__c', true);",
+          "        Folio.sifted('Account', false);",
+          '        n(false);',
+          '    }',
+          '    void n(Boolean whole) {',
+          "        Database.query('SELECT ' + Folio.columnsOf(whole) + ' FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // The whole query where the call gives `true`, a literal of any case or a constant of one, and the list of fields
+      // where it gives `false`: the list is never read as a query, and the query never as a list.
+      'caller#method:m(boolean) 3:30 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(boolean) 3:30 reads CustomObject:invoice__c probable',
+      'caller#method:m(boolean) 4:42 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(boolean) 4:68 reads CustomObject:invoice__c probable',
+      'caller#method:m(boolean) 5:30 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(boolean) 5:30 reads CustomObject:invoice__c probable',
+      // `!` of the flag, and `==` of it and `false`.
+      'caller#method:m(boolean) 6:42 reads CustomField:invoice__c.amount__c probable',
+      'caller#method:m(boolean) 6:66 reads CustomObject:invoice__c probable',
+      'caller#method:m(boolean) 7:30 reads CustomField:account.name probable',
+      'caller#method:m(boolean) 7:30 reads CustomObject:account probable',
+      // Through a method that hands the flag on to the method that gives the text back.
+      'caller#method:m(boolean) 8:42 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(boolean) 8:67 reads CustomObject:invoice__c probable',
+      // A flag the method assigns says nothing, and nor does one the call does not know: the whole query of the
+      // account and of the invoice is read as a list of fields too, which names an object that is not known.
+      'caller#method:m(boolean) 9:42 reads CustomField:account.name probable',
+      'caller#method:m(boolean) 9:42 reads CustomObject:account possible',
+      'caller#method:m(boolean) 9:69 reads CustomObject:account probable',
+      'caller#method:m(boolean) 10:42 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(boolean) 10:42 reads CustomObject:invoice__c possible',
+      'caller#method:m(boolean) 10:71 reads CustomObject:invoice__c probable',
+      // A query the method runs, which each call reads again with the flag it gives.
+      'caller#method:m(boolean) 11:15 reads CustomField:invoice__c.amount__c probable',
+      'caller#method:m(boolean) 11:23 reads CustomObject:invoice__c probable',
+      'caller#method:m(boolean) 12:15 reads CustomField:account.name probable',
+      'caller#method:m(boolean) 12:23 reads CustomObject:account probable',
+      // A method that hands a flag it is handed on and puts the text into a query of its own reads both ways, whatever
+      // its calls give: the flag is no part of the text, so the calls do not read the query again.
+      'caller#method:n(boolean) 16:42 reads CustomField:invoice__c.status__c probable',
+      'caller#method:n(boolean) 16:42 reads CustomObject:invoice__c possible',
+      'caller#method:n(boolean) 16:68 reads CustomObject:invoice__c probable',
+    ]);
+  });
+
   it('keeps the warnings of a method that code outside the snapshot can call, or that no call is known of', () => {
     const analysis = analysed((source) => {
       source.apexClass(
@@ -3979,7 +4077,7 @@ describe('the resolver of Apex', () => {
           '    static String term;',
           '    void m(Invoice__c inv, Task t) {',
           "        Own.pre(inv, '__c');",
-          "        Own.either(inv, 'Status__c', true);",
+          "        Own.either(inv, 'Status__c', false);",
           "        Own.of(t, 'Name');",
           "        Own.guessed('Subject = null');",
           "        Own.bound('Invoice__c', 'x');",
@@ -4097,7 +4195,7 @@ describe('the resolver of Apex', () => {
         // Which of the two methods is worked out first changes nothing.
         source.apexClass(
           first,
-          code(`public class ${first} {`, "    void m(Invoice__c inv) { Mut.a(inv, 'Amount__c', true); }", '}'),
+          code(`public class ${first} {`, "    void m(Invoice__c inv) { Mut.a(inv, 'Amount__c', false); }", '}'),
         );
         source.apexClass(
           second,

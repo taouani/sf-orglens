@@ -1462,19 +1462,19 @@ describe('the answer key', () => {
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
       version: 5,
-      components: 173,
+      components: 174,
       phase1: 112,
       phase2: 244,
-      phase3: 628,
+      phase3: 636,
       phase4: 40,
       grants: 37,
       stretch: 14,
       negatives: 127,
       unknowns: 9,
-      sharing: 39,
+      sharing: 40,
       modes: 13,
       commits: 13,
-      verdicts: 130,
+      verdicts: 131,
     });
   });
 });
@@ -2089,8 +2089,9 @@ describe('the older versions of the answer key', () => {
     expect(key.sharing.filter((one) => classes.has(one.file))).toEqual(fourth.sharing);
     expect(key.modes).toEqual(fourth.modes);
     // A component that version 5 adds can refer to what a commit of version 4 takes away, such as the two flows that
-    // run a quick action and send an outbound message (decision record 0164). Of the components of version 4, a
-    // commit says what version 4 says.
+    // run a quick action and send an outbound message (decision record 0164), and the class that reads the amount of
+    // an invoice in a query that a flag chooses (decision record 0173). Of the components of version 4, a commit says
+    // what version 4 says.
     const ofFourth = new Set(fourth.components.map((component) => component.key));
     const topOf = (from: ComponentKey): ComponentKey => {
       const { type, name } = parseKey(from);
@@ -2101,6 +2102,7 @@ describe('the older versions of the answer key', () => {
       .flatMap((change) => change.verdicts)
       .filter((verdict) => !ofFourth.has(topOf(verdict.from)));
     expect(added.map((verdict) => `${verdict.of} from ${verdict.from}`)).toEqual([
+      'CustomField:invoice__c.amount__c from ApexClass:invoicecolumns#method:invoiceswithamounts()',
       'QuickAction:invoice__c.new_line from Flow:invoice_desk_actions#element:add_a_line',
       'WorkflowOutboundMessage:invoice__c.notify_ledger from Flow:invoice_ledger_notice#element:tell_the_ledger',
     ]);
