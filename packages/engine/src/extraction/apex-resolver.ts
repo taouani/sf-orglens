@@ -616,6 +616,32 @@ function assignments(bodies: readonly (Stmt | Expr | undefined)[]): Map<string, 
   return counts;
 }
 
+/**
+ * The variables of a body whose record it changes, by folded name: a field it sets on the variable, also through a
+ * relationship, and `put` or `putSObject` on it. A field of such a variable need not hold what a record of the snapshot
+ * holds (decision record 0171).
+ */
+function recordsChanged(bodies: readonly (Stmt | Expr | undefined)[]): Set<string> {
+  const names = new Set<string>();
+  /** The variable a chain of names starts at: `rule` of `rule.Field_Name__c`. */
+  const root = (expr: Expr): Expr => (expr.kind === 'dot' ? root(expr.target) : expr);
+  const visit = (expr: Expr): void => {
+    const target =
+      expr.kind === 'assign' && expr.left.kind === 'dot'
+        ? root(expr.left)
+        : expr.kind === 'unary' && (expr.op.includes('++') || expr.op.includes('--')) && expr.operand.kind === 'dot'
+          ? root(expr.operand)
+          : expr.kind === 'call' &&
+              expr.target !== undefined &&
+              ['put', 'putsobject'].includes(foldName(expr.name.text))
+            ? root(expr.target)
+            : undefined;
+    if (target?.kind === 'name') names.add(foldName(target.name.text));
+  };
+  for (const body of bodies) eachExpr(body, visit);
+  return names;
+}
+
 // ---------------------------------------------------------------- reading a member
 
 interface Local {
@@ -624,10 +650,12 @@ interface Local {
   /** Where the variable is never assigned again and starts with what `stripInaccessible` gives. */
   readonly stripped?: Stripped;
   /**
-   * Where the variable is never assigned again: its number, which a condition on the record it holds names, so that
-   * the fields of one record it holds go together (decision record 0171).
+   * Where the variable is never assigned again and the member changes no field of its record: its number, which a
+   * condition on the record it holds names, so that the fields of one record it holds go together (decision record 0171).
    */
   readonly subject?: number;
+  /** How many loops the variable is declared in, where it is declared in one. */
+  readonly depth?: number;
 }
 
 interface Scope {
@@ -642,6 +670,13 @@ interface Context {
   readonly cls: ClassInfo;
   /** How often the body assigns to a name. */
   readonly assigned: ReadonlyMap<string, number>;
+  /** The variables whose record the body changes (`recordsChanged`). */
+  readonly changed?: ReadonlySet<string>;
+  /**
+   * The loops around the statements that are read, from the outermost: for each, the number the first variable declared
+   * in it gets (`Resolver.subjects`), so that a variable of a loop is told from one declared before it.
+   */
+  loops?: readonly number[] | undefined;
   /** Nothing is reported: the value of a constant is worked out for a use somewhere else. */
   readonly quiet: boolean;
   /** The type of what the body gives back: of a method, of the getter of a property, of a variable it sets. */
@@ -1007,6 +1042,7 @@ class Resolver implements ApexResolver {
         unit: holder.unit,
         cls: holder,
         assigned: assignments(bodies),
+        changed: recordsChanged(bodies),
         quiet: work !== undefined,
         returns: this.resolveType(returns, holder),
         scope: { vars: new Map(), parent: undefined },
@@ -1688,12 +1724,15 @@ class Resolver implements ApexResolver {
     const folded = foldName(name.text);
     const once = loop || (this.context.assigned.get(folded) ?? 0) === 0;
     const stripped = init?.stripped !== undefined && once ? { stripped: init.stripped } : {};
-    this.subjects += once ? 1 : 0;
-    const subject = once ? { subject: this.subjects } : {};
+    // A variable that holds one record: the code assigns it no other and changes no field of it (decision record 0171).
+    const numbered = once && this.context.changed?.has(folded) !== true;
+    this.subjects += numbered ? 1 : 0;
+    const depth = this.context.loops?.length ?? 0;
+    const placed = { ...(numbered ? { subject: this.subjects } : {}), ...(depth > 0 ? { depth } : {}) };
     const local: Local =
       init !== undefined && once
-        ? { type: this.refine(declared, init.type), declared, ...stripped, ...subject }
-        : { type: declared, ...subject };
+        ? { type: this.refine(declared, init.type), declared, ...stripped, ...placed }
+        : { type: declared, ...placed };
     this.context.scope.vars.set(folded, local);
     this.context.texts.set(local, init?.texts);
     return local;
@@ -2374,12 +2413,16 @@ class Resolver implements ApexResolver {
     const op = expr.op.replace(/\s+/g, '');
     // `+=` puts texts together only on a text: on a number it adds.
     const onText = local.type.k === 'prim' ? local.type.name === 'string' : Resolver.isText(left);
-    const texts =
+    const made =
       op === '='
         ? right.texts
         : op === '+=' && onText
           ? joined(this.joinable(left, expr.left), this.joinable(right, expr.right))
           : undefined;
+    // A variable declared before a loop keeps a text of one round into the next: what it gets in the loop goes with a
+    // text of any record the variables of the loop hold (decision record 0171).
+    const from = this.context.loops?.[local.depth ?? 0];
+    const texts = made === undefined || from === undefined ? made : ofEveryRound(made, from);
     this.context.texts.set(local, texts);
     return texts;
   }
@@ -2418,17 +2461,19 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * Reads a loop. A variable the loop declares holds another record at each round, so a text that leaves the loop in a
-   * variable around it is without the conditions on the records of the loop's variables (decision record 0171).
+   * Reads a loop. A variable the loop declares holds another record at each round, so a text that a variable declared
+   * before the loop gets in it drops the conditions on the records of the loop's variables (`assignText`, decision
+   * record 0171).
    */
   private loop(run: () => void): void {
-    const from = this.subjects + 1;
-    run();
-    if (this.subjects < from) return;
     const ctx = this.context;
-    ctx.texts = new Map(
-      [...ctx.texts].map(([local, texts]) => [local, texts === undefined ? undefined : ofEveryRound(texts, from)]),
-    );
+    const around = ctx.loops;
+    ctx.loops = [...(around ?? []), this.subjects + 1];
+    try {
+      run();
+    } finally {
+      ctx.loops = around;
+    }
   }
 
   /** Reads an expression of one way of a condition, under the conditions of that way. */
@@ -2690,9 +2735,10 @@ class Resolver implements ApexResolver {
         return;
       }
       case 'for':
-        this.loop(() => {
-          this.inScope(() => {
-            for (const init of stmt.init) this.stmt(init);
+        this.inScope(() => {
+          // A variable of the first part keeps its value from one round to the next, as one declared before the loop.
+          for (const init of stmt.init) this.stmt(init);
+          this.loop(() => {
             if (stmt.cond !== undefined) this.ev(stmt.cond);
             // A loop runs its body any number of times. A text it changes is followed as if it ran it once or not.
             this.branches([
@@ -4368,15 +4414,16 @@ class Resolver implements ApexResolver {
   private heldIn(record: RecordType, name: Name, value: Value, subject?: number): Value {
     const held = record.object === undefined ? undefined : this.schema.held(record.object, name.text, record.names);
     if (held === undefined) return value;
-    const texts = held.texts.map((text, index) =>
-      heldText(
+    const texts = held.texts.map((text, index) => {
+      const records = held.records[index];
+      return heldText(
         text,
         name.at,
-        subject === undefined
+        subject === undefined || records === undefined
           ? undefined
-          : [{ param: subject, record: true, is: true, values: held.records[index] ?? [], folded: true }],
-      ),
-    );
+          : [{ param: subject, record: true, is: true, values: records, folded: true }],
+      );
+    });
     return { type: prim('string'), texts: distinct(held.unknown ? [...texts, holeText(name.at, 'text')] : texts) };
   }
 

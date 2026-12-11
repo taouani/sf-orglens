@@ -190,6 +190,15 @@ describe('a text of Apex', () => {
     const gives = joined([field], [object]);
     expect(usedAt(gives, at, [], []).flatMap(conditionsOf)).toEqual([]);
     expect(usedAt(gives, at, [[literalText(at, 'Line_Quantity')]], [true]).map(known)).toEqual(['Status__cInvoice__c']);
+    // Also where the number of the variable is that of a parameter the call gives a text that the record rules out.
+    expect(
+      usedAt(
+        [heldText('Status__c', at, [of(0, 'Invoice_Status')])],
+        at,
+        [[literalText(at, 'Line_Quantity')]],
+        [true],
+      ).map(known),
+    ).toEqual(['Status__c']);
     // A loop gives its variables another record at each round: a text that leaves it goes with any text, and the
     // conditions on a variable declared before the loop stay.
     const before = heldText('Invoice__c', at, [of(2, 'Invoice_Status')]);
@@ -197,6 +206,10 @@ describe('a text of Apex', () => {
     expect(left.map(conditionsOf)).toEqual([[], [], [of(2, 'Invoice_Status')]]);
     expect(joined(left.slice(0, 2), [object]).map(known)).toEqual(['Status__cInvoice__c', 'Quantity__cInvoice__c']);
     expect(ofEveryRound([before], 3)).toEqual([before]);
+    const named: Condition = { param: 4, is: true, values: ['Invoice__c'], folded: true };
+    expect(ofEveryRound([heldText('Status__c', at, [named, of(4, 'Invoice_Status')])], 3).map(conditionsOf)).toEqual([
+      [named],
+    ]);
     // Two texts that are the same once the loop is left are one.
     expect(ofEveryRound([field, heldText('Status__c', at, [of(3, 'Elsewhere')])], 3)).toEqual([
       heldText('Status__c', at),

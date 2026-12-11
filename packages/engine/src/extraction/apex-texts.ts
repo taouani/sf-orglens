@@ -333,9 +333,10 @@ export function joined(a: Texts, b: Texts): Texts {
 }
 
 /**
- * The texts as a loop leaves them: without the conditions on the variables that hold a record and that the loop
- * declares, numbered `from` on, which hold another record at each round (decision record 0171). A text a round makes
- * can go with a text another round makes.
+ * The texts as a variable declared before a loop keeps them from one round to the next: without the conditions on the
+ * variables that hold a record and that the loop declares, numbered `from` on, which hold another record at each round
+ * (decision record 0171). A text a round makes can go with a text another round makes. A condition on a parameter
+ * stays, whatever its number.
  */
 export function ofEveryRound(texts: Texts, from: number): Texts {
   const own = (condition: Condition): boolean => condition.record === true && condition.param >= from;

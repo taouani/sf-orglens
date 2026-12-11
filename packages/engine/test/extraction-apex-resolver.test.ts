@@ -4572,6 +4572,46 @@ describe('the resolver of Apex', () => {
           '        List<Pairing__mdt> rowsOfType = Pairing__mdt.getAll().values();',
           "        Database.query('SELECT ' + rowsOfType[0].Field__c + ' FROM ' + rowsOfType[0].Whence__c);",
           '    }',
+          '    void inBody() {',
+          '        String w;',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          '            if (p.Whence__c != null) w = p.Whence__c;',
+          "            Database.query('SELECT ' + p.Field__c + ' FROM ' + w);",
+          '        }',
+          '    }',
+          '    void setOnRecord() {',
+          "        Pairing__mdt spareRow = Pairing__mdt.getInstance('Sums');",
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          '            if (p.Whence__c == null) p.Whence__c = spareRow.Whence__c;',
+          "            Database.query('SELECT ' + p.Field__c + ' FROM ' + p.Whence__c);",
+          '        }',
+          '    }',
+          '    void nestedRounds() {',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          '            String w;',
+          '            for (Integer i = 0; i < 2; i++) w = p.Whence__c;',
+          "            Database.query('SELECT ' + p.Field__c + ' FROM ' + w);",
+          '        }',
+          '    }',
+          '    void whileRounds(List<Pairing__mdt> rowsOfType) {',
+          '        Integer i = 0;',
+          '        String f;',
+          '        while (i < rowsOfType.size()) {',
+          '            Pairing__mdt q = rowsOfType[i++];',
+          "            Database.query('SELECT ' + q.Field__c + ' FROM ' + q.Whence__c);",
+          '            f = q.Field__c;',
+          '        }',
+          '        do {',
+          '            Pairing__mdt q = rowsOfType[0];',
+          "            Database.query('SELECT ' + f + ' FROM ' + q.Whence__c);",
+          '        } while (i < 0);',
+          '    }',
+          '    void handsOn() {',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) runBoth(p.Field__c, p.Whence__c);',
+          '    }',
+          '    static void runBoth(String f, String o) {',
+          "        Database.query('SELECT ' + f + ' FROM ' + o);",
+          '    }',
           '}',
         ),
       );
@@ -4594,8 +4634,16 @@ describe('the resolver of Apex', () => {
     expect(said(analysis, TEXT)).toEqual([
       // A parameter holds one record: the field goes only with the object of the same record.
       ...pairs('8:38', '8:62'),
+      // Two fields of one record that a call hands a method go together there as the record holds them.
+      ...pairs('72:73', '72:85'),
+      // A variable declared before a loop can hold a text of an earlier round, also in the body.
+      ...every('41:42', '40:44').slice(4),
+      ...every('41:42', '40:44').slice(0, 4),
       // What a loop leaves in variables declared before it can be of two rounds.
       ...every('20:34', '21:19'),
+      // A variable of the body of a loop that an inner loop sets keeps the record of the round of the outer one.
+      ...pairs('55:42', '54:51').slice(2),
+      ...pairs('55:42', '54:51').slice(0, 2),
       // A record of a list is any record, at each read.
       ...every('35:50', '35:86'),
       // A variable that the code assigns again holds another record after it, and its texts go with any other.
@@ -4605,8 +4653,14 @@ describe('the resolver of Apex', () => {
       ...every('', '14:53').slice(4),
       // The variable of a loop holds one record at each round.
       ...pairs('4:42', '4:66'),
+      // A field the code sets need not hold what a record holds: the variable holds no record of the snapshot.
+      '45:59 references CustomMetadata:pairing.sums [Sums] text probable resolved',
+      ...every('48:42', '48:66'),
       // A call drops what a text remembers of the variables of the method it calls.
       ...every('27:40', '27:66'),
+      // A variable of the body of a `while` holds one record at each round. What the loop leaves goes with any record.
+      ...pairs('63:42', '63:66'),
+      ...every('64:19', '68:57'),
     ]);
     expect(warned(analysis.issues)).toEqual([]);
   });
