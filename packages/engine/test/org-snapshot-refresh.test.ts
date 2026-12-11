@@ -436,6 +436,68 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await expectSameAsWhole(dir, refresh);
     });
 
+    it('retrieves the settings of the profile again with the profile it took over, and holds what a whole snapshot holds (decision record 0178)', async () => {
+      // The password policy and the settings of a session of the profile. The org hands a setting out without the
+      // element that names its profile where the retrieve holds no profile: a stand-in for what runs 45 and 65 of "Live
+      // org" showed, a setting of a profile that comes back otherwise from a chunk without the profiles.
+      const POLICY = 'profilePasswordPolicies/Billing_Clerk.profilePasswordPolicy';
+      const SESSION = 'profileSessionSettings/Billing_Clerk.profileSessionSetting';
+      /** The file of each setting, by its type, as the org hands it out, and its text as the project holds it. */
+      const SETTINGS: Readonly<Record<string, readonly [string, string]>> = {
+        ProfilePasswordPolicy: [
+          POLICY,
+          '<?xml version="1.0" encoding="UTF-8"?>\n<ProfilePasswordPolicy xmlns="http://soap.sforce.com/2006/04/metadata">\n    <maxLoginAttempts>10</maxLoginAttempts>\n    <profile>Billing_Clerk</profile>\n</ProfilePasswordPolicy>\n',
+        ],
+        ProfileSessionSetting: [
+          SESSION,
+          '<?xml version="1.0" encoding="UTF-8"?>\n<ProfileSessionSetting xmlns="http://soap.sforce.com/2006/04/metadata">\n    <profile>Billing_Clerk</profile>\n    <sessionTimeout>120</sessionTimeout>\n</ProfileSessionSetting>\n',
+        ],
+      };
+      for (const [path, text] of Object.values(SETTINGS)) {
+        mkdirSync(join(FOLDER, 'main/default', path.slice(0, path.indexOf('/'))), { recursive: true });
+        writeFileSync(join(FOLDER, 'main/default', `${path}-meta.xml`), text);
+      }
+      await orgChanged();
+      metadata.handOutIn = (member, members) => {
+        const [path, text] = SETTINGS[member.type] ?? [];
+        if (path === undefined || text === undefined) return undefined;
+        const withProfile = members.some((one) => one.type === 'Profile');
+        return { path, text: withProfile ? text : text.replace(/ {4}<profile>[^<]*<\/profile>\n/u, '') };
+      };
+      const SETTING_MEMBERS = [
+        'ProfilePasswordPolicy:Billing_Clerk',
+        'ProfileSessionSetting:Billing_Clerk',
+        'Profile:Billing_Clerk',
+      ];
+      const dir = workspaceDir();
+      const first = await snap(dir);
+      expect(metadata.retrieves.at(-1)).toEqual(SETTING_MEMBERS);
+      expect(issueOf(first, 'ACCESS_RETRIEVED')).toMatchObject({
+        details: { asked: ACCESS.length, retrieves: 2, settings: 2, settingsHeld: 2, settingsWhole: 2 },
+      });
+      changeFile('classes/InvoiceService.cls', commented);
+      metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
+      metadata.retrieves.length = 0;
+      const steps: string[] = [];
+      const refresh = await snap(dir, { onProgress: (event) => steps.push(event.step) });
+      expect(refresh.snapshot).toMatchObject({ refreshedFrom: 1, takenOver: DATED - 1 + ACCESS.length });
+      expect(takenOver(dir, 2)).toEqual(expect.arrayContaining(ACCESS));
+      // The chunks hold the settings without the profile, which was taken over. They are asked for again with it, as
+      // the one retrieve of their own, and the profile is not kept from it.
+      expect(chunkRetrieves().slice(0, -1).flat()).toEqual(expect.arrayContaining(SETTING_MEMBERS.slice(0, 2)));
+      expect(metadata.retrieves.at(-1)).toEqual(SETTING_MEMBERS);
+      expect(accessRetrieves()).toEqual([]);
+      expect(steps).toContain('access');
+      const files = filesOf(dir, 2);
+      for (const [path, text] of Object.values(SETTINGS)) expect(files[`${path}-meta.xml`], path).toBe(text);
+      const note = issueOf(refresh, 'ACCESS_RETRIEVED') as { message: string; details: Record<string, unknown> };
+      expect(note.message.replace(/ It took [^.]*\.$/, '')).toBe(
+        '5 components of the four types were taken over from snapshot #1, which the snapshot refreshes, and not asked for again. Each holds every access setting it held there. 2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting were asked for again with the 1 profile the snapshot holds, in 1 retrieve. Each came back.',
+      );
+      expect(note.details).toMatchObject({ takenOverFrom: 1, asked: 0, retrieves: 1, settings: 2, settingsWhole: 2 });
+      await expectSameAsWhole(dir, refresh);
+    });
+
     it('keeps what the snapshot before said of the access of a profile to a flow whose definition did not come back', async () => {
       metadata.withheld.add('FlowDefinition:Invoice_Object_Name');
       const dir = workspaceDir();

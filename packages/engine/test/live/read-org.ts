@@ -911,8 +911,9 @@ export function missingLines(
  * What the retrieve of the profiles, permission sets, groups and muting permission sets said in its note (decision
  * record 0126), in numbers only: how many of the four types were asked for with how many other components and, since
  * decision record 0128, how many definitions of flows, in how many retrieves and seconds, and how many of those the
- * snapshot holds came back whole, and since decision record 0161 how many translations the org listed, the snapshot
- * holds and came back with what they translate.
+ * snapshot holds came back whole, since decision record 0161 how many translations the org listed, the snapshot holds
+ * and came back with what they translate, and since decision record 0178 how many settings of profiles the org listed,
+ * the snapshot holds and came back with the profiles.
  */
 function accessRetrievedLine(details: Readonly<Record<string, unknown>>): string {
   const number = (key: string): string => {
@@ -932,6 +933,9 @@ function accessRetrievedLine(details: Readonly<Record<string, unknown>>): string
     `Of the ${number('held')} the snapshot holds, ${number('whole')} came back whole.` +
     (typeof details['translations'] === 'number'
       ? ` Translations (decision record 0161): ${number('translations')} listed, ${number('translationsHeld')} held, ${number('translationsWhole')} came back with what they translate.`
+      : '') +
+    (typeof details['settings'] === 'number'
+      ? ` Settings of profiles (decision record 0178): ${number('settings')} listed, ${number('settingsHeld')} held, ${number('settingsWhole')} came back with the profiles.`
       : '')
   );
 }
@@ -2525,7 +2529,7 @@ export async function readOrg(
       log.say(`After ${elapsed} s: ${String(event.done)} of ${plural(event.chunks, 'chunk', 'chunks')} ended.`);
     } else if (event.step === 'access') {
       log.say(
-        `After ${elapsed} s: ${plural(event.components, 'profile, permission set or group is', 'profiles, permission sets and groups are')} retrieved again, with ${plural(event.granted, 'component', 'components')} ${event.components === 1 ? 'it' : 'they'} can give access to.`,
+        `After ${elapsed} s: ${plural(event.components, 'profile, permission set or group is', 'profiles, permission sets and groups are')} retrieved again, with ${plural(event.granted, 'component', 'components')} ${event.components === 1 ? 'it' : 'they'} can give access to${event.settings > 0 ? `, and ${plural(event.settings, 'setting of a profile', 'settings of profiles')} with the profiles` : ''}.`,
       );
     } else if (event.step === 'flow-versions') {
       log.say(

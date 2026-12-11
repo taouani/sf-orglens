@@ -322,10 +322,16 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the retrieve did not, unless the component a translation of one component (`Name-language`) translates did not come
   back with it or a file of it could not be read. `TRANSLATIONS_INCOMPLETE` names each translation the snapshot holds
   that did not come back so, with its type in `details.types`. It counts for no answer.
-  The note `ACCESS_RETRIEVED` says what was asked for, how many translations came back, and how long it took, and is
-  written last: a snapshot that holds it does not make the retrieves again, and one that is continued without it does.
-  A refresh that took the four types over asks only for the translations, keeps the `FLOW_ACCESS_UNKNOWN` of the
-  snapshot before, and its note says so (decision record 0177).
+  After them, where the snapshot holds a profile, every setting of a profile the org lists (`ProfilePasswordPolicy` and
+  `ProfileSessionSetting`, `PROFILE_SETTING_TYPES`) is retrieved again in retrieves of its own with every profile the
+  snapshot holds then, and nothing else, in halves and with a count of failures of their own, since an org hands out such a
+  setting otherwise from a chunk that holds no profile, as runs 45 and 65 of "Live org" showed (decision record 0178).
+  What comes back of a setting replaces what its chunk gave, and `PROFILE_SETTINGS_INCOMPLETE` names each one that did
+  not come back. It counts for no answer.
+  The note `ACCESS_RETRIEVED` says what was asked for, how many translations and settings came back, and how long it
+  took, and is written last: a snapshot that holds it does not make the retrieves again, and one that is continued
+  without it does. A refresh that took the four types over asks only for the translations and the settings of the
+  profiles, keeps the `FLOW_ACCESS_UNKNOWN` of the snapshot before, and its note says so (decision record 0177).
 - `orglens access <component>` answers who is given access to a component in one snapshot (`api/access.ts`,
   `engines/access.ts`, decision record 0131), from the store: the profiles and the permission sets whose references
   `grants` name it, each permission set group that holds such a set, and what the muting permission sets of the group
@@ -682,9 +688,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   can give access to, the fields, the definitions of flows and the installed packages as it did then, by name and id,
   and a package also by its date (`takenOverSince`, decision record 0177). A refresh whose chunks then retrieved other
   components they can give access to than the snapshot before retrieves them after all (`retrievedApart`). Otherwise
-  all are retrieved again, and `SNAPSHOT_REFRESHED` says why (`details.access`). The translations are retrieved every
-  time. Every other component is retrieved, the objects with their parts, the labels and the workflow rules too, and
-  the analysis runs over the whole snapshot. The chunks are planned of what is not taken over (decision record 0165).
+  all are retrieved again, and `SNAPSHOT_REFRESHED` says why (`details.access`). The translations and the settings of
+  the profiles are retrieved every time. Every other component is retrieved, the objects with their parts, the labels
+  and the workflow rules too, and the analysis runs over the whole snapshot. The chunks are planned of what is not taken over (decision record 0165).
   The take-over is written with the plan of the chunks, with the note `SNAPSHOT_REFRESHED`, so a snapshot that is
   continued keeps it. `--full` takes a whole snapshot, and gives up a refresh that was interrupted.
 - Component keys never contain the org, the source or the snapshot.

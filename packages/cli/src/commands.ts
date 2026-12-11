@@ -911,8 +911,13 @@ function progressLines(source: string, write: (line: string) => void): (event: S
           : event.translations === 0
             ? 'can give access to'
             : 'can give access to or translate';
+      // The settings of profiles after them, with the profiles (decision record 0178).
+      const settings =
+        event.settings === 0 ? '' : count(event.settings, 'setting of a profile', 'settings of profiles');
       write(
-        `Snapshot #${String(event.snapshot)}: every chunk is stored. Retrieving ${what} again, with ${count(event.granted, 'component', 'components')} ${asked === 1 ? 'it' : 'they'} ${does}.`,
+        asked === 0
+          ? `Snapshot #${String(event.snapshot)}: every chunk is stored. Retrieving ${settings} again, with the profiles.`
+          : `Snapshot #${String(event.snapshot)}: every chunk is stored. Retrieving ${what} again, with ${count(event.granted, 'component', 'components')} ${asked === 1 ? 'it' : 'they'} ${does}${settings === '' ? '' : `, and ${settings} with the profiles`}.`,
       );
     } else if (event.step === 'flow-versions') {
       write(

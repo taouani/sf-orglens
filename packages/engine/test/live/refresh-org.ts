@@ -181,7 +181,7 @@ const PARTS: Readonly<Record<string, string>> = {
   listing: 'to plan the chunks, store the listing and take over files',
   planned: 'to retrieve the chunks',
   resumed: 'to retrieve the chunks',
-  access: 'to retrieve the access components and translations again',
+  access: 'to retrieve the access components, translations and settings of profiles again',
   'flow-versions': 'to retrieve the active versions of flows',
   'cross-checking': 'to ask the Dependency API',
   describing: 'to describe and list the objects and end the snapshot',

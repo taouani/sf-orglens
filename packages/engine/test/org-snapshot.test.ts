@@ -494,6 +494,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             translations: 0,
             translationsHeld: 0,
             translationsWhole: 0,
+            settings: 0,
+            settingsHeld: 0,
+            settingsWhole: 0,
             startedAt: expect.stringMatching(UTC) as string,
             endedAt: expect.stringMatching(UTC) as string,
           },
@@ -591,7 +594,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         { step: 'planned', snapshot: 1, components: 186, chunks: 1, refreshes: null, takenOver: 0 },
         { step: 'retrieved', snapshot: 1, done: 1, chunks: 1 },
         // Before the retrieve of the access components (decision record 0126).
-        { step: 'access', snapshot: 1, components: 5, translations: 0, granted: 61 },
+        { step: 'access', snapshot: 1, components: 5, translations: 0, granted: 61, settings: 0 },
         // Before the first request to the Dependency API.
         { step: 'cross-checking', snapshot: 1, requests: 0, rows: 0 },
       ]);
@@ -2142,7 +2145,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           ACCESS_MEMBERS,
         ]);
         expect(events.filter((event) => event.step === 'access')).toEqual([
-          { step: 'access', snapshot: 1, components: 2, translations: 0, granted: 4 },
+          { step: 'access', snapshot: 1, components: 2, translations: 0, granted: 4, settings: 0 },
         ]);
         // Each holds every entry, as the project does, and the snapshot holds nothing else of the retrieve.
         expect(content(dir, 1, PROFILE).toString('utf8')).toBe(ACCESS_PROJECT[PROFILE]);
@@ -2167,6 +2170,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
               translations: 0,
               translationsHeld: 0,
               translationsWhole: 0,
+              settings: 0,
+              settingsHeld: 0,
+              settingsWhole: 0,
               startedAt: expect.stringMatching(UTC) as string,
               endedAt: expect.stringMatching(UTC) as string,
             },
@@ -2518,7 +2524,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         // they can translate.
         expect(metadata.retrieves.slice(-2)).toEqual([ACCESS_MEMBERS, TRANSLATION_MEMBERS]);
         expect(events.filter((event) => event.step === 'access')).toEqual([
-          { step: 'access', snapshot: 1, components: 2, translations: 2, granted: 5 },
+          { step: 'access', snapshot: 1, components: 2, translations: 2, granted: 5, settings: 0 },
         ]);
         // Each translation holds the entries of what it translates, as the project does. The translation of the field
         // its chunk gave, of the field the org deleted since, is gone, also from what the snapshot says it holds.
@@ -2686,6 +2692,216 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           translationsHeld: 2,
           translationsWhole: 2,
         });
+      });
+
+      /**
+       * The project with the password policy and the settings of a session of the profile `Clerk` (decision record 0178),
+       * and a second profile where `profiles` says so.
+       */
+      const POLICY = 'profilePasswordPolicies/Clerk.profilePasswordPolicy-meta.xml';
+      const SESSION = 'profileSessionSettings/Clerk.profileSessionSetting-meta.xml';
+      const SETTING_FOLDERS: Readonly<Record<string, readonly [string, string]>> = {
+        ProfilePasswordPolicy: ['profilePasswordPolicies', '.profilePasswordPolicy'],
+        ProfileSessionSetting: ['profileSessionSettings', '.profileSessionSetting'],
+      };
+      const SETTINGS_PROJECT: Readonly<Record<string, string>> = {
+        ...ACCESS_PROJECT,
+        [POLICY]: `${XML}<ProfilePasswordPolicy ${NS}>\n    <maxLoginAttempts>10</maxLoginAttempts>\n    <profile>Clerk</profile>\n</ProfilePasswordPolicy>\n`,
+        [SESSION]: `${XML}<ProfileSessionSetting ${NS}>\n    <profile>Clerk</profile>\n    <sessionTimeout>120</sessionTimeout>\n</ProfileSessionSetting>\n`,
+      };
+      const SETTING_MEMBERS = ['ProfilePasswordPolicy:Clerk', 'ProfileSessionSetting:Clerk', 'Profile:Clerk'];
+
+      /**
+       * An org that holds the project with the settings of the profile, and hands out a setting without the element
+       * that names its profile where the retrieve does not ask for a profile. Runs 45 and 65 of "Live org" showed a
+       * setting of a profile come back otherwise from a chunk without the profiles. What differed, their logs do not
+       * show: this is a stand-in.
+       */
+      async function settingsOrg(files: Readonly<Record<string, string>> = SETTINGS_PROJECT): Promise<string> {
+        const dir = await accessOrg([], files);
+        const access = metadata.handOutIn;
+        metadata.handOutIn = (member, members) => {
+          const [folder, ending] = SETTING_FOLDERS[member.type] ?? [];
+          if (folder === undefined || ending === undefined) return access?.(member, members);
+          const text = files[`${folder}/${member.fullName}${ending}-meta.xml`] ?? '';
+          const withProfile = members.some((one) => one.type === 'Profile');
+          return {
+            path: `${folder}/${member.fullName}${ending}`,
+            text: withProfile ? text : text.replace(/ {4}<profile>[^<]*<\/profile>\n/u, ''),
+          };
+        };
+        return dir;
+      }
+      /** The chunks of the project with the settings: the profile and its settings are in chunks of their own. */
+      const SETTINGS_CHUNKED = { chunkWeight: 2 } as const;
+
+      it('retrieves the settings of the profiles again with the profiles, and keeps them in the place of what the chunks gave (decision record 0178)', async () => {
+        const dir = await settingsOrg();
+        const events: SnapshotProgress[] = [];
+        const report = await snap(dir, { tuning: SETTINGS_CHUNKED, onProgress: (event) => events.push(event) });
+        expect(report.snapshot.status).toBe('complete');
+        // Each component is a chunk of its own, so the chunks give the settings without the profile. The retrieves of
+        // their own ask for the four types first, and then for the settings with the profile.
+        expect(metadata.retrieves.slice(0, -2)).toEqual([
+          ['ApexClass:Plain'],
+          ['CustomObject:Account'],
+          ['CustomObject:Thing__c'],
+          ['Layout:Thing__c-Thing Layout'],
+          ['PermissionSet:Billing'],
+          ['Profile:Clerk'],
+          ['ProfilePasswordPolicy:Clerk'],
+          ['ProfileSessionSetting:Clerk'],
+        ]);
+        expect(metadata.retrieves.at(-2)).toEqual(ACCESS_MEMBERS);
+        expect(metadata.retrieves.at(-1)).toEqual(SETTING_MEMBERS);
+        expect(events.filter((event) => event.step === 'access')).toEqual([
+          { step: 'access', snapshot: 1, components: 2, translations: 0, granted: 4, settings: 2 },
+        ]);
+        for (const path of [POLICY, SESSION]) {
+          expect(content(dir, 1, path).toString('utf8'), path).toBe(SETTINGS_PROJECT[path]);
+        }
+        // The profile of the retrieve of the settings, which holds none of its entries, is not kept.
+        expect(content(dir, 1, PROFILE).toString('utf8')).toBe(SETTINGS_PROJECT[PROFILE]);
+        expect(grants(dir)).toEqual(WHOLE_GRANTS);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')).toMatchObject({
+          message: expect.stringMatching(
+            new RegExp(
+              `^2 components of the types PermissionSet and Profile were asked for again with the 4 components they can give access to, in 1 retrieve\\. Each holds every access setting\\. 2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting were asked for again with the 1 profile the snapshot holds, in 1 retrieve\\. Each came back\\. It took ${TOOK}\\.$`,
+              'u',
+            ),
+          ) as string,
+          details: { asked: 2, retrieves: 2, whole: 2, settings: 2, settingsHeld: 2, settingsWhole: 2 },
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('PROFILE_SETTINGS_INCOMPLETE');
+        for (const type of ['ProfilePasswordPolicy', 'ProfileSessionSetting']) {
+          expect(typeOf(report, type)).toMatchObject({ listed: 1, retrieved: 1, note: null });
+        }
+      });
+
+      it('keeps what the chunk gave of a setting of a profile that does not come back, and names it (decision record 0178)', async () => {
+        const dir = await settingsOrg(
+          Object.fromEntries(Object.entries(SETTINGS_PROJECT).filter(([path]) => !path.startsWith('classes/'))),
+        );
+        // Every chunk is of one file and goes through, and every retrieve of their own fails.
+        metadata.maxFiles = 1;
+        const report = await snap(dir, { tuning: SETTINGS_CHUNKED });
+        expect(report.snapshot.status).toBe('complete');
+        const limit = 'LIMIT_EXCEEDED: Too many files in retrieve call, limit is 1.';
+        expect(ofReading(report).find((one) => one.code === 'PROFILE_SETTINGS_INCOMPLETE')).toEqual({
+          severity: 'warning',
+          code: 'PROFILE_SETTINGS_INCOMPLETE',
+          message: `2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting did not come back with the profiles in a retrieve of the settings, so they may be held as their chunk gave them, which the org may hand out otherwise without the profiles. The last retrieve that failed: ${limit} The first: ProfilePasswordPolicy Clerk`,
+          details: {
+            types: ['ProfilePasswordPolicy', 'ProfileSessionSetting'],
+            count: 2,
+            components: ['ProfilePasswordPolicy Clerk', 'ProfileSessionSetting Clerk'],
+            givenUp: false,
+            said: limit,
+            code: 'LIMIT_EXCEEDED',
+          },
+        });
+        // The settings are split on their own, each half with the profile.
+        expect(
+          ofReading(report).filter((one) => one.code === 'CHUNK_SPLIT' && one.message.includes('settings of profiles')),
+        ).toMatchObject([
+          {
+            message: `A retrieve of 2 settings of profiles with the profiles failed and was tried again in two halves, each with all the profiles. ${limit}`,
+            details: { members: 2 },
+          },
+        ]);
+        expect(metadata.retrieves.slice(-3)).toEqual([
+          SETTING_MEMBERS,
+          ['ProfilePasswordPolicy:Clerk', 'Profile:Clerk'],
+          ['ProfileSessionSetting:Clerk', 'Profile:Clerk'],
+        ]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.message).toContain(
+          '2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting were asked for again with the 1 profile the snapshot holds, in 3 retrieves. Of the 2 settings the snapshot holds, 0 came back.',
+        );
+        // What the chunks gave, and the note in the coverage of both types.
+        expect(content(dir, 1, POLICY).toString('utf8')).not.toContain('<profile>');
+        for (const type of ['ProfilePasswordPolicy', 'ProfileSessionSetting']) {
+          expect(typeOf(report, type)?.note, type).toBe('May be held as its chunk gave it, without the profiles.');
+        }
+      });
+
+      it('does not ask for the settings of profiles again where the org lists no profile (decision record 0178)', async () => {
+        const dir = await settingsOrg(
+          Object.fromEntries(Object.entries(SETTINGS_PROJECT).filter(([path]) => !path.startsWith('profiles/'))),
+        );
+        const events: SnapshotProgress[] = [];
+        const report = await snap(dir, { tuning: SETTINGS_CHUNKED, onProgress: (event) => events.push(event) });
+        expect(metadata.retrieves.flat().filter((one) => one.startsWith('ProfileSessionSetting:'))).toHaveLength(1);
+        expect(events.filter((event) => event.step === 'access')).toMatchObject([{ components: 1, settings: 0 }]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')).toMatchObject({
+          message: expect.not.stringContaining('ProfileSessionSetting') as string,
+          details: { retrieves: 1, settings: 0, settingsHeld: 0, settingsWhole: 0 },
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('PROFILE_SETTINGS_INCOMPLETE');
+      });
+
+      /** Salesforce refuses every retrieve of the profile alone, and of a setting alone where `settings` says so. */
+      const refuseAlone =
+        (settings: boolean) =>
+        (request: { readonly body: string }): ReturnType<typeof soapFault> | undefined => {
+          if (!request.body.includes('<retrieve>')) return undefined;
+          const profile = request.body.includes('<name>Profile</name>');
+          const setting = request.body.includes('<name>ProfileSessionSetting</name>');
+          return (profile && !setting && !request.body.includes('<members>Plain</members>')) ||
+            (settings && setting && !profile)
+            ? soapFault('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id')
+            : undefined;
+        };
+
+      it('asks for the settings with a profile whose chunk failed and that the retrieve of the access components brought (decision record 0178)', async () => {
+        const dir = await settingsOrg();
+        mock.intercept = refuseAlone(false);
+        const report = await snap(dir, { tuning: { ...SETTINGS_CHUNKED, pollMaxMs: 5 } });
+        // The chunk of the profile was refused, and the chunks of the settings were not.
+        expect(metadata.retrieves).not.toContainEqual(['Profile:Clerk']);
+        expect(metadata.retrieves).toContainEqual(['ProfileSessionSetting:Clerk']);
+        expect(report.snapshot.status).toBe('complete');
+        expect(metadata.retrieves.at(-1)).toEqual(SETTING_MEMBERS);
+        for (const path of [POLICY, SESSION, PROFILE]) {
+          expect(content(dir, 1, path).toString('utf8'), path).toBe(SETTINGS_PROJECT[path]);
+        }
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.details).toMatchObject({
+          settings: 2,
+          settingsWhole: 2,
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('PROFILE_SETTINGS_INCOMPLETE');
+      });
+
+      it('takes a setting whose chunk failed, and its chunk is no issue any more (decision record 0178)', async () => {
+        const dir = await settingsOrg();
+        // The chunk of the settings of a session fails, and the retrieve of the settings with the profile does not.
+        mock.intercept = refuseAlone(true);
+        const report = await snap(dir, { tuning: { ...SETTINGS_CHUNKED, pollMaxMs: 5 } });
+        expect(metadata.retrieves).not.toContainEqual(['ProfileSessionSetting:Clerk']);
+        expect(report.snapshot.status).toBe('complete');
+        expect(metadata.retrieves.at(-1)).toEqual(SETTING_MEMBERS);
+        expect(content(dir, 1, SESSION).toString('utf8')).toBe(SETTINGS_PROJECT[SESSION]);
+        expect(typeOf(report, 'ProfileSessionSetting')).toMatchObject({ listed: 1, retrieved: 1, note: null });
+        expect(ofReading(report).filter((one) => one.code === 'RETRIEVE_FAILED')).toEqual([]);
+      });
+
+      it('names the settings where the org lists a profile and the snapshot holds none (decision record 0178)', async () => {
+        const dir = await settingsOrg();
+        // Every retrieve of the profile fails, also with what it can give access to.
+        mock.intercept = (request) =>
+          request.body.includes('<retrieve>') && request.body.includes('<name>Profile</name>')
+            ? soapFault('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id')
+            : undefined;
+        const report = await snap(dir, { tuning: { ...SETTINGS_CHUNKED, pollMaxMs: 5 } });
+        // The settings are not asked for again: a retrieve of them alone is what their chunks were.
+        expect(metadata.retrieves.flat().filter((one) => one.startsWith('ProfileSessionSetting:'))).toHaveLength(1);
+        expect(ofReading(report).find((one) => one.code === 'PROFILE_SETTINGS_INCOMPLETE')).toMatchObject({
+          message:
+            '2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting did not come back with the profiles in a retrieve of the settings, so they may be held as their chunk gave them, which the org may hand out otherwise without the profiles. The snapshot holds no profile to ask for them with. The first: ProfilePasswordPolicy Clerk',
+          details: { count: 2, givenUp: false },
+        });
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.message).toContain(
+          '2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting were not asked for again, since the snapshot holds no profile. Of the 2 settings the snapshot holds, 0 came back.',
+        );
       });
 
       it('gives the retrieve up after as many failures in a row as the chunks, and asks for nothing more', async () => {
