@@ -6203,7 +6203,10 @@ describe('asking the org what Salesforce knows about references', () => {
   });
 });
 
-describe('a tool of the live-org workflow as a program', () => {
+// Each test starts one or two Node.js processes that load the Salesforce library, and the first takes a snapshot of the
+// mock org from the fixture project. It took 12 to 14 seconds on most runners of CI, and twice more than 20 on a macOS
+// runner, on main and on a pull request, so it has the limit Windows has.
+describe('a tool of the live-org workflow as a program', { timeout: 60_000 }, () => {
   /** Starts a tool from source, as the workflow does. It must not block this process, which is where the mock org answers. */
   const run = (
     tool: string,
