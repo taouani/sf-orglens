@@ -17,7 +17,8 @@ jobs:
   check:
     name: Check (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # The tests with coverage take about 16 minutes on macOS, and the steps before them about 4.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
