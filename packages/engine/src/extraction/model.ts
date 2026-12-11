@@ -43,11 +43,24 @@ export interface FieldFacts {
   readonly relationshipName?: string;
 }
 
+/** Whether an object has a field, as far as the snapshot can tell (`ObjectModel.fieldOn`). */
+export type FieldOn =
+  { readonly is: 'defined'; readonly target: Target } | { readonly is: 'absent' } | { readonly is: 'unknown' };
+
 export interface ObjectModel {
   /** The object of this name. */
   object(name: string): Target;
   /** The field `name` of the object `object`. */
   field(object: string, name: string): Target;
+  /**
+   * Whether the object `object` has the field `name`, as far as the snapshot can tell (decision record 0167):
+   * `defined`, with the field, where a file of the snapshot defines it or, in a model that knows the descriptions of
+   * the org (`describedModel`), the description of the object holds it; `absent` where the field can be on the object
+   * only by a file the snapshot would hold, as a custom field of no package, or the object was described without it;
+   * `unknown` otherwise, as for a standard field or a field of a package that no file and no description names, also
+   * one the short lists name.
+   */
+  fieldOn(object: string, name: string): FieldOn;
   /** A component whose name has no suffix and no parent, such as a global value set. */
   component(type: string, name: string): Target;
   /**
@@ -380,7 +393,23 @@ export function buildModel(input: ModelInput): ObjectModel {
     return named.has(folded) || STANDARD_OBJECTS.has(folded);
   };
 
-  return { object, field, component, relationship, childRelationship, facts: factsOf, isObject, knowsObject };
+  const fieldOn = (objectName: string, name: string): FieldOn => {
+    const target = field(objectName, name);
+    if (target.resolution === 'resolved') return { is: 'defined', target };
+    return target.resolution === 'unresolved' ? { is: 'absent' } : { is: 'unknown' };
+  };
+
+  return {
+    object,
+    field,
+    fieldOn,
+    component,
+    relationship,
+    childRelationship,
+    facts: factsOf,
+    isObject,
+    knowsObject,
+  };
 }
 
 /** What the source says about one name of a path beyond the name. */

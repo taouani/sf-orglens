@@ -6,6 +6,9 @@
   maintainer answered on 2026-11-25 and the choices of the author, which the maintainer can strike)
 - Changed by: [0166](0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md), as a choice of its author:
   a quick action refers to the static resource of its icon
+- Changed by: [0167](0167-a-field-of-the-recipient-of-a-lightning-template.md), in point 2, as a choice of its author: a
+  field alone after `Recipient` in a Lightning template is read on each of a contact, a lead and a user that defines it,
+  `possible`
 
 ## Context
 
