@@ -55,13 +55,14 @@ name: Live org
 #           prints what each retrieve gives against the repository, how
 #           long it takes and how large it is, and which rows of the
 #           Dependency API have an end of these types. It writes nothing.
-#   dates   lists the test org as a snapshot does, sends it 25
+#   dates   lists the test org as a snapshot does, sends it 23
 #           components of the fixture project changed, one of each type
-#           a refresh could take over and two fields, lists it again,
-#           sends them back as the repository holds them, and lists it
-#           a third time (decision records 0106 and 0174). It prints which
-#           dates of change moved, by type, and of the changed components
-#           by name. After it the org holds the fixture project as before.
+#           a refresh could take over but three that give access, and
+#           two fields, lists it again, sends them back as the
+#           repository holds them, and lists it a third time (decision
+#           records 0106 and 0174). It prints which dates of change moved,
+#           by type, and of the changed components by name. After it the
+#           org holds the fixture project as before.
 #   validate
 #           asks the test org to validate each delete and each change of
 #           type of the history of the fixture project (fixtures/history),
@@ -199,7 +200,7 @@ jobs:
           ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/read-org.ts
-      # Three snapshots of the org and two deploys of 25 components. The tool waits 10 minutes at most for a deploy,
+      # Three snapshots of the org and two deploys of 23 components. The tool waits 10 minutes at most for a deploy,
       # sends nothing after 20 minutes, takes no whole snapshot after 45 and waits for no snapshot after 60, so that
       # the deploy back keeps its time.
       - name: Refresh a snapshot of the org
@@ -246,7 +247,7 @@ jobs:
           ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/measure-access.ts
-      # 25 changed components and then the same as the repository holds them: two deploys of 10 minutes at most
+      # 23 changed components and then the same as the repository holds them: two deploys of 10 minutes at most
       # and three listings of the org. The tool sends nothing after 15 minutes, and stops the listing after the change
       # at 25, so that the deploy back keeps its 10 minutes.
       - name: Measure which dates of change move

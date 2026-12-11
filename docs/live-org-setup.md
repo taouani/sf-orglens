@@ -150,12 +150,12 @@ after it has logged in"). The weekly run always logs in only.
 | draft                                    | Sends one flow of the fixture project once more, as a draft that differs from the version the project holds. It is meant for an org that holds the project already. Nothing but the project and this draft is ever deployed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | draft, read and probe                    | All three, in this order, each only if the one before it did not fail.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | access                                   | Retrieves the profiles, permission sets, permission set groups and muting permission sets of the org: those of the fixture project alone, and then all of them with every object, class, page, tab, application, custom permission, flow and record type the org lists, as decision record 0105 has it. It prints what each retrieve gives of them against the repository, by element and in numbers, how long the second one takes and how large it is, and which rows of the Dependency API have an end of these types. Nothing is written to the org.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| dates                                    | Lists the org as a snapshot does, sends it 25 components of the fixture project changed, one of each type a refresh could take over and two fields, lists it again, sends them back as the repository holds them, and lists it a third time (decision records 0106 and 0174). It prints which dates of change moved, by type, and of the changed components by name, with what Salesforce said of each. It is meant for an org that holds the project already. After it the org holds the project as before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| dates                                    | Lists the org as a snapshot does, sends it 23 components of the fixture project changed, one of each type a refresh could take over but three that give access, and two fields, lists it again, sends them back as the repository holds them, and lists it a third time (decision records 0106 and 0174). It prints which dates of change moved, by type, and of the changed components by name, with what Salesforce said of each. It is meant for an org that holds the project already. After it the org holds the project as before.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | validate                                 | Asks the org to validate each delete and each change of type of the history of the fixture project (`fixtures/history`), one after the other, as a deploy that Salesforce checks and does not make (`checkOnly`). It prints whether Salesforce would take each and how that compares with answer key v4. Nothing is changed in the org. It is meant for an org that holds the project.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | deploy, read, access, dates and validate | All five, in this order, each only if the one before it did not fail.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 The deploy of the fixture project is what changes an org in this repository, with the steps "dates" and "refresh",
-which change 25 of its components and put them back. All three are tools of the tests
+which change 23 of its components and put them back. All three are tools of the tests
 (`packages/engine/test/live/deploy-fixture.ts`, `measure-dates.ts` and `refresh-org.ts`), not a part of OrgLens:
 OrgLens itself only reads. The step "validate" sends check-only
 deploys, which change nothing. The deploy adds
@@ -252,7 +252,7 @@ The step "dates" (`packages/engine/test/live/measure-dates.ts`) measures what de
 [0106](adr/0106-a-snapshot-of-an-org-can-refresh-the-one-before.md) and
 [0174](adr/0174-the-step-dates-changes-a-component-of-each-type-of-the-project.md) need: a refresh of a snapshot
 trusts the date of change of a type only where the test org shows that it moves with a change. Nothing changes in the
-test org otherwise, so the step lists the org as a snapshot does, deploys 25 components of the fixture project
+test org otherwise, so the step lists the org as a snapshot does, deploys 23 components of the fixture project
 changed, lists the org again, deploys them as the repository holds them, and lists it a third time.
 
 The five of record 0106, by the file that is changed, and why each:
@@ -267,73 +267,83 @@ The five of record 0106, by the file that is changed, and why each:
 - `lwc/invoiceBadge/invoiceBadge.js`, a comment line added at its end: one file of a bundle of several files.
 
 Record 0174 adds one component of each other type the project holds that a refresh could take over, for step 2 of the
-faster refresh of record [0150](adr/0150-the-refresh-is-made-faster-in-four-steps.md), and the four types that give
-access, whose dates step 3 needs:
+faster refresh of record [0150](adr/0150-the-refresh-is-made-faster-in-four-steps.md), the profile among them, whose
+date step 3 needs:
 
 - code: the trigger `InvoiceLineTrigger`, a comment line at its end; the page `InvoiceList` and the Visualforce
   component `InvoiceLinesTable`, a comment before the end tag of the page or the component; the Aura component
   `invoiceNudge`, a comment line before the end of the object its controller is;
-- the text of the email template `Billing/Invoice_Overdue`, a line at its end;
+- the text of the email template `Billing/Invoice_Overdue`, a line at its end, and the name of its folder `Billing`,
+  which is its label;
 - the description of the application `Billing`, the custom permission `Approve_Large_Invoices`, the external
   credential `Billing_Gateway_Auth`, the Lightning page `Invoice_Record_Page`, the global value set `Billing_Region`,
   the named credential `Billing_Gateway`, the quick action `Invoice__c.New_Line`, the report type
-  `Invoices_with_Lines` and the field update `Invoice_Line__c.Stamp_Tax_Code_Of_Invoice` of workflow rules;
+  `Invoices_with_Lines`, the field update `Invoice_Line__c.Stamp_Tax_Code_Of_Invoice` of workflow rules and the
+  profile `Billing_Clerk`;
 - the label of the record `Billing_Rule.Default` of custom metadata, and the short description of the custom label
-  `Overdue_Notice`;
-- of the four types that give access, the description of the profile `Billing_Clerk`, of the permission set
-  `Invoice_Viewer` and of the permission set group `Billing_Team`, and the label of the muting permission set
-  `Invoice_No_Create`.
+  `Overdue_Notice`.
 
-The project holds three more types, which get no measure, and a refresh retrieves each of them every time: the tab of
-`Invoice__c`, whose file holds nothing that can be changed and set back without adding an element, the folder of the
-email templates, and flows, since every deploy of a flow leaves a version of it in the org. Nor is any other part of
-an object changed, a record type or a field set among them: it comes with its object. A type that the project holds no
-component of, such as a layout, a report or a static resource, is not measured either.
+The project holds more types, which get no measure, and a refresh retrieves each of them every time: the tab of
+`Invoice__c`, whose only text is its motif, of which the values the org takes are not written down here; flows, since
+every deploy of a flow leaves a version of it in the org; and the permission set, the permission set group and the
+muting permission set. The set `Invoice_Viewer` and the muting set `Invoice_No_Create` are in the group
+`Billing_Team`, and a change of a set that a group holds makes Salesforce calculate the group again, so step 3 of
+record 0150 measures those three with a refresh of its own. Nor is any other part of an object changed, a record type
+or a field set among them, or of a file of workflow rules, a rule, an alert, a task or an outbound message: each comes
+with its file. A type that the project holds no component of, such as a layout, a report or a static resource, is not
+measured either. Four of the measured types are parts of the file of another component: the fields, the validation
+rule, the label and the field update. A part comes with the component of its file in a retrieve, so the step prints
+the date of that component too.
 
 What is sent: each component with the other files that are its own, as they are, for each object a file that holds
 only its changed parts, the two fields and the rule, and the file of the labels and the file of the workflow rules of
 `Invoice_Line__c` whole, with the rule beside the changed field update. The Salesforce library writes the object's own
 elements into the file of a custom object as well (its label, its sharing model and the like), which a change made in
 Setup does not send. The step leaves them out, so that the date of the object can move only with its parts. The
-manifest names the 25, the labels and the workflow rules of `Invoice_Line__c` with the rule. Both deploys run no test
+manifest names the 23, the folder as an email template, as the Metadata API names a folder, and the labels and the
+workflow rules of `Invoice_Line__c` with the rule. Both deploys run no test
 and are taken back as a whole if Salesforce does not accept a part. The step sends nothing once 15 of its 40 minutes
 have passed, and stops the listing after the change once 25 have passed, so that the deploy back keeps its 10
 minutes. The second deploy is sent whatever became of the first, so the org holds the project as before. If the step
 stops in between, the next deploy of the fixture project puts the files back.
 
-A deploy measures the date of a component where both listings around it hold the component with a date, the org did
-not refuse to list its type, and Salesforce did not say that the deploy left the component as it was. The date moves
-where it moved with both deploys, and does not where it did not move with one of them. A component a listing holds
-without a date has none; otherwise the date is not known. The org gives standard objects the first instant of 1970 as
-their date, which the step counts as none. For each pair of listings the step prints, by type where something moved,
+A deploy measures the date of a component where both listings around it hold the component, the org did not refuse to
+list its type, and each listing gives it a date. The date moved where the two dates differ, whatever Salesforce says
+of the component, and did not otherwise, unless Salesforce says that the deploy left the component as it was: then
+the deploy does not show whether it moves. The date moves where it moved with both deploys, and does not where it did
+not move with one of them. A component that both listings hold without a date has none; otherwise the date is not
+known. A type takes the verdict of its component that says the most, so one field whose date did not move is enough.
+The org gives standard objects the first instant of 1970 as their date, which the step counts as none. For each pair of listings the step prints, by type where something moved,
 how many components the org lists, how many have a date, how many dates moved, how many of them it names, and how many
 components have a new id, are new or are gone; a type the org refused to list in one of the two is marked as not
-compared. It names the components of the fixture project and its objects whose date moved, says of each of the 25 and
+compared. It names the components of the fixture project and its objects whose date moved, says of each of the 23 and
 of the components their changed parts are in, the objects `Invoice__c` and `Account`, the workflow rules of
 `Invoice_Line__c` and the labels, whether its date moved with each deploy and what Salesforce said of it in its answer
-to each deploy, and sums up by type. It prints no date. It fails where the org cannot be listed, does not list the 25
-or refuses to list their types, a deploy fails, or the date of one of the 25 is not known, and ends with a warning
-where the date of one of them did not move with a deploy that changed it. A component the org lists without a date is a
-result, and no warning.
+to each deploy, and sums up by type. It prints no date. It fails where the org cannot be listed, does not list the 23
+or refuses to list their types or objects, a deploy fails, or the date of one of the 23 is not known, and ends with a
+warning where the date of one of them did not move with a deploy that changed it, and where Salesforce says that a
+deploy left one as it was: a type that Salesforce never says it changed would otherwise fail every run. A component the org lists
+without a date is a result, and no warning. Where the org refuses to list the workflow rules or the labels, only their
+line is not known.
 
 The step "refresh" (`packages/engine/test/live/refresh-org.ts`) shows on the test org what decision record
 [0133](adr/0133-what-a-refresh-takes-over.md) builds: a snapshot of an org that refreshes the one before holds what a
 whole snapshot holds (pass mark 4 of Phase 4). The step takes a snapshot of the org in a temporary folder and checks
-that it holds the 25 components of the step "dates" as the repository holds them. One that holds a change already
+that it holds the 23 components of the step "dates" as the repository holds them. One that holds a change already
 shows that a run before stopped between its two deploys: then nothing is sent, and the step asks for a run of
-"deploy". Otherwise it sends the 25 changed in the same way as the step "dates", takes a snapshot that refreshes the
+"deploy". Otherwise it sends the 23 changed in the same way as the step "dates", takes a snapshot that refreshes the
 first, takes a whole snapshot (`--full`), logs in again, and sends them back as the repository holds them. The
 deploy back is sent whatever became of the snapshots once the deploy of the changed files was begun. No snapshot of
 the step asks the Dependency API, which the read step holds the analysis against.
 
 The step prints the time and the counts of each snapshot, how many components of each type the refresh took over, of
-each of the 25 whether the refresh took it over, whether its file in the refresh holds the change and whether it is
+each of the 23 whether the refresh took it over, whether its file in the refresh holds the change and whether it is
 as in the whole snapshot, and how many of the other classes and bundles of the fixture project the refresh took over.
 Then it holds the refresh against the whole snapshot: the files by path and content, the coverage of each type, the
 status, the number of components and references the analyses found, and the comparison of the engine. The first
 snapshot tells the refresh from the org. A difference in a component the refresh took over is the refresh's fault, and
 so is one in a component both retrieved that the first and the whole snapshot hold alike, as a profile that names
-fewer classes in the refresh: either fails the step, as does one of the 25 that the refresh does not hold as
+fewer classes in the refresh: either fails the step, as does one of the 23 that the refresh does not hold as
 changed or took over, a refresh that took nothing over, another status, a missing analysis, and a component one of the two did not
 read. A difference in a component that the org changed between the first and the whole snapshot is the org's: the run
 does not show pass mark 4 for it, and the step ends with a warning and without the line of the pass mark. So does a
@@ -424,7 +434,7 @@ What the steps print follows the same rule as the login step, with a wider list 
   and of a component of the fixture project or of an object of its fields whether its date moved and what Salesforce
   said of it in its answer to a deploy (`measure-dates.ts`). No date is printed, and no name of another component.
 - of a refresh of a snapshot of the org: the times and counts of its three snapshots, how many components of each type
-  the refresh took over, of each of the 25 changed components whether it was taken over and whether its file holds
+  the refresh took over, of each of the 23 changed components whether it was taken over and whether its file holds
   the change and is as in the whole snapshot, and of what differs between the refresh and the whole snapshot, or
   between the first and the whole snapshot, the name and the path where it is of the fixture project, else the type of
   a component with a count, and of a file only a count (`refresh-org.ts`).

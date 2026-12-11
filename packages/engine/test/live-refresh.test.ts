@@ -331,9 +331,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
         -1,
       )
         .map((one) => `${one.type} ${one.fullName}`)
-        .join(
-          ', ',
-        )} and MutingPermissionSet Invoice_No_Create already: a run before this one stopped between its two deploys.`,
+        .join(', ')} and Profile Billing_Clerk already: a run before this one stopped between its two deploys.`,
       'Nothing was sent. Deploy the fixture project again (the step "deploy").',
     ]);
   });

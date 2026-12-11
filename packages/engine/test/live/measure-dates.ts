@@ -13,41 +13,47 @@
  *
  * `CHANGES` holds one component of each type of the project that a refresh could take over, and two fields. The five
  * of record 0106 are a class, a field of a custom object, a field of a standard object, a validation rule and a
- * Lightning web component. Record 0174 adds one of each other type the project holds: a trigger, a Visualforce page and
- * component, an Aura component, an application, a label, a record of custom metadata, a custom permission, an email
- * template, an external and a named credential, a Lightning page, a global value set, a quick action, a report type, a
- * field update of workflow rules, and the four types that give access, a profile, a permission set, its group and a
- * muting permission set, whose dates step 3 of record 0150 needs. Code gets a comment, and metadata a changed
- * description or label. The project holds three types with no such component: a tab, whose file holds nothing that can
- * be changed and set back without adding an element, the folder of the email templates, and flows, since every deploy
- * of a flow leaves a version of it in the org. Nor are the other parts of an object changed: they come with it.
+ * Lightning web component. Record 0174 adds one of each other such type the project holds: a trigger, a Visualforce
+ * page and component, an Aura component, an application, a label, a record of custom metadata, a custom permission,
+ * an email template and its folder, an external and a named credential, a Lightning page, a global value set, a quick
+ * action, a report type, a field update of workflow rules, and a profile, whose date step 3 of record 0150 needs. Code
+ * gets a comment, and metadata a changed description, label or name. Four types are parts of the file of another,
+ * whose date a refresh goes by as well: the two fields, the validation rule, the label and the field update. The
+ * project holds types with no such component: a tab, whose only text is its motif, of which the values the org takes
+ * are not written down here; flows, since every deploy of a flow leaves a version of it in the org; a permission set,
+ * its group and a muting permission set, since a change of a set that a group holds makes Salesforce calculate the
+ * group again, which step 3 measures with a refresh of its own; and the other parts of an object and of a file of
+ * workflow rules, rules, alerts, tasks and outbound messages, which come with it.
  *
  * What is sent: each component with the other files that are its own, as they are, for each object a file that holds
  * only its changed parts, and the files of the labels and of the workflow rules of `Invoice_Line__c` whole. The
  * Salesforce library writes the object's own elements into the file of a custom object as well, which a change made
  * in Setup does not send. They are left out, so that the date of the object can move only with its parts. The
  * manifest names the components of `CHANGES`, and the file of labels and the file of workflow rules with the other
- * parts it holds, which `alsoSent` names.
+ * parts it holds, which `alsoSent` names. It names the folder of the email templates as a template, as the Metadata
+ * API has it (`namedAs`).
  *
  * Both deploys run no test, all or nothing, as the deploy of the fixture project does, and each may take 10 minutes.
  * The step has 40 in the workflow: nothing is sent once 15 have passed, and the listing after the change is stopped
  * once 25 have passed, so that the files are sent back in time. The second deploy is sent whatever became of the
  * first. If the step stops in between, the next deploy of the fixture project puts the files back.
  *
- * A deploy measures the date of a component where both listings around it hold the component with a date, the org
- * did not refuse to list its type, and Salesforce did not say that the deploy left the component as it was. The date
- * moves where it moved with both deploys, and does not where it did not move with one of them. A component that a
- * listing holds without a date has none. Otherwise it is not known. The org gives standard objects the first instant
- * of 1970 as their date, which counts as none.
+ * A deploy measures the date of a component where both listings around it hold the component, the org did not refuse
+ * to list its type, and each listing gives it a date. The date moved where the two dates differ, whatever Salesforce
+ * says of the component, and did not otherwise, unless Salesforce says that the deploy left the component as it was:
+ * then the deploy does not show whether it moves. The date moves where it moved with both deploys, and does not where
+ * it did not move with one of them. A component that both listings hold without a date has none. Otherwise it is not
+ * known. The org gives standard objects the first instant of 1970 as their date, which counts as none.
  *
  * What is printed follows the rule of `public-log.ts`: of the listing, for each type where something moved, how many
  * components the org lists, how many have a date of change, and how many dates moved; of a component of the fixture
  * project or a component whose file holds a changed part, its name, what Salesforce said of it, and whether its date
  * moved. No date is printed, and no name of another component.
  *
- * The step fails when the org cannot be listed, does not list the changed components or refuses to list their types,
- * a deploy fails, or the date of a changed component is not known. It ends with a warning where the date of one did
- * not move with a deploy that changed it. A component the org lists without a date is a result, and no warning.
+ * The step fails when the org cannot be listed, does not list the changed components or refuses to list their types
+ * or that of objects, a deploy fails, or the date of a changed component is not known. It ends with a warning where the
+ * date of one did not move with a deploy that changed it, and where Salesforce says that a deploy left one as it was,
+ * which another run would show again. A component the org lists without a date is a result, and no warning.
  *
  *   node --no-warnings packages/engine/test/live/measure-dates.ts
  */
@@ -103,6 +109,8 @@ interface Change {
   readonly marker: string;
   /** What else the manifest names with it, as `Type:FullName`: the component of its file and the other parts in it. */
   readonly alsoSent?: readonly string[];
+  /** How the manifest names it, as `Type:FullName`, where the listing names it otherwise, as it does a folder. */
+  readonly namedAs?: string;
 }
 
 const APPENDED = `// ${NOTE}`;
@@ -138,7 +146,7 @@ const marked = (type: string, fullName: string, path: string, tag: string, why: 
  * before the full stop of an error message.
  */
 const retold = (
-  one: Pick<Change, 'type' | 'fullName' | 'path' | 'sentAs' | 'why' | 'alsoSent'>,
+  one: Pick<Change, 'type' | 'fullName' | 'path' | 'sentAs' | 'why' | 'alsoSent' | 'namedAs'>,
   element: string,
   from: string,
 ): Change => {
@@ -270,6 +278,18 @@ export const CHANGES: readonly Change[] = [
   },
   retold(
     {
+      type: 'EmailFolder',
+      fullName: 'Billing',
+      path: 'email/Billing.emailFolder-meta.xml',
+      sentAs: 'email/Billing-meta.xml',
+      why: 'a folder of email templates',
+      namedAs: 'EmailTemplate:Billing',
+    },
+    'name',
+    'Billing',
+  ),
+  retold(
+    {
       type: 'ExternalCredential',
       fullName: 'Billing_Gateway_Auth',
       path: 'externalCredentials/Billing_Gateway_Auth.externalCredential-meta.xml',
@@ -357,39 +377,6 @@ export const CHANGES: readonly Change[] = [
     'description',
     'Enters invoices of the standard record type. Sees no credit note.',
   ),
-  retold(
-    {
-      type: 'PermissionSet',
-      fullName: 'Invoice_Viewer',
-      path: 'permissionsets/Invoice_Viewer.permissionset-meta.xml',
-      sentAs: 'permissionsets/Invoice_Viewer.permissionset',
-      why: 'a permission set, which gives access',
-    },
-    'description',
-    'Reads invoices and the accounts they bill, and every field of a tax code.',
-  ),
-  retold(
-    {
-      type: 'PermissionSetGroup',
-      fullName: 'Billing_Team',
-      path: 'permissionsetgroups/Billing_Team.permissionsetgroup-meta.xml',
-      sentAs: 'permissionsetgroups/Billing_Team.permissionsetgroup',
-      why: 'a permission set group, which gives access',
-    },
-    'description',
-    'Manages and reads invoices, and creates none: Invoice_No_Create mutes it.',
-  ),
-  retold(
-    {
-      type: 'MutingPermissionSet',
-      fullName: 'Invoice_No_Create',
-      path: 'mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml',
-      sentAs: 'mutingpermissionsets/Invoice_No_Create.mutingpermissionset',
-      why: 'a muting permission set, which gives access',
-    },
-    'label',
-    'Invoice No Create',
-  ),
 ];
 
 /** A component whose file holds a changed part, whose date is watched as well, and what it is. */
@@ -419,7 +406,7 @@ const flag = (value: unknown): boolean => value === true || value === 'true';
 
 /** What the manifest of each of the two deploys names, as `Type:FullName`, sorted. */
 export const SENT: readonly string[] = [
-  ...new Set(CHANGES.flatMap((one) => [idOf(one.type, one.fullName), ...(one.alsoSent ?? [])])),
+  ...new Set(CHANGES.flatMap((one) => [one.namedAs ?? idOf(one.type, one.fullName), ...(one.alsoSent ?? [])])),
 ].sort(byCodeUnit);
 
 /** The members a manifest names, as `Type:FullName`, sorted. */
@@ -694,8 +681,9 @@ async function listOrg(
 /** What Salesforce says of a component in its answer to a deploy. */
 type Said = 'changed' | 'unchanged' | 'unnamed';
 
-function saidOf(successes: readonly DeployMessage[], type: string, fullName: string): Said {
-  const found = successes.filter((one) => one.componentType === type && one.fullName === fullName);
+function saidOf(successes: readonly DeployMessage[], ids: readonly string[]): Said {
+  const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
+  const found = successes.filter((one) => ids.includes(idOf(textOf(one.componentType), textOf(one.fullName))));
   if (found.length === 0) return 'unnamed';
   return found.some((one) => flag(one.changed) || flag(one.created)) ? 'changed' : 'unchanged';
 }
@@ -737,9 +725,11 @@ function measureOf(
   const then = before.items.get(idOf(type, fullName));
   const now = after.items.get(idOf(type, fullName));
   if (then === undefined || now === undefined) return 'unlisted';
-  if (said === 'unchanged') return 'unchanged';
   if (then.at === null || now.at === null) return 'undated';
-  return then.at === now.at ? 'stayed' : 'moved';
+  // A date that moved is a result whatever Salesforce says. One that did not says nothing where the deploy, as
+  // Salesforce says, left the component as it was.
+  if (then.at !== now.at) return 'moved';
+  return said === 'unchanged' ? 'unchanged' : 'stayed';
 }
 
 function datesWords(withChange: Measure, withBack: Measure): string {
@@ -756,18 +746,20 @@ function datesWords(withChange: Measure, withBack: Measure): string {
 }
 
 /**
- * Whether the date moves with a change: with both deploys, not with one of them, not known, or never there. A date
- * that did not move with a deploy that changed the component says the most, and one that moved with both the least.
+ * Whether the date moves with a change: with both deploys, not with one of them, not known, not shown since
+ * Salesforce says that a deploy left the component as it was, or never there. A date that did not move with a deploy
+ * that changed the component says the most, and one that moved with both the least.
  */
-type Verdict = 'stays' | 'unknown' | 'undated' | 'moves';
+type Verdict = 'stays' | 'unknown' | 'unchanged' | 'undated' | 'moves';
 
-const RANK: readonly Verdict[] = ['stays', 'unknown', 'undated', 'moves'];
+const RANK: readonly Verdict[] = ['stays', 'unknown', 'unchanged', 'undated', 'moves'];
 
 const verdictOf = (withChange: Measure, withBack: Measure): Verdict => {
   const both = [withChange, withBack];
   if (both.includes('stayed')) return 'stays';
   if (both.every((one) => one === 'moved')) return 'moves';
-  return both.every((one) => one === 'moved' || one === 'undated') ? 'undated' : 'unknown';
+  if (both.every((one) => one === 'undated')) return 'undated';
+  return both.every((one) => one === 'moved' || one === 'unchanged') ? 'unchanged' : 'unknown';
 };
 
 /** Of two verdicts on components of one type, the one that says the most. */
@@ -783,25 +775,32 @@ interface Measured {
 }
 
 /** The lines on the changed components and the components of their files, the summary, and what is not known. */
-function verdictLines(log: PublicLog, measured: Measured): { lines: string[]; stays: string[]; unknown: string[] } {
+function verdictLines(
+  log: PublicLog,
+  measured: Measured,
+): { lines: string[]; stays: string[]; unknown: string[]; unchanged: string[] } {
   const { before, afterChange, afterBack, first, second } = measured;
   const lines: string[] = [];
   const stays: string[] = [];
   const unknown: string[] = [];
+  const unchanged: string[] = [];
   const byType = new Map<string, Verdict>();
-  const about = (type: string, fullName: string, said: boolean): [Measure, Measure, string] => {
-    const saidFirst = saidOf(first, type, fullName);
-    const saidSecond = saidOf(second, type, fullName);
+  const about = (type: string, fullName: string, said: boolean, namedAs?: string): [Measure, Measure, string] => {
+    // What Salesforce says of a folder is looked for under both of its names.
+    const ids = [idOf(type, fullName), ...(namedAs === undefined ? [] : [namedAs])];
+    const saidFirst = saidOf(first, ids);
+    const saidSecond = saidOf(second, ids);
     const withChange = measureOf(before, afterChange, type, fullName, said ? saidFirst : 'unnamed');
     const withBack = measureOf(afterChange, afterBack, type, fullName, said ? saidSecond : 'unnamed');
     return [withChange, withBack, `${datesWords(withChange, withBack)}. ${saidWords(saidFirst, saidSecond)}`];
   };
   for (const one of CHANGES) {
-    const [withChange, withBack, words] = about(one.type, one.fullName, true);
+    const [withChange, withBack, words] = about(one.type, one.fullName, true, one.namedAs);
     lines.push(`${one.type} ${one.fullName} (${one.why}): ${words}`);
     const verdict = verdictOf(withChange, withBack);
     if (verdict === 'stays') stays.push(`${one.type} ${one.fullName}`);
     if (verdict === 'unknown') unknown.push(`${one.type} ${one.fullName}`);
+    if (verdict === 'unchanged') unchanged.push(`${one.type} ${one.fullName}`);
     const was = byType.get(one.type);
     byType.set(one.type, was === undefined ? verdict : firstOf(was, verdict));
   }
@@ -820,10 +819,13 @@ function verdictLines(log: PublicLog, measured: Measured): { lines: string[]; st
       ? []
       : [`the date did not move with a deploy that changed it for ${listed(of('stays'))}`]),
     ...(of('undated').length === 0 ? [] : [`the org gives no date of change for ${listed(of('undated'))}`]),
+    ...(of('unchanged').length === 0
+      ? []
+      : [`Salesforce says a deploy left the component as it was for ${listed(of('unchanged'))}`]),
     ...(of('unknown').length === 0 ? [] : [`the date is not known for ${listed(of('unknown'))}`]),
   ];
   lines.push('', `Of the types of the changed components: ${parts.join('; ')}.`);
-  return { lines, stays, unknown };
+  return { lines, stays, unknown, unchanged };
 }
 
 export async function measureDates(
@@ -883,7 +885,9 @@ export async function measureDates(
 
     const before = await listOrg(log, api, 'before the change', counter);
     if (before === undefined) return;
-    const types = [...new Set([...CHANGES, ...PARENTS].map((one) => one.type))]
+    // The types of the changed components and the objects, as before record 0174. Where the org refuses to list the
+    // type of another component of `PARENTS`, only its line is not known.
+    const types = [...new Set([...CHANGES.map((one) => one.type), 'CustomObject'])]
       .filter((type) => before.refused.has(type))
       .sort(byCodeUnit);
     if (types.length > 0) {
@@ -954,7 +958,7 @@ export async function measureDates(
       if (to !== undefined) for (const line of moveLines(log, title, movesOf(from, to), isNamed)) log.say(line);
     }
     log.say('');
-    const { lines, stays, unknown } = verdictLines(log, {
+    const { lines, stays, unknown, unchanged } = verdictLines(log, {
       before,
       afterChange,
       afterBack,
@@ -966,6 +970,11 @@ export async function measureDates(
     if (stays.length > 0) {
       log.say(
         `::warning::The date of ${listed(stays)} did not move with a deploy that changed ${stays.length === 1 ? 'it' : 'them'}. Record 0106 retrieves such a type every time.`,
+      );
+    }
+    if (unchanged.length > 0) {
+      log.say(
+        `::warning::Salesforce says that a deploy left ${listed(unchanged)} as ${unchanged.length === 1 ? 'it was' : 'they were'}, so this run does not show whether ${unchanged.length === 1 ? 'its date moves' : 'their dates move'} with a change, and a refresh does not take such a type over. Run the step again where an earlier run stopped between its two deploys.`,
       );
     }
     if (unknown.length > 0) {

@@ -7,7 +7,8 @@
  *    components the step changes as the repository holds them: one that holds a change already shows that a run
  *    before stopped between its two deploys, and nothing is sent.
  * 2. It deploys the components of the step "dates" changed (`CHANGES` and `changeZips` of `measure-dates.ts`): one of
- *    each type of the project that a refresh could take over, and two fields (decision record 0174).
+ *    each type of the project that a refresh could take over but three that give access, and two fields (decision
+ *    record 0174).
  * 3. It takes a second snapshot, which refreshes the first: it takes over each class and Lightning web component that
  *    the org lists with the id and the date of change it had, and retrieves everything else.
  * 4. It takes a whole snapshot (`full`).
