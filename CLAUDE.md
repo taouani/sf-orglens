@@ -57,11 +57,11 @@ These rules come from the maintainer and apply to every phase.
   before (`packages/engine/test/live/measure-dates.ts`, decision records 0106, 0174 and 0176). It sends the other
   files of each as they are, of an object only the changed parts, and the files of the labels and of the workflow
   rules of one object whole. A third tool sends 23 of them, all but the permission sets and their group, in the same
-  two deploys around a refresh of a snapshot of the test org, and only where the org holds those 23 as the project
-  does (`packages/engine/test/live/refresh-org.ts`, decision records 0133 and 0176). A fourth tool asks the test org
-  to validate the deletes and the changes of type of the history of the project (`fixtures/history`) without making
-  them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision record 0107): Salesforce checks such a
-  deploy as it would one that is made, and makes nothing of it.
+  two deploys around two refreshes and two whole snapshots of the test org, and only where the org holds those 23 as
+  the project does (`packages/engine/test/live/refresh-org.ts`, decision records 0133, 0176 and 0177). A fourth tool
+  asks the test org to validate the deletes and the changes of type of the history of the project (`fixtures/history`)
+  without making them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision record 0107): Salesforce
+  checks such a deploy as it would one that is made, and makes nothing of it.
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
   Salesforce library renews an expired login, it asks the org about the org itself. Decision record 0031 names those
   requests, and a test pins them. Through the Tooling API the engine queries three objects:
@@ -324,6 +324,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   that did not come back so, with its type in `details.types`. It counts for no answer.
   The note `ACCESS_RETRIEVED` says what was asked for, how many translations came back, and how long it took, and is
   written last: a snapshot that holds it does not make the retrieves again, and one that is continued without it does.
+  A refresh that took the four types over asks only for the translations, keeps the `FLOW_ACCESS_UNKNOWN` of the
+  snapshot before, and its note says so (decision record 0177).
 - `orglens access <component>` answers who is given access to a component in one snapshot (`api/access.ts`,
   `engines/access.ts`, decision record 0131), from the store: the profiles and the permission sets whose references
   `grants` name it, each permission set group that holds such a set, and what the muting permission sets of the group
@@ -674,11 +676,17 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the profile, decision record 0175) that the org lists with the id and the date it listed it with then, a date that
   is one, that the snapshot before retrieved under that name and that is of no installed package, is taken over with
   the files the snapshot before holds of it and not retrieved (`inventory_item.taken_over`,
-  `snapshot.refreshed_from`). Every other component is retrieved, the objects with their parts, the labels, the
-  workflow rules and the permissions too, and the analysis runs over the whole snapshot. The chunks are planned of
-  what is not taken over (decision record 0165). The take-over is written with the plan of the chunks, with the note
-  `SNAPSHOT_REFRESHED`, so a snapshot that is continued keeps it. `--full` takes a whole snapshot, and gives up a
-  refresh that was interrupted.
+  `snapshot.refreshed_from`). The profiles, permission sets, their groups and the muting permission sets are taken
+  over all together and not retrieved again, where the snapshot before holds `ACCESS_RETRIEVED` and no
+  `ACCESS_INCOMPLETE`, the org lists each of them with the id and the date it listed it with then, and lists what they
+  can give access to, the fields, the definitions of flows and the installed packages as it did then, by name and id,
+  and a package also by its date (`takenOverSince`, decision record 0177). A refresh whose chunks then retrieved other
+  components they can give access to than the snapshot before retrieves them after all (`retrievedApart`). Otherwise
+  all are retrieved again, and `SNAPSHOT_REFRESHED` says why (`details.access`). The translations are retrieved every
+  time. Every other component is retrieved, the objects with their parts, the labels and the workflow rules too, and
+  the analysis runs over the whole snapshot. The chunks are planned of what is not taken over (decision record 0165).
+  The take-over is written with the plan of the chunks, with the note `SNAPSHOT_REFRESHED`, so a snapshot that is
+  continued keeps it. `--full` takes a whole snapshot, and gives up a refresh that was interrupted.
 - Component keys never contain the org, the source or the snapshot.
 - Every reference carries its origin, a confidence tier (`confirmed`, `probable`, `possible`) and a source location.
 

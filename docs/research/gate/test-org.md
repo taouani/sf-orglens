@@ -475,3 +475,66 @@ give access to among them, and asks for the descriptions of the objects, as a wh
 0150 makes the retrieve of the permissions only where something that gives access changed, but the step `refresh`
 changes the profile `Billing_Clerk` each time, so its tools change with step 3. No snapshot of the step asks the
 Dependency API, so step 4 does not change its times.
+
+## 13. Run 63: the dates of the four types that give access (record 0176)
+
+Run 63 ran the step `dates` on 11 December 2026 at 18:11 UTC, at `da7dd5f`, which holds record
+[0176](../../adr/0176-the-step-dates-changes-the-permission-sets-and-their-group.md): the step changes 26 components,
+the 23 of run 60, the permission set `Invoice_Manager`, the muting permission set `Invoice_No_Create` and the group
+`Billing_Team`, which holds both permission sets and the muting permission set.
+
+**The deploys** `[run 63]`. Both ended as `Succeeded`, after 25 and 32 seconds: 29 components counted and deployed each
+time, of which 27 changed and 2 as they were, with no error. Whether Salesforce calculated the group again is not in
+the log, and no deploy was refused or delayed by it. The org listed 1,818 components of 336 types, 916 with a date of
+change, in each of the three listings, and refused to list `ContentWorkspace` each time.
+
+**The dates** `[run 63]`. 26 dates moved from each listing to the next, and no component got a new id, came or went.
+The dates of `MutingPermissionSet`, `PermissionSet`, `PermissionSetGroup` and `Profile` moved with both deploys, and
+Salesforce named each changed in both answers. The other types moved as in run 60: the date of the global value set
+`Billing_Region` again did not move, the record of custom metadata has no date, and the date of the object `Invoice__c`
+did not move with its parts. The org listed 45 profiles, 8 permission sets, 23 groups and 1 muting permission set, each
+with a date. The step asked the org 1,032 times and took 82.4 seconds.
+
+**What it changes** `[my reading]`. Each of the four types shows its date to move with a change of its own, as step 3
+of record [0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md) needs. The three changed in one deploy,
+so the run does not tell the date of the group moving with its own change from one moving with a change of a set it
+holds (record 0176, point 3). Step 3 retrieves the four types together where one of them changed, so that does not
+matter to it.
+
+## 14. Run 64: what takes the time of a refresh (record 0176)
+
+Run 64 ran the step `refresh` on 11 December 2026 at 18:13 UTC, at `da7dd5f`, the first run that prints how long each
+part of a snapshot took.
+
+**The snapshots** `[run 64]`. Each was `partial`, and the org listed 1,818 components each time. The 23 components were
+deployed changed, 26 in all, in 13 seconds, and back in 19. As in run 62, the refresh took over 148 components, the 41
+other components of the fixture project of the types a refresh takes over among them, and retrieved each of the 23
+changed ones, which hold their change and are the same as in the whole snapshot. Both hold 5,206 files, and the
+analysis of each has 5,360 components and 32,511 references. Only the component of the type `CleanDataService` differs
+between the refresh and the whole snapshot, in one path, which the org handed out otherwise in the first and the whole
+snapshot, as in run 62 (section 12), and the step printed its warning.
+
+**The times** `[run 64]`. In seconds, for the first snapshot, the refresh and the whole snapshot:
+
+| Part                                                         | First | Refresh | Whole |
+| ------------------------------------------------------------ | ----: | ------: | ----: |
+| To open the workspace and log in                             |   0.2 |     0.4 |   0.4 |
+| To list the org                                              |   5.0 |     5.3 |   7.4 |
+| To plan the chunks, store the listing and take over files    |   0.0 |     0.1 |   0.0 |
+| To retrieve the chunks                                       | 115.3 |   148.0 |  77.2 |
+| To retrieve the access components and translations again     | 108.7 |   105.0 |  98.7 |
+| To describe and list the objects and end the snapshot        |  17.1 |    17.2 |  11.3 |
+| To analyse and store                                         |   1.8 |     1.3 |   1.2 |
+| In all                                                       | 248.1 |   277.3 | 196.2 |
+
+The refresh retrieved 1,312 components by name in 2 chunks, and the whole snapshot 1,460 in 2 chunks.
+
+**What it changes** `[my reading]`. The retrieve of the four types with what they can give access to, and of the
+translations, takes about 100 seconds of every snapshot of the test org, about half of the whole snapshot. Step 3 of
+record 0150 spares the retrieve of the four types where nothing that gives access changed (record
+[0177](../../adr/0177-a-refresh-takes-over-the-access-components.md)). The translations are still retrieved, and no run
+measured the two apart, so the saving is less than the 100 seconds by an amount not known. The refresh took longer than the whole snapshot
+in its chunks alone, though it asked for fewer components: 148.0 seconds against 77.2. Why is not known
+`[unverified]`. The refresh came right after the deploy of the changed files, and the whole snapshot after the refresh,
+as in runs 56 and 62. The step of record 0177 takes a second refresh, in which nothing changed, and a second whole
+snapshot after it, which compares two snapshots that no deploy comes right before.

@@ -3898,7 +3898,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             code: 'SNAPSHOT_REFRESHED',
             message:
               'The snapshot refreshes snapshot #1. 13 components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 12 of the type ApexClass and 1 of the type ApexTrigger. What else the org lists was retrieved.',
-            details: { snapshot: 1, takenOver: 13, types: { ApexClass: 12, ApexTrigger: 1 } },
+            details: { snapshot: 1, takenOver: 13, types: { ApexClass: 12, ApexTrigger: 1 }, access: 'none' },
           },
           {
             severity: 'info',

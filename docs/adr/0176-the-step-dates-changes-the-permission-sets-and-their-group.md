@@ -8,6 +8,9 @@
 - Changes: [0174](0174-the-step-dates-changes-a-component-of-each-type-of-the-project.md), point 3, which left the
   permission set, its group and the muting permission set to step 3, and [0033](0033-the-test-org.md), in what the test
   org is sent and what the step "refresh" prints
+- Changed by: [0177](0177-a-refresh-takes-over-the-access-components.md), point 9: the step "refresh" takes a second
+  refresh, of the whole snapshot, in which nothing changed, and a second whole snapshot, and still sends the 23 without
+  the three
 
 ## Context
 

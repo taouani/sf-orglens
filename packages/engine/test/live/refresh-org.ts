@@ -10,13 +10,17 @@
  *    one of each type of the project that a refresh could take over but the permission sets and their group, and two
  *    fields (decision records 0174 and 0176).
  * 3. It takes a second snapshot, which refreshes the first: it takes over each component of `DATED_TYPES` that the org
- *    lists with the id and the date of change it had, and retrieves everything else.
+ *    lists with the id and the date of change it had, and retrieves everything else. The profile changed, so it
+ *    retrieves the four types that give access again.
  * 4. It takes a whole snapshot (`full`).
- * 5. It logs in again and deploys them as the repository holds them. That is sent whatever became of the steps
+ * 5. It takes a second refresh, of the whole snapshot, in which nothing changed in the org since: it takes over the
+ *    components of `DATED_TYPES` and the four types that give access (decision record 0177).
+ * 6. It takes a second whole snapshot.
+ * 7. It logs in again and deploys them as the repository holds them. That is sent whatever became of the steps
  *    before it, once the deploy of the changed files was begun. If the step stops in between, the next deploy of the
  *    fixture project puts them back.
  *
- * None of the three snapshots asks the Dependency API: the step "read" holds the analysis against it. Each asks the org
+ * None of the five snapshots asks the Dependency API: the step "read" holds the analysis against it. Each asks the org
  * to describe its objects, which the analysis reads.
  *
  * The refresh is then held against the whole snapshot: the files by their paths and contents, the coverage of each
@@ -27,17 +31,21 @@
  * first and the whole snapshot differ too is the org's, which changed the component between them, and the run does not
  * show pass mark 4 for it: the step ends with a warning. Each changed component must be in the refresh as changed, and
  * must have been retrieved: one of the types it takes over, since its date moved with the change in runs 39 and 60
- * (decision record 0175), and every other since it takes over no other type. The refresh must take something over, and
- * each other component of the fixture project of those types is expected to be taken over: one that is not is a
- * warning.
+ * (decision record 0175), and every other since it takes over no other type but the four that give access, which it
+ * retrieves again where one of them changed, as the profile did. The refresh must take something over, and each other
+ * component of the fixture project of those types is expected to be taken over: one that is not is a warning. The
+ * second refresh is held against the second whole snapshot in the same way, with the first whole snapshot in the place
+ * of the first snapshot, and must take over the four types that give access. Its time is held against that of the
+ * second whole snapshot, which pass mark 6 of the gate asks to be longer once the four steps of record 0150 are built:
+ * a refresh that is not faster is a warning.
  *
  * What is printed follows the rule of `public-log.ts`: times, numbers, codes, names of metadata types, and names and
  * paths of the fixture project. A component of the org outside the project is counted by its type and never named.
  *
  * The deploys run no test, all or nothing, and the step waits 10 minutes at most for each. Nothing is sent once 20
- * minutes have passed, the whole snapshot is not taken once 45 have passed, and a snapshot is not waited for once 60
- * have passed, so that the files are sent back within the 75 minutes of the step in the workflow. A snapshot that is
- * not waited for goes on until the process ends, 5 seconds after the last line was sent.
+ * minutes have passed, no snapshot after the refresh is taken once 45 have passed, and a snapshot is not waited for
+ * once 60 have passed, so that the files are sent back within the 75 minutes of the step in the workflow. A snapshot
+ * that is not waited for goes on until the process ends, 5 seconds after the last line was sent.
  *
  *   node --no-warnings packages/engine/test/live/refresh-org.ts
  */
@@ -64,7 +72,7 @@ import { failureLines, fixtureComponents, fixtureFiles, loginEnvironment, SOURCE
 const DEPLOY_MS = 10 * 60_000;
 /** Nothing is sent once this much time has passed since the start of the step. */
 const SEND_UNTIL_MS = 20 * 60_000;
-/** The whole snapshot is not taken once this much time has passed, so that the files are sent back in time. */
+/** No snapshot after the refresh is taken once this much time has passed, so that the files are sent back in time. */
 const WHOLE_UNTIL_MS = 45 * 60_000;
 /** A snapshot is not waited for once this much time has passed, so that the deploy back keeps its 10 minutes. */
 const WAIT_UNTIL_MS = 60 * 60_000;
@@ -86,6 +94,59 @@ const minutes = (ms: number): string => plural(Math.round(ms / 60_000), 'minute'
 const idOf = (type: string, fullName: string): string => `${type}:${fullName}`;
 const listed = (items: readonly string[]): string =>
   items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1] ?? ''}`;
+
+/** The four types that give access, as the note of a refresh names them. */
+const FOUR = 'the profiles, permission sets, permission set groups and muting permission sets';
+
+/**
+ * Why a refresh retrieved the four types that give access again, by `accessWhy` of its note `SNAPSHOT_REFRESHED`
+ * (decision record 0177), with what to name first.
+ */
+const ACCESS_WHY: Readonly<Record<string, (first: string) => string>> = {
+  'not-retrieved-before': (first) =>
+    `the snapshot it refreshes did not retrieve them whole, or does not hold ${first} as the org lists it`,
+  'not-listed': (first) => `the org did not list ${first} as it did for the snapshot it refreshes`,
+  changed: (first) => `the org lists ${first} with another id or date of change`,
+  'added-or-removed': (first) =>
+    `the org lists ${first}, which it did not list for the snapshot it refreshes, or no longer lists it, or lists it with another id or date`,
+  'retrieved-apart': (first) =>
+    `only one of the refresh and the snapshot it refreshes retrieved ${first}, which they can give access to`,
+};
+
+/**
+ * What a refresh did with the four types that give access, as its note says it (decision record 0177): a component it
+ * names first is named where it is of the fixture project and its name holds no word of the login, and counted by its
+ * type otherwise.
+ */
+export function accessLine(
+  log: PublicLog,
+  what: string,
+  details: Readonly<Record<string, unknown>>,
+  fixture: ReadonlySet<string>,
+): string {
+  const kind = details['access'];
+  if (kind === 'taken-over') return `${what} took over ${FOUR}, and did not retrieve them again.`;
+  if (kind === 'none') return `${what} found none of ${FOUR} in the org.`;
+  const why = details['accessWhy'];
+  const first = details['accessFirst'];
+  const reason = typeof why === 'string' ? ACCESS_WHY[why] : undefined;
+  if (kind !== 'retrieved' || reason === undefined || typeof first !== 'string') {
+    return `${what} does not say whether it took over ${FOUR}.`;
+  }
+  const space = first.indexOf(' ');
+  const type = space === -1 ? first : first.slice(0, space);
+  const name = space === -1 ? null : first.slice(space + 1);
+  const typeName = log.name(type) ?? 'a type whose name is not shown';
+  const shown =
+    name === null
+      ? `the type ${typeName}`
+      : !fixture.has(idOf(type, name))
+        ? `a component of the type ${typeName} outside the fixture project`
+        : log.clean(name)
+          ? `${type} ${name}`
+          : `a component of the type ${typeName} of the fixture project`;
+  return `${what} retrieved ${FOUR} again: ${reason(shown)}.`;
+}
 
 /** What planned the chunks of a snapshot: the sizes of a snapshot before it, or the estimates (decision record 0165). */
 function sizedBy(report: CoverageReport): string {
@@ -162,7 +223,9 @@ async function heldOf(store: Store, snapshotId: number): Promise<Held> {
       .map((row) => idOf(String(row['type']), String(row['full_name']))),
   );
   if (takenOver.size === 0) return { files, takenOver, takenOverPaths: new Set() };
-  const resolution = await resolveTypes(snapshotTree(store, snapshotId), DATED_TYPES);
+  // Of `DATED_TYPES`, and of the four types that give access where the refresh took them over (decision record 0177).
+  const types = [...new Set([...takenOver].map((id) => id.slice(0, id.indexOf(':'))))];
+  const resolution = await resolveTypes(snapshotTree(store, snapshotId), types);
   const takenOverPaths = new Set(
     resolution.components
       .filter((component) => takenOver.has(idOf(component.type, component.fullName)))
@@ -209,19 +272,37 @@ export interface Compared {
   readonly notRead: readonly { readonly type: string; readonly fullName: string }[];
 }
 
+/** How the lines name the three snapshots that are held against each other. */
+export interface Words {
+  readonly first: string;
+  readonly refresh: string;
+  readonly whole: string;
+}
+
+const FIRST_PAIR: Words = { first: 'the first', refresh: 'the refresh', whole: 'the whole snapshot' };
+/** The second refresh, of the whole snapshot, held against the whole snapshot after it (decision record 0177). */
+const SECOND_PAIR: Words = {
+  first: 'the first whole snapshot',
+  refresh: 'the second refresh',
+  whole: 'the second whole snapshot',
+};
+
 /**
  * Holds the refresh against the whole snapshot, with the first snapshot to tell the refresh from the org. `refresh`
  * is the comparison of the whole snapshot with the refresh, `org` that of the first snapshot with the whole one.
  * Returns the lines, the differences that are the refresh's fault, and those of what the org changed between the first
- * and the whole snapshot, each as a short text that may be printed.
+ * and the whole snapshot, each as a short text that may be printed. `words` names the three in the lines.
  */
 export function heldAgainstWhole(
   log: PublicLog,
   snapshots: { readonly first: Side; readonly refresh: Side; readonly whole: Side },
   compared: { readonly refresh: Compared; readonly org: Compared },
   fixture: ReadonlySet<string>,
+  words: Words = FIRST_PAIR,
 ): { lines: string[]; faults: string[]; others: string[] } {
   const { first, refresh, whole } = snapshots;
+  const w = words;
+  const firstAndWhole = `${w.first} and ${w.whole}`;
   const faults: string[] = [];
   const others: string[] = [];
   const lines: string[] = [];
@@ -238,7 +319,7 @@ export function heldAgainstWhole(
   const alike = retrieved.filter((path) => first.held.files.get(path) === whole.held.files.get(path));
   const byOrg = retrieved.filter((path) => first.held.files.get(path) !== whole.held.files.get(path));
   lines.push(
-    `Files: the refresh holds ${String(refresh.held.files.size)}, the whole snapshot ${String(whole.held.files.size)}. ${plural(differ.length, 'path differs in content or is held by one of them only', 'paths differ in content or are held by one of them only')}: ${String(ofTakenOver.length)} of components the refresh took over, ${String(alike.length)} that the first and the whole snapshot hold alike, ${String(byOrg.length)} that the org handed out otherwise in the first and the whole snapshot.`,
+    `Files: ${w.refresh} holds ${String(refresh.held.files.size)}, ${w.whole} ${String(whole.held.files.size)}. ${plural(differ.length, 'path differs in content or is held by one of them only', 'paths differ in content or are held by one of them only')}: ${String(ofTakenOver.length)} of components ${w.refresh} took over, ${String(alike.length)} that ${firstAndWhole} hold alike, ${String(byOrg.length)} that the org handed out otherwise in ${firstAndWhole}.`,
   );
   const shownPaths = (list: readonly string[]): string => {
     const named = list.filter((path) => fixturePaths.has(path) && log.clean(path));
@@ -249,10 +330,10 @@ export function heldAgainstWhole(
       ...(rest > 0 ? [`${plural(rest, 'path', 'paths')} outside the fixture project`] : []),
     ].join(', ');
   };
-  if (ofTakenOver.length > 0) faults.push(`files of components the refresh took over: ${shownPaths(ofTakenOver)}`);
-  if (alike.length > 0) faults.push(`files that the first and the whole snapshot hold alike: ${shownPaths(alike)}`);
+  if (ofTakenOver.length > 0) faults.push(`files of components ${w.refresh} took over: ${shownPaths(ofTakenOver)}`);
+  if (alike.length > 0) faults.push(`files that ${firstAndWhole} hold alike: ${shownPaths(alike)}`);
   if (byOrg.length > 0) {
-    others.push(`files the org handed out otherwise in the first and the whole snapshot: ${shownPaths(byOrg)}`);
+    others.push(`files the org handed out otherwise in ${firstAndWhole}: ${shownPaths(byOrg)}`);
   }
 
   // The coverage of each type and the status.
@@ -265,27 +346,28 @@ export function heldAgainstWhole(
   const typeName = (type: string): string => log.name(type) ?? 'a type whose name is not shown';
   lines.push(
     types.length === 0
-      ? 'Coverage: each type is listed, retrieved and analysed as in the whole snapshot.'
-      : `Coverage: ${plural(types.length, 'type differs', 'types differ')} from the whole snapshot: ${listed(types.map(typeName))}.`,
+      ? `Coverage: each type is listed, retrieved and analysed as in ${w.whole}.`
+      : `Coverage: ${plural(types.length, 'type differs', 'types differ')} from ${w.whole}: ${listed(types.map(typeName))}.`,
   );
-  const ofDated = types.filter((type) => DATED_TYPES.includes(type));
-  const coverageAlike = types.filter((type) => !DATED_TYPES.includes(type) && before.get(type) === after.get(type));
-  const coverageByOrg = types.filter((type) => !DATED_TYPES.includes(type) && before.get(type) !== after.get(type));
-  if (ofDated.length > 0) faults.push(`the coverage of ${listed(ofDated)}, which the refresh took over`);
+  // The types a refresh takes over, and those of what it took over: the four types that give access (record 0177).
+  const ofTypesTaken = new Set([
+    ...DATED_TYPES,
+    ...[...refresh.held.takenOver].map((id) => id.slice(0, id.indexOf(':'))),
+  ]);
+  const ofDated = types.filter((type) => ofTypesTaken.has(type));
+  const coverageAlike = types.filter((type) => !ofTypesTaken.has(type) && before.get(type) === after.get(type));
+  const coverageByOrg = types.filter((type) => !ofTypesTaken.has(type) && before.get(type) !== after.get(type));
+  if (ofDated.length > 0) faults.push(`the coverage of ${listed(ofDated)}, which ${w.refresh} took over`);
   if (coverageAlike.length > 0) {
-    faults.push(
-      `the coverage of ${listed(coverageAlike.map(typeName))}, which the first and the whole snapshot have alike`,
-    );
+    faults.push(`the coverage of ${listed(coverageAlike.map(typeName))}, which ${firstAndWhole} have alike`);
   }
   if (coverageByOrg.length > 0) {
-    others.push(
-      `the coverage of ${listed(coverageByOrg.map(typeName))}, which the first and the whole snapshot differ in`,
-    );
+    others.push(`the coverage of ${listed(coverageByOrg.map(typeName))}, which ${firstAndWhole} differ in`);
   }
   const statuses = [refresh.report.snapshot.status, whole.report.snapshot.status].map(
     (status) => log.name(status) ?? 'a state that is not shown',
   );
-  lines.push(`Status: the refresh is ${statuses[0] ?? ''}, the whole snapshot ${statuses[1] ?? ''}.`);
+  lines.push(`Status: ${w.refresh} is ${statuses[0] ?? ''}, ${w.whole} ${statuses[1] ?? ''}.`);
   if (refresh.report.snapshot.status !== whole.report.snapshot.status) {
     faults.push('the status, so that the run does not show what the two hold alike');
   }
@@ -295,7 +377,7 @@ export function heldAgainstWhole(
     report.analysis === null
       ? 'nothing, since it was not analysed'
       : `${plural(report.analysis.components, 'component', 'components')} and ${plural(report.analysis.references, 'reference', 'references')}`;
-  lines.push(`Analysis: of the refresh ${found(refresh.report)}, of the whole snapshot ${found(whole.report)}.`);
+  lines.push(`Analysis: of ${w.refresh} ${found(refresh.report)}, of ${w.whole} ${found(whole.report)}.`);
   if (refresh.report.analysis === null || whole.report.analysis === null) {
     faults.push('the analysis, which one of them does not have');
   } else if (
@@ -332,14 +414,14 @@ export function heldAgainstWhole(
     ].join(', ');
   };
   lines.push(
-    `Comparison: the org changed ${plural(orgChanged.size, 'component', 'components')} between the first and the whole snapshot${orgChanged.size === 0 ? '' : `: ${shownComponents(compared.org.components)}`}.`,
+    `Comparison: the org changed ${plural(orgChanged.size, 'component', 'components')} between ${firstAndWhole}${orgChanged.size === 0 ? '' : `: ${shownComponents(compared.org.components)}`}.`,
   );
   lines.push(
     components.length === 0
-      ? 'Comparison: the engine finds no component that differs between the refresh and the whole snapshot.'
-      : `Comparison: the engine finds ${plural(components.length, 'component that differs', 'components that differ')} between the refresh and the whole snapshot: ${String(tookOver.length)} the refresh took over, ${String(bothAlike.length)} both retrieved that the org did not change, ${String(bothByOrg.length)} both retrieved that the org changed.`,
+      ? `Comparison: the engine finds no component that differs between ${w.refresh} and ${w.whole}.`
+      : `Comparison: the engine finds ${plural(components.length, 'component that differs', 'components that differ')} between ${w.refresh} and ${w.whole}: ${String(tookOver.length)} ${w.refresh} took over, ${String(bothAlike.length)} both retrieved that the org did not change, ${String(bothByOrg.length)} both retrieved that the org changed.`,
   );
-  if (tookOver.length > 0) faults.push(`components the refresh took over: ${shownComponents(tookOver)}`);
+  if (tookOver.length > 0) faults.push(`components ${w.refresh} took over: ${shownComponents(tookOver)}`);
   if (bothAlike.length > 0) {
     faults.push(`components both retrieved that the org did not change: ${shownComponents(bothAlike)}`);
   }
@@ -487,7 +569,7 @@ export async function refreshOrg(
 
   try {
     log.say(
-      'A refresh of a snapshot of the test org after components of the fixture project changed (decision records 0106, 0133, 0174 and 0176)',
+      'A refresh of a snapshot of the test org after components of the fixture project changed (decision records 0106, 0133, 0174, 0176 and 0177)',
     );
     for (const one of REFRESH_CHANGES) log.say(`- ${one.type} ${one.fullName} (${one.path}): ${one.what}.`);
 
@@ -536,15 +618,25 @@ export async function refreshOrg(
     }
     let refresh: Taken | undefined;
     let whole: Taken | undefined;
+    let again: Taken | undefined;
+    let wholeAgain: Taken | undefined;
+    const wholeUntilMs = options.wholeUntilMs ?? WHOLE_UNTIL_MS;
+    /** Whether it is too late for another snapshot, so that the files are sent back in time. Says so where it is. */
+    const tooLate = (what: string): boolean => {
+      if (Date.now() - started < wholeUntilMs) return false;
+      log.fail([
+        `${what} was not taken: ${minutes(wholeUntilMs)} have passed since the start of the step, and the files are sent back first.`,
+      ]);
+      return true;
+    };
     if (sent?.succeeded === true) {
       refresh = await take('The refresh', false);
-      const wholeUntilMs = options.wholeUntilMs ?? WHOLE_UNTIL_MS;
-      if (refresh !== undefined && Date.now() - started >= wholeUntilMs) {
-        log.fail([
-          `The whole snapshot was not taken: ${minutes(wholeUntilMs)} have passed since the start of the step, and the files are sent back first.`,
-        ]);
-      } else if (refresh !== undefined) {
-        whole = await take('The whole snapshot', true);
+      if (refresh !== undefined && !tooLate('The whole snapshot')) whole = await take('The whole snapshot', true);
+      // A refresh of the whole snapshot, in which nothing changed in the org since, and a whole snapshot after it, before
+      // the files are sent back (step 3 of record 0150, decision record 0177).
+      if (whole !== undefined && !tooLate('The second refresh')) again = await take('The second refresh', false);
+      if (again !== undefined && !tooLate('The second whole snapshot')) {
+        wholeAgain = await take('The second whole snapshot', true);
       }
     }
 
@@ -579,125 +671,168 @@ export async function refreshOrg(
     } else {
       for (const line of sentBack.lines) log.say(line);
     }
-    if (refresh === undefined || whole === undefined) return { abandoned };
 
-    // What the refresh took over, and the changed components.
-    log.say('');
-    const refreshed = refresh.report.issues.find((issue) => issue.code === 'SNAPSHOT_REFRESHED');
-    if (refresh.report.snapshot.refreshedFrom !== first.report.snapshot.id || refreshed === undefined) {
-      const notRefreshed = refresh.report.issues.find((issue) => issue.code === 'SNAPSHOT_NOT_REFRESHED');
-      const given = notRefreshed?.details['reason'];
-      const reason = typeof given === 'string' ? NOT_REFRESHED[given] : undefined;
-      log.fail([
-        `The second snapshot did not refresh the first${reason === undefined ? '' : `: ${reason}`}. Nothing is held against the whole snapshot.`,
-      ]);
-      return { abandoned };
-    }
-    const types = Object.entries((refreshed.details['types'] ?? {}) as Record<string, unknown>).map(
-      ([type, count]) => `${log.name(type) ?? 'a type whose name is not shown'} ${log.count(count)}`,
-    );
-    log.say(
-      `The refresh took over ${plural(refresh.report.snapshot.takenOver, 'component', 'components')}${types.length === 0 ? '' : ` (${types.join(', ')})`}. It took ${seconds(refresh.ms)} s, the whole snapshot ${seconds(whole.ms)} s.`,
-    );
-
-    const ids = {
-      first: first.report.snapshot.id,
-      refresh: refresh.report.snapshot.id,
-      whole: whole.report.snapshot.id,
-    };
-    const held = await reading('The three snapshots could not be read', async (store) => ({
-      first: await heldOf(store, ids.first),
-      refresh: await heldOf(store, ids.refresh),
-      whole: await heldOf(store, ids.whole),
-      texts: changedFilesOf(store, ids.refresh),
-    }));
-    if (held === undefined) return { abandoned };
-
-    const missed: string[] = [];
-    for (const one of REFRESH_CHANGES) {
-      const id = idOf(one.type, one.fullName);
-      const takenOver = held.refresh.takenOver.has(id);
-      const holdsChange = held.texts.get(one.path)?.includes(one.marker) === true;
-      const asWhole = held.refresh.files.get(one.path) === held.whole.files.get(one.path);
-      log.say(
-        `- ${one.type} ${one.fullName}: ${takenOver ? 'taken over' : 'retrieved'}; its file ${holdsChange ? 'holds' : 'does not hold'} the change, and ${asWhole ? 'is the same as' : 'differs from'} the whole snapshot.`,
+    /**
+     * Holds a refresh against the whole snapshot after it, with the snapshot it refreshes to tell the refresh from the
+     * org, and prints what it finds. The first refresh is held to the changes the step sent, and the second, of the
+     * whole snapshot in which nothing changed since, to taking over the four types that give access and to its time
+     * (decision record 0177).
+     */
+    const holdRefresh = async (pair: {
+      readonly before: Taken;
+      readonly refresh: Taken;
+      readonly whole: Taken;
+      readonly words: Words;
+      readonly second: boolean;
+    }): Promise<void> => {
+      const { before, words } = pair;
+      const Refresh = `T${words.refresh.slice(1)}`;
+      const mark = pair.second ? 'pass mark 6 of the gate' : 'pass mark 4 of Phase 4';
+      log.say('');
+      const refreshed = pair.refresh.report.issues.find((issue) => issue.code === 'SNAPSHOT_REFRESHED');
+      if (pair.refresh.report.snapshot.refreshedFrom !== before.report.snapshot.id || refreshed === undefined) {
+        const notRefreshed = pair.refresh.report.issues.find((issue) => issue.code === 'SNAPSHOT_NOT_REFRESHED');
+        const given = notRefreshed?.details['reason'];
+        const reason = typeof given === 'string' ? NOT_REFRESHED[given] : undefined;
+        log.fail([
+          `${pair.second ? 'The second refresh did not refresh the first whole snapshot' : 'The second snapshot did not refresh the first'}${reason === undefined ? '' : `: ${reason}`}. Nothing is held against ${words.whole}.`,
+        ]);
+        return;
+      }
+      const types = Object.entries((refreshed.details['types'] ?? {}) as Record<string, unknown>).map(
+        ([type, count]) => `${log.name(type) ?? 'a type whose name is not shown'} ${log.count(count)}`,
       );
-      if (takenOver || !holdsChange || !asWhole) missed.push(`${one.type} ${one.fullName}`);
-    }
-    // Every other component of the fixture project of the types a refresh takes over kept its id and its date.
-    const unchanged = fixtureComponents().filter(
-      (one) =>
-        DATED_TYPES.includes(one.type) &&
-        !REFRESH_CHANGES.some((change) => change.type === one.type && change.fullName === one.fullName),
-    );
-    const notTakenOver = unchanged.filter((one) => !held.refresh.takenOver.has(idOf(one.type, one.fullName)));
-    log.say(
-      `Of the other ${plural(unchanged.length, 'component', 'components')} of the fixture project of the types a refresh takes over, the refresh took over ${String(unchanged.length - notTakenOver.length)}.`,
-    );
+      log.say(
+        `${Refresh} took over ${plural(pair.refresh.report.snapshot.takenOver, 'component', 'components')}${types.length === 0 ? '' : ` (${types.join(', ')})`}. It took ${seconds(pair.refresh.ms)} s, ${words.whole} ${seconds(pair.whole.ms)} s.`,
+      );
+      log.say(accessLine(log, Refresh, refreshed.details, fixture));
 
-    let compared: { refresh: Compared; org: Compared };
-    try {
-      const workspace = await openWorkspace({ root, env });
-      const subset = (report: Compared): Compared => ({
-        analysis: report.analysis,
-        components: report.components.map(({ type, fullName }) => ({ type, fullName })),
-        notRead: report.notRead.map(({ type, fullName }) => ({ type, fullName })),
-      });
-      compared = {
-        refresh: subset(
-          await workspace.compare(
-            { source: SOURCE_NAME, snapshot: ids.whole },
-            { source: SOURCE_NAME, snapshot: ids.refresh },
-          ),
-        ),
-        org: subset(
-          await workspace.compare(
-            { source: SOURCE_NAME, snapshot: ids.first },
-            { source: SOURCE_NAME, snapshot: ids.whole },
-          ),
-        ),
+      const ids = {
+        first: before.report.snapshot.id,
+        refresh: pair.refresh.report.snapshot.id,
+        whole: pair.whole.report.snapshot.id,
       };
-    } catch (error) {
-      log.fail(failureLines(log, 'The refresh was not compared with the whole snapshot', error));
-      return { abandoned };
-    }
-    const { lines, faults, others } = heldAgainstWhole(
-      log,
-      {
-        first: { report: first.report, held: held.first },
-        refresh: { report: refresh.report, held: held.refresh },
-        whole: { report: whole.report, held: held.whole },
-      },
-      compared,
-      fixture,
-    );
-    log.say('');
-    for (const line of lines) log.say(line);
+      const held = await reading('The three snapshots could not be read', async (store) => ({
+        first: await heldOf(store, ids.first),
+        refresh: await heldOf(store, ids.refresh),
+        whole: await heldOf(store, ids.whole),
+        texts: changedFilesOf(store, ids.refresh),
+      }));
+      if (held === undefined) return;
 
-    if (refresh.report.snapshot.takenOver === 0) {
-      log.fail(['The refresh took nothing over, so the run does not show a refresh at work.']);
-    } else if (notTakenOver.length > 0) {
-      const names = notTakenOver.flatMap((one) => (log.clean(one.fullName) ? [`${one.type} ${one.fullName}`] : []));
-      log.say(
-        `::warning::The refresh retrieved ${plural(notTakenOver.length, 'component', 'components')} of the fixture project that did not change, of the types it takes over${names.length === 0 ? '' : `: ${listed(names.slice(0, SHOWN))}`}. The org listed ${notTakenOver.length === 1 ? 'it' : 'them'} with another id or date than in the first snapshot.`,
+      // The first refresh holds each change the step sent.
+      const missed: string[] = [];
+      if (!pair.second) {
+        for (const one of REFRESH_CHANGES) {
+          const id = idOf(one.type, one.fullName);
+          const takenOver = held.refresh.takenOver.has(id);
+          const holdsChange = held.texts.get(one.path)?.includes(one.marker) === true;
+          const asWhole = held.refresh.files.get(one.path) === held.whole.files.get(one.path);
+          log.say(
+            `- ${one.type} ${one.fullName}: ${takenOver ? 'taken over' : 'retrieved'}; its file ${holdsChange ? 'holds' : 'does not hold'} the change, and ${asWhole ? 'is the same as' : 'differs from'} the whole snapshot.`,
+          );
+          if (takenOver || !holdsChange || !asWhole) missed.push(`${one.type} ${one.fullName}`);
+        }
+      }
+      // Every other component of the fixture project of the types a refresh takes over kept its id and its date, and in
+      // the second refresh every one of them.
+      const unchanged = fixtureComponents().filter(
+        (one) =>
+          DATED_TYPES.includes(one.type) &&
+          (pair.second ||
+            !REFRESH_CHANGES.some((change) => change.type === one.type && change.fullName === one.fullName)),
       );
-    }
-    if (missed.length > 0) {
-      log.fail([
-        `The refresh does not hold the change of ${listed(missed)} as the whole snapshot does. The lines above say what it holds.`,
-      ]);
-    }
-    if (faults.length > 0) {
-      log.fail([
-        `The refresh does not hold what the whole snapshot holds (pass mark 4 of Phase 4): ${faults.join('; ')}.`,
-      ]);
-    } else if (others.length > 0) {
+      const notTakenOver = unchanged.filter((one) => !held.refresh.takenOver.has(idOf(one.type, one.fullName)));
       log.say(
-        `::warning::The refresh holds what the whole snapshot holds where the org did not change anything between the first and the whole snapshot. Where it did, the run does not show pass mark 4: ${others.join('; ')}.`,
+        `Of the ${pair.second ? '' : 'other '}${plural(unchanged.length, 'component', 'components')} of the fixture project of the types a refresh takes over, ${words.refresh} took over ${String(unchanged.length - notTakenOver.length)}.`,
       );
-    }
-    if (!log.failed && others.length === 0) {
-      log.say('The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).');
+
+      let compared: { refresh: Compared; org: Compared };
+      try {
+        const workspace = await openWorkspace({ root, env });
+        const subset = (report: Compared): Compared => ({
+          analysis: report.analysis,
+          components: report.components.map(({ type, fullName }) => ({ type, fullName })),
+          notRead: report.notRead.map(({ type, fullName }) => ({ type, fullName })),
+        });
+        compared = {
+          refresh: subset(
+            await workspace.compare(
+              { source: SOURCE_NAME, snapshot: ids.whole },
+              { source: SOURCE_NAME, snapshot: ids.refresh },
+            ),
+          ),
+          org: subset(
+            await workspace.compare(
+              { source: SOURCE_NAME, snapshot: ids.first },
+              { source: SOURCE_NAME, snapshot: ids.whole },
+            ),
+          ),
+        };
+      } catch (error) {
+        log.fail(failureLines(log, `${Refresh} was not compared with ${words.whole}`, error));
+        return;
+      }
+      const { lines, faults, others } = heldAgainstWhole(
+        log,
+        {
+          first: { report: before.report, held: held.first },
+          refresh: { report: pair.refresh.report, held: held.refresh },
+          whole: { report: pair.whole.report, held: held.whole },
+        },
+        compared,
+        fixture,
+        words,
+      );
+      log.say('');
+      for (const line of lines) log.say(line);
+
+      const tookNothing = pair.refresh.report.snapshot.takenOver === 0;
+      if (tookNothing) {
+        log.fail([`${Refresh} took nothing over, so the run does not show a refresh at work.`]);
+      } else if (notTakenOver.length > 0) {
+        const names = notTakenOver.flatMap((one) => (log.clean(one.fullName) ? [`${one.type} ${one.fullName}`] : []));
+        log.say(
+          `::warning::${Refresh} retrieved ${plural(notTakenOver.length, 'component', 'components')} of the fixture project that did not change, of the types it takes over${names.length === 0 ? '' : `: ${listed(names.slice(0, SHOWN))}`}. The org listed ${notTakenOver.length === 1 ? 'it' : 'them'} with another id or date than in ${words.first}${pair.second ? '' : ' snapshot'}.`,
+        );
+      }
+      if (missed.length > 0) {
+        log.fail([
+          `The refresh does not hold the change of ${listed(missed)} as the whole snapshot does. The lines above say what it holds.`,
+        ]);
+      }
+      // Nothing changed since the snapshot the second refresh refreshes, so it takes over the four types that give
+      // access (step 3 of record 0150).
+      const accessRetrieved = pair.second && refreshed.details['access'] !== 'taken-over';
+      if (accessRetrieved) {
+        log.fail([
+          'The second refresh did not take over the profiles, permission sets, permission set groups and muting permission sets, though the org changed nothing since the first whole snapshot (step 3 of record 0150). A line above says why.',
+        ]);
+      }
+      if (faults.length > 0) {
+        log.fail([`${Refresh} does not hold what ${words.whole} holds (${mark}): ${faults.join('; ')}.`]);
+      } else if (others.length > 0) {
+        log.say(
+          `::warning::${Refresh} holds what ${words.whole} holds where the org did not change anything between ${words.first} and ${words.whole}. Where it did, the run does not show ${mark.replace(' of Phase 4', '')}: ${others.join('; ')}.`,
+        );
+      }
+      if (!tookNothing && missed.length === 0 && !accessRetrieved && faults.length === 0 && others.length === 0) {
+        log.say(`${Refresh} holds what ${words.whole} holds (${mark}).`);
+      }
+      if (pair.second) {
+        // Pass mark 6 of the gate asks it of a refresh in which nothing changed, once the four steps are built.
+        log.say(
+          pair.refresh.ms < pair.whole.ms
+            ? `The second refresh took less time than the second whole snapshot: ${seconds(pair.refresh.ms)} s against ${seconds(pair.whole.ms)} s.`
+            : `::warning::The second refresh took no less time than the second whole snapshot: ${seconds(pair.refresh.ms)} s against ${seconds(pair.whole.ms)} s. Pass mark 6 of the gate asks for less once the four steps of record 0150 are built.`,
+        );
+      }
+    };
+
+    if (refresh === undefined || whole === undefined) return { abandoned };
+    await holdRefresh({ before: first, refresh, whole, words: FIRST_PAIR, second: false });
+    if (again !== undefined && wholeAgain !== undefined) {
+      await holdRefresh({ before: whole, refresh: again, whole: wholeAgain, words: SECOND_PAIR, second: true });
     }
     return { abandoned };
   } finally {

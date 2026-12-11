@@ -428,19 +428,40 @@ they have below a package directory, such as `classes/Foo.cls`.
   [0175](adr/0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md)). Every other component is retrieved as
   in a whole snapshot: a component of another type, one the org lists with a new id or without a date, one that did not
   come back then, and one of a managed package installed in the org, in chunks planned of them alone. The fields and
-  rules of an object come with their object, which is retrieved every time, as are the labels and the workflow rules,
-  and so are the profiles and permission sets with every component they can give access to. The analysis reads the whole
-  new snapshot. The note `SNAPSHOT_REFRESHED` names the snapshot that was refreshed and counts per type what was taken
-  over, the note of the type in the first table says how many of its components were taken over, and the JSON has
-  `refreshedFrom` and `takenOver` in `snapshot`. Where the snapshot before cannot be refreshed, the note
-  `SNAPSHOT_NOT_REFRESHED` says why, and every component is retrieved. A refresh trusts the date: a component whose file
-  changed while the org kept its date is taken over as it was. `--full` retrieves every component, and the next snapshot
-  refreshes that one. A snapshot that is continued keeps what it took over when it began. With `--full`, an interrupted
-  snapshot that refreshes another is given up (`SNAPSHOT_GIVEN_UP`) and a whole one is taken. Where the retrieve of the
-  profiles and permission sets fails, a profile is kept as its chunk brought it, and so it can name fewer classes,
-  pages, applications and custom permissions in a refresh than in a whole snapshot, since those taken over are in no
-  chunk: `ACCESS_INCOMPLETE` names it in both. So it is with a translation whose retrieve fails, which can lack the
-  entries of an application, a quick action or a report type that was taken over: `TRANSLATIONS_INCOMPLETE` names it.
+  rules of an object come with their object, which is retrieved every time, as are the labels and the workflow rules.
+  The profiles, permission sets, permission set groups and muting permission sets are taken over all together, and not
+  retrieved again with what they can give access to, where the snapshot before retrieved them whole (`ACCESS_RETRIEVED`
+  and no `ACCESS_INCOMPLETE`), the org lists each of them with the id and the date of change it had then, and the org
+  lists the components they can give access to, the fields, the definitions of flows and the installed packages as it
+  did then, by name and id, and an installed package also by its date, which it must list (decision record
+  [0177](adr/0177-a-refresh-takes-over-the-access-components.md)). Where the refresh then retrieved other components
+  they can give access to than the snapshot before, such as a class the org did not hand out for one of the two, it
+  retrieves them after all. Otherwise all of them are retrieved again, as in a whole snapshot. Whether the date of a
+  profile or a permission set moves where access is given from the other side, such as the field-level security set on
+  the page of a field, was not measured: where it does not, a refresh holds the access settings of the snapshot before,
+  and `--full` reads them again. The translations are retrieved again every time. The analysis reads the whole new snapshot. The note
+  `SNAPSHOT_REFRESHED` names the snapshot that was refreshed (`details.snapshot`), counts per type what was taken over
+  (`details.types`, `details.takenOver`), and says what became of the profiles and permission sets: `details.access` is
+  `taken-over`, `retrieved` or `none`, where the org lists none of them. Where they were retrieved, `details.accessWhy`
+  says why, `not-retrieved-before` (the snapshot before did not retrieve them whole, or does not hold one of them under
+  the name the org lists it with, or holds one the org does not list), `not-listed` (the org did not list one of the
+  types as it did then, or the source leaves the installed packages out), `changed` (the org lists one of them with
+  another id or date, or without an id or a date, or an installed package without a date), `added-or-removed` (the org
+  lists one of them, or a component they can give access to, that it did not list then, or no longer lists one, or lists
+  one with another id, or an installed package with another date) or `retrieved-apart` (the refresh retrieved a
+  component they can give access to that the snapshot before did not, or the other way round), and
+  `details.accessFirst` names a component, as `Type Name`, or the type: the first of what the check found, or, for a
+  snapshot before without `ACCESS_RETRIEVED` or with `ACCESS_INCOMPLETE`, the first component of the four types. A snapshot taken before that record has none of the three. The note of the type in the first table says how
+  many of its components were taken over, and the JSON has `refreshedFrom` and `takenOver` in `snapshot`. Where the
+  snapshot before cannot be refreshed, the note `SNAPSHOT_NOT_REFRESHED` says why, and every component is retrieved. A
+  refresh trusts the date: a component whose file changed while the org kept its date is taken over as it was. `--full`
+  retrieves every component, and the next snapshot refreshes that one. A snapshot that is continued keeps what it took
+  over when it began. With `--full`, an interrupted snapshot that refreshes another is given up (`SNAPSHOT_GIVEN_UP`)
+  and a whole one is taken. Where the retrieve of the profiles and permission sets fails, a profile is kept as its chunk
+  brought it, and so it can name fewer classes, pages, applications and custom permissions in a refresh than in a whole
+  snapshot, since those taken over are in no chunk: `ACCESS_INCOMPLETE` names it in both. So it is with a translation
+  whose retrieve fails, which can lack the entries of an application, a quick action or a report type that was taken
+  over: `TRANSLATIONS_INCOMPLETE` names it.
 - One snapshot of a source is taken at a time. A second command for the same source ends with `SNAPSHOT_RUNNING`
   and changes nothing. The lock is the file `.orglens/snapshot-<source>.lock`, which holds the id of the process.
   A lock whose process no longer exists is taken over.
@@ -1252,20 +1273,22 @@ file that is analysed is known not to be the active version.
 in `details.startedAt` and `details.endedAt`. It counts the translations the org listed in `details.translations`,
 how many of them the snapshot holds in `details.translationsHeld` and how many of those came back in
 `details.translationsWhole`, and `details.granted` counts what they translate too, each component once, as
-`details.retrieves` counts their retrieves (decision record 0161). A snapshot
-taken before that record has none of the three. `ACCESS_INCOMPLETE` names the types of the components that did not
-come back in `details.types`, sorted, counts them in `details.count` and names them in `details.components`, each as
-type and name. `details.givenUp` is `true` where the rest was not asked for after a retrieve that failed. Where a
-retrieve failed, `details.said` and `details.code` say what Salesforce said of the last one, as for
-`RETRIEVE_FAILED`. A snapshot taken before decision record 0126 has the warning with `details.types` alone, which
-names `Profile` and `PermissionSet` where the org listed a component of the type. `FLOW_ACCESS_UNKNOWN` has
-`details.types` `["Profile"]`, counts and names the profiles that came back in `details.count` and
-`details.components`, each as type and name, names at most the first 50 flows the snapshot holds without a
-definition that came back from the retrieve in `details.flows`, by the names they came back with, and counts them in
-`details.flowCount`, and says in `details.excluded` whether the source leaves `FlowDefinition` out.
-`TRANSLATIONS_INCOMPLETE` names the types of the translations that did not come back in `details.types`, sorted,
-counts and names them in `details.count` and `details.components`, each as type and name, and has `details.givenUp`,
-and where a retrieve failed `details.said` and `details.code`, as `ACCESS_INCOMPLETE` does.
+`details.retrieves` counts their retrieves (decision record 0161). A snapshot taken before that record has none of the
+three. A refresh that took the profiles and permission sets over from the snapshot before has `details.takenOverFrom`,
+that snapshot, and `details.takenOver`, how many it took over, asks for none of them (`details.asked` is `0`), and holds
+the `FLOW_ACCESS_UNKNOWN` of that snapshot (decision record 0177). `ACCESS_INCOMPLETE` names the types of the components
+that did not come back in `details.types`, sorted, counts them in `details.count` and names them in
+`details.components`, each as type and name. `details.givenUp` is `true` where the rest was not asked for after a
+retrieve that failed. Where a retrieve failed, `details.said` and `details.code` say what Salesforce said of the last
+one, as for `RETRIEVE_FAILED`. A snapshot taken before decision record 0126 has the warning with `details.types` alone,
+which names `Profile` and `PermissionSet` where the org listed a component of the type. `FLOW_ACCESS_UNKNOWN` has
+`details.types` `["Profile"]`, counts and names the profiles that came back in `details.count` and `details.components`,
+each as type and name, names at most the first 50 flows the snapshot holds without a definition that came back from the
+retrieve in `details.flows`, by the names they came back with, and counts them in `details.flowCount`, and says in
+`details.excluded` whether the source leaves `FlowDefinition` out. `TRANSLATIONS_INCOMPLETE` names the types of the
+translations that did not come back in `details.types`, sorted, counts and names them in `details.count` and
+`details.components`, each as type and name, and has `details.givenUp`, and where a retrieve failed `details.said` and
+`details.code`, as `ACCESS_INCOMPLETE` does.
 
 `TYPES_EXCLUDED` carries the types a snapshot left out in `details.types`, sorted, and their number in
 `details.count`: the types `exclude_types` names, with their parts and their folders. `TYPE_NOT_EXCLUDED` carries

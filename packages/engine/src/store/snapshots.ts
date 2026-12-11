@@ -274,6 +274,26 @@ export function removeIssues(store: Store, snapshotId: number, codes: readonly s
   }
 }
 
+/**
+ * Gives the issues of the reading of a snapshot that have this code another message and other details, where they
+ * keep their place among the others. Inside a write of the caller.
+ */
+export function rewriteIssues(
+  store: Store,
+  snapshotId: number,
+  code: string,
+  message: string,
+  details: Readonly<Record<string, JsonValue>> | null,
+): void {
+  store.run(
+    "UPDATE snapshot_issue SET message = ?, details = ? WHERE snapshot_id = ? AND stage = 'read' AND code = ?",
+    message,
+    details === null ? null : JSON.stringify(details),
+    snapshotId,
+    code,
+  );
+}
+
 /** Removes the issues of the reading with this code that `drop` picks, and keeps the others. */
 export function removeIssuesWhere(
   store: Store,
