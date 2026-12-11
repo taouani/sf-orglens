@@ -1,7 +1,7 @@
 What refers to CustomField:invoice_line__c.quantity__c (Invoice_Line__c.Quantity__c), in snapshot #1 of "fixture".
 The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.
 
-51 components refer to it, 25 of them directly.
+53 components refer to it, 25 of them directly.
 3 of them are tests, in 1 test class, and TEST marks them.
 A flow is listed with the reference of one of its elements, which is listed after it.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
@@ -34,6 +34,8 @@ DEPTH  COMPONENT                                                                
 1      ValidationRule:invoice_line__c.quantity_positive                                   no    confirmed   reads       CustomField:invoice_line__c.quantity__c                                      force-app/main/default/objects/Invoice_Line__c/validationRules/Quantity_Positive.validationRule-meta.xml:6
 2      ApexClass:accountinvoices                                                          no    confirmed   reads       CustomField:invoice_line__c.line_amount__c                                   force-app/main/default/classes/AccountInvoices.cls:26
 2      ApexClass:accountinvoices#method:goldtotal(account)                                no    confirmed   reads       CustomField:invoice_line__c.line_amount__c                                   force-app/main/default/classes/AccountInvoices.cls:26
+2      ApexClass:billingrulerows                                                          no    probable    reads       CustomField:invoice_line__c.line_amount__c                                   force-app/main/default/classes/BillingRuleRows.cls:9
+2      ApexClass:billingrulerows#method:rowsbyrule()                                      no    probable    reads       CustomField:invoice_line__c.line_amount__c                                   force-app/main/default/classes/BillingRuleRows.cls:9
 2      ApexClass:invoicepricingtest#method:pricesthelineslessthediscount()                yes   confirmed   calls       ApexClass:invoicepricingtest#method:invoicewithlines()                       force-app/main/default/classes/InvoicePricingTest.cls:20
 2      ApexClass:standardpricing                                                          no    confirmed   calls       ApexClass:invoicepricing#method:price(invoice_line__c)                       force-app/main/default/classes/StandardPricing.cls:8
 2      ApexClass:standardpricing#method:price(invoice__c)                                 no    confirmed   calls       ApexClass:invoicepricing#method:price(invoice_line__c)                       force-app/main/default/classes/StandardPricing.cls:8

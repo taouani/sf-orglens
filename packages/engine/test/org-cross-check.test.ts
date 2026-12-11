@@ -286,9 +286,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // reported in run 31 of "Live org" (`docs/research/phase-3/real-org.md`, section 3), and 14 from the two
       // classes of Phase 4, which the rules of `fixture-dependencies.ts` give and no run has measured yet, 2 of them to
       // the custom label and the page a class names (decision record 0136), 2 from the trigger of the gate whose
-      // statement starts with `Trigger.`, which the same rules give (decision record 0155), and 3 from the class of the
-      // gate whose aggregate query groups lines by the status of their invoice, which the same rules give and no run
-      // has measured yet.
+      // statement starts with `Trigger.`, which the same rules give (decision record 0155), 3 from the class of the
+      // gate whose aggregate query groups lines by the status of their invoice, and 3 from the class of the gate whose
+      // loop over records of custom metadata reads two of their fields (decision record 0171), which the same rules
+      // give and no run has measured yet.
       const from = (type: string): number => ofPhase3.filter((pair) => pair.from[0] === type).length;
       expect([
         from('ApexClass'),
@@ -296,7 +297,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         from('LightningComponentBundle'),
         from('AuraDefinitionBundle'),
         from('ApexPage'),
-      ]).toEqual([178, 8, 8, 4, 4]);
+      ]).toEqual([181, 8, 8, 4, 4]);
       expect(pairs.length - ofPhase3.length).toBeGreaterThan(40);
       expect(pairs.filter((pair) => pair.from[0] === 'Flow').length).toBeGreaterThan(40);
       // What the analysis has and the API never reports is counted by its reason, and is no issue. The mock org

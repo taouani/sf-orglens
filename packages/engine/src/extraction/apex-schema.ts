@@ -80,6 +80,8 @@ export interface HeldNames {
 interface HeldTexts {
   /** Each text once, in the order of the records. */
   readonly texts: readonly string[];
+  /** The names of the records that hold each text, in the order of `texts` (decision record 0171). */
+  readonly records: readonly (readonly string[])[];
   /** A record that can be read is not in the snapshot, or no record that can be read gives the field a value. */
   readonly unknown: boolean;
 }
@@ -311,19 +313,19 @@ export function buildApexSchema(
       const records = held.records.get(foldName(type));
       if (records === undefined || !holdsText(model.facts(type, field))) return undefined;
       // The code names no record that can be: it gets none, whose field names nothing.
-      if (names?.length === 0) return { texts: [], unknown: false };
+      if (names?.length === 0) return { texts: [], records: [], unknown: false };
       const folded = foldName(field);
       // A record the code makes is named so that no record of the snapshot is it.
       const wanted = names === undefined ? undefined : new Set(names.map((name) => foldName(name ?? '')));
       const read = wanted === undefined ? records : records.filter((one) => wanted.has(foldName(one.name)));
-      const texts = new Set<string>();
+      const texts = new Map<string, string[]>();
       for (const one of read) {
         const value = one.values.get(folded);
-        if (value !== undefined) texts.add(value);
+        if (value !== undefined) texts.set(value, [...(texts.get(value) ?? []), one.name]);
       }
       // A record the code names that the snapshot does not hold, or makes, can hold any text.
       const missing = wanted !== undefined && wanted.size > new Set(read.map((one) => foldName(one.name))).size;
-      return { texts: [...texts], unknown: missing || texts.size === 0 };
+      return { texts: [...texts.keys()], records: [...texts.values()], unknown: missing || texts.size === 0 };
     },
     fieldSet: (object, name) => {
       const checked = componentOf(model, 'FieldSet', `${object}.${name}`);

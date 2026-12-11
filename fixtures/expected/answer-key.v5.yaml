@@ -26,7 +26,10 @@
 # field `Status__c` too, so that the test org can show whether Salesforce reports that field of the line for the class
 # (work package 2 of the plan of the correctness gate). It keys one more class, `InvoiceAccountFilter`, whose helper
 # `pathToAccount` picks the field that leads to the account by the object it is handed, so that a query of one object
-# names only the field of that object (decision record 0170).
+# names only the field of that object (decision record 0170). It keys one more class, `BillingRuleRows`, whose query
+# takes the field from one field of a record of `Billing_Rule__mdt` and the object from another, a text field
+# `From_Object__c` that version 5 adds with the two records `Invoice_Status` and `Line_Amount`, so that a query names the
+# field of a record only with the object of the same record (decision record 0171).
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
 # changed. The commit `delete-configuration` of version 4 has two verdicts more here, of the two flows of decision
 # record 0164, which version 5 adds.
@@ -69,6 +72,7 @@ project: billing-sfdx
 components:
   ApexClass:
     - AccountInvoices
+    - BillingRuleRows
     - DynamicAccess
     - EmailNotifier
     - InvoiceAccess
@@ -123,6 +127,7 @@ components:
     - Account.Tier__c
     - Billing_Rule__mdt.Field_Name__c
     - Billing_Rule__mdt.Field__c
+    - Billing_Rule__mdt.From_Object__c
     - Billing_Rule__mdt.Max_Amount__c
     - Billing_Rule__mdt.Object__c
     - Billing_Settings__c.Grace_Days__c
@@ -191,6 +196,8 @@ components:
     - Billing_Rule.Default
     - Billing_Rule.Invoice_Amount
     - Billing_Rule.Invoice_Late_Fee
+    - Billing_Rule.Invoice_Status
+    - Billing_Rule.Line_Amount
     - Billing_Rule.Line_Quantity
   EmailTemplate:
     - Billing/Invoice_Lines_Summary
@@ -1597,6 +1604,20 @@ references:
           - { line: 31, match: rowsOfAccount, kind: calls, to: "ApexClass:invoiceaccountfilter#method:rowsofaccount(string,id)", via: call }
           - { line: 31, match: Account, kind: reads, to: CustomObject:account, via: text, tier: probable, note: "The helper picks Id for an account, which names no field." }
 
+  - file: force-app/main/default/classes/BillingRuleRows.cls
+    phase: 3
+    members:
+      - from: ApexClass:billingrulerows#method:rowsbyrule()
+        refs:
+          - { line: 8, match: Billing_Rule__mdt, kind: uses-type, to: CustomObject:billing_rule__mdt, via: type }
+          - { line: 8, match: Billing_Rule__mdt, nth: 2, kind: references, to: CustomObject:billing_rule__mdt, via: token }
+          - { line: 9, match: Field_Name__c, kind: reads, to: CustomField:billing_rule__mdt.field_name__c, via: field }
+          - { line: 9, match: Field_Name__c, kind: reads, to: CustomField:invoice__c.status__c, via: text, tier: probable, note: "The field the record Invoice_Status holds, with the object the same record holds. The record Line_Amount holds no field of an invoice, and the other records hold no object (decision record 0171)." }
+          - { line: 9, match: Field_Name__c, kind: reads, to: CustomField:invoice_line__c.line_amount__c, via: text, tier: probable, note: "The field the record Line_Amount holds. Status__c of a line is no reference: no record names it with the line." }
+          - { line: 9, match: From_Object__c, kind: reads, to: CustomField:billing_rule__mdt.from_object__c, via: field }
+          - { line: 9, match: From_Object__c, kind: reads, to: CustomObject:invoice__c, via: text, tier: probable }
+          - { line: 9, match: From_Object__c, kind: reads, to: CustomObject:invoice_line__c, via: text, tier: probable }
+
   - file: force-app/main/default/classes/InvoiceServiceTest.cls
     phase: 3
     members:
@@ -2197,6 +2218,24 @@ references:
           - { line: 10, match: Object__c, kind: references, to: CustomField:billing_rule__mdt.object__c, via: listed-field }
           - { line: 11, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: value }
 
+  - file: force-app/main/default/customMetadata/Billing_Rule.Invoice_Status.md-meta.xml
+    phase: 2
+    members:
+      - from: CustomMetadata:billing_rule.invoice_status
+        refs:
+          - { line: 2, match: CustomMetadata, kind: references, to: CustomObject:billing_rule__mdt, via: record-of }
+          - { line: 6, match: Field_Name__c, kind: references, to: CustomField:billing_rule__mdt.field_name__c, via: listed-field }
+          - { line: 10, match: From_Object__c, kind: references, to: CustomField:billing_rule__mdt.from_object__c, via: listed-field, note: "A text field: its value names no object to Salesforce, and the record names no field of it (decision record 0065)." }
+
+  - file: force-app/main/default/customMetadata/Billing_Rule.Line_Amount.md-meta.xml
+    phase: 2
+    members:
+      - from: CustomMetadata:billing_rule.line_amount
+        refs:
+          - { line: 2, match: CustomMetadata, kind: references, to: CustomObject:billing_rule__mdt, via: record-of }
+          - { line: 6, match: Field_Name__c, kind: references, to: CustomField:billing_rule__mdt.field_name__c, via: listed-field }
+          - { line: 10, match: From_Object__c, kind: references, to: CustomField:billing_rule__mdt.from_object__c, via: listed-field }
+
   - file: force-app/main/default/flows/Invoice_Object_Name.flow-meta.xml
     phase: 2
     members:
@@ -2519,6 +2558,7 @@ unknowns:
 # project is listed, at its name where it is declared. An interface and an enum declare no sharing, and are not.
 sharing:
   - { file: force-app/main/default/classes/AccountInvoices.cls, line: 4, match: AccountInvoices, class: "ApexClass:accountinvoices", sharing: with }
+  - { file: force-app/main/default/classes/BillingRuleRows.cls, line: 6, match: BillingRuleRows, class: "ApexClass:billingrulerows", sharing: with }
   - { file: force-app/main/default/classes/DynamicAccess.cls, line: 4, match: DynamicAccess, class: "ApexClass:dynamicaccess", sharing: with }
   - { file: force-app/main/default/classes/EmailNotifier.cls, line: 4, match: EmailNotifier, class: "ApexClass:emailnotifier", sharing: with }
   - { file: force-app/main/default/classes/InvoiceAccess.cls, line: 5, match: InvoiceAccess, class: "ApexClass:invoiceaccess", sharing: with }

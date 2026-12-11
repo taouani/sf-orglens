@@ -138,6 +138,24 @@
       "column": 44
     },
     {
+      "from": "ApexClass:billingrulerows#method:rowsbyrule()",
+      "name": "BillingRuleRows.rowsByRule()",
+      "class": "ApexClass:billingrulerows",
+      "sharing": "with",
+      "apiVersion": "65.0",
+      "test": false,
+      "kind": "reads",
+      "via": "text",
+      "op": null,
+      "confidence": "probable",
+      "runs": null,
+      "how": null,
+      "mark": null,
+      "file": "force-app/main/default/classes/BillingRuleRows.cls",
+      "line": 9,
+      "column": 77
+    },
+    {
       "from": "ApexClass:dynamicaccess#method:valueof(invoice__c,string)",
       "name": "DynamicAccess.valueOf(Invoice__c, String)",
       "class": "ApexClass:dynamicaccess",

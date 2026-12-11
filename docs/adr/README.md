@@ -183,6 +183,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md)            | A snapshot of an org asks the org for the list of its objects                                                            | Accepted                                                               |            |
 | [0169](0169-the-list-of-the-objects-of-an-org-in-the-store.md)                   | The list of the objects of an org is kept in a table of the store                                                        | Accepted                                                               |            |
 | [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md)             | A value of a text remembers the branch of a condition on a parameter it is made in                                       | Accepted                                                               |            |
+| [0171](0171-the-fields-of-one-record-of-custom-metadata-go-together.md)          | The fields of one record of custom metadata go together in a text                                                        | Accepted                                                               |            |
 
 ## Writing a record
 

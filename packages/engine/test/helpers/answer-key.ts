@@ -701,4 +701,4 @@ export function tierInRepository(
 export const ofMetadata = (reference: Pick<KeyReference, 'file' | 'via' | 'match'>): boolean =>
   /\.(?:cls|trigger)$/.test(reference.file) &&
   reference.via === 'text' &&
-  ['Invoice_Late_Fee', 'Field_Name__c', 'Invoice_Summary'].includes(reference.match);
+  ['Invoice_Late_Fee', 'Field_Name__c', 'From_Object__c', 'Invoice_Summary'].includes(reference.match);

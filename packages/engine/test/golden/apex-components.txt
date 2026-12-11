@@ -2,6 +2,8 @@ ApexClass:accountinvoices  AccountInvoices  {"kind":"class","sharing":"with","ap
 ApexClass:accountinvoices#method:contactnames(account)  AccountInvoices.contactNames(Account)  {}
 ApexClass:accountinvoices#method:goldtotal(account)  AccountInvoices.goldTotal(Account)  {}
 ApexClass:accountinvoices#method:relatedcounts(set<id>)  AccountInvoices.relatedCounts(Set<Id>)  {}
+ApexClass:billingrulerows  BillingRuleRows  {"kind":"class","sharing":"with","apiVersion":"65.0"}
+ApexClass:billingrulerows#method:rowsbyrule()  BillingRuleRows.rowsByRule()  {}
 ApexClass:dynamicaccess  DynamicAccess  {"kind":"class","sharing":"with","apiVersion":"65.0"}
 ApexClass:dynamicaccess#method:amountbytoken(invoice__c)  DynamicAccess.amountByToken(Invoice__c)  {}
 ApexClass:dynamicaccess#method:canreadamount()  DynamicAccess.canReadAmount()  {}

@@ -423,9 +423,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // 2 and 8: the class and its method in the answers about the object of the lines, the lookup field of a line, the
       // status of the invoice and the object of the invoice. The class of the gate whose helper picks the field of a
       // query by the object it is handed added 6 and 23: the class and its methods in the answers about the objects and
-      // the fields the queries read, and about the methods they call (decision record 0170).
-      expect(asked.size).toBe(400);
-      expect(results).toBe(2098);
+      // the fields the queries read, and about the methods they call (decision record 0170). The class of the gate that
+      // runs a query for each record of custom metadata, of the object one field of the record names and the field
+      // another names, with the text field and the two records that give it a value, added 5 and 22: the class and its
+      // method in the answers about the type, its two fields, the two objects and the two fields the query reads and
+      // the two fields that the formula of one of them reads, and the records in the answers about the two fields
+      // (decision record 0171).
+      expect(asked.size).toBe(405);
+      expect(results).toBe(2120);
       // Of them, 304 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.
@@ -1000,7 +1005,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await workspace.impact('fixture', AMOUNT);
       expect(report).toMatchObject({ complete: false, mayMiss: true });
       expect(report.notCovered.partial).toEqual([
-        { type: 'CustomField', listed: 65, retrieved: 59, listing: 'ok', readInPart: false },
+        { type: 'CustomField', listed: 66, retrieved: 60, listing: 'ok', readInPart: false },
       ]);
       // A type that is not analysed is named, in part or not. It is not something the answer claims to cover.
       expect(report.notCovered.notAnalysed).toContainEqual({
@@ -1053,7 +1058,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // or a field that points at a field of the type gives no result: both are of what was asked about. Of the
       // fields in a text, one is a formula, and what it reads is found behind it, as probable as the text.
       const settings = await workspace.impact('fixture', 'Billing_Rule__mdt', { outgoing: true });
-      expect(settings.parts).toBe(9);
+      expect(settings.parts).toBe(12);
       expect(outline(settings)).toEqual([
         ['CustomField:account.credit_limit__c', 1, 'probable'],
         [AMOUNT, 1, 'confirmed'],
@@ -1279,8 +1284,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         beyondDepth: true,
       });
       // A record of custom metadata names the field in a text, which is probable, and so do the two methods that
-      // query the formula field in a text. Every other reference to it, or to what refers to it, is confirmed, so
-      // the strictest question gives the same answer without them.
+      // query the formula field in a text, and the method whose query names the formula field that a record of
+      // custom metadata holds (decision record 0171). Every other reference to it, or to what refers to it, is
+      // confirmed, so the strictest question gives the same answer without them.
       const strict = await workspace.impact('fixture', 'Invoice_Line__c.Quantity__c', { minConfidence: 'confirmed' });
       expect(strict.minConfidence).toBe('confirmed');
       const record = 'CustomMetadata:billing_rule.line_quantity';
@@ -1291,11 +1297,18 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'ApexClass:invoiceselector',
         'ApexClass:invoiceselector#method:aboveamount(decimal)',
       ];
-      expect(outline(all).filter(([key]) => key === record || inTexts.includes(key))).toEqual([
+      // The method of decision record 0171, and its class.
+      const ofRecords = ['ApexClass:billingrulerows', 'ApexClass:billingrulerows#method:rowsbyrule()'];
+      expect(
+        outline(all).filter(([key]) => key === record || inTexts.includes(key) || ofRecords.includes(key)),
+      ).toEqual([
         [record, 1, 'probable'],
+        ...ofRecords.map((key) => [key, 2, 'probable']),
         ...inTexts.map((key) => [key, 4, 'probable']),
       ]);
-      expect(outline(strict)).toEqual(outline(all).filter(([key]) => key !== record && !inTexts.includes(key)));
+      expect(outline(strict)).toEqual(
+        outline(all).filter(([key]) => key !== record && !inTexts.includes(key) && !ofRecords.includes(key)),
+      );
 
       for (const depth of [0, -1, 1.5, Number.NaN]) {
         expect(await failure(() => workspace.impact('fixture', AMOUNT, { depth }))).toMatchObject({

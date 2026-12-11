@@ -47,7 +47,7 @@ describe('the sharing and the modes of the Apex of the fixture project', () => {
 
   it('gives every class its keyword of sharing, as the key says, and an interface and an enum none', () => {
     const classes = analysis.components.filter((one) => isApex(one.key) && one.attrs?.['kind'] === 'class');
-    expect(answers.sharing).toHaveLength(38);
+    expect(answers.sharing).toHaveLength(39);
     expect(classes.map((one) => `${one.key} ${text(one.attrs?.['sharing'])}`).sort()).toEqual(
       answers.sharing.map((one) => `${one.class} ${one.sharing}`).sort(),
     );

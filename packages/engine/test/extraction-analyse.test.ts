@@ -95,7 +95,7 @@ describe('the analysis of the fixture project', () => {
     );
     expect(elements).toHaveLength(66);
     expect(elements.every((one) => one.key.startsWith('Flow:'))).toBe(true);
-    expect(analysis.components).toHaveLength(237);
+    expect(analysis.components).toHaveLength(241);
     // Only those two are not defined: the project holds fields of them and no file of the object.
     expect(analysis.components.filter((one) => one.definition === null)).toEqual([
       { key: account, name: 'Account', definition: null, attrs: null, references: [] },
@@ -209,7 +209,7 @@ describe('the analysis of the fixture project', () => {
     // Lightning web components have JavaScript and a template, the Aura component has JavaScript and markup, and
     // each of the two Visualforce pages is a file of markup.
     expect(analysis.work).toEqual([
-      { origin: 'parser:xml', components: 107, failedFiles: 0 },
+      { origin: 'parser:xml', components: 110, failedFiles: 0 },
       { origin: 'parser:formula', components: 47, failedFiles: 0 },
       { origin: 'parser:flow', components: 76, failedFiles: 0 },
       NO_APEX,
@@ -268,7 +268,7 @@ describe('the analysis of the fixture project', () => {
           one.key,
         ),
     );
-    expect(others).toHaveLength(46);
+    expect(others).toHaveLength(47);
     for (const one of others) expect(one).toMatchObject({ attrs: null, references: [] });
   });
 
@@ -339,7 +339,7 @@ describe('the analysis of the fixture project', () => {
       // Lightning web component, 9 of the Aura components: without the reader of Apex, no method of a controller
       // is known, 4 of the two Visualforce pages, 1 of the named credential, 40 of the profile, the permission
       // sets, their group and the muting permission set, and 3 of the application.
-      expect(written).toMatchObject({ components: 237, references: 416 });
+      expect(written).toMatchObject({ components: 241, references: 422 });
 
       const graph = sqlGraph(store, snapshot);
       const status = graph.find(key('CustomField', 'Invoice__c.Status__c'));
