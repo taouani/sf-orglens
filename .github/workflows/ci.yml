@@ -17,8 +17,10 @@ jobs:
   check:
     name: Check (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
-    # The tests with coverage take about 16 minutes on macOS, and the steps before them about 4.
-    timeout-minutes: 30
+    # On macOS the tests with coverage took 4.5 to 14 minutes in the jobs of 11 December 2026 that ended, and the steps
+    # before them up to 6 minutes. Two jobs reached the old limit of 20 minutes after 14 and 16 minutes of tests, with 49
+    # and 97 of 125 test files passed, so how long their tests take is not known. Jobs on Windows took up to 18 minutes.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
