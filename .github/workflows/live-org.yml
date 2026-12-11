@@ -25,13 +25,16 @@ name: Live org
 #   refresh takes a snapshot of the test org, sends it the changed
 #           components of the step "dates" but the permission sets and
 #           their group, takes a snapshot that refreshes the first and a
-#           whole one, and sends them back as the repository holds them
-#           (decision records 0106, 0133 and 0176). It prints how long
-#           each part of each snapshot took, what the refresh took over
-#           and how it compares with the whole snapshot, and fails where
-#           the refresh holds something else than the whole snapshot
-#           and the org did not change it in between. After it the org
-#           holds the fixture project as before.
+#           whole one, then a second refresh, of the whole snapshot, and
+#           a second whole one, and sends them back as the repository
+#           holds them (decision records 0106, 0133, 0176 and 0177). It
+#           prints how long each part of each snapshot took, what each
+#           refresh took over and how it compares with the whole
+#           snapshot after it, and fails where a refresh holds something
+#           else than that whole snapshot and the org did not change it
+#           in between, or where the second refresh retrieved the
+#           profiles and permission sets again. After it the org holds
+#           the fixture project as before.
 #   chunks  takes three whole snapshots of the test org, the second with
 #           smaller chunks, and holds them against each other with the
 #           comparison of the engine (decision records 0154 and 0161). It

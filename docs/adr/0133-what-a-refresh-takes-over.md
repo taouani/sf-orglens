@@ -12,6 +12,8 @@
   translation is retrieved again with what it translates
 - Changed by: [0175](0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md), point 2: a refresh takes over
   15 types, those whose date moved in run 60 and that a retrieve asks for by their own name
+- Changed by: [0177](0177-a-refresh-takes-over-the-access-components.md), point 2: a refresh takes over the profiles,
+  permission sets, their groups and the muting permission sets where nothing that gives access changed
 
 ## Context
 

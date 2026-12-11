@@ -15,7 +15,7 @@ import { openWorkspace } from '../src/api/workspace.ts';
 import type { OrgSource } from '../src/core/config/config.ts';
 import { getBlob } from '../src/store/blobs.ts';
 import { openStore, type Store } from '../src/store/open.ts';
-import { readIssues, readSnapshot } from '../src/store/snapshots.ts';
+import { addIssue, readIssues, readSnapshot, removeIssues } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
 import { fixtureDependencyRows } from './helpers/fixture-dependencies.ts';
@@ -37,6 +37,17 @@ const NO_DATE = '1970-01-01T00:00:00.000Z';
 const CLASSES = 36;
 /** The components of the fixture project of the types a refresh takes over (`DATED_TYPES`), the classes among them. */
 const DATED = 56;
+/**
+ * The profiles, permission sets, permission set groups and muting permission sets of the fixture project, which a
+ * refresh takes over where nothing that gives access changed (decision record 0177).
+ */
+const ACCESS = [
+  'MutingPermissionSet:Invoice_No_Create',
+  'PermissionSet:Invoice_Manager',
+  'PermissionSet:Invoice_Viewer',
+  'PermissionSetGroup:Billing_Team',
+  'Profile:Billing_Clerk',
+];
 
 const dirs = tempDirs();
 const copies = tempDirs();
@@ -149,6 +160,9 @@ const accessRetrieves = (): string[][] => {
 /** The members of these types among a list of members. */
 const ofTypes = (members: readonly string[], types: readonly string[]): string[] =>
   members.filter((member) => types.includes(member.slice(0, member.indexOf(':'))));
+
+/** The four types that give access. */
+const ACCESS_TYPES = [...new Set(ACCESS.map((one) => one.slice(0, one.indexOf(':'))))];
 
 /** What a report says of each type, without the note, which names what a refresh took over. */
 const counts = (report: CoverageReport): unknown[] => report.types.map((type) => ({ ...type, note: null }));
@@ -263,11 +277,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const wholeAccess = accessRetrieves();
       expect(wholeAccess).toHaveLength(1);
 
-      // The changes of the step "dates" of "Live org", each with a new date, as the test org gave them in run 60, but
-      // the global value set, whose date did not move there. Run 60 did not change the permission sets and their group,
-      // whose dates are measured next (decision record 0176): they are retrieved again in any case. The date of the
-      // object of a changed field or rule does not move. A flow changes too, without a new date. A global value set and
-      // a flow are retrieved every time.
+      // The changes of the step "dates" of "Live org", each with a new date, as the test org gave them in run 63, but
+      // the global value set, whose date did not move there. The date of the object of a changed field or rule does not
+      // move. A flow changes too, without a new date. A global value set and a flow are retrieved every time. A profile,
+      // the permission sets, the muting permission set and the group changed, so they are retrieved again with what
+      // they give access to (decision record 0177).
       for (const one of CHANGES) {
         changeFile(one.path, one.change);
         if (one.type !== 'GlobalValueSet') metadata.modifiedAt.set(`${one.type}:${one.fullName}`, LATER);
@@ -308,7 +322,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(takenOver(dir, 2)).toHaveLength(unchanged);
       expect(takenOver(dir, 2)).not.toContain('ApexClass:InvoiceService');
       expect(issueOf(refresh, 'SNAPSHOT_REFRESHED')).toEqual({
-        message: `The snapshot refreshes snapshot #1. ${String(unchanged)} components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 35 of the type ApexClass, 1 of the type ApexPage, 2 of the type ApexTrigger, 1 of the type AuraDefinitionBundle, 1 of the type EmailTemplate and 1 of the type LightningComponentBundle. What else the org lists was retrieved.`,
+        message: `The snapshot refreshes snapshot #1. ${String(unchanged)} components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 35 of the type ApexClass, 1 of the type ApexPage, 2 of the type ApexTrigger, 1 of the type AuraDefinitionBundle, 1 of the type EmailTemplate and 1 of the type LightningComponentBundle. What else the org lists was retrieved. The profiles, permission sets, permission set groups and muting permission sets are retrieved again with what they give access to: the org lists MutingPermissionSet Invoice_No_Create with another id or date of change.`,
         details: {
           snapshot: 1,
           takenOver: unchanged,
@@ -320,6 +334,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             EmailTemplate: 1,
             LightningComponentBundle: 1,
           },
+          access: 'retrieved',
+          accessWhy: 'changed',
+          accessFirst: 'MutingPermissionSet Invoice_No_Create',
         },
       });
       // The retrieve of the access components asks for what a whole snapshot asks for, also for the classes and the
@@ -367,6 +384,176 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await expectSameAsWhole(dir, refresh);
     });
 
+    it('takes over the profiles, permission sets and their groups where nothing that gives access changed', async () => {
+      const dir = workspaceDir();
+      const first = await snap(dir);
+      expect(issueOf(first, 'ACCESS_RETRIEVED')).toMatchObject({ details: { asked: ACCESS.length, retrieves: 1 } });
+      // A profile names a class by its name, so a class that changed leaves its entries as they were.
+      changeFile('classes/InvoiceService.cls', commented);
+      metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
+      metadata.retrieves.length = 0;
+      const steps: string[] = [];
+      const refresh = await snap(dir, { onProgress: (event) => steps.push(event.step) });
+      expect(refresh.snapshot).toMatchObject({
+        id: 2,
+        status: 'complete',
+        refreshedFrom: 1,
+        takenOver: DATED - 1 + ACCESS.length,
+      });
+      expect(takenOver(dir, 2)).toEqual(expect.arrayContaining(ACCESS));
+      // Nothing of the four types is asked for, in a chunk or in a retrieve of their own, which is not made.
+      expect(accessRetrieves()).toEqual([]);
+      expect(ofTypes(metadata.retrieves.flat(), ACCESS_TYPES)).toEqual([]);
+      expect(steps).not.toContain('access');
+      expect(issueOf(refresh, 'SNAPSHOT_REFRESHED')).toEqual({
+        message: `The snapshot refreshes snapshot #1. ${String(DATED - 1 + ACCESS.length)} components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 35 of the type ApexClass, 1 of the type ApexComponent, 2 of the type ApexPage, 3 of the type ApexTrigger, 2 of the type AuraDefinitionBundle, 1 of the type CustomApplication, 1 of the type CustomPermission, 1 of the type EmailFolder, 2 of the type EmailTemplate, 1 of the type ExternalCredential, 1 of the type FlexiPage, 2 of the type LightningComponentBundle, 1 of the type MutingPermissionSet, 1 of the type NamedCredential, 2 of the type PermissionSet, 1 of the type PermissionSetGroup, 1 of the type Profile, 1 of the type QuickAction and 1 of the type ReportType. What else the org lists was retrieved. The profiles, permission sets, permission set groups and muting permission sets are among them, and are not retrieved again with what they give access to: the org lists each of them, and each component they can give access to, as it did then.`,
+        details: expect.objectContaining({
+          snapshot: 1,
+          takenOver: DATED - 1 + ACCESS.length,
+          access: 'taken-over',
+        }) as unknown,
+      });
+      const note = issueOf(refresh, 'ACCESS_RETRIEVED') as { message: string; details: Record<string, unknown> };
+      expect(note.message.replace(/ It took [^.]*\.$/, '')).toBe(
+        '5 components of the four types were taken over from snapshot #1, which the snapshot refreshes, and not asked for again. Each holds every access setting it held there.',
+      );
+      expect(note.details).toMatchObject({
+        takenOverFrom: 1,
+        takenOver: ACCESS.length,
+        asked: 0,
+        granted: 0,
+        definitions: 0,
+        retrieves: 0,
+        whole: ACCESS.length,
+        held: ACCESS.length,
+        translations: 0,
+      });
+      expect(refresh.types.find((type) => type.type === 'Profile')).toMatchObject({
+        listed: 1,
+        retrieved: 1,
+        note: '1 component was taken over from the snapshot this one refreshes, where the org lists it as unchanged since.',
+      });
+      await expectSameAsWhole(dir, refresh);
+    });
+
+    it('keeps what the snapshot before said of the access of a profile to a flow whose definition did not come back', async () => {
+      metadata.withheld.add('FlowDefinition:Invoice_Object_Name');
+      const dir = workspaceDir();
+      const first = await snap(dir);
+      const gapOf = (report: CoverageReport): unknown =>
+        report.issues.filter((one) => one.code === 'FLOW_ACCESS_UNKNOWN').map((one) => [one.message, one.details]);
+      expect(gapOf(first)).toHaveLength(1);
+      const refresh = await snap(dir);
+      expect(issueOf(refresh, 'SNAPSHOT_REFRESHED')).toMatchObject({ details: { access: 'taken-over' } });
+      expect(gapOf(refresh)).toEqual(gapOf(first));
+      expect((issueOf(refresh, 'ACCESS_RETRIEVED') as { message: string }).message).toContain(
+        'Each holds every access setting it held there, but 1 profile may lack its access to 1 flow.',
+      );
+      const whole = await expectSameAsWhole(dir, refresh);
+      expect(gapOf(whole)).toEqual(gapOf(first));
+    });
+
+    it('retrieves the profiles, permission sets and their groups again where what gives access may have changed', async () => {
+      // An installed package, which the org lists with a date that can move where the package is upgraded.
+      const installed = join(FOLDER, 'main/default/installedPackages');
+      mkdirSync(installed);
+      writeFileSync(
+        join(installed, 'Lantern.installedPackage-meta.xml'),
+        '<?xml version="1.0" encoding="UTF-8"?>\n<InstalledPackage xmlns="http://soap.sforce.com/2006/04/metadata">\n    <activateRSS>false</activateRSS>\n    <securityType>AdminsOnly</securityType>\n    <versionNumber>1.0</versionNumber>\n</InstalledPackage>\n',
+      );
+      await orgChanged();
+      const dir = workspaceDir();
+      const first = await snap(dir);
+      expect(first.types.find((type) => type.type === 'InstalledPackage')).toMatchObject({ listed: 1 });
+      let latest = first.snapshot.id;
+
+      /** Takes a refresh, and says what it did with the four types and why, as its note says it. */
+      const refreshed = async (): Promise<unknown> => {
+        metadata.retrieves.length = 0;
+        const report = await snap(dir);
+        expect(report.snapshot.refreshedFrom).toBe(latest);
+        latest = report.snapshot.id;
+        const { details } = issueOf(report, 'SNAPSHOT_REFRESHED') as { details: Record<string, unknown> };
+        const lent = details['access'] === 'taken-over';
+        // They are taken over all together, or asked for again in a retrieve of their own, as a whole snapshot does.
+        expect(takenOver(dir, latest).filter((one) => ACCESS.includes(one))).toEqual(lent ? ACCESS : []);
+        expect(accessRetrieves().map((members) => ofTypes(members, ACCESS_TYPES))).toEqual(lent ? [] : [ACCESS]);
+        return lent ? 'taken-over' : [details['accessWhy'], details['accessFirst']];
+      };
+      /** The org lists each component with the id and the date it listed it with for the latest snapshot. */
+      const pinListing = (): void => {
+        reading(dir, (store) => {
+          for (const row of store.all(
+            'SELECT type, full_name, salesforce_id, last_modified_at FROM inventory_item WHERE snapshot_id = ? AND listed = 1',
+            latest,
+          )) {
+            const id = `${String(row['type'])}:${String(row['full_name'])}`;
+            metadata.ids.set(id, String(row['salesforce_id']));
+            metadata.modifiedAt.set(id, String(row['last_modified_at']));
+          }
+        });
+      };
+
+      // One of them changed.
+      metadata.modifiedAt.set('Profile:Billing_Clerk', LATER);
+      expect(await refreshed()).toEqual(['changed', 'Profile Billing_Clerk']);
+      // One of them was deleted and made again under its name.
+      metadata.ids.set('PermissionSetGroup:Billing_Team', '0PGxx0000000999AAA');
+      expect(await refreshed()).toEqual(['changed', 'PermissionSetGroup Billing_Team']);
+      // A class they can give access to was deleted and made again under its name: a profile loses its entry.
+      metadata.ids.set('ApexClass:InvoiceController', '01pxx0000000999AAA');
+      expect(await refreshed()).toEqual(['added-or-removed', 'ApexClass InvoiceController']);
+      // The package was upgraded, which can change what a permission set of it gives.
+      metadata.modifiedAt.set('InstalledPackage:Lantern', LATER);
+      expect(await refreshed()).toEqual(['added-or-removed', 'InstalledPackage Lantern']);
+      // The org refused to list the tabs, and then listed them again.
+      metadata.failing.add('CustomTab');
+      expect(await refreshed()).toEqual(['not-listed', 'CustomTab']);
+      metadata.failing.delete('CustomTab');
+      expect(await refreshed()).toEqual(['not-listed', 'CustomTab']);
+      // The snapshot before did not hold every access setting of them, or did not retrieve them again.
+      writing(dir, (store) => {
+        addIssue(store, latest, {
+          severity: 'warning',
+          code: 'ACCESS_INCOMPLETE',
+          message: 'Made up by the test.',
+          componentKey: null,
+          details: null,
+        });
+      });
+      expect(await refreshed()).toEqual(['not-retrieved-before', 'MutingPermissionSet Invoice_No_Create']);
+      writing(dir, (store) => {
+        removeIssues(store, latest, ['ACCESS_RETRIEVED']);
+      });
+      expect(await refreshed()).toEqual(['not-retrieved-before', 'MutingPermissionSet Invoice_No_Create']);
+      // A field was added, which a profile can hold an entry for.
+      pinListing();
+      const fields = join(FOLDER, 'main/default/objects/Invoice__c/fields');
+      writeFileSync(
+        join(fields, 'Wick__c.field-meta.xml'),
+        readFileSync(join(fields, 'Amount__c.field-meta.xml'), 'utf8').replaceAll('Amount', 'Wick'),
+      );
+      metadata.ids.set('CustomField:Invoice__c.Wick__c', '00Nxx0000000999AAA');
+      await orgChanged();
+      expect(await refreshed()).toEqual(['added-or-removed', 'CustomField Invoice__c.Wick__c']);
+      // One of them was deleted.
+      pinListing();
+      rmSync(join(FOLDER, 'main/default/permissionsets/Invoice_Viewer.permissionset-meta.xml'));
+      await orgChanged();
+      metadata.retrieves.length = 0;
+      const removed = await snap(dir);
+      expect(removed.snapshot.refreshedFrom).toBe(latest);
+      latest = removed.snapshot.id;
+      expect(issueOf(removed, 'SNAPSHOT_REFRESHED')).toMatchObject({
+        details: { access: 'retrieved', accessWhy: 'added-or-removed', accessFirst: 'PermissionSet Invoice_Viewer' },
+      });
+      // Nothing changed since: they are taken over again.
+      const again = await snap(dir);
+      expect(issueOf(again, 'SNAPSHOT_REFRESHED')).toMatchObject({ details: { access: 'taken-over' } });
+      expect(takenOver(dir, again.snapshot.id).filter((one) => ACCESS.includes(one))).toHaveLength(ACCESS.length - 1);
+      await expectSameAsWhole(dir, again);
+    });
+
     it('plans the chunks of what it does not take over by the sizes of the snapshot before, as a whole one does', async () => {
       // A translation is retrieved again with what it translates (decision record 0161), so a chunk can start anywhere,
       // and the chunks of a refresh hold only what it does not take over (decision record 0165).
@@ -401,7 +588,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
       metadata.retrieves.length = 0;
       const refresh = await snap(dir, { tuning });
-      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED - 1 });
+      // Nothing that gives access changed, so the profile, the permission sets and their group are taken over too.
+      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED - 1 + ACCESS.length });
       const sized = chunkRetrieves();
       // A retrieve names the folder of email templates as a template, as a manifest does.
       const taken = new Set(takenOver(dir, 2).map((id) => id.replace(/^EmailFolder:/, 'EmailTemplate:')));
@@ -438,7 +626,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       );
       metadata.retrieves.length = 0;
       const unsized = await snap(dir, { tuning });
-      expect(unsized.snapshot).toMatchObject({ refreshedFrom: whole.snapshot.id, takenOver: DATED });
+      expect(unsized.snapshot).toMatchObject({ refreshedFrom: whole.snapshot.id, takenOver: DATED + ACCESS.length });
       expect(issueOf(unsized, 'CHUNKS_SIZED')).toBeUndefined();
       expect(chunkRetrieves().length).toBeGreaterThan(sized.length);
     });
@@ -450,10 +638,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The date of change is trusted: a class whose date did not move is not retrieved, also by a refresh of a refresh.
       changeFile('classes/InvoiceService.cls', commented);
       const refresh = await snap(dir);
-      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED });
+      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED + ACCESS.length });
       expect(filesOf(dir, 2)['classes/InvoiceService.cls']).toBe(before);
+      // A refresh of a refresh takes over the profile, the permission sets and their group from it.
       const again = await snap(dir);
-      expect(again.snapshot).toMatchObject({ id: 3, refreshedFrom: 2, takenOver: DATED });
+      expect(again.snapshot).toMatchObject({ id: 3, refreshedFrom: 2, takenOver: DATED + ACCESS.length });
       expect(filesOf(dir, 3)['classes/InvoiceService.cls']).toBe(before);
       expect(filesOf(dir, 3)).toEqual(filesOf(dir, 1));
 
@@ -464,7 +653,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         readFileSync(join(FOLDER, 'main/default/classes/InvoiceService.cls'), 'utf8'),
       );
       // The next refresh takes over from the whole snapshot.
-      expect((await snap(dir)).snapshot).toMatchObject({ id: 5, refreshedFrom: 4, takenOver: DATED });
+      expect((await snap(dir)).snapshot).toMatchObject({ id: 5, refreshedFrom: 4, takenOver: DATED + ACCESS.length });
       expect(filesOf(dir, 5)).toEqual(filesOf(dir, 4));
     });
 
@@ -547,21 +736,24 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
       metadata.hold = true;
       await expect(snap(dir, { tuning: { jobMs: 20 } })).rejects.toThrow(/did not end/);
-      expect(takenOver(dir, 2)).toHaveLength(DATED - 1);
+      expect(takenOver(dir, 2)).toHaveLength(DATED - 1 + ACCESS.length);
       metadata.hold = false;
       metadata.retrieves.length = 0;
       const events: string[] = [];
       const refresh = await snap(dir, { onProgress: (event) => events.push(event.step) });
       expect(events).toContain('resumed');
       expect(events).not.toContain('planned');
-      // The job of the chunk was asked for again: nothing was started for it, and nothing for a class taken over.
+      // The job of the chunk was asked for again: nothing was started for it, and nothing for a class taken over. The
+      // refresh that is continued keeps the profile, the permission sets and their group it took over.
       expect(chunkRetrieves()).toEqual([]);
+      expect(accessRetrieves()).toEqual([]);
       expect(refresh.snapshot).toMatchObject({
         id: 2,
         status: 'complete',
         refreshedFrom: 1,
-        takenOver: DATED - 1,
+        takenOver: DATED - 1 + ACCESS.length,
       });
+      expect(issueOf(refresh, 'ACCESS_RETRIEVED')).toMatchObject({ details: { takenOverFrom: 1, asked: 0 } });
       expect(codesOf(refresh)).toEqual(expect.arrayContaining(['info SNAPSHOT_REFRESHED', 'info SNAPSHOT_RESUMED']));
       await expectSameAsWhole(dir, refresh);
     });
@@ -574,7 +766,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       changeFile('classes/InvoiceService.cls', commented);
       metadata.modifiedAt.set('ApexClass:InvoiceService', LATER);
       const refresh = await snap(dir, { crossCheck: true });
-      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED - 1 });
+      expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED - 1 + ACCESS.length });
       const whole = await snap(dir, { crossCheck: true, full: true });
       expect(whole.snapshot).toMatchObject({ id: 3, refreshedFrom: null });
       expect(refresh.crossCheck?.rows).toBe(whole.crossCheck?.rows);
@@ -588,7 +780,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await snap(dir);
       metadata.hold = true;
       await expect(snap(dir, { tuning: { jobMs: 20 } })).rejects.toThrow(/did not end/);
-      expect(takenOver(dir, 2)).toHaveLength(DATED);
+      expect(takenOver(dir, 2)).toHaveLength(DATED + ACCESS.length);
       metadata.hold = false;
       metadata.retrieves.length = 0;
       const events: string[] = [];
@@ -608,7 +800,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ]);
       });
       // Without --full, the next snapshot refreshes the whole one, not the one that was given up.
-      expect((await snap(dir)).snapshot).toMatchObject({ id: 4, refreshedFrom: 3, takenOver: DATED });
+      expect((await snap(dir)).snapshot).toMatchObject({ id: 4, refreshedFrom: 3, takenOver: DATED + ACCESS.length });
     });
   },
 );

@@ -8,6 +8,7 @@
  */
 import { buildKey, foldName, type ComponentKey } from '../core/keys.ts';
 import { NOT_HELD_TYPES, type MeasuredRow, type Size } from '../sources/chunks.ts';
+import type { SqlRow } from './driver.ts';
 import type { Store } from './open.ts';
 
 /** A component to retrieve. */
@@ -406,6 +407,18 @@ export function sizesOf(store: Store, snapshotId: number): MeasuredRow[] {
     }));
 }
 
+/** A row of `inventory_item` as what the org said of the component. */
+function inventoryRowOf(row: SqlRow): InventoryRow {
+  return {
+    type: String(row['type']),
+    fullName: String(row['full_name']),
+    salesforceId: typeof row['salesforce_id'] === 'string' ? row['salesforce_id'] : null,
+    lastModifiedAt: typeof row['last_modified_at'] === 'string' ? row['last_modified_at'] : null,
+    namespacePrefix: typeof row['namespace_prefix'] === 'string' ? row['namespace_prefix'] : null,
+    manageableState: typeof row['manageable_state'] === 'string' ? row['manageable_state'] : null,
+  };
+}
+
 /**
  * The components of these types that the org listed and that the snapshot holds under the name the org listed them
  * with, each with what the org said of it. In no particular order.
@@ -419,14 +432,19 @@ export function heldAsListed(store: Store, snapshotId: number, types: readonly s
       snapshotId,
       JSON.stringify(types),
     )
-    .map((row) => ({
-      type: String(row['type']),
-      fullName: String(row['full_name']),
-      salesforceId: typeof row['salesforce_id'] === 'string' ? row['salesforce_id'] : null,
-      lastModifiedAt: typeof row['last_modified_at'] === 'string' ? row['last_modified_at'] : null,
-      namespacePrefix: typeof row['namespace_prefix'] === 'string' ? row['namespace_prefix'] : null,
-      manageableState: typeof row['manageable_state'] === 'string' ? row['manageable_state'] : null,
-    }));
+    .map(inventoryRowOf);
+}
+
+/** Each component of these types that the org listed for the snapshot, with its id and date, held or not. */
+export function listedAs(store: Store, snapshotId: number, types: readonly string[]): InventoryRow[] {
+  return store
+    .all(
+      `SELECT type, full_name, salesforce_id, last_modified_at, namespace_prefix, manageable_state FROM inventory_item
+        WHERE snapshot_id = ? AND listed = 1 AND type IN (SELECT value FROM json_each(?))`,
+      snapshotId,
+      JSON.stringify(types),
+    )
+    .map(inventoryRowOf);
 }
 
 /**

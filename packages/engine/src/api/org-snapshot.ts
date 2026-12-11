@@ -116,7 +116,15 @@ import {
 import { analyseStored } from './analysis.ts';
 import { activeVersionIn, flowPath, flowsNotActive, versionName, type FlowToFetch } from './flow-versions.ts';
 import type { WorkspacePaths } from './layout.ts';
-import { snapshotBefore, unchangedSince, type NotRefreshed, type SnapshotBefore, type Unchanged } from './refresh.ts';
+import {
+  snapshotBefore,
+  takenOverSince,
+  type AccessRetrievedWhy,
+  type AccessSince,
+  type NotRefreshed,
+  type SnapshotBefore,
+  type Unchanged,
+} from './refresh.ts';
 import { holdLock, type SnapshotLockOptions } from './snapshot-lock.ts';
 import { snapshotReport, type CoverageReport } from './snapshot.ts';
 
@@ -162,7 +170,8 @@ export type SnapshotProgress =
   /**
    * Every chunk is stored, and the `components` profiles, permission sets, groups and muting permission sets and the
    * `translations` translations are retrieved again with the `granted` components they can give access to or
-   * translate (decision records 0126 and 0161).
+   * translate (decision records 0126 and 0161). Not sent where nothing is asked for: a refresh that took the four types
+   * over and finds no translation (decision record 0177).
    */
   | {
       readonly step: 'access';
@@ -279,6 +288,14 @@ const GRANTED_TYPES: readonly string[] = [
  * line reports (decision record 0128).
  */
 const BESIDE_TYPES: readonly string[] = ['FlowDefinition'];
+/**
+ * What a refresh needs the org to list as it did for the snapshot before, to take over the components of the four
+ * types (decision record 0177), sorted: what they can give access to, the fields, whose entries a profile holds with
+ * its object, the definitions of flows, and the installed packages, also by their dates.
+ */
+const WATCHED_TYPES: readonly string[] = [...GRANTED_TYPES, ...BESIDE_TYPES, 'CustomField', 'InstalledPackage'].sort(
+  byCodeUnit,
+);
 const ACCESS_NOTE = 'Holds only a part of the access settings.';
 /**
  * The translations the org lists, sorted: the types of `RETRIEVE_DEPENDENT_TYPES` that are no part of another.
@@ -623,27 +640,53 @@ function missingIn(tier: Tier, message: string, of: readonly string[] = []): str
   return `${sentence} It is counted with ${types} outside the logic tier, and does not make the snapshot partial.`;
 }
 
+/** Why a refresh retrieved the access components again, as the note of the refresh says it (decision record 0177). */
+const ACCESS_RETRIEVED_WHY: Readonly<Record<AccessRetrievedWhy, (before: number, first: string) => string>> = {
+  'not-retrieved-before': (before, first) =>
+    `snapshot #${String(before)} did not retrieve them whole, or does not hold ${first} as the org lists it`,
+  'not-listed': (_before, first) => `the org did not list the type ${first} as it did then`,
+  changed: (_before, first) => `the org lists ${first} with another id or date of change`,
+  'added-or-removed': (_before, first) =>
+    `the org lists ${first}, which it did not list then, or no longer lists it, or lists it with another id`,
+};
+
 /**
- * The note of a refresh: which snapshot it refreshes, and how many components it takes over from it, per type
- * (decision record 0133).
+ * The note of a refresh: which snapshot it refreshes, how many components it takes over from it, per type (decision
+ * record 0133), and whether it takes over the profiles, permission sets, their groups and the muting permission sets,
+ * or why not (decision record 0177).
  */
-function noteRefresh(store: Store, snapshotId: number, before: number, unchanged: readonly Unchanged[]): void {
+function noteRefresh(
+  store: Store,
+  snapshotId: number,
+  before: number,
+  unchanged: readonly Unchanged[],
+  access: AccessSince,
+): void {
   const byType = new Map<string, number>();
   for (const { member } of unchanged) byType.set(member.type, (byType.get(member.type) ?? 0) + 1);
   const types = [...byType.keys()].sort(byCodeUnit);
   const counted = types.map((type) => `${String(byType.get(type) ?? 0)} of the type ${type}`);
+  const ofAccess =
+    access.kind === 'taken-over'
+      ? ' The profiles, permission sets, permission set groups and muting permission sets are among them, and are not retrieved again with what they give access to: the org lists each of them, and each component they can give access to, as it did then.'
+      : access.kind === 'retrieved'
+        ? ` The profiles, permission sets, permission set groups and muting permission sets are retrieved again with what they give access to: ${ACCESS_RETRIEVED_WHY[access.why](before, access.first)}.`
+        : '';
   issue(
     store,
     snapshotId,
     'info',
     'SNAPSHOT_REFRESHED',
-    unchanged.length === 0
+    (unchanged.length === 0
       ? `The snapshot refreshes snapshot #${String(before)}. The org lists no component as unchanged since then whose date of change OrgLens trusts, so every component was retrieved.`
-      : `The snapshot refreshes snapshot #${String(before)}. ${plural(unchanged.length, 'component', 'components')} that the org lists with the id and the date of change ${unchanged.length === 1 ? 'it' : 'they'} had then ${unchanged.length === 1 ? 'was' : 'were'} taken over from it and not retrieved again: ${andList(counted)}. What else the org lists was retrieved.`,
+      : `The snapshot refreshes snapshot #${String(before)}. ${plural(unchanged.length, 'component', 'components')} that the org lists with the id and the date of change ${unchanged.length === 1 ? 'it' : 'they'} had then ${unchanged.length === 1 ? 'was' : 'were'} taken over from it and not retrieved again: ${andList(counted)}. What else the org lists was retrieved.`) +
+      ofAccess,
     {
       snapshot: before,
       takenOver: unchanged.length,
       types: Object.fromEntries(types.map((type) => [type, byType.get(type) ?? 0])),
+      access: access.kind,
+      ...(access.kind === 'retrieved' ? { accessWhy: access.why, accessFirst: access.first } : {}),
     },
   );
 }
@@ -777,8 +820,12 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
         },
       });
       const refreshes = before?.notRefreshed === null ? before.snapshot.id : null;
-      const unchanged: readonly Unchanged[] =
-        refreshes === null ? [] : await unchangedSince(store, refreshes, inventory.items);
+      // The components of `DATED_TYPES` the org lists unchanged, and the access components where nothing that gives
+      // access changed (decision record 0177).
+      const { unchanged, access } =
+        refreshes === null
+          ? { unchanged: [], access: { kind: 'none' } as const }
+          : await takenOverSince(store, refreshes, inventory, { access: ACCESS_TYPES, watched: WATCHED_TYPES });
       // The chunks are planned of what is not taken over, by the sizes the components had in the latest snapshot of the
       // source, where it was read from the same org (decision record 0165). A translation is retrieved again with what
       // it translates (decision record 0161), so a chunk can start anywhere: run 52 of "Live org" found no component
@@ -880,7 +927,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
             unchanged.map(({ member }) => member),
           );
           refreshCoverage(store, id);
-          noteRefresh(store, id, refreshes, unchanged);
+          noteRefresh(store, id, refreshes, unchanged, access);
         } else if (before !== undefined && before.notRefreshed !== null) {
           noteNotRefreshed(store, id, before, before.notRefreshed, session.apiVersion);
         }
@@ -1399,6 +1446,18 @@ function took(startedAt: string, endedAt: string): string {
 }
 
 /**
+ * The snapshot a refresh took the components of the four types over from, where its note `SNAPSHOT_REFRESHED` says
+ * it did (decision record 0177), else `null`.
+ */
+function accessTakenOverFrom(store: Store, snapshotId: number): number | null {
+  for (const note of readIssuesOf(store, snapshotId, 'SNAPSHOT_REFRESHED')) {
+    const from = note.details?.['snapshot'];
+    if (note.details?.['access'] === 'taken-over' && typeof from === 'number') return from;
+  }
+  return null;
+}
+
+/**
  * Retrieves every profile, permission set, permission set group and muting permission set again, with every
  * component they can give access to, and keeps what came back of the four types in the place of what the chunks
  * held (decision records 0105 and 0126). What came back of the other components is not kept.
@@ -1429,6 +1488,10 @@ function took(startedAt: string, endedAt: string): string {
  * not come back, unless the component a translation of one component translates did not come back with it, or a file
  * of it could not be read. One that did not come back so keeps what its chunk gave, and the warning
  * `TRANSLATIONS_INCOMPLETE` names it.
+ *
+ * A refresh that took the components of the four types over from the snapshot before asks only for the translations
+ * (decision record 0177). Each holds every access setting it held there, where the snapshot before had no
+ * `ACCESS_INCOMPLETE`, and its `FLOW_ACCESS_UNKNOWN` is kept. The note `ACCESS_RETRIEVED` says so.
  */
 async function retrieveAccess(
   store: Store,
@@ -1442,22 +1505,28 @@ async function retrieveAccess(
   if (readIssuesOf(store, snapshotId, 'ACCESS_RETRIEVED').length > 0) return;
   const byName = (a: ChunkMember, b: ChunkMember): number =>
     byCodeUnit(a.type, b.type) || byCodeUnit(a.fullName, b.fullName);
-  const access = listedComponents(store, snapshotId, ACCESS_TYPES).sort(byName);
+  // A refresh that took them over asks only for the translations (decision record 0177).
+  const lentBy = accessTakenOverFrom(store, snapshotId);
+  const access = lentBy === null ? listedComponents(store, snapshotId, ACCESS_TYPES).sort(byName) : [];
   const translations = listedComponents(store, snapshotId, TRANSLATION_TYPES).sort(byName);
-  if (access.length === 0 && translations.length === 0) return;
+  if (lentBy === null && access.length === 0 && translations.length === 0) return;
   const granted = access.length === 0 ? [] : retrievedComponents(store, snapshotId, GRANTED_TYPES).sort(byName);
   const translated =
     translations.length === 0 ? [] : retrievedComponents(store, snapshotId, TRANSLATED_TYPES).sort(byName);
-  const beside = retrievedComponents(store, snapshotId, BESIDE_TYPES).sort(byName);
+  // A refresh that took them over and has no translation to ask for asks for nothing.
+  const beside =
+    access.length + translations.length === 0 ? [] : retrievedComponents(store, snapshotId, BESIDE_TYPES).sort(byName);
   /** What is asked for with them besides the definitions of flows, each component once. */
   const besides = new Set([...granted, ...translated].map((one) => `${one.type}\n${one.fullName}`)).size;
-  progress({
-    step: 'access',
-    snapshot: snapshotId,
-    components: access.length,
-    translations: translations.length,
-    granted: besides,
-  });
+  if (access.length + translations.length > 0) {
+    progress({
+      step: 'access',
+      snapshot: snapshotId,
+      components: access.length,
+      translations: translations.length,
+      granted: besides,
+    });
+  }
   const startedAt = now();
 
   /** The components of the four types and the translations that came back, as `Type\nName`. */
@@ -1636,9 +1705,13 @@ async function retrieveAccess(
       });
     });
     const held = heldComponents(store, snapshotId, ACCESS_TYPES).sort(byName);
-    const partial = held
-      .filter((one) => !cameBack.has(`${one.type}\n${one.fullName}`))
-      .map((one) => `${one.type} ${one.fullName}`);
+    // Those a refresh took over hold what they held in the snapshot before, which had no `ACCESS_INCOMPLETE`.
+    const partial =
+      lentBy !== null
+        ? []
+        : held
+            .filter((one) => !cameBack.has(`${one.type}\n${one.fullName}`))
+            .map((one) => `${one.type} ${one.fullName}`);
     const types = [...new Set(access.map((one) => one.type))].sort(byCodeUnit);
     if (partial.length > 0) {
       const partialTypes = [...new Set(partial.map((one) => one.slice(0, one.indexOf(' '))))].sort(byCodeUnit);
@@ -1722,19 +1795,31 @@ async function retrieveAccess(
         },
       );
     }
+    // A refresh that took them over keeps what the snapshot before said of their access to flows.
+    const lentGaps = lentBy === null ? [] : readIssuesOf(store, lentBy, 'FLOW_ACCESS_UNKNOWN');
+    for (const gap of lentGaps) issue(store, snapshotId, gap.severity, gap.code, gap.message, gap.details ?? {});
     const endedAt = now();
     const whole = held.length - partial.length;
+    const gapOf = (profileCount: number, flowCount: number): string =>
+      `, but ${plural(profileCount, 'profile', 'profiles')} may lack ${profileCount === 1 ? 'its' : 'their'} access to ${plural(flowCount, 'flow', 'flows')}`;
+    const lentGap = lentGaps[0]?.details;
     const but = flowGap
-      ? `, but ${plural(profiles.length, 'profile', 'profiles')} may lack ${profiles.length === 1 ? 'its' : 'their'} access to ${plural(withoutDefinition.length, 'flow', 'flows')}`
-      : '';
+      ? gapOf(profiles.length, withoutDefinition.length)
+      : lentGap !== undefined && lentGap !== null
+        ? gapOf(Number(lentGap['count'] ?? 0), Number(lentGap['flowCount'] ?? 0))
+        : '';
     const holds =
-      access.length === 0
-        ? ''
-        : held.length === 0
-          ? ` The snapshot holds ${access.length === 1 ? 'no such component' : 'none of them'}.`
-          : partial.length === 0 && held.length === access.length
-            ? ` ${held.length === 1 ? 'It holds' : 'Each holds'} every access setting${but}.`
-            : ` Of the ${plural(held.length, 'component', 'components')} of the four types the snapshot holds, ${String(whole)} ${whole === 1 ? 'holds' : 'hold'} every access setting${but}.`;
+      lentBy !== null
+        ? held.length === 0
+          ? ''
+          : ` ${held.length === 1 ? 'It holds' : 'Each holds'} every access setting it held there${but}.`
+        : access.length === 0
+          ? ''
+          : held.length === 0
+            ? ` The snapshot holds ${access.length === 1 ? 'no such component' : 'none of them'}.`
+            : partial.length === 0 && held.length === access.length
+              ? ` ${held.length === 1 ? 'It holds' : 'Each holds'} every access setting${but}.`
+              : ` Of the ${plural(held.length, 'component', 'components')} of the four types the snapshot holds, ${String(whole)} ${whole === 1 ? 'holds' : 'hold'} every access setting${but}.`;
     const translationsWhole = heldTranslations.length - staleTranslations.length;
     const translationsCame =
       translations.length === 0
@@ -1763,13 +1848,22 @@ async function retrieveAccess(
         : translations.length === 0
           ? 'can give access to'
           : 'can give access to or translate';
+    const asked =
+      count === 0
+        ? ''
+        : `${askedFor} ${count === 1 ? 'was' : 'were'} asked for again with the ${plural(besides, 'component', 'components')} ${they} ${does}${beside.length === 0 ? '' : ` and ${plural(beside.length, 'definition of a flow', 'definitions of flows')}`}, in ${plural(seq, 'retrieve', 'retrieves')}.`;
+    const lent =
+      lentBy === null
+        ? ''
+        : `${plural(held.length, 'component', 'components')} of the four types ${held.length === 1 ? 'was' : 'were'} taken over from snapshot #${String(lentBy)}, which the snapshot refreshes, and not asked for again.`;
     issue(
       store,
       snapshotId,
       'info',
       'ACCESS_RETRIEVED',
-      `${askedFor} ${count === 1 ? 'was' : 'were'} asked for again with the ${plural(besides, 'component', 'components')} ${they} ${does}${beside.length === 0 ? '' : ` and ${plural(beside.length, 'definition of a flow', 'definitions of flows')}`}, in ${plural(seq, 'retrieve', 'retrieves')}.${holds}${translationsCame} ${took(startedAt, endedAt)}`,
+      `${lent}${lent !== '' && asked !== '' ? ' ' : ''}${asked}${holds}${translationsCame} ${took(startedAt, endedAt)}`,
       {
+        ...(lentBy === null ? {} : { takenOverFrom: lentBy, takenOver: held.length }),
         asked: access.length,
         granted: besides,
         definitions: beside.length,

@@ -17,7 +17,7 @@ import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
 import { tempDirs } from './helpers/store.ts';
 import { REFRESH_CHANGES as CHANGES } from './live/measure-dates.ts';
 import { publicLog, type PublicLog } from './live/public-log.ts';
-import { heldAgainstWhole, partsOf, refreshOrg, type Compared, type Held } from './live/refresh-org.ts';
+import { accessLine, heldAgainstWhole, partsOf, refreshOrg, type Compared, type Held } from './live/refresh-org.ts';
 import { fixtureComponents } from './live/test-org.ts';
 
 const FIXTURE = join(FIXTURES_DIR, 'billing-sfdx', 'force-app');
@@ -124,7 +124,8 @@ const collected = (): { log: PublicLog; text: () => string } => {
 const shown = (text: string): string[] =>
   text
     .replace(/after \d+\.\d s/g, 'after N s')
-    .replace(/took \d+\.\d s, the whole snapshot \d+\.\d s/, 'took N s, the whole snapshot N s')
+    .replace(/took \d+\.\d s, the (second )?whole snapshot \d+\.\d s/g, 'took N s, the $1whole snapshot N s')
+    .replace(/\d+\.\d s against \d+\.\d s/g, 'N s against N s')
     .replace(/in \d+\.\d s/g, 'in N s')
     .replace(/after \d+ seconds/g, 'after N seconds')
     .replace(/\d+\.\d s to /g, 'N s to ')
@@ -139,9 +140,14 @@ const deploys = (...orgs: MockMetadata[]): boolean[] =>
 /** The line of the parts of the time of a snapshot of the mock org, without the times. */
 const TIME =
   'Its time: N s to open the workspace and log in, N s to list the org, N s to plan the chunks, store the listing and take over files, N s to retrieve the chunks, N s to retrieve the access components and translations again, N s to describe and list the objects and end the snapshot, N s to analyse and store.';
+/** The same of a refresh that took over the four types that give access and found no translation (record 0177). */
+const TIME_LENT = TIME.replace(' N s to retrieve the access components and translations again,', '');
+/** The line of the time of the second refresh against that of the second whole snapshot, faster or not. */
+const SECOND_TIME =
+  /^(::warning::)?The second refresh took (less|no less) time than the second whole snapshot: N s against N s\./;
 
 describe('refreshing a snapshot of the test org after components changed', { timeout: 120_000 }, () => {
-  it('takes a snapshot, sends the components changed, refreshes it, takes a whole one, sends them back and compares', async () => {
+  it('takes a snapshot, sends the components changed, refreshes it, takes a whole one, refreshes that, sends them back and compares', async () => {
     changed = await changedOrg();
     deploysSwap();
     const { log, text } = collected();
@@ -161,7 +167,7 @@ describe('refreshing a snapshot of the test org after components changed', { tim
 
     const lines = shown(text());
     expect(lines.slice(0, 3 + CHANGES.length)).toEqual([
-      'A refresh of a snapshot of the test org after components of the fixture project changed (decision records 0106, 0133, 0174 and 0176)',
+      'A refresh of a snapshot of the test org after components of the fixture project changed (decision records 0106, 0133, 0174, 0176 and 0177)',
       '- ApexClass InvoiceService (classes/InvoiceService.cls): a comment line is added at its end.',
       '- CustomField Invoice__c.Amount__c (objects/Invoice__c/fields/Amount__c.field-meta.xml): its label is changed.',
       '- CustomField Account.Credit_Limit__c (objects/Account/fields/Credit_Limit__c.field-meta.xml): its label is changed.',
@@ -172,18 +178,26 @@ describe('refreshing a snapshot of the test org after components changed', { tim
       'The first snapshot, snapshot #1, is complete after N s. The org lists 186 components. They were retrieved in 1 chunk. The chunks were planned by the estimates of the types.',
       TIME,
     ]);
-    // Each snapshot says what took its time.
-    expect(lines.filter((line) => line.startsWith('Its time: '))).toEqual([TIME, TIME, TIME]);
+    // Each snapshot says what took its time. The second refresh did not retrieve the four types that give access.
+    expect(lines.filter((line) => line.startsWith('Its time: '))).toEqual([TIME, TIME, TIME, TIME_LENT, TIME]);
     expect(lines).toContain(
       'The refresh, snapshot #2, is complete after N s. The org lists 186 components. It refreshes snapshot #1: 41 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #1, which held 60 of the 60 components retrieved by name.',
     );
     expect(lines).toContain(
       'The whole snapshot, snapshot #3, is complete after N s. The org lists 186 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #2, which held 101 of the 101 components retrieved by name.',
     );
+    // The second refresh, of the whole snapshot, takes over the four types that give access too (decision record 0177).
+    expect(lines).toContain(
+      'The second refresh, snapshot #4, is complete after N s. The org lists 186 components. It refreshes snapshot #3: 61 of them were taken over, the others retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #3, which held 40 of the 40 components retrieved by name.',
+    );
+    expect(lines).toContain(
+      'The second whole snapshot, snapshot #5, is complete after N s. The org lists 186 components. They were retrieved in 1 chunk. The chunks were planned by the sizes of snapshot #4, which held 101 of the 101 components retrieved by name.',
+    );
     const at = lines.indexOf('');
     expect(lines.slice(at)).toEqual([
       '',
       'The refresh took over 41 components (ApexClass 35, ApexPage 1, ApexTrigger 2, AuraDefinitionBundle 1, EmailTemplate 1, LightningComponentBundle 1). It took N s, the whole snapshot N s.',
+      'The refresh retrieved the profiles, permission sets, permission set groups and muting permission sets again: the org lists Profile Billing_Clerk with another id or date of change.',
       '- ApexClass InvoiceService: retrieved; its file holds the change, and is the same as the whole snapshot.',
       '- CustomField Invoice__c.Amount__c: retrieved; its file holds the change, and is the same as the whole snapshot.',
       '- CustomField Account.Credit_Limit__c: retrieved; its file holds the change, and is the same as the whole snapshot.',
@@ -208,6 +222,23 @@ describe('refreshing a snapshot of the test org after components changed', { tim
       ) as string,
       'Comparison: the engine finds no component that differs between the refresh and the whole snapshot.',
       'The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).',
+      '',
+      'The second refresh took over 61 components (ApexClass 36, ApexComponent 1, ApexPage 2, ApexTrigger 3, AuraDefinitionBundle 2, CustomApplication 1, CustomPermission 1, EmailFolder 1, EmailTemplate 2, ExternalCredential 1, FlexiPage 1, LightningComponentBundle 2, MutingPermissionSet 1, NamedCredential 1, PermissionSet 2, PermissionSetGroup 1, Profile 1, QuickAction 1, ReportType 1). It took N s, the second whole snapshot N s.',
+      'The second refresh took over the profiles, permission sets, permission set groups and muting permission sets, and did not retrieve them again.',
+      'Of the 56 components of the fixture project of the types a refresh takes over, the second refresh took over 56.',
+      '',
+      expect.stringMatching(
+        /^Files: the second refresh holds \d+, the second whole snapshot \d+\. 0 paths differ in content or are held by one of them only: 0 of components the second refresh took over, 0 that the first whole snapshot and the second whole snapshot hold alike, 0 that the org handed out otherwise in the first whole snapshot and the second whole snapshot\.$/,
+      ) as string,
+      'Coverage: each type is listed, retrieved and analysed as in the second whole snapshot.',
+      'Status: the second refresh is complete, the second whole snapshot complete.',
+      expect.stringMatching(
+        /^Analysis: of the second refresh \d+ components and \d+ references, of the second whole snapshot \d+ components and \d+ references\.$/,
+      ) as string,
+      'Comparison: the org changed 0 components between the first whole snapshot and the second whole snapshot.',
+      'Comparison: the engine finds no component that differs between the second refresh and the second whole snapshot.',
+      'The second refresh holds what the second whole snapshot holds (pass mark 6 of the gate).',
+      expect.stringMatching(SECOND_TIME) as string,
     ]);
     for (const secret of [mock.url, '127.0.0.1', USERNAME, CLIENT_ID, ORG_ID]) expect(text()).not.toContain(secret);
   });
@@ -229,12 +260,16 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     expect(lines).toContain(
       'Comparison: the engine finds 1 component that differs between the refresh and the whole snapshot: 1 the refresh took over, 0 both retrieved that the org did not change, 0 both retrieved that the org changed.',
     );
-    expect(lines.slice(-2)).toEqual(
+    // The lines of the first refresh end before the empty line that starts those of the second.
+    const second = lines.findIndex((line) => line.startsWith('The second refresh took over'));
+    expect(lines.slice(second - 3, second - 1)).toEqual(
       [
         'The refresh does not hold the change of ApexClass InvoiceService as the whole snapshot does. The lines above say what it holds.',
         'The refresh does not hold what the whole snapshot holds (pass mark 4 of Phase 4): files of components the refresh took over: classes/InvoiceService.cls; components the refresh took over: ApexClass InvoiceService.',
       ].map((line) => `::error::${line}`),
     );
+    // The second refresh holds what the second whole snapshot holds: the class did not change since the first whole one.
+    expect(lines).toContain('The second refresh holds what the second whole snapshot holds (pass mark 6 of the gate).');
   });
 
   it('sends the files back after a deploy that was refused, and takes no snapshot after it', async () => {
@@ -404,9 +439,12 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     await refreshOrg(log, { env: environment(), tmp, pollMs: 5 });
     expect(log.failed).toBe(true);
     expect(deploys(asIs, changed)).toEqual([true, false]);
-    expect(shown(text()).at(-1)).toBe(
+    // The second refresh, of the whole snapshot, is held against the second whole snapshot all the same.
+    const lines = shown(text());
+    expect(lines.at(lines.indexOf('') + 1)).toBe(
       '::error::The second snapshot did not refresh the first: the snapshot before was taken by another version of OrgLens. Nothing is held against the whole snapshot.',
     );
+    expect(lines).toContain('The second refresh holds what the second whole snapshot holds (pass mark 6 of the gate).');
   });
 
   it('does not wait for a snapshot once the time for it has passed, and removes its folder when it ends', async () => {
@@ -641,5 +679,53 @@ describe('the parts of the time of a snapshot', () => {
 
   it('counts the whole time as opening and logging in where no event came', () => {
     expect(partsOf([], 0, 2_500)).toBe('2.5 s to open the workspace and log in');
+  });
+});
+
+describe('what a refresh did with the four types that give access', () => {
+  const fixture = new Set(fixtureComponents().map((one) => `${one.type}:${one.fullName}`));
+  const line = (details: Record<string, unknown>): string =>
+    accessLine(
+      publicLog(() => undefined),
+      'The refresh',
+      details,
+      fixture,
+    );
+
+  it('says that it took them over, or that the org lists none', () => {
+    expect(line({ access: 'taken-over' })).toBe(
+      'The refresh took over the profiles, permission sets, permission set groups and muting permission sets, and did not retrieve them again.',
+    );
+    expect(line({ access: 'none' })).toBe(
+      'The refresh found none of the profiles, permission sets, permission set groups and muting permission sets in the org.',
+    );
+    expect(line({})).toBe(
+      'The refresh does not say whether it took over the profiles, permission sets, permission set groups and muting permission sets.',
+    );
+  });
+
+  it('says why it retrieved them, naming a component of the fixture project and counting any other by its type', () => {
+    const why = (accessWhy: string, accessFirst: string): string =>
+      line({ access: 'retrieved', accessWhy, accessFirst });
+    const prefix =
+      'The refresh retrieved the profiles, permission sets, permission set groups and muting permission sets again: ';
+    expect(why('changed', 'Profile Billing_Clerk')).toBe(
+      `${prefix}the org lists Profile Billing_Clerk with another id or date of change.`,
+    );
+    expect(why('changed', 'Profile Some_Profile_Of_The_Org')).toBe(
+      `${prefix}the org lists a component of the type Profile outside the fixture project with another id or date of change.`,
+    );
+    expect(why('not-listed', 'CustomTab')).toBe(
+      `${prefix}the org did not list the type CustomTab as it did for the snapshot it refreshes.`,
+    );
+    expect(why('added-or-removed', 'ApexClass InvoiceController')).toBe(
+      `${prefix}the org lists ApexClass InvoiceController, which it did not list for the snapshot it refreshes, or no longer lists it, or lists it with another id or date.`,
+    );
+    expect(why('not-retrieved-before', 'MutingPermissionSet Invoice_No_Create')).toBe(
+      `${prefix}the snapshot it refreshes did not retrieve them whole, or does not hold MutingPermissionSet Invoice_No_Create as the org lists it.`,
+    );
+    expect(why('another', 'Profile Billing_Clerk')).toBe(
+      'The refresh does not say whether it took over the profiles, permission sets, permission set groups and muting permission sets.',
+    );
   });
 });
