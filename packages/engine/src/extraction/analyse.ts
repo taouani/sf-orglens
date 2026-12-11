@@ -108,6 +108,11 @@ export interface AnalysisOptions {
    * Apex checks names against them where no file defines them (decision record 0087).
    */
   readonly descriptions?: readonly ObjectDescription[];
+  /**
+   * The objects the org lists, of a snapshot that holds the list (decision record 0168). Every reader takes such a
+   * name for an object the org has, also where the snapshot holds no file of it.
+   */
+  readonly objects?: readonly string[];
 }
 
 /** The types whose code is Apex. They are analysed where a reader of Apex is given. */
@@ -938,6 +943,7 @@ export function analyseSource(
     objects: entries.filter((entry) => entry.type === 'CustomObject').map((entry) => entry.name),
     namedObjects,
     fields,
+    listed: options.objects,
   });
   // Every class and trigger is a type a name can stand for, also one that did not parse.
   const apexTypes = buildApexTypes({

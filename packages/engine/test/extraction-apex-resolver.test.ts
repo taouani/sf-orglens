@@ -188,6 +188,7 @@ describe('the resolver of Apex', () => {
   const analysed = (
     write: (source: ApexSource) => void,
     descriptions?: readonly ObjectDescription[],
+    objects?: readonly string[],
   ): SourceAnalysis => {
     const source = new ApexSource();
     source.object('Invoice__c', '<label>Invoice</label>');
@@ -198,6 +199,7 @@ describe('the resolver of Apex', () => {
     return analyseSource(source.tree, source.listed, {
       apex: reader,
       ...(descriptions === undefined ? {} : { descriptions }),
+      ...(objects === undefined ? {} : { objects }),
     });
   };
   const code = (...lines: string[]): string => [...lines, ''].join('\n');
@@ -643,6 +645,66 @@ describe('the resolver of Apex', () => {
       '9:44 reads CustomField:invoice__c.amount__c [Amount__c] field confirmed resolved',
     ]);
     expect(analysis.issues).toEqual([]);
+  });
+
+  it('takes a name the org lists for an object, also one the snapshot holds no file of', () => {
+    const write = (source: ApexSource): void => {
+      source.apexClass(
+        'Lit',
+        code(
+          'public class Lit {',
+          '    Lantern held;',
+          '    void m() {',
+          '        List<Lantern> all = [SELECT Name, Wick__c FROM Lantern];',
+          "        Lantern one = new Lantern(Name = 'x');",
+          '        insert new Invoice__Share(ParentId = null);',
+          '        Object tok = Lantern.Name;',
+          '    }',
+          '}',
+        ),
+      );
+    };
+    const shown = (analysis: SourceAnalysis): string[] =>
+      analysis.components
+        .filter((one) => isApex(one.key))
+        .flatMap((one) => one.references)
+        .map(
+          (one) =>
+            `${String(one.location?.line)}:${String(one.location?.column)} ${one.kind} ${String(one.to)} [${one.toNameRaw}] ${viaOf(one)} ${one.confidence} ${one.resolution}`,
+        );
+    const listed = analysed(write, undefined, ['Account', 'Invoice__Share', 'Invoice__c', 'Lantern']);
+    const inRepository = analysed(write);
+    expect(shown(listed)).toEqual([
+      '4:14 uses-type CustomObject:lantern [Lantern] type confirmed external',
+      '5:9 uses-type CustomObject:lantern [Lantern] type confirmed external',
+      '5:27 uses-type CustomObject:lantern [Lantern] new confirmed external',
+      '6:20 uses-type CustomObject:invoice__share [Invoice__Share] new confirmed external',
+      // A standard field of an object no file defines and the org did not describe is not checked, as in a
+      // repository, and a custom name that no file defines is unresolved, as on any object.
+      '4:37 reads CustomField:lantern.name [Name] soql probable external',
+      '4:43 reads null [Wick__c] soql probable unresolved',
+      '4:56 reads CustomObject:lantern [Lantern] soql confirmed external',
+      '5:35 writes CustomField:lantern.name [Name] field probable external',
+      '6:9 writes CustomObject:invoice__share [Invoice__Share] dml confirmed external',
+      '6:35 writes CustomField:invoice__share.parentid [ParentId] field probable external',
+      '7:22 references CustomObject:lantern [Lantern] token confirmed external',
+      '7:30 references CustomField:lantern.name [Name] token probable external',
+      '2:5 uses-type CustomObject:lantern [Lantern] type confirmed external',
+    ]);
+    // Without the list, a name that is no custom one and that nothing else knows is no object: a type or a token of it
+    // gives nothing, and only a query takes it for one, which nothing checks. A share object that no file defines
+    // is not known.
+    expect(shown(inRepository)).toEqual([
+      '6:20 uses-type null [Invoice__Share] new probable unresolved',
+      '4:37 reads CustomField:lantern.name [Name] soql probable external',
+      '4:43 reads null [Wick__c] soql probable unresolved',
+      '4:56 reads CustomObject:lantern [Lantern] soql probable external',
+      '5:35 writes CustomField:lantern.name [Name] field probable external',
+      '6:9 writes null [Invoice__Share] dml probable unresolved',
+      '6:35 writes null [ParentId] field probable unresolved',
+    ]);
+    expect(warned(listed.issues)).toEqual([]);
+    expect(warned(inRepository.issues)).toEqual([]);
   });
 
   it('checks a name against the descriptions of an org, and warns where a described object lacks it', () => {

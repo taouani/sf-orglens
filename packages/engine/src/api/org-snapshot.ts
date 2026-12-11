@@ -53,12 +53,12 @@ import {
 } from '../sources/metadata-api.ts';
 import { sameOrg } from '../sources/logins.ts';
 import { loginFailed, saidBy, unreachable } from '../sources/org-errors.ts';
-import { describeObjects, type DescribeLimits } from '../sources/describe.ts';
+import { describeObjects, listObjects, type DescribeLimits } from '../sources/describe.ts';
 import { connectToOrg, type OrgSession } from '../sources/org.ts';
 import { foldersUnderName, pathUnderName, unpackRetrieve, type Unpacked } from '../sources/retrieved.ts';
 import { byCodeUnit } from '../sources/tree.ts';
 import { readListedIds, writeDependencies, writeFlowVersions } from '../store/dependencies.ts';
-import { objectsWithFiles, writeDescriptions } from '../store/descriptions.ts';
+import { objectsWithFiles, writeDescriptions, writeObjectList } from '../store/descriptions.ts';
 import {
   addChunk,
   addChunks,
@@ -927,6 +927,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
       });
     }
     await readObjectDescriptions(store, snapshotId, session, api.apiVersion, tuning, progress);
+    await askForObjectList(store, snapshotId, session, api.apiVersion, tuning);
     finish(store, snapshotId);
     finished = true;
     // A snapshot is a large write. The log is moved into the database file now, not by a later reader.
@@ -2019,6 +2020,38 @@ async function readObjectDescriptions(
         unknownObjects: reading.unknown.slice(0, NAMES_PER_ISSUE),
         failedObjects: reading.failed.slice(0, NAMES_PER_ISSUE),
       },
+    );
+  });
+}
+
+/**
+ * Asks the org once for the list of its objects, and stores their names with the snapshot (decision records 0168 and
+ * 0169), so that every analysis of the snapshot knows an object of Salesforce of which the snapshot holds no file,
+ * without the org. The snapshot does not depend on it: an org that gives no list leaves a warning, and the snapshot
+ * goes on. It comes after the descriptions and before the snapshot ends, so that a snapshot that is interrupted here
+ * asks again.
+ */
+async function askForObjectList(
+  store: Store,
+  snapshot: number,
+  session: OrgSession,
+  apiVersion: string,
+  tuning: OrgSnapshotTuning,
+): Promise<void> {
+  const startedAt = now();
+  const reading = await listObjects(session, { apiVersion, limits: tuning.descriptions });
+  store.write(() => {
+    writeObjectList(store, snapshot, reading, { startedAt, readAt: now() });
+    // A snapshot that was interrupted after an earlier reading has the warning of that reading.
+    removeIssues(store, snapshot, ['OBJECT_LIST_NOT_READ']);
+    if (reading.state === 'whole') return;
+    issue(
+      store,
+      snapshot,
+      'warning',
+      'OBJECT_LIST_NOT_READ',
+      `The org gave no list of its objects (${reading.code ?? 'NO_CODE'}). An object of Salesforce that the snapshot holds no file of is known to the analysis only where the short lists of OrgLens name it.`,
+      { code: reading.code, requests: reading.requests },
     );
   });
 }

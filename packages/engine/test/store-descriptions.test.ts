@@ -1,15 +1,18 @@
 /**
  * The descriptions of the objects of an org in the store (decision record 0086): written with a snapshot, read back
- * as they were written, and the objects a snapshot asks the org to describe.
+ * as they were written, and the objects a snapshot asks the org to describe. The list of the objects of the org
+ * (decision record 0169) is kept beside them.
  */
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { DescriptionReading, ObjectDescription } from '../src/sources/describe.ts';
+import type { DescriptionReading, ObjectDescription, ObjectListReading } from '../src/sources/describe.ts';
 import {
   objectsWithFiles,
   readDescriptionReading,
   readDescriptions,
+  readObjectList,
   writeDescriptions,
+  writeObjectList,
 } from '../src/store/descriptions.ts';
 import { addInventory, markRetrieved } from '../src/store/journal.ts';
 import { MIGRATIONS } from '../src/store/migrate.ts';
@@ -262,6 +265,97 @@ describe.each(DRIVERS)('the descriptions of the objects of a snapshot with $name
       writeDescriptions(store, id, reading(), AT_T1);
     });
     expect(readDescriptions(store, id)).toEqual([ACCOUNT, PARCEL]);
+    store.close();
+  });
+  const listed = (more: Partial<ObjectListReading> = {}): ObjectListReading => ({
+    objects: ['Account', 'Lantern', 'Parcel__Share', 'Parcel__c'],
+    state: 'whole',
+    requests: 1,
+    code: null,
+    ...more,
+  });
+
+  it('keeps the list of the objects of the org, and reads it back as it was written', () => {
+    const store = open();
+    const id = snapshot(store);
+    expect(readObjectList(store, id)).toBeUndefined();
+    store.write(() => {
+      writeObjectList(store, id, listed(), AT_T1);
+    });
+    expect(readObjectList(store, id)).toEqual({
+      state: 'whole',
+      startedAt: T0,
+      readAt: T1,
+      requests: 1,
+      code: null,
+      objects: ['Account', 'Lantern', 'Parcel__Share', 'Parcel__c'],
+    });
+    // A reading that gave no list keeps none, whatever it was handed.
+    store.write(() => {
+      writeObjectList(store, id, listed({ state: 'none', requests: 3, code: 'TIMEOUT' }), AT_T2);
+    });
+    expect(readObjectList(store, id)).toEqual({
+      state: 'none',
+      startedAt: T1,
+      readAt: T2,
+      requests: 3,
+      code: 'TIMEOUT',
+      objects: [],
+    });
+    // The table refuses a state it does not know, a reading that ended before it started, names that are no array,
+    // and names where the state says that the org gave no list.
+    for (const write of [
+      () => writeObjectList(store, id, listed({ state: 'most' as never }), AT_T1),
+      () => writeObjectList(store, id, listed(), { startedAt: T1, readAt: T0 }),
+      () => store.run(`UPDATE snapshot_object_list SET objects = '{}' WHERE snapshot_id = ?`, id),
+      () => store.run(`UPDATE snapshot_object_list SET objects = '["Account"]' WHERE snapshot_id = ?`, id),
+    ]) {
+      expect(codeOf(() => store.write(write))).toBe('STORE_FAILED');
+    }
+    expect(readObjectList(store, id)).toMatchObject({ state: 'none', objects: [] });
+    store.close();
+  });
+
+  it('replaces the list a snapshot held, inside the write of its caller, and the list goes with its snapshot', () => {
+    const store = open();
+    const id = snapshot(store);
+    const other = snapshot(store, 'sandbox');
+    store.write(() => {
+      writeObjectList(store, id, listed(), AT_T1);
+      writeObjectList(store, other, listed(), AT_T1);
+    });
+    store.write(() => {
+      writeObjectList(store, id, listed({ objects: ['Account'] }), AT_T2);
+    });
+    expect(readObjectList(store, id)?.objects).toEqual(['Account']);
+    expect(readObjectList(store, other)?.objects).toHaveLength(4);
+    expect(() =>
+      store.write(() => {
+        writeObjectList(store, id, listed({ objects: [] }), AT_T1);
+        throw new Error('the step failed');
+      }),
+    ).toThrow('the step failed');
+    expect(readObjectList(store, id)?.objects).toEqual(['Account']);
+
+    store.write(() => store.run('DELETE FROM snapshot WHERE id = ?', id));
+    expect(count(store, 'snapshot_object_list')).toBe(1);
+    expect(readObjectList(store, other)?.objects).toHaveLength(4);
+    store.close();
+  });
+
+  it('migrates a database of schema version 20: its snapshots are there, without a list', () => {
+    const path = join(temp.next(), 'orglens.sqlite');
+    const old = openStore({ path, driver, migrations: MIGRATIONS.slice(0, 20) });
+    const id = snapshot(old);
+    old.close();
+
+    const store = openStore({ path, driver });
+    expect(store.migrated).toEqual({ from: 20, to: MIGRATIONS.length });
+    expect(readObjectList(store, id)).toBeUndefined();
+    store.write(() => {
+      writeObjectList(store, id, listed(), AT_T1);
+    });
+    expect(readObjectList(store, id)?.objects).toHaveLength(4);
     store.close();
   });
 });

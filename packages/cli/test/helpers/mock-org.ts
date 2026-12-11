@@ -4,7 +4,8 @@
  * says who is logged in. Given Apex classes, it also answers the Metadata
  * API: it describes one type, lists the classes and hands them out in a
  * zip file. Given rows of the Dependency API, it answers the one query a
- * small org is asked for them. The tests of the engine have a larger one. A client may not
+ * small org is asked for them. It lists its objects by name (decision record
+ * 0168). The tests of the engine have a larger one. A client may not
  * reach into the engine, and that holds for its tests too.
  */
 import { createVerify } from 'node:crypto';
@@ -90,6 +91,8 @@ export interface MockOrg {
   dependencies: Readonly<Record<string, string | null>>[] | null;
   /** The queries the Tooling API was asked, as their SOQL. */
   readonly queries: string[];
+  /** The objects the org lists by name. `null`: the org refuses to list them. */
+  objects: string[] | null;
   close(): Promise<void>;
 }
 
@@ -115,6 +118,7 @@ export async function startMockOrg(publicKey: string): Promise<MockOrg> {
     operations: [],
     dependencies: null,
     queries: [],
+    objects: ['Account', 'Contact'],
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();
@@ -247,6 +251,14 @@ export async function startMockOrg(publicKey: string): Promise<MockOrg> {
         } else {
           const records = org.dependencies;
           answer(200, { size: records.length, totalSize: records.length, done: true, records });
+        }
+      } else if (path === '/services/data/v66.0/sobjects' && incoming.headers.authorization === 'Bearer the-session') {
+        if (org.objects === null) {
+          answer(403, [
+            { message: 'The REST API is not enabled for this organization.', errorCode: 'API_DISABLED_FOR_ORG' },
+          ]);
+        } else {
+          answer(200, { encoding: 'UTF-8', maxBatchSize: 200, sobjects: org.objects.map((name) => ({ name })) });
         }
       } else {
         answer(401, [{ message: 'Session expired or invalid', errorCode: 'INVALID_SESSION_ID' }]);

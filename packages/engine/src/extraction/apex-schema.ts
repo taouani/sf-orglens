@@ -7,7 +7,7 @@
  * and of packages that no file defines.
  *
  * Each answer says whether the name was checked. A name that a file or a description defines keeps the tier of its
- * syntax, and so does an object that every org has. The lookup field behind a child relationship is defined by the
+ * syntax, and so does an object that every org has or that the org lists (decision record 0168). The lookup field behind a child relationship is defined by the
  * description of the parent object, which names it, also where the org did not describe the child object. A field of Salesforce or of a package that nothing checks is
  * `external` and `probable`, as in a repository, also of an object the org did not describe: the short lists say
  * only that such a name is a field and not a child relationship. A name that an object the org described lacks, and

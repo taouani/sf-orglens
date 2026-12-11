@@ -82,7 +82,7 @@ import { workspacePaths } from '../../src/api/layout.ts';
 import type { CrossCheckReport } from '../../src/api/analysis.ts';
 import type { ComparisonReport } from '../../src/api/compare.ts';
 import type { SnapshotProgress } from '../../src/api/org-snapshot.ts';
-import type { CoverageReport, DescriptionsReport } from '../../src/api/snapshot.ts';
+import type { CoverageReport, DescriptionsReport, ObjectListReport } from '../../src/api/snapshot.ts';
 import { openWorkspace } from '../../src/api/workspace.ts';
 import { buildKey, parseKey, type ComponentKey } from '../../src/core/keys.ts';
 import { isReferenceKind, RESOLUTIONS } from '../../src/core/references.ts';
@@ -102,11 +102,11 @@ import { connectToOrg, type OrgSession } from '../../src/sources/org.ts';
 import { getBlob } from '../../src/store/blobs.ts';
 import { readDependencyRows, readFlowVersionIds, readListedIds, type ListedId } from '../../src/store/dependencies.ts';
 import { readSnapshotContents } from '../../src/store/contents.ts';
-import { readDescriptions } from '../../src/store/descriptions.ts';
+import { readDescriptions, readObjectList } from '../../src/store/descriptions.ts';
 import { sqlGraph, type GraphReference } from '../../src/store/graph.ts';
 import { openStore, type Store } from '../../src/store/open.ts';
 import { readPackages } from '../../src/store/packages.ts';
-import { descriptionsOfFolder } from '../helpers/mock-descriptions.ts';
+import { descriptionsOfFolder, objectsOfDescriptions } from '../helpers/mock-descriptions.ts';
 import { draftPlaces, FLOW_WITH_DRAFT, MADE_UP_USER } from './deploy-fixture.ts';
 import { asStep } from './own-output.ts';
 import { everydayWords, type PublicLog } from './public-log.ts';
@@ -1809,6 +1809,47 @@ export function descriptionLines(
   return { lines, verdict };
 }
 
+/** The heading of the lines about the list of the objects of the org, with the request of the REST API. */
+export const OBJECT_LIST_HEADING = 'The list of the objects of the org (REST API, sobjects)';
+
+/**
+ * Says how the org listed its objects (decision record 0168), and holds the list against the objects the mock org of
+ * the tests lists (`objectsOfDescriptions` in `helpers/mock-descriptions.ts`): those of the fixture project, and those
+ * their lookups and child relationships name. A name is printed only where the mock org writes it, which this
+ * repository holds. What only the org lists is counted. Returns what the step makes of it: `ok`, `objects missing`
+ * where an object the mock org lists is not on the list of the org, and `none` where the org gave no list or was not
+ * asked for it.
+ */
+export function objectListLines(
+  log: PublicLog,
+  report: ObjectListReport | null,
+  listed: readonly string[],
+  expected: readonly string[],
+): { readonly lines: string[]; readonly verdict: 'ok' | 'objects missing' | 'none' } {
+  const lines = ['', OBJECT_LIST_HEADING];
+  if (report === null) {
+    lines.push('The snapshot holds no list of the objects: the org was not asked for it.');
+    return { lines, verdict: 'none' };
+  }
+  const took = `with ${plural(report.requests, 'request', 'requests')}, in ${seconds(Date.parse(report.readAt) - Date.parse(report.startedAt))} s`;
+  if (report.state !== 'whole') {
+    const code = report.code === null ? 'no code' : (log.code(report.code) ?? 'a code that is not shown');
+    lines.push(`The org gave no list of its objects (${code}), ${took}.`);
+    return { lines, verdict: 'none' };
+  }
+  const on = new Set(listed);
+  const missing = [...new Set(expected)].sort().filter((name) => !on.has(name));
+  const ours = new Set(expected);
+  lines.push(
+    `Objects listed: ${String(report.objects)}, ${took}.`,
+    `Objects the mock org of the tests lists (those of the fixture project, and those their lookups and child relationships name): ${String(ours.size)}. On the list of the org: ${String(ours.size - missing.length)}.`,
+    ...missing.slice(0, MISSING_SHOWN).map((name) => `- ${name}: not on the list`),
+    ...(missing.length > MISSING_SHOWN ? [`- and ${String(missing.length - MISSING_SHOWN)} more objects.`] : []),
+    `Objects only the org lists: ${String(listed.filter((name) => !ours.has(name)).length)}.`,
+  );
+  return { lines, verdict: missing.length > 0 ? 'objects missing' : 'ok' };
+}
+
 /** How many of the pairs the analysis missed that have a component outside the fixture project are described. */
 const MISSED_DESCRIBED = 10;
 
@@ -2536,6 +2577,7 @@ export async function readOrg(
 
     let fixtureWhole = false;
     let described: ReturnType<typeof descriptionLines>['verdict'] = 'ok';
+    let listedObjects: ReturnType<typeof objectListLines>['verdict'] = 'ok';
     let compared: ReturnType<typeof crossCheckLines> = 'ok';
     let inParts: Awaited<ReturnType<typeof readInParts>> = 'same';
     if (existsSync(database)) {
@@ -2597,6 +2639,15 @@ export async function readOrg(
           );
           for (const line of said.lines) log.say(line);
           described = said.verdict;
+          // How the org listed its objects (decision record 0168).
+          const list = objectListLines(
+            log,
+            descriptions?.list ?? null,
+            readObjectList(store, taken.id)?.objects ?? [],
+            objectsOfDescriptions(descriptionsOfFolder(FIXTURE_DIR)),
+          );
+          for (const line of list.lines) log.say(line);
+          listedObjects = list.verdict;
           // What Salesforce reports for the entries of Phases 2 and 3, most of which the cross-check leaves out.
           if (crossCheck !== null && crossCheck.state !== 'none') {
             const rows = readDependencyRows(store, taken.id);
@@ -2667,6 +2718,14 @@ export async function readOrg(
       log.say('');
       log.say(
         '::warning::The snapshot of the test org is not complete, and the fixture project is whole in it. The observations above say what is missing.',
+      );
+    }
+    if (!log.failed && listedObjects !== 'ok') {
+      log.say('');
+      log.say(
+        listedObjects === 'none'
+          ? '::warning::The test org gave no list of its objects. The lines above say why.'
+          : '::warning::Objects the mock org of the tests lists are not on the list of the objects of the test org. The lines above name them. The user the run logs in as may not see them.',
       );
     }
     if (!log.failed && described === 'fields missing') {

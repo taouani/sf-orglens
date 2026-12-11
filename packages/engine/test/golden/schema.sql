@@ -283,3 +283,19 @@ CREATE TABLE snapshot_resolution (
   snapshot_id INTEGER PRIMARY KEY REFERENCES snapshot_analysis (snapshot_id) ON DELETE CASCADE,
   blob_id     INTEGER NOT NULL REFERENCES blob (id)
 ) STRICT;
+
+CREATE TABLE snapshot_object_list (
+  snapshot_id INTEGER PRIMARY KEY REFERENCES snapshot (id) ON DELETE CASCADE,
+  -- whole: the org gave its list. none: it gave none, and code says why.
+  state       TEXT NOT NULL CHECK (state IN ('whole', 'none')),
+  -- When the request was sent and when the reading ended, so that its time is known.
+  started_at  TEXT NOT NULL CHECK (started_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z'),
+  read_at     TEXT NOT NULL CHECK (read_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z'
+                                   AND read_at >= started_at),
+  requests    INTEGER NOT NULL CHECK (requests >= 0),
+  -- The code of the failure.
+  code        TEXT,
+  -- The names of the objects, as the org writes them, sorted: an empty array where the org gave no list.
+  objects     TEXT NOT NULL CHECK (json_valid(objects) AND json_type(objects) = 'array'),
+  CHECK (state = 'whole' OR objects = '[]')
+) STRICT;
