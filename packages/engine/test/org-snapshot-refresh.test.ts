@@ -140,6 +140,12 @@ const chunkRetrieves = (): string[][] =>
       !members.every((member) => OF_ACCESS.has(member.slice(0, member.indexOf(':')))),
   );
 
+/** The members of each retrieve of the access components, sorted. */
+const accessRetrieves = (): string[][] => {
+  const chunks = chunkRetrieves();
+  return metadata.retrieves.filter((members) => !chunks.includes(members)).map((members) => [...members].sort());
+};
+
 /** The members of these types among a list of members. */
 const ofTypes = (members: readonly string[], types: readonly string[]): string[] =>
   members.filter((member) => types.includes(member.slice(0, member.indexOf(':'))));
@@ -254,6 +260,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(first.snapshot).toMatchObject({ id: 1, status: 'complete', refreshedFrom: null, takenOver: 0 });
       expect(codesOf(first).filter((code) => code.includes('REFRESHED'))).toEqual([]);
       const [wholeChunk = []] = chunkRetrieves();
+      const wholeAccess = accessRetrieves();
+      expect(wholeAccess).toHaveLength(1);
 
       // The changes of the step "dates" of "Live org", each with a new date, as the test org gave them in run 60, but
       // the global value set, whose date did not move there. The date of the object of a changed field or rule does not
@@ -312,6 +320,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           },
         },
       });
+      // The retrieve of the access components asks for what a whole snapshot asks for, also for the classes and the
+      // page that were taken over, so that the profile holds their entries.
+      expect(accessRetrieves()).toEqual(wholeAccess);
+      expect(wholeAccess[0]).toContain('ApexPage:InvoiceDetail');
+      expect(takenOver(dir, 2)).toContain('ApexPage:InvoiceDetail');
       expect(refresh.types.find((type) => type.type === 'ApexClass')).toMatchObject({
         listed: CLASSES,
         retrieved: CLASSES,

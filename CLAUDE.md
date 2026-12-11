@@ -669,14 +669,15 @@ packages/cli   the `orglens` binary                            imports only `@sf
   component of one of the 15 types of `DATED_TYPES` (classes, triggers, Visualforce pages and components, Aura and
   Lightning web components, applications, custom permissions, email templates and their folders, external and named
   credentials, Lightning pages, quick actions and report types: the types whose date of change runs 39 and 60 of "Live
-  org" showed to move, and that a retrieve asks for by their own name, decision record 0175) that the org lists with
-  the id and the date it listed it with then, a date that is one, that the snapshot before retrieved under that name
-  and that is of no installed package, is taken over with the files the snapshot before holds of it and not retrieved
-  (`inventory_item.taken_over`, `snapshot.refreshed_from`). Every other component is retrieved, the objects with their
-  parts, the labels, the workflow rules and the permissions too, and the analysis runs over the whole snapshot. The
-  chunks are planned of what is not taken over (decision record 0165). The take-over is written with the plan of the
-  chunks, with the note `SNAPSHOT_REFRESHED`, so a snapshot that is continued keeps it. `--full` takes a whole
-  snapshot, and gives up a refresh that was interrupted.
+  org" showed to move, and that a retrieve asks for on their own, not as a part of the file of another component, but
+  the profile, decision record 0175) that the org lists with the id and the date it listed it with then, a date that
+  is one, that the snapshot before retrieved under that name and that is of no installed package, is taken over with
+  the files the snapshot before holds of it and not retrieved (`inventory_item.taken_over`,
+  `snapshot.refreshed_from`). Every other component is retrieved, the objects with their parts, the labels, the
+  workflow rules and the permissions too, and the analysis runs over the whole snapshot. The chunks are planned of
+  what is not taken over (decision record 0165). The take-over is written with the plan of the chunks, with the note
+  `SNAPSHOT_REFRESHED`, so a snapshot that is continued keeps it. `--full` takes a whole snapshot, and gives up a
+  refresh that was interrupted.
 - Component keys never contain the org, the source or the snapshot.
 - Every reference carries its origin, a confidence tier (`confirmed`, `probable`, `possible`) and a source location.
 

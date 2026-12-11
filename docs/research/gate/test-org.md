@@ -336,7 +336,7 @@ not see, as the mock org expected. Key v5 holds 186 pairs of its entries of Phas
 
 ## 9. Run 59: the aggregate query counted apart, and the classes of the values that go together (record 0172)
 
-Run 59 ran the steps `deploy and read` on 11 December 2026 at 10:53 UTC, at `def7e2c`, which holds record
+Run 59 ran the steps `deploy and read` on 11 December 2026 at 10:52 UTC, at `def7e2c`, which holds record
 [0172](../../adr/0172-a-field-of-the-object-of-an-aggregate-query.md) and the class `BillingRuleRows` of record
 [0171](../../adr/0171-the-fields-of-one-record-of-custom-metadata-go-together.md).
 
@@ -363,10 +363,12 @@ of the four objects and fields that the records of the type name in texts, as th
 
 ## 10. Run 60: which dates of change move (records 0174 and 0175)
 
-Run 60 ran the step `dates` on 11 December 2026 at 13:56 UTC, at `852cd4d`, which holds record
+Run 60 ran the step `dates` on 11 December 2026 at 13:55 UTC, at `852cd4d`, which holds record
 [0174](../../adr/0174-the-step-dates-changes-a-component-of-each-type-of-the-project.md): the step changes 23
-components of the fixture project, one of each type a refresh could take over and the profile, sends them to the test
-org, and sends them back as the repository holds them, with a listing of the org before and after each deploy.
+components of the fixture project, one of each type of the project that a refresh could take over, with two fields and
+the profile, and none of the permission set, its group and the muting permission set, which step 3 measures. It sends
+them to the test org, and sends them back as the repository holds them, with a listing of the org before and after each
+deploy.
 
 **The deploys** `[run 60]`. Both ended as `Succeeded`, after 16 and 25 seconds: 26 components counted and deployed each
 time, of which 24 changed and 2 as they were. The org listed 1,817 components of 336 types, 915 with a date of change,

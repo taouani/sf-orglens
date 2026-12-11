@@ -353,6 +353,23 @@ describe('refreshing a snapshot of the test org after components changed', { tim
     expect(lines).not.toContain('The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).');
   });
 
+  it('warns where the org lists a component that did not change with another date, and still shows the pass mark', async () => {
+    changed = await changedOrg();
+    for (const id of ['ApexPage:InvoiceDetail', 'ApexClass:InvoiceArchive']) changed.modifiedAt.set(id, LATER);
+    deploysSwap();
+    const { log, text } = collected();
+    await refreshOrg(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(false);
+    const lines = shown(text());
+    expect(lines).toContain(
+      'Of the other 41 components of the fixture project of the types a refresh takes over, the refresh took over 39.',
+    );
+    expect(lines).toContain(
+      '::warning::The refresh retrieved 2 components of the fixture project that did not change, of the types it takes over: ApexClass InvoiceArchive and ApexPage InvoiceDetail. The org listed them with another id or date than in the first snapshot.',
+    );
+    expect(lines).toContain('The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).');
+  });
+
   it('says why the second snapshot did not refresh the first', async () => {
     changed = await changedOrg();
     const tmp = dirs.next();

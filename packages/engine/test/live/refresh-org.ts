@@ -638,7 +638,7 @@ export async function refreshOrg(
     } else if (notTakenOver.length > 0) {
       const names = notTakenOver.flatMap((one) => (log.clean(one.fullName) ? [`${one.type} ${one.fullName}`] : []));
       log.say(
-        `::warning::The refresh retrieved ${plural(notTakenOver.length, 'component', 'components')} of the types it takes over of the fixture project that did not change${names.length === 0 ? '' : `: ${listed(names.slice(0, SHOWN))}`}. The org listed ${notTakenOver.length === 1 ? 'it' : 'them'} with another id or date than in the first snapshot.`,
+        `::warning::The refresh retrieved ${plural(notTakenOver.length, 'component', 'components')} of the fixture project that did not change, of the types it takes over${names.length === 0 ? '' : `: ${listed(names.slice(0, SHOWN))}`}. The org listed ${notTakenOver.length === 1 ? 'it' : 'them'} with another id or date than in the first snapshot.`,
       );
     }
     if (missed.length > 0) {

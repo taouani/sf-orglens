@@ -7,18 +7,19 @@ or a sandbox is asked what it holds, and its components are retrieved in chunks,
 which takes minutes. If that is interrupted, the next run continues the same
 snapshot. A snapshot of an org refreshes the one before, where that was read
 from the same org by the same versions of OrgLens and of the Metadata API: a
-class or a Lightning web component that the org lists with the id and the date
-of change it had then is taken over from it, and everything else is retrieved
-again. --full retrieves everything. An org or a sandbox is also asked, through
-its Dependency API, which references Salesforce knows. The analysis is held
-against the answer: a reference that Salesforce reports and the analysis lacks
-is an error of the analysis. --no-cross-check leaves that out. OrgLens asks for
-metadata only, never for records. A repository is read at another commit with
---ref, which is a snapshot of the source like any other and becomes its latest.
-Nothing in the repository changes. The exit code is 5 if the snapshot is partial
-or its analysis is incomplete: something could not be read or analysed, and the
-output says what. It is 4 if the login is missing or does not work or the org
-cannot be reached.
+component of one of 15 types, such as a class, a trigger or a Lightning web
+component, that the org lists with the id and the date of change it had then is
+taken over from it, and everything else is retrieved again. --full retrieves
+everything. An org or a sandbox is also asked, through its Dependency API, which
+references Salesforce knows. The analysis is held against the answer: a
+reference that Salesforce reports and the analysis lacks is an error of the
+analysis. --no-cross-check leaves that out. OrgLens asks for metadata only,
+never for records. A repository is read at another commit with --ref, which is a
+snapshot of the source like any other and becomes its latest. Nothing in the
+repository changes. The exit code is 5 if the snapshot is partial or its
+analysis is incomplete: something could not be read or analysed, and the output
+says what. It is 4 if the login is missing or does not work or the org cannot be
+reached.
 
 Arguments:
   source                the name of the source

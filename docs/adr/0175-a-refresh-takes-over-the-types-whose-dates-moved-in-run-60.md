@@ -15,7 +15,7 @@ Step 2 of record 0150 reads: "More types are taken over: each type whose date of
 change one component of each type of the fixture project that a refresh could take over, but the permission set, its
 group and the muting permission set, which step 3 measures.
 
-Run 60 ran the step "dates" on 11 December 2026 at 13:56 UTC, at `852cd4d` (section 10 of the
+Run 60 ran the step "dates" on 11 December 2026 at 13:55 UTC, at `852cd4d` (section 10 of the
 [note on the test org](../research/gate/test-org.md)). Both deploys of the 23 changed components succeeded. Of the
 types of the changed components:
 
@@ -33,11 +33,12 @@ A refresh takes over only `ApexClass` and `LightningComponentBundle` (record 013
 
 ## Decision
 
-**A refresh takes over 13 more types: those whose date moved with both deploys of run 60 and that a retrieve asks for
-by their own name. `DATED_TYPES` of `api/refresh.ts` holds 15: `ApexClass`, `ApexComponent`, `ApexPage`,
-`ApexTrigger`, `AuraDefinitionBundle`, `CustomApplication`, `CustomPermission`, `EmailFolder`, `EmailTemplate`,
-`ExternalCredential`, `FlexiPage`, `LightningComponentBundle`, `NamedCredential`, `QuickAction` and `ReportType`.
-Nothing else of the refresh changes: a component of these types is taken over where record 0133 point 3 says.**
+**A refresh takes over 13 more types: those whose date moved with both deploys of run 60 and that a retrieve asks for on
+their own, not as a part of the file of another component, but the profile. `DATED_TYPES` of `api/refresh.ts` holds 15:
+`ApexClass`, `ApexComponent`, `ApexPage`, `ApexTrigger`, `AuraDefinitionBundle`, `CustomApplication`,
+`CustomPermission`, `EmailFolder`, `EmailTemplate`, `ExternalCredential`, `FlexiPage`, `LightningComponentBundle`,
+`NamedCredential`, `QuickAction` and `ReportType`. Nothing else of the refresh changes: a component of these types is
+taken over where record 0133 point 3 says.**
 
 The statements below are choices of the author of this record. The maintainer can strike any of them.
 
@@ -59,12 +60,20 @@ The statements below are choices of the author of this record. The maintainer ca
 4. **What is asked for beside the chunks does not change.** The retrieve of the translations (record
    [0161](0161-a-translation-is-retrieved-again-with-what-it-translates.md)) asks for every application, quick action
    and report type the snapshot holds, also one it took over, and the retrieve of the access components for every page,
-   application and custom permission the snapshot holds, as both did for a class that was taken over. So a translation
-   and a profile hold the entries of a component that was taken over as in a whole snapshot.
+   application and custom permission the snapshot holds, as both did for a class that was taken over. So where these
+   retrieves succeed, a translation and a profile hold the entries of a component that was taken over as in a whole
+   snapshot. Where one fails, a translation or a profile keeps what its chunk gave, with `TRANSLATIONS_INCOMPLETE` or
+   `ACCESS_INCOMPLETE`. In a refresh no chunk holds what was taken over, so it then lacks the entries of an application,
+   a quick action, a report type, a page or a custom permission that a whole snapshot could hold, as it already lacked
+   those of a class.
 5. **The date is trusted, as point 8 of record 0133 says, now for 15 types.** Run 60 changed each component itself.
    Where Salesforce changes the file of a component because another changed, such as a field renamed in the layout of a
    quick action, in a report type or on a Lightning page, and keeps its date, a refresh keeps the file of the snapshot
-   before until a snapshot with `--full`. Whether Salesforce does that is not known `[unverified]`.
+   before until a snapshot with `--full`. Whether Salesforce does that is not known `[unverified]`. Two more things are
+   not known `[unverified]`: whether a change made other than by a deploy of the Metadata API, such as in Setup, in the
+   builder of Lightning pages or in the Developer Console, moves the date as a deploy does, and whether Salesforce hands
+   out the entries `profileActionOverrides` of an application only for the profiles of the same retrieve, as it hands
+   out a profile. The application of the fixture project has none, so neither run 60 nor the step "refresh" shows it.
 6. **The step "refresh" expects each other component of these types of the fixture project to be taken over**, and
    warns where one is not. The tests of a refresh of the mock org change a component of each of the 15 types, and a
    global value set and a flow without a new date, and hold the refresh against a whole snapshot.
