@@ -80,6 +80,8 @@ ApexClass:invoicelineservice#method:addline(invoice__c,decimal,decimal)  Invoice
 ApexClass:invoicelineservice#method:billableamount(invoice__c)  InvoiceLineService.billableAmount(Invoice__c)  {}
 ApexClass:invoicelineservice#method:billlines(id)  InvoiceLineService.billLines(Id)  {}
 ApexClass:invoicelineservice#method:statusof(sobject)  InvoiceLineService.statusOf(SObject)  {}
+ApexClass:invoicelinetally  InvoiceLineTally  {"kind":"class","sharing":"with","apiVersion":"65.0"}
+ApexClass:invoicelinetally#method:byinvoicestatus()  InvoiceLineTally.byInvoiceStatus()  {}
 ApexClass:invoicenotifications  InvoiceNotifications  {"kind":"class","sharing":"with","apiVersion":"65.0"}
 ApexClass:invoicenotifications#ctor:()  InvoiceNotifications.InvoiceNotifications()  {}
 ApexClass:invoicenotifications#ctor:(list<invoicenotifier>)  InvoiceNotifications.InvoiceNotifications(List<InvoiceNotifier>)  {}
