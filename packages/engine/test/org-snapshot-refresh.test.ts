@@ -453,6 +453,55 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(gapOf(whole)).toEqual(gapOf(first));
     });
 
+    it('retrieves the profiles, permission sets and their groups again where it retrieved other components they can give access to', async () => {
+      // The org did not hand out a class for the first snapshot, so a profile was retrieved without it.
+      metadata.withheld.add('ApexClass:InvoiceBatch');
+      const dir = workspaceDir();
+      await snap(dir);
+      // It hands the class out now: a profile retrieved with it can hold an entry for it. The org lists all as it did.
+      metadata.withheld.delete('ApexClass:InvoiceBatch');
+      metadata.retrieves.length = 0;
+      const refresh = await snap(dir);
+      const note = issueOf(refresh, 'SNAPSHOT_REFRESHED') as { message: string; details: Record<string, unknown> };
+      expect(note.details).toMatchObject({
+        snapshot: 1,
+        takenOver: DATED - 1,
+        access: 'retrieved',
+        accessWhy: 'retrieved-apart',
+        accessFirst: 'ApexClass InvoiceBatch',
+      });
+      expect(Object.keys(note.details['types'] as object).filter((type) => ACCESS_TYPES.includes(type))).toEqual([]);
+      expect(note.message).toContain(
+        ' and 1 of the type ReportType. What else the org lists was retrieved. The profiles, permission sets, permission set groups and muting permission sets are retrieved again with what they give access to: only one of the snapshot and snapshot #1 retrieved ApexClass InvoiceBatch, which they can give access to.',
+      );
+      expect(note.message).not.toContain('of the type Profile');
+      expect(refresh.snapshot).toMatchObject({ refreshedFrom: 1, takenOver: DATED - 1 });
+      expect(takenOver(dir, 2).filter((one) => ACCESS.includes(one))).toEqual([]);
+      // They were retrieved with the class, as a whole snapshot retrieves them.
+      const [retrieve = [], ...others] = accessRetrieves();
+      expect(others).toEqual([]);
+      expect(ofTypes(retrieve, ACCESS_TYPES)).toEqual(ACCESS);
+      expect(retrieve).toContain('ApexClass:InvoiceBatch');
+      const retrieved = issueOf(refresh, 'ACCESS_RETRIEVED') as { details: Record<string, unknown> };
+      expect(retrieved.details).toMatchObject({ asked: ACCESS.length, whole: ACCESS.length });
+      expect(retrieved.details).not.toHaveProperty('takenOverFrom');
+      expect(refresh.types.find((type) => type.type === 'Profile')?.note ?? '').not.toContain('taken over');
+      await expectSameAsWhole(dir, refresh);
+
+      // The org changed the class and does not hand it out now, which it did for the whole snapshot.
+      metadata.modifiedAt.set('ApexClass:InvoiceBatch', LATER);
+      metadata.withheld.add('ApexClass:InvoiceBatch');
+      const missing = await snap(dir);
+      expect(missing.snapshot.refreshedFrom).toBe(3);
+      expect(issueOf(missing, 'SNAPSHOT_REFRESHED')).toMatchObject({
+        details: { access: 'retrieved', accessWhy: 'retrieved-apart', accessFirst: 'ApexClass InvoiceBatch' },
+      });
+      // Nothing changed since: they are taken over again.
+      const again = await snap(dir);
+      expect(issueOf(again, 'SNAPSHOT_REFRESHED')).toMatchObject({ details: { access: 'taken-over' } });
+      expect(takenOver(dir, again.snapshot.id).filter((one) => ACCESS.includes(one))).toEqual(ACCESS);
+    });
+
     it('retrieves the profiles, permission sets and their groups again where what gives access may have changed', async () => {
       // An installed package, which the org lists with a date that can move where the package is upgraded.
       const installed = join(FOLDER, 'main/default/installedPackages');
@@ -494,7 +543,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         });
       };
 
-      // One of them changed.
+      // One of them is listed with no date, which cannot tell a change, and then with a date again.
+      metadata.modifiedAt.set('Profile:Billing_Clerk', NO_DATE);
+      expect(await refreshed()).toEqual(['changed', 'Profile Billing_Clerk']);
       metadata.modifiedAt.set('Profile:Billing_Clerk', LATER);
       expect(await refreshed()).toEqual(['changed', 'Profile Billing_Clerk']);
       // One of them was deleted and made again under its name.
@@ -506,8 +557,20 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The package was upgraded, which can change what a permission set of it gives.
       metadata.modifiedAt.set('InstalledPackage:Lantern', LATER);
       expect(await refreshed()).toEqual(['added-or-removed', 'InstalledPackage Lantern']);
-      // The org refused to list the tabs, and then listed them again.
+      // The org lists the package with no date, which cannot tell an upgrade, and then with a date again.
+      metadata.modifiedAt.set('InstalledPackage:Lantern', NO_DATE);
+      expect(await refreshed()).toEqual(['changed', 'InstalledPackage Lantern']);
+      metadata.modifiedAt.set('InstalledPackage:Lantern', LATER);
+      expect(await refreshed()).toEqual(['added-or-removed', 'InstalledPackage Lantern']);
+      // The source leaves the installed packages out, also for the snapshot before, and then reads them again.
+      writeFileSync(join(dir, 'orglens.toml'), `${CONFIG}exclude_types = ["InstalledPackage"]\n`);
+      expect(await refreshed()).toEqual(['not-listed', 'InstalledPackage']);
+      expect(await refreshed()).toEqual(['not-listed', 'InstalledPackage']);
+      writeFileSync(join(dir, 'orglens.toml'), CONFIG);
+      expect(await refreshed()).toEqual(['not-listed', 'InstalledPackage']);
+      // The org refused to list the tabs, also for the snapshot before, and then listed them again.
       metadata.failing.add('CustomTab');
+      expect(await refreshed()).toEqual(['not-listed', 'CustomTab']);
       expect(await refreshed()).toEqual(['not-listed', 'CustomTab']);
       metadata.failing.delete('CustomTab');
       expect(await refreshed()).toEqual(['not-listed', 'CustomTab']);
@@ -526,6 +589,36 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         removeIssues(store, latest, ['ACCESS_RETRIEVED']);
       });
       expect(await refreshed()).toEqual(['not-retrieved-before', 'MutingPermissionSet Invoice_No_Create']);
+      // The snapshot before holds a profile the org did not list, as a whole snapshot keeps one that came back.
+      writing(dir, (store) => {
+        store.run(
+          `INSERT INTO inventory_item (snapshot_id, type, full_name, listed, retrieved)
+            VALUES (?, 'Profile', 'Some_Profile_Of_The_Org', 0, 1)`,
+          latest,
+        );
+      });
+      expect(await refreshed()).toEqual(['not-retrieved-before', 'Profile Some_Profile_Of_The_Org']);
+      // The snapshot before holds one of them under another name than the org lists it with.
+      writing(dir, (store) => {
+        store.run(
+          `UPDATE inventory_item SET came_back_as = 'Wick'
+            WHERE snapshot_id = ? AND type = 'Profile' AND full_name = 'Billing_Clerk'`,
+          latest,
+        );
+      });
+      expect(await refreshed()).toEqual(['not-retrieved-before', 'Profile Billing_Clerk']);
+      // The snapshot before holds no file of one of them.
+      writing(dir, (store) => {
+        store.run(
+          'DELETE FROM snapshot_file WHERE snapshot_id = ? AND path = ?',
+          latest,
+          'mutingpermissionsets/Invoice_No_Create.mutingpermissionset-meta.xml',
+        );
+      });
+      expect(await refreshed()).toEqual(['not-retrieved-before', 'MutingPermissionSet Invoice_No_Create']);
+      // The definition of a flow, which goes with their retrieve, was made again.
+      metadata.ids.set('FlowDefinition:Invoice_Object_Name', '300xx0000000999AAA');
+      expect(await refreshed()).toEqual(['added-or-removed', 'FlowDefinition Invoice_Object_Name']);
       // A field was added, which a profile can hold an entry for.
       pinListing();
       const fields = join(FOLDER, 'main/default/objects/Invoice__c/fields');

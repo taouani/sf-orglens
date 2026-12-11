@@ -109,11 +109,14 @@ const ACCESS_WHY: Readonly<Record<string, (first: string) => string>> = {
   changed: (first) => `the org lists ${first} with another id or date of change`,
   'added-or-removed': (first) =>
     `the org lists ${first}, which it did not list for the snapshot it refreshes, or no longer lists it, or lists it with another id or date`,
+  'retrieved-apart': (first) =>
+    `only one of the refresh and the snapshot it refreshes retrieved ${first}, which they can give access to`,
 };
 
 /**
  * What a refresh did with the four types that give access, as its note says it (decision record 0177): a component it
- * names first is named where it is of the fixture project, and counted by its type otherwise.
+ * names first is named where it is of the fixture project and its name holds no word of the login, and counted by its
+ * type otherwise.
  */
 export function accessLine(
   log: PublicLog,
@@ -137,9 +140,11 @@ export function accessLine(
   const shown =
     name === null
       ? `the type ${typeName}`
-      : fixture.has(idOf(type, name)) && log.clean(name)
-        ? `${type} ${name}`
-        : `a component of the type ${typeName} outside the fixture project`;
+      : !fixture.has(idOf(type, name))
+        ? `a component of the type ${typeName} outside the fixture project`
+        : log.clean(name)
+          ? `${type} ${name}`
+          : `a component of the type ${typeName} of the fixture project`;
   return `${what} retrieved ${FOUR} again: ${reason(shown)}.`;
 }
 

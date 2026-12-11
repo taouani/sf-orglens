@@ -680,12 +680,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   over all together and not retrieved again, where the snapshot before holds `ACCESS_RETRIEVED` and no
   `ACCESS_INCOMPLETE`, the org lists each of them with the id and the date it listed it with then, and lists what they
   can give access to, the fields, the definitions of flows and the installed packages as it did then, by name and id,
-  and a package also by its date (`takenOverSince`, decision record 0177). Otherwise all are retrieved again, and
-  `SNAPSHOT_REFRESHED` says why (`details.access`). The translations are retrieved every time. Every other component
-  is retrieved, the objects with their parts, the labels and the workflow rules too, and the analysis runs over the
-  whole snapshot. The chunks are planned of what is not taken over (decision record 0165). The take-over is written
-  with the plan of the chunks, with the note `SNAPSHOT_REFRESHED`, so a snapshot that is continued keeps it. `--full`
-  takes a whole snapshot, and gives up a refresh that was interrupted.
+  and a package also by its date (`takenOverSince`, decision record 0177). A refresh whose chunks then retrieved other
+  components they can give access to than the snapshot before retrieves them after all (`retrievedApart`). Otherwise
+  all are retrieved again, and `SNAPSHOT_REFRESHED` says why (`details.access`). The translations are retrieved every
+  time. Every other component is retrieved, the objects with their parts, the labels and the workflow rules too, and
+  the analysis runs over the whole snapshot. The chunks are planned of what is not taken over (decision record 0165).
+  The take-over is written with the plan of the chunks, with the note `SNAPSHOT_REFRESHED`, so a snapshot that is
+  continued keeps it. `--full` takes a whole snapshot, and gives up a refresh that was interrupted.
 - Component keys never contain the org, the source or the snapshot.
 - Every reference carries its origin, a confidence tier (`confirmed`, `probable`, `possible`) and a source location.
 

@@ -473,6 +473,19 @@ export function markTakenOver(store: Store, snapshotId: number, from: number, me
 }
 
 /**
+ * Notes that the components of these types that a refresh took over are retrieved again after all (decision record
+ * 0177). They keep the files it took over until what comes back takes their place.
+ */
+export function markNotTakenOver(store: Store, snapshotId: number, types: readonly string[]): void {
+  store.run(
+    `UPDATE inventory_item SET taken_over = 0
+      WHERE snapshot_id = ? AND taken_over = 1 AND type IN (SELECT value FROM json_each(?))`,
+    snapshotId,
+    JSON.stringify(types),
+  );
+}
+
+/**
  * True if the org listed a component of this type under exactly this name. A name with the prefix of a package
  * is another name.
  */

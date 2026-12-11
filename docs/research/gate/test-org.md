@@ -531,8 +531,9 @@ The refresh retrieved 1,312 components by name in 2 chunks, and the whole snapsh
 
 **What it changes** `[my reading]`. The retrieve of the four types with what they can give access to, and of the
 translations, takes about 100 seconds of every snapshot of the test org, about half of the whole snapshot. Step 3 of
-record 0150 spares it where nothing that gives access changed (record
-[0177](../../adr/0177-a-refresh-takes-over-the-access-components.md)). The refresh took longer than the whole snapshot
+record 0150 spares the retrieve of the four types where nothing that gives access changed (record
+[0177](../../adr/0177-a-refresh-takes-over-the-access-components.md)). The translations are still retrieved, and no run
+measured the two apart, so the saving is less than the 100 seconds by an amount not known. The refresh took longer than the whole snapshot
 in its chunks alone, though it asked for fewer components: 148.0 seconds against 77.2. Why is not known
 `[unverified]`. The refresh came right after the deploy of the changed files, and the whole snapshot after the refresh,
 as in runs 56 and 62. The step of record 0177 takes a second refresh, in which nothing changed, and a second whole

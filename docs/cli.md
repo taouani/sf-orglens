@@ -433,18 +433,25 @@ they have below a package directory, such as `classes/Foo.cls`.
   retrieved again with what they can give access to, where the snapshot before retrieved them whole (`ACCESS_RETRIEVED`
   and no `ACCESS_INCOMPLETE`), the org lists each of them with the id and the date of change it had then, and the org
   lists the components they can give access to, the fields, the definitions of flows and the installed packages as it
-  did then, by name and id, and an installed package also by its date (decision record
-  [0177](adr/0177-a-refresh-takes-over-the-access-components.md)). Otherwise all of them are retrieved again, as in a
-  whole snapshot. The translations are retrieved again every time. The analysis reads the whole new snapshot. The note
+  did then, by name and id, and an installed package also by its date, which it must list (decision record
+  [0177](adr/0177-a-refresh-takes-over-the-access-components.md)). Where the refresh then retrieved other components
+  they can give access to than the snapshot before, such as a class the org did not hand out for one of the two, it
+  retrieves them after all. Otherwise all of them are retrieved again, as in a whole snapshot. Whether the date of a
+  profile or a permission set moves where access is given from the other side, such as the field-level security set on
+  the page of a field, was not measured: where it does not, a refresh holds the access settings of the snapshot before,
+  and `--full` reads them again. The translations are retrieved again every time. The analysis reads the whole new snapshot. The note
   `SNAPSHOT_REFRESHED` names the snapshot that was refreshed (`details.snapshot`), counts per type what was taken over
   (`details.types`, `details.takenOver`), and says what became of the profiles and permission sets: `details.access` is
   `taken-over`, `retrieved` or `none`, where the org lists none of them. Where they were retrieved, `details.accessWhy`
   says why, `not-retrieved-before` (the snapshot before did not retrieve them whole, or does not hold one of them under
-  the name the org lists it with), `not-listed` (the org did not list one of the types as it did then), `changed` (the
-  org lists one of them with another id or date, or without a date) or `added-or-removed` (the org lists one of them, or
-  a component they can give access to, that it did not list then, or no longer lists one, or lists one with another id,
-  or an installed package with another date), and `details.accessFirst` names the first component, as `Type Name`, or
-  the type. A snapshot taken before that record has none of the three. The note of the type in the first table says how
+  the name the org lists it with, or holds one the org does not list), `not-listed` (the org did not list one of the
+  types as it did then, or the source leaves the installed packages out), `changed` (the org lists one of them with
+  another id or date, or without an id or a date, or an installed package without a date), `added-or-removed` (the org
+  lists one of them, or a component they can give access to, that it did not list then, or no longer lists one, or lists
+  one with another id, or an installed package with another date) or `retrieved-apart` (the refresh retrieved a
+  component they can give access to that the snapshot before did not, or the other way round), and
+  `details.accessFirst` names a component, as `Type Name`, or the type: the first of what the check found, or, for a
+  snapshot before without `ACCESS_RETRIEVED` or with `ACCESS_INCOMPLETE`, the first component of the four types. A snapshot taken before that record has none of the three. The note of the type in the first table says how
   many of its components were taken over, and the JSON has `refreshedFrom` and `takenOver` in `snapshot`. Where the
   snapshot before cannot be refreshed, the note `SNAPSHOT_NOT_REFRESHED` says why, and every component is retrieved. A
   refresh trusts the date: a component whose file changed while the org kept its date is taken over as it was. `--full`

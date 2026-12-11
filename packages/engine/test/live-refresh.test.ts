@@ -724,8 +724,29 @@ describe('what a refresh did with the four types that give access', () => {
     expect(why('not-retrieved-before', 'MutingPermissionSet Invoice_No_Create')).toBe(
       `${prefix}the snapshot it refreshes did not retrieve them whole, or does not hold MutingPermissionSet Invoice_No_Create as the org lists it.`,
     );
+    expect(why('retrieved-apart', 'ApexClass InvoiceBatch')).toBe(
+      `${prefix}only one of the refresh and the snapshot it refreshes retrieved ApexClass InvoiceBatch, which they can give access to.`,
+    );
+    expect(why('retrieved-apart', 'CustomObject Wick__c')).toBe(
+      `${prefix}only one of the refresh and the snapshot it refreshes retrieved a component of the type CustomObject outside the fixture project, which they can give access to.`,
+    );
     expect(why('another', 'Profile Billing_Clerk')).toBe(
       'The refresh does not say whether it took over the profiles, permission sets, permission set groups and muting permission sets.',
+    );
+  });
+
+  it('counts a component of the fixture project by its type where its name holds a word of the login', () => {
+    const log = publicLog(() => undefined);
+    log.forbid('clerk');
+    expect(
+      accessLine(
+        log,
+        'The refresh',
+        { access: 'retrieved', accessWhy: 'changed', accessFirst: 'Profile Billing_Clerk' },
+        fixture,
+      ),
+    ).toBe(
+      'The refresh retrieved the profiles, permission sets, permission set groups and muting permission sets again: the org lists a component of the type Profile of the fixture project with another id or date of change.',
     );
   });
 });

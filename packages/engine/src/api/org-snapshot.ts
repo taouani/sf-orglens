@@ -77,6 +77,7 @@ import {
   listedComponents,
   markNoLongerHeld,
   markNotRetrieved,
+  markNotTakenOver,
   markRetrieved,
   markTakenOver,
   sizesOf,
@@ -109,6 +110,7 @@ import {
   removeIssues,
   removeIssuesWhere,
   removeSnapshotFile,
+  rewriteIssues,
   snapshotFilesBelow,
   snapshotTree,
   takeOverFiles,
@@ -117,6 +119,7 @@ import { analyseStored } from './analysis.ts';
 import { activeVersionIn, flowPath, flowsNotActive, versionName, type FlowToFetch } from './flow-versions.ts';
 import type { WorkspacePaths } from './layout.ts';
 import {
+  retrievedApart,
   snapshotBefore,
   takenOverSince,
   type AccessRetrievedWhy,
@@ -296,6 +299,8 @@ const BESIDE_TYPES: readonly string[] = ['FlowDefinition'];
 const WATCHED_TYPES: readonly string[] = [...GRANTED_TYPES, ...BESIDE_TYPES, 'CustomField', 'InstalledPackage'].sort(
   byCodeUnit,
 );
+/** Those of `WATCHED_TYPES` whose components a refresh watches by their dates too: an upgrade of a package moves it. */
+const WATCHED_BY_DATE: readonly string[] = ['InstalledPackage'];
 const ACCESS_NOTE = 'Holds only a part of the access settings.';
 /**
  * The translations the org lists, sorted: the types of `RETRIEVE_DEPENDENT_TYPES` that are no part of another.
@@ -643,11 +648,13 @@ function missingIn(tier: Tier, message: string, of: readonly string[] = []): str
 /** Why a refresh retrieved the access components again, as the note of the refresh says it (decision record 0177). */
 const ACCESS_RETRIEVED_WHY: Readonly<Record<AccessRetrievedWhy, (before: number, first: string) => string>> = {
   'not-retrieved-before': (before, first) =>
-    `snapshot #${String(before)} did not retrieve them whole, or does not hold ${first} as the org lists it`,
+    `snapshot #${String(before)} did not retrieve them whole, or does not hold ${first} as the org lists it now`,
   'not-listed': (_before, first) => `the org did not list the type ${first} as it did then`,
   changed: (_before, first) => `the org lists ${first} with another id or date of change`,
   'added-or-removed': (_before, first) =>
-    `the org lists ${first}, which it did not list then, or no longer lists it, or lists it with another id`,
+    `the org lists ${first}, which it did not list then, or no longer lists it, or lists it with another id or date`,
+  'retrieved-apart': (before, first) =>
+    `only one of the snapshot and snapshot #${String(before)} retrieved ${first}, which they can give access to`,
 };
 
 /**
@@ -664,6 +671,17 @@ function noteRefresh(
 ): void {
   const byType = new Map<string, number>();
   for (const { member } of unchanged) byType.set(member.type, (byType.get(member.type) ?? 0) + 1);
+  const { message, details } = refreshNote(before, byType, access);
+  issue(store, snapshotId, 'info', 'SNAPSHOT_REFRESHED', message, details);
+}
+
+/** The message and the details of the note of a refresh, from how many components of each type it took over. */
+function refreshNote(
+  before: number,
+  byType: ReadonlyMap<string, number>,
+  access: AccessSince,
+): { readonly message: string; readonly details: Readonly<Record<string, JsonValue>> } {
+  const total = [...byType.values()].reduce((sum, count) => sum + count, 0);
   const types = [...byType.keys()].sort(byCodeUnit);
   const counted = types.map((type) => `${String(byType.get(type) ?? 0)} of the type ${type}`);
   const ofAccess =
@@ -672,23 +690,20 @@ function noteRefresh(
       : access.kind === 'retrieved'
         ? ` The profiles, permission sets, permission set groups and muting permission sets are retrieved again with what they give access to: ${ACCESS_RETRIEVED_WHY[access.why](before, access.first)}.`
         : '';
-  issue(
-    store,
-    snapshotId,
-    'info',
-    'SNAPSHOT_REFRESHED',
-    (unchanged.length === 0
-      ? `The snapshot refreshes snapshot #${String(before)}. The org lists no component as unchanged since then whose date of change OrgLens trusts, so every component was retrieved.`
-      : `The snapshot refreshes snapshot #${String(before)}. ${plural(unchanged.length, 'component', 'components')} that the org lists with the id and the date of change ${unchanged.length === 1 ? 'it' : 'they'} had then ${unchanged.length === 1 ? 'was' : 'were'} taken over from it and not retrieved again: ${andList(counted)}. What else the org lists was retrieved.`) +
+  return {
+    message:
+      (total === 0
+        ? `The snapshot refreshes snapshot #${String(before)}. The org lists no component as unchanged since then whose date of change OrgLens trusts, so every component was retrieved.`
+        : `The snapshot refreshes snapshot #${String(before)}. ${plural(total, 'component', 'components')} that the org lists with the id and the date of change ${total === 1 ? 'it' : 'they'} had then ${total === 1 ? 'was' : 'were'} taken over from it and not retrieved again: ${andList(counted)}. What else the org lists was retrieved.`) +
       ofAccess,
-    {
+    details: {
       snapshot: before,
-      takenOver: unchanged.length,
+      takenOver: total,
       types: Object.fromEntries(types.map((type) => [type, byType.get(type) ?? 0])),
       access: access.kind,
       ...(access.kind === 'retrieved' ? { accessWhy: access.why, accessFirst: access.first } : {}),
     },
-  );
+  };
 }
 
 /**
@@ -825,7 +840,11 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
       const { unchanged, access } =
         refreshes === null
           ? { unchanged: [], access: { kind: 'none' } as const }
-          : await takenOverSince(store, refreshes, inventory, { access: ACCESS_TYPES, watched: WATCHED_TYPES });
+          : await takenOverSince(store, refreshes, inventory, {
+              access: ACCESS_TYPES,
+              watched: WATCHED_TYPES,
+              byDate: WATCHED_BY_DATE,
+            });
       // The chunks are planned of what is not taken over, by the sizes the components had in the latest snapshot of the
       // source, where it was read from the same org (decision record 0165). A translation is retrieved again with what
       // it translates (decision record 0161), so a chunk can start anywhere: run 52 of "Live org" found no component
@@ -1458,6 +1477,30 @@ function accessTakenOverFrom(store: Store, snapshotId: number): number | null {
 }
 
 /**
+ * The snapshot a refresh took the components of the four types over from, where it retrieved what they can give access
+ * to as that snapshot did, else `null` (decision record 0177). Where it retrieved other components of those, they are
+ * retrieved again after all, as a whole snapshot does: they are no longer taken over, and the note `SNAPSHOT_REFRESHED`
+ * says why, in the same transaction, so that a snapshot that is continued retrieves them.
+ */
+function keptLent(store: Store, snapshotId: number): number | null {
+  const lentBy = accessTakenOverFrom(store, snapshotId);
+  if (lentBy === null) return null;
+  const apart = retrievedApart(store, snapshotId, lentBy, [...GRANTED_TYPES, ...BESIDE_TYPES]);
+  if (apart === undefined) return lentBy;
+  store.write(() => {
+    markNotTakenOver(store, snapshotId, ACCESS_TYPES);
+    refreshCoverage(store, snapshotId);
+    const { message, details } = refreshNote(lentBy, countTakenOver(store, snapshotId), {
+      kind: 'retrieved',
+      why: 'retrieved-apart',
+      first: apart,
+    });
+    rewriteIssues(store, snapshotId, 'SNAPSHOT_REFRESHED', message, details);
+  });
+  return null;
+}
+
+/**
  * Retrieves every profile, permission set, permission set group and muting permission set again, with every
  * component they can give access to, and keeps what came back of the four types in the place of what the chunks
  * held (decision records 0105 and 0126). What came back of the other components is not kept.
@@ -1490,8 +1533,11 @@ function accessTakenOverFrom(store: Store, snapshotId: number): number | null {
  * `TRANSLATIONS_INCOMPLETE` names it.
  *
  * A refresh that took the components of the four types over from the snapshot before asks only for the translations
- * (decision record 0177). Each holds every access setting it held there, where the snapshot before had no
- * `ACCESS_INCOMPLETE`, and its `FLOW_ACCESS_UNKNOWN` is kept. The note `ACCESS_RETRIEVED` says so.
+ * (decision record 0177), where its chunks retrieved what they can give access to as the snapshot before did
+ * (`keptLent`). Each holds every access setting it held there, where the snapshot before had no `ACCESS_INCOMPLETE`,
+ * and its `FLOW_ACCESS_UNKNOWN` is kept. The note `ACCESS_RETRIEVED` says so. One that took them over and retrieved
+ * other components retrieves them here as a whole snapshot does: one that does not come back keeps what it took over,
+ * and `ACCESS_INCOMPLETE` names it.
  */
 async function retrieveAccess(
   store: Store,
@@ -1506,7 +1552,7 @@ async function retrieveAccess(
   const byName = (a: ChunkMember, b: ChunkMember): number =>
     byCodeUnit(a.type, b.type) || byCodeUnit(a.fullName, b.fullName);
   // A refresh that took them over asks only for the translations (decision record 0177).
-  const lentBy = accessTakenOverFrom(store, snapshotId);
+  const lentBy = keptLent(store, snapshotId);
   const access = lentBy === null ? listedComponents(store, snapshotId, ACCESS_TYPES).sort(byName) : [];
   const translations = listedComponents(store, snapshotId, TRANSLATION_TYPES).sort(byName);
   if (lentBy === null && access.length === 0 && translations.length === 0) return;

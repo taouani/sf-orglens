@@ -6,7 +6,7 @@
  * component is not retrieved again: its files are taken over from the snapshot before. That costs nothing in the
  * store, which keeps each content once. The profiles, permission sets, their groups and the muting permission sets are
  * taken over all together, where the org lists none of them changed and none of what they can give access to added or
- * removed (decision record 0177). Every other component is retrieved, as in a whole snapshot, and the analysis runs
+ * removed, and the refresh retrieved what they can give access to as the snapshot before did (decision record 0177). Every other component is retrieved, as in a whole snapshot, and the analysis runs
  * over the whole new snapshot.
  */
 import type { Inventory } from '../sources/inventory.ts';
@@ -14,7 +14,14 @@ import type { ListedComponent } from '../sources/metadata-api.ts';
 import { sameOrg } from '../sources/logins.ts';
 import { resolveTypes } from '../sources/resolve.ts';
 import { byCodeUnit } from '../sources/tree.ts';
-import { heldAsListed, listedAs, type ChunkMember, type InventoryRow } from '../store/journal.ts';
+import {
+  heldAsListed,
+  heldComponents,
+  listedAs,
+  retrievedComponents,
+  type ChunkMember,
+  type InventoryRow,
+} from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
 import { ofInstalledPackage } from '../store/packages.ts';
 import { readCoverage, readIssuesOf, readSnapshot, snapshotTree, type SnapshotRecord } from '../store/snapshots.ts';
@@ -105,13 +112,20 @@ const isDate = (date: string | null): date is string => date !== null && !NO_DAT
  * Why a refresh retrieves the components of the four types that give access again (decision record 0177):
  *
  * - `not-retrieved-before`: the snapshot before holds no note `ACCESS_RETRIEVED`, or the warning `ACCESS_INCOMPLETE`, or
- *   does not hold one of them under the name the org lists it with now, with files of its own.
- * - `not-listed`: the org did not list a type of them, or of what they can give access to, as it did then.
- * - `changed`: the org lists one of them with another id or date of change, or with no date.
+ *   does not hold one of them under the name the org lists it with now, with files of its own, or holds one the org
+ *   does not list.
+ * - `not-listed`: the org did not list a type of them, or of what they can give access to, as it did then, or the
+ *   snapshot leaves the installed packages out (`exclude_types`), also where the snapshot before did.
+ * - `changed`: the org lists one of them with another id or date of change, or with no id or no date, or an installed
+ *   package with no date.
  * - `added-or-removed`: the org lists one of them, or of what they can give access to, that it did not list then, or
  *   no longer lists one it did, or lists one of the latter with another id, or an installed package with another date.
+ * - `retrieved-apart`: the refresh took them over, and then retrieved other components of what they can give access to
+ *   than the snapshot it took them over from, such as one the org did not hand out for one of the two. A profile
+ *   retrieved with other components can hold other entries, so they are retrieved again after all.
  */
-export type AccessRetrievedWhy = 'not-retrieved-before' | 'not-listed' | 'changed' | 'added-or-removed';
+export type AccessRetrievedWhy =
+  'not-retrieved-before' | 'not-listed' | 'changed' | 'added-or-removed' | 'retrieved-apart';
 
 /**
  * What a refresh does with the components of the four types that give access: takes them all over with their files
@@ -139,6 +153,11 @@ export interface AccessTypes {
    * an object that an entry names, the definitions of flows that go with their retrieve, and the installed packages.
    */
   readonly watched: readonly string[];
+  /**
+   * Those of `watched` whose components are watched by their dates too: the installed packages. None of these types may
+   * be left out of the snapshot (`exclude_types`), and the org must list each of their components with a date.
+   */
+  readonly byDate: readonly string[];
 }
 
 /** The listing of each type as the org gave it, `absent` where the org describes no such type. */
@@ -154,9 +173,11 @@ function firstApart(now: ReadonlySet<string>, then: ReadonlySet<string>): string
 /**
  * Whether the four types that give access are taken over, all of them or none (decision record 0177): where the
  * snapshot before retrieved them whole, holds each under the name the org lists it with now and with files of its own,
- * the org lists each of them with the id and the date of change it listed it with then, a date that is one, also of a
- * package, and lists the same components of what they can give access to, by type, name and id, and the installed
- * packages with the same dates, and each of these types as it listed it then.
+ * holds none the org does not list, the org lists each of them with the id and the date of change it listed it with
+ * then, a date that is one, also of a package, and lists the same components of what they can give access to, by type,
+ * name and id, and the installed packages, each with the date it had then, and each of these types as it listed it
+ * then. Whether the refresh then retrieves what they can give access to as the snapshot before did is known only after
+ * its chunks (`retrievedApart`).
  */
 async function accessSince(
   store: Store,
@@ -187,6 +208,10 @@ async function accessSince(
       return retrieved('not-listed', type);
     }
   }
+  // The installed packages left out of the snapshot cannot tell an upgrade. An org that describes no such type has none.
+  for (const type of types.byDate) {
+    if (listingNow.get(type) === 'excluded') return retrieved('not-listed', type);
+  }
 
   const listedThen = listedAs(store, before, types.access);
   const apart = firstApart(new Set(now.map(idOf)), new Set(listedThen.map(idOf)));
@@ -204,12 +229,22 @@ async function accessSince(
       return retrieved('changed', named(item));
     }
   }
+  // One the org did not list, which came back for the snapshot before, as a whole snapshot keeps it.
+  const heldListed = new Set(heldThen.keys());
+  const heldElse = heldComponents(store, before, types.access)
+    .filter((member) => !heldListed.has(idOf(member)))
+    .sort((a, b) => byCodeUnit(a.type, b.type) || byCodeUnit(a.fullName, b.fullName))[0];
+  if (heldElse !== undefined) return retrieved('not-retrieved-before', named(heldElse));
+  // An installed package the org lists with no date, which cannot tell an upgrade.
+  const byDate = new Set(types.byDate);
+  const undated = inventory.items.find((item) => byDate.has(item.type) && !isDate(item.lastModifiedAt));
+  if (undated !== undefined) return retrieved('changed', named(undated));
 
   // A component of what they can give access to, by its name and id, and an installed package also by its date.
   const watched = new Set(types.watched);
   const asWatched = (item: InventoryRow | ListedComponent): string => {
     const id = 'salesforceId' in item ? item.salesforceId : item.id;
-    return `${idOf(item)}\n${id ?? ''}${item.type === 'InstalledPackage' ? `\n${item.lastModifiedAt ?? ''}` : ''}`;
+    return `${idOf(item)}\n${id ?? ''}${byDate.has(item.type) ? `\n${item.lastModifiedAt ?? ''}` : ''}`;
   };
   const watchedApart = firstApart(
     new Set(inventory.items.filter((item) => watched.has(item.type)).map(asWatched)),
@@ -277,4 +312,22 @@ export async function takenOverSince(
     (a, b) => (order.get(idOf(a.member)) ?? 0) - (order.get(idOf(b.member)) ?? 0),
   );
   return { unchanged, access };
+}
+
+/**
+ * Where a refresh took over the four types that give access, the first component of what they can give access to that
+ * only one of the refresh and the snapshot `before` it took them over from retrieved, as `Type Name`, by code unit, or
+ * `undefined` where both retrieved the same (decision record 0177). The retrieve of their own asks for them with what
+ * the snapshot retrieved of these types, so a profile retrieved with other components can hold other entries: one of
+ * a class the org did not hand out for the snapshot before, and does now. It is known only once the chunks of the
+ * refresh are done. A refresh that took them over retrieved, by this, what the snapshot it took them over from did.
+ */
+export function retrievedApart(
+  store: Store,
+  snapshotId: number,
+  before: number,
+  types: readonly string[],
+): string | undefined {
+  const retrieved = (id: number): Set<string> => new Set(retrievedComponents(store, id, types).map(idOf));
+  return firstApart(retrieved(snapshotId), retrieved(before))?.replace('\n', ' ');
 }
