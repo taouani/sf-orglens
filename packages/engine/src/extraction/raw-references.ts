@@ -273,6 +273,8 @@ export type RawReference = Raw &
         readonly after: NameAt | null;
         readonly names: readonly NameAt[];
         readonly oneOf?: readonly string[];
+        /** Where `oneOf` is set: the value of a picklist that a formula compares the field with. */
+        readonly value?: string;
       }
     /**
      * A child relationship that a report type joins, at `at`, of the object reached from `start` through the child
@@ -742,22 +744,27 @@ export function resolveReferences(
 
   /**
    * A field alone after a record that can be of several objects: it is read on each of them that a file of the
-   * snapshot or a description of the org says has it, at `possible`. True where one does, or where the field is `Id`,
-   * which gives no reference. False otherwise: then it is not followed, as before (decision record 0167).
+   * snapshot or a description of the org says has it, at `possible`. True where that is every object that can have
+   * it, or where the field is `Id`, which gives no reference. False where none has it, or where one of them may have
+   * it and nothing says whether, as a standard field of an object the org did not describe: then it is not followed,
+   * as before, beside what was read (decision record 0167).
    */
   const oneOf = (one: Extract<RawReference, { form: 'unfollowed' }>): boolean => {
     const [field, ...more] = one.names;
     if (one.oneOf === undefined || field === undefined || more.length > 0) return false;
     if (onlyId(one.names)) return true;
     const possible: Raw = { ...one, tier: 'possible' };
+    const value = one.value === undefined ? {} : { value: one.value };
     let found = false;
+    let unknown = false;
     for (const object of one.oneOf) {
-      const target = model.definedField(object, field.name);
-      if (target === null) continue;
-      add(field, target, 'reads', possible, { object });
+      const on = model.fieldOn(object, field.name);
+      if (on.is === 'unknown') unknown = true;
+      if (on.is !== 'defined') continue;
+      add(field, on.target, 'reads', possible, value);
       found = true;
     }
-    return found;
+    return found && !unknown;
   };
 
   for (const one of raw) {

@@ -517,18 +517,18 @@ with a path, in a formula or in a merge field of a text, and what an action runs
 message, a quick action, an Aura or a Lightning web component and a prompt template (decision record
 [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md)). The name of a screen action is a resource of
 its flow, which holds what the flow it runs gives back, also by its first 60 characters where it is longer (decision
-record [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)). It reads workflow rules: each rule, field
-update, email alert, outbound message and task of a file of workflow rules is a component that the file contains, with
-the fields in the criteria and the formula of a rule, the actions it starts and the date fields its time triggers count
-from, the field an update writes, also on the parent of the record, the fields in its formula, the fields an outbound
-message sends, the fields and the email template an alert names, and the date field the due date of a task counts from.
-It reads record types, with the picklist fields whose values they limit, the values they allow and their business
-process, and field sets, with every field they list, also across a relationship. It reads records of custom metadata
-types: the type, each field a record gives a value, and what a value names. That is an object or a field where the field
-is a relationship to the definition of one, and a record of another type where it is a relationship to that type. It is
-a field, at the tier `probable`, where a text field holds exactly `Object.Field`, or exactly the name of a field of an
-object that the same record names in a relationship, and a file of the snapshot defines that field. A value that can be
-a name, one name or two joined by a dot, of a field that no file the snapshot read defines is the warning
+record [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)). It reads workflow rules:
+each rule, field update, email alert, outbound message and task of a file of workflow rules is a component that the file
+contains, with the fields in the criteria and the formula of a rule, the actions it starts and the date fields its time
+triggers count from, the field an update writes, also on the parent of the record, the fields in its formula, the fields
+an outbound message sends, the fields and the email template an alert names, and the date field the due date of a task
+counts from. It reads record types, with the picklist fields whose values they limit, the values they allow and their
+business process, and field sets, with every field they list, also across a relationship. It reads records of custom
+metadata types: the type, each field a record gives a value, and what a value names. That is an object or a field where
+the field is a relationship to the definition of one, and a record of another type where it is a relationship to that
+type. It is a field, at the tier `probable`, where a text field holds exactly `Object.Field`, or exactly the name of a
+field of an object that the same record names in a relationship, and a file of the snapshot defines that field. A value
+that can be a name, one name or two joined by a dot, of a field that no file the snapshot read defines is the warning
 `NAME_NOT_READ`, and a value the file gives a type that is no text names nothing. Of an object itself, it reads the name
 of the page or component that overrides one of its actions, such as the Lightning page of its records: the page itself
 is not read. It reads the merge fields of an email template, in its subject and in its body, which is a file of its own
@@ -536,28 +536,31 @@ and no XML, in the forms of a classic, a Lightning and a Visualforce template, a
 A merge field of a record is read where the template says which object the record is of, and a field alone after the
 recipient of a Lightning template, who is a contact, a lead or a user, on each of the three that a file or the
 description of the org defines it on, `possible` (decision record
-[0167](adr/0167-a-field-of-the-recipient-of-a-lightning-template.md)): where none does, and through
-a relationship of the recipient, it is not followed. It also reads the object a template is written for, its letterhead and the
-documents it attaches, and each Visualforce component the markup of a Visualforce template holds as a tag `<c:Name>`, in
-any case. A tag of a namespace that is neither `c` nor one of Salesforce, a tag `<c:...>` whose name is not built like
-the name of a component, and a comment, a tag or a section of CDATA of the markup that is not closed, after which no tag
-is read, are the warning `NAME_NOT_READ`. The merge fields of the body are read whole all the same. It reads report
-types: the object, the lookup field behind each child relationship a report type joins, and each field it lists. It
-reads quick actions: the object and the record type of the records an action creates, each field it sets and the lookup
-to the record it runs on, the names in the formula of a value it sets, the fields its layout shows, which it also sets
-where the user types in them, the email template it starts with, the flow, component, page or canvas app it opens, and
-the static resource it shows as its icon (`icon`, decision record [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)). It reads Apex classes and triggers: each method, constructor, property, variable and
-inner class is a component that its class contains, with the objects and fields its code reads, writes and queries, also
-where a query is built from texts, the methods and classes it calls, also through an interface or an override, the names
-of fields and objects in its texts, and the named credential of a callout. An Apex action of a flow calls the invocable
-method of its class, and a parameter of the action writes or reads the invocable variable of its name. Where the flow
-stores the results of the action itself, the names after a result are followed from the object of the record it holds,
-also where an element writes or deletes that record. It reads Lightning web components, Aura components and Visualforce
-pages in part: what a component imports, the tags of its templates and the attributes of base components that name an
-object or a field, the controller, methods, labels and components an Aura component names, and the controller,
-extensions and standard controller of a page. What an expression or a text of them names is not read. Every other type
-is stored and not analysed yet. Decision record [0043](adr/0043-a-snapshot-is-analysed-from-its-files.md) has the rules,
-records [0041](adr/0041-components-and-names-written-in-xml.md), [0042](adr/0042-the-names-in-a-formula.md),
+[0167](adr/0167-a-field-of-the-recipient-of-a-lightning-template.md)): where none does, where one may have it and
+nothing says whether, as a standard field of an object the org did not describe, and through a relationship of the
+recipient, it is not followed. It also reads the object a template is written for, its letterhead and the documents it
+attaches, and each Visualforce component the markup of a Visualforce template holds as a tag `<c:Name>`, in any case. A
+tag of a namespace that is neither `c` nor one of Salesforce, a tag `<c:...>` whose name is not built like the name of a
+component, and a comment, a tag or a section of CDATA of the markup that is not closed, after which no tag is read, are
+the warning `NAME_NOT_READ`. The merge fields of the body are read whole all the same. It reads report types: the
+object, the lookup field behind each child relationship a report type joins, and each field it lists. It reads quick
+actions: the object and the record type of the records an action creates, each field it sets and the lookup to the
+record it runs on, the names in the formula of a value it sets, the fields its layout shows, which it also sets where
+the user types in them, the email template it starts with, the flow, component, page or canvas app it opens, and the
+static resource it shows as its icon (`icon`, decision record
+[0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)). It reads Apex classes and triggers:
+each method, constructor, property, variable and inner class is a component that its class contains, with the objects
+and fields its code reads, writes and queries, also where a query is built from texts, the methods and classes it calls,
+also through an interface or an override, the names of fields and objects in its texts, and the named credential of a
+callout. An Apex action of a flow calls the invocable method of its class, and a parameter of the action writes or reads
+the invocable variable of its name. Where the flow stores the results of the action itself, the names after a result are
+followed from the object of the record it holds, also where an element writes or deletes that record. It reads Lightning
+web components, Aura components and Visualforce pages in part: what a component imports, the tags of its templates and
+the attributes of base components that name an object or a field, the controller, methods, labels and components an Aura
+component names, and the controller, extensions and standard controller of a page. What an expression or a text of them
+names is not read. Every other type is stored and not analysed yet. Decision record
+[0043](adr/0043-a-snapshot-is-analysed-from-its-files.md) has the rules, records
+[0041](adr/0041-components-and-names-written-in-xml.md), [0042](adr/0042-the-names-in-a-formula.md),
 [0061](adr/0061-the-elements-of-a-flow.md), [0063](adr/0063-the-parts-of-a-file-of-workflow-rules.md),
 [0065](adr/0065-record-types-field-sets-and-records-of-custom-metadata.md),
 [0070](adr/0070-an-object-refers-to-what-overrides-its-actions.md),

@@ -89,7 +89,7 @@ function referencesOf(uses: readonly NameUse[], start: number, at: PlaceOf, said
       return { form: 'component', type, fullName, at: placed(use.part), ...raw };
     }
     if (use.form === 'unfollowed') {
-      const oneOf = use.oneOf === undefined ? {} : { oneOf: use.oneOf };
+      const oneOf = use.oneOf === undefined ? {} : { oneOf: use.oneOf, ...(value === undefined ? {} : { value }) };
       return { form: 'unfollowed', after: placed(use.after), names: use.parts.map(placed), ...oneOf, ...raw };
     }
     if (use.form === 'action-output') {

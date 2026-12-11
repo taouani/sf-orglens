@@ -178,7 +178,7 @@ describe('an email template', () => {
     });
   });
 
-  it('of the Lightning kind names the sender, the org and the related record, and does not follow the recipient', async () => {
+  it('of the Lightning kind names the sender, the org and the related record, and does not follow a field of the recipient nothing defines', async () => {
     const analysis = await analysed(
       withTemplate(
         [
@@ -254,10 +254,55 @@ describe('an email template', () => {
       `warning PATH_NOT_FOLLOWED ${TEMPLATE} ${BODY}, line 2: it is not known which object "Recipient" holds, so "Account.Name" after it was not followed.`,
     ]);
 
-    // Without the description, the lead defines no such field either.
-    expect(told(await analysed(source), TEMPLATE)).not.toContain(
+    // Without the description, the lead defines no such field either, and it is not followed.
+    const withoutDescriptions = await analysed(source);
+    expect(told(withoutDescriptions, TEMPLATE)).not.toContain(
       '1:38 reads CustomField:lead.glimmer__c [Glimmer__c] external merge-field',
     );
+    expect(issuesOf(withoutDescriptions)).toContain(
+      `warning PATH_NOT_FOLLOWED ${TEMPLATE} ${BODY}, line 1: it is not known which object "Recipient" holds, so "Glimmer__c" after it was not followed.`,
+    );
+  });
+
+  it('of the Lightning kind still says it did not follow a field of its recipient that an object may have unseen', async () => {
+    // A standard field: a file defines it on the contact, and the lead and the user have it in every org.
+    const body = '{{{recipient.TITLE}}} {!IF(ISPICKVAL(Recipient.Wick__c, "Lit"), 1, 2)}';
+    const source = withTemplate(
+      ['<name>Overdue</name>', '<type>custom</type>', '<uiType>SFX</uiType>'],
+      body,
+      (one) => {
+        one.field('Contact', 'Title', '<type>Text</type>');
+        one.field('Contact', 'Wick__c', '<type>Picklist</type>');
+      },
+    );
+    const fromFiles = await analysed(source);
+    expect(told(fromFiles, TEMPLATE)).toEqual([
+      '1:14 reads CustomField:contact.title [TITLE] resolved merge-field',
+      '1:48 reads CustomField:contact.wick__c [Wick__c] resolved merge-field',
+    ]);
+    // The value of the picklist the formula compares the field with stays with the reference, as of any field.
+    const wick = fromFiles.components
+      .find((one) => one.key === TEMPLATE)
+      ?.references.find((one) => one.to === 'CustomField:contact.wick__c');
+    expect(wick?.attrs).toEqual({ via: 'merge-field', value: 'Lit' });
+    // The custom field of no package is on the lead and the user only by a file, which the snapshot does not hold.
+    expect(issuesOf(fromFiles)).toEqual([
+      `warning PATH_NOT_FOLLOWED ${TEMPLATE} ${BODY}, line 1: it is not known which object "recipient" holds, so "TITLE" after it was not followed.`,
+    ]);
+
+    // Where the org described the lead and the user, their descriptions say which has the field.
+    const described = (name: string, fields: readonly string[]): ObjectDescription => ({
+      name,
+      fields: fields.map((field) => ({ name: field, type: 'string', referenceTo: [], relationshipName: null })),
+      childRelationships: [],
+    });
+    const fromOrg = await analysed(source, [described('Lead', ['Title']), described('User', ['Email'])]);
+    expect(told(fromOrg, TEMPLATE)).toEqual([
+      '1:14 reads CustomField:contact.title [TITLE] resolved merge-field',
+      '1:14 reads CustomField:lead.title [TITLE] external merge-field',
+      '1:48 reads CustomField:contact.wick__c [Wick__c] resolved merge-field',
+    ]);
+    expect(issuesOf(fromOrg)).toEqual([]);
   });
 
   it('of the Visualforce kind takes the objects of the records from the attributes of its markup', async () => {

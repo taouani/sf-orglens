@@ -230,17 +230,18 @@ describe('what becomes of the name of a field', () => {
     expect(resolutions('BusinessAccount', ['Club2__pc'])).toEqual(['resolved CustomField:businessaccount.club2__pc']);
   });
 
-  it('is a field an object defines only where a file defines it (record 0167)', () => {
-    const defined = (object: string, name: string): string | null => model().definedField(object, name)?.to ?? null;
-    expect(defined('Contact', 'Level__c')).toBe('CustomField:contact.level__c');
+  it('says an object has a field where a file defines it, may have it where nothing says, and lacks it otherwise (record 0167)', () => {
+    const on = (object: string, name: string): string => {
+      const answer = model().fieldOn(object, name);
+      return answer.is === 'defined' ? String(answer.target.to) : answer.is;
+    };
+    expect(on('Contact', 'Level__c')).toBe('CustomField:contact.level__c');
     // Also where the object shows the field of another, as an account the field of the contact of a person account.
-    expect(defined('Account', 'Level__pc')).toBe('CustomField:contact.level__c');
-    // A standard field and a field of a package are taken to be there, and no file says that the object has them.
-    expect([defined('Contact', 'FirstName'), defined('Contact', 'ns__Level__c'), defined('Lead', 'Level__c')]).toEqual([
-      null,
-      null,
-      null,
-    ]);
+    expect(on('Account', 'Level__pc')).toBe('CustomField:contact.level__c');
+    // A standard field and a field of a package can be there without a file of the snapshot.
+    expect([on('Contact', 'FirstName'), on('Contact', 'ns__Level__c')]).toEqual(['unknown', 'unknown']);
+    // A custom field of no package is there only by a file, which the snapshot would hold.
+    expect(on('Lead', 'Level__c')).toBe('absent');
   });
 });
 

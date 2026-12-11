@@ -50,7 +50,8 @@ export type ReferenceOrigin = (typeof REFERENCE_ORIGINS)[number];
  *
  * - `confirmed`: resolved statically or fully.
  * - `probable`: resolved from text or metadata, with the object identified.
- * - `possible`: the object is known and the field is decided at run time.
+ * - `possible`: the object is known and the field is decided at run time, or the field is known and the object is one
+ *   of a few that each have it, as the recipient of a Lightning email template (decision record 0167).
  */
 export const CONFIDENCE_TIERS = ['confirmed', 'probable', 'possible'] as const;
 export type ConfidenceTier = (typeof CONFIDENCE_TIERS)[number];
@@ -146,7 +147,8 @@ function isTypeName(type: unknown): boolean {
  * - the type of the target is a metadata type name, and the type of the target key if there is one;
  * - a `resolved` reference has a target key and an `unresolved` one has none. An `external` or `dynamic` one may
  *   have one: the component in a managed package, or the object whose field is decided at run time;
- * - a `possible` reference has a target key: the object is known, or it would not be a reference;
+ * - a `possible` reference has a target key: the object is known, or the field on one of the objects, or it would not
+ *   be a reference;
  * - a `dynamic` reference is never `confirmed`. A `confirmed` one may be `unresolved`: the source names the target
  *   with certainty and the snapshot does not hold it;
  * - a reference a parser found has a location with a line and a column, both starting at 1 and no larger than a
@@ -187,7 +189,7 @@ export function validateReference(reference: Reference): Reference {
     fail('An unresolved reference must not have a target key.');
   }
   if (reference.confidence === 'possible' && reference.to === null) {
-    fail('A possible reference must have a target key: the object whose field is decided at run time.');
+    fail('A possible reference must have a target key: the object whose field is decided at run time, or a field.');
   }
   if (reference.resolution === 'dynamic' && reference.confidence === 'confirmed') {
     fail('A reference whose target is decided at run time cannot be confirmed.');
