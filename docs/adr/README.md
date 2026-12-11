@@ -190,6 +190,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0175](0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md)       | A refresh takes over the types whose dates moved in run 60                                                               | Accepted                                                               |            |
 | [0176](0176-the-step-dates-changes-the-permission-sets-and-their-group.md)       | The step dates changes the permission sets and their group                                                               | Accepted                                                               |            |
 | [0177](0177-a-refresh-takes-over-the-access-components.md)                       | A refresh takes over the access components where nothing that gives access changed                                       | Accepted                                                               |            |
+| [0178](0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md)  | The settings of a profile are retrieved again with the profiles                                                          | Accepted                                                               |            |
 
 ## Writing a record
 

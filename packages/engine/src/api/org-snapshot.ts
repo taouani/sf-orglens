@@ -1862,7 +1862,8 @@ async function retrieveAccess(
       );
     }
     // A setting of a profile that did not come back holds what its chunk gave (decision record 0178).
-    const heldSettings = settings.length === 0 ? [] : heldComponents(store, snapshotId, PROFILE_SETTING_TYPES).sort(byName);
+    const heldSettings =
+      settings.length === 0 ? [] : heldComponents(store, snapshotId, PROFILE_SETTING_TYPES).sort(byName);
     const staleSettings = heldSettings
       .filter((one) => !cameBack.has(`${one.type}\n${one.fullName}`))
       .map((one) => `${one.type} ${one.fullName}`);

@@ -318,6 +318,16 @@ they have below a package directory, such as `classes/Foo.cls`.
   that did not come back so keeps what its chunk gave: the warning `TRANSLATIONS_INCOMPLETE` names it and its type has a
   note. The analysis reads no translation, so the warning counts for no impact answer. The note `ACCESS_RETRIEVED` says
   how many translations came back.
+- **The settings of the profiles are retrieved again, with the profiles.** Runs 45 and 65 of "Live org" showed a password
+  policy (`ProfilePasswordPolicy`) and the settings of a session (`ProfileSessionSetting`) of a profile come back
+  otherwise from a chunk that held no profile. After the translations, a snapshot that holds a profile retrieves every
+  such setting the org lists again, in retrieves of their own with every profile the snapshot holds, also one that a
+  refresh took over, and nothing else (decision record
+  [0178](adr/0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md)). They are split and given up as the
+  translations are, with a count of failures of their own. What comes back of a setting takes the place of what its
+  chunk gave, and nothing else of those retrieves is kept. A setting that did not come back keeps what its chunk gave:
+  the warning `PROFILE_SETTINGS_INCOMPLETE` names it and its type has a note. The analysis reads no setting of a
+  profile, so the warning counts for no impact answer. The note `ACCESS_RETRIEVED` says how many settings came back.
 - Notes: a chunk, or a retrieve of the active versions of flows, that was split (`CHUNK_SPLIT`), components that
   came back although the org had not listed them, such as an object that came for the sake of its fields
   (`UNLISTED_COMPONENTS`), a snapshot that was continued (`SNAPSHOT_RESUMED`) or given up (`SNAPSHOT_GIVEN_UP`), a
@@ -439,7 +449,8 @@ they have below a package directory, such as `classes/Foo.cls`.
   retrieves them after all. Otherwise all of them are retrieved again, as in a whole snapshot. Whether the date of a
   profile or a permission set moves where access is given from the other side, such as the field-level security set on
   the page of a field, was not measured: where it does not, a refresh holds the access settings of the snapshot before,
-  and `--full` reads them again. The translations are retrieved again every time. The analysis reads the whole new snapshot. The note
+  and `--full` reads them again. The translations are retrieved again every time, and so are the settings of the profiles,
+  with the profiles it took over. The analysis reads the whole new snapshot. The note
   `SNAPSHOT_REFRESHED` names the snapshot that was refreshed (`details.snapshot`), counts per type what was taken over
   (`details.types`, `details.takenOver`), and says what became of the profiles and permission sets: `details.access` is
   `taken-over`, `retrieved` or `none`, where the org lists none of them. Where they were retrieved, `details.accessWhy`
@@ -528,7 +539,8 @@ A line about the rows so far, and one about the objects described so far, comes 
 org that is done with one request has none. With `--no-cross-check` the lines about the Dependency API are not there.
 A snapshot that holds no object asks for no description and has no line about them. An org that lists no profile,
 permission set, group, muting permission set or translation has no line about retrieving them again, and one that lists
-translations says how many (decision record 0161).
+translations says how many (decision record 0161). One that lists settings of profiles says how many are retrieved again
+with the profiles, also where nothing else is (decision record 0178).
 
 The files of an org are always in the standard form of a Salesforce project, whatever `sfdx-project.json` of the
 folder the command runs in says about the form of labels or permission sets.
@@ -1200,11 +1212,11 @@ failure, such as `TIMEOUT` or `NOT_AN_OBJECT_LIST` for an answer that is no list
 
 The issue codes of the reading (`stage` is `read`):
 
-| Severity  | A source of the kind `git`                                                                                          | An org or a sandbox                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `error`   | `FOLDER_MISSING`, `FOLDER_UNREADABLE`, `FILE_UNREADABLE`, `NAME_NOT_UTF8`, `RESOLVE_FAILED`, `APEX_FILE_UNRESOLVED` | In the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`                                                                                                                                                                                                                                                                                                                                                    |
-| `warning` | `LINK_SKIPPED`, `FILES_NOT_METADATA`, `COMPONENT_DEFINED_TWICE`, `PROJECT_FILE_INVALID`                             | Outside the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`. In any tier: `TYPE_NOT_READ`, `TYPE_NOT_EXCLUDED`, `ACCESS_INCOMPLETE`, `FLOW_ACCESS_UNKNOWN`, `TRANSLATIONS_INCOMPLETE`, `RETRIEVE_MESSAGES`, `FILES_NOT_METADATA`, `FILE_RETRIEVED_TWICE`, `CROSS_CHECK_NOT_READ`, `CROSS_CHECK_PARTIAL`, `FLOW_VERSIONS_NOT_READ`, `FLOW_VERSION_UNKNOWN`, `DESCRIPTIONS_PARTIAL`, `OBJECT_LIST_NOT_READ` |
-| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `SNAPSHOT_REFRESHED`, `SNAPSHOT_NOT_REFRESHED`, `CHUNKS_SIZED`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`                                                                                                                    |
+| Severity  | A source of the kind `git`                                                                                          | An org or a sandbox                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `error`   | `FOLDER_MISSING`, `FOLDER_UNREADABLE`, `FILE_UNREADABLE`, `NAME_NOT_UTF8`, `RESOLVE_FAILED`, `APEX_FILE_UNRESOLVED` | In the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`                                                                                                                                                                                                                                                                                                                                                                                   |
+| `warning` | `LINK_SKIPPED`, `FILES_NOT_METADATA`, `COMPONENT_DEFINED_TWICE`, `PROJECT_FILE_INVALID`                             | Outside the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`. In any tier: `TYPE_NOT_READ`, `TYPE_NOT_EXCLUDED`, `ACCESS_INCOMPLETE`, `FLOW_ACCESS_UNKNOWN`, `TRANSLATIONS_INCOMPLETE`, `PROFILE_SETTINGS_INCOMPLETE`, `RETRIEVE_MESSAGES`, `FILES_NOT_METADATA`, `FILE_RETRIEVED_TWICE`, `CROSS_CHECK_NOT_READ`, `CROSS_CHECK_PARTIAL`, `FLOW_VERSIONS_NOT_READ`, `FLOW_VERSION_UNKNOWN`, `DESCRIPTIONS_PARTIAL`, `OBJECT_LIST_NOT_READ` |
+| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `SNAPSHOT_REFRESHED`, `SNAPSHOT_NOT_REFRESHED`, `CHUNKS_SIZED`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`                                                                                                                                                   |
 
 An issue about several components of an org carries their number in `details.count` and at most the first 50
 names in `details.components`. `LISTING_FAILED`, `TYPE_NOT_READ`, `NOT_RETRIEVED`, `UNLISTED_COMPONENTS`,
@@ -1274,7 +1286,10 @@ in `details.startedAt` and `details.endedAt`. It counts the translations the org
 how many of them the snapshot holds in `details.translationsHeld` and how many of those came back in
 `details.translationsWhole`, and `details.granted` counts what they translate too, each component once, as
 `details.retrieves` counts their retrieves (decision record 0161). A snapshot taken before that record has none of the
-three. A refresh that took the profiles and permission sets over from the snapshot before has `details.takenOverFrom`,
+three. It counts the settings of profiles the org listed and that were asked for again with the profiles in
+`details.settings`, `0` where the snapshot holds no profile, how many of them the snapshot holds in
+`details.settingsHeld` and how many of those came back in `details.settingsWhole`, and `details.retrieves` counts their
+retrieves too (decision record 0178). A snapshot taken before that record has none of the three. A refresh that took the profiles and permission sets over from the snapshot before has `details.takenOverFrom`,
 that snapshot, and `details.takenOver`, how many it took over, asks for none of them (`details.asked` is `0`), and holds
 the `FLOW_ACCESS_UNKNOWN` of that snapshot (decision record 0177). `ACCESS_INCOMPLETE` names the types of the components
 that did not come back in `details.types`, sorted, counts them in `details.count` and names them in
@@ -1288,7 +1303,8 @@ retrieve in `details.flows`, by the names they came back with, and counts them i
 `details.excluded` whether the source leaves `FlowDefinition` out. `TRANSLATIONS_INCOMPLETE` names the types of the
 translations that did not come back in `details.types`, sorted, counts and names them in `details.count` and
 `details.components`, each as type and name, and has `details.givenUp`, and where a retrieve failed `details.said` and
-`details.code`, as `ACCESS_INCOMPLETE` does.
+`details.code`, as `ACCESS_INCOMPLETE` does. `PROFILE_SETTINGS_INCOMPLETE` does the same for the settings of profiles
+that did not come back with the profiles.
 
 `TYPES_EXCLUDED` carries the types a snapshot left out in `details.types`, sorted, and their number in
 `details.count`: the types `exclude_types` names, with their parts and their folders. `TYPE_NOT_EXCLUDED` carries

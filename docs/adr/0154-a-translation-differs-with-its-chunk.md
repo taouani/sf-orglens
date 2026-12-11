@@ -7,6 +7,9 @@
 - Changed by: [0161](0161-a-translation-is-retrieved-again-with-what-it-translates.md), in point 2:
   `retrieveDependent` counts only where a side may hold a translation as its chunk gave it, since a snapshot of an org
   retrieves every translation again with what it translates
+- Changed by: [0178](0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md), in point 1: as the author
+  reads runs 45 and 65, the settings of a profile depend on whether their retrieve holds the profiles, and are retrieved
+  again with them
 
 ## Context
 

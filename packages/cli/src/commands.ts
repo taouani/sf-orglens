@@ -912,7 +912,8 @@ function progressLines(source: string, write: (line: string) => void): (event: S
             ? 'can give access to'
             : 'can give access to or translate';
       // The settings of profiles after them, with the profiles (decision record 0178).
-      const settings = event.settings === 0 ? '' : count(event.settings, 'setting of a profile', 'settings of profiles');
+      const settings =
+        event.settings === 0 ? '' : count(event.settings, 'setting of a profile', 'settings of profiles');
       write(
         asked === 0
           ? `Snapshot #${String(event.snapshot)}: every chunk is stored. Retrieving ${settings} again, with the profiles.`

@@ -9,6 +9,9 @@
   [0126](0126-the-access-components-are-retrieved-again-after-the-chunks.md), where every snapshot of an org retrieves
   the four types again after the chunks, [0176](0176-the-step-dates-changes-the-permission-sets-and-their-group.md),
   point 4, in what the step "refresh" does, and [0033](0033-the-test-org.md), in what the step "refresh" prints
+- Changed by: [0178](0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md), points 6 and 7: a refresh
+  that took the four types over asks for the settings of the profiles again too, with the profiles it took over, and the
+  event `access` is sent where it does
 
 ## Context
 

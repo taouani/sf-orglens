@@ -538,3 +538,56 @@ in its chunks alone, though it asked for fewer components: 148.0 seconds against
 `[unverified]`. The refresh came right after the deploy of the changed files, and the whole snapshot after the refresh,
 as in runs 56 and 62. The step of record 0177 takes a second refresh, in which nothing changed, and a second whole
 snapshot after it, which compares two snapshots that no deploy comes right before.
+
+## 15. Run 65: a refresh that takes over the access components (record 0177)
+
+Run 65 ran the step `refresh` on 11 December 2026 at 21:23 UTC, at `8676242`, which holds record
+[0177](../../adr/0177-a-refresh-takes-over-the-access-components.md): a refresh takes over the profiles, permission
+sets, permission set groups and muting permission sets where nothing that gives access changed. The step takes a
+second refresh and a second whole snapshot after the first pair, before it sends the files back.
+
+**The first pair** `[run 65]`. Each snapshot was `partial`, and the org listed 1,818 components each time. The 23
+components were deployed changed, 26 in all. As in runs 62 and 64, the refresh took over 148 components, the 41 other
+components of the fixture project of the types a refresh takes over among them, and retrieved each changed one, which
+holds its change and is the same as in the whole snapshot. It retrieved the four types again, since the org listed the
+profile of the project with another date. Only the component of the type `CleanDataService` differs between the refresh
+and the whole snapshot, and the step printed its warning. The org changed 28 components between the first and the
+whole snapshot, as in run 62: the 23, the files of the labels and of the workflow rules that hold two of them, and one
+each of `CleanDataService`, `ProfilePasswordPolicy` and `ProfileSessionSetting`.
+
+**The second pair** `[run 65]`. The org changed nothing between the first and the second whole snapshot but the
+component of the type `CleanDataService`. The second refresh took over 240 components: the 77 of the four types,
+`Profile` 45, `PermissionSet` 8, `PermissionSetGroup` 23 and `MutingPermissionSet` 1, and each of the 56 components of
+the fixture project of the types a refresh takes over. Both hold 5,206 files, and the analysis of each has 5,360
+components and 32,511 references. But 3 paths differ: one of the component of the type `CleanDataService`, and one each
+of a component of the types `ProfilePasswordPolicy` and `ProfileSessionSetting`, which the first and the second whole
+snapshot hold alike and both snapshots retrieved. The step failed pass mark 6 of the
+[plan of the gate](../../plans/correctness-gate.md) on those two. The test org lists one component of each of the two
+types `[run 61]`.
+
+**The times** `[run 65]`. In seconds, for the five snapshots:
+
+| Part                                                         | First | Refresh | Whole | Second refresh | Second whole |
+| ------------------------------------------------------------ | ----: | ------: | ----: | -------------: | -----------: |
+| To open the workspace and log in                             |   0.6 |     1.0 |   0.6 |            0.6 |          0.9 |
+| To list the org                                              |  11.0 |    11.5 |  11.3 |           10.9 |         10.9 |
+| To plan the chunks, store the listing and take over files    |   0.0 |     0.1 |   0.0 |            0.1 |          0.0 |
+| To retrieve the chunks                                       | 130.3 |   205.0 |  92.2 |           49.9 |         89.5 |
+| To retrieve the access components and translations again     | 114.0 |   123.0 | 113.1 |           37.7 |        104.3 |
+| To describe and list the objects and end the snapshot        |  25.0 |    24.9 |  20.5 |           23.6 |         21.8 |
+| To analyse and store                                         |   1.3 |     0.9 |   0.8 |            0.9 |          0.8 |
+| In all                                                       | 282.2 |   366.4 | 238.7 |          123.5 |        228.5 |
+
+The second refresh retrieved 1,220 components by name in 2 chunks, and the second whole snapshot 1,460 in 2 chunks.
+
+**What it changes** `[my reading]`. The second refresh took less than the second whole snapshot in both parts it
+spares: 37.7 seconds against 104.3 to retrieve the translations alone, against the four types and the translations,
+and 49.9 against 89.5 to retrieve the chunks, which no longer held the profiles and permission sets. So the retrieve of
+the four types took about 67 seconds of the second whole snapshot, if the translations took as long in both. The two
+settings of a profile hold a password policy and the settings of a session. A chunk of a whole snapshot holds them with
+the profiles, as the chunks follow the order of the types, and the chunks of the second refresh held no profile. Run
+45 showed the same two types differ between a refresh and a whole snapshot whose chunks were planned otherwise (record
+[0133](../../adr/0133-what-a-refresh-takes-over.md)). So, as I read the two runs, the org hands out such a setting
+otherwise from a retrieve that holds no profile. What differed, the log does not show `[unverified]`. Record
+[0178](../../adr/0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md) retrieves them again in every
+snapshot, with every profile the snapshot holds. Step 3 waits for a run of the step `refresh` with it.

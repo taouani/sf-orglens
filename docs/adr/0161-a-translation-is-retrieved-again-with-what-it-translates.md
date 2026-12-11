@@ -5,6 +5,8 @@
 - Decisions: none (the answer of the maintainer of 10 December 2026 to the choice of the point "What a chunk changes"
   of work package 1 of the plan of the correctness gate, with the choices the author made in building it, which the
   maintainer can strike)
+- Changed by: [0178](0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md): after the translations,
+  the settings of the profiles are retrieved again in retrieves of their own, with the profiles
 
 ## Context
 
