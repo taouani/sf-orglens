@@ -8,6 +8,7 @@
 - Changed by: [0078](0078-the-ids-of-every-version-of-a-flow-are-read.md), in the same point: the Tooling API also names every version of each flow, from `Flow`
 - Changed by: [0080](0080-an-org-describes-its-objects-to-a-snapshot.md), in one point: a snapshot of an org also asks the org to describe every object of which it holds a file, and keeps the descriptions with the snapshot
 - Changed by: [0085](0085-an-org-describes-its-objects-through-the-rest-api.md), in the same point: the descriptions come from the REST API of the org, one request for each object
+- Changed by: [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md), in the same point: a snapshot of an org also asks the REST API of the org once for the list of its objects, and keeps their names with the snapshot
 
 ## Context
 

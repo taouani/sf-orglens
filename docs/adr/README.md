@@ -180,6 +180,8 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0165](0165-the-chunks-are-planned-by-the-sizes-of-the-snapshot-before.md)       | The chunks are planned by the sizes of the snapshot before                                                               | Accepted                                                               |            |
 | [0166](0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)   | A screen action, the object Name and the icon of a quick action                                                          | Accepted                                                               |            |
 | [0167](0167-a-field-of-the-recipient-of-a-lightning-template.md)                 | A field of the recipient of a Lightning email template is read on each object that has it                                | Accepted                                                               |            |
+| [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md)            | A snapshot of an org asks the org for the list of its objects                                                            | Accepted                                                               |            |
+| [0169](0169-the-list-of-the-objects-of-an-org-in-the-store.md)                   | The list of the objects of an org is kept in a table of the store                                                        | Accepted                                                               |            |
 
 ## Writing a record
 
@@ -204,7 +206,7 @@ with the pull requests that build them and are not listed.
 - **The answers to the plan of the correctness gate.** Records 0146 to 0150 are built by the work packages of the
   [plan of the gate](../plans/correctness-gate.md) that build them: 0146 by work package 6, 0147 by work package 3,
   0148 by work package 4, 0149 by work package 7, and 0150 by work package 1. The request for the list of the objects
-  of an org, which the maintainer approved with the plan, gets its record with work package 2.
+  of an org, which the maintainer approved with the plan, has its records, 0168 and 0169.
 
 ## Earlier prototypes
 

@@ -51,6 +51,8 @@ import {
   conditionForm,
   descriptionLines,
   DESCRIPTIONS_HEADING,
+  OBJECT_LIST_HEADING,
+  objectListLines,
   failedRequestLines,
   meaningLines,
   textShape,
@@ -997,6 +999,7 @@ describe('the descriptions of the objects, as they are printed', () => {
     unknown: 1,
     failed: 1,
     code: 'TIMEOUT',
+    list: null,
   };
 
   it('names what differs from the mock org with the names this repository holds, and counts what only the org has', () => {
@@ -1065,6 +1068,56 @@ describe('the descriptions of the objects, as they are printed', () => {
         DESCRIPTIONS_HEADING,
         'The snapshot holds no reading of the descriptions: the org was not asked for them.',
       ],
+      verdict: 'none',
+    });
+  });
+});
+
+describe('the lines about the list of the objects of the org', () => {
+  const list = {
+    state: 'whole' as const,
+    startedAt: '2026-02-01T08:30:00.000Z',
+    readAt: '2026-02-01T08:30:00.400Z',
+    requests: 1,
+    objects: 4,
+    code: null,
+  };
+
+  it('names the objects of the mock org the org does not list, and counts what only the org lists', () => {
+    const { log } = collected();
+    const said = objectListLines(
+      log,
+      list,
+      ['Account', 'Parcel__c', 'Secret__c', 'Secret_Two__c'],
+      ['Parcel__c', 'Depot__c', 'Account'],
+    );
+    expect(said.lines).toEqual([
+      '',
+      OBJECT_LIST_HEADING,
+      'Objects listed: 4, with 1 request, in 0.4 s.',
+      'Objects the mock org of the tests lists (those of the fixture project, and those their lookups and child relationships name): 3. On the list of the org: 2.',
+      '- Depot__c: not on the list',
+      'Objects only the org lists: 2.',
+    ]);
+    expect(said.verdict).toBe('objects missing');
+    expect(said.lines.join('\n')).not.toMatch(/Secret/);
+    expect(objectListLines(log, list, ['Account', 'Depot__c', 'Parcel__c'], ['Parcel__c', 'Depot__c']).verdict).toBe(
+      'ok',
+    );
+  });
+
+  it('says why there is no list, and shows a code only where it has the form of one', () => {
+    const { log } = collected();
+    const none = { ...list, state: 'none' as const, requests: 3, objects: 0, code: 'TIMEOUT' };
+    expect(objectListLines(log, none, [], ['Parcel__c'])).toEqual({
+      lines: ['', OBJECT_LIST_HEADING, 'The org gave no list of its objects (TIMEOUT), with 3 requests, in 0.4 s.'],
+      verdict: 'none',
+    });
+    expect(objectListLines(log, { ...none, code: 'a secret message' }, [], []).lines.at(-1)).toBe(
+      'The org gave no list of its objects (a code that is not shown), with 3 requests, in 0.4 s.',
+    );
+    expect(objectListLines(log, null, [], [])).toEqual({
+      lines: ['', OBJECT_LIST_HEADING, 'The snapshot holds no list of the objects: the org was not asked for it.'],
       verdict: 'none',
     });
   });
@@ -6150,7 +6203,10 @@ describe('asking the org what Salesforce knows about references', () => {
   });
 });
 
-describe('a tool of the live-org workflow as a program', () => {
+// Each test starts one or two Node.js processes that load the Salesforce library, and the first takes a snapshot of the
+// mock org from the fixture project. It took 12 to 14 seconds on most runners of CI, and twice more than 20 on a macOS
+// runner, on main and on a pull request, so it has the limit Windows has.
+describe('a tool of the live-org workflow as a program', { timeout: 60_000 }, () => {
   /** Starts a tool from source, as the workflow does. It must not block this process, which is where the mock org answers. */
   const run = (
     tool: string,

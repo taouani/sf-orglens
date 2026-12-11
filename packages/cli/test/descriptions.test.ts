@@ -1,6 +1,6 @@
 /**
- * What `snapshot` and `coverage` say about the descriptions of the objects of a snapshot of an org (decision record
- * 0085).
+ * What `snapshot` and `coverage` say about the descriptions of the objects of a snapshot of an org, and about the list
+ * of its objects (decision records 0085 and 0168).
  *
  * The mock org of the tests of the command line holds Apex classes and no object, so a snapshot of it asks for no
  * description. A test of the command line reaches the database only through the engine. So the engine is wrapped
@@ -23,6 +23,8 @@ const engineState = vi.hoisted(() => ({
   progress: [] as (readonly [number, number, number])[],
   /** How far the clock was moved on, in ms. */
   later: 0,
+  /** The status the report gives the snapshot, where it is not the one the snapshot has. */
+  status: undefined as Engine.CoverageReport['snapshot']['status'] | undefined,
 }));
 
 vi.mock('@sf-orglens/engine', async (original) => {
@@ -30,7 +32,8 @@ vi.mock('@sf-orglens/engine', async (original) => {
   const asOrg = (report: Engine.CoverageReport): Engine.CoverageReport => {
     const { descriptions } = engineState;
     if (descriptions === undefined) return report;
-    return { ...report, snapshot: { ...report.snapshot, kind: 'org', commit: null }, descriptions, issues: [] };
+    const status = engineState.status ?? report.snapshot.status;
+    return { ...report, snapshot: { ...report.snapshot, kind: 'org', commit: null, status }, descriptions, issues: [] };
   };
   return {
     ...engine,
@@ -57,6 +60,7 @@ afterEach(() => {
   engineState.descriptions = undefined;
   engineState.progress = [];
   engineState.later = 0;
+  engineState.status = undefined;
   vi.restoreAllMocks();
   dirs.cleanUp();
 });
@@ -78,6 +82,15 @@ function project(): string {
   return dir;
 }
 
+const LISTED: Engine.ObjectListReport = {
+  state: 'whole',
+  startedAt: '2026-02-01T08:30:00.000Z',
+  readAt: '2026-02-01T08:30:01.400Z',
+  requests: 1,
+  objects: 1204,
+  code: null,
+};
+
 const WHOLE: Engine.DescriptionsReport = {
   state: 'whole',
   startedAt: '2026-02-01T08:29:18.000Z',
@@ -88,13 +101,21 @@ const WHOLE: Engine.DescriptionsReport = {
   unknown: 0,
   failed: 0,
   code: null,
+  list: LISTED,
 };
 
-/** The last line of the coverage, which is the one about the descriptions. */
-async function lastLine(dir: string): Promise<string | undefined> {
+/** The lines of the coverage after the one about the cross-check: those about the descriptions and the list. */
+async function lastLines(dir: string): Promise<string[]> {
   const shown = await orglens(dir, ['coverage', 'work']);
   expect(shown).toMatchObject({ code: 0, stderr: '' });
-  return shown.stdout.split('\n').at(-2);
+  // The output ends with a line end, and a blank line stands before the lines about the descriptions.
+  const lines = shown.stdout.split('\n').slice(0, -1);
+  return lines.slice(lines.lastIndexOf('') + 1);
+}
+
+/** The line about the descriptions, which comes before the one about the list. */
+async function lastLine(dir: string): Promise<string | undefined> {
+  return (await lastLines(dir)).at(-2);
 }
 
 describe('the descriptions of the objects of a snapshot, as the command line shows them', () => {
@@ -102,7 +123,7 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
     const dir = project();
     expect(await orglens(dir, ['snapshot', 'work'])).toMatchObject({ code: 0 });
     // A snapshot of a repository says nothing about descriptions.
-    expect(await lastLine(dir)).not.toMatch(/describ/);
+    expect((await lastLines(dir)).join('\n')).not.toMatch(/describ|Objects:/);
 
     engineState.descriptions = WHOLE;
     expect(await lastLine(dir)).toBe(
@@ -141,15 +162,46 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
 
     // A snapshot that an earlier version took was not described. One that holds no object asked for nothing.
     engineState.descriptions = null;
-    expect(await lastLine(dir)).toBe(
+    expect(await lastLines(dir)).toEqual([
       'The org was not asked to describe its objects for this snapshot: an earlier version of OrgLens took it.',
-    );
+    ]);
     engineState.descriptions = { ...WHOLE, asked: 0, described: 0, requests: 0 };
-    expect(await lastLine(dir)).not.toMatch(/describ/);
+    expect(await lastLines(dir)).toEqual(['Objects: the org listed 1204 objects. It took 1 second.']);
 
     // The JSON output has the report as the engine gives it.
     engineState.descriptions = WHOLE;
     expect(await orglensJson(dir, ['coverage', 'work'])).toMatchObject({ data: { descriptions: WHOLE } });
+  });
+
+  it('says how many objects the org listed, why it gave no list, and that an earlier version did not ask for it', async () => {
+    const dir = project();
+    expect(await orglens(dir, ['snapshot', 'work'])).toMatchObject({ code: 0 });
+    engineState.descriptions = WHOLE;
+    expect(await lastLines(dir)).toEqual([
+      'Descriptions: the org described the 12 objects the snapshot holds a file of. It took 42 seconds.',
+      'Objects: the org listed 1204 objects. It took 1 second.',
+    ]);
+    engineState.descriptions = { ...WHOLE, list: { ...LISTED, objects: 1, readAt: LISTED.startedAt } };
+    expect((await lastLines(dir)).at(-1)).toBe('Objects: the org listed 1 object. It took less than a second.');
+    engineState.descriptions = {
+      ...WHOLE,
+      list: { ...LISTED, state: 'none', objects: 0, requests: 3, code: 'TIMEOUT', readAt: '2026-02-01T08:33:00.000Z' },
+    };
+    expect((await lastLines(dir)).at(-1)).toBe(
+      'Objects: the org gave no list of its objects (TIMEOUT). An object of Salesforce that the snapshot holds no file of is known only where the short lists of OrgLens name it. It took 3 minutes.',
+    );
+    engineState.descriptions = { ...WHOLE, list: null };
+    expect((await lastLines(dir)).at(-1)).toBe(
+      'The org was not asked for the list of its objects: an earlier version of OrgLens took this snapshot.',
+    );
+    expect(await orglensJson(dir, ['coverage', 'work'])).toMatchObject({ data: { descriptions: { list: null } } });
+    // A snapshot that has not ended, or that failed, may not have got so far, and says nothing of the list it lacks.
+    for (const status of ['running', 'failed'] as const) {
+      engineState.status = status;
+      expect(await lastLines(dir)).toEqual([
+        'Descriptions: the org described the 12 objects the snapshot holds a file of. It took 42 seconds.',
+      ]);
+    }
   });
 
   it('says on the standard error stream when it asks the org to describe the objects, and how far it is', async () => {

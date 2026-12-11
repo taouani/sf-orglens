@@ -614,24 +614,32 @@ const tally = (parts: readonly (readonly [string, number])[]): string =>
   parts.map(([name, number]) => `${name} ${String(number)}`).join(', ');
 
 /**
- * The line about how the org described its objects for a snapshot of an org (decision record 0085). Nothing for a
- * snapshot of a repository, and for one that holds no object, of which nothing was asked.
+ * The lines about how the org described and listed its objects for a snapshot of an org (decision records 0085 and
+ * 0168). Nothing for a snapshot of a repository. A snapshot that holds no object asked for no description, and says
+ * only how the org listed its objects. A snapshot that has not ended, or that failed, may not have got so far, and
+ * says nothing of what it lacks.
  */
 function descriptionLines(report: CoverageReport): string[] {
   const { snapshot, descriptions } = report;
+  const ended = snapshot.status !== 'running' && snapshot.status !== 'failed';
   if (descriptions === null) {
-    if (snapshot.kind === 'git' || snapshot.status === 'running' || snapshot.status === 'failed') return [];
+    if (snapshot.kind === 'git' || !ended) return [];
     return [
       '',
       'The org was not asked to describe its objects for this snapshot: an earlier version of OrgLens took it.',
     ];
   }
+  const list = descriptions.list === null && !ended ? [] : [listLine(descriptions.list)];
+  return ['', ...describedLine(descriptions), ...list];
+}
+
+/** The line about how the org described its objects, or none where no object was asked for. */
+function describedLine(descriptions: NonNullable<CoverageReport['descriptions']>): string[] {
   const { asked, described, unknown, failed, code } = descriptions;
   if (asked === 0) return [];
   const took = tookLine(descriptions.startedAt, descriptions.readAt);
   if (described === asked) {
     return [
-      '',
       `Descriptions: the org described ${asked === 1 ? 'the object' : `the ${String(asked)} objects`} the snapshot holds a file of. ${took}`,
     ];
   }
@@ -642,9 +650,17 @@ function descriptionLines(report: CoverageReport): string[] {
       : [`${unknown === 0 ? 'it ' : ''}gave no description of ${String(failed)} (${code ?? 'no code'})`]),
   ];
   return [
-    '',
     `Descriptions: the org described ${String(described)} of the ${count(asked, 'object', 'objects')} the snapshot holds a file of: ${lacks.join(', and ')}. ${took}`,
   ];
+}
+
+/** The line about how the org listed its objects (decision record 0168). */
+function listLine(list: NonNullable<CoverageReport['descriptions']>['list']): string {
+  if (list === null)
+    return 'The org was not asked for the list of its objects: an earlier version of OrgLens took this snapshot.';
+  const took = tookLine(list.startedAt, list.readAt);
+  if (list.state === 'whole') return `Objects: the org listed ${count(list.objects, 'object', 'objects')}. ${took}`;
+  return `Objects: the org gave no list of its objects (${list.code ?? 'no code'}). An object of Salesforce that the snapshot holds no file of is known only where the short lists of OrgLens name it. ${took}`;
 }
 
 /** How long a reading took, from two times as `Date.prototype.toISOString` writes them, in seconds. */

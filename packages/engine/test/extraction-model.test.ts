@@ -24,7 +24,7 @@ const field = (fullName: string): ComponentKey => key('CustomField', fullName);
  * them: two on the person account, of which one is a field of the contact too, one on the account and one on the
  * business account.
  */
-function model(): ObjectModel {
+function model(listed?: readonly string[]): ObjectModel {
   const fields = new Map<ComponentKey, FieldFacts>([
     [field('Invoice__c.Account__c'), { type: 'Lookup', referenceTo: ['Account'] }],
     [field('Invoice__c.Amount__c'), { type: 'Currency', referenceTo: [] }],
@@ -52,6 +52,7 @@ function model(): ObjectModel {
     objects: ['Invoice__c', 'Account', 'User', 'Sponsor__c'],
     namedObjects: ['Account', 'Contact', 'Sponsor__c', 'Depot'],
     fields,
+    listed,
   });
 }
 
@@ -123,6 +124,48 @@ describe('what becomes of the name of an object', () => {
 
   it('is unresolved for a text that cannot be a name', () => {
     expect(object('In\u0000voice')).toEqual({ to: null, toType: 'CustomObject', resolution: 'unresolved' });
+  });
+
+  it('is an object and external where the org lists it, also a custom one no file defines (record 0168)', () => {
+    const listed = model(['Lantern', 'Invoice__Share', 'Account', 'wick__Glow__c']);
+    const without = model();
+    // A name without a suffix that only the list knows is an object, but no known one: Salesforce has classes of
+    // some such names. A custom name the org lists is known, and so is a standard object of the short lists.
+    const checks = (on: ObjectModel, name: string): boolean[] => [
+      on.isObject(name),
+      on.knowsObject(name),
+      on.listedOnly(name),
+    ];
+    expect(checks(listed, 'LANTERN')).toEqual([true, false, true]);
+    expect(checks(without, 'Lantern')).toEqual([false, false, false]);
+    expect(checks(listed, 'invoice__share')).toEqual([true, true, false]);
+    expect(checks(without, 'Invoice__Share')).toEqual([true, false, false]);
+    expect(checks(listed, 'Account')).toEqual([true, true, false]);
+    expect(listed.object('Lantern')).toEqual({
+      to: 'CustomObject:lantern',
+      toType: 'CustomObject',
+      resolution: 'external',
+    });
+    expect(listed.object('Invoice__Share')).toEqual({
+      to: 'CustomObject:invoice__share',
+      toType: 'CustomObject',
+      resolution: 'external',
+    });
+    expect(without.object('Invoice__Share')).toEqual({ to: null, toType: 'CustomObject', resolution: 'unresolved' });
+    // A standard field of such an object is external, and a custom one that nothing defines unresolved, as on an
+    // object of the snapshot.
+    expect(listed.field('Invoice__Share', 'ParentId').resolution).toBe('external');
+    expect(without.field('Invoice__Share', 'ParentId').resolution).toBe('unresolved');
+    expect(listed.field('Lantern', 'Wick__c').resolution).toBe('unresolved');
+    // A field of an object of a package that the snapshot holds no part of is external, listed or not: the package
+    // explains it.
+    expect(listed.field('wick__Glow__c', 'Taper__c').resolution).toBe('external');
+    expect(without.field('wick__Glow__c', 'Taper__c').resolution).toBe('external');
+    // A name the list lacks is as it was: the list says what is, not what is not.
+    expect(listed.isObject('Contact')).toBe(true);
+    expect(listed.object('Missing__c').resolution).toBe('unresolved');
+    // The list names no relationship: `Lantern` of an object is not a relationship to it.
+    expect(listed.relationship('Invoice__c', 'Lantern').leadsTo).toBeNull();
   });
 });
 

@@ -20,7 +20,7 @@ import { resolveComponents } from '../sources/resolve.ts';
 import { pathDetails } from '../sources/tree.ts';
 import { readAnalysis, readOriginCoverage, writeAnalysis } from '../store/analysis.ts';
 import { readDependencyReading, readDependencyRows, readFlowVersionIds, readListedIds } from '../store/dependencies.ts';
-import { readDescriptions } from '../store/descriptions.ts';
+import { readDescriptions, readObjectList } from '../store/descriptions.ts';
 import type { Store } from '../store/open.ts';
 import { readIssuesOf, snapshotTree, type StoredIssue } from '../store/snapshots.ts';
 import { asEngineError } from './boundary.ts';
@@ -106,9 +106,14 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
   // and every reader walks a relationship by (decision records 0080, 0087 and 0141). They are read from the store, so
   // the analysis needs no org.
   const descriptions = readDescriptions(store, snapshot.id);
+  // And the list of the objects of the org, which makes an object of Salesforce known that the snapshot holds no file
+  // of (decision record 0168).
+  const listed = readObjectList(store, snapshot.id);
+  const objects = listed?.state === 'whole' ? listed.objects : undefined;
   const analysis = analyseSource(tree, resolution.components, {
     ...(apex === undefined ? {} : { apex }),
     ...(descriptions.length === 0 ? {} : { descriptions }),
+    ...(objects === undefined ? {} : { objects }),
   });
 
   const issues: AnalysisIssue[] = [];

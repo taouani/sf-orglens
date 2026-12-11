@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { engineVersion } from '@sf-orglens/engine';
 import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
-import { orglens, orglensJson, tempDirs } from './helpers/run.ts';
+import { orglens, orglensJson, tempDirs, type Run } from './helpers/run.ts';
 
 const ORG_ID = '00Dxx0000000001EAA';
 
@@ -44,6 +44,7 @@ afterEach(() => {
   mock.listed.length = 0;
   mock.retrieveFault = null;
   mock.queries.length = 0;
+  mock.objects = ['Account', 'Contact'];
   // The home folder of the test process is an empty folder of its own (tools/vitest-setup.js).
   rmSync(join(homedir(), '.sfdx'), { recursive: true, force: true });
   dirs.cleanUp();
@@ -112,10 +113,22 @@ const CROSS_CHECKED = [
   '',
 ];
 
+/** What the report says about the list of the objects of the org, which names two (decision record 0168). */
+const OBJECTS_LISTED = ['Objects: the org listed 2 objects. It took less than a second.', ''];
+
+/**
+ * A snapshot with the time the list of the objects took as the tests expect it: the mock answers at once, and only a
+ * slow machine makes it a second or more.
+ */
+async function snapshotRun(dir: string, args: readonly string[], env: Record<string, string>): Promise<Run> {
+  const run = await orglens(dir, args, env);
+  return { ...run, stdout: run.stdout.replace(/^(Objects: .*\.) It took .*$/m, '$1 It took less than a second.') };
+}
+
 describe('orglens snapshot of an org', () => {
   it('reads the org, says on the standard error stream how far it is, and reports what it stored', async () => {
     const { dir, env } = setUp();
-    const run = await orglens(dir, ['snapshot', 'prod'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(run).toEqual({
       code: 0,
       stderr: [
@@ -135,6 +148,7 @@ describe('orglens snapshot of an org', () => {
         '',
         ...classesAnalysed(3),
         ...CROSS_CHECKED,
+        ...OBJECTS_LISTED,
       ].join('\n'),
     });
     // The Dependency API is asked for the one object that holds its rows, and for nothing else: the query for every
@@ -233,7 +247,7 @@ describe('orglens snapshot of an org', () => {
   it('ends with 5 when the org did not hand out what it listed, and names it', async () => {
     const { dir, env } = setUp();
     mock.withheld = ['GreeterTest'];
-    const run = await orglens(dir, ['snapshot', 'prod'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(run.code).toBe(5);
     expect(run.stdout).toBe(
       [
@@ -248,6 +262,7 @@ describe('orglens snapshot of an org', () => {
         '',
         ...classesAnalysed(2),
         ...CROSS_CHECKED,
+        ...OBJECTS_LISTED,
       ].join('\n'),
     );
   });
@@ -258,7 +273,7 @@ describe('orglens snapshot of an org', () => {
     // record 0076).
     mock.packaged = ['GreeterTest'];
     mock.withheld = ['GreeterTest'];
-    const run = await orglens(dir, ['snapshot', 'prod'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(run.code).toBe(0);
     const lines = run.stdout.split('\n');
     expect(lines[0]).toBe(
@@ -277,7 +292,7 @@ describe('orglens snapshot of an org', () => {
     const { dir, env } = setUp();
     // A file in the folder of custom tabs that is no custom tab.
     mock.extraFiles = { 'tabs/Thing.mystery': 'What is this?\n' };
-    const run = await orglens(dir, ['snapshot', 'prod'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(run.code).toBe(0);
     expect(run.stdout).toBe(
       [
@@ -291,6 +306,7 @@ describe('orglens snapshot of an org', () => {
         '',
         ...classesAnalysed(3),
         ...CROSS_CHECKED,
+        ...OBJECTS_LISTED,
       ].join('\n'),
     );
     const coverage = await orglens(dir, ['coverage', 'prod'], env);
@@ -325,7 +341,7 @@ describe('orglens snapshot of an org', () => {
     const draft = (label: string): string =>
       `<?xml version="1.0" encoding="UTF-8"?>\n<Flow xmlns="http://soap.sforce.com/2006/04/metadata">\n    <label>${label}</label>\n    <status>Draft</status>\n</Flow>\n`;
     mock.extraFiles = { 'flows/Alpha.flow': draft('Alpha'), 'flows/Beta.flow': draft('Beta') };
-    const run = await orglens(dir, ['snapshot', 'prod'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(run.code).toBe(0);
     const rows = run.stdout.split('\n').filter((line) => line.includes('FLOW_VERSION_UNKNOWN'));
     expect(rows).toEqual([
@@ -354,7 +370,7 @@ describe('orglens snapshot of an org', () => {
       'tabs/Second.mystery': 'And this one?\n',
       'tabs/Third.mystery': 'Or this?\n',
     };
-    const run = await orglens(dir, ['snapshot', 'prod'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(run.code).toBe(0);
     const rows = run.stdout.split('\n').filter((line) => line.includes('RESOLVE_FAILED'));
     expect(rows).toEqual([
@@ -389,7 +405,7 @@ describe('orglens snapshot of an org', () => {
       'objects/Thing.mystery': 'Or this?\n',
       'zzz/Three.mystery': 'Or this one?\n',
     };
-    const run = await orglens(dir, ['snapshot', 'prod'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(run.code).toBe(5);
     const said = 'could not be read as metadata: The file belongs to no metadata type that is known.';
     expect(run.stdout.split('\n').filter((line) => line.includes('RESOLVE_FAILED'))).toEqual([
@@ -422,7 +438,7 @@ describe('orglens snapshot of an org', () => {
       'mysteries/B.mystery': 'And this?\n',
       'mysteries/Stray.mystery-meta.xml': '<?xml version="1.0" encoding="UTF-8"?>\n<Mystery/>\n',
     };
-    const run = await orglens(dir, ['snapshot', 'prod'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(run.code).toBe(5);
     expect(run.stdout.split('\n').filter((line) => line.includes('RESOLVE_FAILED'))).toEqual([
       'error     RESOLVE_FAILED  3 issues of this kind. The first: mysteries/A.mystery could not be read as metadata: mysteries/A.mystery: Could not infer a metadata type',
@@ -436,7 +452,7 @@ describe('orglens snapshot of an org', () => {
       join(dir, 'orglens.toml'),
       `schema_version = 1\n[sources.prod]\nkind = "org"\norg_id = "${ORG_ID}"\nexclude_types = ["Report", "Reprot"]\n`,
     );
-    const run = await orglens(dir, ['snapshot', 'prod'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(run.code).toBe(0);
     expect(run.stdout).toBe(
       [
@@ -454,6 +470,7 @@ describe('orglens snapshot of an org', () => {
         '',
         ...classesAnalysed(3),
         ...CROSS_CHECKED,
+        ...OBJECTS_LISTED,
       ].join('\n'),
     );
     // The org was asked for the two types that are read.
@@ -477,7 +494,7 @@ describe('orglens snapshot of an org', () => {
   it('counts what the snapshot holds, with a component that came back although the org had not listed it', async () => {
     const { dir, env } = setUp();
     mock.unlisted = ['GreeterTest'];
-    const run = await orglens(dir, ['snapshot', 'prod'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(run.code).toBe(0);
     expect(run.stdout).toBe(
       [
@@ -491,6 +508,7 @@ describe('orglens snapshot of an org', () => {
         '',
         ...classesAnalysed(3),
         ...CROSS_CHECKED,
+        ...OBJECTS_LISTED,
       ].join('\n'),
     );
   });
@@ -521,26 +539,53 @@ describe('orglens snapshot of an org', () => {
 
   it('leaves the Dependency API unasked with --no-cross-check, and says so', async () => {
     const { dir, env } = setUp();
-    const run = await orglens(dir, ['snapshot', 'prod', '--no-cross-check'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod', '--no-cross-check'], env);
     expect(run.code).toBe(0);
     expect(run.stderr.split('\n').slice(-3)).toEqual([
       'Snapshot #1: 1 of 1 chunk is stored.',
       'Snapshot #1: its files are stored. Analysing them.',
       '',
     ]);
-    expect(run.stdout.split('\n').slice(-3)).toEqual([
+    expect(run.stdout.split('\n').slice(-5)).toEqual([
       '',
       'The Dependency API of Salesforce was not asked for this snapshot. Its analysis is not cross-checked.',
       '',
+      ...OBJECTS_LISTED,
     ]);
     expect(mock.queries).toEqual([]);
     expect(await orglensJson(dir, ['coverage', 'prod'])).toMatchObject({ data: { crossCheck: null, issues: [] } });
   });
 
+  it('takes the snapshot of an org that gives no list of its objects all the same, and says so', async () => {
+    const { dir, env } = setUp();
+    mock.objects = null;
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
+    // A snapshot is not partial for it, and its analysis is complete: only what Apex names is known from less.
+    expect(run.code).toBe(0);
+    expect(run.stdout.split('\n').slice(5, 8)).toEqual([
+      'SEVERITY  CODE                  WHAT',
+      'warning   OBJECT_LIST_NOT_READ  The org gave no list of its objects (API_DISABLED_FOR_ORG). An object of Salesforce that the snapshot holds no file of is known to the analysis only where the short lists of OrgLens name it.',
+      '',
+    ]);
+    expect(run.stdout.split('\n').slice(-2)).toEqual([
+      'Objects: the org gave no list of its objects (API_DISABLED_FOR_ORG). An object of Salesforce that the snapshot holds no file of is known only where the short lists of OrgLens name it. It took less than a second.',
+      '',
+    ]);
+    expect(await orglensJson(dir, ['coverage', 'prod'])).toMatchObject({
+      code: 0,
+      data: {
+        snapshot: { status: 'complete' },
+        analysis: { complete: true },
+        descriptions: { list: { state: 'none', objects: 0, code: 'API_DISABLED_FOR_ORG' } },
+        issues: [{ stage: 'read', severity: 'warning', code: 'OBJECT_LIST_NOT_READ' }],
+      },
+    });
+  });
+
   it('takes the snapshot of an org without the Dependency API all the same, and says that nothing was compared', async () => {
     const { dir, env } = setUp();
     mock.dependencies = null;
-    const run = await orglens(dir, ['snapshot', 'prod'], env);
+    const run = await snapshotRun(dir, ['snapshot', 'prod'], env);
     // A snapshot is not partial for it: every file was read. The analysis is not held against anything.
     expect(run.code).toBe(0);
     expect(run.stdout.split('\n').slice(5)).toEqual([
@@ -550,6 +595,7 @@ describe('orglens snapshot of an org', () => {
       ...classesAnalysed(3),
       'Cross-check: the Dependency API of Salesforce gave no answer (INVALID_TYPE). Nothing was compared.',
       '',
+      ...OBJECTS_LISTED,
     ]);
     expect(await orglensJson(dir, ['coverage', 'prod'])).toMatchObject({
       code: 0,
@@ -600,7 +646,7 @@ describe('orglens snapshot of an org', () => {
     );
 
     mock.retrieveFault = null;
-    const continued = await orglens(dir, ['snapshot', 'prod'], env);
+    const continued = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(continued.code).toBe(0);
     expect(continued.stderr.split('\n')).toEqual([
       'Logged in to the org of "prod". It is read with API version 66.0.',
@@ -626,6 +672,7 @@ describe('orglens snapshot of an org', () => {
       '',
       ...classesAnalysed(3),
       ...CROSS_CHECKED,
+      ...OBJECTS_LISTED,
     ]);
 
     // With --restart an interrupted snapshot is given up, and a new one is taken. Both retrieve every class with
@@ -654,7 +701,7 @@ describe('orglens snapshot of an org', () => {
     const { dir, env } = setUp();
     await orglens(dir, ['snapshot', 'prod'], env);
     mock.operations.length = 0;
-    const refreshed = await orglens(dir, ['snapshot', 'prod'], env);
+    const refreshed = await snapshotRun(dir, ['snapshot', 'prod'], env);
     expect(refreshed).toEqual({
       code: 0,
       stderr: [
@@ -676,6 +723,7 @@ describe('orglens snapshot of an org', () => {
         '',
         ...classesAnalysed(3),
         ...CROSS_CHECKED,
+        ...OBJECTS_LISTED,
       ].join('\n'),
     });
     // Nothing was retrieved.

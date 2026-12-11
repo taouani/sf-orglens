@@ -31,7 +31,7 @@ interface MockRequest {
   readonly body: string;
 }
 
-interface MockAnswer {
+export interface MockAnswer {
   readonly status: number;
   readonly body: string;
   readonly type?: string;
@@ -163,6 +163,10 @@ export async function startMockOrg(options: { orgId?: string; versions?: readonl
       }
       const { status, body } = org.dependencies.answer(request.query.get('q') ?? '', org.metadata);
       return { status, body };
+    }
+    // The list of the objects of the org (decision record 0168).
+    if (/^\/services\/data\/v\d+\.\d\/sobjects\/?$/.test(request.path) && request.method === 'GET') {
+      if (org.metadata !== null) return json(org.metadata.objectList());
     }
     const described = /^\/services\/data\/v\d+\.\d\/sobjects\/([^/]+)\/describe\/?$/.exec(request.path)?.[1];
     if (described !== undefined && request.method === 'GET') {

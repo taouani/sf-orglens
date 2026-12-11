@@ -43,8 +43,12 @@
  * Of the description of an object that the org gives, a tool may show the
  * type of a field where it has the form of a name, which is a word of the
  * REST API, and of any other name in it only how many there are
- * (`descriptionLines` in `read-org.ts`). Of a pair the analysis missed
- * that has a component outside the fixture project, a tool may show the
+ * (`descriptionLines` in `read-org.ts`). Of the list of the objects of the
+ * org, a tool may show how many objects it names, and which of the objects
+ * the mock org of the tests lists are not on it, and of any other name on
+ * it only how many there are (`objectListLines` in `read-org.ts`). Of a
+ * pair the analysis missed that has a component outside the fixture
+ * project, a tool may show the
  * types of its ends where they are types of the Metadata API, whether the
  * one that refers is of a package, numbers of its file, of the components
  * below it and of the places where the name of the one referred to stands

@@ -1854,9 +1854,20 @@
       }
     },
     "descriptions": {
-      "description": "How the org described its objects for a snapshot of an org, through its REST API. A description says which fields an object has, of which type, which objects a lookup points at, and which child relationships the object has. It follows the permissions of the user who logged in. The snapshot keeps them, so that every analysis of it checks names against the org without the org.",
+      "description": "How the org described its objects for a snapshot of an org, through its REST API, and how it listed them. A description says which fields an object has, of which type, which objects a lookup points at, and which child relationships the object has. It follows the permissions of the user who logged in. The snapshot keeps them, so that every analysis of it checks names against the org without the org.",
       "type": "object",
-      "required": ["state", "startedAt", "readAt", "requests", "asked", "described", "unknown", "failed", "code"],
+      "required": [
+        "state",
+        "startedAt",
+        "readAt",
+        "requests",
+        "asked",
+        "described",
+        "unknown",
+        "failed",
+        "code",
+        "list"
+      ],
       "additionalProperties": false,
       "properties": {
         "state": {
@@ -1898,6 +1909,44 @@
         },
         "code": {
           "description": "The code of the first failure, such as TIMEOUT or INVALID_SESSION_ID. Null if no request failed. An object the org does not know is no failure.",
+          "type": ["string", "null"]
+        },
+        "list": {
+          "description": "How the org listed its objects, in one request of its REST API. Null if it was not asked: a version before the list took the snapshot, or the snapshot has not got so far.",
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/objectList" }]
+        }
+      }
+    },
+    "objectList": {
+      "description": "How the org listed its objects for a snapshot of an org. The list names each object the org knows, also one of which the snapshot holds no file, and follows the permissions of the user who logged in. The snapshot keeps the names, so that every analysis of it takes such a name for an object without the org.",
+      "type": "object",
+      "required": ["state", "startedAt", "readAt", "requests", "objects", "code"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "description": "`whole`: the org gave its list. `none`: it gave none, and code says why.",
+          "enum": ["whole", "none"]
+        },
+        "startedAt": {
+          "description": "When the request was sent. UTC, as in 2026-01-31T09:31:10.500Z.",
+          "type": "string"
+        },
+        "readAt": {
+          "description": "When the reading ended: its time is the difference to startedAt. UTC, as in 2026-01-31T09:31:11.000Z.",
+          "type": "string"
+        },
+        "requests": {
+          "description": "The requests that were sent to the org for it, with those sent again.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "objects": {
+          "description": "How many objects the org listed. 0 where it gave no list.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "code": {
+          "description": "The code of the failure, such as TIMEOUT, INVALID_SESSION_ID or NOT_AN_OBJECT_LIST for an answer that is no list. Null if the org gave its list.",
           "type": ["string", "null"]
         }
       }

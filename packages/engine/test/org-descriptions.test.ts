@@ -10,7 +10,13 @@ import { takeOrgSnapshot, type OrgSnapshotTuning, type SnapshotProgress } from '
 import type { CoverageReport } from '../src/api/snapshot.ts';
 import { openWorkspace } from '../src/api/workspace.ts';
 import type { OrgSource } from '../src/core/config/config.ts';
-import { objectsWithFiles, readDescriptions, writeDescriptions } from '../src/store/descriptions.ts';
+import {
+  objectsWithFiles,
+  readDescriptions,
+  readObjectList,
+  writeDescriptions,
+  writeObjectList,
+} from '../src/store/descriptions.ts';
 import { openStore } from '../src/store/open.ts';
 import { addIssue } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
@@ -37,6 +43,12 @@ const OBJECTS = [
   'User',
 ];
 const DESCRIBE = /^GET \/services\/data\/v66\.0\/sobjects\/([^/]+)\/describe$/;
+const LIST = /^GET \/services\/data\/v66\.0\/sobjects$/;
+/**
+ * The objects the mock org lists: those of the fixture project, and those their lookups and child relationships name
+ * (`objectsOfDescriptions`).
+ */
+const LISTED = [...OBJECTS, 'Contact', 'Group', 'Opportunity', 'Organization', 'Profile'].sort();
 
 const dirs = tempDirs();
 let mock: MockOrg;
@@ -144,8 +156,17 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         unknown: 0,
         failed: 0,
         code: null,
+        list: {
+          state: 'whole',
+          startedAt: expect.stringMatching(UTC) as string,
+          readAt: expect.stringMatching(UTC) as string,
+          requests: 1,
+          objects: LISTED.length,
+          code: null,
+        },
       });
       expect(ofReading(report).filter((issue) => issue.code.startsWith('DESCRIPTIONS'))).toEqual([]);
+      expect(ofReading(report).filter((issue) => issue.code === 'OBJECT_LIST_NOT_READ')).toEqual([]);
       // The reading started after the snapshot and before it ended.
       const { startedAt, readAt } = report.descriptions ?? { startedAt: '', readAt: '' };
       expect(report.snapshot.startedAt <= startedAt).toBe(true);
@@ -164,6 +185,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       reading(dir, (store) => {
         expect(objectsWithFiles(store, 1)).toEqual(OBJECTS);
+        // The list, after the descriptions and before the snapshot ended, with only the names of the objects.
+        const list = readObjectList(store, 1);
+        expect(list?.objects).toEqual(LISTED);
+        expect((list?.startedAt ?? '') >= readAt && (list?.readAt ?? '') <= (report.snapshot.finishedAt ?? '')).toBe(
+          true,
+        );
+        expect(
+          String(store.get('SELECT objects FROM snapshot_object_list WHERE snapshot_id = 1')?.['objects']),
+        ).not.toMatch(/label|urls/);
         const kept = readDescriptions(store, 1);
         expect(kept.map((one) => one.name)).toEqual(OBJECTS);
         const invoice = kept.find((one) => one.name === 'Invoice__c');
@@ -205,6 +235,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           'POST /services/Soap/m/66.0',
           'GET /services/data/v66.0/tooling/query',
           ...objects.map((object) => `GET /services/data/v66.0/sobjects/${object}/describe`),
+          // The list of the objects of the org (decision record 0168).
+          'GET /services/data/v66.0/sobjects',
         ]),
       );
       expect(
@@ -281,6 +313,76 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(described()).toHaveLength(3);
     });
 
+    it('takes the snapshot all the same when the org gives no list of its objects, and says so', async () => {
+      mock.intercept = (request) =>
+        LIST.test(`${request.method} ${request.path}`)
+          ? { status: 500, body: JSON.stringify([{ errorCode: 'UNKNOWN_EXCEPTION', message: 'Something broke.' }]) }
+          : undefined;
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      expect(report.snapshot.status).toBe('complete');
+      expect(report.analysis?.complete).toBe(true);
+      expect(report.descriptions).toMatchObject({
+        state: 'whole',
+        list: { state: 'none', requests: 1, objects: 0, code: 'UNKNOWN_EXCEPTION' },
+      });
+      expect(ofReading(report).filter((issue) => issue.code === 'OBJECT_LIST_NOT_READ')).toEqual([
+        {
+          stage: 'read',
+          severity: 'warning',
+          code: 'OBJECT_LIST_NOT_READ',
+          message:
+            'The org gave no list of its objects (UNKNOWN_EXCEPTION). An object of Salesforce that the snapshot holds no file of is known to the analysis only where the short lists of OrgLens name it.',
+          component: null,
+          details: { code: 'UNKNOWN_EXCEPTION', requests: 1 },
+        },
+      ]);
+      expect(reading(dir, (store) => readObjectList(store, 1))).toMatchObject({ state: 'none', objects: [] });
+    });
+
+    it('gives the analysis the objects the org lists, also again without the org', async () => {
+      // A project of one class that uses an object of which the org hands out no file, and which the org lists.
+      const project = dirs.next();
+      const classes = join(project, 'force-app', 'main', 'default', 'classes');
+      mkdirSync(classes, { recursive: true });
+      writeFileSync(join(classes, 'Lit.cls'), 'public class Lit {\n    Lantern held;\n}\n');
+      writeFileSync(
+        join(classes, 'Lit.cls-meta.xml'),
+        '<?xml version="1.0" encoding="UTF-8"?>\n<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">\n    <apiVersion>66.0</apiVersion>\n    <status>Active</status>\n</ApexClass>\n',
+      );
+      metadata = await metadataFromSource(project);
+      mock.metadata = metadata;
+      mock.dependencies = null;
+      metadata.listedObjects.add('Lantern');
+      const dir = workspaceDir();
+      const targets = (): string[] =>
+        reading(dir, (store) =>
+          store
+            .all(
+              `SELECT DISTINCT c.key FROM snapshot_component s JOIN reference r ON r.version_id = s.version_id
+                 JOIN component c ON c.id = r.target_id WHERE s.snapshot_id = 1 ORDER BY c.key`,
+            )
+            .map((row) => String(row['key'])),
+        );
+      const report = await snap(dir);
+      expect(report.descriptions).toMatchObject({ asked: 0, list: { state: 'whole', objects: 1 } });
+      expect(targets()).toEqual(['CustomObject:lantern']);
+
+      mock.requests.length = 0;
+      await (await openWorkspace({ root: dir, env })).analyse('prod');
+      expect(mock.requests).toEqual([]);
+      expect(targets()).toEqual(['CustomObject:lantern']);
+
+      // An analysis of a snapshot without the list does not know the object.
+      const store = openStore({ path: databaseOf(dir), driver });
+      store.write(() => {
+        store.run('DELETE FROM snapshot_object_list WHERE snapshot_id = 1');
+      });
+      store.close();
+      await (await openWorkspace({ root: dir, env })).analyse('prod');
+      expect(targets()).toEqual([]);
+    });
+
     it('asks for an object of a package by the name the org lists it with', async () => {
       // The org lists the object and its field with the prefix of the package, and hands them out without it.
       metadata.packaged.set('CustomObject:Tax_Code__c', 'pkg');
@@ -289,6 +391,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.descriptions).toMatchObject({ state: 'whole', asked: 8, described: 8 });
       expect(described()).toContain('pkg__Tax_Code__c');
       expect(described()).not.toContain('Tax_Code__c');
+      expect(report.descriptions?.list).toMatchObject({ state: 'whole', objects: LISTED.length });
     });
 
     it('asks when a snapshot that was interrupted is continued, not before, and replaces an earlier reading and its warning', async () => {
@@ -313,14 +416,33 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           componentKey: null,
           details: { asked: 1, unknown: 0, failed: 1, code: 'TIMEOUT', requests: 1 },
         });
+        writeObjectList(
+          store,
+          1,
+          { objects: [], state: 'none', requests: 3, code: 'TIMEOUT' },
+          { startedAt: '2026-01-31T09:30:01.000Z', readAt: '2026-01-31T09:33:01.000Z' },
+        );
+        addIssue(store, 1, {
+          severity: 'warning',
+          code: 'OBJECT_LIST_NOT_READ',
+          message: 'The org gave no list of its objects (TIMEOUT).',
+          componentKey: null,
+          details: { code: 'TIMEOUT', requests: 3 },
+        });
       });
       store.close();
 
       metadata.maxFiles = 10_000;
       const report = await snap(dir);
       expect(report.snapshot).toMatchObject({ id: 1, status: 'complete' });
-      expect(report.descriptions).toMatchObject({ state: 'whole', asked: 8, described: 8 });
+      expect(report.descriptions).toMatchObject({
+        state: 'whole',
+        asked: 8,
+        described: 8,
+        list: { state: 'whole', requests: 1, objects: LISTED.length },
+      });
       expect(ofReading(report).filter((issue) => issue.code === 'DESCRIPTIONS_PARTIAL')).toEqual([]);
+      expect(ofReading(report).filter((issue) => issue.code === 'OBJECT_LIST_NOT_READ')).toEqual([]);
       expect(described().sort()).toEqual(OBJECTS);
     });
   },

@@ -26,7 +26,7 @@ import { basename } from 'node:path';
 import type * as SourceLibrary from '@salesforce/source-deploy-retrieve';
 import type { SourceComponent } from '@salesforce/source-deploy-retrieve';
 import JSZip from 'jszip';
-import { descriptionsOfFolder } from './mock-descriptions.ts';
+import { descriptionsOfFolder, objectListAnswer, objectsOfDescriptions } from './mock-descriptions.ts';
 
 const NAMESPACE = 'http://soap.sforce.com/2006/04/metadata';
 
@@ -222,6 +222,16 @@ export interface MockMetadata {
    * by the name it has in the folder.
    */
   describe(object: string): Record<string, unknown> | null;
+  /**
+   * Objects the org lists beside those `objectsOfDescriptions` names, such as an object of which it hands out no file.
+   * A test adds one.
+   */
+  readonly listedObjects: Set<string>;
+  /**
+   * The list of the objects of the org, as `GET /services/data/v<version>/sobjects` gives it (decision record 0168):
+   * the objects of its descriptions, an object of a package by the name the org lists it with, and `listedObjects`.
+   */
+  objectList(): Record<string, unknown>;
   /** The id the org lists a component with, or `null` for a component it does not list. */
   idOf(type: string, fullName: string): string | null;
   /**
@@ -621,6 +631,18 @@ export async function metadataFromSource(dir: string): Promise<MockMetadata> {
         return description === undefined ? null : { ...description, name: object };
       }
       return metadata.descriptions.get(object) ?? null;
+    },
+    listedObjects: new Set(),
+    objectList: () => {
+      const prefixes = new Map<string, string>();
+      for (const [id, prefix] of metadata.packaged) {
+        if (id.startsWith('CustomObject:')) prefixes.set(id.slice('CustomObject:'.length), prefix);
+      }
+      const names = objectsOfDescriptions(metadata.descriptions).map((name) => {
+        const prefix = prefixes.get(name);
+        return prefix === undefined ? name : `${prefix}__${name}`;
+      });
+      return objectListAnswer([...new Set([...names, ...metadata.listedObjects])]);
     },
     idOf: (type, fullName) => {
       const index = listed.findIndex((item) => item.type === type && item.fullName === fullName);

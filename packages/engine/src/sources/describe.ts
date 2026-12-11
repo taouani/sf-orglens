@@ -1,5 +1,6 @@
 /**
- * The descriptions of the objects of an org, read through its REST API (decision record 0085).
+ * The descriptions of the objects of an org, and the list of its objects, read through its REST API (decision records
+ * 0085 and 0168).
  *
  * A description says what an object holds: its fields, the type of each, the objects a lookup points at, the names
  * of relationships and the child relationships. It holds no value of a record. It follows the permissions of the
@@ -9,6 +10,10 @@
  * Of an answer only what the resolver of Apex reads is kept; labels, help texts and the values of picklists are
  * dropped here. A failure of the org never throws: the reading says how far it came. Only a fault of this machine
  * or of the code is thrown.
+ *
+ * The list of the objects is one request, `GET /services/data/v<version>/sobjects`. It names each object the org
+ * knows, also one of which a snapshot holds no file, and of an answer only the names are kept. Like a description, it
+ * follows the permissions of the user who logs in, and it holds no value of a record.
  */
 import { isAboutTheOrg } from './metadata-api.ts';
 import type { OrgSession } from './org.ts';
@@ -131,6 +136,80 @@ function kept(answer: unknown, object: string): ObjectDescription | null {
     fields: described.sort(byName),
     childRelationships: children.sort((a, b) => byName({ name: a.relationshipName }, { name: b.relationshipName })),
   };
+}
+
+/** What was read of the list of the objects of an org (decision record 0168). */
+export interface ObjectListReading {
+  /** The names of the objects, as the org writes them, sorted, each once. Empty where the org gave no list. */
+  readonly objects: readonly string[];
+  /** `whole`: the org gave its list. `none`: it gave none, and `code` says why. */
+  readonly state: 'whole' | 'none';
+  /** Requests that were sent, with those sent again. */
+  readonly requests: number;
+  /** The code of the failure, or `null`. */
+  readonly code: string | null;
+}
+
+export interface ListOptions {
+  /** The limits of `describeLimits`, of which `parallel` plays no part: the list is one request. */
+  readonly limits?: Partial<RequestLimits> | undefined;
+  /** The version of the API to ask, such as `66.0`. Default: the one of the session. */
+  readonly apiVersion?: string | undefined;
+}
+
+/** The address of the list of the objects of an org. A test holds every address the engine asks for against this. */
+export const objectListAddress = (apiVersion: string): string => `/services/data/v${apiVersion}/sobjects`;
+
+/**
+ * The names of the objects of an answer to the request for the list, sorted and each once, or `null` for an answer
+ * that is no list: one without `sobjects`, or with an entry that has no name.
+ */
+function listed(answer: unknown): string[] | null {
+  if (typeof answer !== 'object' || answer === null) return null;
+  const { sobjects } = answer as Record<string, unknown>;
+  if (!Array.isArray(sobjects)) return null;
+  const names = new Set<string>();
+  for (const one of sobjects as unknown[]) {
+    if (typeof one !== 'object' || one === null) return null;
+    const name = (one as Record<string, unknown>)['name'];
+    if (!isText(name)) return null;
+    names.add(name);
+  }
+  return [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/**
+ * Asks the org for the list of its objects (decision record 0168).
+ *
+ * Never fails because of the org: a request that got no answer after the repetitions, a refusal, a session the org
+ * does not accept and an answer that is no list (`NOT_AN_OBJECT_LIST`) leave a reading of the state `none` with the
+ * code of the failure.
+ */
+export async function listObjects(session: OrgSession, options: ListOptions = {}): Promise<ObjectListReading> {
+  const limits = describeLimits(options.limits);
+  const apiVersion = options.apiVersion ?? session.apiVersion;
+  let requests = 0;
+  const http = await openOrgHttp();
+  try {
+    const answer = await repeated(http, limits, async () => {
+      requests += 1;
+      try {
+        // What sends the request is an option the declaration of the client does not name.
+        const sent = { transport: http.transport(limits.requestMs) } as never;
+        return await session.connection.request(objectListAddress(apiVersion), sent);
+      } catch (error) {
+        throw requestFailure(error);
+      }
+    });
+    const objects = listed(answer);
+    if (objects === null) return { objects: [], state: 'none', requests, code: 'NOT_AN_OBJECT_LIST' };
+    return { objects, state: 'whole', requests, code: null };
+  } catch (error) {
+    if (!(error instanceof MetadataRequestError)) throw error;
+    return { objects: [], state: 'none', requests, code: error.code ?? 'NO_CODE' };
+  } finally {
+    await http.close();
+  }
 }
 
 /**

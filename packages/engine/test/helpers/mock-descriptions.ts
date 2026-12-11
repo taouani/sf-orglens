@@ -1,6 +1,7 @@
 /**
  * The descriptions a mock org gives of its objects (decision record 0085), in the form of the REST API:
- * `GET /services/data/v<version>/sobjects/<object>/describe`.
+ * `GET /services/data/v<version>/sobjects/<object>/describe`, and the list of its objects (decision record 0168):
+ * `GET /services/data/v<version>/sobjects`.
  *
  * An object is described from the files of the folder: each custom field with its type, the objects a lookup
  * points at and the name of its relationship, and the child relationships that the lookups of other objects of
@@ -238,4 +239,41 @@ export function descriptionsOfFolder(dir: string): Map<string, Record<string, un
     });
   }
   return described;
+}
+
+/**
+ * The names of the objects a mock org lists, unsorted and each once: every object it describes, and every object their
+ * lookups point at and their child relationships lead to. Each is a name that its descriptions write, which this
+ * repository holds. A real list holds hundreds more.
+ */
+export function objectsOfDescriptions(descriptions: ReadonlyMap<string, Record<string, unknown>>): string[] {
+  const names = new Set<string>();
+  for (const [object, description] of descriptions) {
+    names.add(object);
+    for (const field of (description['fields'] ?? []) as readonly Field[])
+      for (const to of field.referenceTo) names.add(to);
+    for (const child of (description['childRelationships'] ?? []) as readonly Child[]) names.add(child.childSObject);
+  }
+  return [...names];
+}
+
+/**
+ * The list of the objects of an org in the form of the REST API, with what the engine drops: the label, whether the
+ * object is custom, and the addresses of each object.
+ */
+export function objectListAnswer(names: readonly string[]): Record<string, unknown> {
+  return {
+    encoding: 'UTF-8',
+    maxBatchSize: 200,
+    sobjects: names.map((name) => ({
+      name,
+      label: `${name} (a label, which the engine drops)`,
+      custom: /__[a-z]+$/i.test(name),
+      queryable: true,
+      urls: {
+        sobject: `/services/data/v66.0/sobjects/${name}`,
+        describe: `/services/data/v66.0/sobjects/${name}/describe`,
+      },
+    })),
+  };
 }
