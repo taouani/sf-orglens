@@ -400,3 +400,58 @@ whose date moved and that a retrieve asks for by their own name. In the listing 
 1,817 components, where the two held 48. The parts of an object, a label and a field update stay out, since the
 component a retrieve asks for is their file, and the global value set, the record of custom metadata and the profile
 stay out too. Whether a refresh of these types holds what a whole snapshot holds is for a run of the step `refresh`.
+
+## 11. Run 61: the class of the third way of values that go together (record 0173)
+
+Run 61 ran the steps `deploy and read` on 11 December 2026 at 15:40 UTC, at `6e50caa`, the first run that deployed the
+class `InvoiceColumns` of record [0173](../../adr/0173-a-flag-that-a-call-hands-a-method-chooses-its-ways.md).
+
+**The deploy** `[run 61]`. It ended as `Succeeded` after 53 seconds: 174 components counted and deployed, of which 1
+was new in the org, the class, 40 changed and 133 as they were.
+
+**The read** `[run 61]`. The snapshot took 273.2 seconds and was `partial`, as in run 59. The org listed 1,818
+components, and the 174 of the fixture project were listed and retrieved. As in run 59, the one file that differs from
+the repository where the table of defaults does not explain it is the text of the template `Invoice_Lines_Summary`, only
+in white space.
+
+**The cross-check** `[run 61]`. The Dependency API gave 1,062 rows in 26 requests, and no answer shows that a row is
+missing. 64 rows more than in run 59 are of versions of flows that the snapshot does not hold: each deploy of the
+fixture project leaves another version of its flows in the org, 58 such versions where run 59 counted 50. 374 rows were
+compared, which are 372 pairs, counted as in run 59, and the analysis missed 0. Read once more with every answer cut off
+at 30 rows, the rows took 169 requests, came to the same 1,062, and the engine called the reading whole.
+
+Of `InvoiceColumns`, the API reported none of the three pairs key v5 holds, the field `Amount__c`, the field `Status__c`
+and the object `Invoice__c`, which the class names in texts only, as the mock org expected.
+
+## 12. Run 62: a refresh that takes over 15 types (record 0175)
+
+Run 62 ran the step `refresh` on 11 December 2026 at 15:51 UTC, at `6e50caa`, which holds record
+[0175](../../adr/0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md), step 2 of the faster refresh: a
+refresh takes over 15 types where the org lists a component with the id and the date it had.
+
+**The snapshots** `[run 62]`. Each was `partial`, and the org listed 1,818 components each time. The first snapshot took
+221.1 seconds in 2 chunks, planned by the estimates of the types. The 23 components of the step `dates` were then
+deployed changed, 26 components in all, in 16 seconds. The refresh took over 148 components and retrieved the others in
+2 chunks, planned by the sizes of the first snapshot, which held 1,274 of the 1,312 components to retrieve by name, and
+took 354.0 seconds. The whole snapshot took 238.8 seconds in 2 chunks, planned by the sizes of the refresh, which held
+1,422 of the 1,460. The 26 were then deployed back as the repository holds them, in 13 seconds.
+
+**What was taken over** `[run 62]`. 148 components: `ApexClass` 35, `ApexPage` 1, `ApexTrigger` 2,
+`AuraDefinitionBundle` 1, `CustomApplication` 32, `EmailTemplate` 29, `FlexiPage` 14, `LightningComponentBundle` 1,
+`QuickAction` 21 and `ReportType` 12. Run 56 took over 32. Of the 41 components of the fixture project of these types
+that did not change, the refresh took over 41, and each of the 23 changed components was retrieved, holds its change and
+is the same as in the whole snapshot.
+
+**What the refresh holds** `[run 62]`. Both snapshots hold 5,206 files, and the analysis of each has 5,360 components
+and 32,511 references. Each type is listed, retrieved and analysed alike. One path differs, of the component of the type
+`CleanDataService` that the org handed out otherwise in the first and the whole snapshot, as in runs 45, 46, 49, 52 and
+56, and the step warns of it as it does whenever the org changes a component, without the line of the pass mark. So the
+refresh holds what the whole snapshot holds where the org did not change, and step 2 of record
+[0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md) is accepted as run 56 accepted step 1 `[my reading]`.
+
+**The times** `[my reading]`. The refresh retrieved 1,312 components by name, where the whole snapshot retrieved 1,460,
+and still took 115 seconds longer, as the refresh of run 56 took 143 seconds longer than its whole snapshot. In both
+runs the refresh came right after the deploy of the changed files and the whole snapshot after the refresh. The log does
+not say which part of a snapshot took the time `[unverified]`. A refresh still retrieves the objects, the permissions
+with every component they can give access to, the translations and the descriptions as a whole snapshot does. Steps 3
+and 4 of record 0150 take over the retrieve of the permissions and the rows of the Dependency API.
