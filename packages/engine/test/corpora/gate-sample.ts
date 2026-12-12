@@ -103,34 +103,28 @@ export interface OfKinds {
   readonly kinds: readonly GateKind[];
 }
 
-/** The references of a codebase that are of at least one kind of the sample. */
-export function ofTheGate(of: Analysed): OfKinds[] {
-  const fields = new Map(
-    of.analysis.components.filter((one) => one.key.startsWith('CustomField:')).map((one) => [one.key, one.attrs]),
-  );
-  const rules = new Map(
-    of.analysis.components.filter((one) => one.key.startsWith('ValidationRule:')).map((one) => [one.key, one.attrs]),
-  );
-  const found: OfKinds[] = [];
-  for (const one of of.analysis.components.flatMap((component) => component.references)) {
-    const kinds = kindsOf(one, fields, rules);
-    if (kinds.length > 0) found.push({ drawn: drawnOf(of.corpus.name, one), kinds });
-  }
-  return found;
-}
-
-/** The references of the analysis of a codebase that are of a kind of the sample, for `show`. */
-const referencesOf = (of: Analysed): Reference[] => {
-  const fields = new Map(
-    of.analysis.components.filter((one) => one.key.startsWith('CustomField:')).map((one) => [one.key, one.attrs]),
-  );
-  const rules = new Map(
-    of.analysis.components.filter((one) => one.key.startsWith('ValidationRule:')).map((one) => [one.key, one.attrs]),
-  );
+/** Each reference of the analysis of a codebase with the kinds of the sample it is of, none for most. */
+function withKinds(of: Analysed): { one: Reference; kinds: GateKind[] }[] {
+  const attrsOf = (prefix: string): Map<string, Readonly<Record<string, unknown>> | null> =>
+    new Map(of.analysis.components.filter((one) => one.key.startsWith(prefix)).map((one) => [one.key, one.attrs]));
+  const fields = attrsOf('CustomField:');
+  const rules = attrsOf('ValidationRule:');
   return of.analysis.components
     .flatMap((component) => component.references)
-    .filter((one) => kindsOf(one, fields, rules).length > 0);
-};
+    .map((one) => ({ one, kinds: kindsOf(one, fields, rules) }));
+}
+
+/** The references of a codebase that are of at least one kind of the sample. */
+export const ofTheGate = (of: Analysed): OfKinds[] =>
+  withKinds(of)
+    .filter(({ kinds }) => kinds.length > 0)
+    .map(({ one, kinds }) => ({ drawn: drawnOf(of.corpus.name, one), kinds }));
+
+/** The references of the analysis of a codebase that are of a kind of the sample, for `show`. */
+const referencesOf = (of: Analysed): Reference[] =>
+  withKinds(of)
+    .filter(({ kinds }) => kinds.length > 0)
+    .map(({ one }) => one);
 
 /** Orders texts by their code units, as on every machine. */
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -316,7 +310,12 @@ if (import.meta.main) {
   if (command === 'counts') await counts(rest);
   else if (command === 'draw' && rest[0] !== undefined) await draw(rest[0]);
   else if (command === 'show' && rest[0] !== undefined)
-    await show(rest[0], Number(rest[1] ?? 1), Number(rest[2] ?? Infinity), referencesOf);
+    await show(
+      readGateSample(readFileSync(rest[0], 'utf8')),
+      Number(rest[1] ?? 1),
+      Number(rest[2] ?? Infinity),
+      referencesOf,
+    );
   else if (command === 'second' && rest[0] !== undefined)
     console.log(secondReading(readGateSample(readFileSync(rest[0], 'utf8')).map(identityOf)).join(' '));
   else {

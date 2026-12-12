@@ -38,11 +38,10 @@ const text = readFileSync(join(root, 'docs/research/gate/reference-sample.tsv'),
 const sample = readGateSample(text);
 const downloaded = manifest.filter((one) => existsSync(join(corpora, one.name)));
 
-/** The numbers of the references the second reader reads, as the note lists them. */
-const SECOND_READING = [
-  5, 19, 26, 31, 46, 50, 55, 59, 71, 73, 75, 82, 84, 123, 127, 140, 151, 154, 159, 161, 179, 201, 206, 207, 225, 229,
-  246, 250, 280, 281,
-];
+/** The numbers of the references the second reader reads, as the table of the note lists them. */
+const note = readFileSync(join(root, 'docs/research/gate/reference-sample.md'), 'utf8');
+const ofTheSecondReader = note.slice(note.indexOf('\n## The second reader\n'), note.indexOf('\n## The search'));
+const SECOND_READING = [...ofTheSecondReader.matchAll(/^\| (\d+) \|/gm)].map((match) => Number(match[1]));
 
 /** A reference as the file holds it, without its number, its verdict and the note. */
 const lineOf = (one: { identity: string; resolution: string; kinds: readonly string[] }): string =>
@@ -68,8 +67,24 @@ describe('the sample of references of the correctness gate', () => {
   });
 
   it('gives the second reader the references the note lists', () => {
+    expect(ofTheSecondReader).toContain('| n | Where |');
     expect(SECOND_READING).toHaveLength(SECOND);
     expect(secondReading(sample.map(identityOf))).toEqual(SECOND_READING);
+    // Each line of the table says what the file says of the reference, with a link to its line at the pinned commit.
+    for (const [, n, line] of ofTheSecondReader.matchAll(/^\| (\d+) \| (.*)$/gm)) {
+      const one = sample[Number(n) - 1];
+      const commit = manifest.find((corpus) => corpus.name === one?.codebase)?.commit;
+      expect(one, n).toBeDefined();
+      if (one === undefined || commit === undefined) continue;
+      const place = `${one.file.slice(one.file.lastIndexOf('/') + 1)}:${String(one.line)}:${String(one.column)}`;
+      for (const part of [
+        `${one.codebase}, [${place}](https://github.com/`,
+        `/blob/${commit}/`,
+        `#L${String(one.line)})`,
+        `| \`${one.from}\` | ${one.kind} | \`${one.to}\` | ${one.tier} | ${one.via} |`,
+      ])
+        expect(line, n).toContain(part);
+    }
   });
 
   for (const corpus of manifest) {
