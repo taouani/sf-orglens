@@ -80,9 +80,9 @@ describe('the code of the Apex of the fixture project', () => {
     expect(wanted.filter((id) => !found.includes(id))).toEqual([]);
     const all = new Set(texts.map(idOfKeyed));
     expect(found.filter((id) => !all.has(id))).toEqual([]);
-    // The key calls a stretch only the object of a query whose fields are a list, which an analyser that does not follow
-    // the list reports. This one follows a list constant of another class and a list that the code fills in, and
-    // reports their fields instead (decision record 0180).
+    // The key calls a stretch only the object of a query whose fields are a list, which an analyser that does not
+    // follow the list reports. This one follows a list constant of another class and a list that the code fills in,
+    // and reports their fields instead (decision record 0180).
     expect(texts.filter((one) => one.stretch).map(idOfKeyed)).toEqual([
       'ApexClass:invoiceselector#method:summaries() force-app/main/default/classes/InvoiceSelector.cls:19:43:reads:CustomObject:invoice__c text possible',
       'ApexClass:invoicequeries#method:matching(string,string) force-app/main/default/classes/InvoiceQueries.cls:20:72:reads:CustomObject:invoice__c text possible',
@@ -2581,6 +2581,41 @@ describe('the resolver of Apex', () => {
       '23:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
       '26:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
       '26:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+    ]);
+    expect(warned(analysis.issues)).toEqual([]);
+  });
+
+  it('does not follow a list that a cast, another class or a second name can change unseen (decision record 0180)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass('Brim', code('public class Brim {', '    public void addAll(List<String> x) { }', '}'));
+      source.apexClass(
+        'Ferry',
+        code(
+          'public class Ferry {',
+          '    void m() {',
+          "        List<String> a = new List<String>{ 'Amount__c' };",
+          "        ((List<String>) a).add('Status__c');",
+          "        List<SObject> q = Database.query('SELECT ' + String.join(a, ', ') + ' FROM Invoice__c');",
+          "        List<String> c = new List<String>{ 'Amount__c' };",
+          '        new Brim().addAll(c);',
+          "        List<SObject> r = Database.query('SELECT ' + String.join(c, ', ') + ' FROM Invoice__c');",
+          '        List<String> d;',
+          "        List<String> e = d = new List<String>{ 'Amount__c' };",
+          "        d.add('Status__c');",
+          "        List<SObject> t = Database.query('SELECT ' + String.join(e, ', ') + ' FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    // Each list stands for items that are not known, as a list that is not followed did before.
+    expect(said(analysis, TEXT)).toEqual([
+      '5:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      '5:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      '8:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      '8:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      '12:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      '12:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
     ]);
     expect(warned(analysis.issues)).toEqual([]);
   });

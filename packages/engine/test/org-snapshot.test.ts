@@ -732,8 +732,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(org.references).toHaveLength(1030);
       // The classes and triggers among them: 39 with 169 members, and 603 references of them, which the answer key
       // holds, none of them a stretch since decision record 0180 (`extraction-apex-resolver.test.ts`), and one the
-      // named credential of a callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark: two test classes
-      // and their four methods.
+      // named credential of a callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark:
+      // two test classes and their four methods.
       const ofApex = (one: { key?: string; from?: string }): boolean =>
         /^Apex(?:Class|Trigger):/.test(one.key ?? one.from ?? '');
       expect(org.components.filter(ofApex)).toHaveLength(208);

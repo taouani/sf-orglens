@@ -7,7 +7,9 @@
   which the maintainer can strike)
 - Changes: [0090](0090-the-resolver-of-apex-reads-names-in-texts.md), in rules 3 and 7:
   `String.join` reads the items of a list that the code does not write out at the call, where this record follows the
-  list
+  list; and [0035](0035-gate-where-salesforce-confirms-nothing.md), in rule 1, as a choice of the author: an entry that
+  the key gives as what an analyser reports that does not follow a list need not be found where the analysis finds the
+  names of that list
 
 ## Context
 
@@ -55,34 +57,39 @@ The statements below are choices of the author of this record. The maintainer ca
    - a local variable of a member, declared with a value, that is not the variable of a loop, where the member uses its
      name only in such ways and, besides, with `add` and `addAll` of one argument, and with `=`.
 
-   The value is a list the code writes out, `new List<String>()` or `new Set<String>()`, which holds no item, a `new`
-   list or set made of a list that is followed, or a constant that is followed. A list of any other value, as one a
-   method gives back, is followed with no known items, and `String.join` of it is a part that is not known, as before.
+   The value is a list the code writes out, `new List<String>()` or `new Set<String>()`, which holds no item, or a
+   `new` list or set made of a list or a constant that is followed. A list of any other value, as one a method gives
+   back or another variable holds, is followed with no known items, and `String.join` of it is a part that is not
+   known, as before. What an assignment gives as a value holds no items, since the variable it assigns holds the same
+   list.
 
 2. **What lets a list go.** A name lets go of a list wherever the code can keep, change or hand on what it holds: as an
    argument of a call or of `new`, as the target of a method that does not only read a list (`contains`, `containsAll`,
    `get`, `indexOf`, `isEmpty` and `size` only read it), as an item of a collection the code writes out, as the value of
    a local variable, of an assignment or of a `return` or `throw`, as the target of an assignment of an item
-   (`names[0] = ...`), and, for a constant, as the target of `=`. What only reads the list does not: `String.join` and
-   any other method of `String`, a loop that goes through it, `new List<String>(names)` and `addAll(names)`, which copy
-   its items, a bind of a query, an operand of an operator and a condition. The check is by the name alone, folded:
-   any variable of that name that is used so lets go of the constant, and a name in front of a dot only says where the
-   list is. It is never less careful than the code, only more.
+   (`names[0] = ...`) or of an assignment whose value is used (`a = b = names`, `keep(b = names)`), and, for a
+   constant, as the target of `=`. `add` and `addAll` of a local fill it in only on its name alone: on a cast or a
+   condition around it, they let it go. What only reads the list does not: the first argument of `String.join`, a loop
+   that goes through it, `new List<String>(names)`, `addAll(names)` of a list, a set or an array the same body declares,
+   which copy its items, a bind of a query, an operand of an operator and a condition. Any other argument of a method of
+   `String` lets it go, as of any call. The check is by the name alone, folded: any variable of that name that is used
+   so lets go of the constant, and a name in front of a dot only says where the list is. It is never less careful than
+   the code, only more.
 3. **How the items are kept.** A list is kept as texts of its own: one for each way it can be, at most 16 as a text,
-   with its items one after the other and a mark between two items, where `String.join` puts the text it is given. `add`
-   puts the item after the others, and a part that is not known where the item is no text that is known. `addAll` puts
-   the items of a list that is followed after the others, and a part that is not known for those of any other list. A
-   branch, a loop, which is read as if it ran once or not at all, and a list declared before a loop, which keeps what a
-   round adds as a text of any round, are read as for a text (records 0090, 0170 and 0171). A set is kept as a list: the
-   copies it drops and the order of its items change no name a query of them holds `[my reading]`.
-4. **What `String.join` gives.** Each way of the list, with the text that `join` is given at each mark between two
-   items, and an empty text for a list with no item. A query is read from it as rule 4 of record 0090 says.
+   with a mark before each of its items, so that a list of no item and one of an empty item differ. `add` puts the item
+   after the others, and a part that is not known where the item is no text that is known. `addAll` puts the items of a
+   list that is followed after the others, and one item that is not known for those of any other list. A branch, a
+   loop, which is read as if it ran once or not at all, and a list declared before a loop, which keeps what a round adds
+   as a text of any round, are read as for a text (records 0090, 0170 and 0171). A set is kept as a list: the copies it
+   drops and the order of its items change no name a query of them holds `[my reading]`.
+4. **What `String.join` gives.** Each way of the list, its items with the text that `join` is given between two of
+   them, and an empty text for a list with no item. A query is read from it as rule 4 of record 0090 says.
 5. **Where the names stand.** The characters of an item that are a literal of the member stand where the member writes
    them, as any literal does. Every other part of an item, the characters of the items of a constant and an item that
    is not known, stands where the text that `String.join` makes enters another text, as the characters of a constant
    stand where the member uses it (rule 3 of record 0090). So `Region__c` of the list of `matching` stands in its
-   clause, and the fields of `SUMMARY_FIELDS` and the item of the list that `InvoiceQueries.summaries()` fills from a
-   field set stand at the variable that holds the joined text, as the key places them.
+   clause, the fields of `SUMMARY_FIELDS` at the variable that holds the joined text where it enters the query, and the
+   item that `InvoiceQueries.summaries()` fills from a field set at the list in `String.join`, as the key places them.
 6. **What the coverage counts.** A name of an item is `built`, as a name in a text that the code joins of more than one
    part (record 0093).
 7. **The key.** Version 5 of the answer key takes the mark `stretch` off the 12 entries that the analysis finds: the 6
@@ -94,7 +101,9 @@ The statements below are choices of the author of this record. The maintainer ca
 8. **Not built here.** A list that the code hands to a method, or that a method fills in and gives back, a variable of
    a class that is no constant, a map, a list of lists, and a list that the code changes otherwise than by `add` and
    `addAll`, such as by `remove`, `set`, `sort`, `clear` or an item, are not followed: `String.join` of them is a part
-   that is not known, as before. A list declared without a value is not followed either.
+   that is not known, as before. A list declared without a value is not followed either, nor an array whose items hold
+   something that is no text, as one made with a size, `new String[3]`, whose size the model of the syntax does not
+   tell from an item.
 
 ## Consequences
 
@@ -105,13 +114,15 @@ The statements below are choices of the author of this record. The maintainer ca
   fields lead to, hold the two methods that run the queries, 11 results more over every component of the fixture, and
   the delete of the amount of an invoice breaks one method more. The answer about who is given access to the object of
   the invoice lists two reads less.
-- Pass mark 3 asks for every one of the 14 entries. The 12 are found. The 2 that are left are what an analyser reports
-  that does not follow a list, and an analyser that finds the names of the list cannot report them. This record reads
-  the pass mark as met for them, and the maintainer decides it with the other pass marks at the end of the gate.
+- Pass mark 3 and rule 1 of record 0035 ask for every one of the 14 entries, and the plan says that to ask less is a
+  new record. This is that record, for 2 entries: they are what an analyser reports that does not follow a list, and
+  an analyser that finds the names of the list cannot report them. It reads the pass mark as met for them. Struck, the
+  pass mark cannot be met by an analysis that finds the names, and the 2 entries would have to leave the key, which its
+  rules do not allow either. The maintainer decides it with the other pass marks at the end of the gate.
 - A list that the code shares with a helper, or keeps in a variable of a class, is still a part that is not known. How
   often a large org joins a list of the two kinds this record follows is not measured, and whether it removes warnings
   of an org is not verified `[unverified]`.
-- Record 0090 gets a line that points here.
+- Records 0035 and 0090 get a line that points here.
 
 ## Earlier prototypes
 

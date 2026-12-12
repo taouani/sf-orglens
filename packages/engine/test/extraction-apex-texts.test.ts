@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  appended,
+  appendedAll,
   argText,
   canHold,
   composed,
@@ -17,11 +19,13 @@ import {
   joined,
   known,
   literalText,
+  loosened,
   MOST_TEXTS,
   nameIn,
   ofEveryRound,
   placed as placedAt,
   reshaped,
+  separated,
   trimmed,
   under,
   usedAt,
@@ -67,6 +71,39 @@ describe('a text of Apex', () => {
     expect(distinct(many).map(placed)).toEqual([...many.slice(0, MOST_TEXTS - 1).map(placed), '?undefined:undefined']);
     expect(distinct(many.slice(1))).toHaveLength(MOST_TEXTS);
     expect(joined(many, many)).toHaveLength(MOST_TEXTS);
+  });
+
+  it('is an item of a list that `String.join` puts together with the others (decision record 0180)', () => {
+    const at = { line: 3, column: 10 };
+    const amount = literalText({ line: 1, column: 20 }, 'Amount__c');
+    const empty = literalText({ line: 1, column: 40 }, '');
+    const comma = [literalText({ line: 3, column: 30 }, ', ')];
+    // A list of no item gives an empty text, and one of an empty item too, but two items are one text more apart.
+    expect(separated([[]], comma).map(known)).toEqual(['']);
+    expect(separated(appended([[]], [empty]), comma).map(known)).toEqual(['']);
+    expect(separated(appended(appended([[]], [empty]), [amount]), comma).map(known)).toEqual([', Amount__c']);
+    expect(separated(appended(appended([[]], [amount]), [empty]), comma).map(known)).toEqual(['Amount__c, ']);
+    // An item that is one of two texts makes the list one of two lists, and the items of another list follow.
+    const two = appended(appended([[]], [amount]), [amount, empty]);
+    expect(separated(appendedAll(two, two), comma).map(known)).toEqual([
+      'Amount__c, Amount__c, Amount__c, Amount__c',
+      'Amount__c, Amount__c, Amount__c, ',
+      'Amount__c, , Amount__c, Amount__c',
+      'Amount__c, , Amount__c, ',
+    ]);
+    // A list that stands for the lists that are not followed is one item that is not known.
+    const shown = (text: Text): string => text.map((piece) => (piece.k === 'hole' ? '?' : piece.text)).join('');
+    expect(separated(appendedAll(appended([[]], [amount]), [holeText(undefined, 'text')]), comma).map(shown)).toEqual([
+      'Amount__c, ?',
+    ]);
+    // The characters of a literal of the member keep their columns (a literal at column 20 starts with its quote), the
+    // rest stand where the joined text enters another text, and so does a part that is not known that is no parameter.
+    const ofConstant = loosened([amount], true);
+    const unknown = loosened([holeText({ line: 2, column: 5 }, 'text')]);
+    const list = appended(appended(appended([[]], loosened([amount])), ofConstant), unknown);
+    expect(placedAt(separated(list, comma), at).map(placed)).toEqual([
+      'A21 m22 o23 u24 n25 t26 _27 _28 c29 | ,31  32 | A10 m10 o10 u10 n10 t10 _10 _10 c10 | ,31  32 | ?3:10',
+    ]);
   });
 
   it('stands where a member uses it, when it is a constant or what a method gives, with what the call gives', () => {

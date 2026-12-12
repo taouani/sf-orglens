@@ -183,9 +183,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   The resolver follows how a member builds the text, with its constants and the texts that methods of the snapshot
   give back, and puts each name where its characters stand in the code. `String.join` reads the items of a list or a
   set of texts that the code writes out at the call, of a constant of a class that no code of the snapshot changes or
-  hands on, and of one that a member declares with a value and only fills in with `add` and `addAll`; the names of an
-  item that the member does not write as a literal stand where the joined text enters another (`listsLetGo`, decision
-  record 0180). A part that is not known is a `possible`
+  hands on, and of one that a member declares with a value and only fills in with `add` and `addAll` or gives another
+  with `=` (`listsLetGo`); the names of an item that the member does not write as a literal stand where the joined text
+  enters another (`loosened` and `placed`, decision record 0180). A part that is not known is a `possible`
   reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the snapshot does
   with a text it is handed as a `String` is read again at each call of it, with the text the call gives, and the
   call reports the names its own characters make (decision record 0091). A method that only calls of the snapshot reach,

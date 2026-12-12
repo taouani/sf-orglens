@@ -172,7 +172,7 @@ interface VarInfo {
   value: Type | 'working' | undefined;
   /** The texts of the value of a constant, without places, once it was worked out. `null`: it is no text known. */
   texts: Texts | null | undefined;
-  /** The items of a constant list or set of texts, once it was worked out (decision record 0180). `null`: none known. */
+  /** The items of a constant list or set of texts, once worked out (decision record 0180). `null`: none known. */
   list?: Texts | null;
 }
 
@@ -338,8 +338,8 @@ interface Value {
   /** The texts of the items of a list that the code writes out, as `new List<String>{ 'Invoice__c' }`. */
   readonly items?: readonly (Texts | undefined)[];
   /**
-   * The items of a list or a set of texts, where the resolver follows them (decision record 0180): one text for each way
-   * the list can be, with its items one after the other (`appended` of `apex-texts.ts`).
+   * The items of a list or a set of texts, where the resolver follows them (decision record 0180): one text for each
+   * way the list can be, with its items one after the other (`appended` of `apex-texts.ts`).
    */
   readonly list?: Texts;
   /**
@@ -666,6 +666,8 @@ const READS_A_LIST: ReadonlySet<string> = new Set(['contains', 'containsall', 'g
  */
 function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean): Set<string> {
   const names = new Set<string>();
+  /** The lists, sets and arrays the body that is walked declares (`listsDeclared`). */
+  let lists = new Set<string>();
   /** `read`: the use only reads what it is given. `kept`: what it is given can be kept, changed or handed on. */
   const use = (expr: Expr | undefined, how: 'read' | 'kept'): void => {
     if (expr === undefined) return;
@@ -680,11 +682,15 @@ function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean)
         return;
       case 'call': {
         const method = foldName(expr.name.text);
-        const onString = expr.target?.kind === 'name' && foldName(expr.target.name.text) === 'string';
-        const follows = adds && (method === 'add' || method === 'addall') && expr.args.length === 1;
+        const named = expr.target?.kind === 'name' ? foldName(expr.target.name.text) : undefined;
+        const onString = named === 'string';
+        // `names.add(item)` on a name alone: a cast or a condition around the list hides which list it adds to.
+        const follows =
+          adds && named !== undefined && (method === 'add' || method === 'addall') && expr.args.length === 1;
         use(expr.target, READS_A_LIST.has(method) || follows || onString ? 'read' : 'kept');
-        // `addAll` copies the items of the list it is given, and `String.join` reads those of its first argument.
-        const copies = method === 'addall' && expr.args.length === 1;
+        // `addAll` of a list or a set the body declares copies the items of the list it is given, and `String.join`
+        // reads those of its first argument. `addAll` of anything else can keep what it is given.
+        const copies = method === 'addall' && expr.args.length === 1 && named !== undefined && lists.has(named);
         expr.args.forEach((arg, index) => {
           use(arg, copies || (onString && method === 'join' && index === 0) ? 'read' : 'kept');
         });
@@ -706,6 +712,8 @@ function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean)
         use(expr.expr, how);
         return;
       case 'assign':
+        // `a = b = names`, `keep(b = names)`: what the assignment gives is the list the name now holds.
+        if (how === 'kept') use(expr.left, 'kept');
         if (expr.left.kind === 'name') {
           if (!adds) names.add(foldName(expr.left.name.text));
         } else if (expr.left.kind === 'index') {
@@ -811,9 +819,59 @@ function listsLetGo(bodies: readonly (Stmt | Expr | undefined)[], adds: boolean)
   };
   for (const body of bodies) {
     if (body === undefined) continue;
+    lists = isExpr(body) ? new Set() : listsDeclared(body);
     if (isExpr(body)) use(body, 'kept');
     else statement(body);
   }
+  return names;
+}
+
+/** The local variables a body declares as a list, a set or an array, by folded name. */
+function listsDeclared(body: Stmt): Set<string> {
+  const names = new Set<string>();
+  const walk = (stmt: Stmt | undefined): void => {
+    if (stmt === undefined) return;
+    switch (stmt.kind) {
+      case 'local':
+        if (stmt.type.array > 0 || /^(?:list|set)$/i.test(stmt.type.name)) {
+          for (const one of stmt.vars) names.add(foldName(one.name.text));
+        }
+        return;
+      case 'block':
+        stmt.stmts.forEach(walk);
+        return;
+      case 'if':
+        walk(stmt.then);
+        walk(stmt.else);
+        return;
+      case 'for':
+        stmt.init.forEach(walk);
+        walk(stmt.body);
+        return;
+      case 'foreach':
+      case 'while':
+        walk(stmt.body);
+        return;
+      case 'try':
+        walk(stmt.block);
+        for (const clause of stmt.catches) walk(clause.block);
+        walk(stmt.finally);
+        return;
+      case 'switch':
+        for (const when of stmt.whens) walk(when.block);
+        return;
+      case 'runas':
+        walk(stmt.block);
+        return;
+      case 'expr':
+      case 'return':
+      case 'throw':
+      case 'dml':
+      case 'other':
+        return;
+    }
+  };
+  walk(body);
   return names;
 }
 
@@ -3198,7 +3256,11 @@ class Resolver implements ApexResolver {
           this.given(this.ev(pair.value), type.k === 'map' ? type.value : OTHER);
         }
         if (type.k !== 'list') return { type };
-        // As a list a member follows holds them (decision record 0180).
+        // As a list a member follows holds them (decision record 0180). The model does not tell the size of an array,
+        // `new String[3]`, from an item, so an array with an item that is no text is not followed.
+        if (expr.type.array > 0 && values.some((value) => !Resolver.isText(value))) {
+          return items.length > 0 ? { type, items } : { type };
+        }
         let list: Texts = [[]];
         items.forEach((one, index) => {
           const kind = Resolver.holeOf(values[index]?.type ?? OTHER);
@@ -3220,7 +3282,10 @@ class Resolver implements ApexResolver {
         const left = this.ev(expr.left, expr.op === '=' ? 'write' : 'both');
         const texts = this.assignText(expr, left, right);
         if (expr.op !== '=') return texts === undefined ? right : { type: prim('string'), texts };
-        return this.given(right, left.type);
+        // What an assignment gives is the list the variable now holds, which a second name would share.
+        const value = this.given(right, left.type);
+        const { list, ...rest } = value;
+        return list === undefined ? value : rest;
       }
       case 'binary': {
         const left = this.ev(expr.left);
@@ -3384,9 +3449,9 @@ class Resolver implements ApexResolver {
   }
 
   /**
-   * The items of a constant list or set of texts, where the resolver follows them (decision record 0180): where no code of
-   * the snapshot uses a list of its name in a way that can change its items or hand it on. They stand where the text that
-   * `String.join` makes of them enters another text, as the characters of a constant stand where it is used.
+   * The items of a constant list or set of texts, where the resolver follows them (decision record 0180): where no
+   * code of the snapshot uses a list of its name in a way that can change its items or hand it on. They stand where the
+   * text that `String.join` makes of them enters another text, as the characters of a constant stand where it is used.
    */
   private listOf(member: VarInfo, declared: Type, folded: string): Texts | undefined {
     const { list } = member;
