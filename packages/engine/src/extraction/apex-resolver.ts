@@ -3743,7 +3743,9 @@ class Resolver implements ApexResolver {
         // `lists.add(account.Contacts)`, on a list of lists: what is added is of the type of the items.
         if (method === 'add' && args.length === 1 && args[0] !== undefined) {
           const item = this.given(this.ev(args[0]), type.of);
-          const texts = Resolver.isText(item) ? this.textsOf(item, args[0]) : [holeText(undefined, Resolver.holeOf(item.type))];
+          const texts = Resolver.isText(item)
+            ? this.textsOf(item, args[0])
+            : [holeText(undefined, Resolver.holeOf(item.type))];
           this.addToList(expr.target, texts, false);
         } else rest(0);
         if (method === 'get' || method === 'remove') {

@@ -254,7 +254,9 @@ export function appendedAll(list: Texts, more: Texts): Texts {
 function together(list: Texts, more: Texts, items: boolean): Texts {
   const [first, second] = [distinct(list), distinct(more)];
   const made = first.flatMap((one) =>
-    second.map((other): Text => (one.length === 0 ? other : items && other.length === 0 ? one : [...one, BETWEEN, ...other])),
+    second.map((other): Text =>
+      one.length === 0 ? other : items && other.length === 0 ? one : [...one, BETWEEN, ...other],
+    ),
   );
   return distinct(
     made.filter((text) => text.every((piece) => piece.under === undefined) || canHold(conditionsOf(text))),
