@@ -103,6 +103,52 @@ export interface DependencyReading {
    * failure is often why another query is then counted, since the rows are asked for in another way after it.
    */
   readonly code: string | null;
+  /** Of which components the rows were read whole, so that a refresh can keep them (decision record 0179). */
+  readonly scope: DependencyScope;
+  /**
+   * Rows the reading was handed to keep (`DependencyOptions.keep`). They are among `rows`. `null`: it was handed rows
+   * to keep, and the org answered no query, so that it kept none and its scope names nothing.
+   */
+  readonly kept: number | null;
+}
+
+/**
+ * Of which components a reading read every row, as far as an answer can show it (decision record 0179). A component
+ * is named by the first 15 characters of its id, a type as the API writes it as the type of the component that refers.
+ * The rows of a component of a type of `wholeTypes` that is not `doubtful` were read whole, or kept from a reading
+ * before that read them whole and held against an answer that asked for the type. So were the rows of a component the
+ * org did not list, where its type is of `wholeTypes` and not of `unproven`: each type is asked for again in every
+ * reading, so that this is never kept. A reading that is `whole` names nothing in `doubtful` and `unproven`, and one in
+ * which the org answered no query names nothing at all.
+ */
+export interface DependencyScope {
+  /** The types whose rows were asked for to the end, with no answer that leaves rows of the type as a whole in doubt. */
+  readonly wholeTypes: readonly string[];
+  /** Components whose rows may be missing: an answer for them alone was cut off or failed. Sorted. */
+  readonly doubtful: readonly string[];
+  /** Types whose rows of a component the org did not list may be missing. Sorted. */
+  readonly unproven: readonly string[];
+}
+
+/**
+ * What a refresh hands a reading to keep (decision record 0179): rows of the snapshot before, from components it took
+ * over, and for each type of them the components the org lists, those whose rows are kept and the others.
+ */
+export interface KeptDependencies {
+  /** The rows kept. Each is a row of the reading, as one the org gave, and is held against the answers. */
+  readonly rows: readonly DependencyRow[];
+  /**
+   * The components whose rows are kept, by the first 15 characters of their ids, also one that has none. An answer of
+   * the reading that gives a row of one of them that `rows` lacks shows that its rows changed.
+   */
+  readonly components: readonly string[];
+  /**
+   * The types, as the Metadata API names them, which for these types is how the API writes them too, with the ids of
+   * the components of the type the org lists: `ask` those whose rows are not kept, and `keep` those whose rows are.
+   * Each type is asked for as a whole snapshot asks for it, and only where its rows are near the limit are they asked
+   * for per component, then of those of `ask` alone.
+   */
+  readonly types: ReadonlyMap<string, { readonly ask: readonly string[]; readonly keep: readonly string[] }>;
 }
 
 /** The numbers the Dependency API is read with. A test sets them to make things happen that are rare. */
@@ -158,6 +204,8 @@ export interface DependencyOptions {
   readonly idsOfType?: ((type: string) => readonly string[]) | undefined;
   /** Called after every query, with the number of requests and of different rows so far. */
   readonly onProgress?: ((requests: number, rows: number) => void) | undefined;
+  /** Rows a refresh keeps from the snapshot before, and the components of their types (decision record 0179). */
+  readonly keep?: KeptDependencies | undefined;
 }
 
 const FIELDS =
@@ -244,6 +292,10 @@ interface Whole {
   readonly type: string | null;
   /** The components its query named, each by the first 15 characters of its id. Only their rows can fit. */
   readonly components: ReadonlySet<string> | null;
+  /**
+   * Puts in doubt what the answer was for, where it lacks rows that fit it (decision record 0179), with those rows.
+   */
+  readonly inDoubt: (lacking: readonly DependencyRow[]) => void;
 }
 
 /** A part of the rows of a type: the condition that asks for it, and whether a row is of it. */
@@ -266,6 +318,9 @@ function endOf(row: Row, prefix: 'MetadataComponent' | 'RefMetadataComponent'): 
 
 const identity = ({ from, to }: DependencyRow): string =>
   [from.type, from.id, from.name, from.namespace ?? '', to.type, to.id, to.name, to.namespace ?? ''].join('\u0000');
+
+/** A component by the first 15 characters of its id, which the org writes with 15 or 18. */
+const short = (id: string): string => id.slice(0, 15);
 
 const quoted = (values: Iterable<string>): string => [...values].map((value) => `'${value}'`).join(', ');
 
@@ -303,6 +358,19 @@ export async function readDependencies(
   let failed = 0;
   let unproven = 0;
   let code: string | null = null;
+  // What the counts above leave in doubt, so that a refresh knows which rows it can keep (decision record 0179).
+  /** The types whose rows were asked for to the end. */
+  const finished = new Set<string>();
+  /** The types an answer leaves in doubt as a whole. */
+  const typesInDoubt = new Set<string>();
+  /** The components an answer for them alone leaves in doubt, by the first 15 characters of their ids. */
+  const doubtful = new Set<string>();
+  /** The types whose rows of a component the org did not list may be missing. */
+  const unprovenTypes = new Set<string>();
+  const keptRows = options.keep?.rows ?? [];
+  for (const row of keptRows) rows.set(identity(row), row);
+  /** The rows an answer of the org gave, by their identity. */
+  const given = new Set<string>();
   /** The only address an answer may go on at: the same query of the Tooling API, further on. */
   const furtherOn = new RegExp(`^/services/data/v${apiVersion.replaceAll('.', '\\.')}/tooling/query/[A-Za-z0-9_-]+$`);
   /** The answers that are taken as whole. Each is held against the reading when the reading has ended. */
@@ -364,6 +432,7 @@ export async function readDependencies(
     // A row that an earlier answer gave is that row: an answer is held against the others by the rows themselves.
     const kept = found.map((row) => {
       const id = identity(row);
+      given.add(id);
       const known = rows.get(id);
       if (known === undefined) rows.set(id, row);
       return known ?? row;
@@ -398,42 +467,63 @@ export async function readDependencies(
     [...new Set([...rows.values()].map(pick))].filter((type) => TYPE_NAME.test(type));
   /**
    * Takes an answer as whole. It is only called for an answer that is not near the limit and did not fail.
-   * `type` and `components`: what its query named, so that only those rows are looked at.
+   * `type` and `components`: what its query named, so that only those rows are looked at. Where it is shown to lack
+   * rows, the components it named are in doubt, or else its type, or else the components of the rows it lacks: the
+   * query for every row and the rest of the types only show which types to ask for (`inDoubt`).
    */
   const take = (
     asked: Asked,
     fits: Whole['fits'],
     type: string | null,
     components: ReadonlySet<string> | null = null,
+    inDoubt?: Whole['inDoubt'],
   ): void => {
-    taken.push({ came: new Set(asked.rows), fits, type, components });
+    const doubt: Whole['inDoubt'] =
+      inDoubt ??
+      ((lacking) => {
+        if (components !== null) for (const id of components) doubtful.add(id);
+        else if (type !== null) typesInDoubt.add(type);
+        else for (const row of lacking) doubtful.add(row.from.id.slice(0, 15));
+      });
+    taken.push({ came: new Set(asked.rows), fits, type, components, inDoubt: doubt });
   };
 
   /**
    * The rows of one part of a type that is near the limit, per group of the components that refer. A part is a
    * pair of types, the rest of a type, or the whole type. A group near the limit is asked for in two halves, down
-   * to one component. `sample`: rows that are known to be of the part.
+   * to one component. `sample`: rows that are known to be of the part. `only`: the components the org lists, and of
+   * them those to ask for, where that is not every one, as for a type of which a refresh keeps rows (`askKept`).
    */
-  const askPerComponent = async (part: Part, sample: readonly DependencyRow[], type: string): Promise<void> => {
+  const askPerComponent = async (
+    part: Part,
+    sample: readonly DependencyRow[],
+    type: string,
+    only?: { readonly ask: readonly string[]; readonly listed: readonly string[] },
+  ): Promise<void> => {
     // The ids of the org have 15 characters, or 18 with three more that repeat the case of the first 15. A
     // component that is given in both lengths is one component: it is asked for once, by the longer id.
     const byComponent = new Map<string, string>();
-    for (const id of [...(options.idsOfType?.(type) ?? [])].sort()) {
+    for (const id of [...(only?.listed ?? options.idsOfType?.(type) ?? [])].sort()) {
       if (!ID.test(id)) continue;
       const other = byComponent.get(id.slice(0, 15));
       if (other === undefined || id.length > other.length) byComponent.set(id.slice(0, 15), id);
     }
     const ids = [...byComponent.values()].sort();
     const known = new Set(byComponent.keys());
+    const toAsk =
+      only === undefined ? ids : [...new Set(only.ask.flatMap((id) => byComponent.get(id.slice(0, 15)) ?? []))].sort();
     const component = (row: DependencyRow): string => row.from.id.slice(0, 15);
     // The rows the part gave before it was cut off show whether the ids are the ones the API uses. If a row is
     // from a component whose id is not among them, asking per id would leave its rows out without a trace.
-    if (ids.length === 0 || sample.some((row) => !known.has(component(row)))) {
+    if (toAsk.length === 0 || sample.some((row) => !known.has(component(row)))) {
       cutOff += 1;
+      typesInDoubt.add(type);
       return;
     }
     const groups: string[][] = [];
-    for (let at = 0; at < ids.length; at += limits.idsPerQuery) groups.push(ids.slice(at, at + limits.idsPerQuery));
+    for (let at = 0; at < toAsk.length; at += limits.idsPerQuery) {
+      groups.push(toAsk.slice(at, at + limits.idsPerQuery));
+    }
     const came = new Set<DependencyRow>();
     /** The answers of the groups that were not near the limit and did not fail, each with its components. */
     const answers: [Asked, ReadonlySet<string>][] = [];
@@ -454,14 +544,19 @@ export async function readDependencies(
           if (group.length === 1) {
             cutOff += 1;
             lacking = true;
+            for (const id of group) doubtful.add(id.slice(0, 15));
           } else {
             groups.unshift(group.slice(0, Math.ceil(group.length / 2)), group.slice(Math.ceil(group.length / 2)));
           }
         } else if (asked.failure !== null) {
           failed += 1;
           lacking = true;
+          for (const id of group) doubtful.add(id.slice(0, 15));
           // An org that refuses the first group refuses the way of asking, and every other group with it.
-          if (groupsAnswered === 0) return;
+          if (groupsAnswered === 0) {
+            typesInDoubt.add(type);
+            return;
+          }
         } else answers.push([asked, new Set(group.map((id) => id.slice(0, 15)))]);
         if (asked.failure === null) groupsAnswered += 1;
       }
@@ -477,6 +572,7 @@ export async function readDependencies(
     if (!lacking && sample.some((row) => !came.has(row))) {
       cutOff += 1;
       disagreed += 1;
+      typesInDoubt.add(type);
       return;
     }
     takeGroups();
@@ -484,12 +580,25 @@ export async function readDependencies(
     // can ask for them where it can name every id. Where it cannot, nothing shows that there is none.
     if (ids.length > limits.idsPerQuery) {
       unproven += 1;
+      unprovenTypes.add(type);
       return;
     }
     const others = await ask(`${part.where} AND MetadataComponentId NOT IN (${quoted(ids)})`);
-    if (nearLimit(others)) cutOff += 1;
-    else if (others.failure !== null) failed += 1;
-    else take(others, (row) => part.fits(row) && !known.has(component(row)), type);
+    if (nearLimit(others) || others.failure !== null) {
+      if (nearLimit(others)) cutOff += 1;
+      else failed += 1;
+      unprovenTypes.add(type);
+    } else {
+      take(
+        others,
+        (row) => part.fits(row) && !known.has(component(row)),
+        type,
+        null,
+        () => {
+          unprovenTypes.add(type);
+        },
+      );
+    }
   };
 
   /**
@@ -506,10 +615,11 @@ export async function readDependencies(
    * A type of target that cannot be asked for by name is never left out of the rest, so its rows come with the
    * rest. That holds for a standard object, and for a type whose query the org refused as it is written.
    */
-  const askType = async (type: string): Promise<void> => {
+  const askType = async (type: string, answered?: Asked): Promise<void> => {
     const whole = `MetadataComponentType = '${type}'`;
     const ofThisType = (row: DependencyRow): boolean => row.from.type === type;
-    const ofType = await ask(whole);
+    // The answer for the type where it was asked already, near the limit or failed (`askKept`).
+    const ofType = answered ?? (await ask(whole));
     if (!nearLimit(ofType) && ofType.failure === null) {
       take(ofType, ofThisType, type);
       return;
@@ -520,9 +630,11 @@ export async function readDependencies(
     const done = new Set<string>();
     /** The types of target that are not asked for by name, or were and were refused. */
     const unnamed = new Set(TARGETS_NOT_NAMED);
+    // Only the types of target that rows of this type show: a type that only other components refer to would cost a
+    // query of its own and give nothing (issue 79). Any other comes with the rest, which shows it for the next round.
     const left = (): string[] =>
-      seen((row) => row.to.type)
-        .filter((target) => !done.has(target) && !unnamed.has(target))
+      [...new Set([...rows.values()].filter(ofThisType).map((row) => row.to.type))]
+        .filter((target) => TYPE_NAME.test(target) && !done.has(target) && !unnamed.has(target))
         .sort();
     let targets = left();
     /** The rest that was asked for last, and what the org answered. */
@@ -547,6 +659,7 @@ export async function readDependencies(
           // A query that broke off or took too long. The rest would take longer with these rows in it.
           done.add(target);
           failed += 1;
+          typesInDoubt.add(type);
         }
       }
       // After the last rest, the types of target it showed were asked for by name, and the rest is not asked for
@@ -583,10 +696,55 @@ export async function readDependencies(
         // The org does not take the list of types. The conditions on the id of a component need none.
         if (others !== ofType && refusedAsWritten(others)) {
           await askPerComponent({ where: whole, fits: ofThisType }, ofType.rows, type);
-        } else failed += 1;
+        } else {
+          failed += 1;
+          typesInDoubt.add(type);
+        }
         return;
       }
     }
+  };
+
+  /**
+   * The rows of a type of which a refresh keeps the rows of some components (decision record 0179). The type is asked
+   * for as a whole snapshot asks for it, and an answer that is neither near the limit nor failed stands for every row of
+   * the type, which the rows kept are held against: there the rows kept spare nothing. Where it is near the limit or
+   * fails, its rows are asked for per group of components, of those the org lists whose rows are not kept, with the
+   * first of those it keeps that has rows, whose rows have to come again as `askPerComponent` asks of its sample: an
+   * org that does not read the condition of the ids as it is meant, or whose rows of it changed, leaves the type in
+   * doubt. Without such a component and without a row of the answer to hold the groups to, the type is asked for as a
+   * whole snapshot asks for it.
+   */
+  const askKept = async (
+    type: string,
+    of: { readonly ask: readonly string[]; readonly keep: readonly string[] },
+  ): Promise<void> => {
+    const ofThisType = (row: DependencyRow): boolean => row.from.type === type;
+    const ofType = await ask(`MetadataComponentType = '${type}'`);
+    if (!nearLimit(ofType) && ofType.failure === null) {
+      take(ofType, ofThisType, type);
+      return;
+    }
+    const kept = new Set(of.keep.map(short));
+    const keptOf = (id: string): DependencyRow[] =>
+      keptRows
+        .filter((row) => ofThisType(row) && short(row.from.id) === short(id))
+        .map((row) => rows.get(identity(row)) ?? row);
+    const witness = [...of.keep].sort().find((id) => keptOf(id).length > 0);
+    // The rows the answer gave of the components it does not keep, among them any of a component the org did not list,
+    // and those of the witness, which the groups have to give again.
+    const sample = [
+      ...ofType.rows.filter((row) => ofThisType(row) && !kept.has(short(row.from.id))),
+      ...(witness === undefined ? [] : keptOf(witness)),
+    ];
+    if (sample.length === 0) {
+      await askType(type, ofType);
+      return;
+    }
+    await askPerComponent({ where: `MetadataComponentType = '${type}'`, fits: ofThisType }, sample, type, {
+      ask: witness === undefined ? of.ask : [...of.ask, witness],
+      listed: [...of.ask, ...of.keep],
+    });
   };
 
   /**
@@ -608,16 +766,18 @@ export async function readDependencies(
       add(ofType, row.from.type, row);
       add(ofComponent, row.from.id.slice(0, 15), row);
     }
-    for (const { came, fits, type, components } of taken) {
+    for (const { came, fits, type, components, inDoubt } of taken) {
       const among =
         components !== null
           ? [...components].flatMap((id) => ofComponent.get(id) ?? [])
           : type !== null
             ? (ofType.get(type) ?? [])
             : all;
-      if (among.some((row) => fits(row) && !came.has(row))) {
+      const lacking = among.filter((row) => fits(row) && !came.has(row));
+      if (lacking.length > 0) {
         cutOff += 1;
         disagreed += 1;
+        inDoubt(lacking);
       }
     }
   };
@@ -631,12 +791,32 @@ export async function readDependencies(
       // rows show, then whatever is of another type. Where it is not near the limit, it has to hold every row
       // the other queries give, as every answer that is taken as whole.
       if (!nearLimit(all) && all.failure === null) take(all, () => true, null);
+      // The rows a refresh keeps are an answer of the reading before for their components, and are held against the
+      // reading as one: a row of such a component that an answer gives and they lack shows that its rows changed.
+      const keep = options.keep;
+      if (keep !== undefined && keep.components.length > 0) {
+        const components = new Set(keep.components);
+        taken.push({
+          came: new Set(keptRows.map((row) => rows.get(identity(row)) ?? row)),
+          fits: (row) => components.has(row.from.id.slice(0, 15)),
+          type: null,
+          components,
+          inDoubt: (lacking) => {
+            for (const row of lacking) doubtful.add(row.from.id.slice(0, 15));
+          },
+        });
+      }
       const done = new Set<string>();
-      let types = [...new Set([...REFERRING_TYPES, ...seen((row) => row.from.type)])].sort();
+      // A type stands between quotes in a query only where it is built as a name.
+      const keptTypes = [...(keep?.types.keys() ?? [])].filter((type) => TYPE_NAME.test(type));
+      let types = [...new Set([...REFERRING_TYPES, ...seen((row) => row.from.type), ...keptTypes])].sort();
       for (let round = 0; ; round += 1) {
         for (const type of types) {
           done.add(type);
-          await askType(type);
+          const ofKept = keep?.types.get(type);
+          if (ofKept === undefined) await askType(type);
+          else await askKept(type, ofKept);
+          finished.add(type);
         }
         // After the last rest, the types it showed were asked for by name, and the rest is not asked for again.
         if (round === limits.rounds) break;
@@ -672,7 +852,10 @@ export async function readDependencies(
   const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
   // A query that broke off after a page left rows behind: the org gave something, and not all of it.
   const lacks = cutOff > 0 || failed > 0 || unproven > 0;
+  // Where the org answered no query, nothing of the reading is known to be whole, and nothing is kept.
+  if (answered === 0) for (const row of keptRows) if (!given.has(identity(row))) rows.delete(identity(row));
   const state = answered === 0 ? (rows.size === 0 ? 'none' : 'partial') : lacks ? 'partial' : 'whole';
+  const sorted = (values: Iterable<string>): string[] => [...values].sort(compare);
   return {
     rows: [...rows.entries()].sort(([a], [b]) => compare(a, b)).map(([, row]) => row),
     state,
@@ -683,6 +866,15 @@ export async function readDependencies(
     unproven,
     // A query that failed and whose rows other queries gave left nothing out.
     code: state === 'whole' ? null : code,
+    scope:
+      answered === 0
+        ? { wholeTypes: [], doubtful: [], unproven: [] }
+        : {
+            wholeTypes: sorted([...finished].filter((type) => !typesInDoubt.has(type))),
+            doubtful: sorted(doubtful),
+            unproven: sorted(unprovenTypes),
+          },
+    kept: options.keep === undefined ? 0 : answered === 0 ? null : keptRows.length,
   };
 }
 
@@ -805,7 +997,6 @@ export async function readFlowVersions(
   const http = await openOrgHttp();
   const sent = { requests: 0 };
   /** The ids of an org have 15 characters, or 18 with three more that repeat the case of the first 15. */
-  const short = (id: string): string => id.slice(0, 15);
   const idIn = (record: Row, field: string): string | null => {
     const id = text(record[field]);
     return ID.test(id) ? id : null;

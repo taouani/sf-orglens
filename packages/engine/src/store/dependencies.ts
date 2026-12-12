@@ -4,7 +4,7 @@
  * They are stored as Salesforce wrote them, beside the snapshot. They are no references: no version of a
  * component holds them, and the graph of a snapshot (`graph.ts`) does not read these tables.
  */
-import type { DependencyReading, DependencyRow, FlowVersionIds } from '../sources/dependency-api.ts';
+import type { DependencyReading, DependencyRow, DependencyScope, FlowVersionIds } from '../sources/dependency-api.ts';
 import type { Store } from './open.ts';
 
 /** How the Dependency API was read for a snapshot. */
@@ -19,6 +19,11 @@ export interface StoredDependencyReading {
   readonly code: string | null;
   /** How many rows the snapshot holds. */
   readonly rows: number;
+  /**
+   * Of which components the rows were read whole (decision record 0179), or `null` for a reading stored before
+   * migration 22, which kept nothing of it.
+   */
+  readonly scope: DependencyScope | null;
 }
 
 /**
@@ -29,13 +34,15 @@ export interface StoredDependencyReading {
 export function writeDependencies(
   store: Store,
   snapshotId: number,
-  reading: Omit<DependencyReading, 'disagreed'>,
+  reading: Omit<DependencyReading, 'disagreed' | 'kept' | 'scope'> & { readonly scope?: DependencyScope | undefined },
   readAt: string,
 ): void {
   store.run('DELETE FROM snapshot_dependency_reading WHERE snapshot_id = ?', snapshotId);
+  const scope = reading.scope ?? { wholeTypes: [], doubtful: [], unproven: [] };
   store.run(
-    `INSERT INTO snapshot_dependency_reading (snapshot_id, state, read_at, requests, cut_off, failed, unproven, code)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO snapshot_dependency_reading
+       (snapshot_id, state, read_at, requests, cut_off, failed, unproven, code, scope)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     snapshotId,
     reading.state,
     readAt,
@@ -44,6 +51,7 @@ export function writeDependencies(
     reading.failed,
     reading.unproven,
     reading.code,
+    JSON.stringify({ wholeTypes: scope.wholeTypes, doubtful: scope.doubtful, unproven: scope.unproven }),
   );
   reading.rows.forEach(({ from, to }, seq) => {
     store.run(
@@ -67,7 +75,7 @@ export function writeDependencies(
 /** How the Dependency API was read for a snapshot, or `undefined` for a snapshot it was not asked for. */
 export function readDependencyReading(store: Store, snapshotId: number): StoredDependencyReading | undefined {
   const row = store.get(
-    `SELECT state, read_at, requests, cut_off, failed, unproven, code,
+    `SELECT state, read_at, requests, cut_off, failed, unproven, code, scope,
             (SELECT COUNT(*) FROM snapshot_dependency held WHERE held.snapshot_id = reading.snapshot_id) AS held
        FROM snapshot_dependency_reading reading WHERE snapshot_id = ?`,
     snapshotId,
@@ -83,7 +91,21 @@ export function readDependencyReading(store: Store, snapshotId: number): StoredD
     unproven: Number(row['unproven']),
     code: typeof row['code'] === 'string' ? row['code'] : null,
     rows: Number(row['held']),
+    scope: scopeOf(row['scope']),
   };
+}
+
+/** The scope a reading stored, or `null` where it stored none or one this version cannot read. */
+function scopeOf(stored: unknown): DependencyScope | null {
+  if (typeof stored !== 'string') return null;
+  const parsed = JSON.parse(stored) as Record<string, unknown>;
+  const texts = (value: unknown): string[] | null =>
+    Array.isArray(value) && value.every((one) => typeof one === 'string') ? value : null;
+  const wholeTypes = texts(parsed['wholeTypes']);
+  const doubtful = texts(parsed['doubtful']);
+  const unproven = texts(parsed['unproven']);
+  if (wholeTypes === null || doubtful === null || unproven === null) return null;
+  return { wholeTypes, doubtful, unproven };
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
@@ -141,6 +163,17 @@ export function readListedIds(store: Store, snapshotId: number): ListedId[] {
       ...(row['came_back_as'] === null ? {} : { listedAs: String(row['full_name']) }),
       id: text(row['salesforce_id']),
     }));
+}
+
+/** The components the org listed whose files a refresh took over, with their ids (decision record 0179). */
+export function readTakenOverIds(store: Store, snapshotId: number): { readonly type: string; readonly id: string }[] {
+  return store
+    .all(
+      `SELECT type, salesforce_id FROM inventory_item
+        WHERE snapshot_id = ? AND taken_over = 1 AND salesforce_id IS NOT NULL ORDER BY type, salesforce_id`,
+      snapshotId,
+    )
+    .map((row) => ({ type: String(row['type']), id: String(row['salesforce_id']) }));
 }
 
 /**

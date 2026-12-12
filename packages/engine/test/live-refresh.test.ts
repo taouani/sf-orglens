@@ -12,12 +12,24 @@ import { DATED_TYPES } from '../src/api/refresh.ts';
 import type { CoverageReport } from '../src/api/snapshot.ts';
 import { openStore } from '../src/store/open.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
+import { fixtureDependencyRows } from './helpers/fixture-dependencies.ts';
+import { dependencyRow, mockDependencies } from './helpers/mock-dependencies.ts';
 import { metadataFromSource, type MockMetadata } from './helpers/mock-metadata.ts';
 import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
 import { tempDirs } from './helpers/store.ts';
 import { REFRESH_CHANGES as CHANGES } from './live/measure-dates.ts';
 import { publicLog, type PublicLog } from './live/public-log.ts';
-import { accessLine, heldAgainstWhole, partsOf, refreshOrg, type Compared, type Held } from './live/refresh-org.ts';
+import {
+  accessLine,
+  crossChecksHeld,
+  heldAgainstWhole,
+  keptLine,
+  partsOf,
+  refreshOrg,
+  type Compared,
+  type Held,
+  type HeldRow,
+} from './live/refresh-org.ts';
 import { fixtureComponents } from './live/test-org.ts';
 
 const FIXTURE = join(FIXTURES_DIR, 'billing-sfdx', 'force-app');
@@ -97,6 +109,8 @@ beforeEach(async () => {
   asIs = await metadataFromSource(FIXTURE);
   asIs.pollsBeforeDone = 0;
   mock.metadata = asIs;
+  // The Dependency API reports the rows of the project, whichever way the org holds it: no change moves an id.
+  mock.dependencies = mockDependencies(fixtureDependencyRows(asIs));
   mock.key = { username: USERNAME, clientId: CLIENT_ID, publicKey: pair.publicKey };
 });
 afterEach(() => {
@@ -104,6 +118,7 @@ afterEach(() => {
   mock.sessions.clear();
   mock.key = null;
   mock.intercept = null;
+  mock.dependencies = null;
   dirs.cleanUp();
 });
 
@@ -139,7 +154,7 @@ const deploys = (...orgs: MockMetadata[]): boolean[] =>
 
 /** The line of the parts of the time of a snapshot of the mock org, without the times. */
 const TIME =
-  'Its time: N s to open the workspace and log in, N s to list the org, N s to plan the chunks, store the listing and take over files, N s to retrieve the chunks, N s to retrieve the access components, translations and settings of profiles again, N s to describe and list the objects and end the snapshot, N s to analyse and store.';
+  'Its time: N s to open the workspace and log in, N s to list the org, N s to plan the chunks, store the listing and take over files, N s to retrieve the chunks, N s to retrieve the access components, translations and settings of profiles again, N s to ask the Dependency API, N s to describe and list the objects and end the snapshot, N s to analyse and store.';
 /**
  * The same of a refresh that took over the four types that give access and found no translation and no setting of a
  * profile (records 0177 and 0178).
@@ -204,6 +219,10 @@ describe('refreshing a snapshot of the test org after components changed', { tim
       '',
       'The refresh took over 41 components (ApexClass 35, ApexPage 1, ApexTrigger 2, AuraDefinitionBundle 1, EmailTemplate 1, LightningComponentBundle 1). It took N s, the whole snapshot N s.',
       'The refresh retrieved the profiles, permission sets, permission set groups and muting permission sets again: the org lists Profile Billing_Clerk with another id or date of change.',
+      // Each type of the rows it kept holds a changed component, whose rows it asked for (decision record 0179).
+      expect.stringMatching(
+        /^The refresh kept \d+ rows of the Dependency API of the snapshot it refreshes, of 41 components it took over \(ApexClass 35, ApexPage 1, ApexTrigger 2, AuraDefinitionBundle 1, EmailTemplate 1, LightningComponentBundle 1\), and held them against what the org gave\.$/,
+      ) as string,
       '- ApexClass InvoiceService: retrieved; its file holds the change, and is the same as the whole snapshot.',
       '- CustomField Invoice__c.Amount__c: retrieved; its file holds the change, and is the same as the whole snapshot.',
       '- CustomField Account.Credit_Limit__c: retrieved; its file holds the change, and is the same as the whole snapshot.',
@@ -227,10 +246,19 @@ describe('refreshing a snapshot of the test org after components changed', { tim
         /^Comparison: the org changed \d+ components between the first and the whole snapshot: .*ApexClass InvoiceService.*\.$/,
       ) as string,
       'Comparison: the engine finds no component that differs between the refresh and the whole snapshot.',
+      expect.stringMatching(
+        /^Cross-check: the refresh is whole with (\d+) rows after \d+ requests, the whole snapshot whole with \1 rows after \d+ requests\.$/,
+      ) as string,
+      'Cross-check: 0 rows of the Dependency API are held by one of them only: 0 from components the org did not change, 0 from a component it changed between the first and the whole snapshot.',
+      'Cross-check: the refresh misses 0 pairs, the whole snapshot 0; 0 pairs are missed by one of them only.',
       'The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).',
       '',
       'The second refresh took over 61 components (ApexClass 36, ApexComponent 1, ApexPage 2, ApexTrigger 3, AuraDefinitionBundle 2, CustomApplication 1, CustomPermission 1, EmailFolder 1, EmailTemplate 2, ExternalCredential 1, FlexiPage 1, LightningComponentBundle 2, MutingPermissionSet 1, NamedCredential 1, PermissionSet 2, PermissionSetGroup 1, Profile 1, QuickAction 1, ReportType 1). It took N s, the second whole snapshot N s.',
       'The second refresh took over the profiles, permission sets, permission set groups and muting permission sets, and did not retrieve them again.',
+      // The types without a row are asked for with the rest, which a refresh asks for as a whole snapshot does.
+      expect.stringMatching(
+        /^The second refresh kept \d+ rows of the Dependency API of the snapshot it refreshes, of 50 components it took over \(ApexClass 36, ApexComponent 1, ApexPage 2, ApexTrigger 3, AuraDefinitionBundle 2, EmailTemplate 2, FlexiPage 1, LightningComponentBundle 2, QuickAction 1\), and held them against what the org gave\.$/,
+      ) as string,
       'Of the 56 components of the fixture project of the types a refresh takes over, the second refresh took over 56.',
       '',
       expect.stringMatching(
@@ -243,9 +271,24 @@ describe('refreshing a snapshot of the test org after components changed', { tim
       ) as string,
       'Comparison: the org changed 0 components between the first whole snapshot and the second whole snapshot.',
       'Comparison: the engine finds no component that differs between the second refresh and the second whole snapshot.',
+      expect.stringMatching(
+        /^Cross-check: the second refresh is whole with (\d+) rows after \d+ requests, the second whole snapshot whole with \1 rows after \d+ requests\.$/,
+      ) as string,
+      'Cross-check: 0 rows of the Dependency API are held by one of them only: 0 from components the org did not change, 0 from a component it changed between the first whole snapshot and the second whole snapshot.',
+      'Cross-check: the second refresh misses 0 pairs, the second whole snapshot 0; 0 pairs are missed by one of them only.',
       'The second refresh holds what the second whole snapshot holds (pass mark 6 of the gate).',
       expect.stringMatching(SECOND_TIME) as string,
     ]);
+    // The second refresh asks for every type as the second whole snapshot does, and sends no more requests.
+    const requests = lines
+      .flatMap(
+        (line) =>
+          /^Cross-check: the second refresh .* after (\d+) requests, .* after (\d+) requests\.$/.exec(line) ?? [],
+      )
+      .slice(1)
+      .map(Number);
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toBeLessThanOrEqual(requests[1] ?? 0);
     for (const secret of [mock.url, '127.0.0.1', USERNAME, CLIENT_ID, ORG_ID]) expect(text()).not.toContain(secret);
   });
 
@@ -422,6 +465,37 @@ describe('refreshing a snapshot of the test org after components changed', { tim
       '::warning::The refresh retrieved 2 components of the fixture project that did not change, of the types it takes over: ApexClass InvoiceArchive and ApexPage InvoiceDetail. The org listed them with another id or date than in the first snapshot.',
     );
     expect(lines).toContain('The refresh holds what the whole snapshot holds (pass mark 4 of Phase 4).');
+  });
+
+  it('fails where the org reports a row of a class the refresh took over that the rows it kept lack (decision record 0179)', async () => {
+    changed = await changedOrg();
+    deploysSwap();
+    // With the changed files, the Dependency API reports one more row of a class whose date did not move.
+    const before = asIs.onDeploy;
+    asIs.onDeploy = (...args) => {
+      before?.(...args);
+      mock.dependencies?.rows.push(
+        dependencyRow(changed, ['ApexClass', 'InvoiceArchive'], ['CustomObject', 'Wick__c']),
+      );
+    };
+    const { log, text } = collected();
+    await refreshOrg(log, { env: environment(), pollMs: 5 });
+    expect(log.failed).toBe(true);
+    expect(deploys(asIs, changed)).toEqual([true, false]);
+    const lines = shown(text());
+    // The first answer gives the row, and shows that the rows the refresh kept of the class are not the org's.
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /^Cross-check: the refresh is partial with (\d+) rows after \d+ requests, the whole snapshot whole with \1 rows after \d+ requests\.$/,
+      ),
+    );
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /^::error::The refresh does not hold what the whole snapshot holds \(pass mark 4 of Phase 4\): the state of the cross-check, so that the run does not show that the two find the same\.$/,
+      ),
+    );
+    // The second refresh keeps the rows of the class from the first whole snapshot, which holds the row.
+    expect(lines).toContain('The second refresh holds what the second whole snapshot holds (pass mark 6 of the gate).');
   });
 
   it('says why the second snapshot did not refresh the first', async () => {
@@ -663,6 +737,149 @@ describe('the refresh held against the whole snapshot', () => {
       fixture,
     );
     expect(faults).toEqual(['the number of components or references the analyses found, where no component differs']);
+  });
+});
+
+describe('the cross-check of a refresh held against that of the whole snapshot (decision record 0179)', () => {
+  const fixture = new Set(['ApexClass:InvoiceService', 'ApexClass:InvoiceArchive', 'Profile:Billing_Clerk']);
+  const checked = (
+    state: string,
+    rows: [string, HeldRow][],
+    missed: [string, string][] = [],
+    queriesFailed = 0,
+  ): { report: CoverageReport; rows: Map<string, HeldRow> } => ({
+    report: {
+      crossCheck: {
+        state,
+        rows: rows.length,
+        requests: 7,
+        queriesFailed,
+        comparison: { missed: missed.map(([from, to]) => ({ from, to })) },
+      },
+    } as unknown as CoverageReport,
+    rows: new Map(rows),
+  });
+  const row = (from: string | null, to: string | null, fromType = 'ApexClass'): HeldRow => ({
+    fromType,
+    ends: [from, to],
+  });
+  const org = (components: [string, string][]): Compared => ({
+    analysis: 'compared',
+    components: components.map(([type, fullName]) => ({ type, fullName })),
+    notRead: [],
+  });
+
+  it('blames the refresh for a row or a pair one of them holds only, and the org where an end of it changed', () => {
+    const log = publicLog(() => undefined);
+    const { lines, faults, others } = crossChecksHeld(
+      log,
+      {
+        refresh: checked(
+          'whole',
+          [
+            ['a', row('ApexClass:invoiceservice', 'CustomObject:account')],
+            ['b', row('ApexClass:invoicearchive', 'CustomObject:invoice__c')],
+            ['c', row('ApexClass:secret', 'CustomObject:account')],
+            // To a component the org changed, from one it did not: a row the refresh may have kept wrong.
+            ['f', row('ApexClass:invoicearchive', 'ApexClass:hidden')],
+          ],
+          [['ApexClass:invoicearchive', 'CustomField:invoice__c.amount__c']],
+        ),
+        whole: checked(
+          'whole',
+          [
+            ['a', row('ApexClass:invoiceservice', 'CustomObject:account')],
+            ['d', row('ApexClass:invoiceservice', 'CustomObject:invoice__c')],
+            ['e', row(null, 'CustomObject:account', 'Flow')],
+          ],
+          [
+            ['ApexClass:hidden#method:run()', 'CustomObject:account'],
+            ['ApexClass:invoicearchive', 'ApexClass:hidden'],
+          ],
+        ),
+      },
+      org([
+        ['ApexClass', 'InvoiceService'],
+        ['ApexClass', 'Hidden'],
+      ]),
+      fixture,
+    );
+    expect(lines).toEqual([
+      'Cross-check: the refresh is whole with 4 rows after 7 requests, the whole snapshot whole with 3 rows after 7 requests.',
+      'Cross-check: 5 rows of the Dependency API are held by one of them only: 4 from components the org did not change, 1 from a component it changed between the first and the whole snapshot.',
+      'Cross-check: the refresh misses 1 pair, the whole snapshot 2; 3 pairs are missed by one of them only.',
+    ]);
+    // A component outside the fixture project is counted by the type of the row and never named.
+    expect(faults).toEqual([
+      'rows of the Dependency API one of them holds only, from ApexClass InvoiceArchive, outside the fixture project ApexClass 1, Flow 1',
+      'pairs the cross-check of one of them misses only, from ApexClass InvoiceArchive',
+    ]);
+    expect(others).toEqual([
+      'rows of the Dependency API one of them holds only, of components the org changed, from ApexClass InvoiceService',
+      'pairs the cross-check of one of them misses only, of components the org changed, from outside the fixture project ApexClass 1',
+    ]);
+    for (const name of ['secret', 'hidden']) expect([...lines, ...faults, ...others].join('\n')).not.toContain(name);
+  });
+
+  it('fails on another state and where one of them was not cross-checked', () => {
+    const log = publicLog(() => undefined);
+    const same: [string, HeldRow][] = [['a', row('ApexClass:invoiceservice', 'CustomObject:account')]];
+    expect(
+      crossChecksHeld(log, { refresh: checked('partial', same), whole: checked('whole', same) }, org([]), fixture),
+    ).toEqual({
+      lines: [
+        'Cross-check: the refresh is partial with 1 row after 7 requests, the whole snapshot whole with 1 row after 7 requests.',
+        'Cross-check: 0 rows of the Dependency API are held by one of them only: 0 from components the org did not change, 0 from a component it changed between the first and the whole snapshot.',
+        'Cross-check: the refresh misses 0 pairs, the whole snapshot 0; 0 pairs are missed by one of them only.',
+      ],
+      faults: ['the state of the cross-check, so that the run does not show that the two find the same'],
+      others: [],
+    });
+    // Where a query of the org failed, the fault says so: a run again is what helps.
+    expect(
+      crossChecksHeld(
+        log,
+        { refresh: checked('whole', same), whole: checked('partial', same, [], 1) },
+        org([]),
+        fixture,
+      ).faults,
+    ).toEqual([
+      'the state of the cross-check, as the org did not answer a query of one of them, so that the run does not show that the two find the same',
+    ]);
+    const notChecked = { report: { crossCheck: null } as unknown as CoverageReport, rows: new Map<string, HeldRow>() };
+    expect(crossChecksHeld(log, { refresh: notChecked, whole: checked('whole', same) }, org([]), fixture)).toEqual({
+      lines: ['Cross-check: the refresh was not cross-checked, the whole snapshot whole with 1 row after 7 requests.'],
+      faults: ['the cross-check, which one of them does not have'],
+      others: [],
+    });
+  });
+
+  it('says what a refresh kept, or why it kept nothing', () => {
+    const log = publicLog(() => undefined);
+    const noted = (details: Record<string, unknown> | null): CoverageReport =>
+      ({
+        issues: details === null ? [] : [{ code: 'CROSS_CHECK_KEPT', details }],
+      }) as unknown as CoverageReport;
+    expect(
+      keptLine(
+        log,
+        'The refresh',
+        noted({ keptFrom: 1, rows: 12, components: 3, types: { ApexClass: 2, ApexPage: 1 }, why: null }),
+      ),
+    ).toEqual({
+      line: 'The refresh kept 12 rows of the Dependency API of the snapshot it refreshes, of 3 components it took over (ApexClass 2, ApexPage 1), and held them against what the org gave.',
+      components: 3,
+    });
+    expect(
+      keptLine(log, 'The refresh', noted({ keptFrom: 1, rows: 0, components: 0, types: {}, why: 'none-whole' })),
+    ).toEqual({
+      line: 'The refresh kept no row of the Dependency API of the snapshot it refreshes: the snapshot it refreshes read the rows of none of the components it took over whole.',
+      components: 0,
+    });
+    expect(keptLine(log, 'The refresh', noted(null))).toEqual({
+      line: 'The refresh does not say whether it kept rows of the Dependency API.',
+      components: 0,
+    });
   });
 });
 

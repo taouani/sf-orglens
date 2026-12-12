@@ -29,6 +29,7 @@ import { migration0018 } from './migrations/0018-refresh.ts';
 import { migration0019 } from './migrations/0019-resolution.ts';
 import { migration0020 } from './migrations/0020-sizes.ts';
 import { migration0021 } from './migrations/0021-object-list.ts';
+import { migration0022 } from './migrations/0022-dependency-scope.ts';
 import type { Migration } from './migrations/migration.ts';
 
 export type { Migration } from './migrations/migration.ts';
@@ -56,6 +57,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration0019,
   migration0020,
   migration0021,
+  migration0022,
 ];
 
 /** Marks a SQLite file as an OrgLens workspace database: the bytes "OLNS". */

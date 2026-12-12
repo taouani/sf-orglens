@@ -609,8 +609,18 @@ packages/cli   the `orglens` binary                            imports only `@sf
   org: the rows are always asked for per type, then whatever is of another type, and each type that shows there by name.
   An answer that holds half the limit or more is asked for in parts. An answer of fewer rows, of which every page came,
   is held against every row the reading holds in the end: a row of its query that another query gave and it lacks shows
-  that it was cut off (decision record 0069). The reading is `whole` only where no answer shows that a row is missing.
-  It never fails a snapshot and never makes it partial: an org that does not answer leaves a warning.
+  that it was cut off (decision record 0069). A type near the limit is asked for per pair of types only with the types
+  of target that rows of that type showed (issue 79). The reading is `whole` only where no answer shows that a row is
+  missing, and it keeps which of its types it read to the end and which components and types an answer put in doubt
+  (`scope`, `snapshot_dependency_reading.scope`). A refresh keeps the rows of each component it took over whose type
+  and itself the reading of the snapshot before read whole, where every row of that type there is from a component the
+  org listed with it and every row of the component is to a standard object or to an id the org lists now as then
+  (`keptDependencies` of `api/refresh.ts`), asks for every type as a whole snapshot does, and where the rows of such a
+  type are near the limit, per group of the components it does not keep and the first one it keeps that has rows,
+  whose rows have to come again, and then for the components the org does not list. It holds the rows it keeps against
+  the answers as one more answer, and keeps nothing where the org answers no query, with an empty scope. The note `CROSS_CHECK_KEPT` says what it kept, or why nothing
+  (decision record 0179). The reading never fails a snapshot and never makes it partial: an org that does not answer
+  leaves a warning.
 - A snapshot of an org asks the org to describe each object it holds a file of, after the cross-check and also without
   it (decision records 0080, 0085 and 0086). The objects are the components of the type `CustomObject` that came back,
   by the name the org listed them with, or the one they came back with where the org did not list them. A refusal that
@@ -689,8 +699,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and a package also by its date (`takenOverSince`, decision record 0177). A refresh whose chunks then retrieved other
   components they can give access to than the snapshot before retrieves them after all (`retrievedApart`). Otherwise
   all are retrieved again, and `SNAPSHOT_REFRESHED` says why (`details.access`). The translations and the settings of
-  the profiles are retrieved every time. Every other component is retrieved, the objects with their parts, the labels
-  and the workflow rules too, and the analysis runs over the whole snapshot. The chunks are planned of what is not taken over (decision record 0165).
+  the profiles are retrieved every time, and the cross-check keeps the rows of the Dependency API of what was taken over
+  where the snapshot before read them whole (decision record 0179). Every other component is retrieved, the objects
+  with their parts, the labels and the workflow rules too, and the analysis runs over the whole snapshot. The chunks are planned of what is not taken over (decision record 0165).
   The take-over is written with the plan of the chunks, with the note `SNAPSHOT_REFRESHED`, so a snapshot that is
   continued keeps it. `--full` takes a whole snapshot, and gives up a refresh that was interrupted.
 - Component keys never contain the org, the source or the snapshot.

@@ -39,6 +39,7 @@ import {
   readDependencies,
   readFlowVersions,
   type DependencyLimits,
+  type DependencyReading,
 } from '../sources/dependency-api.ts';
 import { takeInventory, type NotExcluded } from '../sources/inventory.ts';
 import {
@@ -107,6 +108,7 @@ import {
   readIssues,
   readIssuesOf,
   readRunningSnapshot,
+  readSnapshot,
   removeIssues,
   removeIssuesWhere,
   removeSnapshotFile,
@@ -119,11 +121,14 @@ import { analyseStored } from './analysis.ts';
 import { activeVersionIn, flowPath, flowsNotActive, versionName, type FlowToFetch } from './flow-versions.ts';
 import type { WorkspacePaths } from './layout.ts';
 import {
+  keptDependencies,
   retrievedApart,
   snapshotBefore,
   takenOverSince,
   type AccessRetrievedWhy,
   type AccessSince,
+  type KeptRows,
+  type NothingKept,
   type NotRefreshed,
   type SnapshotBefore,
   type Unchanged,
@@ -997,7 +1002,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
       // Before the snapshot ends, so that a snapshot that is interrupted here is continued here.
       const snapshot = snapshotId;
       progress({ step: 'cross-checking', snapshot, requests: 0, rows: 0 });
-      await readCrossCheck(store, snapshot, session, api.apiVersion, tuning, (requests, rows) => {
+      await readCrossCheck(store, snapshot, source.name, session, api.apiVersion, tuning, (requests, rows) => {
         progress({ step: 'cross-checking', snapshot, requests, rows });
       });
     }
@@ -2293,6 +2298,52 @@ async function askForObjectList(
   });
 }
 
+/** Why a refresh kept no row of the Dependency API of the snapshot before, in the words of the note. */
+const NOTHING_KEPT: Readonly<Record<NothingKept, string>> = {
+  'not-read': 'that snapshot holds no rows of the Dependency API that the org gave',
+  'not-scoped': 'an earlier version of OrgLens read them without saying which of them it read whole, and not all',
+  'none-whole':
+    'it read the rows of none of the components the refresh took over whole, or of none whose rows are to components the org lists now as it did then',
+};
+
+/**
+ * The note of a refresh about the rows of the Dependency API (decision record 0179): how many it kept of the snapshot
+ * it refreshes, of how many components of which types, and how many requests it sent for the rest. Where it kept none,
+ * it says why.
+ */
+function noteKept(store: Store, snapshotId: number, kept: KeptRows, reading: DependencyReading): void {
+  const from = `snapshot #${String(kept.from)}`;
+  // The org answered no query, and the rows were not kept (`null`): a component it kept may have had none.
+  if (kept.keep === null || reading.kept === null) {
+    const why = kept.keep === null ? NOTHING_KEPT[kept.why] : 'the org answered no query';
+    issue(
+      store,
+      snapshotId,
+      'info',
+      'CROSS_CHECK_KEPT',
+      `The cross-check kept no row of the Dependency API of ${from}, which the snapshot refreshes: ${why}. It asked the org for every row, as a whole snapshot does.`,
+      { keptFrom: kept.from, rows: 0, components: 0, types: {}, why: kept.keep === null ? kept.why : 'not-answered' },
+    );
+    return;
+  }
+  const total = kept.components.reduce((sum, one) => sum + one.components, 0);
+  const counted = kept.components.map((one) => `${one.type} ${String(one.components)}`);
+  issue(
+    store,
+    snapshotId,
+    'info',
+    'CROSS_CHECK_KEPT',
+    `The cross-check kept ${plural(reading.kept, 'row', 'rows')} of the Dependency API of ${from}, which the snapshot refreshes, of ${plural(total, 'component', 'components')} the refresh took over whose rows that snapshot read whole: ${andList(counted)}. It asked the org for every type as a whole snapshot does, and where the rows of one of these types are near the limit, for those of its other components and of one it kept.`,
+    {
+      keptFrom: kept.from,
+      rows: reading.kept,
+      components: total,
+      types: Object.fromEntries(kept.components.map((one) => [one.type, one.components])),
+      why: null,
+    },
+  );
+}
+
 /**
  * Asks the org what its Dependency API knows about references, and stores the rows with the snapshot (decision
  * record 0045). They are a second opinion on what the analysis finds, and the snapshot does not depend on
@@ -2306,12 +2357,16 @@ async function askForObjectList(
 async function readCrossCheck(
   store: Store,
   snapshotId: number,
+  source: string,
   session: OrgSession,
   apiVersion: string,
   tuning: OrgSnapshotTuning,
   onProgress: (requests: number, rows: number) => void,
 ): Promise<void> {
   const listed = readListedIds(store, snapshotId);
+  // A refresh keeps the rows of the components it took over, where the reading before read them whole, and asks the
+  // org for the others (decision record 0179).
+  const kept = keptDependencies(store, snapshotId, readSnapshot(store, source, snapshotId)?.refreshedFrom ?? null);
   const limits = dependencyLimits(tuning.dependencies);
   const versions = listed.some((item) => item.type === 'Flow')
     ? await readFlowVersions(session, { apiVersion, limits })
@@ -2339,13 +2394,20 @@ async function readCrossCheck(
     onProgress: (requests, rows) => {
       onProgress(before + requests, rows);
     },
+    keep: kept?.keep ?? undefined,
   });
   const requests = before + reading.requests;
   store.write(() => {
     writeDependencies(store, snapshotId, { ...reading, requests }, now());
     writeFlowVersions(store, snapshotId, versions?.flows ?? []);
     // A snapshot that was interrupted after an earlier reading has the warning of that reading.
-    removeIssues(store, snapshotId, ['CROSS_CHECK_NOT_READ', 'CROSS_CHECK_PARTIAL', 'FLOW_VERSIONS_NOT_READ']);
+    removeIssues(store, snapshotId, [
+      'CROSS_CHECK_NOT_READ',
+      'CROSS_CHECK_PARTIAL',
+      'FLOW_VERSIONS_NOT_READ',
+      'CROSS_CHECK_KEPT',
+    ]);
+    if (kept !== undefined) noteKept(store, snapshotId, kept, reading);
     if (reading.state === 'none') {
       issue(
         store,

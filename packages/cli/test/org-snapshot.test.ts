@@ -720,6 +720,8 @@ describe('orglens snapshot of an org', () => {
         '',
         'SEVERITY  CODE                WHAT',
         'info      SNAPSHOT_REFRESHED  The snapshot refreshes snapshot #1. 2 components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 2 of the type ApexClass. What else the org lists was retrieved.',
+        // The org reports no row of the two classes, so the refresh keeps none of them (decision record 0179).
+        'info      CROSS_CHECK_KEPT    The cross-check kept 0 rows of the Dependency API of snapshot #1, which the snapshot refreshes, of 2 components the refresh took over whose rows that snapshot read whole: ApexClass 2. It asked the org for every type as a whole snapshot does, and where the rows of one of these types are near the limit, for those of its other components and of one it kept.',
         '',
         ...classesAnalysed(3),
         ...CROSS_CHECKED,
@@ -755,6 +757,11 @@ describe('orglens snapshot of an org', () => {
           { code: 'SNAPSHOT_REFRESHED', details: { snapshot: 2, takenOver: 1, types: { ApexClass: 1 } } },
           // Snapshot #2 took the size of the class over with its files.
           { code: 'CHUNKS_SIZED', details: { snapshot: 2, members: 1, measured: 1 } },
+          // The class it took over has no row, which it keeps (decision record 0179).
+          {
+            code: 'CROSS_CHECK_KEPT',
+            details: { keptFrom: 2, rows: 0, components: 1, types: { ApexClass: 1 }, why: null },
+          },
         ],
       },
     });

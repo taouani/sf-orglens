@@ -20,8 +20,9 @@
  *    before it, once the deploy of the changed files was begun. If the step stops in between, the next deploy of the
  *    fixture project puts them back.
  *
- * None of the five snapshots asks the Dependency API: the step "read" holds the analysis against it. Each asks the org
- * to describe its objects, which the analysis reads.
+ * Each of the five snapshots asks the Dependency API of the org, and each refresh keeps the rows of the components it
+ * took over where the snapshot it refreshes read them whole, and asks the org for the others (step 4 of record 0150,
+ * decision record 0179). Each asks the org to describe its objects, which the analysis reads.
  *
  * The refresh is then held against the whole snapshot: the files by their paths and contents, the coverage of each
  * type, the status, the number of components and references the analysis found, and the comparison of the engine
@@ -35,9 +36,16 @@
  * retrieves again where one of them changed, as the profile did. The refresh must take something over, and each other
  * component of the fixture project of those types is expected to be taken over: one that is not is a warning. The
  * second refresh is held against the second whole snapshot in the same way, with the first whole snapshot in the place
- * of the first snapshot, and must take over the four types that give access. Its time is held against that of the
- * second whole snapshot, which pass mark 6 of the gate asks to be longer once the four steps of record 0150 are built:
- * a refresh that is not faster is a warning.
+ * of the first snapshot, and must take over the four types that give access.
+ *
+ * The cross-check of each refresh is held against that of the whole snapshot after it: its state, the rows of the
+ * Dependency API by their two ends, and the pairs it misses. A row or a pair that one of them holds only is the
+ * refresh's fault, unless an end of it is a component the org changed between the first and the whole snapshot, and
+ * fails the step; such a one is the org's, and the step ends with a warning. Each refresh must keep rows of the
+ * snapshot it refreshes.
+ *
+ * The time of the second refresh is held against that of the second whole snapshot, which pass mark 6 of the gate asks
+ * to be longer once the four steps of record 0150 are built: a refresh that is not faster is a warning.
  *
  * What is printed follows the rule of `public-log.ts`: times, numbers, codes, names of metadata types, and names and
  * paths of the fixture project. A component of the org outside the project is counted by its type and never named.
@@ -57,9 +65,14 @@ import type { SnapshotProgress } from '../../src/api/org-snapshot.ts';
 import { DATED_TYPES } from '../../src/api/refresh.ts';
 import type { CoverageReport } from '../../src/api/snapshot.ts';
 import { openWorkspace } from '../../src/api/workspace.ts';
+import type { CrossCheckReport } from '../../src/api/analysis.ts';
+import { foldName } from '../../src/core/keys.ts';
+import type { CrossCheckPair } from '../../src/engines/cross-check.ts';
+import type { DependencyEnd } from '../../src/sources/dependency-api.ts';
 import { resolveTypes } from '../../src/sources/resolve.ts';
 import { connectToOrg, type OrgSession } from '../../src/sources/org.ts';
 import { getBlob } from '../../src/store/blobs.ts';
+import { readDependencyRows, readListedIds } from '../../src/store/dependencies.ts';
 import { openStore, type Store } from '../../src/store/open.ts';
 import { snapshotTree } from '../../src/store/snapshots.ts';
 import { deploy, failureLinesOf, fixtureWords, type Known } from './deploy-fixture.ts';
@@ -440,6 +453,200 @@ export function heldAgainstWhole(
   return { lines, faults, others };
 }
 
+/** Why a refresh kept no row of the Dependency API, by `why` of its note `CROSS_CHECK_KEPT` (decision record 0179). */
+const NOTHING_KEPT: Readonly<Record<string, string>> = {
+  'not-read': 'the snapshot it refreshes holds no row that the org gave',
+  'not-scoped':
+    'an earlier version of OrgLens read the rows of the snapshot it refreshes without saying which it read whole, and not all of them whole',
+  'none-whole': 'the snapshot it refreshes read the rows of none of the components it took over whole',
+  'not-answered': 'the org answered no query',
+};
+
+/**
+ * What a refresh kept of the rows of the Dependency API of the snapshot it refreshes, as its note `CROSS_CHECK_KEPT`
+ * says it (decision record 0179), and of how many components it kept them: 0 where it kept none or does not say.
+ */
+export function keptLine(log: PublicLog, what: string, report: CoverageReport): { line: string; components: number } {
+  const details = report.issues.find((issue) => issue.code === 'CROSS_CHECK_KEPT')?.details;
+  const rows = details?.['rows'];
+  const components = details?.['components'];
+  if (details === undefined || typeof rows !== 'number' || typeof components !== 'number') {
+    return { line: `${what} does not say whether it kept rows of the Dependency API.`, components: 0 };
+  }
+  if (components === 0) {
+    const why = details['why'];
+    const reason = typeof why === 'string' ? NOTHING_KEPT[why] : undefined;
+    return {
+      line: `${what} kept no row of the Dependency API of the snapshot it refreshes${reason === undefined ? '' : `: ${reason}`}.`,
+      components: 0,
+    };
+  }
+  const types = Object.entries((details['types'] ?? {}) as Record<string, unknown>).map(
+    ([type, count]) => `${log.name(type) ?? 'a type whose name is not shown'} ${log.count(count)}`,
+  );
+  return {
+    line: `${what} kept ${plural(rows, 'row', 'rows')} of the Dependency API of the snapshot it refreshes, of ${plural(components, 'component', 'components')} it took over${types.length === 0 ? '' : ` (${types.join(', ')})`}, and held them against what the org gave.`,
+    components,
+  };
+}
+
+/** A component as the keys of the engine name it: its type and its name without case (`core/keys.ts`). */
+const keyOf = (type: string, fullName: string): string => `${type}:${foldName(fullName)}`;
+
+/** A row of the Dependency API a snapshot holds, with the components the org listed at its two ends. */
+export interface HeldRow {
+  /** The type of the component the row is from, as the API writes it. */
+  readonly fromType: string;
+  /** The component at each end, from and to, by `keyOf`, or `null` where the snapshot does not hold its id. */
+  readonly ends: readonly [string | null, string | null];
+}
+
+/** Each row of the Dependency API a snapshot holds, by a text of its two ends with their ids, names and prefixes. */
+function rowsOf(store: Store, snapshotId: number): Map<string, HeldRow> {
+  const listed = new Map(
+    readListedIds(store, snapshotId).flatMap((one) =>
+      one.id === null ? [] : [[one.id.slice(0, 15), keyOf(one.type, one.fullName)] as const],
+    ),
+  );
+  // A standard object is named by its name where the id would stand.
+  const endOf = (end: DependencyEnd): string | null =>
+    end.type === 'StandardEntity' ? keyOf('CustomObject', end.id) : (listed.get(end.id.slice(0, 15)) ?? null);
+  const text = (end: DependencyEnd): string => [end.type, end.id, end.name, end.namespace ?? ''].join(' ');
+  return new Map(
+    readDependencyRows(store, snapshotId).map((row) => [
+      `${text(row.from)} > ${text(row.to)}`,
+      { fromType: row.from.type, ends: [endOf(row.from), endOf(row.to)] },
+    ]),
+  );
+}
+
+/** A snapshot with the rows of the Dependency API it holds. */
+export interface Checked {
+  readonly report: CoverageReport;
+  readonly rows: ReadonlyMap<string, HeldRow>;
+}
+
+/**
+ * Holds the cross-check of a refresh against that of the whole snapshot after it (step 4 of record 0150, decision
+ * record 0179): the state, the rows of the Dependency API by their two ends, and the pairs each misses. `org` is the
+ * comparison of the first snapshot with the whole one: a row or a pair from a component the org changed between them
+ * is the org's, and any other that one of them holds only the refresh's fault. A component the org did not change is
+ * one a refresh can keep the rows of, also those to a component that changed, which keeps its id. A state that differs
+ * is a fault in any case, since the run then shows nothing of the rows: where a query failed, the fault says so, as a
+ * run again is what helps. Returns the lines, the faults and the others, each as a short text that may be printed.
+ * `words` names the snapshots in the lines.
+ */
+export function crossChecksHeld(
+  log: PublicLog,
+  sides: { readonly refresh: Checked; readonly whole: Checked },
+  org: Compared,
+  fixture: ReadonlySet<string>,
+  words: Words = FIRST_PAIR,
+): { lines: string[]; faults: string[]; others: string[] } {
+  const w = words;
+  const lines: string[] = [];
+  const faults: string[] = [];
+  const others: string[] = [];
+  const [ofRefresh, ofWhole] = [sides.refresh.report.crossCheck, sides.whole.report.crossCheck];
+  const said = (check: CrossCheckReport | null): string =>
+    check === null
+      ? 'was not cross-checked'
+      : `is ${log.name(check.state) ?? 'in a state that is not shown'} with ${plural(check.rows, 'row', 'rows')} after ${plural(check.requests, 'request', 'requests')}`;
+  lines.push(`Cross-check: ${w.refresh} ${said(ofRefresh)}, ${w.whole} ${said(ofWhole).replace(/^is /, '')}.`);
+  if (ofRefresh === null || ofWhole === null) {
+    faults.push('the cross-check, which one of them does not have');
+    return { lines, faults, others };
+  }
+  if (ofRefresh.state !== ofWhole.state) {
+    // A query that failed, and whose rows no other query gave, is the org's: Salesforce did not answer it.
+    const failed = [ofRefresh, ofWhole].some((check) => check.state !== 'whole' && check.queriesFailed > 0);
+    faults.push(
+      failed
+        ? 'the state of the cross-check, as the org did not answer a query of one of them, so that the run does not show that the two find the same'
+        : 'the state of the cross-check, so that the run does not show that the two find the same',
+    );
+  }
+
+  const changed = new Set(org.components.map((one) => keyOf(one.type, one.fullName)));
+  // A component of the fixture project is named where its name holds no word of the login, any other counted by type.
+  const named = new Map(
+    [...fixture].flatMap((id) => {
+      const colon = id.indexOf(':');
+      const [type, fullName] = [id.slice(0, colon), id.slice(colon + 1)];
+      return log.clean(fullName) ? [[keyOf(type, fullName), `${type} ${fullName}`] as const] : [];
+    }),
+  );
+  const shown = (list: readonly { readonly from: string | null; readonly type: string }[]): string => {
+    const names = new Set<string>();
+    const byType = new Map<string, number>();
+    for (const one of list) {
+      const name = one.from === null ? undefined : named.get(one.from);
+      if (name !== undefined) {
+        names.add(name);
+        continue;
+      }
+      const type = log.name(one.type) ?? 'a type whose name is not shown';
+      byType.set(type, (byType.get(type) ?? 0) + 1);
+    }
+    const sorted = [...names].sort();
+    const counted = [...byType]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([type, count]) => `${type} ${String(count)}`);
+    return [
+      ...sorted.slice(0, SHOWN),
+      ...(sorted.length > SHOWN ? [`${String(sorted.length - SHOWN)} more of the fixture project`] : []),
+      ...(counted.length > 0 ? [`outside the fixture project ${counted.join(', ')}`] : []),
+    ].join(', ');
+  };
+
+  // The rows, by their two ends.
+  const { rows: before } = sides.refresh;
+  const { rows: after } = sides.whole;
+  const onlyIn = <T>(one: ReadonlyMap<string, T>, other: ReadonlyMap<string, T>): T[] =>
+    [...one].flatMap(([text, value]) => (other.has(text) ? [] : [value]));
+  const apart = [...onlyIn(before, after), ...onlyIn(after, before)];
+  const rowByOrg = (row: HeldRow): boolean => row.ends[0] !== null && changed.has(row.ends[0]);
+  const rowsByOrg = apart.filter(rowByOrg);
+  const rowsAlike = apart.filter((row) => !rowByOrg(row));
+  const ofRows = (list: readonly HeldRow[]): string =>
+    shown(list.map((row) => ({ from: row.ends[0], type: row.fromType })));
+  lines.push(
+    `Cross-check: ${plural(apart.length, 'row of the Dependency API is', 'rows of the Dependency API are')} held by one of them only: ${String(rowsAlike.length)} from components the org did not change, ${String(rowsByOrg.length)} from a component it changed between ${w.first} and ${w.whole}.`,
+  );
+  if (rowsAlike.length > 0) {
+    faults.push(`rows of the Dependency API one of them holds only, from ${ofRows(rowsAlike)}`);
+  }
+  if (rowsByOrg.length > 0) {
+    others.push(
+      `rows of the Dependency API one of them holds only, of components the org changed, from ${ofRows(rowsByOrg)}`,
+    );
+  }
+
+  // The pairs each misses. A key names a component before `#`.
+  const textOf = (pair: CrossCheckPair): string => `${pair.from} > ${pair.to}`;
+  const missedOf = (check: CrossCheckReport): Map<string, CrossCheckPair> =>
+    new Map((check.comparison?.missed ?? []).map((pair) => [textOf(pair), pair]));
+  const [missedByRefresh, missedByWhole] = [missedOf(ofRefresh), missedOf(ofWhole)];
+  const missedApart = [...onlyIn(missedByRefresh, missedByWhole), ...onlyIn(missedByWhole, missedByRefresh)];
+  const top = (key: string): string => key.split('#')[0] ?? key;
+  const pairByOrg = (pair: CrossCheckPair): boolean => changed.has(top(pair.from));
+  const ofPairs = (list: readonly CrossCheckPair[]): string =>
+    shown(list.map((pair) => ({ from: top(pair.from), type: top(pair.from).split(':')[0] ?? '' })));
+  lines.push(
+    `Cross-check: ${w.refresh} misses ${plural(missedByRefresh.size, 'pair', 'pairs')}, ${w.whole} ${String(missedByWhole.size)}; ${plural(missedApart.length, 'pair is', 'pairs are')} missed by one of them only.`,
+  );
+  const pairsByOrg = missedApart.filter(pairByOrg);
+  const pairsAlike = missedApart.filter((pair) => !pairByOrg(pair));
+  if (pairsAlike.length > 0)
+    faults.push(`pairs the cross-check of one of them misses only, from ${ofPairs(pairsAlike)}`);
+  if (pairsByOrg.length > 0) {
+    others.push(
+      `pairs the cross-check of one of them misses only, of components the org changed, from ${ofPairs(pairsByOrg)}`,
+    );
+  }
+  return { lines, faults, others };
+}
+
 export async function refreshOrg(
   log: PublicLog,
   options: {
@@ -503,7 +710,8 @@ export async function refreshOrg(
       const workspace = await openWorkspace({ root, env });
       const snapshot = workspace.snapshot(SOURCE_NAME, {
         full,
-        crossCheck: false,
+        // Each asks the Dependency API, and a refresh keeps rows of the snapshot it refreshes (decision record 0179).
+        crossCheck: true,
         onProgress: (event) => {
           if (event.step === 'planned') planned = event;
           // The first event of each step, and the last of the listing (`PARTS`).
@@ -706,6 +914,8 @@ export async function refreshOrg(
         `${Refresh} took over ${plural(pair.refresh.report.snapshot.takenOver, 'component', 'components')}${types.length === 0 ? '' : ` (${types.join(', ')})`}. It took ${seconds(pair.refresh.ms)} s, ${words.whole} ${seconds(pair.whole.ms)} s.`,
       );
       log.say(accessLine(log, Refresh, refreshed.details, fixture));
+      const kept = keptLine(log, Refresh, pair.refresh.report);
+      log.say(kept.line);
 
       const ids = {
         first: before.report.snapshot.id,
@@ -717,6 +927,7 @@ export async function refreshOrg(
         refresh: await heldOf(store, ids.refresh),
         whole: await heldOf(store, ids.whole),
         texts: changedFilesOf(store, ids.refresh),
+        rows: { refresh: rowsOf(store, ids.refresh), whole: rowsOf(store, ids.whole) },
       }));
       if (held === undefined) return;
 
@@ -784,8 +995,21 @@ export async function refreshOrg(
         fixture,
         words,
       );
+      // The cross-check of the refresh finds what that of the whole snapshot finds (decision record 0179).
+      const checks = crossChecksHeld(
+        log,
+        {
+          refresh: { report: pair.refresh.report, rows: held.rows.refresh },
+          whole: { report: pair.whole.report, rows: held.rows.whole },
+        },
+        compared.org,
+        fixture,
+        words,
+      );
+      faults.push(...checks.faults);
+      others.push(...checks.others);
       log.say('');
-      for (const line of lines) log.say(line);
+      for (const line of [...lines, ...checks.lines]) log.say(line);
 
       const tookNothing = pair.refresh.report.snapshot.takenOver === 0;
       if (tookNothing) {
@@ -795,6 +1019,11 @@ export async function refreshOrg(
         log.say(
           `::warning::${Refresh} retrieved ${plural(notTakenOver.length, 'component', 'components')} of the fixture project that did not change, of the types it takes over${names.length === 0 ? '' : `: ${listed(names.slice(0, SHOWN))}`}. The org listed ${notTakenOver.length === 1 ? 'it' : 'them'} with another id or date than in ${words.first}${pair.second ? '' : ' snapshot'}.`,
         );
+      }
+      if (kept.components === 0) {
+        log.fail([
+          `${Refresh} kept no row of the Dependency API of the snapshot it refreshes, so the run does not show step 4 of record 0150 at work. A line above says why.`,
+        ]);
       }
       if (missed.length > 0) {
         log.fail([
@@ -816,7 +1045,14 @@ export async function refreshOrg(
           `::warning::${Refresh} holds what ${words.whole} holds where the org did not change anything between ${words.first} and ${words.whole}. Where it did, the run does not show ${mark.replace(' of Phase 4', '')}: ${others.join('; ')}.`,
         );
       }
-      if (!tookNothing && missed.length === 0 && !accessRetrieved && faults.length === 0 && others.length === 0) {
+      if (
+        !tookNothing &&
+        kept.components > 0 &&
+        missed.length === 0 &&
+        !accessRetrieved &&
+        faults.length === 0 &&
+        others.length === 0
+      ) {
         log.say(`${Refresh} holds what ${words.whole} holds (${mark}).`);
       }
       if (pair.second) {

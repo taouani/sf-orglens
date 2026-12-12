@@ -9,6 +9,7 @@
  * removed, and the refresh retrieved what they can give access to as the snapshot before did (decision record 0177). Every other component is retrieved, as in a whole snapshot, and the analysis runs
  * over the whole new snapshot.
  */
+import type { DependencyRow, KeptDependencies } from '../sources/dependency-api.ts';
 import type { Inventory } from '../sources/inventory.ts';
 import type { ListedComponent } from '../sources/metadata-api.ts';
 import { sameOrg } from '../sources/logins.ts';
@@ -22,6 +23,13 @@ import {
   type ChunkMember,
   type InventoryRow,
 } from '../store/journal.ts';
+import {
+  readDependencyReading,
+  readDependencyRows,
+  readListedIds,
+  readTakenOverIds,
+  type ListedId,
+} from '../store/dependencies.ts';
 import type { Store } from '../store/open.ts';
 import { ofInstalledPackage } from '../store/packages.ts';
 import { readCoverage, readIssuesOf, readSnapshot, snapshotTree, type SnapshotRecord } from '../store/snapshots.ts';
@@ -330,4 +338,109 @@ export function retrievedApart(
 ): string | undefined {
   const retrieved = (id: number): Set<string> => new Set(retrievedComponents(store, id, types).map(idOf));
   return firstApart(retrieved(snapshotId), retrieved(before))?.replace('\n', ' ');
+}
+
+/**
+ * Why a refresh keeps no row of the Dependency API of the snapshot before (decision record 0179):
+ *
+ * - `not-read`: the snapshot before holds no reading of the Dependency API, or one in which the org answered nothing.
+ * - `not-scoped`: its reading is not `whole`, and an earlier version stored it without saying which rows it read whole.
+ * - `none-whole`: no component the refresh took over is one whose rows that reading read whole, of a type whose rows it
+ *   read from listed components only, with every row of the component to a component listed then and now or to a
+ *   standard object.
+ */
+export type NothingKept = 'not-read' | 'not-scoped' | 'none-whole';
+
+/** What a refresh keeps of the rows of the Dependency API of the snapshot before, or why it keeps nothing. */
+export type KeptRows =
+  | {
+      readonly from: number;
+      readonly keep: KeptDependencies;
+      /** Per type, how many components keep their rows, sorted by type. */
+      readonly components: readonly { readonly type: string; readonly components: number }[];
+    }
+  | { readonly from: number; readonly keep: null; readonly why: NothingKept };
+
+const short = (id: string): string => id.slice(0, 15);
+
+/**
+ * What a refresh keeps of the rows of the Dependency API that the snapshot it refreshes holds (decision record 0179),
+ * or `undefined` where the snapshot is no refresh. A component the refresh took over keeps its rows where all of this
+ * holds:
+ *
+ * 1. The reading of the snapshot before read the rows of its type to the end and the component's whole: its type is of
+ *    `wholeTypes` of the scope of that reading, and the component is not `doubtful`. A reading an earlier version
+ *    stored without its scope counts only where it is `whole`.
+ * 2. Every row that reading holds of its type is from a component the org listed then with that type, so that the ids
+ *    the org lists are those the API writes, and a component the org does not list has no row there.
+ * 3. Every row it holds of the component is to a standard object, or to a component the org lists now and listed then
+ *    with that id: a row to a component that went away, or to a version of a flow that is no longer the latest, may be
+ *    another now, though the component itself did not change.
+ *
+ * A component without a row is kept with none. A reading asks for each type as a whole snapshot does, and only where the
+ * rows of a type are near the limit are they asked for per component, of those whose rows are not kept and of one whose
+ * rows are, which have to come again.
+ */
+export function keptDependencies(store: Store, snapshotId: number, before: number | null): KeptRows | undefined {
+  if (before === null) return undefined;
+  const reading = readDependencyReading(store, before);
+  if (reading === undefined || reading.state === 'none') return { from: before, keep: null, why: 'not-read' };
+  const scope = reading.scope;
+  if (scope === null && reading.state !== 'whole') return { from: before, keep: null, why: 'not-scoped' };
+  const whole = (type: string): boolean => scope === null || scope.wholeTypes.includes(type);
+  const doubtful = new Set(scope?.doubtful ?? []);
+  const listedNow = readListedIds(store, snapshotId);
+  const listedThen = readListedIds(store, before);
+  const idsOf = (listed: readonly ListedId[]): Set<string> =>
+    new Set(listed.flatMap((item) => (item.id === null ? [] : [short(item.id)])));
+  const now = idsOf(listedNow);
+  const then = idsOf(listedThen);
+  const thenOfType = new Map<string, Set<string>>();
+  for (const item of listedThen) {
+    if (item.id === null) continue;
+    const ofType = thenOfType.get(item.type) ?? new Set<string>();
+    ofType.add(short(item.id));
+    thenOfType.set(item.type, ofType);
+  }
+  const rowsOfType = new Map<string, DependencyRow[]>();
+  for (const row of readDependencyRows(store, before)) {
+    const ofType = rowsOfType.get(row.from.type) ?? [];
+    ofType.push(row);
+    rowsOfType.set(row.from.type, ofType);
+  }
+  const takenOver = new Map<string, Set<string>>();
+  for (const { type, id } of readTakenOverIds(store, snapshotId)) {
+    const ofType = takenOver.get(type) ?? new Set<string>();
+    ofType.add(short(id));
+    takenOver.set(type, ofType);
+  }
+  const stable = (row: DependencyRow): boolean =>
+    row.to.type === 'StandardEntity' || (now.has(short(row.to.id)) && then.has(short(row.to.id)));
+  const rows: DependencyRow[] = [];
+  const components: string[] = [];
+  const types = new Map<string, { readonly ask: readonly string[]; readonly keep: readonly string[] }>();
+  const counts: { type: string; components: number }[] = [];
+  for (const [type, ids] of [...takenOver].sort(([a], [b]) => byCodeUnit(a, b))) {
+    const ofType = rowsOfType.get(type) ?? [];
+    const listed = thenOfType.get(type) ?? new Set<string>();
+    if (!whole(type) || ofType.some((row) => !listed.has(short(row.from.id)))) continue;
+    const ofComponent = new Map<string, DependencyRow[]>();
+    for (const row of ofType)
+      ofComponent.set(short(row.from.id), [...(ofComponent.get(short(row.from.id)) ?? []), row]);
+    const keptIds = [...ids].filter(
+      (id) => !doubtful.has(id) && (ofComponent.get(id) ?? []).every((row) => stable(row)),
+    );
+    if (keptIds.length === 0) continue;
+    const kept = new Set(keptIds);
+    for (const id of keptIds) rows.push(...(ofComponent.get(id) ?? []));
+    components.push(...keptIds);
+    const ofTypeNow = listedNow.flatMap((item) => (item.type === type && item.id !== null ? [item.id] : []));
+    types.set(type, {
+      ask: ofTypeNow.filter((id) => !kept.has(short(id))),
+      keep: ofTypeNow.filter((id) => kept.has(short(id))),
+    });
+    counts.push({ type, components: keptIds.length });
+  }
+  if (types.size === 0) return { from: before, keep: null, why: 'none-whole' };
+  return { from: before, keep: { rows, components: components.sort(byCodeUnit), types }, components: counts };
 }

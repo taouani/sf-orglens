@@ -16,7 +16,12 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { OrgSource } from '../src/core/config/config.ts';
-import { readDependencies, type DependencyReading } from '../src/sources/dependency-api.ts';
+import {
+  readDependencies,
+  type DependencyReading,
+  type DependencyRow,
+  type KeptDependencies,
+} from '../src/sources/dependency-api.ts';
 import { connectToOrg } from '../src/sources/org.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
 import { dependencyRow, mockDependencies, type MockDependencyRow } from './helpers/mock-dependencies.ts';
@@ -161,8 +166,25 @@ interface Answer {
 
 let mock: MockOrg;
 
-/** Reads the org, and says what it answered to each query. */
-async function read(org: Org): Promise<{ reading: DependencyReading; answers: Answer[] }> {
+/** The ids of the components of a type the caller knows. */
+function idsOf(org: Org, type: string): string[] {
+  const ids = [
+    ...new Set(
+      org.rows.filter((row) => row['MetadataComponentType'] === type).map((row) => row['MetadataComponentId'] ?? ''),
+    ),
+  ];
+  return org.ids === 'all' ? ids : org.ids === 'none' ? [] : ids.filter((_, index) => index % 2 === 0);
+}
+
+/**
+ * Reads the org, with rows to keep where a refresh would keep them, and says what it answered to each query. `listed`:
+ * the org as it was listed, where that is not as it is.
+ */
+async function read(
+  org: Org,
+  keep?: KeptDependencies,
+  listed: Org = org,
+): Promise<{ reading: DependencyReading; answers: Answer[] }> {
   const dependencies = mockDependencies(org.rows);
   dependencies.limit = org.limit;
   if (org.hidden !== 'none') dependencies.hidden = (row) => hides(org, row);
@@ -200,16 +222,8 @@ async function read(org: Org): Promise<{ reading: DependencyReading; answers: An
       idsPerQuery: org.idsPerQuery,
       rounds: org.rounds,
     },
-    idsOfType: (type) => {
-      const ids = [
-        ...new Set(
-          org.rows
-            .filter((row) => row['MetadataComponentType'] === type)
-            .map((row) => row['MetadataComponentId'] ?? ''),
-        ),
-      ];
-      return org.ids === 'all' ? ids : org.ids === 'none' ? [] : ids.filter((_, index) => index % 2 === 0);
-    },
+    idsOfType: (type) => idsOf(listed, type),
+    ...(keep === undefined ? {} : { keep }),
   });
   await forgetCliLogins();
   mock.sessions.clear();
@@ -311,11 +325,103 @@ describe('the Dependency API of orgs made at random', () => {
     expect(seen).toEqual({
       whole: 15,
       partial: 45,
-      disagreeing: 32,
+      disagreeing: 33,
       cutBelowHalf: 20,
       perComponent: 13,
       groupsLacking: 6,
       afterTheLastRest: 14,
     });
+  }, 120_000);
+
+  it('names in its scope only components whose rows it holds, also where it keeps rows of a reading before (decision record 0179)', async () => {
+    const next = random(SEED + 2);
+    const other = random(SEED + 3);
+    const wrong: string[] = [];
+    const seen = { orgs: 0, keeping: 0, nearTheLimit: 0, wholeAfter: 0, partialAfter: 0 };
+    const short = (id: string): string => id.slice(0, 15);
+    const ofRow = ({ from, to }: DependencyRow): string => [from.type, from.id, to.type, to.id].join('|');
+    /** The rows of the org that the scope of a reading says it read whole, and that it lacks. */
+    const lackedByScope = (org: Org, reading: DependencyReading, listed: Org = org): string[] => {
+      const held = new Set(reading.rows.map(ofRow));
+      const { wholeTypes, doubtful, unproven } = reading.scope;
+      return org.rows
+        .filter((row) => {
+          const type = row['MetadataComponentType'] ?? '';
+          const id = short(row['MetadataComponentId'] ?? '');
+          if (!wholeTypes.includes(type) || doubtful.includes(id)) return false;
+          const known = idsOf(listed, type).some((one) => short(one) === id);
+          return (known || !unproven.includes(type)) && !held.has(ofOrg(row));
+        })
+        .map(ofOrg);
+    };
+    // Of the orgs made, about one in six cuts nothing off unseen: more are made, so that some dozens are read.
+    for (let at = 0; at < 4 * ORGS; at += 1) {
+      const org = make(next, other);
+      // Only of an org that cuts nothing off unseen can a reading know what it read whole.
+      if (org.hidden !== 'none' || org.rowsPerQuery > 2 * org.limit || org.groups !== 'whole') continue;
+      seen.orgs += 1;
+      const { reading: first } = await read(org);
+      const problems = lackedByScope(org, first).map((row) => `the first reading lacks ${row}`);
+      // A refresh of the same org keeps, of each type the scope names, the rows of every second component the org
+      // lists that is not in doubt, where every row of the type is of a component the org lists, as
+      // \`keptDependencies\` does.
+      const rows: DependencyRow[] = [];
+      const components: string[] = [];
+      const types = new Map<string, { ask: string[]; keep: string[] }>();
+      for (const type of first.scope.wholeTypes) {
+        const listed = idsOf(org, type);
+        const ofType = first.rows.filter((row) => row.from.type === type);
+        if (listed.length === 0 || ofType.some((row) => !listed.some((id) => short(id) === short(row.from.id)))) {
+          continue;
+        }
+        const keep = listed.filter((id, index) => index % 2 === 0 && !first.scope.doubtful.includes(short(id)));
+        if (keep.length === 0) continue;
+        rows.push(...ofType.filter((row) => keep.some((id) => short(id) === short(row.from.id))));
+        components.push(...keep.map(short));
+        types.set(type, { ask: listed.filter((id) => !keep.includes(id)), keep });
+      }
+      if (types.size > 0 && first.state !== 'none') {
+        seen.keeping += 1;
+        // Since it was listed, the org made a component of each type the refresh keeps rows of, with a row.
+        const now: Org = {
+          ...org,
+          rows: [
+            ...org.rows,
+            ...[...types.keys()].map((type) =>
+              dependencyRow(null, [type, `${type}_made_since`], ['CustomField', 'CustomField_made_since']),
+            ),
+          ],
+        };
+        const { reading: second, answers } = await read(now, { rows, components: components.sort(), types }, org);
+        problems.push(...lackedByScope(now, second, org).map((row) => `the refresh lacks ${row}`));
+        if (second.kept !== rows.length)
+          problems.push(`the refresh kept ${String(second.kept)} of ${String(rows.length)}`);
+        const held = new Set(second.rows.map(ofRow));
+        if (second.state === 'whole' && now.rows.some((row) => !held.has(ofOrg(row)))) {
+          problems.push('the refresh is whole and lacks a row of the org');
+        }
+        if (
+          answers.some(
+            ({ soql }) =>
+              soql.includes(GROUP) &&
+              [...types.keys()].some((type) =>
+                soql.includes(`MetadataComponentType = '${type}' AND MetadataComponentId IN`),
+              ),
+          )
+        ) {
+          seen.nearTheLimit += 1;
+        }
+        if (second.state === 'whole') seen.wholeAfter += 1;
+        if (second.state === 'partial') seen.partialAfter += 1;
+      }
+      if (problems.length > 0) {
+        wrong.push(
+          `org ${String(at)}: ${problems.join('; ')}. The org: ${JSON.stringify({ ...org, rows: org.rows.length })}.`,
+        );
+      }
+    }
+    expect(wrong).toEqual([]);
+    // What the orgs cover, read again where the reader or how the orgs are made changes.
+    expect(seen).toEqual({ orgs: 37, keeping: 30, nearTheLimit: 26, wholeAfter: 3, partialAfter: 27 });
   }, 120_000);
 });

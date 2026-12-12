@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-09
 - Decisions: none (an answer of the maintainer to the plan of the correctness gate)
+- Changed by: [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md), point 2, in step 4: a refresh keeps the rows of a component
+  where the reading before read its type and the component whole, also where that reading as a whole is `partial`
 
 ## Context
 

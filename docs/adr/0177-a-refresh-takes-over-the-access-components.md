@@ -12,6 +12,8 @@
 - Changed by: [0178](0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md), points 6 and 7: a refresh
   that took the four types over asks for the settings of the profiles again too, with the profiles it took over, and the
   event `access` is sent where it does
+- Changed by: [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md), point 8: each snapshot of the step "refresh" asks the Dependency API,
+  and the cross-check of each refresh is held against that of the whole snapshot after it
 
 ## Context
 
