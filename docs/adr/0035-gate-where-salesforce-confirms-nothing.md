@@ -4,6 +4,9 @@
 - Date: 2026-11-15
 - Decisions: none (an answer of the maintainer to the Phase 1 plan)
 - Followed by: [0148](0148-the-second-half-is-a-sample-read-by-two-readers.md), which sets the size of the sample, 300 references, and its readers
+- Changed by: [0180](0180-the-resolver-follows-the-items-of-a-joined-list.md), in rule 1, as a choice of its author: an
+  entry that the key gives as what an analyser reports that does not follow a list need not be found where the analysis
+  finds the names of that list
 
 ## Context
 

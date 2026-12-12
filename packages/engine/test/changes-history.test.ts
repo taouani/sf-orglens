@@ -157,20 +157,9 @@ describe('what refers to the changes of the history of the fixture project', () 
       }
     }
     expect(sorted(notAnalysed)).toEqual([]);
-    // The one reference the key marks as a stretch: the names are a list constant of another class, joined into the
-    // query, and the analysis reports the object of the query instead.
-    expect(missing).toEqual([
-      'delete-schema: ApexClass:invoiceselector#method:summaries() -> CustomField:invoice__c.amount__c',
-    ]);
-    expect(
-      key.references
-        .filter(
-          (one) =>
-            one.from === 'ApexClass:invoiceselector#method:summaries()' &&
-            one.to === 'CustomField:invoice__c.amount__c',
-        )
-        .map((one) => one.stretch),
-    ).toEqual([true]);
+    // The reference that version 4 of the key marked as a stretch is found too: the names are a list constant of
+    // another class, joined into the query, and the analysis follows the items of the list (decision record 0180).
+    expect(missing).toEqual([]);
   });
 
   it('gives each component a verdict of the key says a change reaches that verdict, asked about the change alone', async () => {
@@ -201,13 +190,13 @@ describe('what refers to the changes of the history of the fixture project', () 
       }
     }
     expect(wrong).toEqual([]);
-    // The verdicts of the components the answers find: all but the one of the stretch reference. Those of the
+    // The verdicts of the components the answers find: all of them (decision record 0180). Those of the
     // profile, the permission sets and the group are 21 of them, 6, 13 and 2 (decision record 0125), 3 of them of the
     // application the commit `delete-page` deletes (decision record 0160), 6 are of the members a commit takes away
     // from classes it keeps (decision record 0153), 2 are of the two flows that run the quick action and send the
     // outbound message the commit `delete-configuration` deletes (decision record 0164), and 1 is of the class whose
     // query a flag chooses, which names the amount the commit `delete-schema` deletes (decision record 0173).
-    expect(given).toBe(130);
+    expect(given).toBe(131);
   });
 
   it('judges a removed component on its delete and a field whose type changed on that change, as the key says', () => {
@@ -256,9 +245,9 @@ describe('what refers to the changes of the history of the fixture project', () 
       });
     }
     expect(wrong).toEqual([]);
-    // As asked about the change alone: all but the verdict of the one stretch reference. Of the 6 of the members a
-    // commit takes away, 5 read the second commit.
-    expect(given).toBe(130);
+    // As asked about the change alone: all of them. Of the 6 of the members a commit takes away, 5 read the second
+    // commit.
+    expect(given).toBe(131);
   });
 
   it('asks about a change in the snapshot of another source where that holds it', async () => {

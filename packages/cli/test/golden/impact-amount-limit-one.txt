@@ -1,7 +1,7 @@
 What refers to CustomField:invoice__c.amount__c (Invoice__c.Amount__c), in snapshot #1 of "fixture".
-The answer is not complete: --limit 1 leaves out 102 of the 104 components it found, and 4 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
+The answer is not complete: --limit 1 leaves out 103 of the 105 components it found, and 4 types are not analysed yet, and 3 types are read only in part, and 5 warnings of the analysis bear on the answer. The details are below the answer.
 
-104 components refer to it. The answer lists 2, by depth and then by key, of which 2 refer to it directly, and leaves out 102.
+105 components refer to it. The answer lists 2, by depth and then by key, of which 2 refer to it directly, and leaves out 103.
 That is 1 more than --limit 1: a class, a flow or a constructor is listed together with the member, the element or the initialiser whose reference it holds, and the answer lists that one too.
 A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.
 
@@ -9,7 +9,7 @@ DEPTH  COMPONENT                                            CONFIDENCE  KIND   R
 1      ApexClass:accountinvoices                            confirmed   reads  CustomField:invoice__c.amount__c  force-app/main/default/classes/AccountInvoices.cls:23
 1      ApexClass:accountinvoices#method:goldtotal(account)  confirmed   reads  CustomField:invoice__c.amount__c  force-app/main/default/classes/AccountInvoices.cls:23
 
-The answer leaves out 102 components beyond --limit 1. What it does not cover is of all 104 components it found, not only of those it lists. Ask again with a larger --limit, or without it.
+The answer leaves out 103 components beyond --limit 1. What it does not cover is of all 105 components it found, not only of those it lists. Ask again with a larger --limit, or without it.
 
 Not analysed yet, or only in part. A component of these types may refer to it and not be in the answer:
 TYPE                      LISTED  RETRIEVED  ANALYSED

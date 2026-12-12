@@ -3820,7 +3820,7 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       '- only OrgLens  ApexClass:invoiceresaver -> CustomObject:invoice__c',
       '- only OrgLens  ApexClass:parsertorture -> CustomObject:invoice_line__c',
       '- only OrgLens  CustomApplication:billing -> FlexiPage:invoice_record_page',
-      'References of the analysis of kinds the API does not report: 250 (standard-field (72), permission (40), name-in-text (34), custom-metadata (23), workflow-rule (18), standard-object (9), report-type (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), controlling-field (2), credential (2), lookup-filter (2), value-set (2), action-override (1), application-tab (1), inherited (1), lookup (1), override (1), subflow (1)).',
+      'References of the analysis of kinds the API does not report: 252 (standard-field (72), permission (40), name-in-text (36), custom-metadata (23), workflow-rule (18), standard-object (9), report-type (7), workflow-action (7), quick-action (6), roll-up-summary (5), field-attribute (4), field-update (4), record-type (4), global-variable (3), controlling-field (2), credential (2), lookup-filter (2), value-set (2), action-override (1), application-tab (1), inherited (1), lookup (1), override (1), subflow (1)).',
       // The same reading once more, without the query for the versions of the flows. No answer of the mock org says
       // that it holds more rows than it gives.
       `Read once more as the snapshot does it: ${String(OF_ROWS)} requests, ${String(rows)} rows. Answers in one page: ${String(OF_ROWS)}. Of them, 0 answers said that they hold more rows than they gave (totalSize).`,

@@ -9,7 +9,10 @@
   [0157](0157-dml-on-records-of-a-text-writes-as-the-text-reads.md), in rule 5, as a choice of its author: DML on
   records whose object only a text names writes the object `probable` at most, as the text reads it; and
   [0170](0170-a-value-of-a-text-remembers-the-branch-it-is-made-in.md), in rule 3: after a branch, a variable is any
-  text it is after one of the ways, under the conditions on the parameters of its method that the way stands under
+  text it is after one of the ways, under the conditions on the parameters of its method that the way stands under; and
+  [0180](0180-the-resolver-follows-the-items-of-a-joined-list.md), in rules 3 and 7:
+  `String.join` reads the items of a constant list that no code changes or hands on, and of a list a member declares
+  with a value and only fills in
 
 ## Context
 

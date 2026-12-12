@@ -134,8 +134,9 @@ describe('the Apex of the fixture project', () => {
       failedFiles: 0,
       // The names in texts of each step and the unknown places of texts (decision record 0093): 7 of the 8 unknown
       // places of the key are of texts, and the DML on a list of `SObject` is not. One of the names that are written
-      // is the named credential of a callout (decision record 0097).
-      texts: { written: 17, metadata: 9, built: 38, possible: 7, pathsNotFollowed: 7 },
+      // is the named credential of a callout (decision record 0097). The items of a list that a query joins are built,
+      // and the objects of two such queries are no longer `possible` (decision record 0180).
+      texts: { written: 17, metadata: 9, built: 43, possible: 5, pathsNotFollowed: 7 },
     });
     // The issues of the code are those of the resolver (`extraction-apex-resolver.test.ts`): DML on a list of
     // `SObject`, and names in texts that the code does not know, the 8 unknown places of the key.

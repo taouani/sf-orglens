@@ -700,6 +700,30 @@
       "why": null
     },
     {
+      "key": "ApexClass:invoiceselector#method:summaries()",
+      "type": "ApexClass",
+      "name": "InvoiceSelector.summaries()",
+      "file": "force-app/main/default/classes/InvoiceSelector.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceselector#method:summaries()",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceSelector.cls",
+        "line": 19,
+        "column": 43
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "ApexClass:invoiceservice",
       "type": "ApexClass",
       "name": "InvoiceService",

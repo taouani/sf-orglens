@@ -370,6 +370,24 @@
       "column": 35
     },
     {
+      "from": "ApexClass:invoiceselector#method:summaries()",
+      "name": "InvoiceSelector.summaries()",
+      "class": "ApexClass:invoiceselector",
+      "sharing": "inherited",
+      "apiVersion": "65.0",
+      "test": false,
+      "kind": "reads",
+      "via": "text",
+      "op": null,
+      "confidence": "probable",
+      "runs": null,
+      "how": null,
+      "mark": null,
+      "file": "force-app/main/default/classes/InvoiceSelector.cls",
+      "line": 19,
+      "column": 43
+    },
+    {
       "from": "ApexClass:invoiceservice#method:createdraft(account,decimal)",
       "name": "InvoiceService.createDraft(Account, Decimal)",
       "class": "ApexClass:invoiceservice",

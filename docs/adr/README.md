@@ -192,6 +192,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0177](0177-a-refresh-takes-over-the-access-components.md)                          | A refresh takes over the access components where nothing that gives access changed                                       | Accepted                                                               |            |
 | [0178](0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md)     | The settings of a profile are retrieved again with the profiles                                                          | Accepted                                                               |            |
 | [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md) | A refresh keeps the rows of the Dependency API of what it took over                                                      | Accepted                                                               |            |
+| [0180](0180-the-resolver-follows-the-items-of-a-joined-list.md)                     | The resolver follows the items of a list of texts that a query joins                                                     | Accepted                                                               |            |
 
 ## Writing a record
 

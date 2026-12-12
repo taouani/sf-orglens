@@ -181,7 +181,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   writes the object `probable` at most too, unless the code names the object in the declared type of what holds them,
   in a cast or in the other way of a condition (decision record 0157).
   The resolver follows how a member builds the text, with its constants and the texts that methods of the snapshot
-  give back, and puts each name where its characters stand in the code. A part that is not known is a `possible`
+  give back, and puts each name where its characters stand in the code. `String.join` reads the items of a list or a
+  set of texts that the code writes out at the call, of a constant of a class that no code of the snapshot changes or
+  hands on, and of one that a member declares with a value and only fills in with `add` and `addAll` or gives another
+  with `=` (`listsLetGo`); the names of an item that the member does not write as a literal stand where the joined text
+  enters another (`loosened` and `placed`, decision record 0180). A part that is not known is a `possible`
   reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the snapshot does
   with a text it is handed as a `String` is read again at each call of it, with the text the call gives, and the
   call reports the names its own characters make (decision record 0091). A method that only calls of the snapshot reach,
@@ -754,8 +758,9 @@ Run `pnpm run check` before every push.
   the key of Phase 4. Every entry of an older version is in the newer ones as it is there: the Apex part of versions 0
   to 2 is the same, every later version says about a file of fields or rules what version 1 says, versions 3 to 5 say
   about the files of Phase 2 what version 2 says, versions 4 and 5 say about every file of version 3 what version 3
-  says, and version 5 says about every file and every commit of version 4 what version 4 says. The test fails when
-  they differ: change such an entry in every file that has it.
+  says, and version 5 says about every file and every commit of version 4 what version 4 says, but that it takes the
+  mark `stretch` off an entry the analysis finds (decision record 0180). The test fails when they differ: change such
+  an entry in every file that has it.
 - The history of commits over the project, `fixtures/history/`, belongs to key v5 as well: its `changes` say what
   each commit changes, with the members a changed class loses (`removed`), and the verdicts of a commit follow from
   the references of the key, and for such a member from the second commit too, with the verdict of the change alone

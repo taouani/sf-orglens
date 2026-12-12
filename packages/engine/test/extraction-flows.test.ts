@@ -69,7 +69,8 @@ describe('the flows of the fixture project', () => {
     const all = new Set(keyed.map(idOfKeyed));
     expect(found.filter((id) => !all.has(id))).toEqual([]);
     expect(new Set(found).size).toBe(found.length);
-    // The two stretch entries are found as well: every entry of the key is.
+    // The two entries that version 4 of the key called a stretch are found as well: every entry of the key is.
+    expect(keyed.filter((one) => one.stretch)).toEqual([]);
     expect(found).toHaveLength(keyed.length);
   });
 
