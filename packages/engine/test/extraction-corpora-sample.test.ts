@@ -136,18 +136,15 @@ const ADDED_SINCE_THE_DRAW: readonly { record: string; identity: string }[] = [
         'ApexClass:bdi_dataimportservice#method:matchexistingaccounts()',
         'CustomField:account.name',
       ],
-      ...[
-        'npe01__paid__c',
-        'npe01__payment_amount__c',
-        'npe01__payment_date__c',
-        'npe01__scheduled_date__c',
-      ].map((field) => [
-        'force-app/main/default/classes/BDI_Donations.cls',
-        718,
-        35,
-        'ApexClass:bdi_donations#method:trackpayments(list<dataimport__c>)',
-        `CustomField:npe01__opppayment__c.${field}`,
-      ]),
+      ...['npe01__paid__c', 'npe01__payment_amount__c', 'npe01__payment_date__c', 'npe01__scheduled_date__c'].map(
+        (field) => [
+          'force-app/main/default/classes/BDI_Donations.cls',
+          718,
+          35,
+          'ApexClass:bdi_donations#method:trackpayments(list<dataimport__c>)',
+          `CustomField:npe01__opppayment__c.${field}`,
+        ],
+      ),
       ...['opportunity.recordtypeid', 'recordtype.developername'].map((field) => [
         'force-app/main/default/classes/CRLP_Query_SEL_TEST.cls',
         169,

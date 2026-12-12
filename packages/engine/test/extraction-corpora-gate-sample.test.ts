@@ -40,8 +40,8 @@ const downloaded = manifest.filter((one) => existsSync(join(corpora, one.name)))
 
 /** The numbers of the references the second reader reads, as the note lists them. */
 const SECOND_READING = [
-  5, 19, 26, 31, 46, 50, 55, 59, 71, 73, 75, 82, 84, 123, 127, 140, 151, 154, 159, 161, 179, 201, 206, 207, 225, 229, 246,
-  250, 280, 281,
+  5, 19, 26, 31, 46, 50, 55, 59, 71, 73, 75, 82, 84, 123, 127, 140, 151, 154, 159, 161, 179, 201, 206, 207, 225, 229,
+  246, 250, 280, 281,
 ];
 
 /** A reference as the file holds it, without its number, its verdict and the note. */
@@ -111,7 +111,9 @@ describe('the sample of references of the correctness gate', () => {
         drawSample(population).map((one) =>
           lineOf({ identity: identityOf(one.drawn), resolution: one.drawn.resolution, kinds: one.kinds }),
         ),
-      ).toEqual(sample.map((one) => lineOf({ identity: identityOf(one), resolution: one.resolution, kinds: one.kinds })));
+      ).toEqual(
+        sample.map((one) => lineOf({ identity: identityOf(one), resolution: one.resolution, kinds: one.kinds })),
+      );
     },
     300_000,
   );

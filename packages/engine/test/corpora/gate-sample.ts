@@ -141,7 +141,9 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
  * references it adds or drops, which can be read again one by one.
  */
 const rankOf = (seed: number, identity: string): string =>
-  createHash('sha256').update(`${String(seed)}\t${identity}`).digest('hex');
+  createHash('sha256')
+    .update(`${String(seed)}\t${identity}`)
+    .digest('hex');
 
 /**
  * Draws the sample. The references are put in the order of their rank with the seed (`rankOf`). Then, until the sample
@@ -164,7 +166,7 @@ export function drawSample(population: readonly OfKinds[]): OfKinds[] {
     const open = GATE_KINDS.filter((kind) => {
       const list = members.get(kind) ?? [];
       let at = next.get(kind) ?? 0;
-      while (at < list.length && taken.has(list[at] as OfKinds)) at++;
+      for (let one = list[at]; one !== undefined && taken.has(one); one = list[at]) at++;
       next.set(kind, at);
       return at < list.length;
     });
