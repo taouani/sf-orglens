@@ -20,7 +20,7 @@ Invoice_No_Create  create      Billing_Team  force-app/main/default/mutingpermis
 
 Without a grant, a profile or a permission set can give access to it with the user permissions ViewAllData and ModifyAllData. No profile and no permission set holds one of them.
 
-Apex reads or writes it at 61 places, in 50 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
+Apex reads or writes it at 59 places, in 50 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
 MEMBER                                                                             TEST  SHARING    API   CONFIDENCE  KIND             VIA   RUNS                                WHERE
 ApexClass:accountinvoices#method:relatedcounts(set<id>)                            no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/AccountInvoices.cls:10
 ApexClass:billingrulerows#method:rowsbyrule()                                      no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/BillingRuleRows.cls:9
@@ -46,7 +46,6 @@ ApexClass:invoicequeries#method:countabove(decimal)                             
 ApexClass:invoicequeries#method:duebefore(date,boolean)                            no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:8
 ApexClass:invoicequeries#method:latefees()                                         no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:50
 ApexClass:invoicequeries#method:matching(string,string)                            no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:20
-ApexClass:invoicequeries#method:matching(string,string)                            no    with       65.0  possible    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:20
 ApexClass:invoicequeries#method:paidinvoices()                                     no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:29
 ApexClass:invoicequeries#method:summaries()                                        no    with       65.0  possible    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:59
 ApexClass:invoicequeries#method:summaries()                                        no    with       65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceQueries.cls:59
@@ -61,7 +60,6 @@ ApexClass:invoiceselector#method:bystatus(string)                               
 ApexClass:invoiceselector#method:overdue()                                         no    inherited  65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:33
 ApexClass:invoiceselector#method:sortedby(string)                                  no    inherited  65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:23
 ApexClass:invoiceselector#method:sortedby(string)                                  no    inherited  65.0  possible    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:23
-ApexClass:invoiceselector#method:summaries()                                       no    inherited  65.0  possible    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:19
 ApexClass:invoiceselector#method:summaries()                                       no    inherited  65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:19
 ApexClass:invoiceselector#method:withlegacycode()                                  no    inherited  65.0  probable    reads            text  -                                   force-app/main/default/classes/InvoiceSelector.cls:12
 ApexClass:invoiceservice#method:countbytier(string)                                no    with       65.0  confirmed   reads            soql  -                                   force-app/main/default/classes/InvoiceService.cls:61

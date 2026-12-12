@@ -15,7 +15,7 @@ Invoice_Viewer   Billing_Team  none      nothing
 
 Without a grant, a profile or a permission set can give access to it with the user permissions ViewAllData and ModifyAllData, and view-all-fields in a grant of its object. No profile and no permission set holds one of them.
 
-Apex reads or writes it at 26 places, in 22 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
+Apex reads or writes it at 27 places, in 23 members. SHARING is the keyword of the class of the member, and RUNS how the statement runs where the code says so. A statement without RUNS runs in system mode, or how it runs is not known.
 MEMBER                                                                             TEST  SHARING    API   CONFIDENCE  KIND    VIA    RUNS                              WHERE
 ApexClass:accountinvoices#method:goldtotal(account)                                no    with       65.0  confirmed   reads   field  -                                 force-app/main/default/classes/AccountInvoices.cls:23
 ApexClass:accountinvoices#method:relatedcounts(set<id>)                            no    with       65.0  confirmed   reads   soql   -                                 force-app/main/default/classes/AccountInvoices.cls:10
@@ -32,6 +32,7 @@ ApexClass:invoicepricingtest#method:invoicewithlines()                          
 ApexClass:invoicequeries#method:summaries()                                        no    with       65.0  probable    reads   text   -                                 force-app/main/default/classes/InvoiceQueries.cls:55
 ApexClass:invoiceselector#method:aboveamount(decimal)                              no    inherited  65.0  probable    reads   text   user (access-level at 43:25)      force-app/main/default/classes/InvoiceSelector.cls:41
 ApexClass:invoiceselector#method:bystatus(string)                                  no    inherited  65.0  probable    reads   text   -                                 force-app/main/default/classes/InvoiceSelector.cls:6
+ApexClass:invoiceselector#method:summaries()                                       no    inherited  65.0  probable    reads   text   -                                 force-app/main/default/classes/InvoiceSelector.cls:19
 ApexClass:invoiceservice#method:createdraft(account,decimal)                       no    with       65.0  confirmed   writes  field  -                                 force-app/main/default/classes/InvoiceService.cls:33
 ApexClass:invoiceservice#method:openinvoices(id)                                   no    with       65.0  confirmed   reads   soql   -                                 force-app/main/default/classes/InvoiceService.cls:9
 ApexClass:invoiceservicetest#method:setup()                                        yes   none       65.0  confirmed   writes  field  -                                 force-app/main/default/classes/InvoiceServiceTest.cls:7

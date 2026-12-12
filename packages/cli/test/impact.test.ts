@@ -392,7 +392,7 @@ describe('orglens impact', () => {
       'What refers to CustomField:account.tier__c (Account.Tier__c), in snapshot #1 of "fixture".',
       'The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer. The details are below the answer.',
       '',
-      '37 components refer to it, 26 of them directly.',
+      '38 components refer to it, 27 of them directly.',
       '5 of them are tests, in 2 test classes, and TEST marks them.',
       'A flow is listed with the reference of one of its elements, which is listed after it.',
       'A class is listed with the reference of one of its members, which is listed after it. What refers to the class itself is not followed: a member runs alone.',
@@ -596,11 +596,11 @@ describe('orglens impact', () => {
     expect(lines[1]).toBe(
       'The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and the analysis had 1 error, and 5 of its warnings bear on the answer. The details are below the answer.',
     );
-    // The 104 of the project without the field that could not be read, without the one that reads it, without the 5
+    // The 105 of the project without the field that could not be read, without the one that reads it, without the 5
     // methods that read only those, without the 3 that reach them only through calls of those methods, and without 3
     // classes and an inner class of which only such methods were found.
     expect(lines.find((line) => line.endsWith('of them directly.'))).toBe(
-      '90 components refer to it, 73 of them directly.',
+      '91 components refer to it, 74 of them directly.',
     );
     expect(lines.slice(-5)).toEqual([
       '',

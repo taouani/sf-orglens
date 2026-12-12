@@ -729,15 +729,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(20);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(1027);
-      // The classes and triggers among them: 39 with 169 members, and 600 references of them, which the answer key
-      // holds, three of them a stretch (`extraction-apex-resolver.test.ts`), and one the named credential of a
-      // callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark: two test classes
+      expect(org.references).toHaveLength(1030);
+      // The classes and triggers among them: 39 with 169 members, and 603 references of them, which the answer key
+      // holds, none of them a stretch since decision record 0180 (`extraction-apex-resolver.test.ts`), and one the
+      // named credential of a callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark: two test classes
       // and their four methods.
       const ofApex = (one: { key?: string; from?: string }): boolean =>
         /^Apex(?:Class|Trigger):/.test(one.key ?? one.from ?? '');
       expect(org.components.filter(ofApex)).toHaveLength(208);
-      expect(org.references.filter(ofApex)).toHaveLength(600);
+      expect(org.references.filter(ofApex)).toHaveLength(603);
       const tests = (components: readonly StoredComponent[]): string[] =>
         components.filter((one) => one.attrs?.['test'] === true).map((one) => one.key);
       expect(tests(org.components)).toEqual([
@@ -809,12 +809,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       };
       const flow = { components: 76, failedFiles: 0, references: 120, unresolved: 0, pathsNotFollowed: 1, texts: null };
       // Of Apex, 157 references of declarations and types, 323 of fields, tokens, DML, queries and searches, 49 of
-      // calls, 70 of names in texts and the named credential of a callout. The 8 places that the key calls unknown
+      // calls, 73 of names in texts and the named credential of a callout. The 8 places that the key calls unknown
       // are not followed: a write by DML of a list of `SObject`, and 7 texts the code does not know. Of the names in
-      // texts, 17 stand in a literal, the named credential among them, 9 are held by metadata, 38 stand in a text the
-      // code builds, and 7 are `possible` (decision records 0093 and 0097).
-      const texts = { written: 17, metadata: 9, built: 38, possible: 7, pathsNotFollowed: 7 };
-      const apex = { components: 208, failedFiles: 0, references: 600, unresolved: 0, pathsNotFollowed: 8, texts };
+      // texts, 17 stand in a literal, the named credential among them, 9 are held by metadata, 43 stand in a text the
+      // code builds, the items of lists that queries join among them, and 5 are `possible` (decision records 0093,
+      // 0097 and 0180).
+      const texts = { written: 17, metadata: 9, built: 43, possible: 5, pathsNotFollowed: 7 };
+      const apex = { components: 208, failedFiles: 0, references: 603, unresolved: 0, pathsNotFollowed: 8, texts };
       // Of the two Lightning web components, 8 references of the imports of their JavaScript and 4 of their templates.
       // Of the Aura component of Phase 3, 3 references of the strings of its JavaScript and 8 of its markup, and of the
       // one a flow runs as a local action, none (decision record 0164). Of the two Visualforce pages, 4 references of
@@ -828,7 +829,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
         components: 421,
-        references: 1027,
+        references: 1030,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 112, ...xml },
@@ -841,7 +842,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       expect(fromFolder.analysis).toMatchObject({
         components: 411,
-        references: 1027,
+        references: 1030,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 110, ...xml },
