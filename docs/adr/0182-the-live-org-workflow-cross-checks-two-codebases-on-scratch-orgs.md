@@ -39,7 +39,8 @@ Two ways were put on a card: the library call, which the tool makes, and `sf org
    `definitionFile` of the folder that is deployed, in `sfdx-project.json`, else `config/project-scratch-def.json`. It is
    sent as it is: apex-recipes asks for the Developer edition, three features and the settings of three kinds, and
    nebula-logger for the Enterprise edition, the settings of five kinds and the sample data of Salesforce. The library
-   keeps its logins in a home folder of the tool's own, which is deleted at the end.
+   keeps its logins in a home folder of the tool's own, which is deleted at the end: that of the Dev Hub, with the
+   session of its key, and that of the scratch org.
 3. **The codebase is deployed as it is pinned**: the folders `fixtures/corpora.toml` names, converted into one zip file
    by `@salesforce/source-deploy-retrieve` at the API version of the codebase, without running Apex tests. The tool
    refuses a codebase that is not at its commit or that has a changed file, and sends nothing then. A codebase that does
@@ -49,24 +50,33 @@ Two ways were put on a card: the library call, which the tool makes, and `sf org
    logs in with the login the library wrote, in a folder that is deleted at the end. The tool prints what the snapshot
    holds, how many components of the codebase the org listed and handed out, and the cross-check as the step "read"
    prints it. It fails where nothing was compared or a pair is missed. A component of the codebase that the snapshot
-   lacks, and a snapshot that is not complete, are warnings. Nothing of the org is kept.
+   lacks, and a snapshot that is not complete, are warnings. Nothing of the org is kept. The tool waits 30 minutes at
+   most for the snapshot, after 20 at most for the org and 20 for the deploy, so that the org is deleted before the
+   workflow stops the step at 90 minutes: a snapshot that takes longer fails the step, says nothing more, and is waited
+   for a minute at most after the delete, before its folder goes.
 5. **The tool deletes the org at the end, also after a failure.** It asks the Dev Hub for the record `ActiveScratchOrg`
-   of the user name the signup gave, and deletes it. Where the Dev Hub named no user, nothing is deleted. A delete that
-   fails fails the step. An org that a run leaves behind, when the run is cancelled, ends with its day.
+   of the user name the signup gave, and deletes it. It logs in to the Dev Hub again for that, from a home folder that
+   holds no login, since the session of the first login can have expired, and uses that session where the new login
+   fails. Where the Dev Hub named no user, nothing is deleted. A delete that fails fails the step. An org that a run
+   leaves behind, when the run is cancelled, ends with its day.
 6. **The log names a component where every word of its name stands in the files and the paths of the codebase**
    (`codebaseNames`), and no word of a login. A scratch org holds the codebase and what Salesforce gives every org, which
    are both public. Of any other name only how it is built is shown, as for the test org.
-7. **What the two orgs are asked**, beside the deploy, the snapshot of the engine and its logins, which are those of the
-   test org:
-   - the Dev Hub: by the library, one query of `Organization`, as a login of the library makes (record
-     [0031](0031-logins-and-the-home-folder.md)), the record `ScratchOrgInfo` it writes and then reads by its id every
-     second until the org is active or failed; by the tool at the end, one query of `ActiveScratchOrg` by
+7. **What the two orgs are asked**, beside the deploy and the snapshot of the engine, which are those of the test org:
+   - the Dev Hub: two logins of the engine with the key, one at the start and one before the delete, since the session
+     of the first can have expired by then; by the library, one query of `Organization`, as a login of the library
+     makes (record [0031](0031-logins-and-the-home-folder.md)), with the version of the API the login found, so that it
+     does not ask for the list of versions again, and the record `ScratchOrgInfo` it writes and then reads by its id
+     every second until the org is active or failed; by the tool at the end, one query of `ActiveScratchOrg` by
      `SignupUsername` and the delete of that record;
-   - the scratch org: by the library, the exchange of the code of the signup for a login, one query of
-     `ScratchOrgInfo`, which tells it whether the org is a Dev Hub and fails in a scratch org, one query of
-     `Organization`, a look-up of the address of the org in DNS, the deploy of the settings of the definition, and a
-     query of the Tooling API for each `SourceMember` whose `RevisionCounter` is above 0, each of which it sets to 0, as
-     the library resets the tracking of changes that the settings can start.
+   - the scratch org: by the library, the exchange of the code of the signup for a login, sent once more to the address
+     the signup names where the first fails; one query of `ScratchOrgInfo`, which tells it whether the org is a Dev Hub
+     and fails in a scratch org; a look-up of the address of the org in DNS and the list of the versions of the API
+     (`/services/data`) before one query of `Organization`; look-ups in DNS until the address of the org answers; the
+     deploy of the settings of the definition, whose state it asks every second; and one query of the Tooling API for
+     the records `SourceMember` whose `RevisionCounter` is above 0, each of which it then sets to 0, as the library
+     resets the tracking of changes that the settings can start. The login the library saves has a token to renew it,
+     and a renewal asks what record 0031 lists.
 
    No record of an object of a codebase, and none of the sample data, is read.
 

@@ -167,8 +167,8 @@ turned off in an org once it is on; that was not verified. These steps are done 
 6. Delete `orglens-devhub.key` from your computer, or move it into a password manager, as in section 4.
 7. Start the workflow with the choice "dev hub login". The step **Log in to the Dev Hub** logs in with these secrets
    and says whether that worked, as the step **Log in** does for the test org. Its codes mean what the table of section
-   5 says, with the secrets `ORGLENS_DEV_HUB_…` where the table names `ORGLENS_TEST_ORG_…`. Only that step gets the
-   secrets of the Dev Hub.
+   5 says, with the secrets `ORGLENS_DEV_HUB_…` where the table names `ORGLENS_TEST_ORG_…`. Only that step and the two
+   steps of the choice "codebases" get the secrets of the Dev Hub.
 
 An external client app is enough to log in to the Dev Hub. For the scratch orgs it creates, the Salesforce DX guide asks
 for a connected app instead, and the creation of connected apps is off by default since Spring '26

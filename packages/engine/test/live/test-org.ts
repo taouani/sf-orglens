@@ -87,7 +87,8 @@ export function loginEnvironment(
 /** What stopped a tool, in lines that may be printed: the codes of an engine error, and no message. */
 export function failureLines(log: PublicLog, what: string, error: unknown): string[] {
   if (!isEngineError(error)) {
-    const name = error instanceof Error ? log.name(error.name) : null;
+    // The Salesforce library names an error it wraps by the code of Salesforce, such as `LIMIT_EXCEEDED`.
+    const name = error instanceof Error ? (log.name(error.name) ?? log.code(error.name)) : null;
     return [`${what}: an error that is not one of OrgLens (${name ?? 'not shown'}). Its message is not shown here.`];
   }
   const details = error.details ?? {};

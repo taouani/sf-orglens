@@ -450,11 +450,29 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       'node --no-warnings packages/engine/test/live/deploy-codebase.ts apex-recipes',
       'node --no-warnings packages/engine/test/live/deploy-codebase.ts nebula-logger',
     ]);
+    // The steps of the codebases run where the codebases were fetched and the Dev Hub logged in to, also after a
+    // failure of the test org or of the first codebase, and not after a cancel.
+    const condition = (name: string): string =>
+      (/\n {8}if: >-\n((?: {10}.+\n)+)/.exec(steps.find((one) => one.includes(`name: ${name}\n`)) ?? '')?.[1] ?? '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    for (const name of ofTheDevHub.slice(1)) {
+      expect(condition(name)).toBe(
+        "${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'codebases') && " +
+          "steps.codebases.outcome == 'success' && steps.dev-hub.outcome == 'success' }}",
+      );
+    }
+    expect(condition('Log in to the Dev Hub')).toBe(
+      "${{ !cancelled() && (github.event_name == 'schedule' || contains(inputs.steps, 'dev hub') || " +
+        "contains(inputs.steps, 'codebases')) }}",
+    );
+    expect(steps.find((one) => one.includes('name: Log in to the Dev Hub\n'))).toContain('\n        id: dev-hub\n');
     // The codebases are fetched before any step gets a secret.
     const fetch = steps.findIndex((one) => one.includes('name: Fetch the two codebases\n'));
     expect(fetch).toBeGreaterThan(-1);
     const secret = /\bsecrets\.\w/;
     expect(steps[fetch]).not.toMatch(secret);
+    expect(steps[fetch]).toContain('\n        id: codebases\n');
     expect(fetch).toBeLessThan(steps.findIndex((one) => secret.test(one)));
   });
 

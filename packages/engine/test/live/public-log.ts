@@ -17,7 +17,10 @@
  * - in the step "codebases", names of components of a scratch org of which
  *   every word stands in the files and the paths of the public codebase it
  *   was deployed (`codebaseNames` in `deploy-codebase.ts`, decision record
- *   0182).
+ *   0182), the stages of the creation of a scratch org that the Salesforce
+ *   library names, from a list of seven, and the code of a failed signup,
+ *   such as `C-1016`, where the library names it in what it advises or in
+ *   the one message it gives a code it does not know (`signupCode`).
  *
  * No other name of a component is printed.
  * No message of Salesforce, of a Salesforce library or of OrgLens is

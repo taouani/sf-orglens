@@ -7,8 +7,9 @@
  * pins, from the folders it names, without a change and without running tests. The tool checks the commit before it
  * sends anything. The scratch org is created from the Dev Hub with the definition the codebase holds for one: the file
  * `definitionFile` of its package folder in `sfdx-project.json`, else `config/project-scratch-def.json`. It is asked
- * for one day, without a namespace, and is deleted at the end, also after a failure. If the tool is stopped from
- * outside, the org ends with its day.
+ * for one day, without a namespace, and is deleted at the end, also after a failure: the tool waits 20 minutes at most
+ * for the org, 20 for the deploy and 30 for the snapshot, and logs in to the Dev Hub again for the delete, as the
+ * session of the first login can have expired. If the tool is stopped from outside, the org ends with its day.
  *
  * The Dev Hub is logged in to with its key, as the test org is. The scratch org is created by the Salesforce library
  * as the Salesforce CLI creates one (`scratchOrgCreate` of `@salesforce/core`), with the app of Salesforce for the
@@ -23,7 +24,7 @@
  * every org. Of any other component only how its name is built is shown, as for the test org.
  *
  * The step fails when the codebase is not at its commit, when the scratch org is not created, when the deploy or the
- * snapshot does not end well, when the Dev Hub does not delete the org, when nothing was compared, and when the
+ * snapshot does not end well or in time, when the Dev Hub does not delete the org, when nothing was compared, and when the
  * analysis missed a reference that Salesforce reports. A component of the codebase that the snapshot lacks is a
  * warning.
  *
@@ -31,7 +32,16 @@
  *   node --no-warnings packages/engine/test/live/deploy-codebase.ts nebula-logger
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import type { SourceComponent } from '@salesforce/source-deploy-retrieve';
@@ -62,6 +72,13 @@ const CREATE_MINUTES = 20;
 const DURATION_DAYS = 1;
 /** How many components that did not come back are named at most. */
 const MISSING_SHOWN = 20;
+/**
+ * How long the snapshot of the scratch org is waited for, so that the org is deleted before the workflow stops the step:
+ * the step has 90 minutes, of which the creation and the deploy take 20 each at most.
+ */
+const SNAPSHOT_MS = 30 * 60_000;
+/** How long a snapshot that was not waited for may still take to end after the org is deleted. */
+const ABANDONED_MS = 60_000;
 
 /** The app of Salesforce the signup of a scratch org can use, and where it sends the login (decision record 0181). */
 const SIGNUP_APP = {
@@ -173,8 +190,9 @@ export function definitionLine(log: PublicLog, project: CodebaseProject): string
 
 /** The commit the folder of a codebase is at, and whether a file of it differs from that commit. */
 function checkout(folder: string): { readonly commit: string | null; readonly clean: boolean } {
-  // Git is started without the variables of a repository it may run for, as the script that fetched the codebase does.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
+  // Git is started without the variables of a repository it may run for, as the script that fetched the codebase does,
+  // and without those of the logins.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:GIT|ORGLENS)_/i.test(name)));
   const git = (...args: string[]): { ok: boolean; out: string } => {
     const result = spawnSync('git', ['-C', folder, ...args], { encoding: 'utf8', env });
     return { ok: result.status === 0, out: result.stdout.trim() };
@@ -186,17 +204,26 @@ function checkout(folder: string): { readonly commit: string | null; readonly cl
 
 const WORD = /[A-Za-z_][A-Za-z0-9_]*/g;
 
-/** Every word of the paths and the files of the folders of a codebase that are deployed, in lower case. */
+/**
+ * Every word of the paths and the files of the folders of a codebase that are deployed, in lower case. A file that is
+ * no text, such as an image, gives the words of its path only.
+ */
 export function codebaseWords(codebase: Codebase): Set<string> {
   const words = new Set<string>();
+  const text = new TextDecoder('utf-8', { fatal: true });
   const walk = (dir: string, prefix: string): void => {
     for (const name of readdirSync(dir).sort()) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path, `${prefix}${name}/`);
       else {
-        for (const [word] of `${prefix}${name} ${readFileSync(path, 'utf8')}`.matchAll(WORD)) {
-          words.add(word.toLowerCase());
+        let content = '';
+        try {
+          const read = text.decode(readFileSync(path));
+          if (!read.includes('\0')) content = read;
+        } catch {
+          // Not a text.
         }
+        for (const [word] of `${prefix}${name} ${content}`.matchAll(WORD)) words.add(word.toLowerCase());
       }
     }
   };
@@ -302,16 +329,24 @@ const STAGES: ReadonlySet<string> = new Set([
   'done',
 ]);
 
-/** Creates a scratch org through the Salesforce library, as `sf org create scratch` does. */
-async function createScratchOrg(
+/** The Salesforce library, as `sources/library.ts` loads it. */
+type CoreLibrary = Awaited<ReturnType<typeof loadCore>>;
+
+/**
+ * Creates a scratch org through the Salesforce library, as `sf org create scratch` does. A test hands in a stand-in of
+ * the library as `library`.
+ */
+export async function createScratchOrg(
   hub: OrgSession,
   definition: Json,
   apiVersion: string | null,
   signedUp: (username: string) => void,
   stage: (stage: string) => void,
+  library?: CoreLibrary,
 ): Promise<string> {
-  const core = await loadCore();
-  // The session of the login with the key, for an org the library takes as a Dev Hub without asking the org.
+  const core = library ?? (await loadCore());
+  // The session of the login with the key, for an org the library takes as a Dev Hub without asking the org, with the
+  // version of the API the login found, so that the library does not ask the org for its versions again.
   const authInfo = await core.AuthInfo.create({
     accessTokenOptions: {
       accessToken: hub.connection.accessToken ?? '',
@@ -321,20 +356,22 @@ async function createScratchOrg(
       orgId: hub.orgId,
       isDevHub: true,
       namespacePrefix: null,
+      instanceApiVersion: hub.apiVersion,
+      instanceApiVersionLastRetrieved: new Date().toISOString(),
     },
   });
   const connection = await core.Connection.create({ authInfo, connectionOptions: { version: hub.apiVersion } });
   const hubOrg = await core.Org.create({ connection });
   const before = Object.fromEntries(Object.keys(SIGNUP_APP).map((name) => [name, process.env[name]]));
-  Object.assign(process.env, SIGNUP_APP);
   const lifecycle = core.Lifecycle.getInstance();
-  lifecycle.on(core.scratchOrgLifecycleEventName, (event: { stage?: unknown; scratchOrgInfo?: unknown }) => {
-    if (typeof event.stage === 'string') stage(event.stage);
-    const user = isObject(event.scratchOrgInfo) ? event.scratchOrgInfo['SignupUsername'] : undefined;
-    if (typeof user === 'string' && user !== '') signedUp(user);
-    return Promise.resolve();
-  });
   try {
+    Object.assign(process.env, SIGNUP_APP);
+    lifecycle.on(core.scratchOrgLifecycleEventName, (event: { stage?: unknown; scratchOrgInfo?: unknown }) => {
+      if (typeof event.stage === 'string') stage(event.stage);
+      const user = isObject(event.scratchOrgInfo) ? event.scratchOrgInfo['SignupUsername'] : undefined;
+      if (typeof user === 'string' && user !== '') signedUp(user);
+      return Promise.resolve();
+    });
     const result = await core.scratchOrgCreate({
       hubOrg,
       orgConfig: definition,
@@ -384,16 +421,28 @@ export async function removeScratchOrg(hub: OrgSession, username: string): Promi
 /** The scratch orgs of the Dev Hub, through the Salesforce library. */
 export const DEV_HUB_SCRATCH_ORGS: ScratchOrgs = { create: createScratchOrg, remove: removeScratchOrg };
 
-/** The code of a failed signup, such as `C-1016`, where the library names one in what it advises. Nothing else of it. */
-function signupCode(error: unknown): string | null {
+/** The form of a code of a failed signup, such as `C-1016`. */
+const SIGNUP_CODE = '([A-Z]{1,2}-\\d{4})';
+/** The message the library gives a failed signup whose code it does not know, whole (`SignupFailedError`). */
+const UNKNOWN_SIGNUP = new RegExp(`^The request to create a scratch org failed with error code: ${SIGNUP_CODE}\\.$`);
+
+/**
+ * The code of a failed signup where the library names one in what it advises, or in the one message it gives a code it
+ * does not know. Nothing else of it.
+ */
+export function signupCode(error: unknown): string | null {
   const actions = (error as { actions?: unknown } | null)?.actions;
-  if (!Array.isArray(actions)) return null;
-  for (const action of actions) {
-    const code =
-      typeof action === 'string' ? /\berror code ([A-Z]{1,2}-\d{4})\.?$/.exec(action.trim())?.[1] : undefined;
-    if (code !== undefined) return code;
+  if (Array.isArray(actions)) {
+    for (const action of actions) {
+      const code =
+        typeof action === 'string'
+          ? new RegExp(`\\berror code ${SIGNUP_CODE}\\.?$`).exec(action.trim())?.[1]
+          : undefined;
+      if (code !== undefined) return code;
+    }
   }
-  return null;
+  const message = error instanceof Error ? error.message : undefined;
+  return (message === undefined ? undefined : UNKNOWN_SIGNUP.exec(message)?.[1]) ?? null;
 }
 
 const plural = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
@@ -453,6 +502,8 @@ export async function crossCheckCodebase(
     tmp?: string;
     pollMs?: number;
     deployMs?: number;
+    /** How long the snapshot is waited for. Default: 30 minutes. */
+    snapshotMs?: number;
     codebase?: Codebase;
     scratchOrgs?: ScratchOrgs;
   } = {},
@@ -515,12 +566,21 @@ export async function crossCheckCodebase(
   if (env === undefined) return;
   const scratchOrgs = options.scratchOrgs ?? DEV_HUB_SCRATCH_ORGS;
 
-  // The library keeps its logins in the home folder. This one is the tool's own and goes when the tool ends, also
-  // when the process ends on the way. The engine looks for logins there too.
-  const home = mkdtempSync(join(options.tmp ?? tmpdir(), 'orglens-scratch-home-'));
-  const work = mkdtempSync(join(options.tmp ?? tmpdir(), 'orglens-scratch-'));
+  // The library keeps its logins in the home folder: of the Dev Hub, with its session, and of the scratch org. This one
+  // is the tool's own and goes when the tool ends, also where the process exits on the way. A signal that stops the
+  // process leaves it in the temporary folder of the runner. The engine looks for logins there too.
+  const own = mkdtempSync(join(options.tmp ?? tmpdir(), 'orglens-scratch-'));
+  const home = join(own, 'home');
+  const work = join(own, 'work');
+  // A home folder that holds no login, for the login to the Dev Hub before the delete (`freshHub`).
+  const later = join(own, 'later');
+  for (const dir of [home, work, later]) mkdirSync(dir);
   const remove = (): void => {
-    for (const dir of [home, work]) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    try {
+      rmSync(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    } catch {
+      // What is left is in the temporary folder of the system.
+    }
   };
   process.once('exit', remove);
   const homeBefore = { HOME: process.env['HOME'], USERPROFILE: process.env['USERPROFILE'] };
@@ -532,6 +592,8 @@ export async function crossCheckCodebase(
   // What the snapshot is told: nothing of OrgLens, so that it logs in with the login the library saved.
   const plainEnv = Object.fromEntries(Object.entries(process.env).filter(([variable]) => !/^ORGLENS_/i.test(variable)));
 
+  // A snapshot that was not waited for, which the end of the step waits for a little.
+  let abandoned: Promise<unknown> = Promise.resolve();
   const started = Date.now();
   const after = (): string => `After ${seconds(Date.now() - started)} s`;
   try {
@@ -545,12 +607,13 @@ export async function crossCheckCodebase(
     log.forbid(hub.instanceUrl, hub.orgId, hub.orgId.slice(0, 15), hub.username);
     log.say(`${after()}: logged in to the Dev Hub, with API version ${log.version(hub.apiVersion) ?? 'unknown'}.`);
 
+    // The first user the library names is the one the org is deleted by. Each one is never printed.
     let user: string | undefined;
     const signedUp = (username: string): void => {
-      if (user !== undefined) return;
-      user = username;
       log.forbid(username);
+      user ??= username;
     };
+    let created = false;
     const stages = new Set<string>();
     const stage = (name: string): void => {
       if (!STAGES.has(name) || stages.has(name)) return;
@@ -570,6 +633,7 @@ export async function crossCheckCodebase(
         return;
       }
       signedUp(username);
+      created = true;
       let scratch: OrgSession;
       try {
         scratch = await connectToOrg(SCRATCH, username, plainEnv);
@@ -591,7 +655,37 @@ export async function crossCheckCodebase(
       for (const line of outcome.lines) log.say(line);
       log.say(`${after()}: ${what} is in the scratch org. No Apex test was run.`);
 
-      await snapshotLines(log, codebase.name, work, plainEnv, username, sent.components, named, after);
+      const snapshotMs = options.snapshotMs ?? SNAPSHOT_MS;
+      let listening = true;
+      const snapshot = snapshotLines(
+        until(log, () => listening),
+        codebase.name,
+        work,
+        plainEnv,
+        username,
+        sent.components,
+        named,
+        after,
+      );
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<'late'>((resolve) => {
+        timer = setTimeout(() => {
+          resolve('late');
+        }, snapshotMs);
+      });
+      try {
+        if ((await Promise.race([snapshot, late])) === 'late') {
+          // It goes on until the org is deleted, says nothing more, and is waited for a little after that, before its
+          // folder goes.
+          listening = false;
+          abandoned = snapshot.catch(() => undefined);
+          log.fail([
+            `The snapshot of the scratch org did not end within ${String(Math.round(snapshotMs / 60_000))} minutes. It was not waited for, so that the org is deleted before the step is stopped.`,
+          ]);
+        }
+      } finally {
+        clearTimeout(timer);
+      }
     } finally {
       if (user === undefined) {
         log.say(
@@ -599,11 +693,14 @@ export async function crossCheckCodebase(
         );
       } else {
         try {
-          const removed = await scratchOrgs.remove(hub, user);
+          const removed = await scratchOrgs.remove(await freshHub(log, hub, env, later), user);
           log.say(
             removed === 'deleted'
               ? `${after()}: the scratch org is deleted.`
-              : `${after()}: the Dev Hub holds no active scratch org of the user it named, so nothing was deleted.`,
+              : `${after()}: the Dev Hub holds no active scratch org of the user it named, so nothing was deleted.` +
+                  (created
+                    ? ''
+                    : ` An org that becomes active after all ends after ${plural(DURATION_DAYS, 'day', 'days')}.`),
           );
         } catch (error) {
           log.fail([
@@ -618,8 +715,63 @@ export async function crossCheckCodebase(
       if (value === undefined) Reflect.deleteProperty(process.env, variable);
       else process.env[variable] = value;
     }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      abandoned,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, ABANDONED_MS);
+      }),
+    ]);
+    clearTimeout(timer);
     process.off('exit', remove);
     remove();
+  }
+}
+
+/** The log, as long as the step listens: a snapshot that was not waited for says nothing after that. */
+function until(log: PublicLog, listening: () => boolean): PublicLog {
+  return Object.assign(Object.create(log) as PublicLog, {
+    say: (line: string): void => {
+      if (listening()) log.say(line);
+    },
+    fail: (lines: readonly string[]): void => {
+      if (listening()) log.fail(lines);
+    },
+  });
+}
+
+/**
+ * The Dev Hub for the delete: a new login with its key, since the session of the first can have expired while the
+ * codebase was deployed and read, or that session where the new login fails. The new login is made from a home folder
+ * that holds no login, as the library saved one of the Dev Hub in the home folder of the step, and a login with the key
+ * refuses a user who has one there.
+ */
+async function freshHub(
+  log: PublicLog,
+  hub: OrgSession,
+  env: Readonly<Record<string, string | undefined>>,
+  home: string,
+): Promise<OrgSession> {
+  const before = { HOME: process.env['HOME'], USERPROFILE: process.env['USERPROFILE'] };
+  process.env['HOME'] = home;
+  process.env['USERPROFILE'] = home;
+  try {
+    const fresh = await connectToOrg(DEV_HUB, undefined, env);
+    log.forbid(fresh.instanceUrl, fresh.orgId, fresh.orgId.slice(0, 15), fresh.username);
+    return fresh;
+  } catch (error) {
+    for (const line of failureLines(
+      log,
+      'The second login to the Dev Hub, for the delete, failed, so the first is used',
+      error,
+    ))
+      log.say(line);
+    return hub;
+  } finally {
+    for (const [variable, value] of Object.entries(before)) {
+      if (value === undefined) Reflect.deleteProperty(process.env, variable);
+      else process.env[variable] = value;
+    }
   }
 }
 

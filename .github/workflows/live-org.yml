@@ -95,8 +95,9 @@ name: Live org
 #           reference Salesforce reports. The test org plays no part.
 #
 # The steps run in this order: dev hub, deploy, draft, read, refresh, chunks, probe, access, dates, validate,
-# codebases. A step that fails ends the run, but for the second codebase, which is cross-checked also where the first
-# failed.
+# codebases, and the codebases are fetched before any login. A step that fails ends the run, but for the login to the
+# Dev Hub and the steps of the codebases, which need neither the test org nor each other: they run also where the login
+# to the test org failed, and the second codebase is cross-checked also where the first failed.
 #
 # The secrets belong to the environment "live-org", which hands them only to
 # a run from the branch "main". The log of this workflow can be read by
@@ -324,14 +325,15 @@ jobs:
         run: node --no-warnings packages/engine/test/live/validate-changes.ts
       # Each codebase goes to a scratch org of its own, which the tool deletes when it ends, also after a failure
       # (decision records 0147 and 0182). Only these steps and the login to the Dev Hub get its secrets. The tool
-      # waits 20 minutes at most for the org and 20 for the deploy. A scratch org that a cancelled run leaves behind
-      # ends after a day. The two steps need the codebases and the Dev Hub, not the test org, and the second runs also
-      # where the first failed.
+      # waits 20 minutes at most for the org, 20 for the deploy and 30 for the snapshot, and then deletes the org, so
+      # that it ends before its limit of 90 minutes. A scratch org that a cancelled run leaves behind ends after a day.
+      # The two steps need the codebases and the Dev Hub, not the test org, and the second runs also where the first
+      # failed.
       - name: Cross-check apex-recipes on a scratch org
         if: >-
           ${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'codebases') &&
           steps.codebases.outcome == 'success' && steps.dev-hub.outcome == 'success' }}
-        timeout-minutes: 75
+        timeout-minutes: 90
         env:
           ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}
           ORGLENS_JWT_DEV_HUB_USERNAME: ${{ secrets.ORGLENS_DEV_HUB_USERNAME }}
@@ -343,7 +345,7 @@ jobs:
         if: >-
           ${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'codebases') &&
           steps.codebases.outcome == 'success' && steps.dev-hub.outcome == 'success' }}
-        timeout-minutes: 75
+        timeout-minutes: 90
         env:
           ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}
           ORGLENS_JWT_DEV_HUB_USERNAME: ${{ secrets.ORGLENS_DEV_HUB_USERNAME }}

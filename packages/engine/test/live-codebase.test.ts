@@ -6,7 +6,7 @@
  * The fixture project stands in for the codebase, in a Git repository of the test.
  */
 import { generateKeyPairSync } from 'node:crypto';
-import { cpSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -24,9 +24,12 @@ import {
   codebaseNames,
   codebaseOf,
   codebaseProject,
+  codebaseWords,
+  createScratchOrg,
   crossCheckCodebase,
   definitionLine,
   removeScratchOrg,
+  signupCode,
   type Codebase,
   type ScratchOrgs,
 } from './live/deploy-codebase.ts';
@@ -129,6 +132,8 @@ const collected = (): { log: PublicLog; text: () => string } => {
 interface Asked {
   readonly created: { definition: unknown; apiVersion: string | null; hub: string }[];
   readonly removed: { username: string; hub: string }[];
+  /** The session of the Dev Hub each was asked with, in the order they were asked. */
+  readonly sessions: string[];
 }
 
 /**
@@ -137,12 +142,19 @@ interface Asked {
  * after the user is named, and `failRemove` fails the deletion.
  */
 function standIns(
-  options: { failCreate?: 'before' | 'after'; failRemove?: boolean; removed?: 'deleted' | 'none' } = {},
+  options: {
+    failCreate?: 'before' | 'after';
+    failRemove?: boolean;
+    removed?: 'deleted' | 'none';
+    /** The key of the Dev Hub stops working once the org is created. */
+    keyRevoked?: boolean;
+  } = {},
 ): { orgs: ScratchOrgs; asked: Asked } {
-  const asked: Asked = { created: [], removed: [] };
+  const asked: Asked = { created: [], removed: [], sessions: [] };
   const orgs: ScratchOrgs = {
     create: async (session: OrgSession, definition, apiVersion, signedUp, stage) => {
       asked.created.push({ definition, apiVersion, hub: session.orgId });
+      asked.sessions.push(session.connection.accessToken ?? '');
       stage('prepare request');
       stage('send request');
       if (options.failCreate === 'before') throw Object.assign(new Error('refused'), { name: 'SignupRefused' });
@@ -167,10 +179,12 @@ function standIns(
       });
       stage('authenticate');
       stage('done');
+      if (options.keyRevoked === true) hub.key = null;
       return SCRATCH_USER;
     },
     remove: (session, username) => {
       asked.removed.push({ username, hub: session.orgId });
+      asked.sessions.push(session.connection.accessToken ?? '');
       if (options.failRemove === true) return Promise.reject(new Error('not deleted'));
       return Promise.resolve(options.removed ?? 'deleted');
     },
@@ -306,6 +320,14 @@ describe('the step "codebases"', () => {
     const { orgs, asked } = standIns();
     const of = codebase();
     const homeBefore = homedir();
+    const variables = [
+      'HOME',
+      'USERPROFILE',
+      'SF_USE_GENERIC_UNIX_KEYCHAIN',
+      'SF_SCRATCH_SIGNUP_CONNECTED_APP',
+      'SF_SCRATCH_SIGNUP_CALLBACK_URL',
+    ];
+    const before = variables.map((name) => process.env[name]);
     const { log, text } = collected();
     await crossCheckCodebase(log, 'billing-sfdx', stepOptions(orgs, of));
     expect(log.failed, text()).toBe(false);
@@ -335,6 +357,9 @@ describe('the step "codebases"', () => {
     // The Dev Hub was asked for one org, with the definition the codebase holds, and asked to delete that one.
     expect(asked.created).toEqual([{ definition: DEFINITION, apiVersion: '65.0', hub: HUB_ID }]);
     expect(asked.removed).toEqual([{ username: SCRATCH_USER, hub: HUB_ID }]);
+    // The delete logs in to the Dev Hub again, as the session of the first login can have expired by then.
+    expect(asked.sessions).toHaveLength(2);
+    expect(asked.sessions[1]).not.toBe(asked.sessions[0]);
     // The codebase went to the scratch org as one deploy without tests, and nothing went to the Dev Hub.
     expect(metadata.deploys).toHaveLength(1);
     expect(metadata.deploys[0]?.options).toEqual({
@@ -345,6 +370,7 @@ describe('the step "codebases"', () => {
     expect(hub.requests.some((request) => request.path.startsWith('/services/Soap/m/'))).toBe(false);
     // The home folder of the step, with the login of the scratch org, is gone, and the process has its own again.
     expect(homedir()).toBe(homeBefore);
+    expect(variables.map((name) => process.env[name])).toEqual(before);
   });
 
   it('deletes the scratch org also where the deploy fails, and names only what is of the codebase', async () => {
@@ -411,6 +437,22 @@ describe('the step "codebases"', () => {
     );
   });
 
+  it('deletes the org with the first session of the Dev Hub where the login before the delete fails', async () => {
+    const { orgs, asked } = standIns({ keyRevoked: true });
+    const { log, text } = collected();
+    await crossCheckCodebase(log, 'billing-sfdx', stepOptions(orgs));
+    expect(log.failed, text()).toBe(false);
+    const lines = timeless(text()).split('\n');
+    expect(lines.slice(-3)).toEqual([
+      'The second login to the Dev Hub, for the delete, failed, so the first is used: LOGIN_FAILED (JWT_REJECTED).',
+      'The message is not shown here. docs/cli.md lists the codes.',
+      'After N s: the scratch org is deleted.',
+    ]);
+    expect(asked.sessions).toHaveLength(2);
+    expect(asked.sessions[1]).toBe(asked.sessions[0]);
+    expectNoSecret(text());
+  });
+
   it('says so where the Dev Hub holds no active org of the user', async () => {
     const { orgs } = standIns({ removed: 'none' });
     const { log, text } = collected();
@@ -419,6 +461,34 @@ describe('the step "codebases"', () => {
     expect(timeless(text()).split('\n').at(-1)).toBe(
       'After N s: the Dev Hub holds no active scratch org of the user it named, so nothing was deleted.',
     );
+  });
+
+  it('says that an org that was not created may still end with its day where the Dev Hub holds none', async () => {
+    const { orgs } = standIns({ failCreate: 'after', removed: 'none' });
+    const { log, text } = collected();
+    await crossCheckCodebase(log, 'billing-sfdx', stepOptions(orgs));
+    expect(timeless(text()).split('\n').at(-1)).toBe(
+      'After N s: the Dev Hub holds no active scratch org of the user it named, so nothing was deleted. An org that becomes active after all ends after 1 day.',
+    );
+  });
+
+  it('stops waiting for a snapshot that takes too long, deletes the org, and prints nothing more of the snapshot', async () => {
+    const { orgs, asked } = standIns();
+    const options = { ...stepOptions(orgs), snapshotMs: 1 };
+    const { log, text } = collected();
+    await crossCheckCodebase(log, 'billing-sfdx', options);
+    expect(log.failed).toBe(true);
+    const lines = timeless(text()).split('\n');
+    const late = lines.findIndex((line) =>
+      /^::error::The snapshot of the scratch org did not end within \d+ minutes\. It was not waited for, so that the org is deleted before the step is stopped\.$/.test(
+        line,
+      ),
+    );
+    expect(late, text()).toBeGreaterThan(-1);
+    // After that line only the delete is told, though the snapshot was waited for a little before its folder went.
+    expect(lines.slice(late + 1)).toEqual(['After N s: the scratch org is deleted.']);
+    expect(asked.removed).toHaveLength(1);
+    expect(readdirSync(options.tmp)).toEqual([]);
   });
 
   it('fails where the analysis missed a reference Salesforce reports, and names it as a pair of the codebase', async () => {
@@ -476,5 +546,159 @@ describe('the step "codebases"', () => {
     await crossCheckCodebase(log, 'billing-sfdx', options);
     expect(readdirSync(options.tmp)).toEqual([]);
     expect(existsSync(join(homedir(), '.sfdx', `${SCRATCH_USER}.json`))).toBe(false);
+  });
+});
+
+describe('the words a codebase may be named by', () => {
+  it('are those of its paths and of its files that are texts, not of an image or another file of bytes', () => {
+    const folder = dirs.next();
+    mkdirSync(join(folder, 'src'));
+    writeFileSync(join(folder, 'src', 'readme.txt'), 'Alpha beta_2\n');
+    writeFileSync(
+      join(folder, 'src', 'logo.png'),
+      Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]), Buffer.from(' gamma ')]),
+    );
+    writeFileSync(join(folder, 'src', 'empty.bin'), Buffer.from([0, 0x64, 0x65, 0x6c, 0x74, 0x61]));
+    const words = codebaseWords({ name: 'made-up', folder, commit: '', paths: ['src'] });
+    expect([...words].sort()).toEqual(['alpha', 'beta_2', 'bin', 'empty', 'logo', 'png', 'readme', 'src', 'txt']);
+  });
+});
+
+describe('the code of a failed signup', () => {
+  it('is read from what the library advises, or from its message for a code it does not know, and nothing else', () => {
+    const advised = Object.assign(new Error('Something about the user.'), {
+      actions: ['Try again.', 'See the guide for information on error code C-1016.'],
+    });
+    expect(signupCode(advised)).toBe('C-1016');
+    expect(signupCode(new Error('The request to create a scratch org failed with error code: SH-0001.'))).toBe(
+      'SH-0001',
+    );
+    expect(
+      signupCode(new Error('The request to create a scratch org failed with error code: C-1016. See more.')),
+    ).toBeNull();
+    expect(signupCode(new Error('Failed with error code C-1016.'))).toBeNull();
+    expect(signupCode(Object.assign(new Error('x'), { actions: ['error code of the user name'] }))).toBeNull();
+    expect(signupCode('error code C-1016.')).toBeNull();
+  });
+});
+
+describe('creating a scratch org through the Salesforce library', () => {
+  const EVENT = 'scratchOrgLifecycleEvent';
+  /** A stand-in of the library: what it is asked, and a creation that reports stages and ends as the test says. */
+  function library(fails: boolean) {
+    const listeners = new Map<string, (event: unknown) => Promise<void>>();
+    const asked: { authInfo: unknown[]; created: Record<string, unknown>[]; during: (string | undefined)[] } = {
+      authInfo: [],
+      created: [],
+      during: [],
+    };
+    const hubOrg = { name: 'the hub org' };
+    const core = {
+      AuthInfo: {
+        create: (options: unknown) => {
+          asked.authInfo.push(options);
+          return Promise.resolve({});
+        },
+      },
+      Connection: { create: () => Promise.resolve({}) },
+      Org: { create: () => Promise.resolve(hubOrg) },
+      scratchOrgLifecycleEventName: EVENT,
+      Lifecycle: {
+        getInstance: () => ({
+          on: (name: string, listener: (event: unknown) => Promise<void>) => listeners.set(name, listener),
+          removeAllListeners: (name: string) => listeners.delete(name),
+        }),
+      },
+      scratchOrgCreate: async (options: Record<string, unknown>) => {
+        asked.created.push(options);
+        asked.during.push(
+          process.env['SF_SCRATCH_SIGNUP_CONNECTED_APP'],
+          process.env['SF_SCRATCH_SIGNUP_CALLBACK_URL'],
+        );
+        const emit = listeners.get(EVENT);
+        await emit?.({ stage: 'prepare request' });
+        await emit?.({ stage: 'wait for org', scratchOrgInfo: { SignupUsername: SCRATCH_USER } });
+        if (fails) throw new Error('The scratch org did not complete within 20 minutes');
+        await emit?.({ stage: 'done', scratchOrgInfo: { SignupUsername: SCRATCH_USER } });
+        return { username: SCRATCH_USER };
+      },
+    };
+    return { core: core as unknown as Parameters<typeof createScratchOrg>[5], asked, listeners, hubOrg };
+  }
+  const hubSession = {
+    connection: { accessToken: 'hub-access' },
+    instanceUrl: 'https://hub.example',
+    username: HUB_USER,
+    orgId: HUB_ID,
+    apiVersion: '66.0',
+  } as unknown as OrgSession;
+
+  it('asks for one day, no namespace and the definition, signs up through the app of Salesforce, and cleans up', async () => {
+    const { core, asked, listeners, hubOrg } = library(false);
+    const users: string[] = [];
+    const stages: string[] = [];
+    const before = [process.env['SF_SCRATCH_SIGNUP_CONNECTED_APP'], process.env['SF_SCRATCH_SIGNUP_CALLBACK_URL']];
+    const user = await createScratchOrg(
+      hubSession,
+      DEFINITION,
+      '65.0',
+      (name) => users.push(name),
+      (name) => stages.push(name),
+      core,
+    );
+    expect(user).toBe(SCRATCH_USER);
+    expect(users.every((name) => name === SCRATCH_USER)).toBe(true);
+    expect(stages).toEqual(['prepare request', 'wait for org', 'done']);
+    expect(asked.authInfo).toEqual([
+      {
+        accessTokenOptions: {
+          accessToken: 'hub-access',
+          instanceUrl: 'https://hub.example',
+          loginUrl: 'https://hub.example',
+          username: HUB_USER,
+          orgId: HUB_ID,
+          isDevHub: true,
+          namespacePrefix: null,
+          instanceApiVersion: '66.0',
+          instanceApiVersionLastRetrieved: expect.any(String) as unknown,
+        },
+      },
+    ]);
+    const [options] = asked.created;
+    expect({ ...options, wait: undefined }).toEqual({
+      hubOrg,
+      orgConfig: DEFINITION,
+      durationDays: 1,
+      nonamespace: true,
+      noancestors: true,
+      wait: undefined,
+      apiversion: '65.0',
+      tracksSource: false,
+      setDefault: false,
+    });
+    expect(options?.['wait']).toEqual({ minutes: 20, milliseconds: 20 * 60_000 });
+    expect(asked.during).toEqual(['PlatformCLI', 'http://localhost:1717/OauthRedirect']);
+    expect([process.env['SF_SCRATCH_SIGNUP_CONNECTED_APP'], process.env['SF_SCRATCH_SIGNUP_CALLBACK_URL']]).toEqual(
+      before,
+    );
+    expect(listeners.size).toBe(0);
+  });
+
+  it('names the user as soon as the library reports it, also where the creation fails after that', async () => {
+    const { core, listeners } = library(true);
+    const users: string[] = [];
+    await expect(
+      createScratchOrg(
+        hubSession,
+        DEFINITION,
+        null,
+        (name) => users.push(name),
+        () => undefined,
+        core,
+      ),
+    ).rejects.toThrow(/did not complete/);
+    expect(users).toEqual([SCRATCH_USER]);
+    expect(process.env['SF_SCRATCH_SIGNUP_CONNECTED_APP']).toBeUndefined();
+    expect(listeners.size).toBe(0);
   });
 });
