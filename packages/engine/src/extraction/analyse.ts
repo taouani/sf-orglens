@@ -60,6 +60,7 @@ import { holdsNoContent, readFlow, type FlowReading } from './flows.ts';
 import { buildInvocableActions } from './invocable.ts';
 import {
   apexMethodsOf,
+  readLightningMeta,
   readLightningScript,
   readLightningTemplate,
   resolveApexImports,
@@ -119,14 +120,25 @@ export interface AnalysisOptions {
 const APEX_KINDS: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
 
 /**
- * The types whose files are markup and JavaScript, each with its files of markup and the readers of the two. The
- * markup of an Aura component is the file of a component, an application, an event or an interface, and the file of
- * its design. A Visualforce page is one file of markup, and holds no file of JavaScript.
+ * The types whose files are markup and JavaScript, each with its files of markup and the readers of the two, and the
+ * reader of the file of metadata of a Lightning web component. The markup of an Aura component is the file of a
+ * component, an application, an event or an interface, and the file of its design. A Visualforce page is one file of
+ * markup, and holds no file of JavaScript.
  */
 const MARKUP_READERS = {
-  LightningComponentBundle: { files: /\.html$/, read: readLightningTemplate, script: readLightningScript },
-  AuraDefinitionBundle: { files: /\.(?:cmp|app|evt|intf|design)$/, read: readAuraMarkup, script: readAuraScript },
-  ApexPage: { files: /\.page$/, read: readPage, script: null },
+  LightningComponentBundle: {
+    files: /\.html$/,
+    read: readLightningTemplate,
+    script: readLightningScript,
+    meta: readLightningMeta,
+  },
+  AuraDefinitionBundle: {
+    files: /\.(?:cmp|app|evt|intf|design)$/,
+    read: readAuraMarkup,
+    script: readAuraScript,
+    meta: null,
+  },
+  ApexPage: { files: /\.page$/, read: readPage, script: null, meta: null },
 } as const;
 
 /** Whether a type is one whose files are markup and JavaScript. */
@@ -282,11 +294,11 @@ interface Entry {
   };
   /**
    * Of a Lightning web component, of an Aura component and of a Visualforce page: what each file of its JavaScript
-   * and its markup names.
+   * and its markup names, and the file of metadata of a Lightning web component.
    */
   readonly bundle?: readonly {
     readonly file: string;
-    readonly origin: 'parser:javascript' | 'parser:markup';
+    readonly origin: 'parser:javascript' | 'parser:markup' | 'parser:xml';
     readonly reading: BundleFileReading | AuraFileReading | PageFileReading;
   }[];
 }
@@ -778,11 +790,23 @@ export function analyseSource(
     type: keyof typeof MARKUP_READERS,
     contents: readonly { readonly file: string; readonly bytes: Uint8Array | null }[],
   ): NonNullable<Entry['bundle']> => {
-    const { files, read: readMarkupOf, script: readScriptOf } = MARKUP_READERS[type];
+    const { files, read: readMarkupOf, script: readScriptOf, meta: readMetaOf } = MARKUP_READERS[type];
     // The folder of a Lightning web component is that of its file of metadata. No other type holds a folder.
     const meta = contents.find(({ file }) => file.endsWith('.js-meta.xml'))?.file ?? '';
     const folder = meta.slice(0, meta.lastIndexOf('/') + 1);
-    return contents.flatMap(({ file, bytes }) => {
+    return contents.flatMap(({ file, bytes }): NonNullable<Entry['bundle']> => {
+      if (file === meta && readMetaOf !== null) {
+        // Of the file of metadata only the data sources of properties are read (decision record 0183). It is XML, and
+        // the coverage counts a bundle by its JavaScript and its markup, as before.
+        const document = bytes === null ? null : parse(file, bytes);
+        if (document === null) return [];
+        try {
+          return [{ file, origin: 'parser:xml', reading: readMetaOf(key, file, document) }];
+        } catch (error) {
+          failed(key, type, file, error);
+          return [];
+        }
+      }
       const script = file.endsWith('.js');
       const read = script ? readScriptOf : files.test(file) ? readMarkupOf : null;
       const within = file.startsWith(folder) ? file.slice(folder.length) : file;
@@ -1136,12 +1160,15 @@ export function analyseSource(
           }
         }
         for (const issue of found) issues.push(issue);
-        for (const origin of new Set(entry.bundle.map((one) => one.origin))) {
+        // The file of metadata of a Lightning web component counts for neither (decision record 0183).
+        const counted = entry.bundle.filter((one) => one.origin !== 'parser:xml');
+        for (const origin of new Set(counted.map((one) => one.origin))) {
           analysed.set(origin, (analysed.get(origin) ?? 0) + 1);
         }
-        // A bundle has no attributes of its own. That a reader read a file of it is what its empty set of them says:
-        // the cross-check compares its rows, and the coverage of the snapshot counts it (decision record 0100).
-        return { key, name, definition, attrs: entry.bundle.length > 0 ? {} : null, references };
+        // A bundle has no attributes of its own. That a reader read a file of its JavaScript or its markup is what its
+        // empty set of them says: the cross-check compares its rows, and the coverage of the snapshot counts it
+        // (decision record 0100).
+        return { key, name, definition, attrs: counted.length > 0 ? {} : null, references };
       } catch (error) {
         failed(key, entry.type, entry.bundle[0]?.file ?? null, error);
         return bare;

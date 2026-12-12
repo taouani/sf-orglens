@@ -131,6 +131,15 @@ export interface CrossCheck {
    */
   readonly ofAggregate: readonly CrossCheckPair[];
   /**
+   * Pairs Salesforce reports and the analysis lacks, from a class or a trigger to an object, where the analysis of the
+   * class or the trigger did not follow a relationship because it does not know which object the relationship leads to
+   * (a `PATH_NOT_FOLLOWED` of a relationship), sorted: `AuthSession.LoginHistory.Application` of a query, where no file
+   * or description says where `LoginHistory` leads. The object can be the one at the end of the relationship. Had the
+   * analysis known it, it would have a reference to a field of the object, and the pair would be covered by that part.
+   * They are no issue of the analysis, which warns about the path (decision record 0183).
+   */
+  readonly notFollowed: readonly CrossCheckPair[];
+  /**
    * Pairs the analysis has, of a kind the API is known to report, for which no row was compared, sorted. Either
    * the analysis found a reference that is none, or the API left one out, or the row is one that is missing or
    * could not be matched.
@@ -162,6 +171,12 @@ export interface CrossCheckInput {
    * `FLOW_NEWER_VERSION` says. Of any other flow it holds the version that came for its name, the latest.
    */
   readonly newerVersions: readonly string[];
+  /**
+   * The classes and the triggers whose analysis did not follow a relationship because it does not know which object
+   * the relationship leads to: the components of the warnings `PATH_NOT_FOLLOWED` that name a relationship, as whole
+   * components (decision record 0183). None where it is left out.
+   */
+  readonly notFollowed?: readonly string[];
 }
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -503,11 +518,28 @@ const NO_METADATA: ReadonlySet<string> = new Set(
 /** True for the key of an object Salesforce reports that holds no metadata (decision record 0110). */
 export const holdsNoMetadata = (key: string): boolean => NO_METADATA.has(key);
 
+/** The types whose code is Apex. */
+const APEX_TYPES: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
+
 /** The key of `AggregateResult`, the type of the rows of a query with an aggregate function. */
 const AGGREGATE = buildKey({ type: 'CustomObject', fullName: 'AggregateResult' });
 
 /** The name of a field without its object, from its key: `status__c` of `CustomField:invoice_line__c.status__c`. */
 const fieldOf = (key: string): string => key.slice(key.lastIndexOf('.') + 1);
+
+/**
+ * The components, as whole components, of the warnings `PATH_NOT_FOLLOWED` that name a relationship: the analysis does
+ * not know which object the relationship leads to. A row names a class, not a member of it (decision record 0183).
+ */
+export function relationshipsNotFollowed(issues: readonly AnalysisIssue[]): string[] {
+  const from = new Set<string>();
+  for (const { code, componentKey, details } of issues) {
+    if (code !== 'PATH_NOT_FOLLOWED' || componentKey === null || typeof details?.['relationship'] !== 'string')
+      continue;
+    from.add(whole(componentKey));
+  }
+  return [...from].sort(compare);
+}
 
 /** Compares the rows of the Dependency API with the references of an analysis. */
 export function crossCheck(input: CrossCheckInput): CrossCheck {
@@ -612,6 +644,8 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   const throughLookup: CrossCheckPair[] = [];
   const byApplication: CrossCheckPair[] = [];
   const ofAggregate: CrossCheckPair[] = [];
+  const notFollowed: CrossCheckPair[] = [];
+  const relationshipsNotFollowed = new Set(input.notFollowed ?? []);
   /**
    * The pairs of an object and a page or component that an application assigns to it in an override of an action, as
    * `pairId`. An application can assign several pages to several objects, and each of its pages is taken with each of
@@ -678,6 +712,12 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       byApplication.push(pair);
     } else if (aggregateOf(pair, targets)) {
       ofAggregate.push(pair);
+    } else if (
+      APEX_TYPES.has(typeOf(pair.from)) &&
+      typeOf(pair.to) === 'CustomObject' &&
+      relationshipsNotFollowed.has(pair.from)
+    ) {
+      notFollowed.push(pair);
     } else {
       missed.push(pair);
     }
@@ -714,6 +754,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     throughLookup: throughLookup.sort(byPair),
     byApplication: byApplication.sort(byPair),
     ofAggregate: ofAggregate.sort(byPair),
+    notFollowed: notFollowed.sort(byPair),
     onlyOrgLens: onlyOrgLens.sort(byPair),
     notReported: [...reasons].sort(([a], [b]) => compare(a, b)).map(([reason, pairs]) => ({ reason, pairs })),
   };

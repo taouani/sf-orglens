@@ -743,6 +743,7 @@ function crossCheckLines(report: CoverageReport): string[] {
   const throughLookup = comparison.throughLookup.length;
   const byApplication = comparison.byApplication.length;
   const ofAggregate = comparison.ofAggregate.length;
+  const notFollowed = comparison.notFollowed.length;
   // A pair missed from a type an answer reads only in part is a warning of the analysis, and not an error (decision
   // records 0100 and 0101). The issue says which.
   const warned = new Set(
@@ -775,6 +776,9 @@ function crossCheckLines(report: CoverageReport): string[] {
       ? [
           `counts apart ${String(ofAggregate)} to a field of the object of an aggregate query, which the code does not read`,
         ]
+      : []),
+    ...(notFollowed > 0
+      ? [`counts apart ${String(notFollowed)} to an object behind a relationship that it did not follow`]
       : []),
   ];
   const last = besides.pop() ?? '';
@@ -825,6 +829,12 @@ function crossCheckLines(report: CoverageReport): string[] {
       ofAggregate === 1
         ? 'Salesforce reports this reference to a field of the object of a query with an aggregate function. The code reads a field of the same name through a lookup of that object in a query, and not this field, and it is no error:'
         : 'Salesforce reports these references to fields of the objects of queries with an aggregate function. The code reads a field of the same name through a lookup of that object in a query, and not the field, and they are no error:',
+    ),
+    ...pairLines(
+      comparison.notFollowed,
+      notFollowed === 1
+        ? 'Salesforce reports this reference from a class or a trigger to an object. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, and it is no error:'
+        : 'Salesforce reports these references from classes or triggers to objects. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, and they are no error:',
     ),
     ...pairLines(
       comparison.onlyOrgLens,

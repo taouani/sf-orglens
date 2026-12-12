@@ -2128,7 +2128,8 @@ export function crossCheckLines(
       `gives nothing on purpose for ${String(comparison.noMetadata.length)} to a type of Apex that holds no metadata, ` +
       `has ${String(comparison.throughLookup.length)} from a flow through a lookup field that leads to the object, ` +
       `has ${String(comparison.byApplication.length)} from an object to a page through an application that assigns it, ` +
-      `counts apart ${String(comparison.ofAggregate.length)} to a field of the object of an aggregate query, which the code does not read, and missed ${String(comparison.missed.length)}.`,
+      `counts apart ${String(comparison.ofAggregate.length)} to a field of the object of an aggregate query, which the code does not read, ` +
+      `counts apart ${String(comparison.notFollowed.length)} to an object behind a relationship that it did not follow, and missed ${String(comparison.missed.length)}.`,
   );
 
   const list = (pairs: readonly CrossCheckPair[], what: string, describe = false): void => {
@@ -2169,6 +2170,9 @@ export function crossCheckLines(
   // A pair to a field of the object of a query with an aggregate function, whose name the query reads through a
   // relationship (decision record 0172).
   list(comparison.ofAggregate, 'of an aggregate query');
+  // A pair from a class or a trigger to an object, behind a relationship whose end the analysis does not know (decision
+  // record 0183).
+  list(comparison.notFollowed, 'not followed');
   list(comparison.missed, 'missed', true);
   log.say(
     `References of the analysis of a kind Salesforce reports, for which it has no row: ${String(comparison.onlyOrgLens.length)}.`,

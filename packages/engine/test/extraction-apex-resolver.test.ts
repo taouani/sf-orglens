@@ -16,7 +16,7 @@ import type { ObjectDescription } from '../src/sources/describe.ts';
 import { readFolders } from '../src/sources/folder.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
 import { FIXTURES_DIR, loadAnswerKey, ofMetadata, tierInRepository as repositoryTier } from './helpers/answer-key.ts';
-import { ApexSource, viaOf } from './helpers/written-source.ts';
+import { ApexSource, viaOf, xml } from './helpers/written-source.ts';
 
 /** The ways of naming a target that this part of the resolver reads. */
 const VIAS: ReadonlySet<string> = new Set(['field', 'token', 'dml', 'soql', 'sosl', 'call', 'new']);
@@ -1782,6 +1782,58 @@ describe('the resolver of Apex', () => {
       `${from} 29:64 ${to('text(string)')} call confirmed`,
     ]);
     expect(analysis.issues).toEqual([]);
+  });
+
+  it('refers to the DataWeave resource a new makes the script of, and to the sharing reason a token names (decision record 0183)', () => {
+    const analysis = analysed((source) => {
+      const script = source.file('dw/Lantern.dwl', '%dw 2.0\noutput application/json\n---\npayload\n');
+      const meta = source.file('dw/Lantern.dwl-meta.xml', xml('DataWeaveResource', '<apiVersion>65.0</apiVersion>'));
+      source.listed.push({ type: 'DataWeaveResource', fullName: 'Lantern', files: [meta, script] });
+      const reason = source.file(
+        'objects/Invoice__c/sharingReasons/Keeper__c.sharingReason-meta.xml',
+        xml('SharingReason', '<label>Keeper</label>'),
+      );
+      source.listed.push({ type: 'SharingReason', fullName: 'Invoice__c.Keeper__c', files: [reason] });
+      source.apexClass(
+        'Lights',
+        code(
+          'public class Lights {',
+          '    public static Object run() {',
+          '        DataWeave.Script one = new DataWeaveScriptResource.Lantern();',
+          '        DataWeave.Script two = new dataweavescriptresource.Wick();',
+          '        return one.execute(new Map<String, Object>()).getValue();',
+          '    }',
+          '    public static Invoice__Share share(Id invoice, Id user) {',
+          '        Invoice__Share given = new Invoice__Share(ParentId = invoice, UserOrGroupId = user);',
+          '        given.RowCause = Schema.Invoice__Share.RowCause.Keeper__c;',
+          '        Object manual = Invoice__Share.RowCause.Manual;',
+          '        Object other = Invoice__Share.RowCause.Wick__c;',
+          '        Object packaged = ns__Invoice__Share.RowCause.ns__Keeper__c;',
+          '        return given;',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const ours = said(analysis).filter(
+      (line) => / (?:new|token) /.test(line) && !/\[(?:ns__)?Invoice__Share\]/.test(line),
+    );
+    expect(ours).toEqual([
+      // The script of a resource is a type Salesforce makes for it, which it checks when it saves the code. The
+      // reference stands where the type does.
+      '3:36 references DataWeaveResource:lantern [Lantern] new confirmed resolved',
+      '4:36 references null [Wick] new probable unresolved',
+      // `RowCause` is a field of the share, which no file defines.
+      '9:48 references null [RowCause] token probable unresolved of Invoice__Share',
+      '9:57 references SharingReason:invoice__c.keeper__c [Keeper__c] token confirmed resolved',
+      // A reason of Salesforce, such as `Manual`, is no component.
+      '10:40 references null [RowCause] token probable unresolved of Invoice__Share',
+      '11:39 references null [RowCause] token probable unresolved of Invoice__Share',
+      '11:48 references null [Wick__c] token probable unresolved',
+      // A share and a reason of a package are of the package.
+      '12:46 references CustomField:ns__invoice__share.rowcause [RowCause] token probable external',
+      '12:55 references SharingReason:ns__invoice__c.ns__keeper__c [ns__Keeper__c] token probable external',
+    ]);
   });
 
   it('refers to a custom label and a Visualforce page the code names, also of a package, unless the code hides them', () => {

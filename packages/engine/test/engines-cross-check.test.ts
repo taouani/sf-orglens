@@ -13,10 +13,11 @@ import {
   crossCheck,
   crossCheckIssues,
   flowsNotNamed,
+  relationshipsNotFollowed,
   versionMatcher,
   type CrossCheckInput,
 } from '../src/engines/cross-check.ts';
-import type { AnalysedComponent } from '../src/extraction/analysed.ts';
+import type { AnalysedComponent, AnalysisIssue } from '../src/extraction/analysed.ts';
 import type { DependencyEnd, DependencyRow } from '../src/sources/dependency-api.ts';
 import type { ListedId } from '../src/store/dependencies.ts';
 
@@ -160,6 +161,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       throughLookup: [],
       byApplication: [],
       ofAggregate: [],
+      notFollowed: [],
       onlyOrgLens: [],
       notReported: [],
     });
@@ -479,7 +481,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.noMetadata.length +
           result.throughLookup.length +
           result.byApplication.length +
-          result.ofAggregate.length,
+          result.ofAggregate.length +
+          result.notFollowed.length,
       ).toBe(result.pairs);
       expect(crossCheckIssues(result, [...TYPES, 'Flow']).map(({ details }) => details)).toEqual([
         { from: REMIND, to: RULES, origin: 'dependency-api' },
@@ -1022,7 +1025,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.noMetadata.length +
           result.throughLookup.length +
           result.byApplication.length +
-          result.ofAggregate.length,
+          result.ofAggregate.length +
+          result.notFollowed.length,
       ).toBe(result.pairs);
       // Only the pair of the page and the object the application does not join is an issue.
       expect(crossCheckIssues(result, WITH_APPLICATIONS).map(({ details }) => details)).toEqual([
@@ -1338,7 +1342,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.noMetadata.length +
           result.throughLookup.length +
           result.byApplication.length +
-          result.ofAggregate.length,
+          result.ofAggregate.length +
+          result.notFollowed.length,
       ).toBe(result.pairs);
       // Only the pair to another standard object is an issue.
       expect(crossCheckIssues(result, TYPES).map(({ details }) => details)).toEqual([
@@ -1461,6 +1466,73 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       );
       expect(bundle).toMatchObject({ ofAggregate: [], missed: [{ from: SUMMARY, to: PAYMENT_AMOUNT }] });
     });
+
+    it('counts apart an object behind a relationship that a class or a trigger did not follow (decision record 0183)', () => {
+      const HISTORY = key('CustomObject', 'LoginHistory');
+      // `AuthSession.LoginHistory.Application` of a query: nothing says where `LoginHistory` leads, and the analysis
+      // warns about the path of a member of the class, which a row does not name.
+      const sessions = member(SERVICE, 'sessions');
+      const rows = [
+        row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'LoginHistory')),
+        row(end('ApexClass', 'InvoiceService'), end('CustomField', 'Invoice__c.Status__c')),
+        row(end('ApexTrigger', 'AccountTrigger'), end('CustomObject', 'LoginHistory')),
+        row(end('LightningComponentBundle', 'summary'), end('CustomObject', 'LoginHistory')),
+      ];
+      const components = [
+        component(SERVICE, {}),
+        component(sessions, {}),
+        component(TRIGGER, {}),
+        component(SUMMARY, {}),
+      ];
+      const notFollowed = [SERVICE, TRIGGER, SUMMARY];
+      const result = crossCheck({
+        ...input(rows, components),
+        analysedTypes: [...TYPES, 'ApexClass', 'ApexTrigger', 'LightningComponentBundle'],
+        notFollowed,
+      });
+      expect(result).toMatchObject({
+        pairs: 4,
+        notFollowed: [
+          { from: SERVICE, to: HISTORY },
+          { from: TRIGGER, to: HISTORY },
+        ],
+        // Not a field, which the path would name, and not from a type whose code is not Apex.
+        missed: [
+          { from: SERVICE, to: STATUS },
+          { from: SUMMARY, to: HISTORY },
+        ],
+      });
+      expect(crossCheckIssues(result, TYPES).map(({ details }) => details)).toEqual([
+        { from: SERVICE, to: STATUS, origin: 'dependency-api' },
+        { from: SUMMARY, to: HISTORY, origin: 'dependency-api' },
+      ]);
+      // Without such a warning, the pairs stay missed.
+      expect(compare(rows, components)).toMatchObject({ notFollowed: [], missed: { length: 4 } });
+
+      // The classes and the triggers come from the warnings of the analysis that name a relationship, as whole
+      // components: the warning of a path a text holds names none.
+      const warning = (componentKey: string | null, details: Record<string, JsonValue>): AnalysisIssue => ({
+        severity: 'warning',
+        code: 'PATH_NOT_FOLLOWED',
+        message: 'A path was not followed.',
+        componentKey,
+        details,
+      });
+      expect(
+        relationshipsNotFollowed([
+          warning(sessions, { relationship: 'LoginHistory', notFollowed: ['Application'], endsAt: 'field' }),
+          warning(member(SERVICE, 'other'), {
+            relationship: 'LoginHistory',
+            notFollowed: ['Browser'],
+            endsAt: 'field',
+          }),
+          warning(TRIGGER, { relationship: 'Owner', notFollowed: ['Name'], endsAt: 'field', via: 'text' }),
+          warning(member(HANDLER, 'run'), { notFollowed: [], endsAt: 'object', via: 'text' }),
+          warning(null, { relationship: 'LoginHistory' }),
+          { ...warning(member(ACCOUNT_HANDLER, 'run'), { relationship: 'LoginHistory' }), code: 'FIELD_NOT_DESCRIBED' },
+        ]),
+      ).toEqual([SERVICE, TRIGGER]);
+    });
   });
 
   it('adds up: every row is counted once, and every pair is agreed, covered, missed or counted apart', () => {
@@ -1485,7 +1557,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         result.noMetadata.length +
         result.throughLookup.length +
         result.byApplication.length +
-        result.ofAggregate.length,
+        result.ofAggregate.length +
+        result.notFollowed.length,
     ).toBe(result.pairs);
     expect(result).toMatchObject({ pairs: 3, agreed: 1, coveredByPart: 1, missed: [{ from: POSITIVE, to: STATUS }] });
     // The same rows in another order give the same result.

@@ -120,6 +120,11 @@ export interface ApexSchema {
   /** The Visualforce page `name`, which has the prefix of its package where it is of one. */
   page(name: string): Checked;
   /**
+   * A component of the type `type`, by its whole name: a DataWeave resource, or a sharing reason by the name of its
+   * object and its own (decision record 0183).
+   */
+  component(type: string, name: string): Checked;
+  /**
    * The texts that the field `field` of records of the custom metadata type `type` holds: of the records named
    * `names`, which can be none, or of every record of the type that the snapshot holds. `null` among the names is a
    * record that is none of the snapshot. `undefined` where the field holds no text by its file, or the snapshot holds
@@ -309,6 +314,7 @@ export function buildApexSchema(
     credential: (name) => componentOf(model, 'NamedCredential', name),
     label: (name) => componentOf(model, 'CustomLabel', name),
     page: (name) => componentOf(model, 'ApexPage', name),
+    component: (type, name) => componentOf(model, type, name),
     held: (type, field, names) => {
       const records = held.records.get(foldName(type));
       if (records === undefined || !holdsText(model.facts(type, field))) return undefined;

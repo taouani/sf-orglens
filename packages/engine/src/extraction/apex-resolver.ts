@@ -105,6 +105,12 @@ import {
 import type { Target } from './model.ts';
 import { plainNamespaceOf } from './names.ts';
 
+/** The type of the script of a DataWeave resource, which Salesforce makes for each: `DataWeaveScriptResource.Name`. */
+const DATA_WEAVE = /^DataWeaveScriptResource\.([A-Za-z][A-Za-z0-9_]*)$/i;
+
+/** The suffix of the object of the shares of the records of a custom object: `Invoice__Share` of `Invoice__c`. */
+const SHARE = /__Share$/i;
+
 /** A class or a trigger of the snapshot, with the parts of it that are components. */
 export interface ApexUnitInput {
   readonly key: ComponentKey;
@@ -3523,6 +3529,18 @@ class Resolver implements ApexResolver {
         if (type.object === undefined) return { type: { k: 'fieldToken', object: undefined, field: name.text } };
         if (folded === 'id') return { type: { k: 'fieldToken', object: type.object, field: name.text } };
         return this.fieldToken(type.object, name);
+      case 'fieldToken': {
+        // `Invoice__Share.RowCause.Approver__c` is the sharing reason `Approver__c` of `Invoice__c`, which Salesforce
+        // checks when it saves the code. A reason of Salesforce, such as `Manual`, is no component (decision record
+        // 0183).
+        const { object, field } = type;
+        if (object === undefined || field === undefined || foldName(field) !== 'rowcause') return VALUE;
+        if (!SHARE.test(object)) return VALUE;
+        if (!/__c$/i.test(name.text)) return VALUE;
+        const reason = `${object.replace(SHARE, '__c')}.${name.text}`;
+        this.add(name, 'references', this.schema.component('SharingReason', reason), 'token');
+        return VALUE;
+      }
       default:
         return VALUE;
     }
@@ -3658,6 +3676,14 @@ class Resolver implements ApexResolver {
       return ofList ? this.asList(value) : value;
     });
     const at: Name = { text: expr.type.name.replace(/\s+/g, ''), at: expr.type.at };
+    // `new DataWeaveScriptResource.helloWorld()` makes the script of the DataWeave resource `helloWorld`, which
+    // Salesforce checks when it saves the code. The reference stands where the type does (decision record 0183).
+    const script = type.k === 'instance' || type.k === 'opaque' ? undefined : DATA_WEAVE.exec(at.text)?.[1];
+    if (script !== undefined && expr.type.args.length === 0 && expr.type.array === 0) {
+      const checked = this.schema.component('DataWeaveResource', script);
+      this.add({ text: script, at: expr.type.at }, 'references', checked, 'new');
+      return { type: { k: 'named', name: 'DataWeave.Script' } };
+    }
     if (type.k === 'opaque') this.addCall(at, type.target, 'confirmed', 'new');
     if (type.k === 'list' && type.coll !== undefined) {
       // `new List<String>()` holds no item, and `new Set<String>(names)` those of the list (decision record 0180).
