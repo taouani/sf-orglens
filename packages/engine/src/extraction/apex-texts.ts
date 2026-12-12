@@ -219,8 +219,14 @@ export function loosened(texts: Texts, all = false): Texts {
       return piece.param !== undefined || piece.arg !== undefined ? piece : { ...piece, at: undefined };
     }
     if (!all && piece.columns !== undefined) return piece;
-    const { columns: _columns, ...rest } = piece;
-    return { ...rest, at: undefined };
+    const { text, held, under } = piece;
+    return {
+      k: 'chars',
+      text,
+      at: undefined,
+      ...(held === undefined ? {} : { held }),
+      ...(under === undefined ? {} : { under }),
+    };
   };
   return texts.map((text) => text.map(free));
 }
