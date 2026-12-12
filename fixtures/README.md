@@ -772,8 +772,9 @@ fields are not. An analyser that follows the list and one that does not both los
 Fewer than 3 in 100 entries may be stretch. The check counts them.
 
 Version 5 takes the mark off an entry once the analysis finds it, as the plan of the correctness gate asks: the fields
-behind the standard relationships, through a short table of the model, and the names of a list that a query joins
-(decision record 0180). Of the 14 of version 4, the 2 `possible` reads of the object at a list are left. An older
+behind the standard relationships and the name of a queue, through short tables of the model, the field whose describe
+a member reaches through two local variables, and the names of a list that a query joins (decision record 0180). Of the 14 of version 4, the 2
+`possible` reads of the object at a list are left: they are what an analyser reports that does not follow the list. An older
 version keeps its marks, since its phase was scored with them: version 5 may drop a mark that an older version has,
 and the check allows that and nothing else.
 
