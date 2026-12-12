@@ -2313,7 +2313,8 @@ const NOTHING_KEPT: Readonly<Record<NothingKept, string>> = {
  */
 function noteKept(store: Store, snapshotId: number, kept: KeptRows, reading: DependencyReading): void {
   const from = `snapshot #${String(kept.from)}`;
-  if (kept.keep === null || reading.kept === 0) {
+  // The org answered no query, and the rows were not kept: a component it kept may have had none.
+  if (kept.keep === null || reading.state === 'none') {
     const why = kept.keep === null ? NOTHING_KEPT[kept.why] : 'the org answered no query';
     issue(
       store,

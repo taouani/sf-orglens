@@ -452,7 +452,10 @@ they have below a package directory, such as `classes/Foo.cls`.
   profile or a permission set moves where access is given from the other side, such as the field-level security set on
   the page of a field, was not measured: where it does not, a refresh holds the access settings of the snapshot before,
   and `--full` reads them again. The translations are retrieved again every time, and so are the settings of the
-  profiles, with the profiles it took over. The analysis reads the whole new snapshot. The note `SNAPSHOT_REFRESHED` names the snapshot that was refreshed (`details.snapshot`), counts per type what was taken over
+  profiles, with the profiles it took over. The cross-check keeps the rows of the Dependency API of each component the
+  refresh took over whose rows the snapshot before read whole, and asks the org for the rows of the others (decision
+  record [0179](adr/0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md)). The analysis reads
+  the whole new snapshot. The note `SNAPSHOT_REFRESHED` names the snapshot that was refreshed (`details.snapshot`), counts per type what was taken over
   (`details.types`, `details.takenOver`), and says what became of the profiles and permission sets: `details.access` is
   `taken-over`, `retrieved` or `none`, where the org lists none of them. Where they were retrieved, `details.accessWhy`
   says why, `not-retrieved-before` (the snapshot before did not retrieve them whole, or does not hold one of them under
@@ -663,7 +666,8 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   fewer. So after one query for every row, the rows are always asked for per type of the component that refers,
   then whatever is of another type, and each type that shows there is asked for by name as well. Where an answer
   holds 1,000 rows or more, half of what one gives at most, or says that it has as many, the rows are asked for in
-  parts: per pair of types, and per group of components. An answer of fewer rows, of which every page came, is
+  parts: per pair of types, with the types of target that rows of that type showed, and per group of components.
+  An answer of fewer rows, of which every page came, is
   taken as whole, and is held against every row the reading holds in the end: a row that another query gave, and
   that its own query asked for as well, shows that it was cut off all the same. Rows are missing, or may be,
   where a part is still near the limit, where a query fails, and where an answer lacks such a row. The snapshot
@@ -677,6 +681,18 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   away. The report then gives the code of the first failure, such as `REQUESTS_USED_UP` or `TIMEOUT`.
 - An org that answers no query, because it does not have the API or not for this user, leaves the warning
   `CROSS_CHECK_NOT_READ`. Neither warning makes a snapshot partial, and nothing about the API stops a snapshot.
+- A refresh keeps the rows of a component it took over where the reading of the snapshot it refreshes read the rows of
+  its type to the end and nothing put the component in doubt, every row of that type in it was from a component the
+  org listed with that type, and every row of the component is to a standard object or to a component the org lists
+  now with the id it listed then. Such a reading keeps what it read whole of each type and of each component with it.
+  The rows of the other components of such a type that the org lists are asked for by their ids, or with one query of
+  the type where they take more than one, and every other type as a whole snapshot asks for it. A component the org
+  does not list is not asked for: the reading before showed no row of it. The rows it keeps are held against the
+  answers as one more answer, so that a row of such a component that an answer gives and they lack makes the reading
+  `partial`, and the component is asked for again by the next refresh. Where the org answers no query, nothing is
+  kept. The note `CROSS_CHECK_KEPT` says how many rows the refresh kept, of how many components of which types, or why
+  it kept none (decision record
+  [0179](adr/0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md)).
 - The rows are compared with every analysis of the snapshot. `orglens analyse` compares again from the rows the
   snapshot holds, without asking the org: an update of OrgLens that analyses more is measured against the same
   rows.
@@ -1217,7 +1233,7 @@ The issue codes of the reading (`stage` is `read`):
 | --------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `error`   | `FOLDER_MISSING`, `FOLDER_UNREADABLE`, `FILE_UNREADABLE`, `NAME_NOT_UTF8`, `RESOLVE_FAILED`, `APEX_FILE_UNRESOLVED` | In the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`                                                                                                                                                                                                                                                                                                                                                                                   |
 | `warning` | `LINK_SKIPPED`, `FILES_NOT_METADATA`, `COMPONENT_DEFINED_TWICE`, `PROJECT_FILE_INVALID`                             | Outside the logic tier: `LISTING_FAILED`, `RETRIEVE_FAILED`, `NOT_RETRIEVED`, `RESOLVE_FAILED`. In any tier: `TYPE_NOT_READ`, `TYPE_NOT_EXCLUDED`, `ACCESS_INCOMPLETE`, `FLOW_ACCESS_UNKNOWN`, `TRANSLATIONS_INCOMPLETE`, `PROFILE_SETTINGS_INCOMPLETE`, `RETRIEVE_MESSAGES`, `FILES_NOT_METADATA`, `FILE_RETRIEVED_TWICE`, `CROSS_CHECK_NOT_READ`, `CROSS_CHECK_PARTIAL`, `FLOW_VERSIONS_NOT_READ`, `FLOW_VERSION_UNKNOWN`, `DESCRIPTIONS_PARTIAL`, `OBJECT_LIST_NOT_READ` |
-| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `SNAPSHOT_REFRESHED`, `SNAPSHOT_NOT_REFRESHED`, `CHUNKS_SIZED`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`                                                                                                                                                   |
+| `info`    | `FILES_IGNORED`, `COMMIT_UNKNOWN`, `WORKING_TREE_MODIFIED`, `CHANGED_WHILE_READ`                                    | `CHUNK_SPLIT`, `UNLISTED_COMPONENTS`, `RETRIEVED_WITHOUT_PREFIX`, `RETRIEVED_UNDER_ANOTHER_NAME`, `PARTS_ASKED_BY_NAME`, `SNAPSHOT_RESUMED`, `SNAPSHOT_GIVEN_UP`, `SNAPSHOT_REFRESHED`, `SNAPSHOT_NOT_REFRESHED`, `CHUNKS_SIZED`, `TYPES_EXCLUDED`, `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED`, `ACCESS_RETRIEVED`, `CROSS_CHECK_KEPT`                                                                                                                               |
 
 An issue about several components of an org carries their number in `details.count` and at most the first 50
 names in `details.components`. `LISTING_FAILED`, `TYPE_NOT_READ`, `NOT_RETRIEVED`, `UNLISTED_COMPONENTS`,
@@ -1241,6 +1257,13 @@ of the flows it listed it named no version of in `details.notNamed`, the code of
 `details.versionsCode`, or `null`, the state of its answer in `details.versionsState` (`none` too where the org
 named no flow and was not asked), and the number of requests of both in `details.requests`.
 `CROSS_CHECK_PARTIAL` carries `details.cutOff`, `details.failed`, `details.unproven`, `details.code` and `details.rows`.
+`CROSS_CHECK_KEPT` is written by a refresh that asks the Dependency API. It carries the snapshot it refreshes in
+`details.keptFrom`, the rows it kept in `details.rows`, the components whose rows it kept in `details.components`, and
+those per type in `details.types`, an object sorted by type. Where it kept none, the three are `0`, `0` and `{}`, and
+`details.why` says why: `not-read` (the snapshot before holds no rows the org gave), `not-scoped` (an earlier version
+read them without saying which it read whole, and the reading was not `whole`), `none-whole` (it read the rows of none
+of the components the refresh took over whole, or of none whose rows are to components the org lists now as it did
+then) or `not-answered` (the org answered no query). Where it kept some, `details.why` is `null`.
 `DESCRIPTIONS_PARTIAL` carries the number of objects asked for in `details.asked`, of those the org does not know in
 `details.unknown` and of those it gave no description of in `details.failed`, the code of the first failure in
 `details.code`, or `null`, and the number of requests in `details.requests`. `details.unknownObjects` and

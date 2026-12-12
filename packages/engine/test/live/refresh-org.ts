@@ -464,21 +464,21 @@ const NOTHING_KEPT: Readonly<Record<string, string>> = {
 
 /**
  * What a refresh kept of the rows of the Dependency API of the snapshot it refreshes, as its note `CROSS_CHECK_KEPT`
- * says it (decision record 0179), and how many rows that is: 0 where it kept none or does not say.
+ * says it (decision record 0179), and of how many components it kept them: 0 where it kept none or does not say.
  */
-export function keptLine(log: PublicLog, what: string, report: CoverageReport): { line: string; rows: number } {
+export function keptLine(log: PublicLog, what: string, report: CoverageReport): { line: string; components: number } {
   const details = report.issues.find((issue) => issue.code === 'CROSS_CHECK_KEPT')?.details;
   const rows = details?.['rows'];
   const components = details?.['components'];
   if (details === undefined || typeof rows !== 'number' || typeof components !== 'number') {
-    return { line: `${what} does not say whether it kept rows of the Dependency API.`, rows: 0 };
+    return { line: `${what} does not say whether it kept rows of the Dependency API.`, components: 0 };
   }
-  if (rows === 0) {
+  if (components === 0) {
     const why = details['why'];
     const reason = typeof why === 'string' ? NOTHING_KEPT[why] : undefined;
     return {
       line: `${what} kept no row of the Dependency API of the snapshot it refreshes${reason === undefined ? '' : `: ${reason}`}.`,
-      rows: 0,
+      components: 0,
     };
   }
   const types = Object.entries((details['types'] ?? {}) as Record<string, unknown>).map(
@@ -486,7 +486,7 @@ export function keptLine(log: PublicLog, what: string, report: CoverageReport): 
   );
   return {
     line: `${what} kept ${plural(rows, 'row', 'rows')} of the Dependency API of the snapshot it refreshes, of ${plural(components, 'component', 'components')} it took over${types.length === 0 ? '' : ` (${types.join(', ')})`}, and asked the org for the rows of the others.`,
-    rows,
+    components,
   };
 }
 
@@ -1011,7 +1011,7 @@ export async function refreshOrg(
           `::warning::${Refresh} retrieved ${plural(notTakenOver.length, 'component', 'components')} of the fixture project that did not change, of the types it takes over${names.length === 0 ? '' : `: ${listed(names.slice(0, SHOWN))}`}. The org listed ${notTakenOver.length === 1 ? 'it' : 'them'} with another id or date than in ${words.first}${pair.second ? '' : ' snapshot'}.`,
         );
       }
-      if (kept.rows === 0) {
+      if (kept.components === 0) {
         log.fail([
           `${Refresh} kept no row of the Dependency API of the snapshot it refreshes, so the run does not show step 4 of record 0150 at work. A line above says why.`,
         ]);
@@ -1038,7 +1038,7 @@ export async function refreshOrg(
       }
       if (
         !tookNothing &&
-        kept.rows > 0 &&
+        kept.components > 0 &&
         missed.length === 0 &&
         !accessRetrieved &&
         faults.length === 0 &&

@@ -1065,6 +1065,30 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect(report.crossCheck?.comparison?.missed).toEqual([]);
         expect(report.crossCheck?.state).toBe('whole');
       }
+      // Where the org answers no query, nothing is kept.
+      mock.dependencies.refuse = () => 'INVALID_TYPE';
+      const refused = await snap(dir, { crossCheck: true });
+      expect(refused.crossCheck?.state).toBe('none');
+      expect(issueOf(refused, 'CROSS_CHECK_KEPT')).toMatchObject({
+        message:
+          'The cross-check kept no row of the Dependency API of snapshot #6, which the snapshot refreshes: the org answered no query. It asked the org for every row, as a whole snapshot does.',
+        details: { keptFrom: 6, rows: 0, components: 0, types: {}, why: 'not-answered' },
+      });
+    });
+
+    it('keeps the components of which the snapshot before read no row (decision record 0179)', async () => {
+      // The org reports no row: every type it was asked for is whole, with none.
+      const dir = workspaceDir();
+      await snap(dir, { crossCheck: true });
+      const refresh = await snap(dir, { crossCheck: true });
+      expect(refresh.crossCheck).toMatchObject({ state: 'whole', rows: 0 });
+      expect(issueOf(refresh, 'CROSS_CHECK_KEPT')).toMatchObject({
+        message: expect.stringMatching(
+          /^The cross-check kept 0 rows of the Dependency API of snapshot #1, which the snapshot refreshes, of \d+ components the refresh took over /,
+        ) as string,
+        details: { keptFrom: 1, rows: 0, why: null },
+      });
+      expect(refresh.issues.find((one) => one.code === 'CROSS_CHECK_KEPT')?.details['components']).toBeGreaterThan(0);
     });
 
     it('gives up an interrupted refresh with --full, and takes a whole snapshot', async () => {

@@ -850,17 +850,17 @@ describe('the cross-check of a refresh held against that of the whole snapshot (
       ),
     ).toEqual({
       line: 'The refresh kept 12 rows of the Dependency API of the snapshot it refreshes, of 3 components it took over (ApexClass 2, ApexPage 1), and asked the org for the rows of the others.',
-      rows: 12,
+      components: 3,
     });
     expect(
       keptLine(log, 'The refresh', noted({ keptFrom: 1, rows: 0, components: 0, types: {}, why: 'none-whole' })),
     ).toEqual({
       line: 'The refresh kept no row of the Dependency API of the snapshot it refreshes: the snapshot it refreshes read the rows of none of the components it took over whole.',
-      rows: 0,
+      components: 0,
     });
     expect(keptLine(log, 'The refresh', noted(null))).toEqual({
       line: 'The refresh does not say whether it kept rows of the Dependency API.',
-      rows: 0,
+      components: 0,
     });
   });
 });
