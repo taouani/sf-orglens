@@ -66,9 +66,9 @@ afterEach(() => {
   rmSync(seen, { force: true });
 });
 
-/** Runs the script with the stand-in for `orglens`. */
-const withStandin = (env: Readonly<Record<string, string>>): Promise<Run> =>
-  login({ ...secrets(), STANDIN_SEEN: seen, ...env }, [process.execPath, standin]);
+/** Runs the script with the stand-in for `orglens`, for the org its arguments name. */
+const withStandin = (env: Readonly<Record<string, string>>, org: readonly string[] = []): Promise<Run> =>
+  login({ ...secrets(), STANDIN_SEEN: seen, ...env }, [process.execPath, standin], org);
 
 /** What the stand-in noted, one entry per start. */
 const starts = (): { name: string; handed: string[]; workspace: boolean }[] =>
@@ -84,21 +84,33 @@ const secrets = (): Record<string, string> => ({
   ORGLENS_JWT_TEST_ORG_KEY: pair.privateKey,
 });
 
+/** The variables the step that logs in to the Dev Hub gets, for the mock org. */
+const ofTheDevHub = (): Record<string, string> => ({
+  ORGLENS_JWT_DEV_HUB_LOGIN_URL: mock.url,
+  ORGLENS_JWT_DEV_HUB_USERNAME: USERNAME,
+  ORGLENS_JWT_DEV_HUB_CLIENT_ID: CLIENT_ID,
+  ORGLENS_JWT_DEV_HUB_KEY: pair.privateKey,
+});
+
 interface Run {
   readonly code: number | null;
   readonly output: string;
 }
 
 /**
- * Runs the script with the CLI from source. Not with `spawnSync`: the mock
- * org lives in this process and could not answer while it waits.
+ * Runs the script with the CLI from source, for the org its arguments name. Not with `spawnSync`: the mock org lives
+ * in this process and could not answer while it waits.
  */
-function login(env: Readonly<Record<string, string>>, command?: readonly string[]): Promise<Run> {
+function login(
+  env: Readonly<Record<string, string>>,
+  command?: readonly string[],
+  org: readonly string[] = [],
+): Promise<Run> {
   const orglens = command ?? [process.execPath, '--conditions=@sf-orglens/source', bin];
   // The stand-in must not be told what to do by a variable left from another run.
   const machine = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('STANDIN_')));
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [script, '--', ...orglens], {
+    const child = spawn(process.execPath, [script, ...org, '--', ...orglens], {
       env: { ...machine, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -314,6 +326,118 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       ].join('\n'),
     });
     expect(starts().map((start) => start.name)).toEqual(['init']);
+  });
+
+  it('logs in to the Dev Hub with its own variables, where the step names it', async () => {
+    const run = await login(ofTheDevHub(), undefined, ['dev-hub']);
+    expect(run).toEqual({
+      code: 0,
+      output: [
+        'The login to the Dev Hub worked.',
+        'Login: with the key from the secrets of the workflow',
+        'API version of the org: 66.0',
+        '',
+      ].join('\n'),
+    });
+    expect(mock.paths).toEqual(['/services/oauth2/token', '/services/data', '/services/data/v66.0/']);
+    // The secrets of the test org do not log in to the Dev Hub.
+    const other = await login(secrets(), undefined, ['dev-hub']);
+    expect(other.code).toBe(1);
+    expect(other.output).toContain('::error::The login to the Dev Hub was not tried: secrets are missing.');
+    expect(other.output).toContain(
+      'Not set in the environment "live-org": ORGLENS_DEV_HUB_LOGIN_URL, ORGLENS_DEV_HUB_USERNAME, ORGLENS_DEV_HUB_CLIENT_ID, ORGLENS_DEV_HUB_JWT_KEY.',
+    );
+    expectNoSecret(other.output);
+    // The test org can be named too, as it is the default.
+    expect((await login(secrets(), undefined, ['test-org'])).output).toContain('The login to the test org worked.');
+  });
+
+  it('names the variables and the secrets of the Dev Hub in a failure of its login', async () => {
+    const run = await login({ ...ofTheDevHub(), ORGLENS_JWT_DEV_HUB_KEY: 'not a key' }, undefined, ['dev-hub']);
+    expect(run.code).toBe(1);
+    expect(run.output).toContain('::error::The login to the Dev Hub failed: LOGIN_FAILED (JWT_INVALID).');
+    expect(run.output).toContain('Variable: ORGLENS_JWT_DEV_HUB_KEY');
+    expect(run.output).toContain(
+      'The variables ORGLENS_JWT_DEV_HUB_… come from the secrets ORGLENS_DEV_HUB_… of the environment "live-org".',
+    );
+    expect(run.output).not.toContain('not a key');
+    expectNoSecret(run.output);
+  });
+
+  it('hands the command that logs in to the Dev Hub its secrets and not those of the test org', async () => {
+    const run = await withStandin(
+      {
+        ...ofTheDevHub(),
+        STANDIN_CHECK: JSON.stringify({ ok: true, data: { login: { via: 'jwt-env' }, org: { apiVersion: '66.0' } } }),
+      },
+      ['dev-hub'],
+    );
+    expect(run.code).toBe(0);
+    expect(starts()).toEqual([
+      { name: 'init', handed: [], workspace: false },
+      { name: 'add', handed: [], workspace: true },
+      {
+        name: 'check',
+        handed: [
+          'ORGLENS_JWT_DEV_HUB_CLIENT_ID',
+          'ORGLENS_JWT_DEV_HUB_KEY',
+          'ORGLENS_JWT_DEV_HUB_LOGIN_URL',
+          'ORGLENS_JWT_DEV_HUB_USERNAME',
+        ],
+        workspace: true,
+      },
+    ]);
+  });
+
+  it('tries nothing for an org it does not know, or for more than one', async () => {
+    for (const org of [['prod'], ['dev-hub', 'test-org']]) {
+      const run = await withStandin(ofTheDevHub(), org);
+      expect(run).toEqual({
+        code: 1,
+        output:
+          '::error::The login was not tried: name one of test-org, dev-hub or none before "--", and nothing else.\n',
+      });
+    }
+    expect(() => readFileSync(seen)).toThrow();
+  });
+
+  it('takes the org without the two dashes, as the workflow names it', async () => {
+    // Without "--" the script starts the built binary, which a test does not have: without secrets it starts nothing.
+    const run = await new Promise<Run>((resolve, reject) => {
+      const machine = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^ORGLENS_/i.test(name)));
+      const child = spawn(process.execPath, [script, 'dev-hub'], { env: machine, stdio: ['ignore', 'pipe', 'pipe'] });
+      let output = '';
+      child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
+      child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
+      child.on('error', reject);
+      child.on('close', (code) => {
+        resolve({ code, output: output.replaceAll('\r\n', '\n') });
+      });
+    });
+    expect(run.code).toBe(1);
+    expect(run.output).toContain('::error::The login to the Dev Hub was not tried: secrets are missing.');
+  });
+
+  it('gives the secrets of the Dev Hub to the step that logs in to it and to no other step of the workflow', () => {
+    const workflow = readFileSync(
+      fileURLToPath(new URL('../../../.github/workflows/live-org.yml', import.meta.url)),
+      'utf8',
+    );
+    const steps = workflow.split(/\n(?= {6}- (?:name|uses):)/).slice(1);
+    const withSecrets = (prefix: string): string[] =>
+      steps
+        .filter((step) => step.includes(`secrets.${prefix}`))
+        .map((step) => /name: (.+)/.exec(step)?.[1] ?? step.slice(0, 40));
+    expect(withSecrets('ORGLENS_DEV_HUB_')).toEqual(['Log in to the Dev Hub']);
+    expect(withSecrets('ORGLENS_TEST_ORG_')).not.toContain('Log in to the Dev Hub');
+    const step = steps.find((one) => one.includes('name: Log in to the Dev Hub')) ?? '';
+    expect(step).toContain('run: node scripts/live-org-login.mjs dev-hub\n');
+    expect([...step.matchAll(/secrets\.(\w+)/g)].map((match) => match[1]).sort()).toEqual([
+      'ORGLENS_DEV_HUB_CLIENT_ID',
+      'ORGLENS_DEV_HUB_JWT_KEY',
+      'ORGLENS_DEV_HUB_LOGIN_URL',
+      'ORGLENS_DEV_HUB_USERNAME',
+    ]);
   });
 
   it('says so if no command follows the two dashes', async () => {
