@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-09
 - Decisions: none (an answer of the maintainer to the plan of the correctness gate)
+- Changed by: [0181](0181-the-live-org-workflow-logs-in-to-the-dev-hub.md), which changes the rule on credentials in the pull request that first uses the credentials of the Dev Hub, before the step that creates scratch orgs
 
 ## Context
 

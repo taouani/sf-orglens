@@ -3,8 +3,8 @@ name: Live org
 # The one workflow that reaches a real Salesforce org: the test org of the
 # project, a Developer Edition org that holds nothing but the fixture project,
 # and the Dev Hub that scratch orgs are created from, a Developer Edition org
-# of its own (decision record 0147). docs/live-org-setup.md says how the orgs
-# and their secrets are set up.
+# of its own (decision records 0147 and 0181). docs/live-org-setup.md says how
+# the orgs and their secrets are set up.
 #
 # It runs when a maintainer starts it, and once a week by itself. The weekly
 # run logs in to both orgs and does nothing else: an org that nobody logs in
@@ -143,7 +143,7 @@ concurrency:
 
 jobs:
   login:
-    name: Log in to the test org
+    name: Live org
     # A copy of this repository has no test org. There the job is skipped. If the repository is renamed or
     # moved, this name has to follow: a skipped weekly run logs in to nothing.
     if: github.repository == 'taouani/sf-orglens'
@@ -177,10 +177,11 @@ jobs:
           # The Salesforce library keeps its own encryption key in a file, not in a keychain that a runner may lack.
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node scripts/live-org-login.mjs
-      # The Dev Hub has secrets of its own, and only this step gets them. The weekly run logs in to it too, for the
-      # reasons it logs in to the test org.
+      # The Dev Hub has secrets of its own, and only this step gets them (decision record 0181). The weekly run logs in
+      # to it too, for the reasons it logs in to the test org, also where that login failed. The steps after it still
+      # run only where every step before them succeeded.
       - name: Log in to the Dev Hub
-        if: github.event_name == 'schedule' || contains(inputs.steps, 'dev hub')
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || contains(inputs.steps, 'dev hub')) }}
         timeout-minutes: 10
         env:
           ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}

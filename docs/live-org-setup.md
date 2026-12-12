@@ -1,9 +1,11 @@
-# Setting up the test org
+# Setting up the test org and the Dev Hub
 
 OrgLens is tested against one real Salesforce org: a free Developer Edition org that holds nothing but the fixture
 project. This page is the checklist for the maintainer who owns that org. It takes about 20 minutes and is done once.
+Section 6 sets up a second org, the Dev Hub that scratch orgs for two public codebases are created from.
 
-At the end, four secrets exist in a protected environment of the GitHub repository. Only the workflow `live-org.yml`
+At the end of sections 1 to 5, four secrets exist in a protected environment of the GitHub repository, and section 6
+adds four more. Only the workflow `live-org.yml`
 reads them: when a maintainer starts it by hand, and once a week by itself, to log in and do nothing else. Nobody
 else, and no tool, ever holds the key. The section "What the workflow does in the org" says what a run that is
 started by hand can do beyond logging in.
@@ -136,24 +138,24 @@ sf org login jwt --client-id <consumer key> --jwt-key-file orglens-ci.key --user
 Work package 3 of the [plan of the correctness gate](plans/correctness-gate.md) deploys two public codebases,
 apex-recipes and nebula-logger, to a scratch org each, reads and cross-checks them, and deletes the org (decision record
 [0147](adr/0147-two-public-codebases-are-cross-checked-on-scratch-orgs.md)). Scratch orgs are created from a Dev Hub. The
-Dev Hub is a Developer Edition org of its own, not the test org: as far as this project knows, Dev Hub cannot be turned
-off in an org once it is on `[unverified]`. These steps are done once, as those for the test org.
+Dev Hub is a Developer Edition org of its own, not the test org, because as far as this project knows Dev Hub cannot be
+turned off in an org once it is on; that was not verified. These steps are done once, as those for the test org.
 
-1. Sign up for another new Developer Edition org, as in step 1, with a user name you use nowhere else. Its **login
-   URL** is its My Domain URL, found as in step 1.
+1. Sign up for another new Developer Edition org, as in section 1, with a user name you use nowhere else. Its **login
+   URL** is its My Domain URL, found as in section 1.
 2. In Setup, enter `Dev Hub` in the Quick Find box, open **Dev Hub** and turn on **Enable Dev Hub**.
-3. Create a key and a certificate of its own, as in step 2, with the name `orglens-devhub`:
+3. Create a key and a certificate of its own, as in section 2, with the name `orglens-devhub`:
 
    ```sh
    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out orglens-devhub.key
    openssl req -new -x509 -sha256 -days 730 -key orglens-devhub.key -out orglens-devhub.crt -subj "/CN=orglens-devhub"
    ```
 
-   In Git Bash on Windows, write `-subj "//CN=orglens-devhub"`, as in step 2.
+   In Git Bash on Windows, write `-subj "//CN=orglens-devhub"`, as in section 2.
 
-4. Create the external client app in the Dev Hub as in step 3, with the name `OrgLens Dev Hub CI` and the certificate
-   `orglens-devhub.crt`.
-5. Store four more secrets in the environment `live-org`, as in step 4:
+4. Create the external client app in the Dev Hub as in section 3, with the name `OrgLens Dev Hub CI` and the
+   certificate `orglens-devhub.crt`.
+5. Store four more secrets in the environment `live-org`, as in section 4:
 
 | Name                        | Value                                                                       |
 | --------------------------- | --------------------------------------------------------------------------- |
@@ -162,15 +164,21 @@ off in an org once it is on `[unverified]`. These steps are done once, as those 
 | `ORGLENS_DEV_HUB_CLIENT_ID` | The consumer key of the app of step 4 of this section                       |
 | `ORGLENS_DEV_HUB_JWT_KEY`   | The whole content of `orglens-devhub.key`, with its first and its last line |
 
-6. Delete `orglens-devhub.key` from your computer, or move it into a password manager, as in step 4.
+6. Delete `orglens-devhub.key` from your computer, or move it into a password manager, as in section 4.
 7. Start the workflow with the choice "dev hub login". The step **Log in to the Dev Hub** logs in with these secrets
-   and says whether that worked, as the step **Log in** does for the test org. Its codes mean what the table of step 5
-   says, with the secrets `ORGLENS_DEV_HUB_…` where the table names `ORGLENS_TEST_ORG_…`. Only that step gets the
+   and says whether that worked, as the step **Log in** does for the test org. Its codes mean what the table of section
+   5 says, with the secrets `ORGLENS_DEV_HUB_…` where the table names `ORGLENS_TEST_ORG_…`. Only that step gets the
    secrets of the Dev Hub.
 
-Not verified yet: whether a scratch org created from the Dev Hub accepts a login with the same key through the external
-client app, as one created from a Dev Hub with a connected app does. The step that creates the scratch orgs, which comes
-later, shows it.
+An external client app is enough to log in to the Dev Hub. For the scratch orgs it creates, the Salesforce DX guide asks
+for a connected app instead, and the creation of connected apps is off by default since Spring '26
+([corpora-and-proof.md](research/phase-0/corpora-and-proof.md)). The Salesforce library this repository pins names a way
+around it: the signup of a scratch org uses Salesforce's own connected app, `PlatformCLI`, and the scratch org is logged
+in to with the code the signup gives, not with the key (decision record
+[0181](adr/0181-the-live-org-workflow-logs-in-to-the-dev-hub.md)). The step that creates the scratch orgs, which comes
+later, takes that way. Whether it works was not tried yet. If it does not, a connected app that Salesforce Support lets
+the Dev Hub create, or a stored login of the Salesforce CLI, are the ways left, and nothing of them is asked of you
+before that step shows it is needed.
 
 ## What the workflow does in the org
 

@@ -348,7 +348,7 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       'Not set in the environment "live-org": ORGLENS_DEV_HUB_LOGIN_URL, ORGLENS_DEV_HUB_USERNAME, ORGLENS_DEV_HUB_CLIENT_ID, ORGLENS_DEV_HUB_JWT_KEY.',
     );
     expectNoSecret(other.output);
-    // The name of the test org is the default.
+    // The test org can be named too, as it is the default.
     expect((await login(secrets(), undefined, ['test-org'])).output).toContain('The login to the test org worked.');
   });
 
@@ -399,6 +399,45 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       });
     }
     expect(() => readFileSync(seen)).toThrow();
+  });
+
+  it('takes the org without the two dashes, as the workflow names it', async () => {
+    // Without "--" the script starts the built binary, which a test does not have: without secrets it starts nothing.
+    const run = await new Promise<Run>((resolve, reject) => {
+      const machine = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^ORGLENS_/i.test(name)));
+      const child = spawn(process.execPath, [script, 'dev-hub'], { env: machine, stdio: ['ignore', 'pipe', 'pipe'] });
+      let output = '';
+      child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
+      child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
+      child.on('error', reject);
+      child.on('close', (code) => {
+        resolve({ code, output: output.replaceAll('\r\n', '\n') });
+      });
+    });
+    expect(run.code).toBe(1);
+    expect(run.output).toContain('::error::The login to the Dev Hub was not tried: secrets are missing.');
+  });
+
+  it('gives the secrets of the Dev Hub to the step that logs in to it and to no other step of the workflow', () => {
+    const workflow = readFileSync(
+      fileURLToPath(new URL('../../../.github/workflows/live-org.yml', import.meta.url)),
+      'utf8',
+    );
+    const steps = workflow.split(/\n(?= {6}- (?:name|uses):)/).slice(1);
+    const withSecrets = (prefix: string): string[] =>
+      steps
+        .filter((step) => step.includes(`secrets.${prefix}`))
+        .map((step) => /name: (.+)/.exec(step)?.[1] ?? step.slice(0, 40));
+    expect(withSecrets('ORGLENS_DEV_HUB_')).toEqual(['Log in to the Dev Hub']);
+    expect(withSecrets('ORGLENS_TEST_ORG_')).not.toContain('Log in to the Dev Hub');
+    const step = steps.find((one) => one.includes('name: Log in to the Dev Hub')) ?? '';
+    expect(step).toContain('run: node scripts/live-org-login.mjs dev-hub\n');
+    expect([...step.matchAll(/secrets\.(\w+)/g)].map((match) => match[1]).sort()).toEqual([
+      'ORGLENS_DEV_HUB_CLIENT_ID',
+      'ORGLENS_DEV_HUB_JWT_KEY',
+      'ORGLENS_DEV_HUB_LOGIN_URL',
+      'ORGLENS_DEV_HUB_USERNAME',
+    ]);
   });
 
   it('says so if no command follows the two dashes', async () => {
