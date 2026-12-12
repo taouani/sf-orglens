@@ -27,7 +27,8 @@ Claims are marked `[run]` where a command gave them, `[read]` where the author r
   listed below with a link to the line at the pinned commit. Nobody has read them yet.
 - **The check of the sample of Phase 3 had fallen behind.** Record 0180 added 13 references that its draw did not hold,
   and its test failed where the codebases are downloaded, which CI does not do. They are listed in the test now, each
-  read and right, and the test passes again `[run]`.
+  read and right, and the test passes again, as do the counts of NPSP in the test of the codebases, which they moved
+  too `[run]`.
 
 ## Conditions
 
@@ -281,8 +282,10 @@ the references of record 0130 were, and the check passes. Each was read, and eac
 of `EP_Task_UTIL.initializeMaps` above, `Account.Name` of the set that `BDI_DataImportService.getSoqlSelectForAccount`
 joins, four fields of payments of the set that `BDI_Donations.buildPaymentQuery` joins, and `RecordType.DeveloperName`,
 through `Opportunity.RecordTypeId`, of the list of clauses that `CRLP_Query_SEL.buildCommonQueryFilterOnOpportunity`
-joins, each at the call of the method that gives the text back (record 0091). CI does not download the codebases, so
-nothing showed it before this note.
+joins, each at the call of the method that gives the text back (record 0091). For the same 13, the counts of NPSP in
+`extraction-corpora.test.ts` had fallen behind too: the references with the way `text` are 1,938, not 1,925, and the
+names in texts found at the step `built` 944, not 931 `[run]`. CI does not download the codebases, so nothing showed
+either before this note.
 
 ## Not done
 
