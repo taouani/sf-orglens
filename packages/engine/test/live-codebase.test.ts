@@ -24,13 +24,13 @@ import { tempDirs } from './helpers/store.ts';
 import {
   CODEBASES,
   codebaseNames,
-  doubtLines,
   codebaseOf,
   codebaseProject,
   codebaseWords,
   createScratchOrg,
   crossCheckCodebase,
   definitionLine,
+  doubtLines,
   removeScratchOrg,
   signupCode,
   type Codebase,
@@ -279,7 +279,7 @@ describe('the codebases the step deploys', () => {
 
   it('names what a partial reading of the Dependency API may miss, and nothing of a whole one', () => {
     const { log } = collected();
-    const named = codebaseNames(log, new Set(['lamp', 'wick']), 'made-up');
+    const named = codebaseNames(log, new Set(['lamp', 'wick', 'lamp_flow']), 'made-up');
     const end = (type: string, id: string, name: string): DependencyRow['from'] => ({
       type,
       id,
@@ -292,35 +292,81 @@ describe('the codebases the step deploys', () => {
       { from: end('ApexClass', '01pxx0000000002AAA', 'Wick'), to: target },
       { from: end('Flow', '301xx0000000001AAA', 'Lamp_Flow'), to: target },
       { from: end('ApexPage', '066xx0000000001AAA', 'Lamp'), to: target },
+      // A type whose name the log does not take is shown as such.
+      { from: end('Odd-Type', '0zzxx0000000001AAA', 'Lamp'), to: target },
     ];
     const listed: ListedId[] = [
       { type: 'ApexClass', fullName: 'Lamp', id: '01pxx0000000001AAA' },
       { type: 'ApexClass', fullName: 'Wick', id: '01pxx0000000002AAA' },
       { type: 'ApexClass', fullName: 'Shade', id: '01pxx0000000003AAA' },
+      { type: 'ApexClass', fullName: 'Glow', id: null },
+      // An id of 15 characters, as the org lists some.
+      { type: 'ApexPage', fullName: 'Wick', id: '066xx0000000002' },
+      { type: 'Flow', fullName: 'Lamp_Flow', id: '301xx0000000001AAA' },
+    ];
+    // The org lists a flow with the id of its latest version; the reading asks for the others too.
+    const flows = [
+      { flow: 'Lamp_Flow', active: '301xx0000000002AAA', latest: '301xx0000000001AAA', others: ['301xx0000000003AAA'] },
     ];
     const scope = {
+      // A component of a type read to its end can still be in doubt, as the page of Wick is.
       wholeTypes: ['ApexPage'],
-      doubtful: ['01pxx0000000001', '01pxx0000000003', '01pxx0000000009'],
+      doubtful: [
+        '01pxx0000000001',
+        '01pxx0000000003',
+        '01pxx0000000009',
+        '066xx0000000002',
+        '301xx0000000002',
+        '301xx0000000003',
+      ],
       unproven: ['Flow'],
     };
-    expect(doubtLines(log, { state: 'partial', scope }, rows, listed, named)).toEqual([
-      'Types whose rows were not all read: ApexClass (2 rows read), Flow (1 row read).',
-      'Components whose rows may be missing, as an answer for them alone was cut off or failed: 3, of which 1 of the codebase made-up: ApexClass:lamp, and 2 not of it or not listed.',
+    expect(doubtLines(log, { state: 'partial', scope }, rows, listed, flows, named)).toEqual([
+      'Types not read to their end, with the rows read of each: ApexClass (2 rows), Flow (1 row), (a type that is not shown) (1 row). A type of which no row was read is not named here, and can lack rows too.',
+      'Components whose rows may be missing, as an answer for them alone was cut off or failed: 5, of which 3 of the codebase made-up: ApexClass:lamp, ApexPage:wick, Flow:lamp_flow, and 2 not of it or not listed.',
       'Types whose rows of a component the org did not list may be missing: Flow.',
     ]);
-    expect(doubtLines(log, { state: 'whole', scope }, rows, listed, named)).toEqual([]);
-    expect(doubtLines(log, { state: 'partial', scope: null }, rows, listed, named)).toEqual([
+    // Without the versions of the flow, its two ids are of no listed component.
+    expect(doubtLines(log, { state: 'partial', scope }, rows, listed, [], named)[1]).toBe(
+      'Components whose rows may be missing, as an answer for them alone was cut off or failed: 6, of which 2 of the codebase made-up: ApexClass:lamp, ApexPage:wick, and 4 not of it or not listed.',
+    );
+    expect(doubtLines(log, { state: 'whole', scope }, rows, listed, flows, named)).toEqual([]);
+    expect(doubtLines(log, { state: 'partial', scope: null }, rows, listed, flows, named)).toEqual([
       'The snapshot keeps no account of which rows may be missing.',
     ]);
+    // A partial reading that names nothing in doubt among the rows read: the doubt is in a type of which none was read.
     expect(
       doubtLines(
         log,
-        { state: 'partial', scope: { wholeTypes: ['ApexClass', 'ApexPage', 'Flow'], doubtful: [], unproven: [] } },
+        {
+          state: 'partial',
+          scope: { wholeTypes: ['ApexClass', 'ApexPage', 'Flow', 'Odd-Type'], doubtful: [], unproven: [] },
+        },
         rows,
         listed,
+        flows,
         named,
       ),
-    ).toEqual(['Every type of the rows was read to its end.']);
+    ).toEqual([
+      'Every type of which a row was read was read to its end as a type. A type of which no row was read is not named here, and can lack rows too.',
+    ]);
+  });
+
+  it('names at most 20 components of the codebase whose rows may be missing, in the order of their keys', () => {
+    const { log } = collected();
+    const names = Array.from({ length: 21 }, (_, index) => `Wick${String(21 - index)}`);
+    const named = codebaseNames(log, new Set(names.map((name) => name.toLowerCase())), 'made-up');
+    const listed: ListedId[] = names.map((fullName, index) => ({
+      type: 'ApexClass',
+      fullName,
+      id: `01pxx00000001${String(index).padStart(2, '0')}AAA`,
+    }));
+    const scope = { wholeTypes: [], doubtful: listed.map(({ id }) => String(id).slice(0, 15)), unproven: [] };
+    const [, line] = doubtLines(log, { state: 'partial', scope }, [], listed, [], named);
+    const keys = names.map((name) => `ApexClass:${name.toLowerCase()}`).sort();
+    expect(line).toBe(
+      `Components whose rows may be missing, as an answer for them alone was cut off or failed: 21, of which 21 of the codebase made-up: ${keys.slice(0, 20).join(', ')}, and more, and 0 not of it or not listed.`,
+    );
   });
 });
 

@@ -1,12 +1,13 @@
 # The two public codebases on scratch orgs
 
-Pass mark (2) of the [plan of the correctness gate](../../plans/correctness-gate.md) asks the same of the two public
-codebases apex-recipes and nebula-logger as pass mark (1) asks of the maintainer's org: every pair the Dependency API
-reports and the analysis lacks is found after the corrections of the gate or named by a reason of the cross-check, and
-every component the org lists is in the snapshot or named with its cause. Work package 3 measures it. The choice
-`codebases` of "Live org" creates a scratch org from the maintainer's Dev Hub for each codebase, deploys the codebase
-at the commit `fixtures/corpora.toml` pins, takes a snapshot of the org, holds it against the Dependency API and deletes
-the org (records [0147](../../adr/0147-two-public-codebases-are-cross-checked-on-scratch-orgs.md),
+Pass mark (2) of the [plan of the correctness gate](../../plans/correctness-gate.md) asks of the components of the two
+public codebases apex-recipes and nebula-logger what pass mark (1) asks of the maintainer's org: every pair the
+Dependency API reports and the analysis lacks is found after the corrections of the gate or named by a reason of the
+cross-check, and every one of them that the org lists is in the snapshot or named with its cause. Work package 3
+measures it. The choice `codebases` of "Live org" creates a scratch org from the maintainer's Dev Hub for each
+codebase, deploys the codebase at the commit `fixtures/corpora.toml` pins, takes a snapshot of the org, holds it
+against the Dependency API and deletes the org (records
+[0147](../../adr/0147-two-public-codebases-are-cross-checked-on-scratch-orgs.md),
 [0181](../../adr/0181-the-live-org-workflow-logs-in-to-the-dev-hub.md) and
 [0182](../../adr/0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md)). Every number below is from
 the public log of the run named.
@@ -33,8 +34,9 @@ deleted at the end of its step.
 | Deployed | 255 of 255, no error: 243 new, 8 changed, 4 as they were | 894 of 894, no error: 881 new, 13 changed |
 | Listed by the scratch org | 1574 components, retrieved in 2 chunks; all 255 of the codebase listed and retrieved | 1760 components, retrieved in 2 chunks; all 894 of the codebase listed and retrieved |
 
-Both snapshots are `partial`: the scratch org lists components outside the codebase that it does not hand out, as the
-test org does, and the step says so in a warning. Every component of the two codebases is in its snapshot.
+Both snapshots are `partial`. The step prints no cause: its warning says that a scratch org lists components it does
+not hand out, as the test org does, which is what makes a snapshot of the test org partial `[my reading]`. Every
+component of the two codebases is in its snapshot, as the step counts them.
 
 ## 3. The cross-checks
 
@@ -57,9 +59,13 @@ test org does, and the step says so in a warning. Every component of the two cod
 
 The errors of run 69 are the pairs missed from classes (14 and 6), and 4 and 2 of its warnings those missed from
 Lightning web components, which an answer reads in part. In run 70 those are gone, and the 4 pairs of nebula-logger
-behind a relationship are 4 new warnings: 68 − 4 = 64 and 245 − 2 + 4 = 247.
+behind a relationship are 4 new warnings. The log prints only totals, and they agree with that: 68 − 4 = 64 and
+245 − 2 + 4 = 247. Record 0183 can also add warnings of other kinds, such as `NAME_NOT_READ` for a name of a resource
+that is not built like one, which could offset each other `[unverified]`.
 
 ## 4. What run 69 missed
+
+Each of the 26 pairs is a reference the code of the codebase makes, as record 0183 shows form by form: none is wrong.
 
 | Pairs | From, to | What became of them (record 0183) |
 | --- | --- | --- |
@@ -69,20 +75,22 @@ behind a relationship are 4 new warnings: 68 − 4 = 64 and 245 − 2 + 4 = 247.
 | 2 | `ApexClass:loghandler` and `loghandler_tests -> SharingReason:log__c.loggedbyuser__c` | `Schema.Log__Share.RowCause.LoggedByUser__c` refers to the sharing reason: found. |
 | 4 | `ApexClass:loggerenginedataselector` and `loggerenginedataselector_tests -> CustomObject:loginhistory`; `ApexClass:logentryhandler` and `logmanagementdataselector -> CustomObject:entitydefinition` | Counted in `notFollowed`: the code reaches the object through `AuthSession.LoginHistory` and `TriggerObjectOrEvent` of `FlowDefinitionView`, whose ends no file and no description names, and the analysis warns about the path. Each pair is a warning that an answer about the object counts. |
 
-Record 0183 said that the pair of `LogEntryHandler` counts apart only where the org lists `FlowDefinitionView`: run 70
-counted it, so the scratch org does.
+Record 0183 said that the pair of `LogEntryHandler` counts apart only where the org lists `FlowDefinitionView`. Run 70
+counted it apart, which agrees with the scratch org listing it, but does not show it `[my reading]`: a pair counts
+apart where its class leaves any relationship not followed, and the log does not say which.
 
 ## 5. What is not known
 
 - **The reading of nebula-logger is not whole.** In both runs 9 of its queries were cut off: their answers left rows
   out, or may have, by the rules of record 0069. A pair those rows hold is not compared, and a pair the analysis
-  lacks among them goes unseen. Which types and components that concerns, the step did not print. From the run after
-  `ebfa0cf`, the step names the types whose rows were not all read, the components an answer for them alone left in
-  doubt, by their keys where they are of the codebase, and the types whose rows of a component the org did not list
-  may be missing. Until that run, pass mark (2) is met for nebula-logger only for the rows that were read.
+  lacks among them goes unseen. Which types and components that concerns, the step did not print. From the first run
+  of `codebases` at a commit that holds this note, the step names the types whose rows were not all read, the
+  components an answer for them alone left in doubt, by their keys where they are of the codebase, and the types whose
+  rows of a component the org did not list may be missing. Until that run, pass mark (2) is met for nebula-logger
+  only for the rows that were read.
 - **The pairs only the analysis has** are the same 3 and 19 in both runs, and are no part of the pass mark. They were
   not read one by one here. At least those from `MetadataTriggerHandler` of apex-recipes and from `LoggerSObjectHandler`
   of nebula-logger are of `Type.forName` with a name that a record of custom metadata holds `[my reading]`, which the
   Dependency API is not known to report.
 - **Run 70 at `ebfa0cf` holds the corrections of record 0183, and no other change since run 69.** The time each step
-  took varies by about a minute between the runs, with the same chunks and requests; nothing here says why.
+  took varies by 20 to 70 seconds between the runs, with the same chunks and requests; nothing here says why.
