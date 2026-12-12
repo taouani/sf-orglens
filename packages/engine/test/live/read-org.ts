@@ -1362,6 +1362,21 @@ function fixtureKeys(): Set<string> {
 }
 
 /**
+ * The components the lines about the cross-check may name, and what the lines call the project they are of: the
+ * fixture project in the step "read", a codebase in the step "codebases" (`deploy-codebase.ts`).
+ */
+export interface Named {
+  readonly has: (key: string) => boolean;
+  readonly project: string;
+}
+
+/** The fixture project: its keys and the targets of Salesforce its answer key names. */
+function fixtureNamed(): Named {
+  const keys = fixtureKeys();
+  return { has: (key) => keys.has(key), project: 'the fixture project' };
+}
+
+/**
  * The roadmap phases whose entries are held against the rows. Of Phase 2, a file of workflow rules gives only the
  * fields the formula of a field update reads (decision record 0063), and a row from a flow can be from a version of
  * it that the snapshot does not hold (decision record 0067). The analysers of Phase 3 are not built yet, so the
@@ -1625,29 +1640,32 @@ const reasonWord = (value: string): string => (/^[a-z][a-z-]{0,39}$/.test(value)
 /**
  * Says which versions of its flows the org named for the cross-check (decision records 0067 and 0078): how many
  * flows, of how many the active version is not the latest or none is active, and how many versions are neither
- * active nor the latest, of how many flows. A flow of the fixture project is named, any other is counted. No id is
- * shown.
+ * active nor the latest, of how many flows. A flow of the project (`named`, the fixture project where nothing else is
+ * said) is named, any other is counted. No id is shown.
  */
-export function flowVersionLines(log: PublicLog, versions: readonly FlowVersionIds[]): string[] {
+export function flowVersionLines(
+  log: PublicLog,
+  versions: readonly FlowVersionIds[],
+  ours: Named = fixtureNamed(),
+): string[] {
   if (versions.length === 0) {
     return [
       'The snapshot holds no version of a flow. A row from a flow is matched by the id the org listed the flow with.',
     ];
   }
-  const fixture = fixtureKeys();
   const named = (flows: readonly FlowVersionIds[]): string => {
-    const ours = flows
+    const shown = flows
       .filter(({ flow }) => {
         try {
-          return fixture.has(buildKey({ type: 'Flow', fullName: flow })) && log.clean(flow);
+          return ours.has(buildKey({ type: 'Flow', fullName: flow })) && log.clean(flow);
         } catch {
-          // A name the engine has no key for is of no flow of the fixture project.
+          // A name the engine has no key for is of no flow of the project.
           return false;
         }
       })
       .map(({ flow }) => flow);
-    const others = flows.length - ours.length;
-    return ` (${[...ours, ...(others > 0 ? [`${plural(others, 'flow', 'flows')} not of the fixture project`] : [])].join(', ')})`;
+    const others = flows.length - shown.length;
+    return ` (${[...shown, ...(others > 0 ? [`${plural(others, 'flow', 'flows')} not of ${ours.project}`] : [])].join(', ')})`;
   };
   const newer = versions.filter(({ active, latest }) => active !== null && latest !== null && active !== latest);
   const inactive = versions.filter(({ active }) => active === null);
@@ -2043,15 +2061,16 @@ export function missedOutsideLines(
 }
 
 /**
- * Says what the cross-check of the snapshot found. A pair is named if both of its components are of the fixture
- * project, and counted otherwise. `versions`: the versions of flows the snapshot holds. Returns what the step makes
- * of it: `ok`, or why it fails.
+ * Says what the cross-check of the snapshot found. A pair is named if both of its components are of the project
+ * (`ours`, the fixture project where nothing else is said), and counted otherwise. `versions`: the versions of flows
+ * the snapshot holds. Returns what the step makes of it: `ok`, or why it fails.
  */
 export function crossCheckLines(
   log: PublicLog,
   crossCheck: CrossCheckReport | null,
   versions: readonly FlowVersionIds[],
   outside: (pairs: readonly CrossCheckPair[]) => string[] = () => [],
+  ours: Named = fixtureNamed(),
 ): 'ok' | 'not compared' | 'missed' {
   log.say('');
   log.say(CROSS_CHECK_HEADING);
@@ -2077,7 +2096,7 @@ export function crossCheckLines(
         ? 'No answer shows that a row is missing.'
         : `Rows are missing, or may be: ${plural(crossCheck.queriesCutOff, 'query was', 'queries were')} cut off, ${String(crossCheck.queriesFailed)} failed, and ${String(crossCheck.queriesNotProven)} asked again per component for more components than one query names.${code}`),
   );
-  for (const line of flowVersionLines(log, versions)) log.say(line);
+  for (const line of flowVersionLines(log, versions, ours)) log.say(line);
   const { comparison } = crossCheck;
   if (comparison === null) {
     log.say('The rows were not compared: the snapshot has no analysis with a comparison.');
@@ -2112,37 +2131,36 @@ export function crossCheckLines(
       `counts apart ${String(comparison.ofAggregate.length)} to a field of the object of an aggregate query, which the code does not read, and missed ${String(comparison.missed.length)}.`,
   );
 
-  const fixture = fixtureKeys();
   const list = (pairs: readonly CrossCheckPair[], what: string, describe = false): void => {
-    const ours = pairs.filter(({ from, to }) => fixture.has(from) && fixture.has(to) && log.clean(`${from} ${to}`));
-    for (const { from, to } of ours.slice(0, PAIRS_SHOWN)) log.say(`- ${what}  ${from} -> ${to}`);
-    if (ours.length > PAIRS_SHOWN)
-      log.say(`- and ${String(ours.length - PAIRS_SHOWN)} more pairs of the fixture project.`);
-    if (ours.length < pairs.length) {
+    const shown = pairs.filter(({ from, to }) => ours.has(from) && ours.has(to) && log.clean(`${from} ${to}`));
+    for (const { from, to } of shown.slice(0, PAIRS_SHOWN)) log.say(`- ${what}  ${from} -> ${to}`);
+    if (shown.length > PAIRS_SHOWN)
+      log.say(`- and ${String(shown.length - PAIRS_SHOWN)} more pairs of ${ours.project}.`);
+    if (shown.length < pairs.length) {
       // The types of the two ends are shown, not the names, so that a pair of the org can be told apart by kind.
       const kinds = new Map<string, number>();
-      for (const { from, to } of pairs.filter((pair) => !ours.includes(pair))) {
+      for (const { from, to } of pairs.filter((pair) => !shown.includes(pair))) {
         const kind = [from, to].map((key) => log.name(parseKey(key).type) ?? '(a type that is not shown)').join(' to ');
         kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
       }
-      const unnamed = pairs.length - ours.length;
+      const unnamed = pairs.length - shown.length;
       log.say(
-        `- ${plural(unnamed, 'pair has', 'pairs have')} a component that is not of the fixture project, and ${unnamed === 1 ? 'is' : 'are'} not named. ` +
+        `- ${plural(unnamed, 'pair has', 'pairs have')} a component that is not of ${ours.project}, and ${unnamed === 1 ? 'is' : 'are'} not named. ` +
           `By the types of ${unnamed === 1 ? 'its' : 'their'} two ends: ${tallied(kinds)}.`,
       );
-      if (describe) for (const line of outside(pairs.filter((pair) => !ours.includes(pair)))) log.say(line);
+      if (describe) for (const line of outside(pairs.filter((pair) => !shown.includes(pair)))) log.say(line);
     }
   };
   list(comparison.notRead, 'not read');
   // A pair to a type of Apex that holds no metadata, such as the rows of a query with an aggregate function, ends at a
   // name of the short list of the engine, not at a component the org holds (decision record 0110). The step names the
-  // component of the fixture project it is from, and not the type.
-  const fromOurs = comparison.noMetadata.filter(({ from }) => fixture.has(from) && log.clean(from));
+  // component of the project it is from, and not the type.
+  const fromOurs = comparison.noMetadata.filter(({ from }) => ours.has(from) && log.clean(from));
   for (const { from } of fromOurs) log.say(`- no metadata  ${from} -> a type of Apex that holds no metadata`);
   if (fromOurs.length < comparison.noMetadata.length) {
     const others = comparison.noMetadata.length - fromOurs.length;
     log.say(
-      `- ${plural(others, 'pair to such a type is', 'pairs to such a type are')} from a component that is not of the fixture project, and ${others === 1 ? 'is' : 'are'} not named.`,
+      `- ${plural(others, 'pair to such a type is', 'pairs to such a type are')} from a component that is not of ${ours.project}, and ${others === 1 ? 'is' : 'are'} not named.`,
     );
   }
   list(comparison.throughLookup, 'through a lookup');

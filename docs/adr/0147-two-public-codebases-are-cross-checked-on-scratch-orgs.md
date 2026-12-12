@@ -4,6 +4,7 @@
 - Date: 2026-12-09
 - Decisions: none (an answer of the maintainer to the plan of the correctness gate)
 - Changed by: [0181](0181-the-live-org-workflow-logs-in-to-the-dev-hub.md), which changes the rule on credentials in the pull request that first uses the credentials of the Dev Hub, before the step that creates scratch orgs
+- Changed by: [0182](0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md), which builds the step and changes the other three data rules, and adds to the records the Dev Hub is asked for those it reads and those the Salesforce library writes and reads on the way
 
 ## Context
 

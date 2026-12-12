@@ -215,17 +215,40 @@ export function fixtureWords(): Set<string> {
 }
 
 /**
- * A problem as it may be printed: itself, if its whole text has a known form and every word at a name, a
- * signature or a token is a word of the fixture project or of the platform. Else a sentence that says why not,
- * and of a problem of a form that is not known its everyday words (`everydayWords`): no other word of it comes out.
- * With `names` false, a problem is only printed if its form holds no name at all: that is for a problem about
- * something that is not a component of the fixture project. Of a known form with a name, nothing comes out then.
+ * Where a deploy goes, as its lines say it: what is deployed, the org it goes to, and where a problem that is not
+ * shown can be seen.
  */
-export function shownProblem(log: PublicLog, problem: unknown, words: ReadonlySet<string>, names = true): string {
+export interface Place {
+  readonly project: string;
+  readonly org: string;
+  readonly seen: string;
+}
+
+/** The fixture project, deployed to the test org. */
+export const FIXTURE_PLACE: Place = {
+  project: 'the fixture project',
+  org: 'the test org',
+  seen: 'The page "Deployment Status" in the Setup of the test org shows it.',
+};
+
+/**
+ * A problem as it may be printed: itself, if its whole text has a known form and every word at a name, a
+ * signature or a token is a word of the project that is deployed or of the platform. Else a sentence that says why
+ * not, and of a problem of a form that is not known its everyday words (`everydayWords`): no other word of it comes
+ * out. With `names` false, a problem is only printed if its form holds no name at all: that is for a problem about
+ * something that is not a component of the project. Of a known form with a name, nothing comes out then.
+ */
+export function shownProblem(
+  log: PublicLog,
+  problem: unknown,
+  words: ReadonlySet<string>,
+  names = true,
+  place: Place = FIXTURE_PLACE,
+): string {
   const text = typeof problem === 'string' ? problem.trim() : '';
   const dependent = 'Dependent class is invalid and needs recompilation';
   if (text.startsWith(`${dependent}:`)) return `${dependent}. What follows it is not shown.`;
-  const where = 'The page "Deployment Status" in the Setup of the test org shows it.';
+  const where = place.seen;
   for (const known of KNOWN_PROBLEMS) {
     const found = known.exec(text);
     if (found === null) continue;
@@ -233,13 +256,13 @@ export function shownProblem(log: PublicLog, problem: unknown, words: ReadonlySe
     const named = found.slice(1).flatMap((part) => part.match(WORD) ?? []);
     // The form is known and holds a name, so the text is not searched for everyday words: the name could be one.
     if (named.length > 0 && !names) {
-      return `not shown, because it is about something that is not a component of the fixture project. ${where}`;
+      return `not shown, because it is about something that is not a component of ${place.project}. ${where}`;
     }
     if (
       !log.clean(text) ||
       named.some((word) => !words.has(word.toLowerCase()) && !PLATFORM_WORDS.has(word.toLowerCase()))
     ) {
-      return `not shown, because it names something that is not in the fixture project. ${where}`;
+      return `not shown, because it names something that is not in ${place.project}. ${where}`;
     }
     return text;
   }
@@ -348,14 +371,16 @@ type Metadata = Awaited<ReturnType<typeof connectToOrg>>['connection']['metadata
 
 /** What is known of the org and of the zip file when the messages of a deploy are printed. */
 export interface Known {
-  /** The components of the fixture project, as `Type:FullName`. */
+  /** The components of the project that is deployed, as `Type:FullName`: of the fixture project, where no `place` says otherwise. */
   readonly fixture: ReadonlySet<string>;
   /** The names of the files of the zip file. */
   readonly entries: ReadonlySet<string>;
-  /** The words of the fixture project (`fixtureWords`). */
+  /** The words of the project (`fixtureWords`). */
   readonly words: ReadonlySet<string>;
   /** What stands before the counts of Salesforce. */
   readonly counted: string;
+  /** What is deployed where. Without it: the fixture project to the test org. */
+  readonly place?: Place;
 }
 
 /**
@@ -418,7 +443,7 @@ export async function deploy(
     if (Date.now() - started > limit) {
       log.fail([
         `The ${kind} of ${what} did not end within ${span(limit)}.`,
-        'It may still be running in the test org.',
+        `It may still be running in ${(known.place ?? FIXTURE_PLACE).org}.`,
       ]);
       return undefined;
     }
@@ -430,7 +455,7 @@ export async function deploy(
       const code = codeOf(log, error);
       log.fail([
         `The ${kind} of ${what} was started, and the org did not say ${String(STATE_TRIES)} times in a row how far it is${code === null ? '' : ` (${code})`}.`,
-        'It may still be running in the test org. What the org or the library said is not shown here.',
+        `It may still be running in ${(known.place ?? FIXTURE_PLACE).org}. What the org or the library said is not shown here.`,
       ]);
       return undefined;
     }
@@ -489,7 +514,7 @@ export async function deploy(
   };
 }
 
-/** The component of a message of a deploy, if it is one of the fixture project: `Type:FullName`. */
+/** The component of a message of a deploy, if it is one of the project that is deployed: `Type:FullName`. */
 export function fixtureComponentOf(log: PublicLog, failure: DeployMessage, known: Known): string | null {
   const type = log.name(failure.componentType);
   const name = typeof failure.fullName === 'string' ? failure.fullName : '';
@@ -497,9 +522,9 @@ export function fixtureComponentOf(log: PublicLog, failure: DeployMessage, known
 }
 
 /**
- * The messages of a deploy about the components it did not take, numbered: the type and, if it is of the fixture
- * project, the name of the component, the file and the place, and the problem as `shownProblem` lets it be shown.
- * `more` adds lines after the problem of a message.
+ * The messages of a deploy about the components it did not take, numbered: the type and, if it is of the project
+ * that is deployed, the name of the component, the file and the place, and the problem as `shownProblem` lets it be
+ * shown. `more` adds lines after the problem of a message.
  */
 export function failureLinesOf(
   log: PublicLog,
@@ -507,6 +532,7 @@ export function failureLinesOf(
   known: Known,
   more: (failure: DeployMessage) => readonly string[] = () => [],
 ): string[] {
+  const place = known.place ?? FIXTURE_PLACE;
   return failures.flatMap((failure, index) => {
     const type = log.name(failure.componentType);
     const ours = fixtureComponentOf(log, failure, known) !== null;
@@ -514,10 +540,10 @@ export function failureLinesOf(
     const line = number(failure.lineNumber);
     const column = number(failure.columnNumber);
     return [
-      `${String(index + 1)}. ${type ?? 'a type that is not shown'} ${ours ? String(failure.fullName) : '(a name that is not of the fixture project)'}` +
+      `${String(index + 1)}. ${type ?? 'a type that is not shown'} ${ours ? String(failure.fullName) : `(a name that is not of ${place.project})`}` +
         `${file === null ? '' : `, file ${file}`}${line === null ? '' : `, line ${String(line)}`}${column === null ? '' : `, column ${String(column)}`}` +
         (failure.problemType === 'Warning' ? ', a warning' : ''),
-      `   Problem: ${shownProblem(log, failure.problem, known.words, ours)}`,
+      `   Problem: ${shownProblem(log, failure.problem, known.words, ours, place)}`,
       ...more(failure),
     ];
   });
