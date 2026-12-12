@@ -4,7 +4,7 @@
 - Date: 2026-12-12
 - Decisions: none (step 4 of the faster refresh of record [0150](0150-the-refresh-is-made-faster-in-four-steps.md),
   which the maintainer chose on 9 December 2026, and issue 79, with the choices the author made in building them,
-  which the maintainer can strike)
+  which the maintainer can strike; the maintainer chose point 2 on 12 December 2026)
 - Changes: [0045](0045-the-cross-check-of-a-snapshot.md) and [0069](0069-an-answer-below-the-limit-can-be-cut-off.md),
   in what the cross-check of a refresh asks the org for and in which types of target a type near the limit asks for by
   name, [0133](0133-what-a-refresh-takes-over.md), in what a refresh takes over,
@@ -57,7 +57,8 @@ The statements below are choices of the author of this record. The maintainer ca
    empty.
 2. **This goes further than the words of the maintainer**: the rows of a component are kept where its type and the
    component were read whole, also where the reading as a whole is `partial`. A `whole` reading read every type and
-   every component whole, so it keeps the rows of all of them. Struck, only a `whole` reading keeps rows.
+   every component whole, so it keeps the rows of all of them. Struck, only a `whole` reading keeps rows. On
+   12 December 2026 the maintainer chose to keep the rows type by type, as this point says.
 3. **A component the refresh took over keeps its rows where all of this holds** (`keptDependencies` of
    `api/refresh.ts`): its type is of `wholeTypes` and the component is not `doubtful`; every row of its type in the
    reading before is from a component the org listed then with that type, so that the ids the org lists are those the

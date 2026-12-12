@@ -641,3 +641,87 @@ of the step asked the Dependency API, so the cross-check is not in these times. 
 of a refresh, is built in record
 [0179](../../adr/0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md), with which every snapshot
 of the step asks the Dependency API.
+
+## 17. Run 67: a refresh that keeps the rows of the Dependency API (record 0179)
+
+Run 67 ran the step `refresh` on 12 December 2026 at 07:38 UTC, at `9086550`, which holds record
+[0179](../../adr/0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md): a refresh keeps the rows
+of the Dependency API of the components it took over whose rows the snapshot before read whole, and every snapshot of the
+step asks the Dependency API. The maintainer chose on 12 December 2026 to keep the rows type by type, as point 2 of the
+record says.
+
+**The first pair** `[run 67]`. Each snapshot was `partial`, and the org listed 1,818 components each time. The 23
+components were deployed changed, 26 in all: 24 were changed and 2 were as they were. As in runs 62, 64, 65 and 66, the
+refresh took over 148 components, the 41 other components of the fixture project of the types a refresh takes over among
+them, and retrieved each changed one, which holds its change and is the same as in the whole snapshot. It retrieved the
+four types that give access again, since the org listed the profile of the project with another id or date of change.
+It kept 195 rows
+of the Dependency API of 104 of the components it took over: ApexClass 35, ApexPage 1, ApexTrigger 2,
+AuraDefinitionBundle 1, EmailTemplate 29, FlexiPage 14, LightningComponentBundle 1 and QuickAction 21. The cross-check of
+the refresh and that of the whole snapshot were `whole`, with 1,062 rows after 26 requests each. No row is held by one of
+them only, and neither misses a pair. Only the component of the type `CleanDataService` differs between the refresh and
+the whole snapshot, in one path, and the org changed it between the first and the whole snapshot: the step printed its
+warning. The org changed 26 components between the first and the whole snapshot: the 23, the files of the labels and of
+the workflow rules that hold two of them, and the component of the type `CleanDataService`. As in run 66, neither
+`ProfilePasswordPolicy` nor `ProfileSessionSetting` is among them.
+
+**The second pair** `[run 67]`. The org changed nothing between the first and the second whole snapshot but the
+component of the type `CleanDataService`. The second refresh took over 240 components, the 77 of the four types and each
+of the 56 components of the fixture project of the types a refresh takes over among them. It kept 227 rows of 112 of
+them: ApexClass 36, ApexComponent 1, ApexPage 2, ApexTrigger 3, AuraDefinitionBundle 2, EmailTemplate 30, FlexiPage 14,
+LightningComponentBundle 2 and QuickAction 22. Both cross-checks were `whole`, with 1,062 rows after 26 requests each,
+no row held by one of them only and no pair missed. Both snapshots hold 5,206 files, and the analysis of each has 5,360
+components and 32,511 references. Only the path of the component of the type `CleanDataService` differs, which the org
+changed in between. The second refresh took 174.5 seconds, and the second whole snapshot 207.8. So the second refresh
+holds what the second whole snapshot holds where the org did not change anything, also in the rows of the Dependency
+API, in less time, and the run shows pass mark 6 of the [plan of the gate](../../plans/correctness-gate.md) for step 4 of
+record [0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md), with the warning for that component.
+
+**Step 4 accepted** `[my reading]`. Record 0179 says that a run of the step "refresh" with it accepts step 4 where pass
+mark 6 holds, and it holds. Steps 1 to 3 were accepted by runs 56, 62 and 66 (sections 7, 12 and 16), so the four steps
+of the faster refresh are accepted.
+
+**What was kept** `[my reading]`. Of the components a refresh took over, the applications, the report types, the custom
+permissions, the credentials, the email folder and the four types that give access kept no rows. The log does not say
+why. Point 3 of record 0179 keeps the rows of a type only where the reading before read it whole, and a reading asks for
+a type by its name only where a row showed it, the type is on the list `REFERRING_TYPES` of `sources/dependency-api.ts`,
+which holds none of these types, or a refresh keeps rows of it. A type of which the org reports no row comes with the
+rest, and is not among the types read whole. That the test org reports no row from these types is shown for the four
+types that give access, the report types and the credentials (records 0125, 0077 and 0097) and for an application to a
+tab (run 48), and not measured for the others `[unverified]`. The counts agree with it: a component without a row is
+kept with none and counted, the reading before the second refresh was `whole` and so put nothing in doubt, and still no
+application was counted. So such a component keeps nothing, and costs nothing either, since the rest is asked for anyway.
+Of the 15 Lightning pages the second refresh took over, 14 kept their rows. The log does not say which page did not, or
+why. Since the reading before was `whole` and 14 pages of the type kept their rows, what did not hold is the last
+condition of point 3: a row of that page is to something other than a standard object that the org did not list with the
+same id in both snapshots. The first refresh kept the rows of all 14 pages it took over, and the one page more the second
+refresh took over is `Invoice_Record_Page`, which the first refresh retrieved changed, so it is likely that page, but the
+log does not show it.
+
+**The times** `[run 67]`. In seconds, for the five snapshots:
+
+| Part                                                                       | First | Refresh | Whole | Second refresh | Second whole |
+| -------------------------------------------------------------------------- | ----: | ------: | ----: | -------------: | -----------: |
+| To open the workspace and log in                                           |   0.4 |     0.3 |   0.3 |            0.4 |          0.3 |
+| To list the org                                                            |   6.0 |     4.8 |   4.2 |            4.2 |          5.0 |
+| To plan the chunks, store the listing and take over files                  |   0.0 |     0.1 |   0.0 |            0.1 |          0.0 |
+| To retrieve the chunks                                                     | 138.1 |   182.8 |  91.4 |           63.7 |         73.0 |
+| To retrieve the access components, translations and settings of profiles   | 112.8 |   125.0 | 139.1 |           71.6 |        107.1 |
+| To ask the Dependency API                                                  |  10.4 |    12.6 |  13.4 |           11.2 |         11.8 |
+| To describe and list the objects and end the snapshot                      |  14.1 |    15.1 |  10.4 |           22.2 |          9.2 |
+| To analyse and store                                                       |   1.8 |     1.4 |   1.4 |            1.3 |          1.3 |
+| In all                                                                     | 283.6 |   342.1 | 260.2 |          174.5 |        207.8 |
+
+The second refresh retrieved 1,220 components by name in 2 chunks, and the second whole snapshot 1,460 in 2 chunks. As
+in runs 62, 64, 65 and 66, the first refresh took longer than the whole snapshot after it, here by 81.9 seconds. As in
+runs 64 to 66, where the parts were timed, the difference is in the chunks, here more than all of it: 182.8 seconds
+against 91.4. The log does not say why.
+
+**What it changes** `[my reading]`. On the test org no type is near the limit, so a refresh asks the Dependency API as
+often as a whole snapshot, 26 requests, and the part takes as long, 11 to 13 seconds: step 4 spares no time here, as
+record 0179 says. What the run shows is narrower: on the test org, the rows the two refreshes kept, of 104 and of 112
+components whose dates did not move, were the rows the org gave the whole snapshots minutes later. Record 0150 had left
+that unmeasured. Every type was asked for again, so the rows kept were held against fresh answers as well. Of a type
+near the limit, where only the rows of one component kept are asked for again and a changed row may go unseen, the run
+shows nothing. Where step 4 spares time is a large org, whose types near the limit a refresh asks for per group of the
+components it does not keep, and that is not measured.
