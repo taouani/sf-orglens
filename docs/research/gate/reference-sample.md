@@ -12,9 +12,9 @@ Claims are marked `[run]` where a command gave them, `[read]` where the author r
 
 - **No reference of the sample is wrong.** 300 references of the seven kinds, drawn with a fixed seed from the 28,259
   that the analysis reports for the eight codebases of `fixtures/corpora.toml`, were read one by one against the source:
-  300 are right, 190 of them at `confirmed`, 104 at `probable` and 6 at `possible` `[read]`. Two are less precise than
-  they could be: the analysis says that a member reads some field of an object, where the code names the field through
-  `String.valueOf` of its token, which record 0091 does not follow.
+  300 are right, 190 of them at `confirmed`, 104 at `probable` and 6 at `possible` `[read]`. At least three are less
+  precise than they could be: the analysis says that a member reads or refers to some field of an object, where the code
+  names the field through `String.valueOf` of its token or `replace` of a text, which record 0091 does not follow.
 - **Two kinds are rare in the codebases, and the sample holds all of them.** The eight codebases hold one reference from
   a validation rule that is not active and 11 from lookup filters `[run]`. The other five kinds have 64 or 65 references
   each in the sample.
@@ -35,8 +35,11 @@ Claims are marked `[run]` where a command gave them, `[read]` where the author r
 - The eight codebases of `fixtures/corpora.toml`, each at its pinned commit. The file of the sample names the commits in
   its head.
 - The folders: the package folders the manifest names. Each codebase is analysed in one process with `analyseSource`
-  and every reader, as `apex-proof.ts` of Phase 3 analyses it, with the flows of Nebula Logger outside its package
-  folder. Record 0148 says that the sample is drawn from the snapshots of the codebases; it is drawn from the analysis a
+  and every reader, as `apex-proof.ts` of Phase 3 analyses it. The folders outside the package that the listing of
+  Phase 2 reads for flows (`FLOW_FOLDERS`: the recipes, the extra tests and a plugin of Nebula Logger, and a folder of
+  settings of PMM) are left out, with their flows and their classes: Phase 3 took the references of those flows that
+  only the reader of Apex makes, and this sample takes none of them. How many references of the seven kinds they hold
+  was not counted. Record 0148 says that the sample is drawn from the snapshots of the codebases; it is drawn from the analysis a
   snapshot of those folders runs, without writing it to a workspace. That the two give the same references is
   `[unverified]`: no snapshot of a codebase was taken for this note.
 - The code of the pull request that holds this note, on `main` at `9d0692c` (record 0180).
@@ -60,6 +63,10 @@ A reference is of a kind as `kindsOf` of `gate-sample.ts` says, and can be of se
 | `inactive-rule` | from a validation rule that is not active | 0035 leaves it out |
 | `lookup-filter` | with the way `filter`, from a field that is no roll-up summary: a field of its lookup filter | 0035 leaves it out |
 | `field-token` | with the way `token`, to a field: a token of a field in Apex | 0035 leaves it out |
+
+Records 0035 and 0148 name a field reached through a token kept in another class. The kind `field-token` takes every token
+of a field in Apex, which holds those: of the 65 of the sample, 15 stand in a variable or a property that keeps the token
+and 50 in a method `[run]`.
 
 `[run]` `pnpm run corpora:gate counts`. The references of each kind, by codebase:
 
@@ -86,13 +93,16 @@ first reference in the order of the ranks that is of it and not yet taken. A ref
 The sample is in [reference-sample.tsv](reference-sample.tsv), in the order of its references.
 
 The ranks are a hash so that the sample stays when the analysis changes: a reference that later work adds or drops moves
-no other in the order, and the sample changes only where such a reference ranks before the last one its kind took. The
+no other in the order. The sample changes only where such a reference ranks before the last one a kind it is of took:
+then it comes in or goes out, and since the take is balanced over the kinds, the last reference that each of its kinds
+took, and the 300th, can change with it. Taking out one reference of the sample as a trial moved two out and two in. The
 sample of Phase 3 was drawn with a shuffle, which reorders every reference after one that is added, so its test lists
 each reference added since its draw.
 
 The sample was first drawn with a shuffle as in Phase 3, and its 300 references were read, all right. It was drawn again
 with the ranks before this note: 90 references are in both draws, and their verdicts were taken over, and the 210 others
-were read. The file of the first draw is not kept `[read]`.
+were read. The file of the first draw is not kept; commit `47f5b37` of the pull request holds the second draw with the 90
+verdicts taken over and 210 empty `[run]`.
 
 | Kind | `confirmed` | `probable` | `possible` | In the sample | In the codebases |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -123,17 +133,21 @@ reference says, at that place, to that target, and the tier is one the decision 
 
 ## The verdicts
 
-**All 300 are right** `[read]`. Two of them are less precise than they could be:
+**All 300 are right** `[read]`. At least three of them are less precise than they could be:
 
 - Number 62, Nebula Logger, `RelatedLogEntriesController.getOrderByClause`: the default of the field to sort by is the
   constant `String.valueOf(Schema.LogEntry__c.Timestamp__c)`, and the method takes the field out of the map of fields of
-  the describe of `LogEntry__c`. The analysis gives a `possible` read of `LogEntry__c` where the constant stands, as for a
-  part of a text it does not know (record 0091, point 4).
+  the describe of `LogEntry__c`. The analysis gives a `possible` reference to `LogEntry__c` where the constant stands, as
+  for a part of a text it does not know (record 0091, point 4).
 - Number 159, NPSP, `RD2_ChangeLog.getPlannedInstallmentsChange`: `String.valueOf` of two tokens of fields of
   `RecurringDonationChangeLog__c` is handed to a method that reads `this.record.get(newField)`. The analysis gives a
   `possible` read of the object at each argument.
+- Number 153, NPSP, `OPP_OpportunityContactRoles_TDTM.updateHonoreeNotificationFields`: the method reads and writes
+  `newOpp.get(nameField)`, where `nameField` is `field.replace('Contact','Name')` of each of two constants that name
+  fields of `Opportunity`. The analysis does not follow `replace` and gives a `possible` read of `Opportunity`.
 
-The file notes six others: number 111 is at the call that gives the start of a name whose rest is a field of a custom
+The review of the pull request found number 153, which the author had read as right without a note, so other such
+references may stand among the 300 `[my reading]`. The file notes seven others: number 111 is at the call that gives the start of a name whose rest is a field of a custom
 setting (record 0091); numbers 118, 119, 175 and 176 are of `PerfLog__c`, which no file of NPSP defines, so they are
 `unresolved`, and the tests run their query only where the object exists; number 255 is a field of a lookup filter that
 is not active, which its file names all the same; number 266 is a property that the text of a query binds.
@@ -153,9 +167,15 @@ What the sample says and does not say:
 first ranks with the seed 5. Each link opens the file at the line, at the commit the manifest pins. The column says where
 on the line the name starts, counted from 1. A reference is right where the code or the file does there what the
 reference says: a member `reads` or `writes` the field or the object, or `references` it (a token or a lookup), and the
-tier is one the decision records give it, `probable` for a name in a text or a field no file of the codebase defines,
-`possible` for a part of a text that is not known. Where the two readers differ, this note gives both readings, and the
+tier is one the decision records give it. In Apex, a name in a text, or a field or an object that no file of the codebase
+defines, is `probable` (records 0087 and 0090), and a part of a text that is not known `possible`. In a file of metadata,
+a name that the file writes in its place is `confirmed`, also where no file of the codebase defines it (record 0041), as
+the lookups to `Opportunity` and `Case` below are. Where the two readers differ, this note gives both readings, and the
 verdict is decided with the maintainer (record 0148).
+
+Of the 30, 16 are of XML and 14 of Apex; 19 are `confirmed`, 10 `probable` and one, number 159, `possible`, which is one of
+the less precise ones above. By kind: 10 roll-up summaries, 7 standard fields, 6 lookups, 6 tokens of fields and 5 names
+in texts, and none of a rule that is not active or of a lookup filter, which the seed did not draw.
 
 | n | Where | From | Says | To | Tier | Way | Kinds |
 | --- | --- | --- | --- | --- | --- | --- | --- |

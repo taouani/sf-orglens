@@ -10,13 +10,14 @@
  * and way, and the file also holds its resolution and its kinds.
  *
  * Without the codebases, the test checks the file: its commits are those the manifest pins, its references are
- * numbered, each has a verdict, each of the seven kinds is in it, and the second reader reads the references the note
- * names. For each codebase that was downloaded (`pnpm run corpora:fetch`), it checks that the analysis still reports
+ * numbered, each has a verdict, each of the seven kinds is in it, and the table of the note for the second reader lists
+ * the references the second seed draws, each with its place, a link to it at the pinned commit, its two ends, kind, tier,
+ * way and kinds as the file holds them. For each codebase that was downloaded (`pnpm run corpora:fetch`), it checks that the analysis still reports
  * every reference of the sample that was found right, with its resolution and its kinds, and none that was found wrong.
  * When all of them were downloaded, it checks that the file is the draw of the seed from what the analysis reports. The
  * draw ranks each reference by a hash of the seed and the reference, so a reference that later work adds or drops moves
- * no other in the ranking: where the draw differs, read the references that came in by hand, and change their lines in
- * the file and in the note. CI does not download the codebases.
+ * no other in the ranking, though it can move the last reference each of its kinds took and the last of the sample: where
+ * the draw differs, read the references that came in by hand, and change their lines in the file and in the note. CI does not download the codebases.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
