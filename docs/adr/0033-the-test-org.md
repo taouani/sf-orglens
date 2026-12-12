@@ -11,6 +11,7 @@
 - Changed by: [0174](0174-the-step-dates-changes-a-component-of-each-type-of-the-project.md), which makes the steps "dates" and "refresh" send 23 components of the fixture project changed and back, one of each type of the project that a refresh could take over but three types that give access, and two fields, where they sent five
 - Changed by: [0176](0176-the-step-dates-changes-the-permission-sets-and-their-group.md), which makes the step "dates" send 26 components changed and back, a permission set, a muting permission set and their group beside the 23, makes the step "refresh" send the 23 without them, and lets it print how long each part of a snapshot took
 - Changed by: [0177](0177-a-refresh-takes-over-the-access-components.md), which makes the step "refresh" take a second refresh and a second whole snapshot before it sends the files back, and print what each refresh did with the profiles, permission sets and their groups
+- Changed by: [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md), which makes each snapshot of the step "refresh" ask the Dependency API, and the step print what each refresh kept of its rows and how its cross-check compares with that of the whole snapshot after it, in numbers, codes, names of metadata types and names of the fixture project
 
 ## Context
 

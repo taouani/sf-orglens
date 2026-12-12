@@ -14,6 +14,8 @@
   15 types, those whose date moved in run 60 and that a retrieve asks for by their own name
 - Changed by: [0177](0177-a-refresh-takes-over-the-access-components.md), point 2: a refresh takes over the profiles,
   permission sets, their groups and the muting permission sets where nothing that gives access changed
+- Changed by: [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md): a refresh keeps the rows of the Dependency API of the components it took over
+  whose rows the snapshot before read whole
 
 ## Context
 

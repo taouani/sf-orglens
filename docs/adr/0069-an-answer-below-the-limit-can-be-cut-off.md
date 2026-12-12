@@ -3,6 +3,9 @@
 - Status: Accepted
 - Date: 2026-11-23
 - Decisions: none (a correction made after a snapshot of a large org, with the choices the author made in it)
+- Changed by: [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md), in two points: a type near the limit asks for its rows per pair of types only with the types of
+  target that rows of that type have shown (issue 79), and a reading keeps which of its types and components it read
+  whole, so that a refresh keeps their rows
 
 ## Context
 

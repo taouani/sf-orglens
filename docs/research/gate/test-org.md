@@ -591,3 +591,53 @@ the profiles, as the chunks follow the order of the types, and the chunks of the
 otherwise from a retrieve that holds no profile. What differed, the log does not show `[unverified]`. Record
 [0178](../../adr/0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md) retrieves them again in every
 snapshot, with every profile the snapshot holds. Step 3 waits for a run of the step `refresh` with it.
+
+## 16. Run 66: the settings of profiles retrieved again with the profiles (record 0178)
+
+Run 66 ran the step `refresh` on 11 December 2026 at 23:08 UTC, at `3ec9e3c`, which holds record
+[0178](../../adr/0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md): every snapshot of an org
+retrieves the settings of the profiles again, with every profile it holds, after the translations.
+
+**The first pair** `[run 66]`. Each snapshot was `partial`, and the org listed 1,818 components each time. The 23
+components were deployed changed, 26 in all. As in runs 62, 64 and 65, the refresh took over 148 components, the 41
+other components of the fixture project of the types a refresh takes over among them, and retrieved each changed one,
+which holds its change and is the same as in the whole snapshot. It retrieved the four types again, since the org listed
+the profile of the project with another date. Only the component of the type `CleanDataService` differs between the
+refresh and the whole snapshot, in one path, and the org changed it between the first and the whole snapshot: the step
+printed its warning. The org changed 26 components between the first and the whole snapshot: the 23, the files of the
+labels and of the workflow rules that hold two of them, and the component of the type `CleanDataService`. Neither
+`ProfilePasswordPolicy` nor `ProfileSessionSetting` is among them, as they were in runs 62 and 65.
+
+**The second pair** `[run 66]`. The org changed nothing between the first and the second whole snapshot but the
+component of the type `CleanDataService`. The second refresh took over 240 components, the 77 of the four types and each
+of the 56 components of the fixture project of the types a refresh takes over among them. Both hold 5,206 files, and the
+analysis of each has 5,360 components and 32,511 references. Only the path of the component of the type
+`CleanDataService` differs, which the org changed in between. So the second refresh holds what the second whole snapshot
+holds where the org did not change anything, and the run shows pass mark 6 of the
+[plan of the gate](../../plans/correctness-gate.md) for step 3 of record
+[0150](../../adr/0150-the-refresh-is-made-faster-in-four-steps.md), with the warning for that component. Step 3 is
+accepted.
+
+**The times** `[run 66]`. In seconds, for the five snapshots:
+
+| Part                                                                       | First | Refresh | Whole | Second refresh | Second whole |
+| -------------------------------------------------------------------------- | ----: | ------: | ----: | -------------: | -----------: |
+| To open the workspace and log in                                           |   0.7 |     0.6 |   0.6 |            0.8 |          0.6 |
+| To list the org                                                            |  11.8 |    10.7 |  11.5 |           11.4 |         11.0 |
+| To plan the chunks, store the listing and take over files                  |   0.0 |     0.1 |   0.0 |            0.1 |          0.0 |
+| To retrieve the chunks                                                     | 183.3 |   144.4 |  92.5 |           83.8 |        101.3 |
+| To retrieve the access components, translations and settings of profiles   | 133.8 |   129.9 | 123.4 |           68.8 |        117.6 |
+| To describe and list the objects and end the snapshot                      |  25.2 |    23.9 |  22.4 |           20.8 |         22.4 |
+| To analyse and store                                                       |   1.8 |     1.2 |   1.3 |            1.2 |          1.2 |
+| In all                                                                     | 356.6 |   310.8 | 251.8 |          186.8 |        254.1 |
+
+The second refresh retrieved 1,220 components by name in 2 chunks, and the second whole snapshot 1,460 in 2 chunks.
+
+**What it changes** `[my reading]`. With the settings of the profiles retrieved with every profile, a refresh that takes
+the four types over holds them as a whole snapshot does. The pass of the settings costs the second refresh about 31
+seconds: 68.8 seconds against 37.7 in run 65 to retrieve the translations and, now, the settings, if the translations
+took as long in both runs. The second refresh took 186.8 seconds against 254.1 for the second whole snapshot. No snapshot
+of the step asked the Dependency API, so the cross-check is not in these times. Step 4 of record 0150, the cross-check
+of a refresh, is built in record
+[0179](../../adr/0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md), with which every snapshot
+of the step asks the Dependency API.
