@@ -38,7 +38,8 @@ None of them is a wrong reference. Each is something the analysis did not read.
 property in its file of metadata. A `new` of `DataWeaveScriptResource.Name` refers to the DataWeave resource, and
 `Object__Share.RowCause.Reason__c` to the sharing reason. The cross-check counts apart, in a new field `notFollowed`, a
 pair from a class or a trigger to an object where the analysis of the class or the trigger did not follow a
-relationship because it does not know which object the relationship leads to.**
+relationship because it does not know which object the relationship leads to. Such a pair is a warning of the
+analysis, not an error.**
 
 The statements below are choices of the author of this record. The maintainer can strike any of them.
 
@@ -61,7 +62,8 @@ The statements below are choices of the author of this record. The maintainer ca
 3. **The script of a DataWeave resource** (`construct` of `extraction/apex-resolver.ts`). Salesforce makes a class for
    each DataWeave resource, `DataWeaveScriptResource.Name`, and checks the name when it saves the code. A `new` of it
    refers to the resource `Name`, with the `via` `new`, where the type is no class of the snapshot. The reference stands
-   where the type does, as the parser gives no place of the part after the dot. A resource the snapshot does not hold is
+   where the name of the resource does. Where white space stands in the type, as in `DataWeaveScriptResource . Name`, it
+   stands where the type does, as the parser gives no place of a part of it. A resource the snapshot does not hold is
    `unresolved` and `probable`, as a label is. `DataWeave.Script.createScript(name)` names a resource by a text, which
    is not read, and Salesforce reported no pair for it in run 69.
 4. **A sharing reason** (the member access of `extraction/apex-resolver.ts`). `Invoice__Share.RowCause.Keeper__c`,
@@ -71,19 +73,30 @@ The statements below are choices of the author of this record. The maintainer ca
    the package in its own name, as a field has: `packageOf` of `extraction/model.ts` now reads the name of a sharing
    reason so, and not its suffix as a prefix. The token of the field `RowCause` keeps the reference it had.
 5. **An object behind a relationship that was not followed** (`notFollowed` of `engines/cross-check.ts`). A pair that
-   Salesforce reports from a class or a trigger to an object, and that the analysis lacks, is counted in `notFollowed`,
-   and is no issue, where the analysis of the class or the trigger, or of a member of it, left a `PATH_NOT_FOLLOWED`
-   that names a relationship (`relationshipsNotFollowed`). The object can be the one at the end of the relationship.
-   Had the analysis known it, it would have a reference to a field of that object, and the pair would count as covered
-   by a part of the object. The warning stays, and bears on an answer as before: where the answer holds a field whose
-   name the names after the relationship can be. A pair is counted there only where the analysis lacks it, after the
-   six reasons before it. A pair to a field, and a pair from a type whose code is not Apex, stays in `missed`.
+   Salesforce reports from a class or a trigger to an object, and that the analysis lacks, is counted in `notFollowed`
+   where the analysis of the class or the trigger, or of a member of it, left a `PATH_NOT_FOLLOWED` that names a
+   relationship (`relationshipsNotFollowed`). The object can be the one at the end of the relationship. Had the analysis
+   known it, it would have a reference to a field of that object, and the pair would count as covered by a part of the
+   object. A path that a text names does not count: the Dependency API reports no name that only a text holds (record
+   [0100](0100-the-cross-check-compares-apex-components-and-pages.md)), so such a path cannot be what a row is of.
+   A pair is counted there only where the analysis lacks it, after the six reasons before it. A pair to a field, and a
+   pair from a type whose code is not Apex, stays in `missed`.
+
+   Such a pair is no error of the analysis, but it is a warning, `REFERENCE_MISSED` with `details.apart`
+   `notFollowed` (`crossCheckIssues`). The analysis cannot tell whether the object is the one at the end of the
+   relationship or one it missed, and the warning of the path bears on an answer only where the answer holds a field
+   whose name the names after the relationship can be: an answer about the object itself, which holds no such field,
+   would not say that it can lack the class. So the pair bears as a pair missed from a type read in part does
+   (record [0100](0100-the-cross-check-compares-apex-components-and-pages.md)): on an answer about what refers to a
+   component that holds the object, and on one about what a component refers to that holds the class or the trigger.
+   The six reasons before it give no issue, as the answer holds the component in another way. This one does not.
+
 6. **`pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead`, `noMetadata`,
    `throughLookup`, `byApplication`, `ofAggregate` and `notFollowed`.** In `--json` the field is always there. A
    comparison stored by an earlier version has none: it is read with the field empty, and such a pair stays in its
    `missed` until `orglens analyse` compares again. The text output says how many it "counts apart to an object behind
-   a relationship that it did not follow", and lists them with a sentence that says why they are no error. The read
-   steps of "Live org" print them as `- not followed  <class> -> <object>`.
+   a relationship that it did not follow", and lists them with a sentence that says why each is a warning and no
+   error. The read steps of "Live org" print them as `- not followed  <class> -> <object>`.
 7. **What a change does to them.** The rules of record [0122](0122-the-verdicts-of-a-change.md) judge the new references
    by the lines they have: a module that imports a static resource refuses its delete, as for anything a module
    imports, and Apex that names a DataWeave resource or a sharing reason in code refuses theirs. No line covers the
@@ -104,10 +117,18 @@ The statements below are choices of the author of this record. The maintainer ca
   None of the three types is analysed, so an answer still names each among the types it does not cover where the table of
   record [0073](0073-an-answer-leaves-out-a-type-that-can-name-nothing-of-it.md) keeps it.
 - A pair from a class to an object that the class does reach in another way, and that the analysis misses, is counted
-  in `notFollowed` too where the class has such a warning. The reason cannot tell the two apart. The pair is named in
-  the list all the same, and the maintainer's org shows in work package 5 how many pairs move there.
-- `extraction-lightning.test.ts` holds the static resources, the data sources, a file of metadata that is no XML and
-  the counts of the coverage, `extraction-apex-resolver.test.ts` the DataWeave resources and the sharing reasons, also of
-  a package, `engines-cross-check.test.ts` the new field, with a class, a trigger, a field and a Lightning web component
-  that stay missed, and the classes the warnings give, `org-cross-check.test.ts` a stored comparison without the field,
-  and `packages/cli/test/cross-check.test.ts` the text and the JSON.
+  in `notFollowed` too where the class has such a warning. The reason cannot tell the two apart. The warning of each
+  pair keeps an answer about the object from saying that it is complete, and the pair is named in the list all the
+  same. Such a warning is not rare in a large org: a path through a relationship of several objects, as `What.Name` of
+  a task, a `TYPEOF` and a subquery through a child relationship of no known object leave one as well, and each makes
+  every pair of its class to an object that the analysis lacks count apart. The maintainer's org shows in work
+  package 5 how many pairs move there. Where they are many, a later record narrows the reason, for example to the
+  objects that the relationships of those warnings can lead to.
+- `extraction-lightning.test.ts` holds the static resources, the data sources, also an empty one, a file of metadata
+  that is no XML or whose root element is of another type and the counts of the coverage,
+  `extraction-apex-resolver.test.ts` the DataWeave resources, also where a class of the snapshot has the name
+  `DataWeaveScriptResource`, and the sharing reasons, also of a package and of a standard object,
+  `engines-cross-check.test.ts` the new field, with a class, a trigger, a field and a Lightning web component that stay
+  missed, a pair to `AggregateResult` that an earlier reason counts, the warnings of the pairs and the classes the
+  warnings of paths give, `org-cross-check.test.ts` a stored comparison without the field, and
+  `packages/cli/test/cross-check.test.ts` the text and the JSON.

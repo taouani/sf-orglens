@@ -833,8 +833,8 @@ function crossCheckLines(report: CoverageReport): string[] {
     ...pairLines(
       comparison.notFollowed,
       notFollowed === 1
-        ? 'Salesforce reports this reference from a class or a trigger to an object. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, and it is no error:'
-        : 'Salesforce reports these references from classes or triggers to objects. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, and they are no error:',
+        ? 'Salesforce reports this reference from a class or a trigger to an object. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, so it is a warning of the analysis and no error:'
+        : 'Salesforce reports these references from classes or triggers to objects. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, so each is a warning of the analysis and no error:',
     ),
     ...pairLines(
       comparison.onlyOrgLens,

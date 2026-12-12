@@ -1809,6 +1809,7 @@ describe('the resolver of Apex', () => {
           '        Object manual = Invoice__Share.RowCause.Manual;',
           '        Object other = Invoice__Share.RowCause.Wick__c;',
           '        Object packaged = ns__Invoice__Share.RowCause.ns__Keeper__c;',
+          '        Object standard = AccountShare.RowCause.Wick__c;',
           '        return given;',
           '    }',
           '}',
@@ -1820,9 +1821,9 @@ describe('the resolver of Apex', () => {
     );
     expect(ours).toEqual([
       // The script of a resource is a type Salesforce makes for it, which it checks when it saves the code. The
-      // reference stands where the type does.
-      '3:36 references DataWeaveResource:lantern [Lantern] new confirmed resolved',
-      '4:36 references null [Wick] new probable unresolved',
+      // reference stands where the name of the resource does.
+      '3:60 references DataWeaveResource:lantern [Lantern] new confirmed resolved',
+      '4:60 references null [Wick] new probable unresolved',
       // `RowCause` is a field of the share, which no file defines.
       '9:48 references null [RowCause] token probable unresolved of Invoice__Share',
       '9:57 references SharingReason:invoice__c.keeper__c [Keeper__c] token confirmed resolved',
@@ -1833,6 +1834,30 @@ describe('the resolver of Apex', () => {
       // A share and a reason of a package are of the package.
       '12:46 references CustomField:ns__invoice__share.rowcause [RowCause] token probable external',
       '12:55 references SharingReason:ns__invoice__c.ns__keeper__c [ns__Keeper__c] token probable external',
+      // The share of a standard object, `AccountShare`, gives no sharing reason.
+    ]);
+  });
+
+  it('takes a new of an inner class of a class of the snapshot named DataWeaveScriptResource for that class', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'DataWeaveScriptResource',
+        code('public class DataWeaveScriptResource {', '    public class Lantern {}', '}'),
+      );
+      source.apexClass(
+        'Lights',
+        code(
+          'public class Lights {',
+          '    public static Object run() {',
+          '        return new DataWeaveScriptResource.Lantern();',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    // The class of the snapshot comes first, as for any type: no DataWeave resource.
+    expect(said(analysis).filter((line) => / new /.test(line))).toEqual([
+      '3:20 calls ApexClass:dataweavescriptresource#inner:lantern [DataWeaveScriptResource.Lantern] new confirmed resolved',
     ]);
   });
 

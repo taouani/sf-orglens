@@ -40,6 +40,12 @@ const placed = (analysis: SourceAnalysis): string[] =>
     return `${one.code} ${String(path)}:${String(line)}:${String(column)}`;
   });
 
+/** The path an issue names, or nothing. */
+const pathOf = (issue: SourceAnalysis['issues'][number]): string => {
+  const path = issue.details?.['path'];
+  return typeof path === 'string' ? path : '';
+};
+
 let reader: ApexReader;
 beforeAll(async () => {
   reader = await loadApexReader();
@@ -338,6 +344,7 @@ describe('the analysis of a Lightning web component', () => {
         '        <property name="size" type="String" datasource="Small,Large" />',
         '        <property name="other" type="String" datasource=" apex://Missing " />',
         '        <property name="odd" type="String" datasource="apex://a.b" />',
+        '        <property name="empty" type="String" datasource="apex://" />',
         '        <property name="plain" type="String" />',
         '    </targetConfig>',
         '</targetConfigs>',
@@ -350,9 +357,10 @@ describe('the analysis of a Lightning web component', () => {
       '12:70 references null [Missing] confirmed unresolved datasource',
     ]);
     const file = `${folder}/card.js-meta.xml`;
-    expect(placed(analysis)).toEqual([`NAME_NOT_READ ${file}:13:67`]);
+    expect(placed(analysis)).toEqual([`NAME_NOT_READ ${file}:13:67`, `NAME_NOT_READ ${file}:14:69`]);
     expect(analysis.issues.map((one) => one.message)).toEqual([
       `${file}, line 13: the data source "apex://a.b" names no Apex class in a form that is known here.`,
+      `${file}, line 14: the data source "apex://" names no Apex class in a form that is known here.`,
     ]);
     const card = analysis.components.find((one) => one.key === key('LightningComponentBundle', 'card'));
     expect(card?.references.map((one) => one.origin)).toEqual(['parser:xml', 'parser:xml']);
@@ -373,10 +381,34 @@ describe('the analysis of a Lightning web component', () => {
     expect(said(analysis)).toEqual([
       '1:51 references CustomField:invoice__c.amount__c [Amount__c] confirmed resolved import',
     ]);
-    expect(analysis.issues.map((one) => `${one.severity} ${one.code} ${String(one.details?.['path'])}`)).toEqual([
+    expect(analysis.issues.map((one) => `${one.severity} ${one.code} ${pathOf(one)}`)).toEqual([
       `error XML_MALFORMED ${folder}/card.js-meta.xml`,
     ]);
     expect(analysis.components.find((one) => one.key === key('LightningComponentBundle', 'card'))?.attrs).toEqual({});
+    // The file counts among the files of XML that failed (decision record 0183).
+    expect(analysis.work.find((one) => one.origin === 'parser:xml')?.failedFiles).toBe(1);
+  });
+
+  it('reads no data source of a file of metadata whose root element is of another type, which is an error', () => {
+    const source = project();
+    const folder = source.bundle('card', {
+      'card.js': "import AMOUNT from '@salesforce/schema/Invoice__c.Amount__c';\n",
+      'card.js-meta.xml': xml(
+        'AuraDefinitionBundle',
+        '<targetConfigs>',
+        '    <targetConfig targets="lightning__RecordPage">',
+        '        <property name="one" type="String" datasource="apex://Ctrl" />',
+        '    </targetConfig>',
+        '</targetConfigs>',
+      ),
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis)).toEqual([
+      '1:51 references CustomField:invoice__c.amount__c [Amount__c] confirmed resolved import',
+    ]);
+    expect(analysis.issues.map((one) => `${one.severity} ${one.code} ${pathOf(one)}`)).toEqual([
+      `error METADATA_UNEXPECTED ${folder}/card.js-meta.xml`,
+    ]);
   });
 
   it('refers to the components its templates hold and to the objects and fields that base components name', () => {

@@ -2051,7 +2051,7 @@
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },
         "notFollowed": {
-          "description": "The pairs Salesforce reports and the analysis lacks, from a class or a trigger to an object, where the analysis of the class or the trigger did not follow a relationship because it does not know which object the relationship leads to, and the warning `PATH_NOT_FOLLOWED` that names the relationship says so, sorted. The object can be the one at the end of the relationship. Had the analysis known it, it would have a reference to a field of that object, and the pair would count in `coveredByPart`. They are no issues (decision record 0183). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
+          "description": "The pairs Salesforce reports and the analysis lacks, from a class or a trigger to an object, where the analysis of the class or the trigger did not follow a relationship because it does not know which object the relationship leads to, and the warning `PATH_NOT_FOLLOWED` that names the relationship, and not a text, says so, sorted. The object can be the one at the end of the relationship. Had the analysis known it, it would have a reference to a field of that object, and the pair would count in `coveredByPart`. Each is a warning `REFERENCE_MISSED` of the analysis, not an error (decision record 0183). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
           "type": "array",
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },

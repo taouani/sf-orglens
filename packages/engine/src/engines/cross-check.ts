@@ -136,7 +136,8 @@ export interface CrossCheck {
    * (a `PATH_NOT_FOLLOWED` of a relationship), sorted: `AuthSession.LoginHistory.Application` of a query, where no file
    * or description says where `LoginHistory` leads. The object can be the one at the end of the relationship. Had the
    * analysis known it, it would have a reference to a field of the object, and the pair would be covered by that part.
-   * They are no issue of the analysis, which warns about the path (decision record 0183).
+   * They are no error of the analysis: each is a warning, which bears on an answer that holds an end of it
+   * (`crossCheckIssues`, decision record 0183).
    */
   readonly notFollowed: readonly CrossCheckPair[];
   /**
@@ -173,8 +174,8 @@ export interface CrossCheckInput {
   readonly newerVersions: readonly string[];
   /**
    * The classes and the triggers whose analysis did not follow a relationship because it does not know which object
-   * the relationship leads to: the components of the warnings `PATH_NOT_FOLLOWED` that name a relationship, as whole
-   * components (decision record 0183). None where it is left out.
+   * the relationship leads to: the components of the warnings `PATH_NOT_FOLLOWED` that name a relationship and are not
+   * of a text, as whole components (`relationshipsNotFollowed`, decision record 0183). None where it is left out.
    */
   readonly notFollowed?: readonly string[];
 }
@@ -529,13 +530,16 @@ const fieldOf = (key: string): string => key.slice(key.lastIndexOf('.') + 1);
 
 /**
  * The components, as whole components, of the warnings `PATH_NOT_FOLLOWED` that name a relationship: the analysis does
- * not know which object the relationship leads to. A row names a class, not a member of it (decision record 0183).
+ * not know which object the relationship leads to. A row names a class, not a member of it (decision record 0183). A
+ * path that a text names is left out: the Dependency API reports no name that only a text holds (decision record
+ * 0100), so such a path cannot be what a row is of.
  */
 export function relationshipsNotFollowed(issues: readonly AnalysisIssue[]): string[] {
   const from = new Set<string>();
   for (const { code, componentKey, details } of issues) {
     if (code !== 'PATH_NOT_FOLLOWED' || componentKey === null || typeof details?.['relationship'] !== 'string')
       continue;
+    if (details['via'] === 'text') continue;
     from.add(whole(componentKey));
   }
   return [...from].sort(compare);
@@ -762,11 +766,12 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
 
 /**
  * The issues of an analysis that a comparison gives, one for every pair that was missed: an error where the pair is
- * from a type of `read`, the types an answer counts as analysed, and a warning otherwise.
+ * from a type of `read`, the types an answer counts as analysed, and a warning otherwise. A pair counted apart behind a
+ * relationship that was not followed is a warning too (decision record 0183).
  */
 export function crossCheckIssues(result: CrossCheck, read: readonly string[]): AnalysisIssue[] {
   const counted = new Set(read);
-  return result.missed.map(({ from, to }) => {
+  const missed = result.missed.map(({ from, to }): AnalysisIssue => {
     const type = typeOf(from);
     // An answer names a type it reads only in part among those it does not cover, where what is not read of it can
     // name what the answer is about. A pair it lacks from such a type is a warning, which bears only on an answer that
@@ -780,4 +785,14 @@ export function crossCheckIssues(result: CrossCheck, read: readonly string[]): A
       details: { from, to, origin: 'dependency-api' } satisfies Record<string, JsonValue>,
     };
   });
+  // The object can be the one at the end of a relationship the analysis did not follow, or one the analysis missed.
+  // An answer that holds an end of the pair is told so, as by a pair missed from a type read in part.
+  const notFollowed = result.notFollowed.map(({ from, to }): AnalysisIssue => ({
+    severity: 'warning',
+    code: 'REFERENCE_MISSED',
+    message: `Salesforce reports that ${from} refers to ${to}, and the analysis found no such reference. The analysis of ${from} did not follow a relationship whose end it does not know, which can lead to ${to}.`,
+    componentKey: from,
+    details: { from, to, origin: 'dependency-api', apart: 'notFollowed' } satisfies Record<string, JsonValue>,
+  }));
+  return [...missed, ...notFollowed];
 }

@@ -799,7 +799,7 @@ export function analyseSource(
         // Of the file of metadata only the data sources of properties are read (decision record 0183). It is XML, and
         // the coverage counts a bundle by its JavaScript and its markup, as before.
         const document = bytes === null ? null : parse(file, bytes);
-        if (document === null) return [];
+        if (document === null || !rootIs(key, type, file, document)) return [];
         try {
           return [{ file, origin: 'parser:xml', reading: readMetaOf(key, file, document) }];
         } catch (error) {

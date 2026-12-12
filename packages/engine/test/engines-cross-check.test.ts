@@ -1477,6 +1477,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         row(end('ApexClass', 'InvoiceService'), end('CustomField', 'Invoice__c.Status__c')),
         row(end('ApexTrigger', 'AccountTrigger'), end('CustomObject', 'LoginHistory')),
         row(end('LightningComponentBundle', 'summary'), end('CustomObject', 'LoginHistory')),
+        row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'AggregateResult')),
       ];
       const components = [
         component(SERVICE, {}),
@@ -1491,7 +1492,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         notFollowed,
       });
       expect(result).toMatchObject({
-        pairs: 4,
+        pairs: 5,
+        // A reason before this one counts first.
+        noMetadata: [{ from: SERVICE, to: key('CustomObject', 'AggregateResult') }],
         notFollowed: [
           { from: SERVICE, to: HISTORY },
           { from: TRIGGER, to: HISTORY },
@@ -1502,15 +1505,28 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           { from: SUMMARY, to: HISTORY },
         ],
       });
-      expect(crossCheckIssues(result, TYPES).map(({ details }) => details)).toEqual([
-        { from: SERVICE, to: STATUS, origin: 'dependency-api' },
-        { from: SUMMARY, to: HISTORY, origin: 'dependency-api' },
+      // A pair counted apart is a warning, which bears on an answer that holds an end of it.
+      expect(crossCheckIssues(result, TYPES).map(({ severity, details }) => ({ severity, ...details }))).toEqual([
+        { severity: 'warning', from: SERVICE, to: STATUS, origin: 'dependency-api' },
+        { severity: 'warning', from: SUMMARY, to: HISTORY, origin: 'dependency-api' },
+        { severity: 'warning', from: SERVICE, to: HISTORY, origin: 'dependency-api', apart: 'notFollowed' },
+        { severity: 'warning', from: TRIGGER, to: HISTORY, origin: 'dependency-api', apart: 'notFollowed' },
+      ]);
+      expect(
+        crossCheckIssues(result, [...TYPES, 'ApexClass', 'ApexTrigger']).map(
+          ({ severity, code }) => `${severity} ${code}`,
+        ),
+      ).toEqual([
+        'error REFERENCE_MISSED',
+        'warning REFERENCE_MISSED',
+        'warning REFERENCE_MISSED',
+        'warning REFERENCE_MISSED',
       ]);
       // Without such a warning, the pairs stay missed.
       expect(compare(rows, components)).toMatchObject({ notFollowed: [], missed: { length: 4 } });
 
       // The classes and the triggers come from the warnings of the analysis that name a relationship, as whole
-      // components: the warning of a path a text holds names none.
+      // components. A path that a text holds is left out: the API reports no name that only a text holds.
       const warning = (componentKey: string | null, details: Record<string, JsonValue>): AnalysisIssue => ({
         severity: 'warning',
         code: 'PATH_NOT_FOLLOWED',
@@ -1526,8 +1542,14 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
             notFollowed: ['Browser'],
             endsAt: 'field',
           }),
-          warning(TRIGGER, { relationship: 'Owner', notFollowed: ['Name'], endsAt: 'field', via: 'text' }),
-          warning(member(HANDLER, 'run'), { notFollowed: [], endsAt: 'object', via: 'text' }),
+          warning(TRIGGER, { relationship: 'Owner', notFollowed: ['Name'], endsAt: 'field' }),
+          warning(member(HANDLER, 'run'), {
+            relationship: 'Owner',
+            notFollowed: ['Name'],
+            endsAt: 'field',
+            via: 'text',
+          }),
+          warning(member(HANDLER, 'other'), { notFollowed: [], endsAt: 'object', via: 'text' }),
           warning(null, { relationship: 'LoginHistory' }),
           { ...warning(member(ACCOUNT_HANDLER, 'run'), { relationship: 'LoginHistory' }), code: 'FIELD_NOT_DESCRIBED' },
         ]),

@@ -625,8 +625,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   counted in `ofAggregate` and is no issue: Salesforce reports such a field of the object of a query with an aggregate
   function that reads a field of that name through the lookup, as run 58 showed (decision record 0172). A pair from a
   class or a trigger to an object that the analysis lacks, where the analysis of it left a `PATH_NOT_FOLLOWED` that names
-  a relationship, is counted in `notFollowed` and is no issue: the object can be the one at the end of the relationship,
-  as run 69 showed (`relationshipsNotFollowed`, decision record 0183). A pair from an application to a tab has the reason
+  a relationship and not a text, is counted in `notFollowed` and is a warning `REFERENCE_MISSED`, not an error: the
+  object can be the one at the end of the relationship, as run 69 showed (`relationshipsNotFollowed`, decision record
+  0183). A pair from an application to a tab has the reason
   `application-tab`, as the test org reported none in run 48.
   A pair the API does not report, as the test org showed, gets a reason and is not listed (`notReported`). An
   answer that Salesforce cut off can hold fewer rows than the limit, so the query for every row never stands for the

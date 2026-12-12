@@ -94,10 +94,10 @@ export function notRead(key: ComponentKey, file: string, at: NameAt, message: st
 /**
  * Reads the imports of a module of a Lightning web component. An import of a module of Salesforce that names a
  * component refers to it: an Apex method, an object, a field, also across relationships, a label, a custom
- * permission and a static resource (decision record 0183). An import of another component of the project (`c/name`) refers to that component. An import of a
- * module that names no component, of `lwc`, of a base module (`lightning/...`) or of a module of the same bundle
- * gives nothing. Any other module, a name that is not built like one and an import while the code runs are not read,
- * and a warning says so.
+ * permission and a static resource (decision record 0183). An import of another component of the project (`c/name`)
+ * refers to that component. An import of a module that names no component, of `lwc`, of a base module
+ * (`lightning/...`) or of a module of the same bundle gives nothing. Any other module, a name that is not built like
+ * one and an import while the code runs are not read, and a warning says so.
  */
 export function readLightningScript(key: ComponentKey, file: string, document: TextDocument): BundleFileReading {
   const { text } = document;
@@ -259,7 +259,10 @@ export function readLightningMeta(key: ComponentKey, file: string, document: Xml
       const from = value.length - value.trimStart().length;
       if (!value.slice(from).toLowerCase().startsWith(APEX_SOURCE)) continue;
       const name = value.slice(from + APEX_SOURCE.length).trimEnd();
-      const at = { name, ...placeOf(document, sourceOf(source, from + APEX_SOURCE.length).start) };
+      const index = from + APEX_SOURCE.length;
+      // An empty name stands just after `apex://`, at the end of the value.
+      const offset = index < value.length ? sourceOf(source, index).start : sourceOf(source, index - 1, index).end;
+      const at = { name, ...placeOf(document, offset) };
       if (ONE_NAME.test(name)) {
         references.push({ form: 'component', type: 'ApexClass', at, via: 'datasource' });
       } else {

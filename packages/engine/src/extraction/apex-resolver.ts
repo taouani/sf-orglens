@@ -3677,11 +3677,15 @@ class Resolver implements ApexResolver {
     });
     const at: Name = { text: expr.type.name.replace(/\s+/g, ''), at: expr.type.at };
     // `new DataWeaveScriptResource.helloWorld()` makes the script of the DataWeave resource `helloWorld`, which
-    // Salesforce checks when it saves the code. The reference stands where the type does (decision record 0183).
+    // Salesforce checks when it saves the code. The reference stands where the name of the resource does, or where the
+    // type does where white space stands in it, as the parser gives no place of a part of it (decision record 0183).
     const script = type.k === 'instance' || type.k === 'opaque' ? undefined : DATA_WEAVE.exec(at.text)?.[1];
     if (script !== undefined && expr.type.args.length === 0 && expr.type.array === 0) {
       const checked = this.schema.component('DataWeaveResource', script);
-      this.add({ text: script, at: expr.type.at }, 'references', checked, 'new');
+      const { line, column } = expr.type.at;
+      const place =
+        expr.type.name === at.text ? { line, column: column + at.text.length - script.length } : expr.type.at;
+      this.add({ text: script, at: place }, 'references', checked, 'new');
       return { type: { k: 'named', name: 'DataWeave.Script' } };
     }
     if (type.k === 'opaque') this.addCall(at, type.target, 'confirmed', 'new');

@@ -195,6 +195,20 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
           origin: 'dependency-api',
         },
       },
+      // A pair counted apart behind a relationship that was not followed is a warning too (decision record 0183).
+      {
+        stage: 'analysis',
+        severity: 'warning',
+        code: 'REFERENCE_MISSED',
+        message: 'Salesforce reports that ApexClass:invoiceselector refers to CustomObject:loginhistory.',
+        component: 'ApexClass:invoiceselector',
+        details: {
+          from: 'ApexClass:invoiceselector',
+          to: 'CustomObject:loginhistory',
+          origin: 'dependency-api',
+          apart: 'notFollowed',
+        },
+      },
     ];
     expect(await crossCheckLines(dir)).toEqual([
       'Cross-check: the Dependency API of Salesforce reports 137 rows. No answer shows that a row is missing.',
@@ -242,7 +256,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'ApexClass:invoicelinetally  CustomField:invoice_line__c.status__c',
       '',
       // The code goes through a relationship whose end the analysis does not know (decision record 0183).
-      'Salesforce reports this reference from a class or a trigger to an object. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, and it is no error:',
+      'Salesforce reports this reference from a class or a trigger to an object. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, so it is a warning of the analysis and no error:',
       'FROM                       TO',
       'ApexClass:invoiceselector  CustomObject:loginhistory',
       '',
