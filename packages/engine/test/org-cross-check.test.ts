@@ -285,6 +285,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           // The status of the line, which the aggregate query does not read and whose name it reads through the
           // lookup of the line, as the test org reported it in run 58 (decision record 0172).
           ofAggregate: [{ from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' }],
+          // The fixture project goes through no relationship whose end is not known (decision record 0183).
+          notFollowed: [],
           onlyOrgLens: ONLY_ORGLENS,
           notReported: expect.any(Array) as unknown[],
         },
@@ -1074,6 +1076,33 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const broken = openStore({ path: databaseOf(dir), driver });
       try {
         broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.ofAggregate', 1)`);
+      } finally {
+        broken.close();
+      }
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
+    });
+
+    // A version before decision record 0183 counted a pair to an object behind a relationship that was not followed in
+    // `missed`, and stored no `notFollowed`. Its comparison is shown with that list empty.
+    it('shows a comparison an earlier version stored without the objects behind a relationship not followed, with none', async () => {
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      // The fixture project goes through no relationship whose end is not known.
+      expect(comparison.notFollowed).toEqual([]);
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(`UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.notFollowed')`);
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual(report.crossCheck);
+      // A list that is not one is not shown.
+      const broken = openStore({ path: databaseOf(dir), driver });
+      try {
+        broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.notFollowed', 1)`);
       } finally {
         broken.close();
       }

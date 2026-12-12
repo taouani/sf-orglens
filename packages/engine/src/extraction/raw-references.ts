@@ -92,7 +92,10 @@ export type Via =
   | 'join'
   /** In a flow: the flow it overrides (`overriddenFlow`), which is a flow of a managed package. */
   | 'override'
-  /** What the JavaScript of a Lightning component imports: an Apex method, an object, a field, a label, a component. */
+  /**
+   * What the JavaScript of a Lightning component imports: an Apex method, an object, a field, a label, a component, a
+   * static resource.
+   */
   | 'import'
   /** A component that the markup of another holds, by its tag. */
   | 'tag'
@@ -128,7 +131,12 @@ export type Via =
   /** The field by which a console of an application opens a record of a tab under the record the field leads to. */
   | 'console-field'
   /** The static resource a quick action shows as its icon. */
-  | 'icon';
+  | 'icon'
+  /**
+   * The Apex class that gives the values a property of a Lightning web component can take, as the file of metadata of
+   * the component names it (decision record 0183).
+   */
+  | 'datasource';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';

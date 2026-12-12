@@ -208,6 +208,33 @@ const FORMS_SINCE_THE_DRAW: readonly {
       'volunteers-for-salesforce CustomLabel confirmed resolved': 109,
     },
   },
+  // What run 69 of "Live org" showed missing: the static resources that Lightning web components import, the DataWeave
+  // resource of a `new` and the sharing reason of a token. The class of the data source of a property is read from XML,
+  // which the sample does not draw from.
+  {
+    record: '0183',
+    form: 'a static resource a module imports',
+    is: (one) => one.origin === 'parser:javascript' && one.via === 'import' && one.toType === 'StaticResource',
+    counts: {
+      'apex-recipes StaticResource confirmed resolved': 4,
+      'coral-cloud StaticResource confirmed resolved': 1,
+      'nebula-logger StaticResource confirmed resolved': 1,
+      'npsp StaticResource confirmed resolved': 7,
+      'pmm StaticResource confirmed resolved': 5,
+    },
+  },
+  {
+    record: '0183',
+    form: 'a DataWeave resource or a sharing reason that Apex names',
+    is: (one) =>
+      one.origin === 'parser:apex' &&
+      ((one.via === 'new' && one.toType === 'DataWeaveResource') ||
+        (one.via === 'token' && one.toType === 'SharingReason')),
+    counts: {
+      'apex-recipes DataWeaveResource confirmed resolved': 14,
+      'nebula-logger SharingReason confirmed resolved': 3,
+    },
+  },
 ];
 
 /** A reference as the file holds it, without its number and its verdict. */

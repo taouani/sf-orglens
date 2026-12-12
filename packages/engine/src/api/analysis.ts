@@ -11,7 +11,7 @@
  */
 import { EngineError, type JsonValue } from '../core/errors.ts';
 import { engineVersion } from '../core/version.ts';
-import { crossCheck, crossCheckIssues, type CrossCheck } from '../engines/cross-check.ts';
+import { crossCheck, crossCheckIssues, relationshipsNotFollowed, type CrossCheck } from '../engines/cross-check.ts';
 import { analyseSource, readsApex } from '../extraction/analyse.ts';
 import type { AnalysisIssue } from '../extraction/analysed.ts';
 import { loadApexReader } from '../extraction/apex-reader.ts';
@@ -159,6 +159,9 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
       newerVersions: readIssuesOf(store, snapshot.id, 'FLOW_NEWER_VERSION').flatMap((note) =>
         note.componentKey === null ? [] : [note.componentKey],
       ),
+      // A class or a trigger that did not follow a relationship can lack a pair to the object at its end (decision
+      // record 0183). A row names the class, not a member.
+      notFollowed: relationshipsNotFollowed(analysis.issues),
     });
     for (const issue of crossCheckIssues(compared, analysis.types)) issues.push(issue);
   }
@@ -286,6 +289,7 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     throughLookup,
     byApplication,
     ofAggregate,
+    notFollowed,
     onlyOrgLens,
     notAnalysed,
     notReported,
@@ -305,6 +309,9 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
   // One stored before the fields of the object of a query with an aggregate function were counted apart has no
   // `ofAggregate`, and counted them in `missed`, as it is shown (decision record 0172).
   if (ofAggregate !== undefined && !isPairs(ofAggregate)) return null;
+  // One stored before the objects behind a relationship that was not followed were counted apart has no `notFollowed`,
+  // and counted them in `missed`, as it is shown (decision record 0183).
+  if (notFollowed !== undefined && !isPairs(notFollowed)) return null;
   const isTally = (value: unknown, name: 'type' | 'reason', count: 'rows' | 'pairs'): boolean =>
     Array.isArray(value) &&
     value.every((one: unknown) => {
@@ -333,6 +340,7 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     throughLookup: throughLookup === undefined ? [] : pairs(throughLookup),
     byApplication: byApplication === undefined ? [] : pairs(byApplication),
     ofAggregate: ofAggregate === undefined ? [] : pairs(ofAggregate),
+    notFollowed: notFollowed === undefined ? [] : pairs(notFollowed),
     onlyOrgLens: pairs(onlyOrgLens),
     notReported: (notReported as unknown as CrossCheck['notReported']).map(({ reason, pairs: n }) => ({
       reason,

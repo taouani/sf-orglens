@@ -123,12 +123,13 @@ export class Source {
    */
   bundle(name: string, files: Readonly<Record<string, string | Uint8Array>>): string {
     const folder = `lwc/${name}`;
-    const meta = this.file(
-      `${folder}/${name}.js-meta.xml`,
-      xml('LightningComponentBundle', '<isExposed>false</isExposed>'),
-    );
+    // A file of metadata among the files takes the place of the one written here.
+    const own = `${name}.js-meta.xml`;
+    const meta = Object.hasOwn(files, own)
+      ? []
+      : [this.file(`${folder}/${own}`, xml('LightningComponentBundle', '<isExposed>false</isExposed>'))];
     const paths = Object.entries(files).map(([path, content]) => this.file(`${folder}/${path}`, content));
-    this.listed.push({ type: 'LightningComponentBundle', fullName: name, files: [...paths, meta].sort() });
+    this.listed.push({ type: 'LightningComponentBundle', fullName: name, files: [...paths, ...meta].sort() });
     return folder;
   }
 

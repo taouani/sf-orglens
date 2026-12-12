@@ -276,13 +276,16 @@ const OBJECT_SUFFIX = /__[cx]$/i;
 /**
  * The prefix of the package of a component a name of the snapshot does not define, or `null` where it is of none. A
  * name with a parent, such as the alert `Invoice__c.Overdue`, says with its own part whether it is of a package: the
- * suffix of the object is no prefix. The record of a custom metadata type is named with its type, which is written
- * without a suffix, and is of a package when its type is. A tab of an object has the name of the object, with its
+ * suffix of the object is no prefix, and neither is that of a sharing reason. The record of a custom metadata type is
+ * named with its type, which is written without a suffix, and is of a package when its type is. A tab of an object has the name of the object, with its
  * suffix, and a page layout the name of its object before a hyphen: it is of a package where its object is, or where
  * its own name has a prefix (decision record 0125).
  */
 function packageOf(type: string, name: string): string | null {
   if (type === 'CustomMetadata') return plainNamespaceOf(name);
+  // A sharing reason has the suffix of a custom field in its own name, `Invoice__c.ns__Keeper__c` (decision record
+  // 0183).
+  if (type === 'SharingReason') return namespaceOf(name.slice(name.lastIndexOf('.') + 1));
   if (type === 'Layout') {
     const hyphen = name.indexOf('-');
     if (hyphen > 0) return namespaceOf(name.slice(0, hyphen)) ?? plainNamespaceOf(name.slice(hyphen + 1));

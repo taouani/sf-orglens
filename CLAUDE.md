@@ -186,6 +186,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and the Visualforce page, with the `via` `token`, unless code of the name `Label` or `Page` hides the namespace, and
   the file of a lookup field says where it leads only where it names the object or is a hierarchy field: otherwise the
   description of the org does, and the short lists only where it does not name the relationship (decision record 0136).
+  A `new` of `DataWeaveScriptResource.Name` refers to the DataWeave resource, with the `via` `new`, and
+  `Object__Share.RowCause.Reason__c` to the sharing reason `Object__c.Reason__c`, with the `via` `token` (decision record
+  0183).
   A text that a query or a search of `Database` or `Search` runs,
   that `get`, `put` or `getSObject` of a record, the map of fields of a describe, `Schema.getGlobalDescribe()` or
   `Type.forName` is given, names what it holds, with the `via` `text`, at `probable` at most (decision record 0090).
@@ -250,8 +253,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   engine that are no parsers: `extraction/javascript.ts` reads what a module imports, stepping over comments, strings,
   templates and regular expressions, and `extraction/markup.ts` the elements of a template with their attributes. An
   import of an Apex method calls it, the `@AuraEnabled` one of its name where some are, an import of an object, a field,
-  also across relationships, a label, a custom permission and a component of the project (`c/name`) refers to it, with
-  the origin `parser:javascript` and the `via` `import`. A tag `<c-name>` refers to the component (`tag`), and the
+  also across relationships, a label, a custom permission, a static resource and a component of the project (`c/name`)
+  refers to it, with the origin `parser:javascript` and the `via` `import`. Of the file of metadata only the attribute
+  `datasource` of a property is read: `apex://Name` refers to the class, with the origin `parser:xml` and the `via`
+  `datasource` (`readLightningMeta`, decision record 0183). A tag `<c-name>` refers to the component (`tag`), and the
   literal `object-api-name` of a base component and `field-name` of an input or an output field in a form refer to the
   object and the field, `probable` (`attribute`), with the origin `parser:markup`. A module or a tag of a form not known
   is `NAME_NOT_READ`, a file a reader cannot read to its end `FILE_NOT_READ`, and the files below `__tests__` are not
@@ -618,7 +623,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the analysis lacks, where Salesforce reports a pair from it to `AggregateResult` and the analysis has from it a query
   of the object, of a lookup field of it that leads to another object and of a field of the same name of that object, is
   counted in `ofAggregate` and is no issue: Salesforce reports such a field of the object of a query with an aggregate
-  function that reads a field of that name through the lookup, as run 58 showed (decision record 0172). A pair from an application to a tab has the reason
+  function that reads a field of that name through the lookup, as run 58 showed (decision record 0172). A pair from a
+  class or a trigger to an object that the analysis lacks, where the analysis of it left a `PATH_NOT_FOLLOWED` that names
+  a relationship and not a text, is counted in `notFollowed` and is a warning `REFERENCE_MISSED`, not an error: the
+  object can be the one at the end of the relationship, as run 69 showed (`relationshipsNotFollowed`, decision record
+  0183). A pair from an application to a tab has the reason
   `application-tab`, as the test org reported none in run 48.
   A pair the API does not report, as the test org showed, gets a reason and is not listed (`notReported`). An
   answer that Salesforce cut off can hold fewer rows than the limit, so the query for every row never stands for the

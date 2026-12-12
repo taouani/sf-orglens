@@ -512,7 +512,11 @@ describe('the overrides of the actions of an object', () => {
   ];
   /** A component of a type that is not analysed. Its file is not read, so it can be empty. */
   const defined = (source: Source, type: string, fullName: string, path: string): void => {
-    source.listed.push({ type, fullName, files: [source.file(path, '')] });
+    // The file of metadata of a Lightning web component is read for its data sources (decision record 0183).
+    const text = path.endsWith('.js-meta.xml')
+      ? '<LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata"/>\n'
+      : '';
+    source.listed.push({ type, fullName, files: [source.file(path, text)] });
   };
   const issuesOf = (analysis: SourceAnalysis): string[] =>
     analysis.issues.map((issue) => `${issue.severity} ${issue.code} ${String(issue.componentKey)} ${issue.message}`);
