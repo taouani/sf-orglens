@@ -34,11 +34,13 @@ These rules come from the maintainer and apply to every phase.
 - No credentials anywhere: not in code, tests, fixtures, logs, workflow files or pull request text. Credentials for the
   test org, and for the Dev Hub that scratch orgs are created from (decision record 0147), exist only as GitHub Actions
   secrets and are used only by the live-org workflow, which a maintainer starts and which logs in to both once a week by
-  itself. A step that logs in to one gets the secrets of that one only. The log of the workflow is public: a step of it
-  prints sentences of its own. They hold numbers, codes, the kinds and resolutions of references, names of metadata
-  types and of their elements, the names of the user permissions of Salesforce that an entry of a profile, a permission
-  set or a muting permission set names, and names of the fixture project, among them the standard fields and objects the
-  mock org of the tests writes into its descriptions of the objects of the project. They hold no name of another
+  itself. A step that logs in to one gets the secrets of that one only, and a step that creates a scratch org those of
+  the Dev Hub. The log of the workflow is public: a step of it prints sentences of its own. They hold numbers, codes,
+  the kinds and resolutions of references, names of metadata types and of their elements, the names of the user
+  permissions of Salesforce that an entry of a profile, a permission set or a muting permission set names, and names of
+  the fixture project, among them the standard fields and objects the mock org of the tests writes into its descriptions
+  of the objects of the project. A step of a public codebase on a scratch org names a component where every word of its
+  name stands in the files and the paths of the codebase (decision record 0182). They hold no name of another
   component of the org, only how such a name is built. They hold no message that OrgLens, a Salesforce library or
   Salesforce wrote, unless its whole text has a form the step lists. Of a message in another form, only the words of a
   short list of everyday words are shown (`packages/engine/test/live/public-log.ts` has the rule, decision record 0033
@@ -49,8 +51,8 @@ These rules come from the maintainer and apply to every phase.
   "publish" on cannot be undone and is started only after the maintainer has said so for that version. The
   assistant never approves a job in that environment, never reviews a deployment that waits there and never
   changes the environment, also where the access it works with would let it.
-- The fixture project is the only thing that is ever deployed to an org, and only to the test org, by a tool of the
-  tests (`packages/engine/test/live/deploy-fixture.ts`). The tool changes one thing on the way: the made-up user of
+- The fixture project is the only thing that is ever deployed to the test org, by a tool of the tests
+  (`packages/engine/test/live/deploy-fixture.ts`). The tool changes one thing on the way: the made-up user of
   the outbound message becomes the user it logs in as. In a step of its own it sends one more thing, and nothing else:
   one flow of the project as a draft, so that the org holds an active version of it and a newer one. A second tool
   sends 26 components of the project changed, one of each type of the project that a refresh could take over or that
@@ -62,7 +64,11 @@ These rules come from the maintainer and apply to every phase.
   the project does (`packages/engine/test/live/refresh-org.ts`, decision records 0133, 0176 and 0177). A fourth tool
   asks the test org to validate the deletes and the changes of type of the history of the project (`fixtures/history`)
   without making them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision record 0107): Salesforce
-  checks such a deploy as it would one that is made, and makes nothing of it.
+  checks such a deploy as it would one that is made, and makes nothing of it. Besides the fixture project, only the
+  public codebases apex-recipes and nebula-logger are ever deployed to an org: each to a scratch org of its own, at the
+  commit and from the folders `fixtures/corpora.toml` names and without a change, by a tool that creates the org from
+  the Dev Hub with the definition the codebase holds for a scratch org, as it is, takes a snapshot of it and deletes it,
+  also after a failure (`packages/engine/test/live/deploy-codebase.ts`, decision records 0147 and 0182).
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
   Salesforce library renews an expired login, it asks the org about the org itself. Decision record 0031 names those
   requests, and a test pins them. Through the Tooling API the engine queries three objects:
@@ -76,7 +82,12 @@ These rules come from the maintainer and apply to every phase.
   metadata. The same tool asks the Metadata API for one flow of the fixture project by the numbers of its versions,
   and keeps no file. Another tool retrieves the profiles, permission sets, their groups and the muting permission
   sets of the test org, alone and with every component they can give access to
-  (`packages/engine/test/live/measure-access.ts`, decision record 0105), and keeps no file either.
+  (`packages/engine/test/live/measure-access.ts`, decision record 0105), and keeps no file either. To create a scratch
+  org, the Salesforce library writes a record `ScratchOrgInfo` in the Dev Hub and reads it by its id until the org is
+  ready, asks the Dev Hub and the scratch org about the org itself, asks the scratch org whether it is a Dev Hub, deploys
+  the settings of the definition to it and sets the counter of each `SourceMember` it holds to 0. To delete it, the tool
+  reads the record `ActiveScratchOrg` of its user in the Dev Hub and deletes it. Decision record 0182 names each
+  request. No record of an object of a codebase is read.
 
 ## Architecture
 

@@ -13,6 +13,7 @@
 - Changed by: [0177](0177-a-refresh-takes-over-the-access-components.md), which makes the step "refresh" take a second refresh and a second whole snapshot before it sends the files back, and print what each refresh did with the profiles, permission sets and their groups
 - Changed by: [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md), which makes each snapshot of the step "refresh" ask the Dependency API, and the step print what each refresh kept of its rows and how its cross-check compares with that of the whole snapshot after it, in numbers, codes, names of metadata types and names of the fixture project
 - Changed by: [0181](0181-the-live-org-workflow-logs-in-to-the-dev-hub.md), which makes the workflow log in to the Dev Hub of record 0147 too, in a step of its own, by hand and once a week
+- Changed by: [0182](0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md), which adds the step "codebases": it deploys two public codebases to scratch orgs of their own, which it creates and deletes, and prints names of their components
 
 ## Context
 

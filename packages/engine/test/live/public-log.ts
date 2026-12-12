@@ -13,9 +13,13 @@
  * - names and paths of the fixture project, which this repository holds,
  *   and the names of fields and relationships that the mock org of the
  *   tests writes into its descriptions of the objects of the project
- *   (`mock-descriptions.ts`).
+ *   (`mock-descriptions.ts`),
+ * - in the step "codebases", names of components of a scratch org of which
+ *   every word stands in the files and the paths of the public codebase it
+ *   was deployed (`codebaseNames` in `deploy-codebase.ts`, decision record
+ *   0182).
  *
- * No name of a component that is not of the fixture project is printed.
+ * No other name of a component is printed.
  * No message of Salesforce, of a Salesforce library or of OrgLens is
  * printed either, with one exception: a tool may list forms a message of
  * Salesforce is known to have, and print a message whose whole text has

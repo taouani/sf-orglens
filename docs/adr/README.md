@@ -194,6 +194,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md) | A refresh keeps the rows of the Dependency API of what it took over                                                      | Accepted                                                               |            |
 | [0180](0180-the-resolver-follows-the-items-of-a-joined-list.md)                     | The resolver follows the items of a list of texts that a query joins                                                     | Accepted                                                               |            |
 | [0181](0181-the-live-org-workflow-logs-in-to-the-dev-hub.md)                        | The live-org workflow logs in to the Dev Hub                                                                             | Accepted                                                               |            |
+| [0182](0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md)    | The live-org workflow cross-checks two codebases on scratch orgs                                                         | Accepted                                                               |            |
 
 ## Writing a record
 
