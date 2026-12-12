@@ -34,6 +34,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
+import type { SourceComponent } from '@salesforce/source-deploy-retrieve';
 import JSZip from 'jszip';
 import { workspacePaths } from '../../src/api/layout.ts';
 import type { SnapshotProgress } from '../../src/api/org-snapshot.ts';
@@ -63,7 +64,10 @@ const DURATION_DAYS = 1;
 const MISSING_SHOWN = 20;
 
 /** The app of Salesforce the signup of a scratch org can use, and where it sends the login (decision record 0181). */
-const SIGNUP_APP = { SF_SCRATCH_SIGNUP_CONNECTED_APP: 'PlatformCLI', SF_SCRATCH_SIGNUP_CALLBACK_URL: 'http://localhost:1717/OauthRedirect' };
+const SIGNUP_APP = {
+  SF_SCRATCH_SIGNUP_CONNECTED_APP: 'PlatformCLI',
+  SF_SCRATCH_SIGNUP_CALLBACK_URL: 'http://localhost:1717/OauthRedirect',
+};
 
 /** The Dev Hub, as the source whose name gives the variables of its login their names. */
 const DEV_HUB: OrgSource = {
@@ -99,7 +103,11 @@ type Json = Readonly<Record<string, unknown>>;
 const isObject = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 /** A path of a project file, as it is compared: forward slashes, without `./` before it or `/` after it. */
-const plainPath = (path: string): string => path.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/\/+$/, '');
+const plainPath = (path: string): string =>
+  path
+    .replace(/\\/g, '/')
+    .replace(/^(?:\.\/)+/, '')
+    .replace(/\/+$/, '');
 
 /** What the step takes from the project file of a codebase: its API version and the file of its scratch org definition. */
 export interface CodebaseProject {
@@ -169,7 +177,7 @@ function checkout(folder: string): { readonly commit: string | null; readonly cl
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
   const git = (...args: string[]): { ok: boolean; out: string } => {
     const result = spawnSync('git', ['-C', folder, ...args], { encoding: 'utf8', env });
-    return { ok: result.status === 0, out: (result.stdout ?? '').trim() };
+    return { ok: result.status === 0, out: result.stdout.trim() };
   };
   const head = git('rev-parse', 'HEAD');
   const status = git('status', '--porcelain');
@@ -225,21 +233,36 @@ export function codebaseNames(log: PublicLog, words: ReadonlySet<string>, codeba
 async function codebaseZip(
   codebase: Codebase,
   apiVersion: string | null,
-): Promise<{ zip: Buffer; entries: Set<string>; components: { type: string; fullName: string }[] }> {
+): Promise<{
+  zip: Buffer;
+  entries: Set<string>;
+  files: number;
+  components: { type: string; fullName: string }[];
+}> {
   const { ComponentSet, MetadataConverter } = await loadSourceLibrary();
   const set = ComponentSet.fromSource({ fsPaths: codebase.paths.map((path) => join(codebase.folder, path)) });
   if (apiVersion !== null) {
     set.apiVersion = apiVersion;
     set.sourceApiVersion = apiVersion;
   }
-  const components = set
-    .toArray()
-    .map((one) => ({ type: one.type.name, fullName: one.fullName }))
-    .sort((a, b) => (`${a.type}:${a.fullName}` < `${b.type}:${b.fullName}` ? -1 : 1));
+  // Each component with the parts it holds in files of their own, such as the fields of an object, which the org lists
+  // on their own.
+  const components: { type: string; fullName: string }[] = [];
+  const add = (one: SourceComponent): void => {
+    components.push({ type: one.type.name, fullName: one.fullName });
+    for (const child of one.getChildren()) add(child);
+  };
+  for (const one of set.getSourceComponents()) add(one);
+  components.sort((a, b) => (`${a.type}:${a.fullName}` < `${b.type}:${b.fullName}` ? -1 : 1));
   const converted = await new MetadataConverter().convert(set, 'metadata', { type: 'zip' });
   if (converted.zipBuffer === undefined) throw new Error('The codebase could not be converted.');
   const archive = await JSZip.loadAsync(converted.zipBuffer);
-  return { zip: converted.zipBuffer, entries: new Set(Object.keys(archive.files)), components };
+  return {
+    zip: converted.zipBuffer,
+    entries: new Set(Object.keys(archive.files)),
+    files: Object.values(archive.files).filter((one) => !one.dir).length,
+    components,
+  };
 }
 
 /** What the tool asks the Dev Hub to do. A test hands in its own. */
@@ -314,7 +337,7 @@ async function createScratchOrg(
   try {
     const result = await core.scratchOrgCreate({
       hubOrg,
-      definitionjson: JSON.stringify(definition),
+      orgConfig: definition,
       durationDays: DURATION_DAYS,
       nonamespace: true,
       noancestors: true,
@@ -330,7 +353,7 @@ async function createScratchOrg(
   } finally {
     lifecycle.removeAllListeners(core.scratchOrgLifecycleEventName);
     for (const [name, value] of Object.entries(before)) {
-      if (value === undefined) delete process.env[name];
+      if (value === undefined) Reflect.deleteProperty(process.env, name);
       else process.env[name] = value;
     }
   }
@@ -344,11 +367,12 @@ const USERNAME_FORM = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/;
  * `ActiveScratchOrg` the Dev Hub holds of it, found by the user it was signed up with, is deleted.
  */
 export async function removeScratchOrg(hub: OrgSession, username: string): Promise<'deleted' | 'none'> {
-  if (!USERNAME_FORM.test(username)) throw new Error('The user of the scratch org has no form that can stand in a query.');
-  const answer = await hub.connection.query<{ Id?: unknown }>(
-    `SELECT Id FROM ActiveScratchOrg WHERE SignupUsername = '${username}'`,
-  );
-  const ids = answer.records.map((record) => record.Id).filter((id): id is string => typeof id === 'string');
+  if (!USERNAME_FORM.test(username))
+    throw new Error('The user of the scratch org has no form that can stand in a query.');
+  const answer = await hub.connection.query(`SELECT Id FROM ActiveScratchOrg WHERE SignupUsername = '${username}'`);
+  const ids = answer.records
+    .map((record: Record<string, unknown>) => record['Id'])
+    .filter((id): id is string => typeof id === 'string');
   if (ids.length === 0) return 'none';
   for (const id of ids) {
     const result = (await hub.connection.sobject('ActiveScratchOrg').destroy(id)) as { success?: unknown };
@@ -365,7 +389,8 @@ function signupCode(error: unknown): string | null {
   const actions = (error as { actions?: unknown } | null)?.actions;
   if (!Array.isArray(actions)) return null;
   for (const action of actions) {
-    const code = typeof action === 'string' ? /\berror code ([A-Z]{1,2}-\d{4})\.?$/.exec(action.trim())?.[1] : undefined;
+    const code =
+      typeof action === 'string' ? /\berror code ([A-Z]{1,2}-\d{4})\.?$/.exec(action.trim())?.[1] : undefined;
     if (code !== undefined) return code;
   }
   return null;
@@ -391,7 +416,11 @@ function missingLines(
         component.type,
         component.fullName,
       );
-      return { component, listed: Number(row?.['listed'] ?? 0) === 1, retrieved: Number(row?.['retrieved'] ?? 0) === 1 };
+      return {
+        component,
+        listed: Number(row?.['listed'] ?? 0) === 1,
+        retrieved: Number(row?.['retrieved'] ?? 0) === 1,
+      };
     });
     const missing = states.filter((one) => !one.listed || !one.retrieved);
     const lines = [
@@ -477,7 +506,7 @@ export async function crossCheckCodebase(
   };
   log.say(
     `The codebase ${codebase.name} at the commit ${codebase.commit.slice(0, 12)}, from ${codebase.paths.join(', ')}: ` +
-      `${plural(sent.components.length, 'component', 'components')} in ${plural(sent.entries.size, 'entry', 'entries')} of a zip file, ` +
+      `${plural(sent.components.length, 'component', 'components')} in ${plural(sent.files, 'file', 'files')} of a zip file, ` +
       `API version ${project.apiVersion ?? 'of the library'}.`,
   );
   log.say(definitionLine(log, project));
@@ -549,7 +578,9 @@ export async function crossCheckCodebase(
         return;
       }
       log.forbid(scratch.instanceUrl, scratch.orgId, scratch.orgId.slice(0, 15), scratch.username);
-      log.say(`${after()}: the scratch org is created and logged in to, with API version ${log.version(scratch.apiVersion) ?? 'unknown'}.`);
+      log.say(
+        `${after()}: the scratch org is created and logged in to, with API version ${log.version(scratch.apiVersion) ?? 'unknown'}.`,
+      );
 
       const outcome = await deploy(log, scratch.connection.metadata, sent.zip, what, known, options);
       if (outcome === undefined) return;
@@ -584,7 +615,7 @@ export async function crossCheckCodebase(
     }
   } finally {
     for (const [variable, value] of Object.entries({ ...homeBefore, SF_USE_GENERIC_UNIX_KEYCHAIN: keychainBefore })) {
-      if (value === undefined) delete process.env[variable];
+      if (value === undefined) Reflect.deleteProperty(process.env, variable);
       else process.env[variable] = value;
     }
     process.off('exit', remove);
@@ -618,7 +649,7 @@ async function snapshotLines(
   let report: CoverageReport;
   try {
     const workspace = await openWorkspace({ root: work, env });
-    await workspace.link(SCRATCH_NAME, username);
+    await workspace.sources.link(SCRATCH_NAME, username);
     report = await workspace.snapshot(SCRATCH_NAME, { onProgress });
   } catch (error) {
     log.fail(failureLines(log, 'The snapshot of the scratch org did not end', error));

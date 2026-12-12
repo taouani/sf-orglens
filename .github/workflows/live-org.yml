@@ -20,7 +20,7 @@ name: Live org
 #           login in the place of a made-up user name.
 #   draft   sends one flow of the fixture project once more, as a draft
 #           that differs from its active version, so that the org holds a
-#           flow with both. Nothing else is ever deployed.
+#           flow with both. Nothing else is ever deployed to the test org.
 #   read    takes a snapshot of the test org with the engine, in a folder
 #           that is deleted when the step ends, and prints what it holds in
 #           numbers. The snapshot asks the Dependency API of the org, and
@@ -81,9 +81,22 @@ name: Live org
 #           would take each, and how that compares with answer key v4.
 #           Nothing is changed in the org. An answer that does not say
 #           that a validation is only checked ends the step at once.
+#   codebases
+#           fetches the public codebases apex-recipes and nebula-logger at
+#           the commits of fixtures/corpora.toml, and logs in to the Dev
+#           Hub. For each codebase it creates a scratch org from the Dev
+#           Hub with the definition the codebase holds, deploys the
+#           codebase to it without running an Apex test, takes a snapshot
+#           of it with the engine, in a folder that is deleted when the
+#           step ends, and deletes the scratch org (decision records 0147
+#           and 0182). It prints what the snapshot holds in numbers and
+#           how the rows of the Dependency API of the scratch org compare
+#           with the analysis, and fails where the analysis missed a
+#           reference Salesforce reports. The test org plays no part.
 #
-# The steps run in this order: dev hub, deploy, draft, read, refresh, chunks, probe, access, dates, validate.
-# A step that fails ends the run.
+# The steps run in this order: dev hub, deploy, draft, read, refresh, chunks, probe, access, dates, validate,
+# codebases. A step that fails ends the run, but for the second codebase, which is cross-checked also where the first
+# failed.
 #
 # The secrets belong to the environment "live-org", which hands them only to
 # a run from the branch "main". The log of this workflow can be read by
@@ -91,7 +104,9 @@ name: Live org
 # kinds and resolutions of references, names of metadata types and of
 # their elements, the names of the user permissions of Salesforce that an
 # entry of a profile, a permission set or a muting permission set names,
-# and names and paths of the fixture project. It prints no name of another component of the org, and
+# names and paths of the fixture project, and in the step "codebases" the
+# names of the components of a codebase of which each word stands in its
+# files and paths. It prints no name of another component of the org, and
 # no message that orglens, a Salesforce library or Salesforce wrote, unless
 # the whole text has a form the step lists
 # (packages/engine/test/live/public-log.ts). Of a message in another form,
@@ -130,6 +145,7 @@ on:
           - dates
           - validate
           - deploy, read, access, dates and validate
+          - codebases
   schedule:
     # Mondays at 05:17 UTC.
     - cron: '17 5 * * 1'
@@ -165,6 +181,12 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm run build
+      # The two public codebases of the step "codebases", at their commits. The step gets no secret.
+      - name: Fetch the two codebases
+        id: codebases
+        if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'codebases')
+        timeout-minutes: 10
+        run: node scripts/fetch-corpora.mjs apex-recipes nebula-logger
       # Only the steps from here on get the secrets. The test org is the source "test-org", which gives the
       # variables their names.
       - name: Log in
@@ -177,11 +199,15 @@ jobs:
           # The Salesforce library keeps its own encryption key in a file, not in a keychain that a runner may lack.
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node scripts/live-org-login.mjs
-      # The Dev Hub has secrets of its own, and only this step gets them (decision record 0181). The weekly run logs in
-      # to it too, for the reasons it logs in to the test org, also where that login failed. The steps after it still
-      # run only where every step before them succeeded.
+      # The Dev Hub has secrets of its own, and only this step and the two steps of the codebases get them (decision
+      # records 0181 and 0182). The weekly run logs in to it too, for the reasons it logs in to the test org, also where
+      # that login failed. The steps after it but those of the codebases still run only where every step before them
+      # succeeded.
       - name: Log in to the Dev Hub
-        if: ${{ !cancelled() && (github.event_name == 'schedule' || contains(inputs.steps, 'dev hub')) }}
+        id: dev-hub
+        if: >-
+          ${{ !cancelled() && (github.event_name == 'schedule' || contains(inputs.steps, 'dev hub') ||
+          contains(inputs.steps, 'codebases')) }}
         timeout-minutes: 10
         env:
           ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}
@@ -296,3 +322,32 @@ jobs:
           ORGLENS_JWT_TEST_ORG_KEY: ${{ secrets.ORGLENS_TEST_ORG_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/validate-changes.ts
+      # Each codebase goes to a scratch org of its own, which the tool deletes when it ends, also after a failure
+      # (decision records 0147 and 0182). Only these steps and the login to the Dev Hub get its secrets. The tool
+      # waits 20 minutes at most for the org and 20 for the deploy. A scratch org that a cancelled run leaves behind
+      # ends after a day. The two steps need the codebases and the Dev Hub, not the test org, and the second runs also
+      # where the first failed.
+      - name: Cross-check apex-recipes on a scratch org
+        if: >-
+          ${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'codebases') &&
+          steps.codebases.outcome == 'success' && steps.dev-hub.outcome == 'success' }}
+        timeout-minutes: 75
+        env:
+          ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}
+          ORGLENS_JWT_DEV_HUB_USERNAME: ${{ secrets.ORGLENS_DEV_HUB_USERNAME }}
+          ORGLENS_JWT_DEV_HUB_CLIENT_ID: ${{ secrets.ORGLENS_DEV_HUB_CLIENT_ID }}
+          ORGLENS_JWT_DEV_HUB_KEY: ${{ secrets.ORGLENS_DEV_HUB_JWT_KEY }}
+          SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
+        run: node --no-warnings packages/engine/test/live/deploy-codebase.ts apex-recipes
+      - name: Cross-check nebula-logger on a scratch org
+        if: >-
+          ${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'codebases') &&
+          steps.codebases.outcome == 'success' && steps.dev-hub.outcome == 'success' }}
+        timeout-minutes: 75
+        env:
+          ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}
+          ORGLENS_JWT_DEV_HUB_USERNAME: ${{ secrets.ORGLENS_DEV_HUB_USERNAME }}
+          ORGLENS_JWT_DEV_HUB_CLIENT_ID: ${{ secrets.ORGLENS_DEV_HUB_CLIENT_ID }}
+          ORGLENS_JWT_DEV_HUB_KEY: ${{ secrets.ORGLENS_DEV_HUB_JWT_KEY }}
+          SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
+        run: node --no-warnings packages/engine/test/live/deploy-codebase.ts nebula-logger

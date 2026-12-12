@@ -418,7 +418,7 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
     expect(run.output).toContain('::error::The login to the Dev Hub was not tried: secrets are missing.');
   });
 
-  it('gives the secrets of the Dev Hub to the step that logs in to it and to no other step of the workflow', () => {
+  it('gives the secrets of the Dev Hub to the step that logs in to it and to the steps of the codebases alone', () => {
     const workflow = readFileSync(
       fileURLToPath(new URL('../../../.github/workflows/live-org.yml', import.meta.url)),
       'utf8',
@@ -428,16 +428,34 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       steps
         .filter((step) => step.includes(`secrets.${prefix}`))
         .map((step) => /name: (.+)/.exec(step)?.[1] ?? step.slice(0, 40));
-    expect(withSecrets('ORGLENS_DEV_HUB_')).toEqual(['Log in to the Dev Hub']);
-    expect(withSecrets('ORGLENS_TEST_ORG_')).not.toContain('Log in to the Dev Hub');
-    const step = steps.find((one) => one.includes('name: Log in to the Dev Hub')) ?? '';
-    expect(step).toContain('run: node scripts/live-org-login.mjs dev-hub\n');
-    expect([...step.matchAll(/secrets\.(\w+)/g)].map((match) => match[1]).sort()).toEqual([
-      'ORGLENS_DEV_HUB_CLIENT_ID',
-      'ORGLENS_DEV_HUB_JWT_KEY',
-      'ORGLENS_DEV_HUB_LOGIN_URL',
-      'ORGLENS_DEV_HUB_USERNAME',
+    const ofTheDevHub = [
+      'Log in to the Dev Hub',
+      'Cross-check apex-recipes on a scratch org',
+      'Cross-check nebula-logger on a scratch org',
+    ];
+    expect(withSecrets('ORGLENS_DEV_HUB_')).toEqual(ofTheDevHub);
+    for (const name of ofTheDevHub) expect(withSecrets('ORGLENS_TEST_ORG_')).not.toContain(name);
+    const runs = ofTheDevHub.map((name) => {
+      const step = steps.find((one) => one.includes(`name: ${name}\n`)) ?? '';
+      expect([...step.matchAll(/secrets\.(\w+)/g)].map((match) => match[1]).sort()).toEqual([
+        'ORGLENS_DEV_HUB_CLIENT_ID',
+        'ORGLENS_DEV_HUB_JWT_KEY',
+        'ORGLENS_DEV_HUB_LOGIN_URL',
+        'ORGLENS_DEV_HUB_USERNAME',
+      ]);
+      return /\n {8}run: (.+)(?:\n|$)/.exec(step)?.[1];
+    });
+    expect(runs).toEqual([
+      'node scripts/live-org-login.mjs dev-hub',
+      'node --no-warnings packages/engine/test/live/deploy-codebase.ts apex-recipes',
+      'node --no-warnings packages/engine/test/live/deploy-codebase.ts nebula-logger',
     ]);
+    // The codebases are fetched before any step gets a secret.
+    const fetch = steps.findIndex((one) => one.includes('name: Fetch the two codebases\n'));
+    expect(fetch).toBeGreaterThan(-1);
+    const secret = /\bsecrets\.\w/;
+    expect(steps[fetch]).not.toMatch(secret);
+    expect(fetch).toBeLessThan(steps.findIndex((one) => secret.test(one)));
   });
 
   it('says so if no command follows the two dashes', async () => {
