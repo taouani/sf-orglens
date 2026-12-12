@@ -1856,7 +1856,7 @@ describe('the resolver of Apex', () => {
       );
     });
     // The class of the snapshot comes first, as for any type: no DataWeave resource.
-    expect(said(analysis).filter((line) => / new /.test(line))).toEqual([
+    expect(said(analysis).filter((line) => line.includes(' new '))).toEqual([
       '3:20 calls ApexClass:dataweavescriptresource#inner:lantern [DataWeaveScriptResource.Lantern] new confirmed resolved',
     ]);
   });
