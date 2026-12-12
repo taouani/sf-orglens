@@ -798,83 +798,94 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(named).toMatch(/^The org did not name the versions of all of its flows \(QUERY_TIMEOUT\)\. /);
     });
 
-    it('counts the rows of a version a deploy left behind as of another version, also when it asks in parts', async () => {
-      // The flow is active in its latest version, and the org keeps the version before it, with its rows: a deploy
-      // makes a new version and leaves the old one (run 29 of "Live org", decision record 0078).
-      metadata = await metadataFromSource(WHOLE);
-      const file = readFileSync(join(WHOLE, DRAFTED_FILE), 'utf8');
-      metadata.flowVersions.set(FLOW_WITH_DRAFT, {
-        latest: 2,
-        older: new Map([[1, file.replace('<status>Active</status>', '<status>Obsolete</status>')]]),
-      });
-      mock.metadata = metadata;
-      const oldId = metadata.versionIdOf(FLOW_WITH_DRAFT, 1) ?? '';
-      const ofOld = rowsOf(metadata)
-        .filter((row) => row['MetadataComponentType'] === 'Flow' && row['MetadataComponentName'] === FLOW_WITH_DRAFT)
-        .map((row) => ({ ...row, MetadataComponentId: oldId }));
-      expect(ofOld.length).toBeGreaterThan(5);
-      // The rows of the old version come first, so that an answer that is cut off holds them.
-      const withOld = (): void => {
-        dependencies = mockDependencies([...ofOld, ...rowsOf(metadata)]);
-        mock.dependencies = dependencies;
-      };
-      withOld();
-      const dir = workspaceDir();
-      const report = await snap(dir);
-      expect(ofReading(report)).toEqual([]);
-      expect(report.crossCheck).toMatchObject({
-        state: 'whole',
-        requests: QUERIES_FOR_VERSIONS + QUERIES_FOR_ROWS,
-        comparison: { rowsNotMatched: 0, rowsOtherVersion: ofOld.length, missed: [], onlyOrgLens: ONLY_ORGLENS },
-      });
-      // The id is kept with the snapshot, so that an analysis compares again without the org.
-      expect(count(dir, 'SELECT count(*) AS n FROM snapshot_flow_other_version')).toBe(1);
-      const again = await (await openWorkspace({ root: dir, env })).analyse('prod');
-      expect(again.crossCheck).toEqual(report.crossCheck);
+    /**
+     * The limit of the test below, which takes four snapshots and an analysis: 5 to 10 seconds on the Linux and macOS
+     * runners of CI and up to 17.5 on a Windows runner, and 20.5 on a macOS runner of pull request 243, where the limit
+     * of 20 seconds of every test stopped it.
+     */
+    const VERSIONS_LIMIT_MS = 60_000;
 
-      // Asked in parts, the rows of the old version are asked for by its id, and the reading is whole.
-      const parts = { tuning: { dependencies: { rowsPerQuery: 40 } } };
-      dependencies.limit = 20;
-      const inParts = await snap(workspaceDir(), parts);
-      expect(inParts.crossCheck).toMatchObject({ state: 'whole', queriesCutOff: 0, rows: report.crossCheck?.rows });
-      expect(inParts.crossCheck?.comparison).toEqual(report.crossCheck?.comparison);
-      expect(
-        dependencies.queries.some((soql) => soql.includes('MetadataComponentId IN (') && soql.includes(oldId)),
-      ).toBe(true);
+    it(
+      'counts the rows of a version a deploy left behind as of another version, also when it asks in parts',
+      async () => {
+        // The flow is active in its latest version, and the org keeps the version before it, with its rows: a deploy
+        // makes a new version and leaves the old one (run 29 of "Live org", decision record 0078).
+        metadata = await metadataFromSource(WHOLE);
+        const file = readFileSync(join(WHOLE, DRAFTED_FILE), 'utf8');
+        metadata.flowVersions.set(FLOW_WITH_DRAFT, {
+          latest: 2,
+          older: new Map([[1, file.replace('<status>Active</status>', '<status>Obsolete</status>')]]),
+        });
+        mock.metadata = metadata;
+        const oldId = metadata.versionIdOf(FLOW_WITH_DRAFT, 1) ?? '';
+        const ofOld = rowsOf(metadata)
+          .filter((row) => row['MetadataComponentType'] === 'Flow' && row['MetadataComponentName'] === FLOW_WITH_DRAFT)
+          .map((row) => ({ ...row, MetadataComponentId: oldId }));
+        expect(ofOld.length).toBeGreaterThan(5);
+        // The rows of the old version come first, so that an answer that is cut off holds them.
+        const withOld = (): void => {
+          dependencies = mockDependencies([...ofOld, ...rowsOf(metadata)]);
+          mock.dependencies = dependencies;
+        };
+        withOld();
+        const dir = workspaceDir();
+        const report = await snap(dir);
+        expect(ofReading(report)).toEqual([]);
+        expect(report.crossCheck).toMatchObject({
+          state: 'whole',
+          requests: QUERIES_FOR_VERSIONS + QUERIES_FOR_ROWS,
+          comparison: { rowsNotMatched: 0, rowsOtherVersion: ofOld.length, missed: [], onlyOrgLens: ONLY_ORGLENS },
+        });
+        // The id is kept with the snapshot, so that an analysis compares again without the org.
+        expect(count(dir, 'SELECT count(*) AS n FROM snapshot_flow_other_version')).toBe(1);
+        const again = await (await openWorkspace({ root: dir, env })).analyse('prod');
+        expect(again.crossCheck).toEqual(report.crossCheck);
 
-      // An org that refuses the query of every version: the rows of the old version name a component it did not
-      // list, and a part that is near the limit and holds them is taken as cut off, as in run 29.
-      withOld();
-      dependencies.refuse = (soql) => (soql.endsWith(` FROM ${EVERY_VERSION_OBJECT}`) ? 'INVALID_TYPE' : undefined);
-      const refused = await snap(workspaceDir());
-      expect(refused.issues.filter((issue) => issue.code === 'FLOW_VERSIONS_NOT_READ')).toEqual([
-        {
-          stage: 'read',
-          severity: 'warning',
-          code: 'FLOW_VERSIONS_NOT_READ',
-          message:
-            'The org did not name the other versions of its flows (INVALID_TYPE). A row of the Dependency API from a version that is neither active nor the latest names a component the org did not list, and a query of the rows of flows that is near the limit of rows can be taken as cut off.',
-          component: null,
-          details: {
-            code: null,
-            state: 'whole',
-            flows: metadata.flowDefinitionRows().length,
-            notNamed: 0,
-            versionsCode: 'INVALID_TYPE',
-            versionsState: 'none',
-            requests: 2,
+        // Asked in parts, the rows of the old version are asked for by its id, and the reading is whole.
+        const parts = { tuning: { dependencies: { rowsPerQuery: 40 } } };
+        dependencies.limit = 20;
+        const inParts = await snap(workspaceDir(), parts);
+        expect(inParts.crossCheck).toMatchObject({ state: 'whole', queriesCutOff: 0, rows: report.crossCheck?.rows });
+        expect(inParts.crossCheck?.comparison).toEqual(report.crossCheck?.comparison);
+        expect(
+          dependencies.queries.some((soql) => soql.includes('MetadataComponentId IN (') && soql.includes(oldId)),
+        ).toBe(true);
+
+        // An org that refuses the query of every version: the rows of the old version name a component it did not
+        // list, and a part that is near the limit and holds them is taken as cut off, as in run 29.
+        withOld();
+        dependencies.refuse = (soql) => (soql.endsWith(` FROM ${EVERY_VERSION_OBJECT}`) ? 'INVALID_TYPE' : undefined);
+        const refused = await snap(workspaceDir());
+        expect(refused.issues.filter((issue) => issue.code === 'FLOW_VERSIONS_NOT_READ')).toEqual([
+          {
+            stage: 'read',
+            severity: 'warning',
+            code: 'FLOW_VERSIONS_NOT_READ',
+            message:
+              'The org did not name the other versions of its flows (INVALID_TYPE). A row of the Dependency API from a version that is neither active nor the latest names a component the org did not list, and a query of the rows of flows that is near the limit of rows can be taken as cut off.',
+            component: null,
+            details: {
+              code: null,
+              state: 'whole',
+              flows: metadata.flowDefinitionRows().length,
+              notNamed: 0,
+              versionsCode: 'INVALID_TYPE',
+              versionsState: 'none',
+              requests: 2,
+            },
           },
-        },
-      ]);
-      expect(refused.crossCheck).toMatchObject({
-        state: 'whole',
-        comparison: { rowsNotMatched: ofOld.length, rowsOtherVersion: 0, missed: [] },
-      });
-      dependencies.limit = 20;
-      const refusedInParts = await snap(workspaceDir(), parts);
-      expect(refusedInParts.crossCheck?.state).toBe('partial');
-      expect(refusedInParts.crossCheck?.queriesCutOff).toBeGreaterThan(0);
-    });
+        ]);
+        expect(refused.crossCheck).toMatchObject({
+          state: 'whole',
+          comparison: { rowsNotMatched: ofOld.length, rowsOtherVersion: 0, missed: [] },
+        });
+        dependencies.limit = 20;
+        const refusedInParts = await snap(workspaceDir(), parts);
+        expect(refusedInParts.crossCheck?.state).toBe('partial');
+        expect(refusedInParts.crossCheck?.queriesCutOff).toBeGreaterThan(0);
+      },
+      VERSIONS_LIMIT_MS,
+    );
 
     it('takes a flow under the name the org listed it with, where FlowDefinition writes it with a prefix', async () => {
       await orgWithDraft();
