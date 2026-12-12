@@ -1,7 +1,8 @@
 /*
- * The login step of the workflow `live-org.yml`: logs in to the test org with
- * the key from the secrets of the workflow, through the built `orglens`
- * binary, and says whether that worked.
+ * The login steps of the workflow `live-org.yml`: logs in to the test org, or
+ * with the argument `dev-hub` to the Dev Hub that scratch orgs are created
+ * from (decision record 0147), with the key from the secrets of the
+ * workflow, through the built `orglens` binary, and says whether that worked.
  *
  * The log of a workflow in a public repository can be read by everyone. This
  * script therefore prints nothing that `orglens`, a Salesforce library or
@@ -21,7 +22,7 @@
  * Run `pnpm run build` first. The command that is started can be replaced,
  * which is how the test runs it from source:
  *
- *   node scripts/live-org-login.mjs [-- <command> <argument>...]
+ *   node scripts/live-org-login.mjs [test-org | dev-hub] [-- <command> <argument>...]
  */
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -31,19 +32,41 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The name of the source the test org is declared as. It gives the variables their names. */
-const SOURCE = 'test-org';
+/**
+ * The orgs the workflow logs in to, by the name of the source each is declared as, which gives the variables `orglens`
+ * reads their names, and the prefix of the secrets of the environment `live-org` they come from.
+ */
+const ORGS = {
+  'test-org': { name: 'the test org', secrets: 'ORGLENS_TEST_ORG_' },
+  'dev-hub': { name: 'the Dev Hub', secrets: 'ORGLENS_DEV_HUB_' },
+};
 
-/** The variables `orglens` reads for that source, and the secret of the environment `live-org` each one comes from. */
+const separator = process.argv.indexOf('--');
+const chosen = process.argv.slice(2, separator === -1 ? undefined : separator);
+
+/** The source of the org of this run. */
+const SOURCE =
+  chosen.length === 0 ? 'test-org' : chosen.length === 1 && Object.hasOwn(ORGS, chosen[0]) ? chosen[0] : null;
+
+/** What the lines say of the org. */
+const ORG = SOURCE === null ? 'an org' : ORGS[SOURCE].name;
+
+/** The start of the names of the variables `orglens` reads for that source. */
+const VARIABLE = `ORGLENS_JWT_${(SOURCE ?? 'test-org').toUpperCase().replaceAll('-', '_')}_`;
+
+/** The start of the names of the secrets of the environment `live-org` they come from. */
+const SECRET = ORGS[SOURCE ?? 'test-org'].secrets;
+
+/** The variables `orglens` reads for that source, and the secret each one comes from. */
 const SETTINGS = [
-  { variable: 'ORGLENS_JWT_TEST_ORG_LOGIN_URL', secret: 'ORGLENS_TEST_ORG_LOGIN_URL' },
-  { variable: 'ORGLENS_JWT_TEST_ORG_USERNAME', secret: 'ORGLENS_TEST_ORG_USERNAME' },
-  { variable: 'ORGLENS_JWT_TEST_ORG_CLIENT_ID', secret: 'ORGLENS_TEST_ORG_CLIENT_ID' },
-  { variable: 'ORGLENS_JWT_TEST_ORG_KEY', secret: 'ORGLENS_TEST_ORG_JWT_KEY' },
+  { variable: `${VARIABLE}LOGIN_URL`, secret: `${SECRET}LOGIN_URL` },
+  { variable: `${VARIABLE}USERNAME`, secret: `${SECRET}USERNAME` },
+  { variable: `${VARIABLE}CLIENT_ID`, secret: `${SECRET}CLIENT_ID` },
+  { variable: `${VARIABLE}KEY`, secret: `${SECRET}JWT_KEY` },
 ];
 
 /** Every variable `orglens` can name in a failure of this login. */
-const VARIABLES = new Set([...SETTINGS.map(({ variable }) => variable), 'ORGLENS_JWT_TEST_ORG_KEY_FILE']);
+const VARIABLES = new Set([...SETTINGS.map(({ variable }) => variable), `${VARIABLE}KEY_FILE`]);
 
 /** The error codes of the OAuth token request that are printed. The last one is what `orglens` puts for none. */
 const OAUTH_ERRORS = new Set([
@@ -84,7 +107,6 @@ const KNOWN_DESCRIPTIONS = [
 /** How long one command may take. The slowest login `orglens` can make before it gives up takes about 210 seconds. */
 const COMMAND_TIMEOUT_MS = 300_000;
 
-const separator = process.argv.indexOf('--');
 const [command, ...commandArgs] =
   separator === -1 ? [process.execPath, join(root, 'packages/cli/dist/bin.js')] : process.argv.slice(separator + 1);
 
@@ -129,7 +151,7 @@ function fail(lines) {
   process.exitCode = 1;
 }
 
-/** Sets up an empty workspace with the test org as its one source. These commands connect to nothing. */
+/** Sets up an empty workspace with the org as its one source. These commands connect to nothing. */
 function setUp(env) {
   for (const args of [
     ['init', work],
@@ -138,7 +160,7 @@ function setUp(env) {
     const { result, envelope } = run(args, env);
     if (result.status !== 0 || envelope?.ok !== true) {
       fail([
-        `The login to the test org was not tried: "orglens ${args[0] === 'init' ? 'init' : 'source add'}" failed.`,
+        `The login to ${ORG} was not tried: "orglens ${args[0] === 'init' ? 'init' : 'source add'}" failed.`,
         `It ended with ${ending(result)}${envelope?.ok === false ? ` and the error ${code(envelope.error?.code) ?? 'unknown'}` : ''}. What it printed is not shown here.`,
       ]);
       return false;
@@ -159,14 +181,20 @@ function answerOfSalesforce(error, message) {
 }
 
 function check() {
+  if (SOURCE === null) {
+    fail([
+      `The login was not tried: name one of ${Object.keys(ORGS).join(', ')} or none before "--", and nothing else.`,
+    ]);
+    return;
+  }
   if (command === undefined) {
-    fail(['The login to the test org was not tried: no command follows "--".']);
+    fail([`The login to ${ORG} was not tried: no command follows "--".`]);
     return;
   }
   const missing = SETTINGS.filter(({ variable }) => (process.env[variable] ?? '').trim() === '');
   if (missing.length > 0) {
     fail([
-      'The login to the test org was not tried: secrets are missing.',
+      `The login to ${ORG} was not tried: secrets are missing.`,
       `Not set in the environment "live-org": ${missing.map(({ secret }) => secret).join(', ')}.`,
       'docs/live-org-setup.md says how they are set.',
     ]);
@@ -182,7 +210,7 @@ function check() {
   const { result, envelope } = run(['source', 'check', SOURCE], withSecrets);
   if (envelope === null) {
     fail([
-      'The login to the test org could not be checked: "orglens source check" did not answer as expected.',
+      `The login to ${ORG} could not be checked: "orglens source check" did not answer as expected.`,
       `It ended with ${ending(result)}. What it printed is not shown here.`,
     ]);
     return;
@@ -191,15 +219,17 @@ function check() {
   if (envelope.ok) {
     if (result.status !== 0) {
       fail([
-        `The login to the test org could not be checked: "orglens source check" reported success and ended with ${ending(result)}.`,
+        `The login to ${ORG} could not be checked: "orglens source check" reported success and ended with ${ending(result)}.`,
       ]);
       return;
     }
     if (envelope.data?.login?.via !== 'jwt-env') {
-      fail(['The test org was not logged in to with the key of the workflow, but by another route.']);
+      fail([
+        `${ORG[0].toUpperCase()}${ORG.slice(1)} was not logged in to with the key of the workflow, but by another route.`,
+      ]);
       return;
     }
-    console.log('The login to the test org worked.');
+    console.log(`The login to ${ORG} worked.`);
     console.log(`Login: with the key from the secrets of the workflow`);
     console.log(`API version of the org: ${version(envelope.data?.org?.apiVersion) ?? 'unknown'}`);
     return;
@@ -209,7 +239,7 @@ function check() {
   const details = typeof error.details === 'object' && error.details !== null ? error.details : {};
   const reason = code(details.reason);
   const lines = [
-    `The login to the test org failed: ${code(error.code) ?? 'unknown error'}${reason === null ? '' : ` (${reason})`}.`,
+    `The login to ${ORG} failed: ${code(error.code) ?? 'unknown error'}${reason === null ? '' : ` (${reason})`}.`,
   ];
   const answer = answerOfSalesforce(details.error, error.message);
   if (answer !== null) lines.push(answer);
@@ -220,7 +250,7 @@ function check() {
   }
   lines.push(
     'The message of OrgLens is not shown here. docs/live-org-setup.md, section 5, says what each of these codes means.',
-    'The variables ORGLENS_JWT_TEST_ORG_… come from the secrets ORGLENS_TEST_ORG_… of the environment "live-org".',
+    `The variables ${VARIABLE}… come from the secrets ${SECRET}… of the environment "live-org".`,
   );
   fail(lines);
 }

@@ -1,16 +1,20 @@
 name: Live org
 
 # The one workflow that reaches a real Salesforce org: the test org of the
-# project, a Developer Edition org that holds nothing but the fixture project.
-# docs/live-org-setup.md says how the org and its secrets are set up.
+# project, a Developer Edition org that holds nothing but the fixture project,
+# and the Dev Hub that scratch orgs are created from, a Developer Edition org
+# of its own (decision record 0147). docs/live-org-setup.md says how the orgs
+# and their secrets are set up.
 #
 # It runs when a maintainer starts it, and once a week by itself. The weekly
-# run logs in and does nothing else: an org that nobody logs in to can be
-# deactivated by Salesforce, and a key that stopped working is noticed within
-# a week.
+# run logs in to both orgs and does nothing else: an org that nobody logs in
+# to can be deactivated by Salesforce, and a key that stopped working is
+# noticed within a week.
 #
 # A run that a maintainer starts can do more, by the choice "steps":
 #
+#   dev hub logs in to the Dev Hub as well, with its own secrets, and does
+#           nothing in it.
 #   deploy  puts the fixture project (fixtures/billing-sfdx) into the test
 #           org. No Apex test is run. One file is sent with the user of the
 #           login in the place of a made-up user name.
@@ -78,7 +82,7 @@ name: Live org
 #           Nothing is changed in the org. An answer that does not say
 #           that a validation is only checked ends the step at once.
 #
-# The steps run in this order: deploy, draft, read, refresh, chunks, probe, access, dates, validate.
+# The steps run in this order: dev hub, deploy, draft, read, refresh, chunks, probe, access, dates, validate.
 # A step that fails ends the run.
 #
 # The secrets belong to the environment "live-org", which hands them only to
@@ -111,6 +115,7 @@ on:
         default: login only
         options:
           - login only
+          - dev hub login
           - read
           - deploy
           - deploy and read
@@ -172,6 +177,18 @@ jobs:
           # The Salesforce library keeps its own encryption key in a file, not in a keychain that a runner may lack.
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node scripts/live-org-login.mjs
+      # The Dev Hub has secrets of its own, and only this step gets them. The weekly run logs in to it too, for the
+      # reasons it logs in to the test org.
+      - name: Log in to the Dev Hub
+        if: github.event_name == 'schedule' || contains(inputs.steps, 'dev hub')
+        timeout-minutes: 10
+        env:
+          ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}
+          ORGLENS_JWT_DEV_HUB_USERNAME: ${{ secrets.ORGLENS_DEV_HUB_USERNAME }}
+          ORGLENS_JWT_DEV_HUB_CLIENT_ID: ${{ secrets.ORGLENS_DEV_HUB_CLIENT_ID }}
+          ORGLENS_JWT_DEV_HUB_KEY: ${{ secrets.ORGLENS_DEV_HUB_JWT_KEY }}
+          SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
+        run: node scripts/live-org-login.mjs dev-hub
       # The steps below are tools of the tests of the engine. Node.js runs them from source.
       - name: Deploy the fixture project
         if: github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'deploy')

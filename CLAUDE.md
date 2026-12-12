@@ -32,16 +32,17 @@ These rules come from the maintainer and apply to every phase.
   data is written for the purpose, or fetched from public repositories pinned by commit.
 - Never copy fixtures, recordings or code from the earlier private OrgLens prototypes into this repository.
 - No credentials anywhere: not in code, tests, fixtures, logs, workflow files or pull request text. Credentials for the
-  test org exist only as GitHub Actions secrets and are used only by the live-org workflow, which a maintainer starts
-  and which logs in once a week by itself. Its log is public: a step of it prints sentences of its own. They hold
-  numbers, codes, the kinds and resolutions of references, names of metadata types and of their elements, the names
-  of the user permissions of Salesforce that an entry of a profile, a permission set or a muting permission set names,
-  and names of the fixture project, among them the standard fields and objects the mock org of the tests writes into its
-  descriptions of the objects of the project. They hold no name of another component of the org, only how such a name is
-  built. They hold no message that OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form
-  the step lists. Of a message in another form, only the words of a short list of everyday words are shown
-  (`packages/engine/test/live/public-log.ts` has the rule, decision record 0033 the reasons). No file of the org is kept
-  or uploaded.
+  test org, and for the Dev Hub that scratch orgs are created from (decision record 0147), exist only as GitHub Actions
+  secrets and are used only by the live-org workflow, which a maintainer starts and which logs in to both once a week by
+  itself. A step that logs in to one gets the secrets of that one only. The log of the workflow is public: a step of it
+  prints sentences of its own. They hold numbers, codes, the kinds and resolutions of references, names of metadata
+  types and of their elements, the names of the user permissions of Salesforce that an entry of a profile, a permission
+  set or a muting permission set names, and names of the fixture project, among them the standard fields and objects the
+  mock org of the tests writes into its descriptions of the objects of the project. They hold no name of another
+  component of the org, only how such a name is built. They hold no message that OrgLens, a Salesforce library or
+  Salesforce wrote, unless its whole text has a form the step lists. Of a message in another form, only the words of a
+  short list of everyday words are shown (`packages/engine/test/live/public-log.ts` has the rule, decision record 0033
+  the reasons). No file of the org is kept or uploaded.
 - The assistant publishes nothing to npm and moves no tag there. It has no account on npm and never holds a
   token for it. The packages are published by the workflow "Pre-release", started by hand on `main`, in the
   environment `npm-next` of GitHub, which waits for the maintainer's approval (decision record 0053). A run with
