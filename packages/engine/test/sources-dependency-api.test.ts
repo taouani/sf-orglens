@@ -1685,65 +1685,63 @@ describe('reading the Dependency API', () => {
     const ids = idsIn(rows, 'ApexClass');
     const keptIds = ids.slice(0, 10);
     const keptRows = rows.filter((row) => keptIds.includes(row['MetadataComponentId'] ?? '')).map(asRow);
-    const keeping = (more: { rows?: DependencyRow[]; ask?: string[]; unproven?: boolean } = {}): KeptDependencies => ({
-      rows: more.rows ?? keptRows,
-      components: keptIds.map((id) => id.slice(0, 15)),
-      types: new Map([['ApexClass', { ask: more.ask ?? ids.slice(10), unproven: more.unproven ?? false }]]),
-    });
+    /** The first class kept that has rows, by its id: its rows are asked for again where the type is near the limit. */
+    const witness = [...keptIds].sort()[0] ?? '';
+    const keeping = (more: { rows?: DependencyRow[]; keep?: string[] } = {}): KeptDependencies => {
+      const keep = more.keep ?? keptIds;
+      return {
+        rows: more.rows ?? keptRows,
+        components: keep.map((id) => id.slice(0, 15)),
+        types: new Map([['ApexClass', { ask: ids.filter((id) => !keep.includes(id)), keep }]]),
+      };
+    };
+    const ofClasses = (): string[] =>
+      (mock.dependencies?.queries ?? [])
+        .filter((soql) => soql.includes("MetadataComponentType = 'ApexClass'"))
+        .map((soql) => soql.split(' WHERE ')[1] ?? '');
+    const inList = (list: readonly string[]): string =>
+      [...list]
+        .sort()
+        .map((id) => `'${id}'`)
+        .join(', ');
 
-    it('asks for the rows of the other components of the type by their ids, and not for the type', async () => {
+    it('asks for the type as a whole snapshot does, and holds the rows it keeps against the answer', async () => {
       mock.dependencies = mockDependencies(rows);
       const reading = await read({ keep: keeping() });
       expect(reading).toMatchObject({ state: 'whole', cutOff: 0, disagreed: 0, failed: 0, unproven: 0, kept: 10 });
       expect(pairs(reading)).toEqual(pairsOf(rows));
-      const where = mock.dependencies.queries.map((soql) => soql.split(' WHERE ')[1] ?? '');
-      expect(where.filter((one) => one.startsWith("MetadataComponentType = 'ApexClass'"))).toEqual([
-        `MetadataComponentType = 'ApexClass' AND MetadataComponentId IN ('${ids[10] ?? ''}', '${ids[11] ?? ''}')`,
-      ]);
-      // The other types are asked for as without rows to keep.
-      expect(where).toContain("MetadataComponentType = 'Layout'");
-      // A rest leaves the classes out.
-      expect(restsOf(mock.dependencies).every((soql) => soql.includes("'ApexClass'"))).toBe(true);
+      // An answer that is not near the limit stands for every row of the type: nothing is asked for per component.
+      expect(ofClasses()).toEqual(["MetadataComponentType = 'ApexClass'"]);
+      expect(mock.dependencies.queries.map((soql) => soql.split(' WHERE ')[1] ?? '')).toContain(
+        "MetadataComponentType = 'Layout'",
+      );
       expect(reading.scope).toMatchObject({ doubtful: [], unproven: [] });
       expect(reading.scope.wholeTypes).toEqual(expect.arrayContaining(['ApexClass', 'Layout']));
-
-      // Where every class is kept, nothing of the classes is asked for.
-      mock.dependencies.queries.length = 0;
-      const all = await read({
-        keep: {
-          ...keeping({
-            rows: rows.filter((row) => ids.includes(row['MetadataComponentId'] ?? '')).map(asRow),
-            ask: [],
-          }),
-          components: ids.map((id) => id.slice(0, 15)),
-        },
-      });
-      expect(all).toMatchObject({ state: 'whole', kept: 12 });
-      expect(pairs(all)).toEqual(pairsOf(rows));
-      expect(mock.dependencies.queries.filter((soql) => soql.includes("MetadataComponentType = 'ApexClass'"))).toEqual(
-        [],
-      );
     });
 
-    it('asks for the type as a whole snapshot does where the other components take more than one query', async () => {
+    it('asks near the limit for the components whose rows it does not keep, and for one it keeps', async () => {
       mock.dependencies = mockDependencies(rows);
-      const reading = await read({ limits: { idsPerQuery: 1 }, keep: keeping() });
-      expect(reading).toMatchObject({ state: 'whole', cutOff: 0, disagreed: 0, kept: 10 });
+      mock.dependencies.limit = CUT;
+      const reading = await read({ limits: { rowsPerQuery: LIMIT }, keep: keeping() });
+      expect(reading).toMatchObject({ state: 'whole', cutOff: 0, disagreed: 0, failed: 0, unproven: 0, kept: 10 });
       expect(pairs(reading)).toEqual(pairsOf(rows));
-      const ofClasses = (): string[] =>
-        (mock.dependencies?.queries ?? []).filter((soql) => soql.includes("MetadataComponentType = 'ApexClass'"));
-      expect(ofClasses().map((soql) => soql.split(' WHERE ')[1])).toEqual(["MetadataComponentType = 'ApexClass'"]);
-
-      // Near the limit, the query of the type says nothing, and the components are asked for by their ids.
-      mock.dependencies.queries.length = 0;
-      mock.dependencies.limit = 12;
-      const near = await read({ limits: { rowsPerQuery: 12, idsPerQuery: 1 }, keep: keeping() });
-      expect(near).toMatchObject({ kept: 10 });
-      expect(ofClasses().map((soql) => soql.split(' WHERE ')[1])).toEqual([
+      // The answer for the type is near the limit. The groups name the two classes whose rows are not kept and the
+      // first kept one that has rows, and the last query every class the org lists, for the rows of one it does not.
+      expect(ofClasses()).toEqual([
         "MetadataComponentType = 'ApexClass'",
-        `MetadataComponentType = 'ApexClass' AND MetadataComponentId IN ('${ids[10] ?? ''}')`,
-        `MetadataComponentType = 'ApexClass' AND MetadataComponentId IN ('${ids[11] ?? ''}')`,
+        `MetadataComponentType = 'ApexClass' AND MetadataComponentId IN (${inList([ids[10] ?? '', ids[11] ?? '', witness])})`,
+        `MetadataComponentType = 'ApexClass' AND MetadataComponentId NOT IN (${inList(ids)})`,
       ]);
+      expect(reading.scope).toMatchObject({ doubtful: [], unproven: [] });
+      expect(reading.scope.wholeTypes).toContain('ApexClass');
+
+      // Where the ids take more than one query, the rows of a class the org does not list may be missing.
+      mock.dependencies.queries.length = 0;
+      const unproven = await read({ limits: { rowsPerQuery: LIMIT, idsPerQuery: 1 }, keep: keeping() });
+      expect(unproven).toMatchObject({ state: 'partial', cutOff: 0, disagreed: 0, failed: 0, unproven: 1, kept: 10 });
+      expect(ofClasses()).toHaveLength(4);
+      expect(ofClasses().filter((where) => where.includes('NOT IN'))).toEqual([]);
+      expect(unproven.scope).toMatchObject({ doubtful: [], unproven: ['ApexClass'] });
     });
 
     it('holds the rows it keeps against the answers: a row the org no longer has, or one it has and they lack', async () => {
@@ -1754,30 +1752,81 @@ describe('reading the Dependency API', () => {
       const stale: DependencyRow = { ...first, to: { ...first.to, id: '00Nxx0000000999AAA', name: 'Wick' } };
       const reading = await read({ keep: keeping({ rows: [stale, ...keptRows.slice(2)] }) });
       // The query for every row is whole, so it lacks the row the org no longer has, and gives the row the kept rows
-      // lack: each answer is counted, and the two classes are in doubt for the next refresh.
-      expect(reading).toMatchObject({ state: 'partial', cutOff: 2, disagreed: 2, failed: 0 });
+      // lack. The query of the type lacks it too, which leaves the type in doubt, and the rows kept lack the rows the org
+      // gives of the two classes, which are in doubt for the next refresh. Each answer is counted.
+      expect(reading).toMatchObject({ state: 'partial', cutOff: 3, disagreed: 3, failed: 0, kept: 9 });
       expect(reading.scope.doubtful).toEqual([keptIds[0], keptIds[1]].map((id) => (id ?? '').slice(0, 15)).sort());
-      expect(reading.scope.wholeTypes).toContain('ApexClass');
+      expect(reading.scope.wholeTypes).not.toContain('ApexClass');
     });
 
-    it('says which components are in doubt where one alone is near the limit, and keeps what it was told is unproven', async () => {
-      const many = [
-        ...rows,
-        ...rowsOf('ApexClass', 'CustomObject', 1, 6).map((row) => ({ ...row, MetadataComponentId: ids[11] ?? '' })),
-      ];
-      mock.dependencies = mockDependencies(many);
+    it('leaves the type in doubt near the limit where the rows of the one it asks for again changed', async () => {
+      mock.dependencies = mockDependencies(rows);
       mock.dependencies.limit = CUT;
-      const reading = await read({ limits: { rowsPerQuery: LIMIT }, keep: keeping({ unproven: true }) });
-      expect(reading).toMatchObject({ state: 'partial', cutOff: 1, failed: 0, unproven: 1, kept: 10 });
-      expect(reading.scope).toMatchObject({ doubtful: [(ids[11] ?? '').slice(0, 15)], unproven: ['ApexClass'] });
+      const ofWitness = keptRows.find((row) => row.from.id === witness);
+      if (ofWitness === undefined) throw new Error('The test keeps no row of the class it asks for again.');
+      const stale: DependencyRow = { ...ofWitness, to: { ...ofWitness.to, id: '00Nxx0000000999AAA', name: 'Wick' } };
+      const reading = await read({
+        limits: { rowsPerQuery: LIMIT },
+        keep: keeping({ rows: [stale, ...keptRows.filter((row) => row !== ofWitness)] }),
+      });
+      // Its group lacks the stale row, so the groups say nothing, and it gives a row the rows kept lack.
+      expect(reading).toMatchObject({ state: 'partial', cutOff: 2, disagreed: 2, failed: 0, kept: 10 });
+      expect(reading.scope.wholeTypes).not.toContain('ApexClass');
+      expect(reading.scope.doubtful).toEqual([witness.slice(0, 15)]);
+      expect(ofClasses().filter((where) => where.includes('NOT IN'))).toEqual([]);
+    });
+
+    it('asks for the type in pairs where no class it keeps has rows and the answer of the type gave none', async () => {
+      mock.dependencies = mockDependencies(rows);
+      // The org refuses the query of the type as it is written, and the classes kept are two the org lists without
+      // rows.
+      mock.dependencies.refuse = (soql) =>
+        soql.endsWith("WHERE MetadataComponentType = 'ApexClass'") ? 'QUERY_TOO_COMPLICATED' : undefined;
+      const empty = ['01pxx0000000001AAA', '01pxx0000000002AAA'];
+      const reading = await read({
+        keep: {
+          rows: [],
+          components: empty.map((id) => id.slice(0, 15)),
+          types: new Map([['ApexClass', { ask: ids, keep: empty }]]),
+        },
+      });
+      expect(reading).toMatchObject({ state: 'whole', cutOff: 0, disagreed: 0, failed: 0, kept: 0 });
+      expect(pairs(reading)).toEqual(pairsOf(rows));
+      expect(ofClasses()).toEqual([
+        "MetadataComponentType = 'ApexClass'",
+        "MetadataComponentType = 'ApexClass' AND RefMetadataComponentType = 'CustomField'",
+        "MetadataComponentType = 'ApexClass' AND RefMetadataComponentType NOT IN ('CustomField')",
+      ]);
       expect(reading.scope.wholeTypes).toContain('ApexClass');
     });
 
-    it('keeps nothing where the org answers no query', async () => {
+    it('keeps nothing where the org answers no query, and its scope names nothing', async () => {
       mock.dependencies = mockDependencies(rows);
       mock.dependencies.refuse = () => 'INVALID_TYPE';
       const reading = await read({ keep: keeping() });
-      expect(reading).toMatchObject({ state: 'none', rows: [], kept: 0 });
+      expect(reading).toMatchObject({ state: 'none', rows: [], kept: null });
+      expect(reading.scope).toEqual({ wholeTypes: [], doubtful: [], unproven: [] });
+
+      // Nor where every answer breaks off after a page: the rows it gave stay, and the rows kept that it did not give
+      // are dropped.
+      const [given] = rows;
+      if (given === undefined) throw new Error('The test has no row.');
+      mock.intercept = (request) =>
+        request.path.endsWith('/tooling/query')
+          ? {
+              status: 200,
+              body: JSON.stringify({ done: false, totalSize: 1, records: [{ attributes: {}, ...given }] }),
+            }
+          : undefined;
+      const broken = await read({ keep: keeping() });
+      expect(broken).toMatchObject({ state: 'partial', kept: null });
+      expect(pairs(broken)).toEqual(pairsOf([given]));
+      expect(broken.scope).toEqual({ wholeTypes: [], doubtful: [], unproven: [] });
+    });
+
+    it('keeps no row where it was handed none', async () => {
+      mock.dependencies = mockDependencies(rows);
+      expect(await read()).toMatchObject({ state: 'whole', kept: 0 });
     });
   });
 

@@ -961,11 +961,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const refresh = await snap(dir, { crossCheck: true });
       expect(refresh.snapshot).toMatchObject({ id: 2, refreshedFrom: 1, takenOver: DATED - 1 + ACCESS.length });
       const ofRefresh = mock.dependencies.queries.slice(asked);
-      // The refresh keeps the rows of the components it took over and asks for those of the changed class by its id
-      // (decision record 0179).
+      // The refresh keeps the rows of the components it took over, and asks for every type as a whole snapshot does
+      // (decision record 0179): an answer that is not near the limit holds the rows of the changed class, and the rows
+      // kept are held against it.
       expect(issueOf(refresh, 'CROSS_CHECK_KEPT')).toEqual({
         message:
-          'The cross-check kept 204 rows of the Dependency API of snapshot #1, which the snapshot refreshes, of 49 components the refresh took over whose rows that snapshot read whole: ApexClass 35, ApexComponent 1, ApexPage 2, ApexTrigger 3, AuraDefinitionBundle 2, EmailTemplate 2, FlexiPage 1, LightningComponentBundle 2 and QuickAction 1. It asked the org for the rows of the other components of these types by their ids, and for the rows of every other type as a whole snapshot does.',
+          'The cross-check kept 204 rows of the Dependency API of snapshot #1, which the snapshot refreshes, of 49 components the refresh took over whose rows that snapshot read whole: ApexClass 35, ApexComponent 1, ApexPage 2, ApexTrigger 3, AuraDefinitionBundle 2, EmailTemplate 2, FlexiPage 1, LightningComponentBundle 2 and QuickAction 1. It asked the org for every type as a whole snapshot does, and where the rows of one of these types are near the limit, for those of its other components and of one it kept.',
         details: {
           keptFrom: 1,
           rows: 204,
@@ -985,11 +986,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         },
       });
       expect(ofRefresh.filter((soql) => soql.includes("MetadataComponentType = 'ApexClass'"))).toEqual([
-        expect.stringContaining(
-          `WHERE MetadataComponentType = 'ApexClass' AND MetadataComponentId IN ('${metadata.idOf('ApexClass', 'InvoiceService') ?? ''}')`,
-        ),
+        expect.stringMatching(/ WHERE MetadataComponentType = 'ApexClass'$/),
       ]);
-      expect(ofRefresh.length).toBeLessThan(asked);
+      expect(ofRefresh.length).toBe(asked);
       expect(refresh.crossCheck).toMatchObject({ state: 'whole', queriesCutOff: 0, queriesFailed: 0 });
       const whole = await snap(dir, { crossCheck: true, full: true });
       expect(whole.snapshot).toMatchObject({ id: 3, refreshedFrom: null });
@@ -1043,7 +1042,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       const none = await snap(dir, { crossCheck: true });
       expect(issueOf(none, 'CROSS_CHECK_KEPT')).toMatchObject({ details: { keptFrom: 4, why: 'none-whole' } });
-      // One class in doubt is asked for by its id, the others are kept.
+      // One class in doubt is not kept, the others are, and are held against the answer for the type.
       const id = metadata.idOf('ApexClass', 'InvoiceService') ?? '';
       writing(dir, (store) => {
         store.run(
@@ -1057,10 +1056,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(issueOf(doubted, 'CROSS_CHECK_KEPT')).toMatchObject({
         details: { keptFrom: 5, types: { ApexClass: 35 } },
       });
-      expect(mock.dependencies.queries.slice(asked).filter((soql) => soql.includes("'ApexClass'"))).toEqual([
-        expect.stringContaining(`MetadataComponentId IN ('${id}')`),
-        expect.stringContaining('NOT IN ('),
-      ]);
+      expect(
+        mock.dependencies.queries.slice(asked).filter((soql) => soql.includes("MetadataComponentType = 'ApexClass'")),
+      ).toEqual([expect.stringMatching(/ WHERE MetadataComponentType = 'ApexClass'$/)]);
       for (const report of [unasked, unscoped, whole, none, doubted]) {
         expect(report.crossCheck?.comparison?.missed).toEqual([]);
         expect(report.crossCheck?.state).toBe('whole');

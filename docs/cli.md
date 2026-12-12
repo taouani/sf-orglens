@@ -453,7 +453,7 @@ they have below a package directory, such as `classes/Foo.cls`.
   the page of a field, was not measured: where it does not, a refresh holds the access settings of the snapshot before,
   and `--full` reads them again. The translations are retrieved again every time, and so are the settings of the
   profiles, with the profiles it took over. The cross-check keeps the rows of the Dependency API of each component the
-  refresh took over whose rows the snapshot before read whole, and asks the org for the rows of the others (decision
+  refresh took over whose rows the snapshot before read whole, and holds them against the answers of the org (decision
   record [0179](adr/0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md)). The analysis reads
   the whole new snapshot. The note `SNAPSHOT_REFRESHED` names the snapshot that was refreshed (`details.snapshot`), counts per type what was taken over
   (`details.types`, `details.takenOver`), and says what became of the profiles and permission sets: `details.access` is
@@ -685,12 +685,12 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   its type to the end and nothing put the component in doubt, every row of that type in it was from a component the
   org listed with that type, and every row of the component is to a standard object or to a component the org lists
   now with the id it listed then. Such a reading keeps what it read whole of each type and of each component with it.
-  The rows of the other components of such a type that the org lists are asked for by their ids, or with one query of
-  the type where they take more than one, and every other type as a whole snapshot asks for it. A component the org
-  does not list is not asked for: the reading before showed no row of it. The rows it keeps are held against the
-  answers as one more answer, so that a row of such a component that an answer gives and they lack makes the reading
-  `partial`, and the component is asked for again by the next refresh. Where the org answers no query, nothing is
-  kept. The note `CROSS_CHECK_KEPT` says how many rows the refresh kept, of how many components of which types, or why
+  Every type is asked for as a whole snapshot asks for it. Where the rows of such a type are near the limit, they are
+  asked for per group of the components whose rows are not kept and of the first one whose rows are kept and that has
+  rows, which have to come again, and then for the components the org does not list. The rows it keeps are held against
+  the answers as one more answer, so that a row of such a component that an answer gives and they lack makes the
+  reading `partial`, and the component is asked for again by the next refresh. Where the org answers no query, nothing
+  is kept. The note `CROSS_CHECK_KEPT` says how many rows the refresh kept, of how many components of which types, or why
   it kept none (decision record
   [0179](adr/0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md)).
 - The rows are compared with every analysis of the snapshot. `orglens analyse` compares again from the rows the

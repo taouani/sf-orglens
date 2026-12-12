@@ -615,9 +615,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   (`scope`, `snapshot_dependency_reading.scope`). A refresh keeps the rows of each component it took over whose type
   and itself the reading of the snapshot before read whole, where every row of that type there is from a component the
   org listed with it and every row of the component is to a standard object or to an id the org lists now as then
-  (`keptDependencies` of `api/refresh.ts`), asks for the other listed components of such a type by their ids, or with
-  one query of the type where they take more than one, holds the rows it keeps against the answers as one more answer,
-  and keeps nothing where the org answers no query. The note `CROSS_CHECK_KEPT` says what it kept, or why nothing
+  (`keptDependencies` of `api/refresh.ts`), asks for every type as a whole snapshot does, and where the rows of such a
+  type are near the limit, per group of the components it does not keep and the first one it keeps that has rows,
+  whose rows have to come again, and then for the components the org does not list. It holds the rows it keeps against
+  the answers as one more answer, and keeps nothing where the org answers no query, with an empty scope. The note `CROSS_CHECK_KEPT` says what it kept, or why nothing
   (decision record 0179). The reading never fails a snapshot and never makes it partial: an org that does not answer
   leaves a warning.
 - A snapshot of an org asks the org to describe each object it holds a file of, after the cross-check and also without

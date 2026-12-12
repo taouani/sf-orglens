@@ -2313,8 +2313,8 @@ const NOTHING_KEPT: Readonly<Record<NothingKept, string>> = {
  */
 function noteKept(store: Store, snapshotId: number, kept: KeptRows, reading: DependencyReading): void {
   const from = `snapshot #${String(kept.from)}`;
-  // The org answered no query, and the rows were not kept: a component it kept may have had none.
-  if (kept.keep === null || reading.state === 'none') {
+  // The org answered no query, and the rows were not kept (`null`): a component it kept may have had none.
+  if (kept.keep === null || reading.kept === null) {
     const why = kept.keep === null ? NOTHING_KEPT[kept.why] : 'the org answered no query';
     issue(
       store,
@@ -2333,7 +2333,7 @@ function noteKept(store: Store, snapshotId: number, kept: KeptRows, reading: Dep
     snapshotId,
     'info',
     'CROSS_CHECK_KEPT',
-    `The cross-check kept ${plural(reading.kept, 'row', 'rows')} of the Dependency API of ${from}, which the snapshot refreshes, of ${plural(total, 'component', 'components')} the refresh took over whose rows that snapshot read whole: ${andList(counted)}. It asked the org for the rows of the other components of these types by their ids, and for the rows of every other type as a whole snapshot does.`,
+    `The cross-check kept ${plural(reading.kept, 'row', 'rows')} of the Dependency API of ${from}, which the snapshot refreshes, of ${plural(total, 'component', 'components')} the refresh took over whose rows that snapshot read whole: ${andList(counted)}. It asked the org for every type as a whole snapshot does, and where the rows of one of these types are near the limit, for those of its other components and of one it kept.`,
     {
       keptFrom: kept.from,
       rows: reading.kept,

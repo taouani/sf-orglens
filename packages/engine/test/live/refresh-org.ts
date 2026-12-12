@@ -485,7 +485,7 @@ export function keptLine(log: PublicLog, what: string, report: CoverageReport): 
     ([type, count]) => `${log.name(type) ?? 'a type whose name is not shown'} ${log.count(count)}`,
   );
   return {
-    line: `${what} kept ${plural(rows, 'row', 'rows')} of the Dependency API of the snapshot it refreshes, of ${plural(components, 'component', 'components')} it took over${types.length === 0 ? '' : ` (${types.join(', ')})`}, and asked the org for the rows of the others.`,
+    line: `${what} kept ${plural(rows, 'row', 'rows')} of the Dependency API of the snapshot it refreshes, of ${plural(components, 'component', 'components')} it took over${types.length === 0 ? '' : ` (${types.join(', ')})`}, and held them against what the org gave.`,
     components,
   };
 }
@@ -529,9 +529,12 @@ export interface Checked {
 /**
  * Holds the cross-check of a refresh against that of the whole snapshot after it (step 4 of record 0150, decision
  * record 0179): the state, the rows of the Dependency API by their two ends, and the pairs each misses. `org` is the
- * comparison of the first snapshot with the whole one: a row or a pair of which an end is a component the org changed
- * between them is the org's, and any other that one of them holds only the refresh's fault. Returns the lines, the
- * faults and the others, each as a short text that may be printed. `words` names the snapshots in the lines.
+ * comparison of the first snapshot with the whole one: a row or a pair from a component the org changed between them
+ * is the org's, and any other that one of them holds only the refresh's fault. A component the org did not change is
+ * one a refresh can keep the rows of, also those to a component that changed, which keeps its id. A state that differs
+ * is a fault in any case, since the run then shows nothing of the rows: where a query failed, the fault says so, as a
+ * run again is what helps. Returns the lines, the faults and the others, each as a short text that may be printed.
+ * `words` names the snapshots in the lines.
  */
 export function crossChecksHeld(
   log: PublicLog,
@@ -555,7 +558,13 @@ export function crossChecksHeld(
     return { lines, faults, others };
   }
   if (ofRefresh.state !== ofWhole.state) {
-    faults.push('the state of the cross-check, so that the run does not show that the two find the same');
+    // A query that failed, and whose rows no other query gave, is the org's: Salesforce did not answer it.
+    const failed = [ofRefresh, ofWhole].some((check) => check.state !== 'whole' && check.queriesFailed > 0);
+    faults.push(
+      failed
+        ? 'the state of the cross-check, as the org did not answer a query of one of them, so that the run does not show that the two find the same'
+        : 'the state of the cross-check, so that the run does not show that the two find the same',
+    );
   }
 
   const changed = new Set(org.components.map((one) => keyOf(one.type, one.fullName)));
@@ -596,13 +605,13 @@ export function crossChecksHeld(
   const onlyIn = <T>(one: ReadonlyMap<string, T>, other: ReadonlyMap<string, T>): T[] =>
     [...one].flatMap(([text, value]) => (other.has(text) ? [] : [value]));
   const apart = [...onlyIn(before, after), ...onlyIn(after, before)];
-  const rowByOrg = (row: HeldRow): boolean => row.ends.some((end) => end !== null && changed.has(end));
+  const rowByOrg = (row: HeldRow): boolean => row.ends[0] !== null && changed.has(row.ends[0]);
   const rowsByOrg = apart.filter(rowByOrg);
   const rowsAlike = apart.filter((row) => !rowByOrg(row));
   const ofRows = (list: readonly HeldRow[]): string =>
     shown(list.map((row) => ({ from: row.ends[0], type: row.fromType })));
   lines.push(
-    `Cross-check: ${plural(apart.length, 'row of the Dependency API is', 'rows of the Dependency API are')} held by one of them only: ${String(rowsAlike.length)} between components the org did not change, ${String(rowsByOrg.length)} to or from a component it changed between ${w.first} and ${w.whole}.`,
+    `Cross-check: ${plural(apart.length, 'row of the Dependency API is', 'rows of the Dependency API are')} held by one of them only: ${String(rowsAlike.length)} from components the org did not change, ${String(rowsByOrg.length)} from a component it changed between ${w.first} and ${w.whole}.`,
   );
   if (rowsAlike.length > 0) {
     faults.push(`rows of the Dependency API one of them holds only, from ${ofRows(rowsAlike)}`);
@@ -620,7 +629,7 @@ export function crossChecksHeld(
   const [missedByRefresh, missedByWhole] = [missedOf(ofRefresh), missedOf(ofWhole)];
   const missedApart = [...onlyIn(missedByRefresh, missedByWhole), ...onlyIn(missedByWhole, missedByRefresh)];
   const top = (key: string): string => key.split('#')[0] ?? key;
-  const pairByOrg = (pair: CrossCheckPair): boolean => [pair.from, pair.to].some((key) => changed.has(top(key)));
+  const pairByOrg = (pair: CrossCheckPair): boolean => changed.has(top(pair.from));
   const ofPairs = (list: readonly CrossCheckPair[]): string =>
     shown(list.map((pair) => ({ from: top(pair.from), type: top(pair.from).split(':')[0] ?? '' })));
   lines.push(

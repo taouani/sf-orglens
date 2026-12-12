@@ -377,7 +377,9 @@ const short = (id: string): string => id.slice(0, 15);
  *    with that id: a row to a component that went away, or to a version of a flow that is no longer the latest, may be
  *    another now, though the component itself did not change.
  *
- * The rows of the other components of such a type that the org lists are asked for by their ids.
+ * A component without a row is kept with none. A reading asks for each type as a whole snapshot does, and only where the
+ * rows of a type are near the limit are they asked for per component, of those whose rows are not kept and of one whose
+ * rows are, which have to come again.
  */
 export function keptDependencies(store: Store, snapshotId: number, before: number | null): KeptRows | undefined {
   if (before === null) return undefined;
@@ -387,7 +389,6 @@ export function keptDependencies(store: Store, snapshotId: number, before: numbe
   if (scope === null && reading.state !== 'whole') return { from: before, keep: null, why: 'not-scoped' };
   const whole = (type: string): boolean => scope === null || scope.wholeTypes.includes(type);
   const doubtful = new Set(scope?.doubtful ?? []);
-  const unproven = new Set(scope?.unproven ?? []);
   const listedNow = readListedIds(store, snapshotId);
   const listedThen = readListedIds(store, before);
   const idsOf = (listed: readonly ListedId[]): Set<string> =>
@@ -417,7 +418,7 @@ export function keptDependencies(store: Store, snapshotId: number, before: numbe
     row.to.type === 'StandardEntity' || (now.has(short(row.to.id)) && then.has(short(row.to.id)));
   const rows: DependencyRow[] = [];
   const components: string[] = [];
-  const types = new Map<string, { readonly ask: readonly string[]; readonly unproven: boolean }>();
+  const types = new Map<string, { readonly ask: readonly string[]; readonly keep: readonly string[] }>();
   const counts: { type: string; components: number }[] = [];
   for (const [type, ids] of [...takenOver].sort(([a], [b]) => byCodeUnit(a, b))) {
     const ofType = rowsOfType.get(type) ?? [];
@@ -433,11 +434,10 @@ export function keptDependencies(store: Store, snapshotId: number, before: numbe
     const kept = new Set(keptIds);
     for (const id of keptIds) rows.push(...(ofComponent.get(id) ?? []));
     components.push(...keptIds);
+    const ofTypeNow = listedNow.flatMap((item) => (item.type === type && item.id !== null ? [item.id] : []));
     types.set(type, {
-      ask: listedNow.flatMap((item) =>
-        item.type === type && item.id !== null && !kept.has(short(item.id)) ? [item.id] : [],
-      ),
-      unproven: unproven.has(type),
+      ask: ofTypeNow.filter((id) => !kept.has(short(id))),
+      keep: ofTypeNow.filter((id) => kept.has(short(id))),
     });
     counts.push({ type, components: keptIds.length });
   }

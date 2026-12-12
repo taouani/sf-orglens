@@ -105,16 +105,21 @@ export interface DependencyReading {
   readonly code: string | null;
   /** Of which components the rows were read whole, so that a refresh can keep them (decision record 0179). */
   readonly scope: DependencyScope;
-  /** Rows the reading was handed to keep (`DependencyOptions.keep`). They are among `rows`. */
-  readonly kept: number;
+  /**
+   * Rows the reading was handed to keep (`DependencyOptions.keep`). They are among `rows`. `null`: it was handed rows
+   * to keep, and the org answered no query, so that it kept none and its scope names nothing.
+   */
+  readonly kept: number | null;
 }
 
 /**
  * Of which components a reading read every row, as far as an answer can show it (decision record 0179). A component
  * is named by the first 15 characters of its id, a type as the API writes it as the type of the component that refers.
- * The rows of a component of a type of `wholeTypes` that is not `doubtful` were read whole. So were the rows of a
- * component the org did not list, where its type is of `wholeTypes` and not of `unproven`. A reading that is `whole`
- * names nothing in `doubtful` and `unproven`.
+ * The rows of a component of a type of `wholeTypes` that is not `doubtful` were read whole, or kept from a reading
+ * before that read them whole and held against an answer that asked for the type. So were the rows of a component the
+ * org did not list, where its type is of `wholeTypes` and not of `unproven`: each type is asked for again in every
+ * reading, so that this is never kept. A reading that is `whole` names nothing in `doubtful` and `unproven`, and one in
+ * which the org answered no query names nothing at all.
  */
 export interface DependencyScope {
   /** The types whose rows were asked for to the end, with no answer that leaves rows of the type as a whole in doubt. */
@@ -127,7 +132,7 @@ export interface DependencyScope {
 
 /**
  * What a refresh hands a reading to keep (decision record 0179): rows of the snapshot before, from components it took
- * over, and for each type of them the components whose rows are asked for again.
+ * over, and for each type of them the components the org lists, those whose rows are kept and the others.
  */
 export interface KeptDependencies {
   /** The rows kept. Each is a row of the reading, as one the org gave, and is held against the answers. */
@@ -138,11 +143,12 @@ export interface KeptDependencies {
    */
   readonly components: readonly string[];
   /**
-   * The types, as the API writes them, whose rows are not asked for as a type but per component: `ask` names the
-   * components of the type the org lists whose rows are not kept, by their ids, and `unproven` says that the rows of a
-   * component the org did not list may be missing, as the reading before said.
+   * The types, as the Metadata API names them, which for these types is how the API writes them too, with the ids of
+   * the components of the type the org lists: `ask` those whose rows are not kept, and `keep` those whose rows are.
+   * Each type is asked for as a whole snapshot asks for it, and only where its rows are near the limit are they asked
+   * for per component, then of those of `ask` alone.
    */
-  readonly types: ReadonlyMap<string, { readonly ask: readonly string[]; readonly unproven: boolean }>;
+  readonly types: ReadonlyMap<string, { readonly ask: readonly string[]; readonly keep: readonly string[] }>;
 }
 
 /** The numbers the Dependency API is read with. A test sets them to make things happen that are rare. */
@@ -198,7 +204,7 @@ export interface DependencyOptions {
   readonly idsOfType?: ((type: string) => readonly string[]) | undefined;
   /** Called after every query, with the number of requests and of different rows so far. */
   readonly onProgress?: ((requests: number, rows: number) => void) | undefined;
-  /** Rows a refresh keeps from the snapshot before, and what it asks for in their place (decision record 0179). */
+  /** Rows a refresh keeps from the snapshot before, and the components of their types (decision record 0179). */
   readonly keep?: KeptDependencies | undefined;
 }
 
@@ -312,6 +318,9 @@ function endOf(row: Row, prefix: 'MetadataComponent' | 'RefMetadataComponent'): 
 
 const identity = ({ from, to }: DependencyRow): string =>
   [from.type, from.id, from.name, from.namespace ?? '', to.type, to.id, to.name, to.namespace ?? ''].join('\u0000');
+
+/** A component by the first 15 characters of its id, which the org writes with 15 or 18. */
+const short = (id: string): string => id.slice(0, 15);
 
 const quoted = (values: Iterable<string>): string => [...values].map((value) => `'${value}'`).join(', ');
 
@@ -482,29 +491,39 @@ export async function readDependencies(
   /**
    * The rows of one part of a type that is near the limit, per group of the components that refer. A part is a
    * pair of types, the rest of a type, or the whole type. A group near the limit is asked for in two halves, down
-   * to one component. `sample`: rows that are known to be of the part.
+   * to one component. `sample`: rows that are known to be of the part. `only`: the components the org lists, and of
+   * them those to ask for, where that is not every one, as for a type of which a refresh keeps rows (`askKept`).
    */
-  const askPerComponent = async (part: Part, sample: readonly DependencyRow[], type: string): Promise<void> => {
+  const askPerComponent = async (
+    part: Part,
+    sample: readonly DependencyRow[],
+    type: string,
+    only?: { readonly ask: readonly string[]; readonly listed: readonly string[] },
+  ): Promise<void> => {
     // The ids of the org have 15 characters, or 18 with three more that repeat the case of the first 15. A
     // component that is given in both lengths is one component: it is asked for once, by the longer id.
     const byComponent = new Map<string, string>();
-    for (const id of [...(options.idsOfType?.(type) ?? [])].sort()) {
+    for (const id of [...(only?.listed ?? options.idsOfType?.(type) ?? [])].sort()) {
       if (!ID.test(id)) continue;
       const other = byComponent.get(id.slice(0, 15));
       if (other === undefined || id.length > other.length) byComponent.set(id.slice(0, 15), id);
     }
     const ids = [...byComponent.values()].sort();
     const known = new Set(byComponent.keys());
+    const toAsk =
+      only === undefined ? ids : [...new Set(only.ask.flatMap((id) => byComponent.get(id.slice(0, 15)) ?? []))].sort();
     const component = (row: DependencyRow): string => row.from.id.slice(0, 15);
     // The rows the part gave before it was cut off show whether the ids are the ones the API uses. If a row is
     // from a component whose id is not among them, asking per id would leave its rows out without a trace.
-    if (ids.length === 0 || sample.some((row) => !known.has(component(row)))) {
+    if (toAsk.length === 0 || sample.some((row) => !known.has(component(row)))) {
       cutOff += 1;
       typesInDoubt.add(type);
       return;
     }
     const groups: string[][] = [];
-    for (let at = 0; at < ids.length; at += limits.idsPerQuery) groups.push(ids.slice(at, at + limits.idsPerQuery));
+    for (let at = 0; at < toAsk.length; at += limits.idsPerQuery) {
+      groups.push(toAsk.slice(at, at + limits.idsPerQuery));
+    }
     const came = new Set<DependencyRow>();
     /** The answers of the groups that were not near the limit and did not fail, each with its components. */
     const answers: [Asked, ReadonlySet<string>][] = [];
@@ -596,10 +615,11 @@ export async function readDependencies(
    * A type of target that cannot be asked for by name is never left out of the rest, so its rows come with the
    * rest. That holds for a standard object, and for a type whose query the org refused as it is written.
    */
-  const askType = async (type: string): Promise<void> => {
+  const askType = async (type: string, answered?: Asked): Promise<void> => {
     const whole = `MetadataComponentType = '${type}'`;
     const ofThisType = (row: DependencyRow): boolean => row.from.type === type;
-    const ofType = await ask(whole);
+    // The answer for the type where it was asked already, near the limit or failed (`askKept`).
+    const ofType = answered ?? (await ask(whole));
     if (!nearLimit(ofType) && ofType.failure === null) {
       take(ofType, ofThisType, type);
       return;
@@ -686,51 +706,45 @@ export async function readDependencies(
   };
 
   /**
-   * The rows of a type of which a refresh keeps the rows of some components (decision record 0179): those of the other
-   * components the org lists are asked for per group of them, a group near the limit in two halves, down to one
-   * component. The rows of a component the org does not list are not asked for: the reading before showed none of the
-   * type, and nothing shows that the org made one since. Where the reading before could not show it (`unproven`), they
-   * stay in doubt as they were. Where the other components take more than one query, the type is asked for first, as a
-   * whole snapshot asks for it: an answer that is not near the limit holds every row of the type in one query, and the
-   * rows it keeps are held against it.
+   * The rows of a type of which a refresh keeps the rows of some components (decision record 0179). The type is asked
+   * for as a whole snapshot asks for it, and an answer that is neither near the limit nor failed stands for every row of
+   * the type, which the rows kept are held against: there the rows kept spare nothing. Where it is near the limit or
+   * fails, its rows are asked for per group of components, of those the org lists whose rows are not kept, with the
+   * first of those it keeps that has rows, whose rows have to come again as `askPerComponent` asks of its sample: an
+   * org that does not read the condition of the ids as it is meant, or whose rows of it changed, leaves the type in
+   * doubt. Without such a component and without a row of the answer to hold the groups to, the type is asked for as a
+   * whole snapshot asks for it.
    */
-  const askKept = async (type: string, listed: readonly string[], unprovenBefore: boolean): Promise<void> => {
-    const byComponent = new Map<string, string>();
-    for (const id of [...listed].sort()) {
-      if (!ID.test(id)) continue;
-      const other = byComponent.get(id.slice(0, 15));
-      if (other === undefined || id.length > other.length) byComponent.set(id.slice(0, 15), id);
+  const askKept = async (
+    type: string,
+    of: { readonly ask: readonly string[]; readonly keep: readonly string[] },
+  ): Promise<void> => {
+    const ofThisType = (row: DependencyRow): boolean => row.from.type === type;
+    const ofType = await ask(`MetadataComponentType = '${type}'`);
+    if (!nearLimit(ofType) && ofType.failure === null) {
+      take(ofType, ofThisType, type);
+      return;
     }
-    const ids = [...byComponent.values()].sort();
-    const groups: string[][] = [];
-    for (let at = 0; at < ids.length; at += limits.idsPerQuery) groups.push(ids.slice(at, at + limits.idsPerQuery));
-    if (groups.length > 1) {
-      const ofType = await ask(`MetadataComponentType = '${type}'`);
-      // A query that failed or is near the limit says nothing, and the groups are asked for.
-      if (!nearLimit(ofType) && ofType.failure === null) {
-        take(ofType, (row) => row.from.type === type, type);
-        return;
-      }
+    const kept = new Set(of.keep.map(short));
+    const keptOf = (id: string): DependencyRow[] =>
+      keptRows
+        .filter((row) => ofThisType(row) && short(row.from.id) === short(id))
+        .map((row) => rows.get(identity(row)) ?? row);
+    const witness = [...of.keep].sort().find((id) => keptOf(id).length > 0);
+    // The rows the answer gave of the components it does not keep, among them any of a component the org did not list,
+    // and those of the witness, which the groups have to give again.
+    const sample = [
+      ...ofType.rows.filter((row) => ofThisType(row) && !kept.has(short(row.from.id))),
+      ...(witness === undefined ? [] : keptOf(witness)),
+    ];
+    if (sample.length === 0) {
+      await askType(type, ofType);
+      return;
     }
-    for (let group = groups.shift(); group !== undefined; group = groups.shift()) {
-      const asked = await ask(`MetadataComponentType = '${type}' AND MetadataComponentId IN (${quoted(group)})`);
-      const named = new Set(group.map((id) => id.slice(0, 15)));
-      if (nearLimit(asked)) {
-        if (group.length === 1) {
-          cutOff += 1;
-          for (const id of named) doubtful.add(id);
-        } else {
-          groups.unshift(group.slice(0, Math.ceil(group.length / 2)), group.slice(Math.ceil(group.length / 2)));
-        }
-      } else if (asked.failure !== null) {
-        failed += 1;
-        for (const id of named) doubtful.add(id);
-      } else take(asked, (row) => row.from.type === type && named.has(row.from.id.slice(0, 15)), type, named);
-    }
-    if (unprovenBefore) {
-      unproven += 1;
-      unprovenTypes.add(type);
-    }
+    await askPerComponent({ where: `MetadataComponentType = '${type}'`, fits: ofThisType }, sample, type, {
+      ask: witness === undefined ? of.ask : [...of.ask, witness],
+      listed: [...of.ask, ...of.keep],
+    });
   };
 
   /**
@@ -793,15 +807,15 @@ export async function readDependencies(
         });
       }
       const done = new Set<string>();
-      let types = [
-        ...new Set([...REFERRING_TYPES, ...seen((row) => row.from.type), ...(keep?.types.keys() ?? [])]),
-      ].sort();
+      // A type stands between quotes in a query only where it is built as a name.
+      const keptTypes = [...(keep?.types.keys() ?? [])].filter((type) => TYPE_NAME.test(type));
+      let types = [...new Set([...REFERRING_TYPES, ...seen((row) => row.from.type), ...keptTypes])].sort();
       for (let round = 0; ; round += 1) {
         for (const type of types) {
           done.add(type);
           const ofKept = keep?.types.get(type);
           if (ofKept === undefined) await askType(type);
-          else await askKept(type, ofKept.ask, ofKept.unproven);
+          else await askKept(type, ofKept);
           finished.add(type);
         }
         // After the last rest, the types it showed were asked for by name, and the rest is not asked for again.
@@ -838,7 +852,7 @@ export async function readDependencies(
   const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
   // A query that broke off after a page left rows behind: the org gave something, and not all of it.
   const lacks = cutOff > 0 || failed > 0 || unproven > 0;
-  // An org that answered no query keeps nothing either: its reading is as one without rows to keep.
+  // Where the org answered no query, nothing of the reading is known to be whole, and nothing is kept.
   if (answered === 0) for (const row of keptRows) if (!given.has(identity(row))) rows.delete(identity(row));
   const state = answered === 0 ? (rows.size === 0 ? 'none' : 'partial') : lacks ? 'partial' : 'whole';
   const sorted = (values: Iterable<string>): string[] => [...values].sort(compare);
@@ -852,12 +866,15 @@ export async function readDependencies(
     unproven,
     // A query that failed and whose rows other queries gave left nothing out.
     code: state === 'whole' ? null : code,
-    scope: {
-      wholeTypes: sorted([...finished].filter((type) => !typesInDoubt.has(type))),
-      doubtful: sorted(doubtful),
-      unproven: sorted(unprovenTypes),
-    },
-    kept: answered === 0 ? 0 : keptRows.length,
+    scope:
+      answered === 0
+        ? { wholeTypes: [], doubtful: [], unproven: [] }
+        : {
+            wholeTypes: sorted([...finished].filter((type) => !typesInDoubt.has(type))),
+            doubtful: sorted(doubtful),
+            unproven: sorted(unprovenTypes),
+          },
+    kept: options.keep === undefined ? 0 : answered === 0 ? null : keptRows.length,
   };
 }
 
@@ -980,7 +997,6 @@ export async function readFlowVersions(
   const http = await openOrgHttp();
   const sent = { requests: 0 };
   /** The ids of an org have 15 characters, or 18 with three more that repeat the case of the first 15. */
-  const short = (id: string): string => id.slice(0, 15);
   const idIn = (record: Row, field: string): string | null => {
     const id = text(record[field]);
     return ID.test(id) ? id : null;
