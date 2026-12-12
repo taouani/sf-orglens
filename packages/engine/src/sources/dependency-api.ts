@@ -690,7 +690,9 @@ export async function readDependencies(
    * components the org lists are asked for per group of them, a group near the limit in two halves, down to one
    * component. The rows of a component the org does not list are not asked for: the reading before showed none of the
    * type, and nothing shows that the org made one since. Where the reading before could not show it (`unproven`), they
-   * stay in doubt as they were.
+   * stay in doubt as they were. Where the other components take more than one query, the type is asked for first, as a
+   * whole snapshot asks for it: an answer that is not near the limit holds every row of the type in one query, and the
+   * rows it keeps are held against it.
    */
   const askKept = async (type: string, listed: readonly string[], unprovenBefore: boolean): Promise<void> => {
     const byComponent = new Map<string, string>();
@@ -702,6 +704,14 @@ export async function readDependencies(
     const ids = [...byComponent.values()].sort();
     const groups: string[][] = [];
     for (let at = 0; at < ids.length; at += limits.idsPerQuery) groups.push(ids.slice(at, at + limits.idsPerQuery));
+    if (groups.length > 1) {
+      const ofType = await ask(`MetadataComponentType = '${type}'`);
+      // A query that failed or is near the limit says nothing, and the groups are asked for.
+      if (!nearLimit(ofType) && ofType.failure === null) {
+        take(ofType, (row) => row.from.type === type, type);
+        return;
+      }
+    }
     for (let group = groups.shift(); group !== undefined; group = groups.shift()) {
       const asked = await ask(`MetadataComponentType = '${type}' AND MetadataComponentId IN (${quoted(group)})`);
       const named = new Set(group.map((id) => id.slice(0, 15)));

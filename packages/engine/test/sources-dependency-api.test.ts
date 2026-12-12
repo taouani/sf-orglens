@@ -11,6 +11,7 @@ import {
   type DependencyReading,
   type DependencyRow,
   type FlowVersionReading,
+  type KeptDependencies,
 } from '../src/sources/dependency-api.ts';
 import { connectToOrg } from '../src/sources/org.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
@@ -1684,9 +1685,7 @@ describe('reading the Dependency API', () => {
     const ids = idsIn(rows, 'ApexClass');
     const keptIds = ids.slice(0, 10);
     const keptRows = rows.filter((row) => keptIds.includes(row['MetadataComponentId'] ?? '')).map(asRow);
-    const keeping = (
-      more: { rows?: DependencyRow[]; ask?: string[]; unproven?: boolean } = {},
-    ): DependencyOptions['keep'] => ({
+    const keeping = (more: { rows?: DependencyRow[]; ask?: string[]; unproven?: boolean } = {}): KeptDependencies => ({
       rows: more.rows ?? keptRows,
       components: keptIds.map((id) => id.slice(0, 15)),
       types: new Map([['ApexClass', { ask: more.ask ?? ids.slice(10), unproven: more.unproven ?? false }]]),
@@ -1724,6 +1723,27 @@ describe('reading the Dependency API', () => {
       expect(mock.dependencies.queries.filter((soql) => soql.includes("MetadataComponentType = 'ApexClass'"))).toEqual(
         [],
       );
+    });
+
+    it('asks for the type as a whole snapshot does where the other components take more than one query', async () => {
+      mock.dependencies = mockDependencies(rows);
+      const reading = await read({ limits: { idsPerQuery: 1 }, keep: keeping() });
+      expect(reading).toMatchObject({ state: 'whole', cutOff: 0, disagreed: 0, kept: 10 });
+      expect(pairs(reading)).toEqual(pairsOf(rows));
+      const ofClasses = (): string[] =>
+        (mock.dependencies?.queries ?? []).filter((soql) => soql.includes("MetadataComponentType = 'ApexClass'"));
+      expect(ofClasses().map((soql) => soql.split(' WHERE ')[1])).toEqual(["MetadataComponentType = 'ApexClass'"]);
+
+      // Near the limit, the query of the type says nothing, and the components are asked for by their ids.
+      mock.dependencies.queries.length = 0;
+      mock.dependencies.limit = 12;
+      const near = await read({ limits: { rowsPerQuery: 12, idsPerQuery: 1 }, keep: keeping() });
+      expect(near).toMatchObject({ kept: 10 });
+      expect(ofClasses().map((soql) => soql.split(' WHERE ')[1])).toEqual([
+        "MetadataComponentType = 'ApexClass'",
+        `MetadataComponentType = 'ApexClass' AND MetadataComponentId IN ('${ids[10] ?? ''}')`,
+        `MetadataComponentType = 'ApexClass' AND MetadataComponentId IN ('${ids[11] ?? ''}')`,
+      ]);
     });
 
     it('holds the rows it keeps against the answers: a row the org no longer has, or one it has and they lack', async () => {
