@@ -10,7 +10,9 @@ import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { DependencyRow } from '../src/sources/dependency-api.ts';
 import type { OrgSession } from '../src/sources/org.ts';
+import type { ListedId } from '../src/store/dependencies.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { seedCliLogin } from './helpers/cli-logins.ts';
 import { fixtureDependencyRows } from './helpers/fixture-dependencies.ts';
@@ -22,6 +24,7 @@ import { tempDirs } from './helpers/store.ts';
 import {
   CODEBASES,
   codebaseNames,
+  doubtLines,
   codebaseOf,
   codebaseProject,
   codebaseWords,
@@ -272,6 +275,52 @@ describe('the codebases the step deploys', () => {
     // A word of a login is never named, also where the codebase holds it.
     expect(named.has('CustomObject:hearth')).toBe(false);
     expect(named.has('not a key')).toBe(false);
+  });
+
+  it('names what a partial reading of the Dependency API may miss, and nothing of a whole one', () => {
+    const { log } = collected();
+    const named = codebaseNames(log, new Set(['lamp', 'wick']), 'made-up');
+    const end = (type: string, id: string, name: string): DependencyRow['from'] => ({
+      type,
+      id,
+      name,
+      namespace: null,
+    });
+    const target = end('CustomObject', '01Ixx0000000001AAA', 'Lamp__c');
+    const rows: DependencyRow[] = [
+      { from: end('ApexClass', '01pxx0000000001AAA', 'Lamp'), to: target },
+      { from: end('ApexClass', '01pxx0000000002AAA', 'Wick'), to: target },
+      { from: end('Flow', '301xx0000000001AAA', 'Lamp_Flow'), to: target },
+      { from: end('ApexPage', '066xx0000000001AAA', 'Lamp'), to: target },
+    ];
+    const listed: ListedId[] = [
+      { type: 'ApexClass', fullName: 'Lamp', id: '01pxx0000000001AAA' },
+      { type: 'ApexClass', fullName: 'Wick', id: '01pxx0000000002AAA' },
+      { type: 'ApexClass', fullName: 'Shade', id: '01pxx0000000003AAA' },
+    ];
+    const scope = {
+      wholeTypes: ['ApexPage'],
+      doubtful: ['01pxx0000000001', '01pxx0000000003', '01pxx0000000009'],
+      unproven: ['Flow'],
+    };
+    expect(doubtLines(log, { state: 'partial', scope }, rows, listed, named)).toEqual([
+      'Types whose rows were not all read: ApexClass (2 rows read), Flow (1 row read).',
+      'Components whose rows may be missing, as an answer for them alone was cut off or failed: 3, of which 1 of the codebase made-up: ApexClass:lamp, and 2 not of it or not listed.',
+      'Types whose rows of a component the org did not list may be missing: Flow.',
+    ]);
+    expect(doubtLines(log, { state: 'whole', scope }, rows, listed, named)).toEqual([]);
+    expect(doubtLines(log, { state: 'partial', scope: null }, rows, listed, named)).toEqual([
+      'The snapshot keeps no account of which rows may be missing.',
+    ]);
+    expect(
+      doubtLines(
+        log,
+        { state: 'partial', scope: { wholeTypes: ['ApexClass', 'ApexPage', 'Flow'], doubtful: [], unproven: [] } },
+        rows,
+        listed,
+        named,
+      ),
+    ).toEqual(['Every type of the rows was read to its end.']);
   });
 });
 
