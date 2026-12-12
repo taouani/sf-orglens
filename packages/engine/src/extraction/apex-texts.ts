@@ -59,6 +59,11 @@ type Piece = (
        * parameter as it is, so a condition on it is not one on the parameter (decision record 0170).
        */
       readonly changed?: true;
+      /**
+       * It stands between two items of a list of texts, where `String.join` puts the text it is given (`BETWEEN`,
+       * decision record 0180). Anywhere else it is a part that is not known.
+       */
+      readonly between?: true;
       readonly of: HoleOf;
     }
 ) & {
@@ -188,14 +193,83 @@ export const charsBeside = (text: Text, at: Pos): boolean =>
       piece.k === 'chars' && piece.at !== undefined && (piece.at.line !== at.line || piece.at.column !== at.column),
   );
 
+/** A piece without a place yet, which stands where its text enters another (`placed`). */
+const loose = (piece: Piece): boolean =>
+  piece.at === undefined && (piece.k === 'chars' || (piece.param === undefined && piece.between !== true));
+
 /**
  * The texts of a value as they enter a text at `at`: a part that a way of a branch did not know, which has no place
- * yet, stands there.
+ * yet, stands there, and so do the characters of an item of a list that are no literal of the member that is read
+ * (decision record 0180).
  */
 export function placed(texts: Texts, at: Pos | undefined): Texts {
-  const loose = (piece: Piece): boolean => piece.k === 'hole' && piece.at === undefined && piece.param === undefined;
   if (at === undefined || !texts.some((text) => text.some(loose))) return texts;
   return texts.map((text) => text.map((piece) => (loose(piece) ? { ...piece, at } : piece)));
+}
+
+/**
+ * The texts of an item of a list as the list keeps them (decision record 0180): the characters of a literal of the
+ * member that is read stay at their columns, and any other character, and a part that is not known that is no
+ * parameter, loses its place, to stand where the text that `String.join` makes of the list enters another text.
+ */
+export function loosened(texts: Texts, all = false): Texts {
+  const free = (piece: Piece): Piece => {
+    if (piece.at === undefined) return piece;
+    if (piece.k === 'hole') {
+      return piece.param !== undefined || piece.arg !== undefined ? piece : { ...piece, at: undefined };
+    }
+    if (!all && piece.columns !== undefined) return piece;
+    const { columns: _columns, ...rest } = piece;
+    return { ...rest, at: undefined };
+  };
+  return texts.map((text) => text.map(free));
+}
+
+/** What stands between two items of a list of texts, where `String.join` puts its text (decision record 0180). */
+const BETWEEN: Piece = { k: 'hole', at: undefined, of: 'text', between: true };
+
+/**
+ * A list of texts with `item` after its items (decision record 0180). A list is kept as one text each way it can be,
+ * its items one after the other with `BETWEEN` between two of them, and an empty text where it holds none.
+ */
+export function appended(list: Texts, item: Texts): Texts {
+  return together(list, item, false);
+}
+
+/** A list of texts with the items of the list `more` after its own (decision record 0180). */
+export function appendedAll(list: Texts, more: Texts): Texts {
+  return together(list, more, true);
+}
+
+/**
+ * Each text of the list `list` followed by each of `more`, an item or the items of a list (`items`), with `BETWEEN`
+ * between them where both hold one, as `joined` puts texts together.
+ */
+function together(list: Texts, more: Texts, items: boolean): Texts {
+  const [first, second] = [distinct(list), distinct(more)];
+  const made = first.flatMap((one) =>
+    second.map((other): Text => (one.length === 0 ? other : items && other.length === 0 ? one : [...one, BETWEEN, ...other])),
+  );
+  return distinct(
+    made.filter((text) => text.every((piece) => piece.under === undefined) || canHold(conditionsOf(text))),
+  );
+}
+
+/** The texts that `String.join` makes of a list of texts, with `between` between two items (decision record 0180). */
+export function separated(list: Texts, between: Texts): Texts {
+  const all: Text[] = [];
+  for (const text of distinct(list)) {
+    let made: Texts = [[]];
+    let item: Piece[] = [];
+    for (const piece of text) {
+      if (piece.k === 'hole' && piece.between === true) {
+        made = joined(joined(made, [item]), between);
+        item = [];
+      } else item.push(piece);
+    }
+    all.push(...joined(made, [item]));
+  }
+  return distinct(all);
 }
 
 /** A piece without the conditions it is made under. */

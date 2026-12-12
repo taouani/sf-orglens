@@ -771,6 +771,12 @@ fields are not. An analyser that follows the list and one that does not both los
 
 Fewer than 3 in 100 entries may be stretch. The check counts them.
 
+Version 5 takes the mark off an entry once the analysis finds it, as the plan of the correctness gate asks: the fields
+behind the standard relationships, through a short table of the model, and the names of a list that a query joins
+(decision record 0180). Of the 14 of version 4, the 2 `possible` reads of the object at a list are left. An older
+version keeps its marks, since its phase was scored with them: version 5 may drop a mark that an older version has,
+and the check allows that and nothing else.
+
 A name held in a constant of another class is not stretch: following a constant is a requirement. Nine of the 181
 Apex entries of version 2 that are not stretch need it, just under 5 percent, so an analyser that could not follow a
 constant was at the edge of the pass mark of the trial for recall on this count alone. In version 3 the same nine
@@ -847,9 +853,10 @@ analyser. It checks that:
   type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
   add while the project has it;
 - the numbers this page quotes are the numbers of the key: 1,032 references (112 of Phase 1, 244 of Phase 2, 636 of
-  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 127 negatives and 9 unknowns, in 174
+  Phase 3 and 40 of Phase 4, of which 37 grants), 2 of them stretch, 127 negatives and 9 unknowns, in 174
   components, the sharing of 40 classes and the modes of 13 statements, and 13 commits with 131 verdicts;
-- versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not. The Apex
+- versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not, but for the
+  stretch mark of the 12 entries version 5 takes it off (decision record 0180). The Apex
   part of versions 0 and 1 is that of version 2. Versions 2 to 5 say nothing else about a file of fields or rules
   than version 1 does, versions 3 to 5 say the same as version 2 about the entries of Phase 2 in the files that
   version 2 has, versions 4 and 5 say about every file of version 3 what version 3 says, entry for entry, and version

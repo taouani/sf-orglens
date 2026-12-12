@@ -35,7 +35,11 @@
 # as a list of fields (decision record 0173).
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
 # changed. The commit `delete-configuration` of version 4 has two verdicts more here, of the two flows of decision
-# record 0164, which version 5 adds.
+# record 0164, which version 5 adds. Of the 14 entries that version 4 marks as a stretch, version 5 takes the mark off
+# the 12 that the analysis finds since the correctness gate: the 6 fields behind a standard relationship that no file of
+# the project describes, and the 6 names in texts that a query joins from a list, a constant list of another class or
+# a list that the code fills in (decision record 0180). The 2 left are what an analyser reports that does not follow
+# such a list.
 #
 # Version 4 was version 3 with what Phase 4 reads. It keyed the 9 components that work package 2 of Phase 4 added: two
 # permission sets, a permission set group that holds both with a muting permission set, a custom profile, the tab of
@@ -480,7 +484,7 @@ references:
         refs:
           - { line: 4, match: Owner, kind: reads, to: CustomField:invoice__c.ownerid, via: formula }
           - { line: 4, match: Manager, kind: reads, to: CustomField:user.managerid, via: formula }
-          - { line: 4, match: Email, kind: reads, to: CustomField:user.email, via: formula, stretch: true, note: "No file of the project says that the manager of a user is a user." }
+          - { line: 4, match: Email, kind: reads, to: CustomField:user.email, via: formula, note: "No file of the project says that the manager of a user is a user." }
 
   - file: force-app/main/default/objects/Invoice__c/fields/Summary__c.field-meta.xml
     phase: 1
@@ -548,7 +552,7 @@ references:
           - { line: 4, match: Invoice__r, kind: reads, to: CustomField:invoice_line__c.invoice__c, via: formula, note: Three relationships in a row. }
           - { line: 4, match: Account__r, kind: reads, to: CustomField:invoice__c.account__c, via: formula }
           - { line: 4, match: Owner, kind: reads, to: CustomField:account.ownerid, via: formula }
-          - { line: 4, match: Email, kind: reads, to: CustomField:user.email, via: formula, stretch: true, note: "No file of the project says that the owner of an account is a user." }
+          - { line: 4, match: Email, kind: reads, to: CustomField:user.email, via: formula, note: "No file of the project says that the owner of an account is a user." }
 
   - file: force-app/main/default/objects/Invoice_Line__c/fields/Value_Text__c.field-meta.xml
     phase: 1
@@ -615,7 +619,7 @@ references:
           - { line: 6, match: Owner, kind: reads, to: CustomField:invoice__c.ownerid, via: formula }
           - { line: 6, match: Username, kind: reads, to: CustomField:user.username, via: formula, note: "Not stretch: the formula says that the owner is taken as a user." }
           - { line: 7, match: Owner, kind: reads, to: CustomField:invoice__c.ownerid, via: formula }
-          - { line: 7, match: QueueName, kind: reads, to: CustomField:group.name, via: formula, stretch: true, note: "A queue is a group, and its name is called QueueName in a formula only." }
+          - { line: 7, match: QueueName, kind: reads, to: CustomField:group.name, via: formula, note: "A queue is a group, and its name is called QueueName in a formula only." }
 
   - file: force-app/main/default/objects/Invoice__c/fields/Parent_Account_Name__c.field-meta.xml
     phase: 1
@@ -624,7 +628,7 @@ references:
         refs:
           - { line: 4, match: ACCOUNT__R, kind: reads, to: CustomField:invoice__c.account__c, via: formula, note: Written in another case than the field is declared. }
           - { line: 4, match: Parent, kind: reads, to: CustomField:account.parentid, via: formula }
-          - { line: 4, match: Name, kind: reads, to: CustomField:account.name, via: formula, stretch: true, note: "No file of the project says that the parent of an account is an account." }
+          - { line: 4, match: Name, kind: reads, to: CustomField:account.name, via: formula, note: "No file of the project says that the parent of an account is an account." }
 
   - file: force-app/main/default/objects/Invoice__c/fields/Region__c.field-meta.xml
     phase: 1
@@ -994,7 +998,7 @@ references:
           - { line: 10, match: Region__c, kind: writes, to: CustomField:invoice__c.region__c, via: path, note: "An assignment to the record that is being saved. No update element follows, and none is needed." }
           - { line: 13, match: Account__r, kind: reads, to: CustomField:invoice__c.account__c, via: path }
           - { line: 13, match: Owner, kind: reads, to: CustomField:account.ownerid, via: path }
-          - { line: 13, match: Department, kind: reads, to: CustomField:user.department, via: path, stretch: true, note: "No file of the project says that the owner of an account is a user." }
+          - { line: 13, match: Department, kind: reads, to: CustomField:user.department, via: path, note: "No file of the project says that the owner of an account is a user." }
           - { line: 17, match: Approver__c, kind: writes, to: CustomField:invoice__c.approver__c, via: path }
           - { line: 20, match: Account__r, kind: reads, to: CustomField:invoice__c.account__c, via: path }
           - { line: 20, match: OwnerId, kind: reads, to: CustomField:account.ownerid, via: path }
@@ -1126,7 +1130,7 @@ references:
         refs:
           - { line: 36, match: Amount__c, kind: reads, to: CustomField:invoice__c.amount__c, via: path }
           - { line: 51, match: RecordType, kind: reads, to: CustomField:invoice__c.recordtypeid, via: path }
-          - { line: 51, match: DeveloperName, kind: reads, to: CustomField:recordtype.developername, via: path, stretch: true, note: "No file of the project says where the relationship RecordType points." }
+          - { line: 51, match: DeveloperName, kind: reads, to: CustomField:recordtype.developername, via: path, note: "No file of the project says where the relationship RecordType points." }
           - { line: 54, match: Credit_Note, kind: references, to: RecordType:invoice__c.credit_note, via: text, tier: probable, note: "A value that is compared with RecordType.DeveloperName and is the name of a record type of the object." }
       - from: "Flow:invoice_review_screen#element:tax_code_choices"
         refs:
@@ -1307,8 +1311,8 @@ references:
         refs:
           - { line: 17, match: Invoice__c, kind: uses-type, to: CustomObject:invoice__c, via: type }
           - { line: 18, match: SUMMARY_FIELDS, kind: reads, to: ApexClass:invoiceconstants#var:summary_fields, via: field }
-          - { line: 19, match: fields, kind: reads, to: CustomField:invoice__c.amount__c, via: text, tier: probable, stretch: true, note: "The names are a list constant of another class, joined into the query." }
-          - { line: 19, match: fields, kind: reads, to: CustomField:invoice__c.tax_rate__c, via: text, tier: probable, stretch: true }
+          - { line: 19, match: fields, kind: reads, to: CustomField:invoice__c.amount__c, via: text, tier: probable, note: "The names are a list constant of another class, joined into the query." }
+          - { line: 19, match: fields, kind: reads, to: CustomField:invoice__c.tax_rate__c, via: text, tier: probable }
           - { line: 19, match: Invoice__c, kind: reads, to: CustomObject:invoice__c, via: text, tier: probable }
           - { line: 19, match: fields, kind: reads, to: CustomObject:invoice__c, via: text, tier: possible, stretch: true, note: "What an analyser reports that does not follow the list: the object is known, the fields are not. Added in version 3." }
       - from: ApexClass:invoiceselector#method:sortedby(string)
@@ -1365,7 +1369,7 @@ references:
         refs:
           - { line: 43, match: OBJECT_INVOICE, kind: references, to: CustomObject:invoice__c, via: text, tier: probable }
           - { line: 43, match: OBJECT_INVOICE, kind: reads, to: ApexClass:invoiceconstants#var:object_invoice, via: field }
-          - { line: 45, match: FIELD_STATUS, kind: references, to: CustomField:invoice__c.status__c, via: text, tier: probable, stretch: true, note: The object reaches this line through two local variables. }
+          - { line: 45, match: FIELD_STATUS, kind: references, to: CustomField:invoice__c.status__c, via: text, tier: probable, note: The object reaches this line through two local variables. }
           - { line: 45, match: FIELD_STATUS, kind: reads, to: ApexClass:invoiceconstants#var:field_status, via: field }
       - from: ApexClass:dynamicaccess#method:setriskscore(account,decimal)
         refs:
@@ -1922,9 +1926,9 @@ references:
       - from: ApexClass:invoicequeries#method:matching(string,string)
         refs:
           - { line: 15, match: Invoice__c, kind: uses-type, to: CustomObject:invoice__c, via: type }
-          - { line: 16, match: Region__c, kind: reads, to: CustomField:invoice__c.region__c, via: text, tier: probable, stretch: true, note: "A clause in a list of clauses, which the query joins." }
-          - { line: 18, match: Account__r, kind: reads, to: CustomField:invoice__c.account__c, via: text, tier: probable, stretch: true }
-          - { line: 18, match: Tier__c, kind: reads, to: CustomField:account.tier__c, via: text, tier: probable, stretch: true }
+          - { line: 16, match: Region__c, kind: reads, to: CustomField:invoice__c.region__c, via: text, tier: probable, note: "A clause in a list of clauses, which the query joins." }
+          - { line: 18, match: Account__r, kind: reads, to: CustomField:invoice__c.account__c, via: text, tier: probable }
+          - { line: 18, match: Tier__c, kind: reads, to: CustomField:account.tier__c, via: text, tier: probable }
           - { line: 20, match: Invoice__c, kind: reads, to: CustomObject:invoice__c, via: text, tier: probable }
           - { line: 20, match: clauses, kind: reads, to: CustomObject:invoice__c, via: text, tier: possible, stretch: true, note: "What an analyser reports that does not follow the list: the object is known, the fields are not." }
       - from: ApexClass:invoicequeries#method:withfields(list<string>)

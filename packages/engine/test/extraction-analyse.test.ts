@@ -112,8 +112,8 @@ describe('the analysis of the fixture project', () => {
     expect(keyed.filter((one) => XML_VIAS.includes(one.via))).toHaveLength(30);
     expect(keyed.filter((one) => one.via === 'formula')).toHaveLength(82);
     expect(keyed).toHaveLength(112);
-    // The key calls four of them a stretch: a miss would not count. All four are found, so the lists are equal.
-    expect(keyed.filter((one) => one.stretch)).toHaveLength(4);
+    // Version 4 of the key called four of them a stretch. All four are found, and version 5 calls none so.
+    expect(keyed.filter((one) => one.stretch)).toHaveLength(0);
     expect(references.map(idOf).sort()).toEqual(keyed.map((one) => `${one.id} ${one.via}`).sort());
   });
 

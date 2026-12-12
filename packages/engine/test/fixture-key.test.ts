@@ -697,6 +697,22 @@ const STANDARD_CHILD_RELATIONSHIPS: ReadonlyMap<string, ComponentKey> = new Map(
   ['contacts', buildKey({ type: 'CustomField', fullName: 'Contact.AccountId' })],
 ]);
 
+/** The names that only the language of formulas has for a standard field, in lower case, with the field. */
+const FORMULA_NAMES: ReadonlyMap<string, ComponentKey> = new Map([
+  ['queuename', buildKey({ type: 'CustomField', fullName: 'Group.Name' })],
+]);
+
+/**
+ * Whether an Apex file sets a variable, by its name in lower case, to `String.join` of a constant list of the project
+ * whose items hold a whole word (decision record 0180).
+ */
+function joinedList(file: string, variable: string, word: string): boolean {
+  const pattern = new RegExp(`\\b${variable}\\s*=\\s*string\\.join\\(\\s*(?:\\w+\\.)?(\\w+)`, 'i');
+  const list = pattern.exec(readProjectFile(file))?.[1]?.toLowerCase();
+  const value = list === undefined ? undefined : constants.get(list);
+  return value !== undefined && /^\s*new (?:list|set)</.test(value) && columnOf(value, word, 1) !== undefined;
+}
+
 /** Whether a method of an Apex file, by its name in lower case, holds a whole word in its lines. */
 function methodHolds(file: string, method: string, word: string, seen = new Set<string>()): boolean {
   if (seen.has(method)) return false;
@@ -762,6 +778,10 @@ function fieldSetFields(name: string, within: 'displayedFields' | 'availableFiel
  * - `method`: a call of a method of the same class whose text holds the name, as the query `paidQuery()` gives back;
  * - `record-field`: a field of a custom metadata type that a record of the project sets to the name;
  * - `field-set`: a field set, named by a literal, that has the target among its fields;
+ * - `list`: a variable that the file sets to `String.join` of a constant list of the project that holds the name
+ *   (decision record 0180);
+ * - `formula-name`: a name that only the language of formulas has for a standard field, `QueueName` for the name of a
+ *   group;
  * - `stretch`: an entry that is marked as hard to find. It is not checked, apart from a read of an object, which
  *   is a `variable` as any other.
  */
@@ -793,6 +813,7 @@ function namedBy(reference: (typeof key.references)[number]): string | undefined
     return reference.stretch ? 'stretch' : undefined;
   }
   if (word === last || word.replace(/__r$/, '__c') === last || `${word}id` === last) return 'name';
+  if (reference.via === 'formula' && FORMULA_NAMES.get(word) === reference.to) return 'formula-name';
   if (reference.via === 'tag' && word.replaceAll('-', '') === last) return 'name';
   if (reference.via === 'dml' && reference.op === word) return 'keyword';
   const lookup = childRelationships.get(word) ?? STANDARD_CHILD_RELATIONSHIPS.get(word);
@@ -804,6 +825,7 @@ function namedBy(reference: (typeof key.references)[number]): string | undefined
     if (methodHolds(reference.file, word, last)) return 'method';
     if (recordGives(word, last)) return 'record-field';
     if (fieldSetFields(word, 'displayedFields').includes(last)) return 'field-set';
+    if (joinedList(reference.file, word, last)) return 'list';
   }
   if (target.type === 'CustomObject' && isApex(reference.file)) {
     const { code } = outline(reference.file);
@@ -1468,7 +1490,7 @@ describe('the answer key', () => {
       phase3: 636,
       phase4: 40,
       grants: 37,
-      stretch: 14,
+      stretch: 2,
       negatives: 127,
       unknowns: 9,
       sharing: 40,
@@ -2031,13 +2053,16 @@ describe('the older versions of the answer key', () => {
   });
 
   it('have nothing that version 5 has not', () => {
-    const whole = (reference: (typeof key.references)[number]): string =>
-      `${reference.id}:${reference.from}:${reference.via}:${reference.tier}:${String(reference.stretch)}:${String(reference.phase)}`;
-    const now = new Set(key.references.map(whole));
+    const whole = (reference: (typeof key.references)[number], stretch = reference.stretch): string =>
+      `${reference.id}:${reference.from}:${reference.via}:${reference.tier}:${String(stretch)}:${String(reference.phase)}`;
+    const now = new Set(key.references.map((reference) => whole(reference)));
     const forbidden = new Set(key.negatives.map((negative) => idOf(negative, negative.not)));
     const unknown = new Set(key.unknowns.map((one) => idOf(one, one.from)));
+    // Version 5 takes the stretch mark off an entry the analysis finds since the gate (decision record 0180).
+    const kept = (reference: (typeof key.references)[number]): boolean =>
+      now.has(whole(reference)) || (reference.stretch && now.has(whole(reference, false)));
     for (const older of [old, first, second, third, fourth]) {
-      expect(older.references.filter((reference) => !now.has(whole(reference)))).toEqual([]);
+      expect(older.references.filter((reference) => !kept(reference))).toEqual([]);
       expect(older.negatives.filter((negative) => !forbidden.has(idOf(negative, negative.not)))).toEqual([]);
       expect(older.unknowns.filter((one) => !unknown.has(idOf(one, one.from)))).toEqual([]);
       expect(older.components.filter((component) => !inProject.has(component.key))).toEqual([]);
@@ -2068,6 +2093,19 @@ describe('the older versions of the answer key', () => {
     expect(ofPhase2(key)).toEqual(ofPhase2(second));
   });
 
+  /**
+   * The entries of version 5 with the stretch mark that an older version gives the entry at the same place in its list,
+   * where version 5 took it off because the analysis finds it since the gate (decision record 0180). Nothing else of
+   * an entry may differ.
+   */
+  const withMarksOf = (now: readonly unknown[], older: readonly unknown[]): unknown[] =>
+    now.map((one, index) => {
+      const before = older[index];
+      const marked = (entry: unknown, stretch: boolean): boolean =>
+        typeof entry === 'object' && entry !== null && 'stretch' in entry && entry.stretch === stretch;
+      return marked(one, false) && marked(before, true) ? { ...(one as object), stretch: true } : one;
+    });
+
   it('say in version 4 what version 3 says about each of its files, entry for entry', () => {
     // No file that version 3 keys changed in version 4: its references, negatives and unknowns are the same, in the
     // same order.
@@ -2075,7 +2113,7 @@ describe('the older versions of the answer key', () => {
     const of = (from: typeof key): unknown[] =>
       [...from.references, ...from.negatives, ...from.unknowns].filter((one) => files.has(one.file));
     expect(of(fourth)).toEqual(of(third));
-    expect(of(key)).toEqual(of(third));
+    expect(withMarksOf(of(key), of(third))).toEqual(of(third));
   });
 
   it('say in version 5 what version 4 says, entry for entry, and of each commit of version 4 what it says', () => {
@@ -2084,7 +2122,7 @@ describe('the older versions of the answer key', () => {
     const files = new Set([...fourth.references, ...fourth.negatives, ...fourth.unknowns].map((one) => one.file));
     const of = (from: typeof key): unknown[] =>
       [...from.references, ...from.negatives, ...from.unknowns].filter((one) => files.has(one.file));
-    expect(of(key)).toEqual(of(fourth));
+    expect(withMarksOf(of(key), of(fourth))).toEqual(of(fourth));
     const classes = new Set(fourth.sharing.map((one) => one.file));
     expect(key.sharing.filter((one) => classes.has(one.file))).toEqual(fourth.sharing);
     expect(key.modes).toEqual(fourth.modes);
