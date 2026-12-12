@@ -34,13 +34,13 @@ import { FLOW_FOLDERS } from './listing.ts';
 import { resolveComponents } from '../../src/sources/resolve.ts';
 import type { SourceTree } from '../../src/sources/tree.ts';
 
-const root = join(import.meta.dirname, '../../../..');
-interface Corpus {
+export const root = join(import.meta.dirname, '../../../..');
+export interface Corpus {
   readonly name: string;
   readonly commit: string;
   readonly paths: readonly string[];
 }
-const manifest: readonly Corpus[] = (
+export const manifest: readonly Corpus[] = (
   parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')) as {
     corpus: { name: string; commit: string; paths: string[] }[];
   }
@@ -109,19 +109,19 @@ export const ofPhase3 = (of: Analysed): Reference[] => [
   ...of.flowsWithApex,
 ];
 
-const viaOf = (one: Reference): string => {
+export const viaOf = (one: Reference): string => {
   const via = one.attrs?.['via'];
   return typeof via === 'string' ? via : 'none';
 };
 
-const counted = (values: readonly string[]): Record<string, number> => {
+export const counted = (values: readonly string[]): Record<string, number> => {
   const counts: Record<string, number> = {};
   for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
   return Object.fromEntries(Object.entries(counts).sort());
 };
 
 /** The codebases named, or every one that was downloaded. */
-function corporaOf(names: readonly string[]): Corpus[] {
+export function corporaOf(names: readonly string[]): Corpus[] {
   for (const name of names) {
     if (!manifest.some((one) => one.name === name))
       throw new Error(`fixtures/corpora.toml lists no codebase "${name}".`);
@@ -202,7 +202,7 @@ export interface Drawn {
 }
 
 /** The columns of the file of the sample, in their order. The last two are written by hand. */
-const COLUMNS = [
+export const COLUMNS = [
   'n',
   'codebase',
   'file',
@@ -401,8 +401,18 @@ async function declarations(of: Analysed): Promise<Map<string, { file: string; l
   return places;
 }
 
-async function show(file: string, first: number, last: number): Promise<void> {
-  const rows = readSample(readFileSync(file, 'utf8')).filter((one) => one.n >= first && one.n <= last);
+/**
+ * Prints each reference of a sample, as the reader of its file gives it, from `first` to `last` with its lines of
+ * source, the member it stands in and the declaration of its target. `referencesOf` gives the references the sample was
+ * drawn from.
+ */
+export async function show(
+  sample: readonly (Drawn & { readonly n: number })[],
+  first: number,
+  last: number,
+  referencesOf: (of: Analysed) => readonly Reference[] = ofPhase3,
+): Promise<void> {
+  const rows = sample.filter((one) => one.n >= first && one.n <= last);
   const cache = new Map<
     string,
     { of: Analysed; places: Map<string, { file: string; line: number }>; byIdentity: Map<string, Reference> }
@@ -416,7 +426,7 @@ async function show(file: string, first: number, last: number): Promise<void> {
       known = {
         of,
         places: await declarations(of),
-        byIdentity: new Map(ofPhase3(of).map((one) => [identityOf(drawnOf(corpus.name, one)), one])),
+        byIdentity: new Map(referencesOf(of).map((one) => [identityOf(drawnOf(corpus.name, one)), one])),
       };
       cache.set(row.codebase, known);
     }
@@ -906,7 +916,7 @@ if (import.meta.main) {
     );
   else if (command === 'draw' && rest[0] !== undefined) await draw(rest[0]);
   else if (command === 'show' && rest[0] !== undefined)
-    await show(rest[0], Number(rest[1] ?? 1), Number(rest[2] ?? Infinity));
+    await show(readSample(readFileSync(rest[0], 'utf8')), Number(rest[1] ?? 1), Number(rest[2] ?? Infinity));
   else {
     console.error('usage: pnpm run corpora:proof counts|draw|show|missed|calls ...');
     process.exitCode = 2;
