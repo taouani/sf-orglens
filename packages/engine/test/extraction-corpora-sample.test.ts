@@ -124,6 +124,57 @@ const ADDED_SINCE_THE_DRAW: readonly { record: string; identity: string }[] = [
   ).map(([codebase, file, line, column, from, to]) =>
     added('0130', codebase, file, line, column, from, 'writes', to, 'CustomObject', 'confirmed', 'parser:apex', 'dml'),
   ),
+  // The items of a set of texts that a member declares with a value and fills in with `add` and `addAll`, and of a
+  // list it fills in, which a query joins, all of NPSP (the gate, record 0180). Each stands where the code writes the
+  // name, or at the call of the method that gives the text back (record 0091).
+  ...(
+    [
+      [
+        'force-app/main/default/classes/BDI_DataImportService.cls',
+        1662,
+        26,
+        'ApexClass:bdi_dataimportservice#method:matchexistingaccounts()',
+        'CustomField:account.name',
+      ],
+      ...[
+        'npe01__paid__c',
+        'npe01__payment_amount__c',
+        'npe01__payment_date__c',
+        'npe01__scheduled_date__c',
+      ].map((field) => [
+        'force-app/main/default/classes/BDI_Donations.cls',
+        718,
+        35,
+        'ApexClass:bdi_donations#method:trackpayments(list<dataimport__c>)',
+        `CustomField:npe01__opppayment__c.${field}`,
+      ]),
+      ...['opportunity.recordtypeid', 'recordtype.developername'].map((field) => [
+        'force-app/main/default/classes/CRLP_Query_SEL_TEST.cls',
+        169,
+        36,
+        'ApexClass:crlp_query_sel_test#method:executequerywithoppfilter()',
+        `CustomField:${field}`,
+      ]),
+      ...(
+        [
+          [61, 'name'],
+          [69, 'skip_weekends__c'],
+          [89, 'reschedule_to__c'],
+          [109, 'automatically_update_child_task_due_date__c'],
+          [156, 'default_assignee__c'],
+          [179, 'description__c'],
+        ] as const
+      ).map(([column, field]) => [
+        'force-app/main/default/classes/EP_Task_UTIL.cls',
+        125,
+        column,
+        'ApexClass:ep_task_util#method:initializemaps(set<id>)',
+        `CustomField:engagement_plan_template__c.${field}`,
+      ]),
+    ] as const
+  ).map(([file, line, column, from, to]) =>
+    added('0180', 'npsp', file, line, column, from, 'reads', to, 'CustomField', 'probable', 'parser:apex', 'text'),
+  ),
 ];
 
 /**

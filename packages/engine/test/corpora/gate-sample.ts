@@ -32,7 +32,6 @@ import {
   drawnOf,
   identityOf,
   manifest,
-  readSample,
   root,
   show,
   viaOf,
@@ -200,7 +199,44 @@ export function secondReading(identities: readonly string[]): number[] {
 }
 
 /** The columns of the file of the sample: those of the sample of Phase 3, with the kinds of the gate before the verdict. */
-export const GATE_COLUMNS = [...COLUMNS.slice(0, -2), 'kinds', ...COLUMNS.slice(-2)] as const;
+const GATE_COLUMNS = [...COLUMNS.slice(0, -2), 'kinds', ...COLUMNS.slice(-2)] as const;
+
+/** A reference of the file of the sample, with its number, its kinds, its verdict and the note on it. */
+export interface SampleRow extends Drawn {
+  readonly n: number;
+  readonly kinds: readonly string[];
+  readonly verdict: string;
+  readonly note: string;
+}
+
+/** Reads the file of the sample: every line that is no comment and no head of the columns is a reference. */
+export function readGateSample(text: string): SampleRow[] {
+  return text
+    .split('\n')
+    .filter((line) => line !== '' && !line.startsWith('#') && !line.startsWith('n\t'))
+    .map((line) => {
+      const cells = line.split('\t');
+      const cell = (name: (typeof GATE_COLUMNS)[number]): string => cells[GATE_COLUMNS.indexOf(name)] ?? '';
+      return {
+        n: Number(cell('n')),
+        codebase: cell('codebase'),
+        file: cell('file'),
+        line: Number(cell('line')),
+        column: Number(cell('column')),
+        from: cell('from'),
+        kind: cell('kind'),
+        to: cell('to'),
+        toType: cell('toType'),
+        tier: cell('tier'),
+        resolution: cell('resolution'),
+        origin: cell('origin'),
+        via: cell('via'),
+        kinds: cell('kinds').split(','),
+        verdict: cell('verdict'),
+        note: cell('note'),
+      };
+    });
+}
 
 async function counts(names: readonly string[]): Promise<void> {
   for (const corpus of corporaOf(names)) {
@@ -280,7 +316,7 @@ if (import.meta.main) {
   else if (command === 'show' && rest[0] !== undefined)
     await show(rest[0], Number(rest[1] ?? 1), Number(rest[2] ?? Infinity), referencesOf);
   else if (command === 'second' && rest[0] !== undefined)
-    console.log(secondReading(readSample(readFileSync(rest[0], 'utf8')).map(identityOf)).join(' '));
+    console.log(secondReading(readGateSample(readFileSync(rest[0], 'utf8')).map(identityOf)).join(' '));
   else {
     console.error('usage: pnpm run corpora:gate counts|draw|show|second ...');
     process.exitCode = 2;
