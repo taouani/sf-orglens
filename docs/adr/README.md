@@ -195,6 +195,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0180](0180-the-resolver-follows-the-items-of-a-joined-list.md)                     | The resolver follows the items of a list of texts that a query joins                                                     | Accepted                                                               |            |
 | [0181](0181-the-live-org-workflow-logs-in-to-the-dev-hub.md)                        | The live-org workflow logs in to the Dev Hub                                                                             | Accepted                                                               |            |
 | [0182](0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md)    | The live-org workflow cross-checks two codebases on scratch orgs                                                         | Accepted                                                               |            |
+| [0183](0183-five-readings-that-the-two-codebases-showed-missing.md)                 | Five readings that the two codebases showed missing                                                                      | Accepted                                                               |            |
 
 ## Writing a record
 

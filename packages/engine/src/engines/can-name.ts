@@ -382,7 +382,7 @@ export const WHAT_IS_NOT_READ_CAN_NAME: ReadonlyMap<string, NotReadLine> = new M
         'LightningMessageChannel',
         'StaticResource',
       ],
-      why: 'Of the JavaScript only what it imports is read, and of a template only its tags and the attributes of the base components that name an object or a field. A text of the JavaScript and an expression of a template name fields and objects, as the fields of a wire adapter or of `lightning-record-form` do, an attribute such as `flow-api-name` names a flow, a navigation names an Aura component, and `import(...)` imports a component while the code runs. An import of a static resource, an asset or a message channel gives nothing, and the file of metadata of a bundle, which is not read, names objects in its targets and the Apex class that gives the values of a property (`datasource`).',
+      why: 'Of the JavaScript only what it imports is read, of a template only its tags and the attributes of the base components that name an object or a field, and of the file of metadata of a bundle only the Apex class that gives the values of a property (`datasource`). A text of the JavaScript and an expression of a template name fields and objects, as the fields of a wire adapter or of `lightning-record-form` do, an attribute such as `flow-api-name` names a flow, a navigation names an Aura component, `import(...)` imports a component while the code runs, and a text can hold the address of a static resource. An import of an asset or a message channel gives nothing, and the file of metadata names objects in its targets and can name an Apex class as the type of a property.',
     },
   ],
 ]);
