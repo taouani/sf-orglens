@@ -17,6 +17,10 @@
  *   pnpm run corpora:proof calls <summaries of apex-ls>
  *       holds the calls of the analysis of Apex Recipes against the method edges of apex-ls
  *
+ * The commands analyse each codebase without the model of the standard objects (`AS_DRAWN`), as the proof of Phase 3 was
+ * made and its sample drawn, so that what they print is what its note records. The test of the sample holds it with the
+ * model too (decision record 0188).
+ *
  * The codebases are not part of this repository (`pnpm run corpora:fetch`). What the commands print holds the text of
  * the codebases and is not kept. The sample is kept, with the verdicts, in `docs/research/phase-3/reference-sample.tsv`:
  * it holds paths, places, the keys of components and the commit of each codebase, and no code of them.
@@ -60,6 +64,13 @@ export interface Analysed {
    */
   readonly flowsWithApex: ReadonlySet<Reference>;
 }
+
+/**
+ * How the commands of this tool and of `gate-sample.ts` analyse a codebase: without the model of the standard objects,
+ * as the samples of Phase 3 and of the gate were drawn and as their notes record what the commands gave (decision record
+ * 0188).
+ */
+export const AS_DRAWN = { model: false } as const;
 
 /**
  * Analyses a codebase that was downloaded, from the package folders the manifest names, with the model of the standard
@@ -147,7 +158,7 @@ const linesOf = (text: string): number => (text === '' ? 0 : text.split('\n').le
 
 async function counts(names: readonly string[]): Promise<void> {
   for (const corpus of corporaOf(names)) {
-    const of = await analysed(corpus);
+    const of = await analysed(corpus, AS_DRAWN);
     const units = of.analysis.components.filter((one) => /^Apex(?:Class|Trigger):[^#]*$/.test(one.key));
     const lines = of.tree.files
       .filter((file) => /\.(?:cls|trigger)$/.test(file))
@@ -350,7 +361,7 @@ async function draw(out: string): Promise<void> {
   const commits: string[] = [];
   for (const corpus of manifest) {
     if (!existsSync(join(root, '.corpora', corpus.name))) throw new Error(`${corpus.name} is not downloaded.`);
-    const of = await analysed(corpus);
+    const of = await analysed(corpus, AS_DRAWN);
     for (const one of ofPhase3(of)) population.push(drawnOf(corpus.name, one));
     commits.push(`# ${corpus.name} ${corpus.commit}`);
   }
@@ -437,7 +448,7 @@ export async function show(
     if (known === undefined) {
       const corpus = manifest.find((one) => one.name === row.codebase);
       if (corpus === undefined) throw new Error(`No codebase ${row.codebase}.`);
-      const of = await analysed(corpus);
+      const of = await analysed(corpus, AS_DRAWN);
       known = {
         of,
         places: await declarations(of),
@@ -545,7 +556,7 @@ function quotesAround(line: string, column: number): { readonly first: number; r
  */
 async function missed(names: readonly string[], all: boolean): Promise<void> {
   for (const corpus of corporaOf(names)) {
-    const of = await analysed(corpus);
+    const of = await analysed(corpus, AS_DRAWN);
     const covered = new Set<string>();
     const notFollowed = new Set<string>();
     for (const one of of.analysis.components.flatMap((component) => component.references)) {
@@ -865,7 +876,7 @@ async function calls(file: string): Promise<void> {
       // A type apex-ls wrote no summary for is left out, as the trial left it out.
     }
   }
-  const of = await analysed(corpus);
+  const of = await analysed(corpus, AS_DRAWN);
   const ours = new Set<string>();
   /**
    * The edges of which a call is `confirmed`. Every call of any other edge is `probable`: a call that can reach an

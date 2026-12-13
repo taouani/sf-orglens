@@ -17,8 +17,9 @@ marked `[run]` where a command gave them, `[read]` where the author read the sou
   `Contact.LastName`, `Event.WhatId`, `Task.OwnerId`, `Task.Subject` and `Task.WhatId` at 16 places `[run]`. All 16 were
   read and are right `[read]`. No target changes and nothing is added.
 - **In the codebases it moves only references of Apex** `[run]`: 19,329 tiers, all from `probable` to `confirmed`; 14
-  targets; 1,489 references added; none taken away. No reference of a formula, a flow or another reader moves, and the
-  digests of the formulas and flows of the codebases stay.
+  targets, 10 of them calls that the types now send to one overload of two, so that they lose their second end; 1,489
+  references at places that had none; and no place is left without one. No reference of a formula, a flow or another
+  reader moves, and the digests of the formulas and flows of the codebases stay.
 - **No reference that the analysis with the model gives to a field the model lacks moved** `[run]`. Three added
   references name such a field, all `probable`.
 - **All 14 changed targets were read, and are right with the fix of record 0188** `[read]`. One of them, and one added

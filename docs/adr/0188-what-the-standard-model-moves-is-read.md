@@ -34,10 +34,12 @@ The statements below are choices of the author of this record, made in building 
 any of them.
 
 1. **The samples.** The file of each sample keeps each reference as it was drawn, with its tier. Each draw is held
-   against the analysis without the model (`analysed(corpus, { model: false })` of `apex-proof.ts`), and what the
-   analysis reports against the analysis with it: each reference of the sample found right must be reported at its
-   place, with its ends, kind, reader and way (`placeOf`), with its resolution, for the gate with its kinds, and with
-   the tier `TIERS_WITH_THE_MODEL` of its test gives it where the model moved it, or the tier of the file otherwise.
+   against the analysis without the model (`analysed(corpus, AS_DRAWN)` of `apex-proof.ts`), and so are the commands
+   of `pnpm run corpora:proof` and `pnpm run corpora:gate`, so that they print what the notes of the samples record.
+   Each sample is then checked against the analysis with the model: each reference of it found right must be reported
+   at its place, with its ends, kind, reader and way (`placeOf`), with its resolution, for the gate with its kinds, and
+   with the tier `TIERS_WITH_THE_MODEL` of its test gives it where the model moved it, or the tier of the file
+   otherwise.
    The model moves 20 of the 400 references of Phase 3 and 39 of the 300 of the gate, each from `probable` to
    `confirmed`, and nothing else of them. Of the 30 references for the second reader it moves numbers 5, 19, 151, 154
    and 250. The notes of the two samples give the tier of each with the model.
@@ -47,8 +49,8 @@ any of them.
    `target` where a target or a resolution did, `new` and `gone`. In the fixture project the model moves the tiers of
    the 16 entries of key v5 on standard objects, from `probable` to `confirmed`, and nothing else
    (`extraction-corpora-model-moves.test.ts` holds them without the codebases). In the eight codebases it moves 19,329
-   tiers, all from `probable` to `confirmed`, changes 14 targets, adds 1,489 references and takes none away, all of
-   Apex: no other reader moves, and the digests of the formulas and flows of the codebases stay. The 14 were read one by
+   tiers, all from `probable` to `confirmed`, changes 14 targets, adds 1,489 references at places that had none and
+   leaves no place without one, all of Apex: no other reader moves, and the digests of the formulas and flows of the codebases stay. The 14 were read one by
    one. 50 of the 1,503 of the kinds `target` and `new`, drawn with the seed 6 by the rank of a hash of the seed and the
    move, as the sample of the gate is drawn, are in `docs/research/gate/model-moves.tsv`, each read right. The test
    holds the numbers of each codebase, the draw and the verdicts where the codebases were downloaded.
@@ -70,7 +72,7 @@ any of them.
   draws, the verdicts and the 30 references stay as they were read. The plan says that part C is built but for the runs
   of "Live org".
 - `extraction-corpora.test.ts` analyses with the model, and its counts moved with it: `field`, `soql`, `new`, `type`,
-  `token` and `text` grew in each codebase, `PATH_NOT_FOLLOWED` fell by 157, and `call` by 10, as the types of the
+  `token` and `text` grew where they moved, `PATH_NOT_FOLLOWED` fell by 157, and `call` by 10, as the types of the
   objects now tell overloads apart. The check that no reference of Apex at `confirmed` names a field no file defines
   names a field that neither a file nor the model defines. The two tests of the samples and the test of the moves
   analyse each codebase twice, so the tests of the codebases take about a minute longer where they are downloaded

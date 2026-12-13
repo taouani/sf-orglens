@@ -34,6 +34,8 @@ import {
   movesOf,
   newToALackingField,
   readMoves,
+  tierChanges,
+  tiersOf,
 } from './corpora/model-moves.ts';
 
 const corpora = join(root, '.corpora');
@@ -122,15 +124,13 @@ describe('what the model of the standard objects moves', () => {
         // One by one: NPSP alone moves more references than a call takes arguments.
         for (const one of moves) population.push(one);
         expect(counted(moves.map((one) => one.move))).toEqual(MOVES[corpus.name]);
-        const tiers = moves
-          .filter((one) => one.move === 'tier')
-          .map((one) => `${one.before.split(' ')[1] ?? ''} -> ${one.after.split(' ')[1] ?? ''}`);
+        const tiers = moves.filter((one) => one.move === 'tier').flatMap(tierChanges);
         expect(Object.keys(counted(tiers))).toEqual(tiers.length === 0 ? [] : ['probable -> confirmed']);
         expect(moves.filter((one) => movedALackingField(one, ofModel)).map(lineOf)).toEqual([]);
         expect(
           moves
             .filter((one) => newToALackingField(one, ofModel))
-            .filter((one) => one.after.split(' ')[1] !== 'probable')
+            .filter((one) => tiersOf(one.after).some((tier) => tier !== 'probable'))
             .map(lineOf),
         ).toEqual([]);
         const reported = new Set(moves.map(lineOf));

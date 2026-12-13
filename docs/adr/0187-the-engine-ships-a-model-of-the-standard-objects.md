@@ -10,6 +10,7 @@
   [0167](0167-a-field-of-the-recipient-of-a-lightning-template.md) and
   [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md), as below; and the first rule of the data of
   `CLAUDE.md`, which gets one exception
+- Changed by: [0188](0188-what-the-standard-model-moves-is-read.md), in point 5, as a choice of its author: a name the model holds as a field of an object, and not as a relationship, is no relationship there, whatever the short lists say
 
 ## Context
 

@@ -301,7 +301,8 @@ Since 13 December 2026 a repository is analysed with the model of the standard o
 tiers, which the rank hashes, so the sample is not drawn again: `extraction-corpora-gate-sample.test.ts` holds the draw
 against the analysis without the model, and what the analysis reports against the analysis with it, each reference by
 its place, its ends, its kind, reader and way, with its resolution, its kinds and the tier the model gives it (record
-0188). The file of the sample keeps the tier each was drawn with.
+0188). The file of the sample keeps the tier each was drawn with, and the commands of `pnpm run corpora:gate` analyse
+without the model, as the sample was drawn, so that they print what this note records.
 
 `[run]` With the model, 39 references go from `probable` to `confirmed`, all of the kind `standard-field`, 15 of them
 tokens of fields: numbers 5, 19, 21, 28, 29, 32, 33, 35, 63, 91, 98, 113, 114, 125, 130, 133, 142, 151, 154, 157, 164,

@@ -266,6 +266,29 @@ describe('the code of Apex against the model of the standard objects', () => {
       // A name the model holds neither as a field nor as a relationship is what the short lists say: the lookup.
       '4:25 reads CustomField:flowdefinitionview.createdbyid [CreatedBy] probable external',
     ]);
+    // A description of the org comes first: where it names the relationship, the name is the relationship.
+    const written = new ApexSource();
+    written.apexClass(
+      'Pewter',
+      code(
+        'public class Pewter {',
+        '    void m(FlowDefinitionView v) {',
+        '        SObject who = v.LastModifiedBy;',
+        '    }',
+        '}',
+      ),
+    );
+    const descriptions: ObjectDescription[] = [
+      {
+        name: 'FlowDefinitionView',
+        fields: [field('Id', 'id'), field('LastModifiedById', 'reference', ['User'], 'LastModifiedBy')],
+        childRelationships: [],
+      },
+    ];
+    const described = analyseSource(written.tree, written.listed, { apex: reader, descriptions, standard: MODEL });
+    expect(said(described)).toEqual([
+      '3:25 reads CustomField:flowdefinitionview.lastmodifiedbyid [LastModifiedBy] confirmed external',
+    ]);
   });
 
   it('checks no field behind a child relationship the model names twice, each with another field', () => {

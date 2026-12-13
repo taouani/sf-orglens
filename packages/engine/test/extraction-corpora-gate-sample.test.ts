@@ -30,7 +30,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ConfidenceTier } from '../src/core/references.ts';
-import { analysed, counted, type Drawn, identityOf, manifest, placeOf, root } from './corpora/apex-proof.ts';
+import { analysed, AS_DRAWN, counted, type Drawn, identityOf, manifest, placeOf, root } from './corpora/apex-proof.ts';
 import {
   drawSample,
   GATE_KINDS,
@@ -126,7 +126,7 @@ describe('the sample of references of the correctness gate', () => {
       async () => {
         // The draw is held against the analysis without the model, as the sample was drawn.
         // One by one: NPSP alone reports more references than a call takes arguments.
-        for (const one of ofTheGate(await analysed(corpus, { model: false }))) population.push(one);
+        for (const one of ofTheGate(await analysed(corpus, AS_DRAWN))) population.push(one);
         const found = ofTheGate(await analysed(corpus));
         const reported = new Set(found.map((one) => reportedAs(one.drawn, one.drawn.tier, one.kinds)));
         const places = new Set(found.map((one) => placeOf(one.drawn)));

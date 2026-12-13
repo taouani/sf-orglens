@@ -169,10 +169,13 @@ export async function fixtureMoves(): Promise<{ moves: Move[]; issues: Record<st
   );
 }
 
-/** The keys of the fields the model of the standard objects holds. */
+/**
+ * The keys of the fields the model of the standard objects holds, of the objects an analysis of a repository is given
+ * (`standardObjectsFor`): not those of `AggregateResult` and `Name`.
+ */
 export const fieldsOfTheModel = (): Set<string> =>
   new Set(
-    shippedStandardModel().objects.flatMap((object) =>
+    standardObjectsFor(shippedStandardModel(), undefined).flatMap((object) =>
       object.fields.map((field) => buildKey({ type: 'CustomField', fullName: `${object.name}.${field.name}` })),
     ),
   );
@@ -258,6 +261,18 @@ const fieldsOf = (ends: string): string[] =>
     .map((end) => end.split(' ')[0] ?? '')
     .filter((to) => to.startsWith('CustomField:'));
 
+/** The tier of each end of a list of ends. */
+export const tiersOf = (ends: string): string[] => ends.split(' | ').map((end) => end.split(' ')[1] ?? '');
+
+/**
+ * How the tier of each end of a move moved where it did, `probable -> confirmed`. The ends of a move of the kind `tier`
+ * have the same targets in the same order.
+ */
+export function tierChanges(one: Move): string[] {
+  const was = tiersOf(one.before);
+  return tiersOf(one.after).flatMap((tier, at) => (was[at] === tier ? [] : [`${was[at] ?? ''} -> ${tier}`]));
+}
+
 /**
  * Whether a move is of a reference that was there before and that the analysis with the model gives to a field the
  * model lacks: the pass mark of work package 9 says that none moves, since the model says nothing of a field it lacks.
@@ -267,14 +282,12 @@ const fieldsOf = (ends: string): string[] =>
  */
 export function movedALackingField(one: Move, ofModel: ReadonlySet<string>): boolean {
   if (one.move === 'new') return false;
-  const fields = fieldsOf(one.move === 'gone' ? one.before : one.after);
-  return fields.length > 0 && fields.every((to) => !ofModel.has(to));
+  return fieldsOf(one.move === 'gone' ? one.before : one.after).some((to) => !ofModel.has(to));
 }
 
-/** Whether a move is a new reference to a field the model lacks. */
+/** Whether a move is a new reference to a field the model lacks, at one of its ends. */
 export function newToALackingField(one: Move, ofModel: ReadonlySet<string>): boolean {
-  const fields = fieldsOf(one.after);
-  return one.move === 'new' && fields.length > 0 && fields.every((to) => !ofModel.has(to));
+  return one.move === 'new' && fieldsOf(one.after).some((to) => !ofModel.has(to));
 }
 
 /** What `counts` and `fixture` print of the moves of one project. */
@@ -284,14 +297,10 @@ function summary(codebase: string, moves: readonly Move[], issues: Record<string
     codebase,
     moves: counted(moves.map((one) => one.move)),
     byOrigin: counted(moves.map((one) => `${one.move} ${one.origin}`)),
-    tiers: counted(
-      moves
-        .filter((one) => one.move === 'tier')
-        .map((one) => `${one.before.split(' ')[1] ?? ''} -> ${one.after.split(' ')[1] ?? ''}`),
-    ),
+    tiers: counted(moves.filter((one) => one.move === 'tier').flatMap(tierChanges)),
     movedALackingField: moves.filter((one) => movedALackingField(one, ofModel)).length,
     newToALackingField: counted(
-      moves.filter((one) => newToALackingField(one, ofModel)).map((one) => one.after.split(' ')[1] ?? ''),
+      moves.filter((one) => newToALackingField(one, ofModel)).flatMap((one) => tiersOf(one.after)),
     ),
     issues,
   });

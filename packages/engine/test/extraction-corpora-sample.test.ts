@@ -31,6 +31,7 @@ import { describe, expect, it } from 'vitest';
 import type { ConfidenceTier } from '../src/core/references.ts';
 import {
   analysed,
+  AS_DRAWN,
   type Drawn,
   drawnOf,
   drawSample,
@@ -260,7 +261,7 @@ const TIERS_WITH_THE_MODEL: Readonly<Record<number, ConfidenceTier>> = Object.fr
 /** A reference as the file holds it, without its number and its verdict. */
 const lineOf = (one: Drawn): string => `${identityOf(one)}\t${one.resolution}`;
 
-/** A reference as the analysis with the model reports it: without its tier, which `tierOf` holds. */
+/** A reference as the analysis with the model reports it: at its place, with the tier it is given and its resolution. */
 const reportedAs = (one: Drawn, tier: string): string => `${placeOf(one)}\t${tier}\t${one.resolution}`;
 
 /** What the analysis reports of each codebase, as the sample is drawn from it, for the check of the draw. */
@@ -296,7 +297,7 @@ describe('the sample of references of Phase 3', () => {
       `is reported for ${corpus.name} as it was read`,
       async () => {
         // The draw is held against the analysis without the model, as the sample was drawn.
-        const drawnFrom = await analysed(corpus, { model: false });
+        const drawnFrom = await analysed(corpus, AS_DRAWN);
         // One by one: NPSP alone reports more references than a call takes arguments.
         for (const one of ofPhase3(drawnFrom).map((reference) => drawnOf(corpus.name, reference))) population.push(one);
         const of = await analysed(corpus);

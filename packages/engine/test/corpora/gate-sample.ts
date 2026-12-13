@@ -1,7 +1,9 @@
 /**
  * The sample of the second half of the correctness gate on the public codebases of `fixtures/corpora.toml` (work
  * package 4 of `docs/plans/correctness-gate.md`, decision records 0035 and 0148). Each codebase is analysed with every
- * reader, from the package folders the manifest names, as `apex-proof.ts` analyses it.
+ * reader, from the package folders the manifest names, as `apex-proof.ts` analyses it: without the model of the standard
+ * objects (`AS_DRAWN`), as the sample was drawn, so that what the commands print is what its note records. The test of
+ * the sample holds it with the model too (decision record 0188).
  *
  *   pnpm run corpora:gate counts [name ...]
  *       the references of each of the seven kinds of the sample, by codebase, tier and reader
@@ -25,6 +27,7 @@ import type { Reference } from '../../src/core/references.ts';
 import {
   analysed,
   type Analysed,
+  AS_DRAWN,
   COLUMNS,
   corporaOf,
   counted,
@@ -236,7 +239,7 @@ export function readGateSample(text: string): SampleRow[] {
 
 async function counts(names: readonly string[]): Promise<void> {
   for (const corpus of corporaOf(names)) {
-    const found = ofTheGate(await analysed(corpus));
+    const found = ofTheGate(await analysed(corpus, AS_DRAWN));
     const byKind: Record<string, Record<string, number>> = {};
     for (const kind of GATE_KINDS) {
       const of = found.filter((one) => one.kinds.includes(kind)).map((one) => one.drawn);
@@ -255,7 +258,7 @@ async function draw(out: string): Promise<void> {
   const commits: string[] = [];
   for (const corpus of manifest) {
     if (!existsSync(join(root, '.corpora', corpus.name))) throw new Error(`${corpus.name} is not downloaded.`);
-    for (const one of ofTheGate(await analysed(corpus))) population.push(one);
+    for (const one of ofTheGate(await analysed(corpus, AS_DRAWN))) population.push(one);
     commits.push(`# ${corpus.name} ${corpus.commit}`);
   }
   const sample = drawSample(population);

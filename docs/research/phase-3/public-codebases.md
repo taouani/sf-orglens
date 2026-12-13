@@ -157,8 +157,9 @@ resolution and the tier the model gives it. `[run]` 20 of the 400 go from `proba
 to 23, 26, 46, 199, 202, 216, 229, 260, 265, 317, 326, 364, 366, 367 and 373: fields of contacts, accounts, campaigns,
 opportunities, contact roles of opportunities and stages of opportunities, which no file of the codebase defines and
 the model holds, read, written or queried in Apex. Nothing else of the sample moves, and each stays right. The file of
-the sample keeps the tier each was drawn with. [model-moves.md](../gate/model-moves.md) has what the model moves in the
-codebases.
+the sample keeps the tier each was drawn with, and the commands of `pnpm run corpora:proof` analyse without the model,
+as the proof was made, so that they print what this note records. [model-moves.md](../gate/model-moves.md) has what the
+model moves in the codebases.
 
 ## The search for missed names
 
