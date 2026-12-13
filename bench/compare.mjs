@@ -1,12 +1,15 @@
 /*
  * Times the comparison of two synthetic orgs (pass mark 6 of the plan of Phase 4, decision record 0037).
  *
- *   node bench/compare.mjs [factor] [--runs n] [--out file.json]
+ *   node bench/compare.mjs [factor] [--runs n] [--targets] [--out file.json]
  *
- *   factor   the size of the orgs, as in bench/store.mjs: 1 is the org of Phase 0, 2 (the default) the size the
- *            plan of Phase 1 reads into record 0037
- *   --runs   how often each comparison is run, by the engine and as each command, default 3
- *   --out    also writes the measurements as JSON into this file
+ *   factor     the size of the orgs, as in bench/store.mjs: 1 is the org of Phase 0, 2 (the default) about 100,000
+ *              components as an org lists them, the size of the targets of record 0037 (record 0146)
+ *   --runs     how often each comparison and each impact question is run, by the engine and as each command,
+ *              default 3
+ *   --targets  also measures the other targets it can on the first org (work package 6 of the plan of the
+ *              correctness gate): the impact question as a command, and the analysis of its files by the engine
+ *   --out      also writes the measurements as JSON into this file
  *
  * The synthetic org of bench/generate.mjs holds no files. This script writes them: for each top-level component of
  * the org the files a repository in the source format holds of its type, as text a person would recognise, with every
@@ -32,6 +35,13 @@
  * loads the Salesforce library and finds the code of the engine not yet compiled by Node.js, and every one runs beside
  * the memory of the generator. `compareOf` runs from the source of the engine and the command from its build: the
  * script warns where a file of the source is newer than the build, which then measures other code.
+ *
+ * With --targets it also counts the components of the first org as an org lists them (a top-level component or a
+ * field), and measures on it, after the comparisons: `orglens impact` as a command, with `--json` and as text, from
+ * the field that most references of the generator point at and from an ordinary one, the one in the middle of the
+ * fields that something refers to, by how many do, as bench/store.mjs chooses them; and then `orglens analyse`, which
+ * analyses the files of the first org with the engine, in place of the analysis of the generator. The analysis comes
+ * last, since it replaces what the impact questions read.
  *
  * It needs a build (pnpm run build) and no network. The workspace is in a temporary folder, which is removed at the
  * end, also when the script fails. A run that is interrupted leaves its folder, since a signal ends the process at
@@ -69,11 +79,13 @@ function option(name, fallback) {
   return value;
 }
 function usage() {
-  console.error('usage: node bench/compare.mjs [factor] [--runs n] [--out file.json]');
+  console.error('usage: node bench/compare.mjs [factor] [--runs n] [--targets] [--out file.json]');
   process.exit(2);
 }
 const runs = Number(option('--runs', '3'));
 const outFile = option('--out', undefined);
+const targets = args.includes('--targets');
+if (targets) args.splice(args.indexOf('--targets'), 1);
 const [factorArg = '2'] = args;
 const factor = Number(factorArg);
 if (
@@ -922,6 +934,69 @@ async function measure(snapshot) {
 result.differ = { removed_tops: removed.length, added_tops: added.length };
 result.one_percent = await measure(two);
 result.objects = await measure(three);
+
+/** The impact question about one component of the first org, as a command, with `--json` and as text. */
+function impactCommand(i) {
+  const asJson = [];
+  const asText = [];
+  let jsonPeak = 0;
+  let textPeak = 0;
+  let answer;
+  let lines = 0;
+  for (let run = 0; run < runs; run++) {
+    const withJson = orglens(workspace, ['impact', keys[i], '--source', 'a', '--json'], [0, 5]);
+    asJson.push(withJson.milliseconds);
+    jsonPeak = Math.max(jsonPeak, withJson.mebibytes);
+    answer = withJson.stdout;
+    const withText = orglens(workspace, ['impact', keys[i], '--source', 'a'], [0, 5]);
+    asText.push(withText.milliseconds);
+    textPeak = Math.max(textPeak, withText.mebibytes);
+    lines = withText.stdout.split('\n').length - 1;
+  }
+  const report = JSON.parse(answer).data;
+  const range = (times) => ({ least: seconds(Math.min(...times)), most: seconds(Math.max(...times)) });
+  return {
+    key: keys[i],
+    results: report.results.length,
+    deepest: report.results.at(-1)?.depth ?? 0,
+    json_mb: megabytes(Buffer.byteLength(answer)),
+    text_lines: lines,
+    command_json_s: range(asJson),
+    command_json_peak_mib: jsonPeak,
+    command_text_s: range(asText),
+    command_text_peak_mib: textPeak,
+  };
+}
+
+if (targets) {
+  let listed = 0;
+  for (let i = 0; i < N; i++) if (first[i] && (parent[i] < 0 || type[i] === 'CustomField')) listed += 1;
+  // The references of the generator from the first org, by the component they point at.
+  const inbound = new Int32Array(N);
+  for (let j = 0; j < universe.M; j++) if (first[universe.rsrc[j]]) inbound[universe.rdst[j]] += 1;
+  const referred = universe.fields.filter((field) => first[field] && inbound[field] > 0);
+  referred.sort((x, y) => inbound[x] - inbound[y] || x - y);
+  const hub = referred.at(-1);
+  const ordinary = referred[referred.length >> 1];
+  result.targets = {
+    listed,
+    hub: { direct_inbound: inbound[hub], ...impactCommand(hub) },
+    ordinary: { direct_inbound: inbound[ordinary], ...impactCommand(ordinary) },
+  };
+  const analysed = orglens(workspace, ['analyse', 'a', '--json'], [0, 5]);
+  const { analysis, issues } = JSON.parse(analysed.stdout).data;
+  const codes = {};
+  for (const { code } of issues) codes[code] = (codes[code] ?? 0) + 1;
+  result.targets.analyse = {
+    exit: analysed.status,
+    command_s: seconds(analysed.milliseconds),
+    command_peak_mib: analysed.mebibytes,
+    components: analysis.components,
+    references: analysis.references,
+    complete: analysis.complete,
+    issues: codes,
+  };
+}
 
 const text = JSON.stringify(result, null, 2);
 if (outFile !== undefined) fs.writeFileSync(outFile, `${text}\n`);
