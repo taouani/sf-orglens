@@ -16,6 +16,11 @@
  * described lacks, and that no file defines, is `unresolved`: the org does not know it, or the user who took the
  * snapshot cannot see it.
  *
+ * The model of the standard objects that the engine ships comes last (decision record 0187): of an object no file and
+ * no description of the org describes, a field the model holds is checked, its relationships lead where the model says
+ * they lead with one object, and its child relationships are those the model names. The model never denies: a name it
+ * lacks is as it would be without it, and its objects are as those an org lists (`ObjectModel.listedOnly`).
+ *
  * The schema also holds what records of custom metadata types and field sets of the snapshot say (decision record
  * 0092): the texts of each record, and the fields of each field set, which the code can read as names.
  */
@@ -109,7 +114,7 @@ export interface ApexSchema {
   isRelationship(object: string, name: string): boolean;
   /** A child relationship of the object `object`, or `null` where nothing defines one of that name. */
   child(object: string, name: string): ChildRelationship | null;
-  /** Whether the org described the object. */
+  /** Whether the org described the object. The model of the standard objects describes none in this sense. */
   described(object: string): boolean;
   /** The record `name` of the custom metadata type `type`, which has its suffix: `Billing_Rule__mdt`. */
   record(type: string, name: string): Checked;
@@ -166,11 +171,8 @@ const componentOf = (model: ObjectModel, type: string, name: string): Checked =>
   return { target, checked: resolved, known: resolved, notDescribed: false };
 };
 
-export function buildApexSchema(
-  model: ObjectModel,
-  descriptions: readonly ObjectDescription[] = [],
-  held: HeldNames = NOTHING_HELD,
-): ApexSchema {
+/** The descriptions by the folded name of their objects. */
+function byName(descriptions: readonly ObjectDescription[]): Map<string, Described> {
   const byObject = new Map<string, Described>();
   for (const description of descriptions) {
     const fields = new Map<string, ObjectDescription['fields'][number]>();
@@ -183,7 +185,26 @@ export function buildApexSchema(
     for (const child of description.childRelationships) children.set(foldName(child.relationshipName), child);
     byObject.set(foldName(description.name), { name: description.name, fields, relationships, children });
   }
+  return byObject;
+}
+
+/**
+ * The schema of a snapshot: of its files (`model`), of the descriptions of the org it was taken of, and of the objects
+ * of the model of the standard objects it is given (`standard`, decision record 0187), which only count where no
+ * description of the org describes the object.
+ */
+export function buildApexSchema(
+  model: ObjectModel,
+  descriptions: readonly ObjectDescription[] = [],
+  held: HeldNames = NOTHING_HELD,
+  standard: readonly ObjectDescription[] = [],
+): ApexSchema {
+  const byObject = byName(descriptions);
+  const byStandard = byName(standard);
   const describedOf = (object: string): Described | undefined => byObject.get(foldName(object));
+  /** What the model of the standard objects says of an object the org did not describe. */
+  const standardOf = (object: string): Described | undefined =>
+    describedOf(object) === undefined ? byStandard.get(foldName(object)) : undefined;
 
   const object = (name: string): Checked => {
     const target = model.object(name);
@@ -210,6 +231,19 @@ export function buildApexSchema(
     if (target.resolution === 'resolved') return { target, checked: true, known: true, notDescribed: false };
     const described = describedOf(objectName);
     if (described === undefined) {
+      // The model of the standard objects checks a field it holds, and says nothing of one it lacks (decision record
+      // 0187).
+      const to = standardOf(objectName)?.fields.has(foldName(name))
+        ? (target.to ?? keyOf('CustomField', `${objectName}.${name}`))
+        : null;
+      if (to !== null) {
+        return {
+          target: { to, toType: 'CustomField', resolution: 'external' },
+          checked: true,
+          known: true,
+          notDescribed: false,
+        };
+      }
       return {
         target,
         checked: false,
@@ -244,8 +278,20 @@ export function buildApexSchema(
     // The files come first where a file says where the lookup leads. The file of a standard lookup, such as
     // `Account.PersonIndividualId`, names no object: there the description says it, and the short lists only after it
     // (decision record 0136).
-    if (described === undefined || (inFile && saysWhereItLeads(model.facts(objectName, fieldNameOf(name))))) {
+    if (inFile && saysWhereItLeads(model.facts(objectName, fieldNameOf(name)))) {
       return { field: field(objectName, fieldNameOf(name)), leadsTo: fromFiles.leadsTo };
+    }
+    if (described === undefined) {
+      // The model of the standard objects says where a relationship it holds leads where that is one object, and the
+      // files and the short lists say it otherwise, also of a relationship to several objects, such as `Owner` of a
+      // case (decision record 0187).
+      const ofModel = standardOf(objectName)?.relationships.get(foldName(name));
+      if (ofModel === undefined) return { field: field(objectName, fieldNameOf(name)), leadsTo: fromFiles.leadsTo };
+      const [only, ...others] = ofModel.referenceTo;
+      return {
+        field: field(objectName, ofModel.name),
+        leadsTo: only !== undefined && others.length === 0 ? only : fromFiles.leadsTo,
+      };
     }
     const one = described.relationships.get(foldName(name));
     if (one === undefined) {
@@ -257,8 +303,9 @@ export function buildApexSchema(
 
   const isRelationship = (objectName: string, name: string): boolean => {
     const described = describedOf(objectName);
+    // The model of the standard objects adds the relationships it holds to the short lists, and takes none away.
     return described === undefined
-      ? standardLookupField(name) !== undefined
+      ? standardLookupField(name) !== undefined || (standardOf(objectName)?.relationships.has(foldName(name)) ?? false)
       : described.relationships.has(foldName(name));
   };
 
@@ -271,7 +318,8 @@ export function buildApexSchema(
         object: fromFiles.object,
       };
     }
-    const one = describedOf(objectName)?.children.get(foldName(name));
+    // The description of the org, or else the model of the standard objects (decision record 0187).
+    const one = (describedOf(objectName) ?? standardOf(objectName))?.children.get(foldName(name));
     if (one !== undefined) {
       // The description of the parent names the field behind the relationship, so it checks the field also where
       // the org did not describe the child object. A description of the child object that lacks the field wins.
@@ -343,20 +391,22 @@ export function buildApexSchema(
 
 /**
  * The model of objects that the readers other than Apex resolve names against, with the descriptions of the org
- * (decision record 0141): where the description of an object names a relationship and the object it leads to, and no
- * file of the snapshot says where it leads, the relationship leads there. So `Parent` of an email message leads to a
- * case and `PersonContact` of an account to a contact, as in the code of Apex. Where the description does not name
- * the relationship, or names several objects, the model answers as before, by its files and its short lists: a
- * description can lack a field the user who took the snapshot cannot see. A field is defined where a file or the
- * description holds it, and absent where the org described the object without it (`fieldOn`, decision record 0167). The
- * field behind a relationship, child relationships
- * and every other answer are the model's.
+ * (decision record 0141) and the model of the standard objects (decision record 0187): where the description of an
+ * object, or the model where no description of the org describes it, names a relationship and the object it leads to,
+ * and no file of the snapshot says where it leads, the relationship leads there. So `Parent` of an email message leads
+ * to a case and `PersonContact` of an account to a contact, as in the code of Apex. Where neither names the
+ * relationship, or it names several objects, the model answers as before, by its files and its short lists: a
+ * description can lack a field the user who took the snapshot cannot see. A field is defined where a file, the
+ * description or the model of the standard objects holds it, and absent only where the org described the object
+ * without it (`fieldOn`, decision record 0167). A child relationship is the lookup field a file defines, else the one
+ * the description or the model names, else the one of the short lists, as in Apex. The field behind a relationship and
+ * every other answer are the model's.
  */
 export function describedModel(model: ObjectModel, schema: ApexSchema): ObjectModel {
   return {
     ...model,
-    // A file of the field, or the description of its object (decision record 0167). An object the org did not describe
-    // is as the files say.
+    // A file of the field, the description of its object (decision record 0167) or the model of the standard objects.
+    // An object the org did not describe is as the files and the model say.
     fieldOn: (object, name): FieldOn => {
       const checked = schema.field(object, name);
       if (checked.checked) return { is: 'defined', target: checked.target };
@@ -364,8 +414,18 @@ export function describedModel(model: ObjectModel, schema: ApexSchema): ObjectMo
     },
     relationship: (object, name) => {
       const fromFiles = model.relationship(object, name);
-      if (!schema.described(object) || !schema.isRelationship(object, name)) return fromFiles;
+      if (!schema.isRelationship(object, name)) return fromFiles;
       return { field: fromFiles.field, leadsTo: schema.relationship(object, name).leadsTo ?? fromFiles.leadsTo };
+    },
+    // Decision record 0187 changes point 4 of record 0141: the readers other than Apex follow the child relationships
+    // that a description or the model of the standard objects names. A field that a description of the child object
+    // lacks is not taken: these readers do not check a name against the descriptions.
+    childRelationship: (object, name) => {
+      const fromFiles = model.childRelationship(object, name);
+      if (fromFiles?.field.resolution === 'resolved') return fromFiles;
+      const found = schema.child(object, name);
+      if (found === null || found.field.target.resolution === 'unresolved') return fromFiles;
+      return { field: found.field.target, object: found.object };
     },
   };
 }

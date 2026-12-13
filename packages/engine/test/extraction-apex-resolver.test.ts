@@ -7,6 +7,7 @@
  */
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { shippedStandardModel } from '../src/api/standard-model.ts';
 import type { Reference } from '../src/core/references.ts';
 import type { AnalysisIssue } from '../src/extraction/analysed.ts';
 import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
@@ -48,7 +49,12 @@ describe('the code of the Apex of the fixture project', () => {
 
   beforeAll(async () => {
     const tree = readFolders(join(FIXTURES_DIR, answers.project), ['force-app']).tree;
-    analysis = analyseSource(tree, (await resolveComponents(tree, ['force-app'])).components, { apex: reader });
+    // As `orglens snapshot` analyses a repository: with the model of the standard objects the engine ships (decision
+    // record 0187).
+    analysis = analyseSource(tree, (await resolveComponents(tree, ['force-app'])).components, {
+      apex: reader,
+      standard: shippedStandardModel().objects,
+    });
     references = analysis.components
       .filter((one) => isApex(one.key))
       .flatMap((one) => one.references)

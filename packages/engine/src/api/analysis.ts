@@ -20,10 +20,11 @@ import { resolveComponents } from '../sources/resolve.ts';
 import { pathDetails } from '../sources/tree.ts';
 import { readAnalysis, readOriginCoverage, writeAnalysis } from '../store/analysis.ts';
 import { readDependencyReading, readDependencyRows, readFlowVersionIds, readListedIds } from '../store/dependencies.ts';
-import { readDescriptions, readObjectList } from '../store/descriptions.ts';
+import { objectsWithFiles, readDescriptions, readObjectList } from '../store/descriptions.ts';
 import type { Store } from '../store/open.ts';
 import { readIssuesOf, snapshotTree, type StoredIssue } from '../store/snapshots.ts';
 import { asEngineError } from './boundary.ts';
+import { shippedStandardModel, standardObjectsFor } from './standard-model.ts';
 
 /** What the analyser of one origin of references looked at and found in a snapshot. */
 export interface OriginReport {
@@ -110,10 +111,19 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
   // of (decision record 0168).
   const listed = readObjectList(store, snapshot.id);
   const objects = listed?.state === 'whole' ? listed.objects : undefined;
+  // The model of the standard objects that the engine ships: every object of it for a snapshot of a repository, and
+  // for a snapshot of an org only those the org was not asked to describe and lists (decision record 0187).
+  const standard = standardObjectsFor(
+    shippedStandardModel(),
+    snapshot.layout === null
+      ? { described: descriptions, withFiles: objectsWithFiles(store, snapshot.id), listed: objects }
+      : undefined,
+  );
   const analysis = analyseSource(tree, resolution.components, {
     ...(apex === undefined ? {} : { apex }),
     ...(descriptions.length === 0 ? {} : { descriptions }),
     ...(objects === undefined ? {} : { objects }),
+    ...(standard.length === 0 ? {} : { standard }),
   });
 
   const issues: AnalysisIssue[] = [];

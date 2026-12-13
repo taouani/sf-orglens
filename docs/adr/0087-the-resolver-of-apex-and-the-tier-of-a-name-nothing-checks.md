@@ -9,6 +9,7 @@
 - Changed by: [0157](0157-dml-on-records-of-a-text-writes-as-the-text-reads.md), in point 4, as a choice of its author: DML on records whose object only a text names writes the object `probable` at most, as the text reads it
 - Changed by: [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md), in point 4, as a choice of its author: an object the org lists by a custom name is checked, as one every org has, also where the snapshot holds no file of it. One that only the list knows by a name without a suffix is not, since Salesforce has classes of some such names
 - Corrected by: work package 9 of the [Phase 3 plan](../plans/phase-3.md), in point 2: `SObjectType` alone is read as `Schema.SObjectType`, as Apex reads it. The record had left it out, and the search for missed names of that work package found it
+- Changed by: [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md), in points 4, 5 and 8, with the plan of the correctness gate the maintainer approved: a field the model of the standard objects holds is checked, also in a repository, and the test of the fixture lowers an entry only where the model lacks its field
 
 ## Context
 

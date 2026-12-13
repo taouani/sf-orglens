@@ -29,7 +29,10 @@ These rules come from the maintainer and apply to every phase.
 ## Data rules
 
 - Never add data from a real org: no metadata, recorded API responses, org ids, host names or user names. Test
-  data is written for the purpose, or fetched from public repositories pinned by commit.
+  data is written for the purpose, or fetched from public repositories pinned by commit. One file is the exception: the
+  model of the standard objects, `packages/engine/standard/model.json`, which the step "standard" of "Live org" took
+  from a fresh scratch org made for it, and which holds the names and types of the standard objects and fields and
+  nothing else. It is committed as the run wrote it, with the SHA-256 its log printed (decision record 0187).
 - Never copy fixtures, recordings or code from the earlier private OrgLens prototypes into this repository.
 - No credentials anywhere: not in code, tests, fixtures, logs, workflow files or pull request text. Credentials for the
   test org, and for the Dev Hub that scratch orgs are created from (decision record 0147), exist only as GitHub Actions
@@ -168,7 +171,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   (`extraction/apex-schema.ts`): one that a file or a description defines, or an object every org has or the org lists
   by a custom name, keeps the tier of its syntax, and any other is `probable`, also a field of the short lists of the
   model and an object only the list knows by a name without a suffix. A field that an object the org described lacks is
-  `unresolved`, with `FIELD_NOT_DESCRIBED`. A `__r` name nothing defines is guessed as its lookup, with
+  `unresolved`, with `FIELD_NOT_DESCRIBED`. After them comes the model of the standard objects that the engine ships
+  (`api/standard-model.ts`, decision record 0187): of an object no file and no description describes, a field the model
+  holds is checked, a relationship it holds with one object leads there, one to several leads where the short lists say,
+  and a child relationship it names refers to its lookup field. Its objects count as ones the org lists. It never
+  denies: a name it lacks is as it would be without it. A repository gets every object of it, and a snapshot of an org
+  only those the org was not asked to describe and, where it gave its list, lists. A `__r` name nothing defines is guessed as its lookup, with
   `RELATIONSHIP_GUESSED`, and a name the code uses as a list is a child relationship that is not
   followed. A relationship of no known end and DML on records of no known object leave `PATH_NOT_FOLLOWED`. A query
   in brackets reads its object and every field it names, also in a subquery through a child relationship, which refers
@@ -670,7 +678,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   or makes it partial. The resolver of Apex reads the descriptions (decision record 0087). An object the org did not
   describe is checked as in a repository. The other readers walk a relationship that the description of its object
   names with one object to that object, where no file says where it leads, and by the files and the short lists
-  otherwise (`describedModel`, decision record 0141). After the descriptions the snapshot asks the org once for the
+  otherwise (`describedModel`, decision record 0141), and follow the child relationships a description or the model of
+  the standard objects names (decision record 0187). After the descriptions the snapshot asks the org once for the
   list of its objects and keeps their names (`listObjects`, `snapshot_object_list`, decision records 0168 and 0169):
   every reader takes a name on it for an object the org has, also where the snapshot holds no file of it
   (`ModelInput.listed`), but `AggregateResult` and `Name`, which hold no metadata (`NO_METADATA_OBJECTS`, decision

@@ -111,6 +111,13 @@ try {
     for (const required of ['LICENSE', 'NOTICE', 'README.md', 'package.json']) {
       if (!shipped.includes(required)) fail(`${name} does not ship ${required}`);
     }
+    // The engine ships the model of the standard objects, which every analysis reads (decision record 0187).
+    if (
+      name === '@sf-orglens/engine' &&
+      !shipped.map((file) => file.replaceAll('\\', '/')).includes('standard/model.json')
+    ) {
+      fail(`${name} does not ship standard/model.json`);
+    }
     if (shipped.includes('NOTICE') && readFileSync(join(installed, 'NOTICE'), 'utf8') !== rootNotice) {
       fail(`${name} ships a NOTICE that differs from the one at the repository root`);
     }

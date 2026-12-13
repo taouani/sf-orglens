@@ -551,10 +551,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             .filter((reference) => reference.from === 'CustomField:emailmessage.probe__c')
             .map((reference) => `${reference.raw} ${reference.to ?? 'null'} ${reference.resolution}`),
         );
-      // Without a description, as in a repository, the short lists take the parent for the message itself.
+      // Without a description, as in a repository, the model of the standard objects that the engine ships takes the
+      // parent for the case, which is the one object its lookup points at (decision record 0187). Without the model the
+      // short lists took it for the message itself.
       expect(parent()).toEqual([
         'Parent CustomField:emailmessage.parentid external',
-        'Escalation_Note__c null unresolved',
+        'Escalation_Note__c CustomField:case.escalation_note__c resolved',
       ]);
 
       // The descriptions a snapshot of an org holds, written into the store as the snapshot writes them.
@@ -584,6 +586,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         false,
       );
       await workspace.analyse('work');
+      // The description comes before the model, and says the same here (`extraction-standard-model.test.ts` holds a
+      // description that says otherwise).
       expect(parent()).toEqual([
         'Parent CustomField:emailmessage.parentid external',
         'Escalation_Note__c CustomField:case.escalation_note__c resolved',
