@@ -6,6 +6,9 @@
 - Changed by: [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md), in two points: a type near the limit asks for its rows per pair of types only with the types of
   target that rows of that type have shown (issue 79), and a reading keeps which of its types and components it read
   whole, so that a refresh keeps their rows
+- Changed by: [0185](0185-rows-the-org-filters-by-another-type-of-target.md), in one point: an answer whose query has a
+  condition on the type of the target is not held against a row that the org gave to a query whose condition left the
+  type of that row out
 
 ## Context
 

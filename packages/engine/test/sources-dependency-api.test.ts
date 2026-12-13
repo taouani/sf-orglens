@@ -972,6 +972,136 @@ describe('reading the Dependency API', () => {
     expect(pairs(perClass)).toEqual(pairsOf(many));
   });
 
+  describe('with rows the org filters by another type of target than it writes (decision record 0185)', () => {
+    /**
+     * Classes that refer to 4 fields and to 3 users. The org writes `User` as the type of target of a row to a user
+     * and filters it as a standard object: a condition that names `User` does not give it, as nebula-logger on a
+     * scratch org showed, and one that leaves `User` out does, as decision record 0185 expects.
+     */
+    const ROWS = [...rowsOf('ApexClass', 'CustomField', 4), ...rowsOf('ApexClass', 'User', 3)];
+    const filtering = (rows: readonly MockDependencyRow[] = ROWS): MockDependencies => {
+      const dependencies = mockDependencies(rows);
+      dependencies.limit = CUT;
+      dependencies.filteredAs = (row) => (row['RefMetadataComponentType'] === 'User' ? 'StandardEntity' : undefined);
+      return dependencies;
+    };
+    const whereOf = (org: MockDependencies): string[] => org.queries.map((soql) => soql.split(' WHERE ')[1] ?? '');
+
+    it('does not hold the query that names their type against them where a query that leaves it out gave them', async () => {
+      const dependencies = filtering();
+      mock.dependencies = dependencies;
+      const reading = await read({ limits: { rowsPerQuery: LIMIT } });
+      expect(reading).toMatchObject({ state: 'whole', cutOff: 0, failed: 0, unproven: 0, code: null, cuts: [] });
+      expect(pairs(reading)).toEqual(pairsOf(ROWS));
+      expect(reading.notAsWritten).toEqual([{ type: 'User', rows: 3 }]);
+      expect(reading.scope.wholeTypes).toContain('ApexClass');
+      // The query that names the type gave nothing, and the rest that leaves it out gave the three rows.
+      const where = whereOf(dependencies);
+      expect(where).toContain("MetadataComponentType = 'ApexClass' AND RefMetadataComponentType = 'User'");
+      expect(where).toContain(
+        "MetadataComponentType = 'ApexClass' AND RefMetadataComponentType NOT IN ('CustomField', 'User')",
+      );
+      // The mock org does filter so: the condition that names the type gives none of them.
+      const named = dependencies.answer(
+        `${dependencies.queries[0] ?? ''} WHERE MetadataComponentType = 'ApexClass' AND RefMetadataComponentType = 'User'`,
+      );
+      expect(JSON.parse(named.body)).toMatchObject({ records: [] });
+    });
+
+    it('holds the query that names their type against a row that no query that leaves it out gave', async () => {
+      // The org leaves the rows to users out of the rest as well. The row to a user that the query for every class
+      // gave before it was cut off came with no query that leaves the type out, so nothing shows that the org filters
+      // it by another type: the query that names the type lacks it.
+      const dependencies = filtering();
+      mock.dependencies = dependencies;
+      const answer = dependencies.answer.bind(dependencies);
+      dependencies.answer = (soql) => {
+        const answered = answer(soql);
+        if (!soql.includes('RefMetadataComponentType NOT IN') || answered.status !== 200) return answered;
+        const body = JSON.parse(answered.body) as { records: MockDependencyRow[] };
+        const records = body.records.filter((row) => row['RefMetadataComponentType'] !== 'User');
+        return { status: 200, body: JSON.stringify({ ...body, records, size: records.length, totalSize: 0 }) };
+      };
+      const reading = await read({ limits: { rowsPerQuery: LIMIT } });
+      expect(reading).toMatchObject({ state: 'partial', cutOff: 1, failed: 0 });
+      expect(reading.notAsWritten).toEqual([]);
+      expect(reading.cuts).toEqual([
+        { why: 'lacking', query: query({ from: 'ApexClass', to: 'User' }), rows: 0, total: 0, lacking: 1, code: null },
+      ]);
+      expect(reading.scope.wholeTypes).not.toContain('ApexClass');
+    });
+
+    it('still holds a query without a condition on the type of target against them', async () => {
+      // The query for every row is taken as whole: the org leaves the rows of one class out of it and says so. It
+      // asks for every row, so it lacks the rows of that class also where the org filters one of them otherwise.
+      const dependencies = dropping(filtering(), (soql) => !soql.includes(' WHERE '), 'ApexClass_1');
+      mock.dependencies = dependencies;
+      const reading = await read({ limits: { rowsPerQuery: LIMIT } });
+      expect(reading).toMatchObject({ state: 'partial', cutOff: 1, failed: 0 });
+      expect(pairs(reading)).toEqual(pairsOf(ROWS));
+      expect(reading.notAsWritten).toEqual([{ type: 'User', rows: 3 }]);
+      // It lacks the field and the user of that class, and the user of a class after the row it was cut off at. Two of
+      // the three are rows the org filters otherwise.
+      expect(reading.cuts).toEqual([{ why: 'lacking', query: query(), rows: 4, total: 4, lacking: 3, code: null }]);
+    });
+
+    it('still holds a rest that leaves other types out against them', async () => {
+      // Classes that refer to 4 fields, a label and 2 users. The first answers are cut off before the users, so only the
+      // first rest of the classes, which leaves out the field and the label, shows them, and the next round names
+      // them. That first rest lacks the user of one class, and says so. The second rest, which leaves `User` out too,
+      // gives both users: the org filters them by another type. Then the first rest, which does not leave that other
+      // type out, should have given both, and it is counted. The query that names `User` is not.
+      const rows = [
+        ...rowsOf('ApexClass', 'CustomField', 4),
+        ...rowsOf('ApexClass', 'CustomLabel', 1),
+        ...rowsOf('ApexClass', 'User', 2),
+      ];
+      const first = "RefMetadataComponentType NOT IN ('CustomField', 'CustomLabel')";
+      const dependencies = dropping(filtering(rows), (soql) => soql.endsWith(first), 'ApexClass_1');
+      mock.dependencies = dependencies;
+      const reading = await read({ limits: { rowsPerQuery: LIMIT } });
+      expect(pairs(reading)).toEqual(pairsOf(rows));
+      expect(reading.notAsWritten).toEqual([{ type: 'User', rows: 2 }]);
+      expect(reading).toMatchObject({ state: 'partial', cutOff: 1, failed: 0 });
+      expect(reading.cuts).toEqual([
+        { why: 'lacking', query: query({ from: 'ApexClass', notTo: 2 }), rows: 1, total: 1, lacking: 1, code: null },
+      ]);
+      const where = whereOf(dependencies);
+      expect(where).toContain(`MetadataComponentType = 'ApexClass' AND ${first}`);
+      expect(where).toContain("MetadataComponentType = 'ApexClass' AND RefMetadataComponentType = 'User'");
+    });
+
+    it('counts only a type built as a name', async () => {
+      // Classes that refer to 2 fields, a label and 2 components of a type whose name has spaces, which the org filters
+      // as a field: the query that names `CustomField` gives them, though they do not write that type. No condition
+      // can name their type, so they are not counted. The rest that leaves the field out does not give them, and is
+      // counted as lacking them.
+      const odd = [
+        ...rowsOf('ApexClass', 'CustomField', 2),
+        ...rowsOf('ApexClass', 'User Of The Setup', 2),
+        ...rowsOf('ApexClass', 'CustomLabel', 1),
+      ];
+      const dependencies = filtering(odd);
+      dependencies.filteredAs = (row) =>
+        row['RefMetadataComponentType'] === 'User Of The Setup' ? 'CustomField' : undefined;
+      mock.dependencies = dependencies;
+      const reading = await read({ limits: { rowsPerQuery: LIMIT } });
+      expect(reading.notAsWritten).toEqual([]);
+      expect(pairs(reading)).toEqual(pairsOf(odd));
+      const pair = dependencies.answer(
+        `${dependencies.queries[0] ?? ''} WHERE MetadataComponentType = 'ApexClass' AND RefMetadataComponentType = 'CustomField'`,
+      );
+      const types = (JSON.parse(pair.body) as { records: MockDependencyRow[] }).records.map(
+        (row) => row['RefMetadataComponentType'],
+      );
+      expect(types).toContain('User Of The Setup');
+      expect(whereOf(dependencies).filter((where) => where.includes('User Of'))).toEqual([]);
+      expect(reading.cuts).toEqual([
+        { why: 'lacking', query: query({ from: 'ApexClass', notTo: 2 }), rows: 0, total: 0, lacking: 2, code: null },
+      ]);
+    });
+  });
+
   it('asks for a rest once where the org refuses by name every type of target that the rest showed', async () => {
     // One row of the classes to a standard object, four to fields, and then rows to labels. The first answers are
     // cut off before the labels, so only the rest of the classes shows them. The org refuses them by name: the
@@ -1520,6 +1650,7 @@ describe('reading the Dependency API', () => {
         { why: 'failed', query: query({ from: 'ApexClass' }), rows: 0, total: 0, lacking: 0, code: 'TIMEOUT' },
         { why: 'stopped', query: query({ from: 'ApexComponent' }), rows: 0, total: 0, lacking: 0, code: 'TIMEOUT' },
       ],
+      notAsWritten: [],
     });
   });
 

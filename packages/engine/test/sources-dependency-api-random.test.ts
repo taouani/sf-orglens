@@ -96,6 +96,11 @@ interface Org {
    * first of them. The last two are an org that does not read the condition on the id the way it is meant here.
    */
   readonly groups: 'whole' | 'none' | 'not the first';
+  /**
+   * A type of target whose rows the org filters as a standard object, so that a condition that names the type does not
+   * give them and every list of types the reader leaves out does (decision record 0185), or none.
+   */
+  readonly filteredAs?: string;
 }
 
 /**
@@ -198,6 +203,10 @@ function cutsAgree(reading: DependencyReading): string[] {
   return problems;
 }
 
+/** What a reading of an org that filters every row by the type it writes gets wrong: it names none (decision record 0185). */
+const namesNoneOtherwise = (reading: DependencyReading): string[] =>
+  reading.notAsWritten.length > 0 ? ['the reading names rows that the org filters by another type'] : [];
+
 /**
  * Reads the org, with rows to keep where a refresh would keep them, and says what it answered to each query. `listed`:
  * the org as it was listed, where that is not as it is.
@@ -211,6 +220,10 @@ async function read(
   dependencies.limit = org.limit;
   if (org.hidden !== 'none') dependencies.hidden = (row) => hides(org, row);
   dependencies.countsHidden = org.countsHidden;
+  const { filteredAs } = org;
+  if (filteredAs !== undefined) {
+    dependencies.filteredAs = (row) => (row['RefMetadataComponentType'] === filteredAs ? 'StandardEntity' : undefined);
+  }
   const { refused } = org;
   if (refused !== null) {
     dependencies.refuse = (soql) =>
@@ -309,7 +322,7 @@ describe('the Dependency API of orgs made at random', () => {
       const problems: string[] = [];
       if ([...held].some((row) => !all.has(row))) problems.push('the reading holds a row the org does not hold');
       if (reading.disagreed > reading.cutOff) problems.push('more queries disagree than are counted as cut off');
-      problems.push(...cutsAgree(reading));
+      problems.push(...cutsAgree(reading), ...namesNoneOtherwise(reading));
       // Each answer that lacks a row is counted, once. Only the answers for the groups of components of one part
       // can be counted as one, where a row the part gave did not come again with them. So the reader counts every
       // other answer, and of the answers for groups at least one for each part and at most each of them.
@@ -419,7 +432,9 @@ describe('the Dependency API of orgs made at random', () => {
         problems.push(...lackedByScope(now, second, org).map((row) => `the refresh lacks ${row}`));
         if (second.kept !== rows.length)
           problems.push(`the refresh kept ${String(second.kept)} of ${String(rows.length)}`);
-        problems.push(...cutsAgree(second).map((problem) => `the refresh: ${problem}`));
+        problems.push(
+          ...[...cutsAgree(second), ...namesNoneOtherwise(second)].map((problem) => `the refresh: ${problem}`),
+        );
         const held = new Set(second.rows.map(ofRow));
         if (second.state === 'whole' && now.rows.some((row) => !held.has(ofOrg(row)))) {
           problems.push('the refresh is whole and lacks a row of the org');
@@ -447,5 +462,53 @@ describe('the Dependency API of orgs made at random', () => {
     expect(wrong).toEqual([]);
     // What the orgs cover, read again where the reader or how the orgs are made changes.
     expect(seen).toEqual({ orgs: 37, keeping: 30, nearTheLimit: 26, wholeAfter: 3, partialAfter: 27 });
+  }, 120_000);
+
+  it('calls no reading whole that lacks a row, where the org filters the rows of a type of target by another type (decision record 0185)', async () => {
+    const next = random(SEED + 4);
+    const other = random(SEED + 5);
+    const pick = random(SEED + 6);
+    const named = TO.filter((type) => type !== 'Standard');
+    const wrong: string[] = [];
+    const seen = { whole: 0, partial: 0, otherwise: 0, wholeOtherwise: 0 };
+    for (let at = 0; at < ORGS; at += 1) {
+      // Only of an org that cuts nothing off unseen does a whole reading hold every row, so every org here is one.
+      const made = make(next, other);
+      const org: Org = {
+        ...made,
+        hidden: 'none',
+        groups: 'whole',
+        rowsPerQuery: Math.min(made.rowsPerQuery, 2 * made.limit),
+        filteredAs: named[Math.floor(pick() * named.length)] ?? 'CustomField',
+      };
+      const { reading } = await read(org);
+      const held = new Set(reading.rows.map(({ from, to }) => [from.type, from.id, to.type, to.id].join('|')));
+      const all = new Set(org.rows.map(ofOrg));
+      const problems: string[] = [];
+      if ([...held].some((row) => !all.has(row))) problems.push('the reading holds a row the org does not hold');
+      problems.push(...cutsAgree(reading));
+      // Every row the reading counts is written with the type the org filters otherwise.
+      if (reading.notAsWritten.some(({ type }) => type !== org.filteredAs)) {
+        problems.push('the reading names a type the org filters as it writes it');
+      }
+      if (reading.state === 'whole' && held.size !== all.size) {
+        problems.push(`the reading is whole and lacks ${String(all.size - held.size)} rows the org hands out`);
+      }
+      if (problems.length > 0) {
+        wrong.push(
+          `org ${String(at)}: ${problems.join('; ')}. The org: ${JSON.stringify({ ...org, rows: org.rows.length })}. ` +
+            `The reading: ${JSON.stringify({ ...reading, rows: reading.rows.length })}.`,
+        );
+      }
+      if (reading.state === 'whole') seen.whole += 1;
+      if (reading.state === 'partial') seen.partial += 1;
+      if (reading.notAsWritten.length > 0) {
+        seen.otherwise += 1;
+        if (reading.state === 'whole') seen.wholeOtherwise += 1;
+      }
+    }
+    expect(wrong).toEqual([]);
+    // What the orgs cover, read again where the reader or how the orgs are made changes.
+    expect(seen).toEqual({ whole: 23, partial: 37, otherwise: 56, wholeOtherwise: 20 });
   }, 120_000);
 });
