@@ -20,7 +20,13 @@
  *   0182), the stages of the creation of a scratch org that the Salesforce
  *   library names, from a list of seven, and the code of a failed signup,
  *   such as `C-1016`, where the library names it in what it advises or in
- *   the one message it gives a code it does not know (`signupCode`).
+ *   the one message it gives a code it does not know (`signupCode`),
+ * - in the step "standard", the edition and the features of the definition
+ *   of its scratch org, which this repository holds, the names of the
+ *   objects and fields that `FEATURE_SIGNS` in `describe-standard.ts` writes
+ *   as signs of the features, and, as in the step "codebases", the stages of
+ *   the creation of its scratch org and the code of a failed signup
+ *   (decision record 0186).
  *
  * No other name of a component is printed.
  * No message of Salesforce, of a Salesforce library or of OrgLens is

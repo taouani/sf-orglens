@@ -9,6 +9,7 @@
   the pull request that first uses the credentials of the Dev Hub, which is the one of this record; and
   [0033](0033-the-test-org.md), whose workflow logs in to a second org
 - Changed by: [0182](0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md), which gives the secrets of the Dev Hub to the two steps that create scratch orgs too
+- Changed by: [0186](0186-the-standard-model-is-taken-from-a-scratch-org.md), which gives the secrets of the Dev Hub to the step "standard" too
 
 ## Context
 

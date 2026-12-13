@@ -93,11 +93,22 @@ name: Live org
 #           how the rows of the Dependency API of the scratch org compare
 #           with the analysis, and fails where the analysis missed a
 #           reference Salesforce reports. The test org plays no part.
+#   standard
+#           logs in to the Dev Hub, creates a scratch org from it with the
+#           definition fixtures/standard-model/scratch-def.json, asks it
+#           for the list of its objects and for the description of each
+#           standard one, and deletes it (decision record 0186). Nothing
+#           is deployed but the settings of the definition, and no record
+#           is read. The model of the standard
+#           objects and fields leaves the run as the artifact
+#           "standard-model", kept for 7 days, and the log prints its
+#           SHA-256 and its counts. The test org plays no part.
 #
 # The steps run in this order: dev hub, deploy, draft, read, refresh, chunks, probe, access, dates, validate,
-# codebases, and the codebases are fetched before any login. A step that fails ends the run, but for the login to the
-# Dev Hub and the steps of the codebases, which need neither the test org nor each other: they run also where the login
-# to the test org failed, and the second codebase is cross-checked also where the first failed.
+# codebases, standard, and the codebases are fetched before any login. A step that fails ends the run, but for the
+# login to the Dev Hub, the steps of the codebases and the step "standard", which need neither the test org nor each
+# other: they run also where the login to the test org failed, and the second codebase is cross-checked also where the
+# first failed.
 #
 # The secrets belong to the environment "live-org", which hands them only to
 # a run from the branch "main". The log of this workflow can be read by
@@ -107,14 +118,20 @@ name: Live org
 # entry of a profile, a permission set or a muting permission set names,
 # names and paths of the fixture project, and in the step "codebases" the
 # names of the components of a codebase of which each word stands in its
-# files and paths. It prints no name of another component of the org, and
+# files and paths, and in the step "standard" the edition and the features
+# of its definition and the names of the objects and fields its tool holds
+# as signs of the features. It prints no name of another component of the
+# org, and
 # no message that orglens, a Salesforce library or Salesforce wrote, unless
 # the whole text has a form the step lists
 # (packages/engine/test/live/public-log.ts). Of a message in another form,
 # a step shows only the words of a short list of everyday words. The tools
 # do their work in a process without output, which can only send such lines
 # to the step (own-output.ts). The files of the org are not kept and not
-# uploaded.
+# uploaded. The one file a run keeps is the model of the step "standard":
+# the names and types of the standard objects and fields of a scratch org
+# that holds nothing else, which the step checks by its form before it
+# writes it (decision record 0186).
 #
 # The steps before the login install and build with the development
 # dependencies of the repository. What they build and install is what the
@@ -147,6 +164,7 @@ on:
           - validate
           - deploy, read, access, dates and validate
           - codebases
+          - standard
   schedule:
     # Mondays at 05:17 UTC.
     - cron: '17 5 * * 1'
@@ -200,15 +218,15 @@ jobs:
           # The Salesforce library keeps its own encryption key in a file, not in a keychain that a runner may lack.
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node scripts/live-org-login.mjs
-      # The Dev Hub has secrets of its own, and only this step and the two steps of the codebases get them (decision
-      # records 0181 and 0182). The weekly run logs in to it too, for the reasons it logs in to the test org, also where
-      # that login failed. The steps after it but those of the codebases still run only where every step before them
-      # succeeded.
+      # The Dev Hub has secrets of its own, and only this step, the two steps of the codebases and the step "standard"
+      # get them (decision records 0181, 0182 and 0186). The weekly run logs in to it too, for the reasons it logs in to
+      # the test org, also where that login failed. The steps after it but those of the codebases and "standard" still
+      # run only where every step before them succeeded.
       - name: Log in to the Dev Hub
         id: dev-hub
         if: >-
           ${{ !cancelled() && (github.event_name == 'schedule' || contains(inputs.steps, 'dev hub') ||
-          contains(inputs.steps, 'codebases')) }}
+          contains(inputs.steps, 'codebases') || contains(inputs.steps, 'standard')) }}
         timeout-minutes: 10
         env:
           ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}
@@ -324,7 +342,8 @@ jobs:
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/validate-changes.ts
       # Each codebase goes to a scratch org of its own, which the tool deletes when it ends, also after a failure
-      # (decision records 0147 and 0182). Only these steps and the login to the Dev Hub get its secrets. The tool
+      # (decision records 0147 and 0182). Only these steps, the step "standard" and the login to the Dev Hub get its
+      # secrets. The tool
       # waits 20 minutes at most for the org, 20 for the deploy and 30 for the snapshot, and then deletes the org, so
       # that it ends before its limit of 90 minutes. A scratch org that a cancelled run leaves behind ends after a day.
       # The two steps need the codebases and the Dev Hub, not the test org, and the second runs also where the first
@@ -353,3 +372,31 @@ jobs:
           ORGLENS_JWT_DEV_HUB_KEY: ${{ secrets.ORGLENS_DEV_HUB_JWT_KEY }}
           SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
         run: node --no-warnings packages/engine/test/live/deploy-codebase.ts nebula-logger
+      # The model of the standard objects is taken from a scratch org of its own, which the tool deletes when it ends,
+      # also after a failure (decision record 0186). The tool waits 20 minutes at most for the org and 30 for the list
+      # and the descriptions, and then deletes the org, so that it ends before its limit of 60 minutes. It hands the
+      # model to the first process of the step only where nothing failed, and that process writes it only where it has
+      # its form. The step needs the Dev Hub, not the test org and not the codebases.
+      - name: Describe the standard objects on a scratch org
+        id: standard
+        if: >-
+          ${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'standard') &&
+          steps.dev-hub.outcome == 'success' }}
+        timeout-minutes: 60
+        env:
+          ORGLENS_JWT_DEV_HUB_LOGIN_URL: ${{ secrets.ORGLENS_DEV_HUB_LOGIN_URL }}
+          ORGLENS_JWT_DEV_HUB_USERNAME: ${{ secrets.ORGLENS_DEV_HUB_USERNAME }}
+          ORGLENS_JWT_DEV_HUB_CLIENT_ID: ${{ secrets.ORGLENS_DEV_HUB_CLIENT_ID }}
+          ORGLENS_JWT_DEV_HUB_KEY: ${{ secrets.ORGLENS_DEV_HUB_JWT_KEY }}
+          SF_USE_GENERIC_UNIX_KEYCHAIN: 'true'
+        run: node --no-warnings packages/engine/test/live/describe-standard.ts "$RUNNER_TEMP/standard-model/model.json"
+      # The model leaves the run as an artifact, kept for 7 days (Q8 of the plan of the gate). The step before printed
+      # its SHA-256. This step gets no secret.
+      - name: Keep the standard model
+        if: ${{ !cancelled() && steps.standard.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: standard-model
+          path: ${{ runner.temp }}/standard-model/model.json
+          retention-days: 7
+          if-no-files-found: error

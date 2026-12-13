@@ -198,6 +198,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0183](0183-five-readings-that-the-two-codebases-showed-missing.md)                 | Five readings that the two codebases showed missing                                                                      | Accepted                                                               |            |
 | [0184](0184-a-reading-of-the-dependency-api-keeps-why-it-is-partial.md)             | A reading of the Dependency API keeps why it is partial                                                                  | Accepted                                                               |            |
 | [0185](0185-rows-the-org-filters-by-another-type-of-target.md)                      | Rows the org filters by another type of target                                                                           | Accepted                                                               |            |
+| [0186](0186-the-standard-model-is-taken-from-a-scratch-org.md)                      | The standard model is taken from a scratch org                                                                           | Accepted                                                               |            |
 
 ## Writing a record
 
