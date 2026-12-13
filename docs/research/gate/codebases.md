@@ -19,7 +19,7 @@ the public log of the run named.
 | 68 | `dev hub login` | `9046d44` | 12 Dec 2026 20:18 | The login to the Dev Hub with its key works, at API version 68.0. |
 | 69 | `codebases` | `e7ec691` | 12 Dec 2026 21:44 | Both scratch orgs were created, both codebases deployed with no error, both orgs were deleted. The cross-check missed 18 pairs of apex-recipes and 8 of nebula-logger. |
 | 70 | `codebases` | `ebfa0cf` | 12 Dec 2026 23:07 | The same, after record [0183](../../adr/0183-five-readings-that-the-two-codebases-showed-missing.md): the cross-check missed no pair of either. |
-| 71 | `codebases` | `cbb5105` | 13 Dec 2026 09:06 | The same as run 70, with every number of the cross-checks as there. The step now names what a partial reading may miss: of nebula-logger, only the classes were not read to their end. |
+| 71 | `codebases` | `cbb5105` | 13 Dec 2026 09:06 | The same as run 70, with every number of the cross-checks as there. The step now names what a partial reading may miss: of the types of the rows of nebula-logger that were read, only the classes were not read to their end. |
 
 Each scratch org was created through the signup the Salesforce library makes for its own command line
 (`PlatformCLI`), as record 0181 says, and was ready 16 to 27 seconds after the step logged in to the Dev Hub. It was
@@ -94,7 +94,7 @@ apart where its class leaves any relationship not followed, and the log does not
   commit that holds record [0184](../../adr/0184-a-reading-of-the-dependency-api-keeps-why-it-is-partial.md), the step
   prints it. Until then, pass mark (2) is met for nebula-logger for the types read to their end and for the 2,448 rows
   of the classes that were read, but not shown for the rows of the classes that may be missing, nor for a type of which
-  no row was read, which the reading does not name.
+  no row was read, which the reading does not name `[my reading]`.
 - **The pairs only the analysis has** are the same 3 and 19 in both runs, and are no part of the pass mark. They were
   not read one by one here. At least those from `MetadataTriggerHandler` of apex-recipes and from `LoggerSObjectHandler`
   of nebula-logger are of `Type.forName` with a name that a record of custom metadata holds `[my reading]`, which the

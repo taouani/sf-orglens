@@ -174,9 +174,17 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
     expect(stored([{ ...CUTS[0], total: 1.5 }])).toBeNull();
     expect(stored([{ ...CUTS[0], code: 7 }])).toBeNull();
     expect(stored([{ ...CUTS[0], query: { ...query(), from: 7 } }])).toBeNull();
+    // A type is read back only in the form a condition of the reading names one.
+    expect(stored([{ ...CUTS[0], query: { ...query(), to: "Apex' OR 'x" } }])).toBeNull();
     expect(stored([{ ...CUTS[0], query: { ...query(), notTo: null } }])).toBeNull();
     expect(stored([{ ...CUTS[0], query: null }])).toBeNull();
     expect(stored(['near-limit'])).toBeNull();
+    // A caller that hands no account leaves none: the reading does not say that nothing was cut off.
+    store.write(() => {
+      const handed: Parameters<typeof writeDependencies>[2] = { ...reading({ state: 'partial', cutOff: 5 }) };
+      writeDependencies(store, id, { ...handed, cuts: undefined }, T1);
+    });
+    expect(readDependencyReading(store, id)?.cuts).toBeNull();
     // The table takes only an array.
     expect(
       codeOf(() => {

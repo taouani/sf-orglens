@@ -202,7 +202,6 @@ const idsIn = (rows: readonly MockDependencyRow[], type: string): string[] => [
     rows.filter((row) => row['MetadataComponentType'] === type).map((row) => row['MetadataComponentId'] ?? ''),
   ),
 ];
-/** The rows of a reading, each as `type name > type name`, sorted. */
 /** What the condition of a query names, with nothing but `more` (decision record 0184). */
 const query = (more: Partial<DependencyQuery> = {}): DependencyQuery => ({
   from: null,
@@ -213,6 +212,7 @@ const query = (more: Partial<DependencyQuery> = {}): DependencyQuery => ({
   notComponents: 0,
   ...more,
 });
+/** The rows of a reading, each as `type name > type name`, sorted. */
 const pairs = (reading: DependencyReading): string[] =>
   reading.rows.map(({ from, to }) => `${from.type} ${from.name} > ${to.type} ${to.name}`).sort();
 const rowsFrom = (reading: DependencyReading, type: string): number =>
@@ -579,6 +579,9 @@ describe('reading the Dependency API', () => {
     const ids = idsIn(filters, 'LookupFilter');
     const counted = await read({ limits: { rowsPerQuery: 20, rounds: 1 }, idsOfType: () => ids });
     expect(counted).toMatchObject({ state: 'partial', cutOff: 1, disagreed: 0, failed: 0, unproven: 0 });
+    expect(counted.cuts).toEqual([
+      { why: 'near-limit', query: query({ notFrom: 17 }), rows: 10, total: 10, lacking: 0, code: null },
+    ]);
     expect(rowsFrom(counted, 'LookupFilter')).toBe(12);
     expect(restsOf(near)).toHaveLength(1);
     // With a rest after it, which shows nothing more, nothing is counted.
@@ -916,7 +919,7 @@ describe('reading the Dependency API', () => {
     const blind = await read({ limits: { rowsPerQuery: LIMIT } });
     expect(blind).toMatchObject({ state: 'partial', cutOff: 1, failed: 0 });
     expect(blind.cuts).toEqual([
-      { why: 'not-listed', query: query({ from: 'ApexClass', notTo: 1 }), rows: 7, total: 0, lacking: 7, code: null },
+      { why: 'not-listed', query: query({ from: 'ApexClass', notTo: 1 }), rows: 5, total: 0, lacking: 5, code: null },
     ]);
 
     // Where every row the type shows is to a standard object, no type is left out of the rest: the rest is the
@@ -1210,6 +1213,17 @@ describe('reading the Dependency API', () => {
     const reading = await read({ limits: { rowsPerQuery: LIMIT }, idsOfType: () => idsIn(rows, 'ApexClass') });
     // The pair of types is counted, once, and no group is taken as whole and counted beside it.
     expect(reading).toMatchObject({ state: 'partial', cutOff: 1, disagreed: 1, failed: 0, unproven: 0 });
+    // The groups of the pair count as the pair, with the rows of it that did not come again.
+    expect(reading.cuts).toEqual([
+      {
+        why: 'not-again',
+        query: query({ from: 'ApexClass', to: 'CustomField' }),
+        rows: 0,
+        total: 0,
+        lacking: 5,
+        code: null,
+      },
+    ]);
     // The query for every other class is not asked: what the groups gave says nothing.
     expect(dependencies.queries.some((soql) => soql.includes('MetadataComponentId NOT IN'))).toBe(false);
   });
@@ -1275,6 +1289,12 @@ describe('reading the Dependency API', () => {
     const reading = await read({ limits: { rowsPerQuery: LIMIT }, idsOfType: () => ids });
     // Both are near the limit. No answer shows that another one was cut off.
     expect(reading).toMatchObject({ state: 'partial', cutOff: 2, disagreed: 0, failed: 0 });
+    // Each group of one component that is at the limit, by the number of its ids.
+    const alone = query({ from: 'ApexClass', to: 'CustomField', components: 1 });
+    expect(reading.cuts).toEqual([
+      { why: 'near-limit', query: alone, rows: 5, total: 5, lacking: 0, code: null },
+      { why: 'near-limit', query: alone, rows: 5, total: 5, lacking: 0, code: null },
+    ]);
     expect(reading.rows).toHaveLength(10);
     // The rows of the two classes are in doubt, and those of the type as a whole are not (decision record 0179).
     expect(reading.scope).toMatchObject({ doubtful: ids.map((id) => id.slice(0, 15)).sort(), unproven: [] });
@@ -1288,6 +1308,7 @@ describe('reading the Dependency API', () => {
       idsOfType: () => ids.flatMap((id) => [id.slice(0, 15), id]),
     });
     expect(both).toMatchObject({ state: 'partial', cutOff: 2, disagreed: 0, failed: 0 });
+    expect(both.cuts).toEqual(reading.cuts);
     const named = mock.dependencies.queries.flatMap(
       (soql) => /MetadataComponentId IN \(([^)]*)\)$/.exec(soql)?.[1] ?? [],
     );
@@ -1851,6 +1872,12 @@ describe('reading the Dependency API', () => {
       // lack. The query of the type lacks it too, which leaves the type in doubt, and the rows kept lack the rows the org
       // gives of the two classes, which are in doubt for the next refresh. Each answer is counted.
       expect(reading).toMatchObject({ state: 'partial', cutOff: 3, disagreed: 3, failed: 0, kept: 9 });
+      // The rows kept are counted as one more answer, for the number of components they are of.
+      expect(reading.cuts).toEqual([
+        { why: 'lacking', query: query(), rows: 14, total: 14, lacking: 1, code: null },
+        { why: 'lacking', query: query({ components: 10 }), rows: 9, total: 0, lacking: 2, code: null },
+        { why: 'lacking', query: query({ from: 'ApexClass' }), rows: 12, total: 12, lacking: 1, code: null },
+      ]);
       expect(reading.scope.doubtful).toEqual([keptIds[0], keptIds[1]].map((id) => (id ?? '').slice(0, 15)).sort());
       expect(reading.scope.wholeTypes).not.toContain('ApexClass');
     });
@@ -1867,6 +1894,10 @@ describe('reading the Dependency API', () => {
       });
       // Its group lacks the stale row, so the groups say nothing, and it gives a row the rows kept lack.
       expect(reading).toMatchObject({ state: 'partial', cutOff: 2, disagreed: 2, failed: 0, kept: 10 });
+      expect(reading.cuts).toEqual([
+        { why: 'not-again', query: query({ from: 'ApexClass' }), rows: 3, total: 0, lacking: 1, code: null },
+        { why: 'lacking', query: query({ components: 10 }), rows: 10, total: 0, lacking: 1, code: null },
+      ]);
       expect(reading.scope.wholeTypes).not.toContain('ApexClass');
       expect(reading.scope.doubtful).toEqual([witness.slice(0, 15)]);
       expect(ofClasses().filter((where) => where.includes('NOT IN'))).toEqual([]);

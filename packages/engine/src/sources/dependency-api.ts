@@ -124,7 +124,8 @@ export interface DependencyReading {
 export interface DependencyCut {
   /**
    * - `near-limit`: the answer held half the limit of rows or more, or said it did, and no smaller part of it was asked
-   *   for: it named one component, or it was the last rest of the types.
+   *   for: it named one component, it asked for the components of a part that are not among the ids, or it was the last
+   *   rest of the types.
    * - `not-listed`: the answer was near the limit, and the org listed none of its components or not the one of a row of
    *   it, so that its rows could not be asked for per component.
    * - `not-again`: rows the answer gave did not come again with the queries for its groups of components, which count
@@ -137,16 +138,22 @@ export interface DependencyCut {
    */
   readonly why: 'near-limit' | 'not-listed' | 'not-again' | 'lacking' | 'unproven' | 'failed' | 'stopped';
   readonly query: DependencyQuery;
-  /** The rows the answer gave. */
+  /**
+   * The rows the answer gave. Of `not-listed`, the different rows known to be of its part; of `not-again` and
+   * `unproven`, the rows its groups of components gave; of `stopped`, 0.
+   */
   readonly rows: number;
-  /** The rows the answer said it has (`totalSize`), or 0. */
+  /** The rows the answer said it has (`totalSize`), or 0: always for `not-listed`, `not-again`, `unproven` and `stopped`. */
   readonly total: number;
   /**
-   * Of `lacking`, the rows other answers gave that it lacks; of `not-listed`, its rows of a component the org did not
-   * list; of `not-again`, the rows that did not come again. Otherwise 0.
+   * Of `lacking`, the rows other answers gave that it lacks; of `not-listed`, the different rows of a component the org
+   * did not list; of `not-again`, the different rows that did not come again. Otherwise 0.
    */
   readonly lacking: number;
-  /** The code of the failure of `failed` and `stopped`, else `null`. */
+  /**
+   * The code of the failure of the answer: of `failed` and `stopped`, and of an answer near the limit whose pages also
+   * broke off, such as `PAGES_LEFT`. Otherwise `null`.
+   */
   readonly code: string | null;
 }
 
@@ -449,7 +456,7 @@ export async function readDependencies(
   const cuts: DependencyCut[] = [];
   const cut = (
     why: DependencyCut['why'],
-    where: string,
+    where: string | DependencyQuery,
     numbers: {
       readonly rows?: number;
       readonly total?: number;
@@ -459,7 +466,7 @@ export async function readDependencies(
   ): void => {
     cuts.push({
       why,
-      query: queryOf(where),
+      query: typeof where === 'string' ? queryOf(where) : where,
       rows: numbers.rows ?? 0,
       total: numbers.total ?? 0,
       lacking: numbers.lacking ?? 0,
@@ -623,8 +630,10 @@ export async function readDependencies(
     if (toAsk.length === 0 || sample.some((row) => !known.has(component(row)))) {
       cutOff += 1;
       typesInDoubt.add(type);
-      const unknown = toAsk.length === 0 ? sample.length : sample.filter((row) => !known.has(component(row))).length;
-      cut('not-listed', part.where, { rows: sample.length, lacking: unknown });
+      // A row can be in the sample twice, as the answers of the part and of the whole type give the same rows.
+      const rowsOf = new Set(sample);
+      const unknown = toAsk.length === 0 ? rowsOf : new Set(sample.filter((row) => !known.has(component(row))));
+      cut('not-listed', part.where, { rows: rowsOf.size, lacking: unknown.size });
       return;
     }
     const groups: string[][] = [];
@@ -682,7 +691,7 @@ export async function readDependencies(
       cutOff += 1;
       disagreed += 1;
       typesInDoubt.add(type);
-      cut('not-again', part.where, { rows: came.size, lacking: sample.filter((row) => !came.has(row)).length });
+      cut('not-again', part.where, { rows: came.size, lacking: new Set(sample.filter((row) => !came.has(row))).size });
       return;
     }
     takeGroups();
@@ -835,7 +844,7 @@ export async function readDependencies(
    */
   const askKept = async (
     type: string,
-    of: { readonly ask: readonly string[]; readonly keep: readonly string[] },
+    ids: { readonly ask: readonly string[]; readonly keep: readonly string[] },
   ): Promise<void> => {
     const ofThisType = (row: DependencyRow): boolean => row.from.type === type;
     const ofType = await ask(`MetadataComponentType = '${type}'`);
@@ -843,12 +852,12 @@ export async function readDependencies(
       take(ofType, ofThisType, type);
       return;
     }
-    const kept = new Set(of.keep.map(short));
+    const kept = new Set(ids.keep.map(short));
     const keptOf = (id: string): DependencyRow[] =>
       keptRows
         .filter((row) => ofThisType(row) && short(row.from.id) === short(id))
         .map((row) => rows.get(identity(row)) ?? row);
-    const witness = [...of.keep].sort().find((id) => keptOf(id).length > 0);
+    const witness = [...ids.keep].sort().find((id) => keptOf(id).length > 0);
     // The rows the answer gave of the components it does not keep, among them any of a component the org did not list,
     // and those of the witness, which the groups have to give again.
     const sample = [
@@ -860,8 +869,8 @@ export async function readDependencies(
       return;
     }
     await askPerComponent({ where: `MetadataComponentType = '${type}'`, fits: ofThisType }, sample, type, {
-      ask: witness === undefined ? of.ask : [...of.ask, witness],
-      listed: [...of.ask, ...of.keep],
+      ask: witness === undefined ? ids.ask : [...ids.ask, witness],
+      listed: [...ids.ask, ...ids.keep],
     });
   };
 
@@ -897,8 +906,13 @@ export async function readDependencies(
         disagreed += 1;
         inDoubt(lacking);
         // The rows a refresh keeps are no query: their components are named by the number of them.
-        if (asked === null) cut('lacking', '', { rows: came.size, lacking: lacking.length });
-        else cut('lacking', asked.where, { ...of(asked), lacking: lacking.length });
+        if (asked === null) {
+          cut(
+            'lacking',
+            { ...queryOf(''), components: components?.size ?? 0 },
+            { rows: came.size, lacking: lacking.length },
+          );
+        } else cut('lacking', asked.where, { ...of(asked), lacking: lacking.length });
       }
     }
   };

@@ -40,7 +40,12 @@
  * or of Apex (`probe-org.ts`). Of a query of the Dependency API that
  * failed, a tool may show the condition: its three fields, the names of
  * metadata types, and the number of ids in the place of the ids
- * (`conditionForm` in `read-org.ts`). Of a version of a flow of the
+ * (`conditionForm` in `read-org.ts`). Of each query of the Dependency API
+ * that a reading of a scratch org did not take as whole, the step of a
+ * codebase may show why, the names of the metadata types its condition
+ * names, how many types and ids it names or leaves out, and the numbers
+ * of its answer (`cutLines` in `deploy-codebase.ts`, decision record
+ * 0184). Of a version of a flow of the
  * fixture project, a tool may show its number and its state, which is a
  * word of the Metadata API, where it has the form of a name
  * (`probe-org.ts`), and of a file the org hands out for such a version

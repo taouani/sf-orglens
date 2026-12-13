@@ -66,23 +66,26 @@ export function writeDependencies(
     reading.unproven,
     reading.code,
     JSON.stringify({ wholeTypes: scope.wholeTypes, doubtful: scope.doubtful, unproven: scope.unproven }),
-    JSON.stringify(
-      (reading.cuts ?? []).map(({ why, query, rows, total, lacking, code }) => ({
-        why,
-        query: {
-          from: query.from,
-          notFrom: query.notFrom,
-          to: query.to,
-          notTo: query.notTo,
-          components: query.components,
-          notComponents: query.notComponents,
-        },
-        rows,
-        total,
-        lacking,
-        code,
-      })),
-    ),
+    // A caller that hands no account leaves none, rather than one that says that nothing was cut off.
+    reading.cuts === undefined
+      ? null
+      : JSON.stringify(
+          reading.cuts.map(({ why, query, rows, total, lacking, code }) => ({
+            why,
+            query: {
+              from: query.from,
+              notFrom: query.notFrom,
+              to: query.to,
+              notTo: query.notTo,
+              components: query.components,
+              notComponents: query.notComponents,
+            },
+            rows,
+            total,
+            lacking,
+            code,
+          })),
+        ),
   );
   reading.rows.forEach(({ from, to }, seq) => {
     store.run(
@@ -137,6 +140,9 @@ const WHY: readonly DependencyCut['why'][] = [
   'stopped',
 ];
 
+/** A type as a condition of the reading names it. A query stored with anything else is not read back. */
+const TYPE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
+
 /** The queries a reading stored with why, or `null` where it stored none or ones this version cannot read. */
 function cutsOf(stored: unknown): DependencyCut[] | null {
   if (typeof stored !== 'string') return null;
@@ -147,6 +153,8 @@ function cutsOf(stored: unknown): DependencyCut[] | null {
     typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
   const name = (value: unknown): string | null | undefined =>
     value === null ? null : typeof value === 'string' ? value : undefined;
+  const type = (value: unknown): string | null | undefined =>
+    value === null ? null : typeof value === 'string' && TYPE_NAME.test(value) ? value : undefined;
   for (const one of parsed as unknown[]) {
     if (typeof one !== 'object' || one === null) return null;
     const cut = one as Record<string, unknown>;
@@ -154,8 +162,8 @@ function cutsOf(stored: unknown): DependencyCut[] | null {
     const query = cut['query'];
     if (typeof query !== 'object' || query === null) return null;
     const of = query as Record<string, unknown>;
-    const from = name(of['from']);
-    const to = name(of['to']);
+    const from = type(of['from']);
+    const to = type(of['to']);
     const notFrom = count(of['notFrom']);
     const notTo = count(of['notTo']);
     const components = count(of['components']);
