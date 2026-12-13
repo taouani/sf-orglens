@@ -46,8 +46,8 @@ export interface MockDependencies {
   /**
    * Set by a test to filter a row by another type of target than it writes: returns that type, or `undefined` for the
    * one it writes. Nebula-logger on a scratch org showed rows from Apex classes to `User` and other objects of the setup
-   * that a condition naming that type did not give, and a condition leaving it out did (decision record 0185). What
-   * Salesforce filters them by is not known.
+   * that a condition naming that type did not give. That a condition leaving it out gives them is what decision record
+   * 0185 expects, and was not seen. What Salesforce filters them by is not known.
    */
   filteredAs: ((row: MockDependencyRow) => string | undefined) | null;
   /**

@@ -590,7 +590,8 @@ export async function readDependencies(
       if (known === undefined) rows.set(id, row);
       return known ?? row;
     });
-    // Only a type built as a name can stand in a condition, so only such a row can be held against one.
+    // Only a type built as a name stands in a condition, so only a row of such a type can be spared by one. The store
+    // and the log take no other type either.
     const asWritten = targetCondition(where);
     if (asWritten !== null) {
       for (const row of kept) if (TYPE_NAME.test(row.to.type) && !asWritten(row.to.type)) notAsWritten.add(row);
@@ -925,8 +926,8 @@ export async function readDependencies(
    * answer asked for, and that the answer lacks, came with another query: the answer was cut off below half the
    * limit, or the org does not read a condition the way it is meant here, or it changed in between. The query is
    * counted, once. A row that the org gave to a query whose condition on the type of the target leaves it out is not
-   * held against a query with such a condition: the org filters it by another type than it writes, and nothing says
-   * which (decision record 0185). The queries without such a condition still have to give it.
+   * held against the query that names the type the row writes: the org filters it by another type, and nothing says
+   * which (decision record 0185). Every other query still has to give it, also a rest that leaves other types out.
    */
   const holdAgainstTheReading = (): void => {
     const all = [...rows.values()];
@@ -948,8 +949,11 @@ export async function readDependencies(
           : type !== null
             ? (ofType.get(type) ?? [])
             : all;
-      const onTarget = asked !== null && targetCondition(asked.where) !== null;
-      const lacking = among.filter((row) => fits(row) && !came.has(row) && !(onTarget && notAsWritten.has(row)));
+      // Only the query that names the type a row writes. A query that leaves other types out has to give it.
+      const named = asked === null ? null : queryOf(asked.where).to;
+      const lacking = among.filter(
+        (row) => fits(row) && !came.has(row) && !(row.to.type === named && notAsWritten.has(row)),
+      );
       if (lacking.length > 0) {
         cutOff += 1;
         disagreed += 1;

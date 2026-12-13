@@ -30,8 +30,10 @@ The last column counts the classes of `nebula-logger/core` at the pinned commit 
 also in a comment, which is more than the code that uses the object. Four types agree exactly, and the others come near
 `[my reading]`. The 90 rows lacking are also close to the 94 rows that, in every run, have an end that is no component
 the org listed. So Salesforce reports a reference from Apex to such an object of the setup with the type `User`, `Role`
-and so on, with an id of no component the org lists, and a condition `RefMetadataComponentType = 'User'` does not give
-that row. What Salesforce filters it by is not known. For a standard object it writes `StandardEntity`, and refuses a
+and so on, probably with an id of no component the org lists `[my reading]`, and a condition
+`RefMetadataComponentType = 'User'` does not give that row, which run 72 shows. What Salesforce filters it by is not
+known, and run 72 does not say which answer gave the rows: that the rest of the classes, which leaves `User` out by
+name, gives them is what this record expects, not what was seen. For a standard object it writes `StandardEntity`, and refuses a
 condition that names that type ([record 0069](0069-an-answer-below-the-limit-can-be-cut-off.md), run 11). Here it
 answers, with no row.
 
@@ -48,11 +50,12 @@ the same kind that no query gave would go unseen.
    `sources/dependency-api.ts`). Such a condition is `RefMetadataComponentType = 'T'` with another type, or
    `RefMetadataComponentType NOT IN (...)` with the row's type in the list, as the rest of a type writes it. Only a row
    whose type is built as a name counts, as only such a type stands in a condition.
-2. Where the reading holds its answers against the rows it read, a query with a condition on the type of the target is
-   not held against such a row: the query that names the type does not give it, and the one that leaves it out does.
-   Every other query is held against it as before, also the query for every row and the one for every row of a type.
-   A row that no such answer gave is held against every query, as before: where only an answer near the limit gave
-   it, the query that names its type still lacks it.
+2. Where the reading holds its answers against the rows it read, the query whose condition names the type the row
+   writes (`RefMetadataComponentType = 'T'`, alone or with ids) is not held against such a row: it does not give it,
+   and a query that leaves that type out does. Every other query is held against it as before: the query for every
+   row, and every rest of a type, also one whose list leaves other types out, since the type the org filters the row by
+   is in no list a query of the reader writes. A row that no such answer gave is held against every query, as before:
+   where only an answer near the limit gave it, the query that names its type still lacks it.
 3. The reading counts such rows per type of target, sorted by type. The snapshot keeps the counts as one JSON array in
    the column `not_as_written` of `snapshot_dependency_reading`, which migration 24 adds; a reading from before has none
    (`null`), and an array this version cannot read is read as none.
@@ -66,11 +69,16 @@ the same kind that no query gave would go unseen.
   not give them, the reading stays partial, and the same 9 queries are counted.
 - An org that filters a type of the component that refers by another type than it writes would still be counted as
   cut off. No org has shown that.
-- The rows to these objects are not compared: their target is no component the org listed. The analysis reads the same
-  objects in the code of the classes. Whether those references can be held against these rows is open.
+- The rows to these objects are not compared: their target is no component the org listed `[my reading]`. The analysis
+  reads the same objects in the code of the classes. Whether those references can be held against these rows is open.
 - `sources-dependency-api.test.ts` holds the reading against a mock org that filters rows to `User` as a standard
   object: it is whole where the rest gives them, counts the query that names `User` where no such answer gives the row,
-  still holds the query for every row against them, and counts no type that is not built as a name.
+  still holds the query for every row against them, and a first rest that leaves only other types out and lacks such a
+  row, and counts no row of a type that is not built as a name, which the org filters as a field.
   `sources-dependency-api-random.test.ts` holds that a reading of an org that filters every row by the type it writes
-  names none. `store-dependencies.test.ts` holds the column, and `live-codebase.test.ts` the line.
+  names none, and, of 60 orgs that cut nothing off unseen and filter the rows of one type of target as a standard
+  object, that no reading is whole and lacks a row, and that every row it counts is of that type: 20 of them are whole
+  with such rows. `store-dependencies.test.ts` holds the column, and `live-codebase.test.ts` the line.
+- SOQL compares a type without case, and the reader compares it as written. That is right as long as the org writes
+  each type in one case, as every run so far did.
 - The schema of the database is at version 24.

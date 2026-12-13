@@ -21,9 +21,9 @@
  * codebase came back, and the cross-check as the step "read" prints it of the fixture project (`crossCheckLines` of
  * `read-org.ts`). Where the reading of the Dependency API is partial, the types and the components whose rows may be
  * missing follow (`doubtLines`), and then, whole or partial, how many rows the org filters by another type of target
- * than it writes (`notAsWrittenLines`, decision record 0185). A component is named where every word of its name stands in the files of the codebase
- * (`codebaseNames`): the codebase is public, and a scratch org holds nothing else than it and what Salesforce gives
- * every org. Of any other component only how its name is built is shown, as for the test org.
+ * than it writes (`notAsWrittenLines`, decision record 0185). A component is named where every word of its name stands
+ * in the files of the codebase (`codebaseNames`): the codebase is public, and a scratch org holds nothing else than it
+ * and what Salesforce gives every org. Of any other component only how its name is built is shown, as for the test org.
  *
  * The step fails when the codebase is not at its commit, when the scratch org is not created, when the deploy or the
  * snapshot does not end well or in time, when the Dev Hub does not delete the org, when nothing was compared, and when the
