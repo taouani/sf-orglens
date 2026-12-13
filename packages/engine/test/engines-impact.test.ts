@@ -1096,6 +1096,9 @@ describe.each(DRIVERS)('the impact engine with $name', (driver) => {
     // A type the engine does not know by name is looked in when the snapshot has it.
     expect(codeOf(() => found('Logo'))).toBe('COMPONENT_NOT_FOUND');
     expect(found('Logo', ['StaticResource', 'CustomField'])).toBe(resource);
+    // A type of the snapshot that no key can hold is not looked in, and is no error.
+    expect(found('Logo', ['CustomObject.PilotAIGeneratedDescriptionEnrichment', 'StaticResource'])).toBe(resource);
+    expect(found('Thing__c.A__c', ['CustomObject.PilotAIGeneratedDescriptionEnrichment'])).toBe(A);
     expect(found('StaticResource:Logo')).toBe(resource);
     // Every type of the logic tier is one the engine knows (decision record 0101).
     expect(found('Approve')).toBe(permission);

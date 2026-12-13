@@ -1752,3 +1752,46 @@ describe('an impact question about a repository of a package project', () => {
     120_000,
   );
 });
+
+describe('a question about a repository whose files the Salesforce library reads as a type no key can hold', () => {
+  it('finds a component by its name alone, as before', async () => {
+    // Since version 13.15.0 the Salesforce library reads a file below `enrichments/aiGeneratedDescriptions` of an
+    // object as a component of the type `CustomObject.PilotAIGeneratedDescriptionEnrichment`, which no key can hold.
+    const root = temp.next();
+    const objects = join(root, 'billing', 'force-app', 'main', 'default', 'objects', 'Invoice__c');
+    mkdirSync(join(objects, 'fields'), { recursive: true });
+    mkdirSync(join(objects, 'enrichments', 'aiGeneratedDescriptions'), { recursive: true });
+    const xml = (type: string, body: string): string =>
+      `<?xml version="1.0" encoding="UTF-8"?>\n<${type} xmlns="http://soap.sforce.com/2006/04/metadata">\n${body}</${type}>\n`;
+    writeFileSync(
+      join(objects, 'Invoice__c.object-meta.xml'),
+      xml('CustomObject', '    <label>Invoice</label>\n    <pluralLabel>Invoices</pluralLabel>\n'),
+    );
+    writeFileSync(
+      join(objects, 'fields', 'Amount__c.field-meta.xml'),
+      xml('CustomField', '    <fullName>Amount__c</fullName>\n    <label>Amount</label>\n    <type>Number</type>\n'),
+    );
+    writeFileSync(
+      join(objects, 'enrichments', 'aiGeneratedDescriptions', 'Invoice__c.aigenerateddescription'),
+      'An invoice.\n',
+    );
+    writeFileSync(
+      join(root, 'billing', 'sfdx-project.json'),
+      '{"packageDirectories":[{"path":"force-app","default":true}],"sourceApiVersion":"62.0"}\n',
+    );
+    writeFileSync(
+      join(root, 'orglens.toml'),
+      'schema_version = 1\n[sources.billing]\nkind = "git"\nrepo = "billing"\n',
+    );
+    const workspace = await openWorkspace({ root, env: {} });
+    const report = await workspace.snapshot('billing');
+    expect(report.types.map((type) => type.type)).toContain('CustomObject.PilotAIGeneratedDescriptionEnrichment');
+    const answer = await workspace.impact('billing', 'Invoice__c.Amount__c');
+    expect(answer.component.key).toBe(buildKey({ type: 'CustomField', fullName: 'Invoice__c.Amount__c' }));
+    expect((await workspace.impact('billing', 'Invoice__c')).component.key).toBe(
+      buildKey({ type: 'CustomObject', fullName: 'Invoice__c' }),
+    );
+    // `orglens access` finds what it is asked about the same way.
+    expect((await workspace.access('billing', 'Invoice__c.Amount__c')).component.key).toBe(answer.component.key);
+  }, 60_000);
+});

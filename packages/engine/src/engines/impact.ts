@@ -872,6 +872,20 @@ function candidatesOfMembers(members: readonly GraphComponent[], type: string): 
 }
 
 /**
+ * Whether a key can hold a type. The Salesforce library has types that no key can hold, with a dot in their name such
+ * as `CustomObject.PilotAIGeneratedDescriptionEnrichment`: the analysis makes no component of them, so a name alone
+ * looks for none.
+ */
+function holdsKeys(type: string): boolean {
+  try {
+    canonicalType(type);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Every component a name fits, as `findComponent` reads the name, sorted by key. A name with a type is looked for
  * in that type only, and a key is the component it names.
  */
@@ -895,7 +909,7 @@ function candidatesOf(graph: SnapshotGraph, text: string, types: readonly string
       : [];
   }
   const candidates: NameFit[] = [];
-  for (const type of [...new Set([...types, ...KNOWN_TYPES])].sort(compareText)) {
+  for (const type of [...new Set([...types, ...KNOWN_TYPES])].filter(holdsKeys).sort(compareText)) {
     candidates.push(...one(graph.find(buildKey({ type, fullName: text }))));
   }
   const element = elementKeyOf(text);
