@@ -58,10 +58,12 @@ minutes. An interrupted run leaves its folders, and the next run removes such fo
 pnpm run build                      # it needs the built command line
 pnpm run bench:compare              # two orgs of factor 2, each comparison run 3 times
 pnpm run bench:compare 1 --runs 5   # two orgs of the size of Phase 0, 5 runs
+pnpm run bench:compare 2 --targets  # also the impact question and the analysis of the first org
 pnpm run bench:compare 2 --out result.json
 ```
 
-A run of factor 2 takes about six minutes, and at most about 420 MiB in the temporary folder while it runs. An
+A run of factor 2 takes about six minutes, and at most about 420 MiB in the temporary folder while it runs. With
+`--targets` it takes about four minutes more. An
 interrupted run leaves its folder, and the next run removes such folders once they are an hour old. `--runs` sets how
 often each comparison is run, by the engine and as each command.
 
@@ -161,6 +163,18 @@ runs from the source of the engine, and the command from its build: the script w
 newer than the build. It prints the files that differ, the components the comparison counts by type, and
 the size of the JSON.
 
+With `--targets` it also measures, after the comparisons, the other targets of record
+[0037](../docs/adr/0037-performance-targets.md) that it can on `a` (work package 6 of the
+[plan of the correctness gate](../docs/plans/correctness-gate.md)), and counts its components as an org lists them, a
+top-level component or a field (record [0146](../docs/adr/0146-the-components-of-the-targets-are-counted-as-the-org-lists-them.md)):
+
+- `orglens impact` run as a command, with `--json` and as text, from the field that most references of the generator
+  point at and from an ordinary one, the one in the middle of the fields that something refers to, by how many do, as
+  `store.mjs` chooses them, with the time, the most memory, the number of results and the size of the answer;
+- `orglens analyse a`, which analyses the files of `a` with the engine in place of the analysis of the generator, with
+  its time, its most memory, and the components, references and issues of the analysis. It comes last, since it
+  replaces what the impact questions read.
+
 ## Limits
 
 The org is synthetic. A real org can have many more references, above all if permission grants are stored as
@@ -172,7 +186,8 @@ returns rows as objects and checks every value, so reading many rows through it 
 `corpora.mjs` measures folders on a disk and no org. The memory it gives is that of the whole process, not of the
 heap alone. The files of `compare.mjs` are short and alike, few of them are read by the comparison in the case of one
 percent, and the analysis is that of the generator, not of the engine: an org of the same size can hold larger files,
-other types and more references.
+other types and more references. The files name few of the references of the generator, so the analysis of the engine
+that `--targets` times finds few references in them: it reads files of the size of an org, not an org's references.
 The numbers of `bench.mjs` are in
 [docs/research/phase-0/store-benchmark.md](../docs/research/phase-0/store-benchmark.md), those of `store.mjs` in
 [docs/research/phase-1/store-benchmark.md](../docs/research/phase-1/store-benchmark.md), those of `compare.mjs` in
