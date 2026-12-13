@@ -55,7 +55,7 @@ import type { OrgSource } from '../../src/core/config/config.ts';
 import { buildKey, parseKey } from '../../src/core/keys.ts';
 import { loadCore, loadSourceLibrary } from '../../src/sources/library.ts';
 import { connectToOrg, type OrgSession } from '../../src/sources/org.ts';
-import type { DependencyRow, FlowVersionIds } from '../../src/sources/dependency-api.ts';
+import type { DependencyCut, DependencyRow, FlowVersionIds } from '../../src/sources/dependency-api.ts';
 import {
   readDependencyReading,
   readDependencyRows,
@@ -242,6 +242,8 @@ export function codebaseWords(codebase: Codebase): Set<string> {
 
 /** The most components of the codebase that the lines of what may be missing name. */
 const DOUBTFUL_NAMED = 20;
+/** The most queries not taken as whole that the lines of what may be missing describe. */
+const CUTS_SHOWN = 40;
 
 /**
  * Where the reading of the Dependency API is partial, what of it may be missing (decision record 0179 keeps it with
@@ -250,11 +252,12 @@ const DOUBTFUL_NAMED = 20;
  * rows of a component the org did not list may be missing. A type read to its end can still hold such a component. The
  * snapshot names no type of which no row was read, so the lines say that such a type can lack rows too. A component is
  * found by the id the org listed it with, and a flow also by the id of each of its versions, as the reading asks for
- * those. A whole reading gives nothing.
+ * those. Then each query the reading did not take as whole, with why and what its condition names (decision record
+ * 0184). A whole reading gives nothing.
  */
 export function doubtLines(
   log: PublicLog,
-  reading: Pick<StoredDependencyReading, 'state' | 'scope'>,
+  reading: Pick<StoredDependencyReading, 'state' | 'scope' | 'cuts'>,
   rows: readonly DependencyRow[],
   listed: readonly ListedId[],
   flows: readonly FlowVersionIds[],
@@ -310,6 +313,51 @@ export function doubtLines(
       `Types whose rows of a component the org did not list may be missing: ${reading.scope.unproven.map(shown).join(', ')}.`,
     );
   }
+  lines.push(...cutLines(log, reading.cuts));
+  return lines;
+}
+
+/** What each reason of a query that was not taken as whole means, for the lines of the step (decision record 0184). */
+const WHY_SHOWN: Readonly<Record<DependencyCut['why'], string>> = {
+  'near-limit': 'near the limit, with no smaller part asked',
+  'not-listed': 'near the limit, of a component the org did not list',
+  'not-again': 'its rows did not come again per component',
+  lacking: 'another answer gave rows it lacks',
+  unproven: 'asked per component, for more than one query names',
+  failed: 'failed',
+  stopped: 'the reading stopped at it',
+};
+
+/** The queries a reading did not take as whole, each with why, by the types its condition names and its numbers. */
+export function cutLines(log: PublicLog, cuts: readonly DependencyCut[] | null): string[] {
+  if (cuts === null) return ['The snapshot keeps no account of why its queries were not taken as whole.'];
+  if (cuts.length === 0) return [];
+  const shown = (type: string): string => log.name(type) ?? '(a type that is not shown)';
+  const lines = [`Queries not taken as whole: ${String(cuts.length)}.`];
+  for (const { why, query, rows, total, lacking, code } of cuts.slice(0, CUTS_SHOWN)) {
+    const from =
+      query.from !== null
+        ? `from ${shown(query.from)}`
+        : query.notFrom > 0
+          ? `from every type but ${String(query.notFrom)}`
+          : 'from every type';
+    const to =
+      query.to !== null ? ` to ${shown(query.to)}` : query.notTo > 0 ? ` to every type but ${String(query.notTo)}` : '';
+    const ids =
+      query.components > 0
+        ? `, ${plural(query.components, 'component', 'components')} by id`
+        : query.notComponents > 0
+          ? `, all but ${plural(query.notComponents, 'component', 'components')} by id`
+          : '';
+    const numbers = [
+      plural(rows, 'row', 'rows'),
+      ...(total > 0 ? [`said ${String(total)}`] : []),
+      ...(lacking > 0 ? [`lacks ${String(lacking)}`] : []),
+      ...(code === null ? [] : [`code ${log.code(code) ?? '(a code that is not shown)'}`]),
+    ];
+    lines.push(`- ${WHY_SHOWN[why]}  ${from}${to}${ids}: ${numbers.join(', ')}.`);
+  }
+  if (cuts.length > CUTS_SHOWN) lines.push(`And ${String(cuts.length - CUTS_SHOWN)} more.`);
   return lines;
 }
 

@@ -110,6 +110,84 @@ export interface DependencyReading {
    * to keep, and the org answered no query, so that it kept none and its scope names nothing.
    */
   readonly kept: number | null;
+  /**
+   * Each query that `cutOff`, `failed` and `unproven` count, with why, in the order the reading met them (decision
+   * record 0184). A whole reading has none.
+   */
+  readonly cuts: readonly DependencyCut[];
+}
+
+/**
+ * A query whose answer the reading did not take as whole, and why (decision record 0184). It is described by what its
+ * condition names, never by an id, so that it says where a reading of an org is partial without naming a component.
+ */
+export interface DependencyCut {
+  /**
+   * - `near-limit`: the answer held half the limit of rows or more, or said it did, and no smaller part of it was asked
+   *   for: it named one component, it asked for the components of a part that are not among the ids, or it was the last
+   *   rest of the types.
+   * - `not-listed`: the answer was near the limit, and the org listed none of its components or not the one of a row of
+   *   it, so that its rows could not be asked for per component.
+   * - `not-again`: rows the answer gave did not come again with the queries for its groups of components, which count
+   *   as this one.
+   * - `lacking`: the answer was taken as whole, and another answer gave rows its query asked for that it lacks.
+   * - `unproven`: its rows were asked for per component, for more components than one query names, so the rows of a
+   *   component the org did not list were not asked for.
+   * - `failed`: the org did not answer it, with `code`.
+   * - `stopped`: the reading stopped at it, with `code`, and did not ask the queries after it.
+   */
+  readonly why: 'near-limit' | 'not-listed' | 'not-again' | 'lacking' | 'unproven' | 'failed' | 'stopped';
+  readonly query: DependencyQuery;
+  /**
+   * The rows the answer gave. Of `not-listed`, the different rows known to be of its part; of `not-again` and
+   * `unproven`, the rows its groups of components gave; of `stopped`, 0.
+   */
+  readonly rows: number;
+  /** The rows the answer said it has (`totalSize`), or 0: always for `not-listed`, `not-again`, `unproven` and `stopped`. */
+  readonly total: number;
+  /**
+   * Of `lacking`, the rows other answers gave that it lacks; of `not-listed`, the different rows of a component the org
+   * did not list; of `not-again`, the different rows that did not come again. Otherwise 0.
+   */
+  readonly lacking: number;
+  /**
+   * The code of the failure of the answer: of `failed` and `stopped`, and of an answer near the limit whose pages also
+   * broke off, such as `PAGES_LEFT`. Otherwise `null`.
+   */
+  readonly code: string | null;
+}
+
+/** What the condition of a query of the Dependency API names, without an id (decision record 0184). */
+export interface DependencyQuery {
+  /** The type of the components that refer, where it names one. */
+  readonly from: string | null;
+  /** How many types of the components that refer it leaves out by name. */
+  readonly notFrom: number;
+  /** The type of the components referred to, where it names one. */
+  readonly to: string | null;
+  /** How many types of the components referred to it leaves out by name. */
+  readonly notTo: number;
+  /** How many components that refer it names by id. */
+  readonly components: number;
+  /** How many components that refer it leaves out by id. */
+  readonly notComponents: number;
+}
+
+/** What the condition of a query names: the forms the reading writes, each read once (decision record 0184). */
+export function queryOf(where: string): DependencyQuery {
+  const one = (field: string): string | null => new RegExp(`(?:^| AND )${field} = '([^']*)'`).exec(where)?.[1] ?? null;
+  const count = (field: string, not: boolean): number => {
+    const list = new RegExp(`(?:^| AND )${field} ${not ? 'NOT IN' : 'IN'} \\(([^)]*)\\)`).exec(where)?.[1];
+    return list === undefined ? 0 : list.split(',').length;
+  };
+  return {
+    from: one('MetadataComponentType'),
+    notFrom: count('MetadataComponentType', true),
+    to: one('RefMetadataComponentType'),
+    notTo: count('RefMetadataComponentType', true),
+    components: count('MetadataComponentId', false),
+    notComponents: count('MetadataComponentId', true),
+  };
 }
 
 /**
@@ -268,6 +346,8 @@ interface Page {
 
 /** What one query gave. */
 interface Asked {
+  /** The condition of the query, or `''` for every row. */
+  readonly where: string;
   /** The rows of the answer. A row that two answers give is the same object in both. */
   readonly rows: DependencyRow[];
   /**
@@ -284,6 +364,8 @@ interface Asked {
  * to hold every row of the reading that its query asked for, whichever query gave that row (decision record 0069).
  */
 interface Whole {
+  /** The answer, or `null` for the rows a refresh keeps, which are no answer. */
+  readonly asked: Asked | null;
   /** The rows it gave. */
   readonly came: ReadonlySet<DependencyRow>;
   /** Whether a row is one its query asked for. */
@@ -327,9 +409,12 @@ const quoted = (values: Iterable<string>): string => [...values].map((value) => 
 /** The stop of a reading: the org cannot be asked any further. */
 class Stopped extends Error {
   readonly failure: MetadataRequestError;
-  constructor(failure: MetadataRequestError) {
+  /** The condition of the query the reading stopped at. */
+  readonly where: string;
+  constructor(failure: MetadataRequestError, where: string) {
     super(failure.message);
     this.failure = failure;
+    this.where = where;
   }
 }
 
@@ -367,6 +452,33 @@ export async function readDependencies(
   const doubtful = new Set<string>();
   /** The types whose rows of a component the org did not list may be missing. */
   const unprovenTypes = new Set<string>();
+  /** Each query that is counted above, with why (decision record 0184). */
+  const cuts: DependencyCut[] = [];
+  const cut = (
+    why: DependencyCut['why'],
+    where: string | DependencyQuery,
+    numbers: {
+      readonly rows?: number;
+      readonly total?: number;
+      readonly lacking?: number;
+      readonly code?: string | null;
+    } = {},
+  ): void => {
+    cuts.push({
+      why,
+      query: typeof where === 'string' ? queryOf(where) : where,
+      rows: numbers.rows ?? 0,
+      total: numbers.total ?? 0,
+      lacking: numbers.lacking ?? 0,
+      code: numbers.code ?? null,
+    });
+  };
+  /** The numbers of an answer, for `cut`. */
+  const of = (asked: Asked): { rows: number; total: number; code: string | null } => ({
+    rows: asked.rows.length,
+    total: asked.total,
+    code: asked.failure === null ? null : (asked.failure.code ?? 'NO_CODE'),
+  });
   const keptRows = options.keep?.rows ?? [];
   for (const row of keptRows) rows.set(identity(row), row);
   /** The rows an answer of the org gave, by their identity. */
@@ -453,9 +565,9 @@ export async function readDependencies(
         failure.kind === 'session' ||
         (failure.kind === 'unreachable' && (failure.code !== 'TIMEOUT' || timeouts >= limits.timeoutsInARow)) ||
         (answered === 0 && refusedAtStart >= limits.refusalsAtStart);
-      if (stops) throw new Stopped(failure);
+      if (stops) throw new Stopped(failure, where);
     }
-    return { rows: kept, total, failure };
+    return { where, rows: kept, total, failure };
   };
 
   /**
@@ -485,7 +597,7 @@ export async function readDependencies(
         else if (type !== null) typesInDoubt.add(type);
         else for (const row of lacking) doubtful.add(row.from.id.slice(0, 15));
       });
-    taken.push({ came: new Set(asked.rows), fits, type, components, inDoubt: doubt });
+    taken.push({ asked, came: new Set(asked.rows), fits, type, components, inDoubt: doubt });
   };
 
   /**
@@ -518,6 +630,10 @@ export async function readDependencies(
     if (toAsk.length === 0 || sample.some((row) => !known.has(component(row)))) {
       cutOff += 1;
       typesInDoubt.add(type);
+      // A row can be in the sample twice, as the answers of the part and of the whole type give the same rows.
+      const rowsOf = new Set(sample);
+      const unknown = toAsk.length === 0 ? rowsOf : new Set(sample.filter((row) => !known.has(component(row))));
+      cut('not-listed', part.where, { rows: rowsOf.size, lacking: unknown.size });
       return;
     }
     const groups: string[][] = [];
@@ -545,6 +661,7 @@ export async function readDependencies(
             cutOff += 1;
             lacking = true;
             for (const id of group) doubtful.add(id.slice(0, 15));
+            cut('near-limit', asked.where, of(asked));
           } else {
             groups.unshift(group.slice(0, Math.ceil(group.length / 2)), group.slice(Math.ceil(group.length / 2)));
           }
@@ -552,6 +669,7 @@ export async function readDependencies(
           failed += 1;
           lacking = true;
           for (const id of group) doubtful.add(id.slice(0, 15));
+          cut('failed', asked.where, of(asked));
           // An org that refuses the first group refuses the way of asking, and every other group with it.
           if (groupsAnswered === 0) {
             typesInDoubt.add(type);
@@ -573,6 +691,7 @@ export async function readDependencies(
       cutOff += 1;
       disagreed += 1;
       typesInDoubt.add(type);
+      cut('not-again', part.where, { rows: came.size, lacking: new Set(sample.filter((row) => !came.has(row))).size });
       return;
     }
     takeGroups();
@@ -581,12 +700,18 @@ export async function readDependencies(
     if (ids.length > limits.idsPerQuery) {
       unproven += 1;
       unprovenTypes.add(type);
+      cut('unproven', part.where, { rows: came.size });
       return;
     }
     const others = await ask(`${part.where} AND MetadataComponentId NOT IN (${quoted(ids)})`);
     if (nearLimit(others) || others.failure !== null) {
-      if (nearLimit(others)) cutOff += 1;
-      else failed += 1;
+      if (nearLimit(others)) {
+        cutOff += 1;
+        cut('near-limit', others.where, of(others));
+      } else {
+        failed += 1;
+        cut('failed', others.where, of(others));
+      }
       unprovenTypes.add(type);
     } else {
       take(
@@ -660,6 +785,7 @@ export async function readDependencies(
           done.add(target);
           failed += 1;
           typesInDoubt.add(type);
+          cut('failed', asked.where, of(asked));
         }
       }
       // After the last rest, the types of target it showed were asked for by name, and the rest is not asked for
@@ -699,6 +825,7 @@ export async function readDependencies(
         } else {
           failed += 1;
           typesInDoubt.add(type);
+          cut('failed', others.where, of(others));
         }
         return;
       }
@@ -717,7 +844,7 @@ export async function readDependencies(
    */
   const askKept = async (
     type: string,
-    of: { readonly ask: readonly string[]; readonly keep: readonly string[] },
+    ids: { readonly ask: readonly string[]; readonly keep: readonly string[] },
   ): Promise<void> => {
     const ofThisType = (row: DependencyRow): boolean => row.from.type === type;
     const ofType = await ask(`MetadataComponentType = '${type}'`);
@@ -725,12 +852,12 @@ export async function readDependencies(
       take(ofType, ofThisType, type);
       return;
     }
-    const kept = new Set(of.keep.map(short));
+    const kept = new Set(ids.keep.map(short));
     const keptOf = (id: string): DependencyRow[] =>
       keptRows
         .filter((row) => ofThisType(row) && short(row.from.id) === short(id))
         .map((row) => rows.get(identity(row)) ?? row);
-    const witness = [...of.keep].sort().find((id) => keptOf(id).length > 0);
+    const witness = [...ids.keep].sort().find((id) => keptOf(id).length > 0);
     // The rows the answer gave of the components it does not keep, among them any of a component the org did not list,
     // and those of the witness, which the groups have to give again.
     const sample = [
@@ -742,8 +869,8 @@ export async function readDependencies(
       return;
     }
     await askPerComponent({ where: `MetadataComponentType = '${type}'`, fits: ofThisType }, sample, type, {
-      ask: witness === undefined ? of.ask : [...of.ask, witness],
-      listed: [...of.ask, ...of.keep],
+      ask: witness === undefined ? ids.ask : [...ids.ask, witness],
+      listed: [...ids.ask, ...ids.keep],
     });
   };
 
@@ -766,7 +893,7 @@ export async function readDependencies(
       add(ofType, row.from.type, row);
       add(ofComponent, row.from.id.slice(0, 15), row);
     }
-    for (const { came, fits, type, components, inDoubt } of taken) {
+    for (const { asked, came, fits, type, components, inDoubt } of taken) {
       const among =
         components !== null
           ? [...components].flatMap((id) => ofComponent.get(id) ?? [])
@@ -778,6 +905,14 @@ export async function readDependencies(
         cutOff += 1;
         disagreed += 1;
         inDoubt(lacking);
+        // The rows a refresh keeps are no query: their components are named by the number of them.
+        if (asked === null) {
+          cut(
+            'lacking',
+            { ...queryOf(''), components: components?.size ?? 0 },
+            { rows: came.size, lacking: lacking.length },
+          );
+        } else cut('lacking', asked.where, { ...of(asked), lacking: lacking.length });
       }
     }
   };
@@ -797,6 +932,7 @@ export async function readDependencies(
       if (keep !== undefined && keep.components.length > 0) {
         const components = new Set(keep.components);
         taken.push({
+          asked: null,
           came: new Set(keptRows.map((row) => rows.get(identity(row)) ?? row)),
           fits: (row) => components.has(row.from.id.slice(0, 15)),
           type: null,
@@ -831,10 +967,14 @@ export async function readDependencies(
         if (nearLimit(others)) {
           // Its rows cannot be asked for in a smaller part than the types it shows. With no type to ask for, or
           // no rest after this one, nothing shows what it left out.
-          if (types.length === 0 || round === limits.rounds - 1) cutOff += 1;
+          if (types.length === 0 || round === limits.rounds - 1) {
+            cutOff += 1;
+            cut('near-limit', others.where, of(others));
+          }
         } else if (others.failure !== null) {
           // Without this answer, a type that no row shows stays unseen.
           failed += 1;
+          cut('failed', others.where, of(others));
           break;
         } else take(others, (row) => !out.has(row.from.type), null);
         if (types.length === 0) break;
@@ -843,6 +983,7 @@ export async function readDependencies(
       if (!(error instanceof Stopped)) throw error;
       // What stopped the reading left the rows of every query that was not asked out.
       failed += 1;
+      cut('stopped', error.where, { code: error.failure.code ?? 'NO_CODE' });
     }
     holdAgainstTheReading();
   } finally {
@@ -875,6 +1016,7 @@ export async function readDependencies(
             unproven: sorted(unprovenTypes),
           },
     kept: options.keep === undefined ? 0 : answered === 0 ? null : keptRows.length,
+    cuts,
   };
 }
 

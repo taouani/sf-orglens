@@ -196,6 +196,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0181](0181-the-live-org-workflow-logs-in-to-the-dev-hub.md)                        | The live-org workflow logs in to the Dev Hub                                                                             | Accepted                                                               |            |
 | [0182](0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md)    | The live-org workflow cross-checks two codebases on scratch orgs                                                         | Accepted                                                               |            |
 | [0183](0183-five-readings-that-the-two-codebases-showed-missing.md)                 | Five readings that the two codebases showed missing                                                                      | Accepted                                                               |            |
+| [0184](0184-a-reading-of-the-dependency-api-keeps-why-it-is-partial.md)             | A reading of the Dependency API keeps why it is partial                                                                  | Accepted                                                               |            |
 
 ## Writing a record
 

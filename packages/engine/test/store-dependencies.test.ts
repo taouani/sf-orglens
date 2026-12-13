@@ -4,7 +4,13 @@
  */
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { DependencyReading, DependencyRow, FlowVersionIds } from '../src/sources/dependency-api.ts';
+import type {
+  DependencyCut,
+  DependencyQuery,
+  DependencyReading,
+  DependencyRow,
+  FlowVersionIds,
+} from '../src/sources/dependency-api.ts';
 import { readAnalysis, writeAnalysis } from '../src/store/analysis.ts';
 import {
   readDependencyReading,
@@ -51,8 +57,43 @@ const reading = (more: Partial<DependencyReading> = {}): DependencyReading => ({
   code: null,
   scope: { wholeTypes: ['ApexClass', 'CustomField'], doubtful: [], unproven: [] },
   kept: 0,
+  cuts: [],
   ...more,
 });
+
+/** What the condition of a query names, with nothing but `more`. */
+const query = (more: Partial<DependencyQuery> = {}): DependencyQuery => ({
+  from: null,
+  notFrom: 0,
+  to: null,
+  notTo: 0,
+  components: 0,
+  notComponents: 0,
+  ...more,
+});
+
+/** Queries a reading did not take as whole, one of each kind of condition (decision record 0184). */
+const CUTS: DependencyCut[] = [
+  {
+    why: 'lacking',
+    query: query({ from: 'ApexClass', to: 'CustomField' }),
+    rows: 12,
+    total: 12,
+    lacking: 2,
+    code: null,
+  },
+  {
+    why: 'near-limit',
+    query: query({ from: 'ApexClass', components: 1 }),
+    rows: 1000,
+    total: 1000,
+    lacking: 0,
+    code: null,
+  },
+  { why: 'failed', query: query({ notFrom: 3 }), rows: 0, total: 0, lacking: 0, code: 'TIMEOUT' },
+  { why: 'not-listed', query: query({ from: 'ApexClass', notTo: 2 }), rows: 1500, total: 0, lacking: 1, code: null },
+  { why: 'unproven', query: query({ from: 'Flow', notComponents: 250 }), rows: 900, total: 0, lacking: 0, code: null },
+];
 
 describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name', (driver) => {
   const temp = tempDirs();
@@ -91,6 +132,7 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
           unproven: 3,
           code: 'TIMEOUT',
           scope: { wholeTypes: ['CustomField'], doubtful: ['01pxx0000000001'], unproven: ['ApexClass'] },
+          cuts: CUTS,
         }),
         T1,
       );
@@ -106,8 +148,49 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
       rows: 3,
       // Of which components the rows were read whole, for a refresh (decision record 0179).
       scope: { wholeTypes: ['CustomField'], doubtful: ['01pxx0000000001'], unproven: ['ApexClass'] },
+      // Why each query was not taken as whole, in the order of the reading (decision record 0184).
+      cuts: CUTS,
     });
     expect(readDependencyRows(store, id)).toEqual(ROWS);
+    store.close();
+  });
+
+  it('reads no account of why queries were not taken as whole that it cannot read', () => {
+    const store = open();
+    const id = snapshot(store);
+    store.write(() => {
+      writeDependencies(store, id, reading({ state: 'partial', cutOff: 5, cuts: CUTS }), T1);
+    });
+    const stored = (cuts: unknown): unknown => {
+      store.write(() => {
+        store.run('UPDATE snapshot_dependency_reading SET cuts = ? WHERE snapshot_id = ?', JSON.stringify(cuts), id);
+      });
+      return readDependencyReading(store, id)?.cuts;
+    };
+    expect(stored(CUTS)).toEqual(CUTS);
+    // A reason, a number or a name this version does not know: the account is not read, rather than read in part.
+    expect(stored([{ ...CUTS[0], why: 'odd' }])).toBeNull();
+    expect(stored([{ ...CUTS[0], rows: -1 }])).toBeNull();
+    expect(stored([{ ...CUTS[0], total: 1.5 }])).toBeNull();
+    expect(stored([{ ...CUTS[0], code: 7 }])).toBeNull();
+    expect(stored([{ ...CUTS[0], query: { ...query(), from: 7 } }])).toBeNull();
+    // A type is read back only in the form a condition of the reading names one.
+    expect(stored([{ ...CUTS[0], query: { ...query(), to: "Apex' OR 'x" } }])).toBeNull();
+    expect(stored([{ ...CUTS[0], query: { ...query(), notTo: null } }])).toBeNull();
+    expect(stored([{ ...CUTS[0], query: null }])).toBeNull();
+    expect(stored(['near-limit'])).toBeNull();
+    // A caller that hands no account leaves none: the reading does not say that nothing was cut off.
+    store.write(() => {
+      const handed: Parameters<typeof writeDependencies>[2] = { ...reading({ state: 'partial', cutOff: 5 }) };
+      writeDependencies(store, id, { ...handed, cuts: undefined }, T1);
+    });
+    expect(readDependencyReading(store, id)?.cuts).toBeNull();
+    // The table takes only an array.
+    expect(
+      codeOf(() => {
+        stored({ why: 'lacking' });
+      }),
+    ).toBe('STORE_FAILED');
     store.close();
   });
 
@@ -151,6 +234,7 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
       code: 'INVALID_TYPE',
       rows: 0,
       scope: { wholeTypes: ['ApexClass', 'CustomField'], doubtful: [], unproven: [] },
+      cuts: [],
     });
     // A state the table does not know is refused by it.
     expect(
@@ -365,8 +449,14 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
 
     const store = openStore({ path, driver });
     expect(store.migrated).toEqual({ from: 10, to: MIGRATIONS.length });
-    // A reading from before migration 22 says nothing of which rows it read whole (decision record 0179).
-    expect(readDependencyReading(store, id)).toMatchObject({ state: 'whole', rows: ROWS.length, scope: null });
+    // A reading from before migration 22 says nothing of which rows it read whole (decision record 0179), nor, before
+    // migration 23, why a query was not taken as whole (decision record 0184).
+    expect(readDependencyReading(store, id)).toMatchObject({
+      state: 'whole',
+      rows: ROWS.length,
+      scope: null,
+      cuts: null,
+    });
     // A snapshot taken before decision record 0078 keeps the active and the latest version, and no other one.
     expect(readFlowVersionIds(store, id)).toEqual([before]);
     expect(readDependencyRows(store, id)).toEqual(ROWS);

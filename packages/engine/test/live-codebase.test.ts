@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { DependencyRow } from '../src/sources/dependency-api.ts';
+import type { DependencyCut, DependencyQuery, DependencyRow } from '../src/sources/dependency-api.ts';
 import type { OrgSession } from '../src/sources/org.ts';
 import type { ListedId } from '../src/store/dependencies.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
@@ -29,6 +29,7 @@ import {
   codebaseWords,
   createScratchOrg,
   crossCheckCodebase,
+  cutLines,
   definitionLine,
   doubtLines,
   removeScratchOrg,
@@ -321,17 +322,17 @@ describe('the codebases the step deploys', () => {
       ],
       unproven: ['Flow'],
     };
-    expect(doubtLines(log, { state: 'partial', scope }, rows, listed, flows, named)).toEqual([
+    expect(doubtLines(log, { state: 'partial', scope, cuts: [] }, rows, listed, flows, named)).toEqual([
       'Types not read to their end, with the rows read of each: ApexClass (2 rows), Flow (1 row), (a type that is not shown) (1 row). A type of which no row was read is not named here, and can lack rows too.',
       'Components whose rows may be missing, as an answer for them alone was cut off or failed: 5, of which 3 of the codebase made-up: ApexClass:lamp, ApexPage:wick, Flow:lamp_flow, and 2 not of it or not listed.',
       'Types whose rows of a component the org did not list may be missing: Flow.',
     ]);
     // Without the versions of the flow, its two ids are of no listed component.
-    expect(doubtLines(log, { state: 'partial', scope }, rows, listed, [], named)[1]).toBe(
+    expect(doubtLines(log, { state: 'partial', scope, cuts: [] }, rows, listed, [], named)[1]).toBe(
       'Components whose rows may be missing, as an answer for them alone was cut off or failed: 6, of which 2 of the codebase made-up: ApexClass:lamp, ApexPage:wick, and 4 not of it or not listed.',
     );
-    expect(doubtLines(log, { state: 'whole', scope }, rows, listed, flows, named)).toEqual([]);
-    expect(doubtLines(log, { state: 'partial', scope: null }, rows, listed, flows, named)).toEqual([
+    expect(doubtLines(log, { state: 'whole', scope, cuts: [] }, rows, listed, flows, named)).toEqual([]);
+    expect(doubtLines(log, { state: 'partial', scope: null, cuts: null }, rows, listed, flows, named)).toEqual([
       'The snapshot keeps no account of which rows may be missing.',
     ]);
     // A partial reading that names nothing in doubt among the rows read: the doubt is in a type of which none was read.
@@ -341,6 +342,7 @@ describe('the codebases the step deploys', () => {
         {
           state: 'partial',
           scope: { wholeTypes: ['ApexClass', 'ApexPage', 'Flow', 'Odd-Type'], doubtful: [], unproven: [] },
+          cuts: [],
         },
         rows,
         listed,
@@ -362,11 +364,99 @@ describe('the codebases the step deploys', () => {
       id: `01pxx00000001${String(index).padStart(2, '0')}AAA`,
     }));
     const scope = { wholeTypes: [], doubtful: listed.map(({ id }) => String(id).slice(0, 15)), unproven: [] };
-    const [, line] = doubtLines(log, { state: 'partial', scope }, [], listed, [], named);
+    const [, line] = doubtLines(log, { state: 'partial', scope, cuts: [] }, [], listed, [], named);
     const keys = names.map((name) => `ApexClass:${name.toLowerCase()}`).sort();
     expect(line).toBe(
       `Components whose rows may be missing, as an answer for them alone was cut off or failed: 21, of which 21 of the codebase made-up: ${keys.slice(0, 20).join(', ')}, and more, and 0 not of it or not listed.`,
     );
+  });
+
+  it('says why each query was not taken as whole, by the types its condition names', () => {
+    const { log } = collected();
+    const query = (more: Partial<DependencyQuery> = {}): DependencyQuery => ({
+      from: null,
+      notFrom: 0,
+      to: null,
+      notTo: 0,
+      components: 0,
+      notComponents: 0,
+      ...more,
+    });
+    const lacking: DependencyCut = {
+      why: 'lacking',
+      query: query({ from: 'ApexClass', to: 'CustomField' }),
+      rows: 412,
+      total: 412,
+      lacking: 3,
+      code: null,
+    };
+    const cuts: DependencyCut[] = [
+      lacking,
+      {
+        why: 'near-limit',
+        query: query({ from: 'ApexClass', components: 1 }),
+        rows: 1000,
+        total: 1200,
+        lacking: 0,
+        code: null,
+      },
+      {
+        why: 'not-listed',
+        query: query({ from: 'ApexClass', notTo: 4 }),
+        rows: 1500,
+        total: 0,
+        lacking: 1,
+        code: null,
+      },
+      { why: 'not-again', query: query({ from: 'Odd-Type' }), rows: 1, total: 0, lacking: 2, code: null },
+      {
+        why: 'unproven',
+        query: query({ from: 'Flow', to: 'ApexClass' }),
+        rows: 1800,
+        total: 0,
+        lacking: 0,
+        code: null,
+      },
+      { why: 'failed', query: query({ notFrom: 12 }), rows: 0, total: 0, lacking: 0, code: 'QUERY_TIMEOUT' },
+      {
+        why: 'stopped',
+        query: query({ from: 'Flow', notComponents: 250 }),
+        rows: 0,
+        total: 0,
+        lacking: 0,
+        code: 'not a code',
+      },
+      { why: 'lacking', query: query(), rows: 7, total: 7, lacking: 1, code: null },
+    ];
+    expect(cutLines(log, cuts)).toEqual([
+      'Queries not taken as whole: 8.',
+      '- another answer gave rows it lacks  from ApexClass to CustomField: 412 rows, said 412, lacks 3.',
+      '- near the limit, with no smaller part asked  from ApexClass, 1 component by id: 1000 rows, said 1200.',
+      '- near the limit, of a component the org did not list  from ApexClass to every type but 4: 1500 rows, lacks 1.',
+      '- its rows did not come again per component  from (a type that is not shown): 1 row, lacks 2.',
+      '- asked per component, for more than one query names  from Flow to ApexClass: 1800 rows.',
+      '- failed  from every type but 12: 0 rows, code QUERY_TIMEOUT.',
+      '- the reading stopped at it  from Flow, all but 250 components by id: 0 rows, code (a code that is not shown).',
+      '- another answer gave rows it lacks  from every type: 7 rows, said 7, lacks 1.',
+    ]);
+    // A whole reading has none, and a snapshot from before decision record 0184 keeps none.
+    expect(cutLines(log, [])).toEqual([]);
+    expect(cutLines(log, null)).toEqual(['The snapshot keeps no account of why its queries were not taken as whole.']);
+    // At most 40 are described.
+    const many = cutLines(
+      log,
+      Array.from({ length: 41 }, () => lacking),
+    );
+    expect(many).toHaveLength(42);
+    expect(many.at(-1)).toBe('And 1 more.');
+    // The lines of a partial reading end with them.
+    const scope = { wholeTypes: ['ApexClass'], doubtful: [], unproven: [] };
+    const named = codebaseNames(log, new Set(['lamp']), 'made-up');
+    expect(doubtLines(log, { state: 'partial', scope, cuts: cuts.slice(0, 1) }, [], [], [], named)).toEqual([
+      'Every type of which a row was read was read to its end as a type. A type of which no row was read is not named here, and can lack rows too.',
+      'Queries not taken as whole: 1.',
+      '- another answer gave rows it lacks  from ApexClass to CustomField: 412 rows, said 412, lacks 3.',
+    ]);
   });
 });
 
