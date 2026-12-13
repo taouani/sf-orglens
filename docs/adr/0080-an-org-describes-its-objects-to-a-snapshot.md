@@ -7,6 +7,7 @@
 - Changed by: [0136](0136-apex-names-labels-pages-and-what-it-cannot-read.md), in point 3 for the resolver of Apex, as a choice of its author: the file of a lookup field comes first only where it says where the lookup leads
 - Changed by: [0141](0141-every-reader-walks-a-relationship-the-description-names.md), in point 3 for every other reader, as a choice of its author: a relationship that a description names with one object leads there where no file says where it leads
 - Changed by: [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md), in point 1, with the request the maintainer approved with the plan of the correctness gate: a snapshot of an org also asks the org once for the list of its objects, and keeps their names
+- Changed by: [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md), in points 4 and 5, with the plan of the correctness gate the maintainer approved: the engine ships a model of the standard objects, taken from a scratch org, and a repository checks a field of Salesforce against it
 
 ## Context
 

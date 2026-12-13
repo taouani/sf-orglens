@@ -8,6 +8,7 @@
 - Changed by: [0172](0172-a-field-of-the-object-of-an-aggregate-query.md), in point 5 and in the consequence about
   `AggregateResult`, as a choice of its author: the test org lists `AggregateResult` `[my reading]`, as what run 58 of
   "Live org" printed suggests, and neither it nor `Name` is an object to a reader where the org lists it
+- Changed by: [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md), with the plan of the correctness gate the maintainer approved: an object of the model of the standard objects counts as one the org lists
 
 ## Context
 

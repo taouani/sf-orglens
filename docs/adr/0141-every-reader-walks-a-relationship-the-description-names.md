@@ -4,6 +4,7 @@
 - Date: 2026-12-09
 - Decisions: none (a correction made after a snapshot of a large org, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md), in point 4, with the plan of the correctness gate the maintainer approved and a choice of its author: every reader follows the child relationships that a description or the model of the standard objects names
 
 ## Context
 

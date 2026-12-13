@@ -114,6 +114,14 @@ export interface AnalysisOptions {
    * name for an object the org has, also where the snapshot holds no file of it.
    */
   readonly objects?: readonly string[];
+  /**
+   * The objects of the model of the standard objects that the engine ships which the analysis is given (decision record
+   * 0187, `api/standard-model.ts`, which leaves out `AggregateResult` and `Name`): each counts as an object the org
+   * lists, and of an object no description of the org describes, a field the model holds is checked where no file
+   * defines it, and its relationships and child relationships are those the model names where no file says otherwise.
+   * A name the model lacks is as it would be without it.
+   */
+  readonly standard?: readonly ObjectDescription[];
 }
 
 /** The types whose code is Apex. They are analysed where a reader of Apex is given. */
@@ -953,6 +961,8 @@ export function analyseSource(
     entries.push({ key: parent, type: 'CustomObject', name, definition: null, readings: [] });
   }
 
+  // The objects of the model of the standard objects that the analysis is given (decision record 0187).
+  const standard = options.standard ?? [];
   const fields = new Map<ComponentKey, FieldFacts>();
   const namedObjects = new Set<string>();
   for (const { key, readings } of entries) {
@@ -967,7 +977,8 @@ export function analyseSource(
     objects: entries.filter((entry) => entry.type === 'CustomObject').map((entry) => entry.name),
     namedObjects,
     fields,
-    listed: options.objects,
+    // An object of the model of the standard objects counts as one the org lists (decision record 0187).
+    listed: [...(options.objects ?? []), ...standard.map((one) => one.name)],
   });
   // Every class and trigger is a type a name can stand for, also one that did not parse.
   const apexTypes = buildApexTypes({
@@ -990,7 +1001,7 @@ export function analyseSource(
       if (type === 'FieldSet' && reading.members !== undefined) fieldSets.set(foldName(name), reading.members);
     }
   }
-  const schema = buildApexSchema(fromFiles, options.descriptions, { records, fieldSets });
+  const schema = buildApexSchema(fromFiles, options.descriptions, { records, fieldSets }, standard);
   const apexResolver = buildApexResolver(apexUnits, schema, apexTypes, options.apex);
   // The other readers walk a relationship that the description of its object names with one object to that object,
   // where no file says where it leads (decision record 0141). Apex reads the descriptions through its schema.

@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { shippedStandardModel } from '../../src/api/standard-model.ts';
 import { buildKey, parseKey, type ComponentKey } from '../../src/core/keys.ts';
 import { isConfidenceTier, type ConfidenceTier } from '../../src/core/references.ts';
 
@@ -675,20 +676,27 @@ export function loadAnswerKey(wanted: KeyVersion = 5): AnswerKey {
 
 /**
  * The tier an analysis of a repository gives a reference of the key (decision record 0087). The key keeps the tier
- * of the syntax. In the code of Apex, a field of Salesforce that no file of the project defines is checked by
- * nothing in a repository, so it is `probable` there. A formula is checked by Salesforce when it is saved, and keeps
- * its tier.
+ * of the syntax. In the code of Apex, a field of Salesforce that no file of the project defines is checked in a
+ * repository only by the model of the standard objects that the engine ships (decision record 0187): a field the model
+ * holds, such as `Name` of the account, keeps its tier, and any other, such as `Name` of the invoice, which is of a custom
+ * object, is `probable` there. A formula is checked by Salesforce when it is saved, and keeps its tier.
  */
 export function tierInRepository(
   answers: AnswerKey,
 ): (reference: Pick<KeyReference, 'file' | 'to' | 'tier'>) => ConfidenceTier {
   const standard = new Set<string>(answers.standard);
+  const ofModel = new Set(
+    shippedStandardModel().objects.flatMap((object) =>
+      object.fields.map((field) => buildKey({ type: 'CustomField', fullName: `${object.name}.${field.name}` })),
+    ),
+  );
   // Only `confirmed` is lowered: a reference at `possible` stays there.
   return (reference) =>
     reference.tier === 'confirmed' &&
     /\.(?:cls|trigger)$/.test(reference.file) &&
     reference.to.startsWith('CustomField:') &&
-    standard.has(reference.to)
+    standard.has(reference.to) &&
+    !ofModel.has(reference.to)
       ? 'probable'
       : reference.tier;
 }

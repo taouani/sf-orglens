@@ -199,6 +199,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0184](0184-a-reading-of-the-dependency-api-keeps-why-it-is-partial.md)             | A reading of the Dependency API keeps why it is partial                                                                  | Accepted                                                               |            |
 | [0185](0185-rows-the-org-filters-by-another-type-of-target.md)                      | Rows the org filters by another type of target                                                                           | Accepted                                                               |            |
 | [0186](0186-the-standard-model-is-taken-from-a-scratch-org.md)                      | The standard model is taken from a scratch org                                                                           | Accepted                                                               |            |
+| [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md)                    | The engine ships a model of the standard objects                                                                         | Accepted                                                               |            |
 
 ## Writing a record
 

@@ -476,7 +476,7 @@ export async function takeSnapshot(
       });
       return snapshotId;
     });
-    await analyseStored(store, source.name, { id, layout: reading.layout });
+    await analyseStored(store, source.name, { id, kind: 'git', layout: reading.layout });
     // A snapshot is a large write. The log is moved into the database file now, not by a later reader.
     store.checkpoint();
     const taken = snapshotReport(store, source.name, id);

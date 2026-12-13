@@ -673,6 +673,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
     it('is analysed to the components and the references that the folder of the project gives', async () => {
       metadata = await metadataFromSource(WHOLE);
+      // An org lists the task and the event, which the code of the project names and of which it holds no file, so the
+      // model of the standard objects checks their fields there as in the folder (decision record 0187).
+      metadata.listedObjects.add('Task').add('Event');
       mock.metadata = metadata;
       // One workspace with the org and with the folder the org was made from.
       const dir = workspaceDir(`${CONFIG}\n[sources.repo]\nkind = "git"\nrepo = "project"\n`);
@@ -707,15 +710,14 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // org rewrites the files.
       expect(org.components.map((one) => one.key)).toEqual(folder.components.map((one) => one.key));
       expect(org.components).toHaveLength(411);
-      // But for a tier: the mock org describes the fields `Name` of the account and of the invoice and the fields
-      // `OwnerId` and `CreatedDate` of the invoice, which no file of the project defines, and the description of the
-      // account names the field `AccountId` of the contact behind its child relationship `Contacts`. The code of Apex
-      // names them 20 times, 9 of them in queries and a search. The org checks them, so they keep the tier of their
-      // syntax there, and in the folder they are `probable` (decision record 0087). The contact is not described:
-      // where Apex names its field `AccountId` itself, it is `probable` in both. A name in a text is `probable` in
-      // both, as the field `Name` of the invoice that the field set holds (decision record 0092).
+      // But for a tier: the mock org describes the fields `Name`, `OwnerId` and `CreatedDate` of the invoice, which no
+      // file of the project defines. The code of Apex names them 13 times. The org checks them, so they keep the tier of
+      // their syntax there, and in the folder they are `probable` (decision record 0087). A field of a standard object,
+      // such as `Name` of the account and `AccountId` of the contact behind the child relationship `Contacts`, is
+      // checked in both: in the org by its description or by the model of the standard objects that the engine ships,
+      // and in the folder by the model (decision record 0187). A name in a text is `probable` in both, as the field
+      // `Name` of the invoice that the field set holds (decision record 0092).
       const DESCRIBED = new Set([
-        'CustomField:account.name',
         'CustomField:invoice__c.createddate',
         'CustomField:invoice__c.name',
         'CustomField:invoice__c.ownerid',
@@ -724,10 +726,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         one.origin === 'parser:apex' &&
         one.confidence === 'probable' &&
         one.attrs?.['via'] !== 'text' &&
-        (DESCRIBED.has(String(one.to)) || (one.to === 'CustomField:contact.accountid' && one.raw === 'Contacts'))
+        DESCRIBED.has(String(one.to))
           ? { ...one, confidence: 'confirmed' }
           : one;
-      expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(20);
+      expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(13);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
       expect(org.references).toHaveLength(1030);
       // The classes and triggers among them: 39 with 169 members, and 603 references of them, which the answer key

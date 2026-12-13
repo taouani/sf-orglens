@@ -4,6 +4,7 @@
 - Date: 2026-12-10
 - Decisions: none (a known gap that work package 2 of the plan of the correctness gate reads, with the choices the
   author made in it, which the maintainer can strike)
+- Changed by: [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md), with the plan of the correctness gate the maintainer approved: a field the model of the standard objects holds is defined, and the model never makes one absent
 
 ## Context
 

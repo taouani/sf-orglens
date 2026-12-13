@@ -25,6 +25,7 @@ import { fixtureDependencyRows } from './helpers/fixture-dependencies.ts';
 import { mockDependencies } from './helpers/mock-dependencies.ts';
 import { metadataFromSource, type MockMetadata } from './helpers/mock-metadata.ts';
 import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
+import { storedReferences } from './helpers/stored-analysis.ts';
 import { DRIVERS, tempDirs } from './helpers/store.ts';
 
 const WHOLE = join(FIXTURES_DIR, 'billing-sfdx', 'force-app');
@@ -312,6 +313,25 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'The org did not describe 7 of the 8 objects the snapshot holds a file of: it gave no description of 7 (UNKNOWN_EXCEPTION).',
       );
       expect(described()).toHaveLength(3);
+    });
+
+    it('gives the analysis no object of the model of the standard objects that the org was asked to describe', async () => {
+      // The org does not describe the account, of which the snapshot holds a file. It lists the contact, of which the
+      // snapshot holds none (decision record 0187).
+      metadata.descriptions.delete('Account');
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      expect(report.descriptions).toMatchObject({ state: 'partial', unknown: 1 });
+      const tiers = reading(dir, (store) =>
+        storedReferences(store, 1)
+          .filter((one) => one.origin === 'parser:apex' && one.attrs?.['via'] !== 'text')
+          .filter((one) => one.to === 'CustomField:account.name' || one.to === 'CustomField:contact.email')
+          .map((one) => `${String(one.to)} ${one.confidence}`),
+      );
+      // The model does not check the name of the account, which is as in a repository without the model.
+      expect(new Set(tiers)).toEqual(
+        new Set(['CustomField:account.name probable', 'CustomField:contact.email confirmed']),
+      );
     });
 
     it('takes the snapshot all the same when the org gives no list of its objects, and says so', async () => {
