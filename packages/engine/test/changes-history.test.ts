@@ -3,7 +3,7 @@
  *
  * The history (`fixtures/history`) is written into a repository with a branch for each commit. For each commit,
  * `impactOfChanges` takes a snapshot of its parent and one of the commit, as `orglens impact --base --head` does, and
- * has to name exactly the components the commit adds, removes and changes, with the members and elements of key v4,
+ * has to name exactly the components the commit adds, removes and changes, with the members and elements of key v5,
  * and to find each component that a verdict of the key says the change reaches.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ import { readHistory, writeHistory } from './helpers/fixture-history.ts';
 import { DRIVERS, tempDirs } from './helpers/store.ts';
 
 const temp = tempDirs();
-const key = loadAnswerKey(4);
+const key = loadAnswerKey();
 const history = readHistory();
 
 const sorted = (keys: Iterable<string>): string[] => [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -94,6 +94,15 @@ describe('what refers to the changes of the history of the fixture project', () 
         ),
       );
       expect(report.counts.parts).toBe([...parts.values()].flat().length);
+      // The members a changed class loses, which the key lists as `removed` (version 5).
+      const changedKeys = new Set(components.filter((one) => one.change === 'changed').map((one) => one.key));
+      expect(
+        sorted(
+          report.changes
+            .filter((one) => one.partOf !== null && changedKeys.has(one.partOf) && one.change === 'removed')
+            .map((one) => one.key),
+        ),
+      ).toEqual(sorted((change?.changed ?? []).flatMap((one) => one.removed)));
 
       // A component is asked about where it differs itself, a removed one in the first commit and any other in the
       // second. One that differs only through its parts is not, and they are.
@@ -148,23 +157,13 @@ describe('what refers to the changes of the history of the fixture project', () 
       }
     }
     expect(sorted(notAnalysed)).toEqual([]);
-    // The one reference the key marks as a stretch: the names are a list constant of another class, joined into the
-    // query, and the analysis reports the object of the query instead.
-    expect(missing).toEqual([
-      'delete-schema: ApexClass:invoiceselector#method:summaries() -> CustomField:invoice__c.amount__c',
-    ]);
-    expect(
-      key.references
-        .filter(
-          (one) =>
-            one.from === 'ApexClass:invoiceselector#method:summaries()' &&
-            one.to === 'CustomField:invoice__c.amount__c',
-        )
-        .map((one) => one.stretch),
-    ).toEqual([true]);
+    // The reference that version 4 of the key marked as a stretch is found too: the names are a list constant of
+    // another class, joined into the query, and the analysis follows the items of the list (decision record 0180).
+    expect(missing).toEqual([]);
   });
 
   it('gives each component a verdict of the key says a change reaches that verdict, asked about the change alone', async () => {
+    // Asked alone, nothing reads the second commit: a verdict that reads it is the verdict `alone` of the key.
     const wrong: string[] = [];
     let given = 0;
     for (const change of key.changes) {
@@ -182,17 +181,22 @@ describe('what refers to the changes of the history of the fixture project', () 
           const result = answer.results.find((one) => one.key === verdict.from);
           if (result === undefined) continue;
           given += 1;
-          if (result.verdict !== verdict.verdict)
+          const expected = verdict.alone ?? verdict.verdict;
+          if (result.verdict !== expected)
             wrong.push(
-              `${change.commit}: ${verdict.from} on ${of} is ${String(result.verdict)}, the key says ${verdict.verdict}: ${String(result.why)}`,
+              `${change.commit}: ${verdict.from} on ${of} is ${String(result.verdict)}, the key says ${expected}: ${String(result.why)}`,
             );
         }
       }
     }
     expect(wrong).toEqual([]);
-    // The verdicts of the components the answers find: all but the one of the stretch reference. Those of the
-    // profile, the permission sets and the group are 18 of them, 5, 11 and 2 (decision record 0125).
-    expect(given).toBe(118);
+    // The verdicts of the components the answers find: all of them (decision record 0180). Those of the
+    // profile, the permission sets and the group are 21 of them, 6, 13 and 2 (decision record 0125), 3 of them of the
+    // application the commit `delete-page` deletes (decision record 0160), 6 are of the members a commit takes away
+    // from classes it keeps (decision record 0153), 2 are of the two flows that run the quick action and send the
+    // outbound message the commit `delete-configuration` deletes (decision record 0164), and 1 is of the class whose
+    // query a flag chooses, which names the amount the commit `delete-schema` deletes (decision record 0173).
+    expect(given).toBe(131);
   });
 
   it('judges a removed component on its delete and a field whose type changed on that change, as the key says', () => {
@@ -241,8 +245,9 @@ describe('what refers to the changes of the history of the fixture project', () 
       });
     }
     expect(wrong).toEqual([]);
-    // As asked about the change alone: all but the verdict of the one stretch reference.
-    expect(given).toBe(118);
+    // As asked about the change alone: all of them. Of the 6 of the members a commit takes away, 5 read the second
+    // commit.
+    expect(given).toBe(131);
   });
 
   it('asks about a change in the snapshot of another source where that holds it', async () => {

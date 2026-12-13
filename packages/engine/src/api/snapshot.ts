@@ -15,7 +15,7 @@ import { EngineError, type JsonValue } from '../core/errors.ts';
 import { engineVersion } from '../core/version.ts';
 import { readLocalSource, type LocalReading } from '../sources/local.ts';
 import { byCodeUnit, pathDetails, systemCode } from '../sources/tree.ts';
-import { readDescriptionReading } from '../store/descriptions.ts';
+import { readDescriptionReading, readObjectList } from '../store/descriptions.ts';
 import type { Store } from '../store/open.ts';
 import { countPackaged } from '../store/packages.ts';
 import {
@@ -133,8 +133,9 @@ export interface CoverageReport {
    */
   readonly crossCheck: CrossCheckReport | null;
   /**
-   * How the org described the objects of which the snapshot holds a file (decision record 0085). `null`: it was not
-   * asked for this snapshot. It is never asked for a snapshot of a repository.
+   * How the org described the objects of which the snapshot holds a file (decision record 0085), and listed its
+   * objects (decision record 0168). `null`: it was not asked for this snapshot. It is never asked for a snapshot of a
+   * repository.
    */
   readonly descriptions: DescriptionsReport | null;
   /** Those of the reading first, then those of the analysis. */
@@ -166,14 +167,57 @@ export interface DescriptionsReport {
   readonly failed: number;
   /** The code of the first failure, or `null`. */
   readonly code: string | null;
+  /**
+   * How the org listed its objects (decision record 0168). `null`: it was not asked for this snapshot, which an
+   * earlier version took.
+   */
+  readonly list: ObjectListReport | null;
 }
 
-/** How the org described its objects for a snapshot, or `null` for a snapshot it was not asked for. */
+/** How an org listed its objects for a snapshot (decision record 0168). */
+export interface ObjectListReport {
+  /** `whole`: the org gave its list. `none`: it gave none, and `code` says why. */
+  readonly state: 'whole' | 'none';
+  /** When the request was sent, and when the reading ended. UTC, as `Date.prototype.toISOString` writes it. */
+  readonly startedAt: string;
+  readonly readAt: string;
+  /** The requests that were sent, with those sent again. */
+  readonly requests: number;
+  /** How many objects the org listed. */
+  readonly objects: number;
+  /** The code of the failure, or `null`. */
+  readonly code: string | null;
+}
+
+/** How the org described and listed its objects for a snapshot, or `null` for a snapshot it was not asked for. */
 function descriptionsReport(store: Store, snapshotId: number): DescriptionsReport | null {
   const reading = readDescriptionReading(store, snapshotId);
   if (reading === undefined) return null;
   const { state, startedAt, readAt, requests, asked, unknown, failed, code } = reading;
-  return { state, startedAt, readAt, requests, asked, described: asked - unknown - failed, unknown, failed, code };
+  const listed = readObjectList(store, snapshotId);
+  const list =
+    listed === undefined
+      ? null
+      : {
+          state: listed.state,
+          startedAt: listed.startedAt,
+          readAt: listed.readAt,
+          requests: listed.requests,
+          objects: listed.objects.length,
+          code: listed.code,
+        };
+  return {
+    state,
+    startedAt,
+    readAt,
+    requests,
+    asked,
+    described: asked - unknown - failed,
+    unknown,
+    failed,
+    code,
+    list,
+  };
 }
 
 /** The coverage of each type of a snapshot, with how many of its listed components are of a package. */

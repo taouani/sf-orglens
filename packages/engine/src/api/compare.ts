@@ -11,18 +11,22 @@
  */
 import { buildKey, parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
 import type { ReferenceKind } from '../core/references.ts';
+import { engineVersion } from '../core/version.ts';
 import { accessChanges, type AccessChanges, type AccessSide } from '../engines/access-changes.ts';
 import { compareSnapshots, type ComparedComponent, type ComparedSide } from '../engines/compare.ts';
 import { kindOfLine } from '../engines/defaults.ts';
 import type { Difference } from '../engines/meaning.ts';
+import { RETRIEVE_DEPENDENT_PARTS, RETRIEVE_DEPENDENT_TYPES } from '../sources/chunks.ts';
 import { resolveComponents } from '../sources/resolve.ts';
 import { readReferences, readSnapshotContents } from '../store/contents.ts';
 import { sqlGraph } from '../store/graph.ts';
 import { notHandedOut } from '../store/journal.ts';
 import type { Store } from '../store/open.ts';
+import { readResolution } from '../store/resolution.ts';
 import {
   countAnalysisErrors,
   readCoverage,
+  readIssuesOf,
   readReadingIssues,
   snapshotTree,
   type SnapshotRecord,
@@ -251,6 +255,16 @@ export interface ComparisonReport {
     readonly fullName: string;
   }[];
   /**
+   * Where a side is a snapshot of an org or a sandbox that holds a translation as its chunk gave it: each type of
+   * `RETRIEVE_DEPENDENT_TYPES` of which components differ, with how many, sorted by type (decision record 0154). A
+   * component counts where it is changed, and one of `RETRIEVE_DEPENDENT_PARTS` also where it is added or removed. As
+   * far as is known, an org hands out a file of such a type with only the entries of what else its retrieve asks for,
+   * so such a difference may come from the chunks alone. Empty between two repositories, and of a type of which no side
+   * may hold a component as its chunk gave it, since a snapshot of an org retrieves every translation again with what
+   * it translates (decision record 0161).
+   */
+  readonly retrieveDependent: readonly { readonly type: string; readonly components: number }[];
+  /**
    * With `access`: the access the second snapshot gives and the first does not, and the other way round (decision
    * record 0132). `null` without it.
    */
@@ -305,6 +319,12 @@ interface ReadSide {
   readonly notHeld: NotHeld;
   /** The warnings of its reading of `ACCESS_WARNINGS`, each code once. */
   readonly accessWarnings: readonly string[];
+  /**
+   * The types of `RETRIEVE_DEPENDENT_TYPES` of which it may hold a component as its chunk gave it: none for a snapshot
+   * of a repository, and for one of an org that retrieved every translation again with what it translates, those
+   * `TRANSLATIONS_INCOMPLETE` names (decision record 0161).
+   */
+  readonly chunkedTranslations: ReadonlySet<string>;
 }
 
 /**
@@ -358,8 +378,10 @@ async function readSide(
   record: SnapshotRecord & { readonly status: 'complete' | 'partial' },
 ): Promise<ReadSide> {
   const tree = snapshotTree(store, record.id);
-  // The files are placed with the layout the snapshot keeps, as its analysis placed them.
-  const resolution = await resolveComponents(tree, [''], record.layout);
+  // The components the analysis of this version resolved the files into, or the files are placed again with the layout
+  // the snapshot keeps, as its analysis placed them (decision record 0151).
+  const resolution =
+    readResolution(store, record.id, engineVersion()) ?? (await resolveComponents(tree, [''], record.layout));
   const contents = readSnapshotContents(store, record.id);
   const issues = readReadingIssues(store, record.id);
   const gaps = gapsOf(issues);
@@ -405,7 +427,41 @@ async function readSide(
       untypedErrors: gaps.untypedErrors,
     },
     accessWarnings: ACCESS_WARNINGS.filter((code) => issues.some((issue) => issue.code === code)),
+    chunkedTranslations:
+      record.kind === 'git'
+        ? new Set()
+        : chunkedTranslationsOf(
+            issues,
+            readIssuesOf(store, record.id, 'ACCESS_RETRIEVED'),
+            resolution.components.some((component) => RETRIEVE_DEPENDENT_TYPES.has(component.type)),
+          ),
   };
+}
+
+/**
+ * The types of `RETRIEVE_DEPENDENT_TYPES` of which a snapshot of an org may hold a component as its chunk gave it
+ * (decision record 0161). Where its note `ACCESS_RETRIEVED` counts the translations, which an earlier version did not,
+ * every translation was retrieved again but those `TRANSLATIONS_INCOMPLETE` names, by their types, and the translation
+ * of a field with that of its object. A snapshot without the note retrieved nothing again, and one of an earlier
+ * version retrieved no translation again: every type, where it holds a translation.
+ */
+function chunkedTranslationsOf(
+  issues: readonly StoredIssue[],
+  notes: readonly StoredIssue[],
+  holdsTranslations: boolean,
+): ReadonlySet<string> {
+  if (notes.length === 0 || !notes.every((note) => typeof note.details?.['translations'] === 'number')) {
+    return holdsTranslations ? RETRIEVE_DEPENDENT_TYPES : new Set();
+  }
+  const named = new Set<string>();
+  for (const issue of issues) {
+    if (issue.code !== 'TRANSLATIONS_INCOMPLETE') continue;
+    const types = issue.details?.['types'];
+    if (!Array.isArray(types)) return RETRIEVE_DEPENDENT_TYPES;
+    for (const type of types) if (typeof type === 'string') named.add(type);
+  }
+  if (named.has('CustomObjectTranslation')) for (const part of RETRIEVE_DEPENDENT_PARTS) named.add(part);
+  return named;
 }
 
 /**
@@ -561,15 +617,22 @@ export async function compareOf(
       snapshot.componentsNotPlaced === 0 &&
       (!analysed || snapshot.analysisErrors === 0),
   );
+  const sorted = [...types].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const chunked = new Set([...one.chunkedTranslations, ...other.chunkedTranslations]);
   return {
     first: one.snapshot,
     second: other.snapshot,
     analysis: comparison.analysis,
     complete,
-    types: [...types].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([type, counts]) => ({ type, ...counts })),
+    types: sorted.map(([type, counts]) => ({ type, ...counts })),
     components,
     notRead,
     notCompared: comparison.notCompared,
+    retrieveDependent: sorted.flatMap(([type, counts]) => {
+      if (!chunked.has(type)) return [];
+      const components = counts.changed + (RETRIEVE_DEPENDENT_PARTS.has(type) ? counts.added + counts.removed : 0);
+      return components > 0 ? [{ type, components }] : [];
+    }),
     access: query.access === true ? accessOfComparison(store, one, other, analysed) : null,
   };
 }

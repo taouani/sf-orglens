@@ -13,9 +13,16 @@
  * - names and paths of the fixture project, which this repository holds,
  *   and the names of fields and relationships that the mock org of the
  *   tests writes into its descriptions of the objects of the project
- *   (`mock-descriptions.ts`).
+ *   (`mock-descriptions.ts`),
+ * - in the step "codebases", names of components of a scratch org of which
+ *   every word stands in the files and the paths of the public codebase it
+ *   was deployed (`codebaseNames` in `deploy-codebase.ts`, decision record
+ *   0182), the stages of the creation of a scratch org that the Salesforce
+ *   library names, from a list of seven, and the code of a failed signup,
+ *   such as `C-1016`, where the library names it in what it advises or in
+ *   the one message it gives a code it does not know (`signupCode`).
  *
- * No name of a component that is not of the fixture project is printed.
+ * No other name of a component is printed.
  * No message of Salesforce, of a Salesforce library or of OrgLens is
  * printed either, with one exception: a tool may list forms a message of
  * Salesforce is known to have, and print a message whose whole text has
@@ -33,7 +40,14 @@
  * or of Apex (`probe-org.ts`). Of a query of the Dependency API that
  * failed, a tool may show the condition: its three fields, the names of
  * metadata types, and the number of ids in the place of the ids
- * (`conditionForm` in `read-org.ts`). Of a version of a flow of the
+ * (`conditionForm` in `read-org.ts`). Of each query of the Dependency API
+ * that a reading of a scratch org did not take as whole, the step of a
+ * codebase may show why, the names of the metadata types its condition
+ * names, how many types and ids it names or leaves out, and the numbers
+ * of its answer (`cutLines` in `deploy-codebase.ts`, decision record
+ * 0184), and how many rows the org filters by another type of target
+ * than it writes, per name of a type (`notAsWrittenLines`, decision
+ * record 0185). Of a version of a flow of the
  * fixture project, a tool may show its number and its state, which is a
  * word of the Metadata API, where it has the form of a name
  * (`probe-org.ts`), and of a file the org hands out for such a version
@@ -43,8 +57,12 @@
  * Of the description of an object that the org gives, a tool may show the
  * type of a field where it has the form of a name, which is a word of the
  * REST API, and of any other name in it only how many there are
- * (`descriptionLines` in `read-org.ts`). Of a pair the analysis missed
- * that has a component outside the fixture project, a tool may show the
+ * (`descriptionLines` in `read-org.ts`). Of the list of the objects of the
+ * org, a tool may show how many objects it names, and which of the objects
+ * the mock org of the tests lists are not on it, and of any other name on
+ * it only how many there are (`objectListLines` in `read-org.ts`). Of a
+ * pair the analysis missed that has a component outside the fixture
+ * project, a tool may show the
  * types of its ends where they are types of the Metadata API, whether the
  * one that refers is of a package, numbers of its file, of the components
  * below it and of the places where the name of the one referred to stands

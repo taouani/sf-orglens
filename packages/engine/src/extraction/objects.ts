@@ -356,19 +356,30 @@ const OVERRIDDEN_BY: ReadonlyMap<string, { readonly type: string; readonly orTyp
 const NOT_OVERRIDDEN: ReadonlySet<string> = new Set(['standard', 'default']);
 
 /**
- * The page or component that an override of an action names, as an object writes it (`actionOverrides`) and a profile
- * (`profileActionOverrides`, decision record 0125): a reference with the `via` `action-override`.
+ * The page or component that an override of an action names, as an object writes it (`actionOverrides`), a profile
+ * (`profileActionOverrides`, decision record 0125) and an application (decision record 0160): a reference with the
+ * `via` `action-override`, which carries `more`. True where the override names one.
  */
-export function readActionOverride(reader: Reader, override: XmlElement): void {
+export function readActionOverride(
+  reader: Reader,
+  override: XmlElement,
+  more: { readonly profile?: string } = {},
+): boolean {
   const type = childOf(override, 'type');
   const kind = textOf(type);
   // Salesforce writes the types in lowercase in its documentation, and files write them with capitals.
-  if (kind !== null && NOT_OVERRIDDEN.has(foldName(kind))) return;
+  if (kind !== null && NOT_OVERRIDDEN.has(foldName(kind))) return false;
   const by = kind === null ? undefined : OVERRIDDEN_BY.get(foldName(kind));
   // An override of a type that is not known here names nothing that could be found: it is not read, and a
   // warning says so. So does one without a type, which Salesforce refuses.
-  if (by === undefined) reader.refuse(kind === null ? childOf(override, 'content') : type, 'override-type');
-  else reader.name(childOf(override, 'content'), (at) => ({ form: 'component', ...by, at, via: 'action-override' }));
+  if (by === undefined) {
+    reader.refuse(kind === null ? childOf(override, 'content') : type, 'override-type');
+    return false;
+  }
+  const at = reader.nameAt(childOf(override, 'content'));
+  if (at === null) return false;
+  reader.references.push({ form: 'component', ...by, at, via: 'action-override', ...more });
+  return true;
 }
 
 /**

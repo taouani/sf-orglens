@@ -7,7 +7,8 @@ org, and nothing is copied from another project.
 | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `billing-sfdx/`               | A small Salesforce project in source format: invoices, their lines, and Apex.                          |
 | `history/`                    | Commits over the project that add, change and delete components, to compare and to judge deletes with. |
-| `expected/answer-key.v4.yaml` | The answer key: every reference an analyser must find in the project.                                  |
+| `expected/answer-key.v5.yaml` | The answer key: every reference an analyser must find in the project.                                  |
+| `expected/answer-key.v4.yaml` | The key of Phase 4, kept so that the check can say what version 5 changed.                             |
 | `expected/answer-key.v3.yaml` | The key of Phase 3, kept so that the check can say what version 4 changed.                             |
 | `expected/answer-key.v2.yaml` | The key of Phase 2, kept so that the check can say what version 3 changed.                             |
 | `expected/answer-key.v1.yaml` | The key of Phase 1, kept so that the check can say what version 2 changed.                             |
@@ -23,24 +24,26 @@ The decision behind the format is [record 0029](../docs/adr/0029-fixture-and-ans
 
 ## The project
 
-`billing-sfdx` has 157 components: 6 custom objects, 59 custom fields on them, on `Account` and on `User`, 11 validation
-rules, 30 Apex classes and 2 triggers, 7 flows, the workflow rules of two objects (2 files with 4 rules and the 6 actions
-they start), 2 record types, a field set, an email template with its folder, a report type, a quick action, 5 records of
-a custom metadata type, 2 Lightning web components, an Aura component, 2 Visualforce pages, a named credential with the
-external credential it signs in with, a profile, 2 permission sets, a permission set group and a muting permission set,
-and six components that are only there to be referred to: the file of custom labels with one label, a custom
-permission, a global value set, the tab of the invoice and an application. Four of the objects are targets too: a
-custom setting, a custom metadata type, `Tax_Code__c` and the platform event `Invoice_Paid__e`. It is small on purpose.
-Each file is there for a case that an analyser can get wrong:
+`billing-sfdx` has 174 components: 6 custom objects, 60 custom fields on them, on `Account` and on `User`, 11 validation
+rules, 36 Apex classes and 3 triggers, 10 flows, the workflow rules of two objects (2 files with 4 rules and the 6
+actions they start), 2 record types, a field set, 2 email templates with their folder, one of them of Visualforce with
+the Visualforce component it holds, a report type, a quick action, 7 records of a custom metadata type, 2 Lightning web
+components, 2 Aura components, one of which a flow runs as a local action, 2 Visualforce pages, a named credential with
+the external credential it signs in with, a profile, 2 permission sets, a permission set group and a muting permission
+set, an application with the Lightning page of the records of an invoice that it assigns, and five components that are
+only there to be referred to: the file of custom labels with one label, a custom permission, a global value set and the
+tab of the invoice. Four of the objects are targets too: a custom setting, a custom metadata type, `Tax_Code__c` and the
+platform event `Invoice_Paid__e`. It is small on purpose. Each file is there for a case that an analyser can get wrong:
 
 - formulas on formulas, across a lookup, through the owner, with a comment and with a field name inside text;
 - two roll-up summaries and a lookup filter;
 - an inactive validation rule, and a rule that names a field only in its message;
 - a field `Status__c` on `Invoice__c` and another of the same name on `Invoice_Line__c`, and a lookup field
   `Invoice__c` that is named like the object;
-- queries with fields in `SELECT`, `WHERE`, `ORDER BY`, `GROUP BY` and `HAVING`, a sub-query, an aggregate with
-  aliases, `TYPEOF`, a search, and queries built as text from literals, from constants of another class and from
-  parameters;
+- queries with fields in `SELECT`, `WHERE`, `ORDER BY`, `GROUP BY` and `HAVING`, a sub-query, an aggregate with aliases,
+  an aggregate that groups by the status of the invoice of a line, `TYPEOF`, a search, and queries built as text from
+  literals, from constants of another class, from parameters and from a field that a helper picks by the object it is
+  handed;
 - `get` and `put` by name, each with a literal, a constant, a field token and a variable;
 - a trigger with a handler class, an inner class, a property with a body, `switch on` a record, and a local
   variable that is named like an object;
@@ -234,8 +237,10 @@ cases:
   custom metadata type, the application, the tab on by default, one record type that is visible and the default and
   one that is not visible, and the five user permissions that the test org held for the profile beyond what its file
   gave, which run 41 of "Live org" named (decision record 0117). They name no component;
-- the tab of `Invoice__c` and the Lightning application `Billing`, which the permissions name. Both are outside the
-  logic tier, and only targets;
+- the tab of `Invoice__c`, which the permissions name, outside the logic tier and only a target;
+- the Lightning application `Billing`, which the permissions name too. It assigns the Lightning page of the records of
+  an invoice, `Invoice_Record_Page`, to invoices on the desktop, and shows the tab of `Invoice__c` (version 5 of the
+  key, decision record 0160);
 - a class `with sharing` that reads and writes invoices in each way Apex has to run with the access of the user
   (`InvoiceAccess`): a query `WITH SECURITY_ENFORCED`, `stripInaccessible` around a query and before an update, a
   check of `isAccessible` before a query and of `isCreateable` before an insert, and `Database.delete` with
@@ -250,6 +255,34 @@ whether a deploy can create a profile there, whether a permission set takes `flo
 restrict who runs it, and whether the org takes "View All Fields" (`viewAllFields`). By the plan of Phase 4, a
 profile that a deploy cannot create becomes a file of the repository only. What the first deploy says is written
 here when it has run.
+
+The correctness gate added 17 components, and changed one file that was there: a trigger whose statement starts with
+`Trigger.new` (`InvoiceLineLimit`), which the grammar of the parser reads only once the reader repairs it (issue 112,
+decision record 0155), a class whose private helper `send` is handed the address of a request and has the name of the
+method of `Http` it calls (`InvoiceGatewayClient`, issue 125, decision record 0156), a class that updates the
+records of a query it writes as a text (`InvoiceResaver`, issue 173, decision record 0157), a flow that runs before
+a line is saved and names the lookup field `Invoice__c` of the line and no field of the invoice
+(`Invoice_Line_Orphan`, decision record 0159), so that the test org can show whether Salesforce reports the object
+the field leads to, a Lightning page of invoices (`Invoice_Record_Page`) that the application `Billing`, the file it
+changed, assigns to the records of invoices (decision record 0160), and a Visualforce component (`InvoiceLinesTable`)
+with a Visualforce email template that holds it as a tag (`Invoice_Lines_Summary`, decision record 0163), so that the
+test org can show whether Salesforce reports the component for the template, and two flows whose actions are of
+other kinds than Apex (decision record 0164): `Invoice_Desk_Actions`, a screen flow that runs the quick action
+`Invoice__c.New_Line` and the Aura component `invoiceNudge`, which does nothing, as a local action, and
+`Invoice_Ledger_Notice`, which sends the outbound message `Invoice__c.Notify_Ledger` after an invoice is created,
+and a class whose aggregate query groups the lines of invoices by the status of their invoice (`InvoiceLineTally`), so
+that the test org can show whether Salesforce reports the field of the same name of the line, which the query does not
+name (work package 2 of the plan of the correctness gate), and a class whose helper picks the field that leads to the
+account by the object it is handed (`InvoiceAccountFilter`, decision record 0170), so that a query of one object names
+only the field of that object, and a class that runs a query for each record of the custom metadata type, of the object
+one field of the record names and the field another names (`BillingRuleRows`, decision record 0171), with the text
+field `From_Object__c` of the type and the two records `Invoice_Status` and `Line_Amount` that give it a value, so
+that a query names the field of a record only with the object of the same record, and a class whose helper gives back
+the list of the fields of an invoice or a whole query of them, as a flag of its call chooses (`InvoiceColumns`, decision
+record 0173), so that a query that puts the list into a text of its own never reads the whole query as a list of
+fields. Runs 48 and 50 of "Live org" deployed the first five, run 54 the next five, and run 58 `InvoiceLineTally` and
+`InvoiceAccountFilter`: the test org reports the field of the same name of the line for the first (decision record
+0172), and nothing of the second. The last five have not been deployed yet.
 
 ## The answer key
 
@@ -277,7 +310,8 @@ It has nine parts:
 - `modes` (since version 4): the queries and DML statements that run with the access of the user, or after a check
   of it.
 - `changes` (since version 4): what each commit of the history changes, and what Salesforce does with what refers to
-  what a delete or a change of type takes away.
+  what a delete or a change of type takes away. Since version 5 also what refers to a member that a changed class
+  loses.
 
 One reference looks like this:
 
@@ -315,7 +349,7 @@ a query built as a string, or `get` and `put` by name) and `declaration` in Apex
 
 | `via`          | Where the name stands                                                                                                                                                                                |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `object`       | The object of a record element, of a start block or of a choice set.                                                                                                                                 |
+| `object`       | The object of a record element, of a start block or of a choice set, and the object of the record or the recipient of a Visualforce email template.                                                  |
 | `record`       | The resource a record element writes or deletes (`inputReference`): the reference is to its object.                                                                                                  |
 | `path`         | A reference of a flow that is no merge field: `$Record.Account__r.Tier__c` in a condition, or the field an assignment element writes. Also the relationship a field update on a parent goes through. |
 | `merge-field`  | `{!...}` in a text: a message, a display text, a text template, the body of an email template.                                                                                                       |
@@ -323,7 +357,7 @@ a query built as a string, or `get` and `put` by name) and `declaration` in Apex
 | `output`       | A field a query of a flow asks for or stores.                                                                                                                                                        |
 | `sort`         | The field a query or a choice set is sorted by.                                                                                                                                                      |
 | `time`         | The date field a scheduled path, a time trigger or the due date of a task counts from.                                                                                                               |
-| `action`       | What a flow or a workflow rule starts: an Apex class, a subflow, an alert, a field update, an outbound message, a task.                                                                              |
+| `action`       | What a flow or a workflow rule starts: an Apex class, a subflow, an alert, a field update, an outbound message, a task, a quick action, a local action, a prompt template.                           |
 | `template`     | The email template of an alert.                                                                                                                                                                      |
 | `listed-field` | A field in a list: of a field set, of an outbound message, of the recipients of an alert, of the picklists of a record type, of the values of a record of a custom metadata type.                    |
 | `value`        | A value of such a record in a field that is a relationship to the definition of a field or of an object.                                                                                             |
@@ -356,6 +390,13 @@ Version 4 has two more, for the files of permissions:
 | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `permission` | The name of what an element of a profile, a permission set or a muting permission set gives access to, in its element. |
 | `group`      | A permission set or a muting permission set that a permission set group holds.                                         |
+
+Version 5 has two more, for the file of an application:
+
+| `via`             | Where the name stands                                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action-override` | The page an application assigns in an override of an action of an object (`content`), and the object the override is for (`pageOrSobjectType`). |
+| `tab`             | A tab an application shows.                                                                                                                     |
 
 ### What is keyed
 
@@ -407,8 +448,10 @@ what a reference is: `'... FROM Invoice__c ORDER BY ' + fieldName` holds a `prob
 - The hierarchy field of the user names no object in its file, so it has no entry of its own. A formula that goes
   through it reads it.
 - The global variables that name nothing that can change: `$Api`, `$System`, `$Flow`.
-- In a flow: the object a variable is declared with, the name of an action beside the name that is keyed, and
-  the object in the name of an alert (`Invoice__c.Invoice_Overdue_Alert` is a reference to the alert).
+- In a flow: the object a variable is declared with, the name of an action beside the name that is keyed, the
+  object in the name of an alert, an outbound message or a quick action (`Invoice__c.Invoice_Overdue_Alert` is a
+  reference to the alert), the namespace `c` of a local action (`c:invoiceNudge` is a reference to the component),
+  and the parameters of a quick action, which name fields of the object it creates records of.
 - In a file of workflow rules: a recipient or an assignee that is the owner of the record, which names no field
   in its file. In the name of an email template, the folder (`Billing/Invoice_Overdue` is a reference to the
   template).
@@ -442,9 +485,10 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
 - The object of a record-triggered flow or of a process is `triggers-on`. The object of an element that reads,
   creates, updates or deletes records is `references` with the `op` of the element. So is the object of a flow
   that runs on a schedule, with `op: lookup`: it reads the records it runs for.
-- A subflow and an Apex action are `calls`, from the element to the flow or to the class. An email alert a flow
-  sends is a `references` to the alert. The actions of a workflow rule and of its time triggers are `references`
-  from the rule: to a field update, an alert, an outbound message and a task.
+- A subflow and an Apex action are `calls`, from the element to the flow or to the class. An email alert, an outbound
+  message, a quick action, a local action and a prompt template a flow runs are a `references` to it. The actions of a
+  workflow rule and of its time triggers are `references` from the rule: to a field update, an alert, an outbound
+  message and a task.
 - A field a flow or a field update sets is `writes`. A field an assignment adds to or subtracts from is one of
   each, and so is a field of a record that a screen shows for input.
 - A step through a relationship is a read of the lookup field, as in a formula. `$Record.Account__r` as the record
@@ -453,7 +497,9 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
   record type and the field a record of a custom metadata type gives a value for are `references`.
 - A merge field of an email template is `reads`, in the subject and in the body, whose file is no XML. The first
   name of a merge field of a classic template is an object, or a user (`User`, `Sending_User`,
-  `Receiving_User`), or the org (`Organization`).
+  `Receiving_User`), or the org (`Organization`). The body of a Visualforce template is markup: its attributes
+  `relatedToType` and `recipientType` are a `references` to an object, `via: object`, and a tag `<c:Name>` is a
+  `references` to the Visualforce component of the project of that name, `via: tag` (decision record 0163).
 - A report type is a `references` to its object, `via: object`, to the lookup field that defines each child
   relationship it joins, `via: join`, and to each field it lists, `via: listed-field`. A column that goes through
   a lookup field, such as `Account__c.Tier__c`, is a `reads` of the lookup field. The table of a column says
@@ -569,13 +615,25 @@ and folders (`delete`). The tests read it with `packages/engine/test/helpers/fix
 files of each commit or writes the history into a Git repository with a branch for each commit.
 
 - `add` adds discounts: an object with a field, a record type, a validation rule and a field set, a lookup to it from
-  invoices, and a component of every other type of the project. `change` follows it, and changes a component of every
-  type. It also touches four without changing what they mean: an apostrophe of a formula written as an entity, a
-  comment, two entries of a permission set in the other order, and a class without the line end at its end.
+  invoices, and a component of every other type that the project had in version 4 of the key. `change` follows it, and
+  changes a component of each of those types. It also touches four without changing what they mean: an apostrophe of a
+  formula written as an entity, a comment, two entries of a permission set in the other order, and a class without the
+  line end at its end.
 - `change-type` makes the due date of an invoice a text, and five commits each delete components of one kind:
   `delete-schema`, `delete-code`, `delete-configuration`, `delete-access` and `delete-rest`. They start from `base`,
   so that the references of the key are the references of their parent, and the test org, which holds `base`, can
   validate each of them.
+- `change-members` (version 5) takes members away from classes it keeps. `markPaid(Id)` of `InvoiceService` takes the
+  name `settle`, and the action and the controller call it by the new name, while the test of the class still calls it
+  by the old one. `graceDays()` of `InvoiceEvents` gains a parameter, and its caller gives it one. The constant
+  `STATUS_PAID` of `InvoiceConstants` becomes a property of the same name, which its readers read as before. It starts
+  from `base` too. The test org does not validate it: the tool of the validations sends no changed class.
+- `pages` and `delete-page` (version 5) do for the Lightning page what `add`, `change` and `delete-rest` do for the
+  other types. `pages` adds a page of the records of an invoice line and changes the label of the page of the records
+  of an invoice. `delete-page` deletes that page with the application that assigns it. Both start from `base`.
+- `components` and `delete-component` (version 5) do the same for the Visualforce component. `components` adds a
+  component and changes the text of the one the Visualforce email template holds. `delete-component` deletes that
+  component with the template that holds it. Both start from `base`.
 
 `changes` has one entry for each commit, in the order of the history:
 
@@ -590,13 +648,17 @@ files of each commit or writes the history into a Git repository with a branch f
   rules and the file of labels change when one of their blocks does. `what` says in words what changes.
 - `parts` lists the members of a class or a trigger, and the elements of a flow, whose own lines or blocks change,
   come or go. A line of a class outside every member, such as its declaration or the events of a trigger, belongs
-  to no part.
+  to no part. `removed` (version 5) lists those of the parts that the commit takes away.
 - `type` says of a field whose data type the commit changes the type before and after.
 - `verdicts`: a commit that deletes components or changes the type of a field has a verdict for each component that
   a reference of the key leads from to what the commit takes away, the component or a member, a field or a rule of
   it, and that the commit leaves as it is. `of` is the outermost component the commit takes away: a reference to a
   field of an object that a commit deletes counts as one to the object. A component with several such references has
   one verdict, the strongest of them.
+- A commit that takes a member away from a class it keeps has a verdict for each component that a reference of the
+  key leads from to the member, and that the commit does not take away itself, also where the commit changes it
+  (version 5). `of` is the member. The verdict reads the second commit, as `orglens impact --base --head` does
+  (decision record 0153), and `alone` says the verdict of the change asked about alone, where it differs.
 
 A verdict is one of three (decision record 0107):
 
@@ -607,7 +669,8 @@ A verdict is one of three (decision record 0107):
 - `reached`: Salesforce saves the change, and the component still works, or Salesforce changes it along: the
   permission to a field that is deleted goes with the field.
 
-The key has no `unknown`. Each verdict is what the documentation of Salesforce says, or what follows from how
+The key has no `unknown`. A commit of the history takes nothing away in a way of which the second commit cannot tell
+whether it still names it. Each verdict is what the documentation of Salesforce says, or what follows from how
 Salesforce checks a component when it is saved. The step "validate" of the workflow "Live org" validates, with a
 check-only deploy, each component that a commit deletes or changes the type of, on its own, and the answer of
 Salesforce names what holds it (`packages/engine/test/live/validate-changes.ts`, `docs/live-org-setup.md`). Where the
@@ -618,22 +681,31 @@ names a target needs a rule: one that no rule covers would be `unknown`, and the
 
 On a delete:
 
-- `refused`: Apex code that names it, as a field, in a query, as a token or as a type (Salesforce compiles Apex and
-  keeps what it names); a flow; a formula of a field, a validation rule, a workflow rule or a quick action; a field
-  set; the fields of an outbound message; an alert that sends a template; a record of custom metadata that points at
-  a field; a picklist that takes its values from a global value set; a named credential that signs in with an
-  external credential; a Lightning web component that imports it or holds it in its template; an Aura component that
-  has it as controller, holds it, or names it in an expression of its markup.
-- `breaks`: Apex that names it only in a text, as in a query built as text, a name in a string or a named credential
-  in the address of a callout; a flow that compares a text with the name of a record type; an Aura component that
-  names it in the text of an attribute, such as the fields of `force:recordData`, or in its JavaScript; an email
-  template that names it in a merge field, which then stays empty.
+- `refused`: Apex code that names it, as a field, in a query, as a token, as a type or in a call (Salesforce compiles
+  Apex and keeps what it names); a flow, but for one that sends an outbound message; a formula of a field, a validation
+  rule, a workflow rule or a quick action; a field set; the fields of an outbound message; an alert that sends a
+  template; a record of custom metadata that points at a field; a picklist that takes its values from a global value
+  set; a named credential that signs in with an external credential; a Lightning web component that imports it or holds
+  it in its template; an Aura component that has it as controller, holds it, or names it in an expression of its markup.
+- `breaks`: Apex that names it only in a text, as in a query built as text, a name in a string or a named credential in
+  the address of a callout; a flow that compares a text with the name of a record type; a flow that sends an outbound
+  message as an action: in run 55 of "Live org", Salesforce took the delete of the outbound message in a check-only
+  validation while the flow was in the org, and the key reads that the action then fails when the flow runs, which is
+  not verified; an Aura component that names it in the text of an attribute, such as the fields of `force:recordData`,
+  or in its JavaScript; an email template that names it in a merge field, which then stays empty.
 - `reached`: a report type that shows it as a column, which Salesforce takes out; a profile or a permission set that
   grants it, where the permission goes with it; a workflow rule that runs it as an action, and a permission set
   group that holds it, a permission set or a muting permission set. In run 39 of "Live org", Salesforce took such a
   delete in a check-only validation. The key reads that the rule or the group then loses what the deleted component
   did and nothing else, as a profile loses the permission to a deleted field. That is not verified: a check-only
   deploy cannot show it. A group without its muting permission set gives what the set took away.
+
+On a member that a changed class loses, read with the second commit (version 5): `reached` where the second commit
+changes the component so that it no longer names the member, or where it names a member of the same kind and name in
+its place, such as the method with a parameter more or the property that takes the place of a constant, and the
+verdict of a delete otherwise. A component that the second commit leaves calling the member is `refused`: Salesforce
+compiles every class that depends on a class it saves, and does not save a change that leaves one calling a method
+that is gone. `alone` is the verdict of a delete.
 
 On the change of a date to a text:
 
@@ -653,6 +725,9 @@ Run 39 of "Live org" (2 December 2026) validated the change of type and the dele
 validations. It contradicted two rules, which said `refused` for a workflow rule that runs an action and for a group
 that holds a permission set: both are `reached` now. `docs/research/phase-4/real-org.md` says what each validation
 showed.
+Run 55 (10 December 2026) made the 37 validations of the history again, while the org held the flows of decision record
+0164 and the Visualforce component of decision record 0163. It contradicted one rule, which said `refused` for a flow
+that sends an outbound message: it is `breaks` now. Section 6 of `docs/research/gate/test-org.md` says what it showed.
 
 What the history does not key:
 
@@ -668,6 +743,10 @@ What the history does not key:
   is not verified; for the flow, the words do not show the cause. The validations then say nothing of what refers to
   them: the subflow that `Invoice_After_Save` starts, and the flow that compares a text with the name of
   `Credit_Note`. The verdicts of the key for these stay as the rules give them.
+- What refers to the Visualforce component `InvoiceLinesTable`: the commit `delete-component` takes the email template
+  that holds it away with it, so the key has no verdict for the template. Run 55 of "Live org" validated the delete of
+  the component alone, and Salesforce refused it with a problem that names the template. The rules of the engine have
+  that line (decision record 0163).
 - A change of the API version of a component, a component that moves to another file, and what a change does to a
   component of a managed package.
 
@@ -691,6 +770,13 @@ list is keyed too, as stretch: a `possible` read of the object at the list, sinc
 fields are not. An analyser that follows the list and one that does not both lose nothing by it.
 
 Fewer than 3 in 100 entries may be stretch. The check counts them.
+
+Version 5 takes the mark off an entry once the analysis finds it, as the plan of the correctness gate asks: the fields
+behind the standard relationships and the name of a queue, through short tables of the model, the field whose describe
+a member reaches through two local variables, and the names of a list that a query joins (decision record 0180). Of the 14 of version 4, the 2
+`possible` reads of the object at a list are left: they are what an analyser reports that does not follow the list. An older
+version keeps its marks, since its phase was scored with them: version 5 may drop a mark that an older version has,
+and the check allows that and nothing else.
 
 A name held in a constant of another class is not stretch: following a constant is a requirement. Nine of the 181
 Apex entries of version 2 that are not stretch need it, just under 5 percent, so an analyser that could not follow a
@@ -757,19 +843,26 @@ analyser. It checks that:
   statement. A check counts exactly where it is of the object of the statement and in its member. Every such word
   in code, in a member that has a query or a DML statement, is the mark of a mode;
 - the history of commits is what `changes` says. The components that each commit adds and removes are the ones the
-  Salesforce source library finds; the components it changes and the ones it leaves the same are the ones whose files
-  it touches, by what the files mean as said above; the parts are the members and elements whose own lines or blocks
-  change; the types are those of the field files. Each commit that deletes or changes a type starts from `base`, and
-  has a verdict for exactly each component that a reference of the key leads from to what it takes away, which the
-  commit does not change itself, by the rules above. Every type of the project is added, removed and
-  changed by some commit, apart from the file of labels, which no commit can add while the project has it;
-- the numbers this page quotes are the numbers of the key: 974 references (112 of Phase 1, 222 of Phase 2, 600 of
-  Phase 3 and 40 of Phase 4, of which 37 grants), 14 of them stretch, 122 negatives and 9 unknowns, in 157
-  components, the sharing of 34 classes and the modes of 13 statements, and 8 commits with 119 verdicts;
-- versions 0 to 3 of the key still name places that exist and have nothing that version 4 has not. The Apex
-  part of versions 0 and 1 is that of version 2. Versions 2 to 4 say nothing else about a file of fields or rules
-  than version 1 does, versions 3 and 4 say the same as version 2 about the entries of Phase 2 in the files that
-  version 2 has, and version 4 says about every file of version 3 what version 3 says, entry for entry;
+  Salesforce source library finds; the components it changes and the ones it leaves the same are the ones whose files it
+  touches, by what the files mean as said above; the parts are the members and elements whose own lines or blocks
+  change; the types are those of the field files. Each commit that deletes or changes a type starts from `base`, and has
+  a verdict for exactly each component that a reference of the key leads from to what it takes away, which the commit
+  does not change itself, by the rules above. A commit that takes members away from classes it keeps starts from `base`
+  too, and has a verdict for each component that refers to such a member and is not taken away itself; its `alone` is
+  the verdict of the rules, and a verdict that differs from it is `reached`, where the commit puts a member of the same
+  kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
+  type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
+  add while the project has it;
+- the numbers this page quotes are the numbers of the key: 1,032 references (112 of Phase 1, 244 of Phase 2, 636 of
+  Phase 3 and 40 of Phase 4, of which 37 grants), 2 of them stretch, 127 negatives and 9 unknowns, in 174
+  components, the sharing of 40 classes and the modes of 13 statements, and 13 commits with 131 verdicts;
+- versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not, but for the
+  stretch mark of the 12 entries version 5 takes it off (decision record 0180). The Apex
+  part of versions 0 and 1 is that of version 2. Versions 2 to 5 say nothing else about a file of fields or rules
+  than version 1 does, versions 3 to 5 say the same as version 2 about the entries of Phase 2 in the files that
+  version 2 has, versions 4 and 5 say about every file of version 3 what version 3 says, entry for entry, and version
+  5 says about every file of version 4 and about each of its 8 commits what version 4 says, but for the verdicts of
+  components that version 5 adds, which a commit of version 4 can take away from (decision record 0164);
 - the three flows of `flow-negative/` are what their `expected.yaml` says, as far as text can tell: the places
   exist, the XML reader of the engine reads two of them and refuses the third, every reference starts from the
   element its line stands in and follows the rules above for its element, its kind and its operation, and the

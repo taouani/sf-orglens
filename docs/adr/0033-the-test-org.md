@@ -7,6 +7,13 @@
 - Changed by: [0107](0107-the-rules-of-what-breaks-come-from-the-documentation.md), which adds requests of a new kind, in the pull request that builds them: validations of a delete or a change of type that are not made (`checkOnly`) and change no metadata
 - Changed by: [0105](0105-permissions-are-read-whole-by-a-retrieve-of-their-own.md), whose measure on the test org adds retrieves of profiles and permission sets, alone and with every component they can give access to, in the pull request that builds it
 - Changed by: [0117](0117-what-run-40-changes-in-the-comparison.md), which lets the step "read" name the user permissions of Salesforce that an entry of a profile, a permission set or a muting permission set names, as the maintainer answered on 2 December 2026
+- Changed by: [0147](0147-two-public-codebases-are-cross-checked-on-scratch-orgs.md), which adds a step that deploys two public codebases to scratch orgs and prints names of their components, in the pull request that builds it
+- Changed by: [0174](0174-the-step-dates-changes-a-component-of-each-type-of-the-project.md), which makes the steps "dates" and "refresh" send 23 components of the fixture project changed and back, one of each type of the project that a refresh could take over but three types that give access, and two fields, where they sent five
+- Changed by: [0176](0176-the-step-dates-changes-the-permission-sets-and-their-group.md), which makes the step "dates" send 26 components changed and back, a permission set, a muting permission set and their group beside the 23, makes the step "refresh" send the 23 without them, and lets it print how long each part of a snapshot took
+- Changed by: [0177](0177-a-refresh-takes-over-the-access-components.md), which makes the step "refresh" take a second refresh and a second whole snapshot before it sends the files back, and print what each refresh did with the profiles, permission sets and their groups
+- Changed by: [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md), which makes each snapshot of the step "refresh" ask the Dependency API, and the step print what each refresh kept of its rows and how its cross-check compares with that of the whole snapshot after it, in numbers, codes, names of metadata types and names of the fixture project
+- Changed by: [0181](0181-the-live-org-workflow-logs-in-to-the-dev-hub.md), which makes the workflow log in to the Dev Hub of record 0147 too, in a step of its own, by hand and once a week
+- Changed by: [0182](0182-the-live-org-workflow-cross-checks-two-codebases-on-scratch-orgs.md), which adds the step "codebases": it deploys two public codebases to scratch orgs of their own, which it creates and deletes, and prints names of their components
 
 ## Context
 
@@ -205,24 +212,31 @@ thing the test org is sent and more things a step may print.
   entry the org writes otherwise or beside them, and whether an element with one value is as the repository writes
   it, never a value. A file of a component that is not of the fixture project is counted, and its name is not
   printed. That is what this step adds to what a step may print.
-- A step of its own sends the test org five components of the fixture project changed, and then the same five as
-  the repository holds them, as decision record
-  [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md) has it (`test/live/measure-dates.ts`): a comment
-  line at the end of a class and of the JavaScript of a Lightning web component, the label of a field of a custom
-  object and of one of a standard object, and the error message of a validation rule. It sends the other files of the
-  class and of the bundle as they are, and of an object only the changed parts, without the object's own elements.
-  Both deploys run no test and are taken back as a whole where Salesforce refuses a part, and the second is sent
-  whatever became of the first. The step lists the org before, between and after the two, as a snapshot does. Of the
-  listing it prints for each type where something moved how many components it lists, how many have a date of change
-  and how many dates moved, how many components have a new id, are new or are gone, and of a component of the
-  fixture project or of an object of its fields whether its date moved and what Salesforce said of it in its answer to
-  a deploy, never a date. That is what this step adds to what the test org is sent and to what a step may print.
-- The step "refresh" sends the same five changed and back, as record 0106 has it for a refresh
-  (`test/live/refresh-org.ts`, record [0133](0133-what-a-refresh-takes-over.md)): it takes a snapshot of the test org,
-  sends the five changed where that snapshot holds them as the repository does, takes a snapshot that refreshes the
-  first and a whole one, and sends the five back, whatever became of the snapshots once the deploy of the changed files
-  was begun. It prints the times and counts of the three snapshots, how many components of each type the refresh took
-  over, of each of the five whether the refresh took it over and whether its file holds the change and is as in the
-  whole snapshot, and of what differs between the refresh and the whole snapshot, or between the first and the whole
-  snapshot, the name and the path where it is of the fixture project, else the type of a component with a count, and of
-  a file only a count. That is what this step adds to what a step may print.
+- A step of its own sends the test org 26 components of the fixture project changed, and then the same as the repository
+  holds them, as decision records [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md),
+  [0174](0174-the-step-dates-changes-a-component-of-each-type-of-the-project.md) and
+  [0176](0176-the-step-dates-changes-the-permission-sets-and-their-group.md) have it (`test/live/measure-dates.ts`): a
+  comment in the code of a class, a trigger, a Visualforce page and component, an Aura and a Lightning web component, a
+  line at the end of the text of an email template, and the label, the error message, the short description, the name or
+  the description of two fields, a validation rule, an application, a label, a record of custom metadata, a custom
+  permission, the folder of the email template, an external and a named credential, a Lightning page, a global value
+  set, a quick action, a report type, a field update of workflow rules, a profile, a permission set, a muting permission
+  set and the permission set group that holds both permission sets of the project and the muting one. It sends the other
+  files of each as they are, of an object only the changed parts, without the object's own elements, and the files of
+  the labels and of the workflow rules of one object whole. Both deploys run no test and are taken back as a whole where
+  Salesforce refuses a part, and the second is sent whatever became of the first. The step lists the org before, between
+  and after the two, as a snapshot does. Of the listing it prints for each type where something moved how many
+  components it lists, how many have a date of change and how many dates moved, how many components have a new id, are
+  new or are gone, and of a component of the fixture project or of an object of its fields whether its date moved and
+  what Salesforce said of it in its answer to a deploy, never a date. That is what this step adds to what the test org
+  is sent and to what a step may print.
+- The step "refresh" sends 23 of them changed and back, all but the permission sets and their group, as record 0106 has
+  it for a refresh (`test/live/refresh-org.ts`, records [0133](0133-what-a-refresh-takes-over.md) and 0176): it takes a
+  snapshot of the test org, sends the 23 changed where that snapshot holds them as the repository does, takes a snapshot
+  that refreshes the first and a whole one, and sends them back, whatever became of the snapshots once the deploy of the
+  changed files was begun. It prints the times and counts of the three snapshots, how long each part of each snapshot
+  took, how many components of each type the refresh took over, of each of the 23 whether the refresh took it over and
+  whether its file holds the change and is as in the whole snapshot, and of what differs between the refresh and the
+  whole snapshot, or between the first and the whole snapshot, the name and the path where it is of the fixture project,
+  else the type of a component with a count, and of a file only a count. That is what this step adds to what a step may
+  print.

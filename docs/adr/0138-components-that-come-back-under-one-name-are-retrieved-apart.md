@@ -4,6 +4,7 @@
 - Date: 2026-12-09
 - Decisions: none (a correction made after a snapshot of a large org, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0142](0142-names-that-differ-only-in-case-come-back-under-one-name.md), in points 2 and 3, as a choice of its author: names are compared without case where a component of a package can be held under its listed name
 
 ## Context
 

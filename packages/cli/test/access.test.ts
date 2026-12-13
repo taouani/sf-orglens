@@ -109,7 +109,7 @@ describe('orglens access', () => {
       code: report.code.map((one) => ({ ...one, sharing: null, runs: null, how: null, mark: null })),
     });
     expect(lines).toContain(
-      'The analysis of the snapshot kept no keyword of sharing for 14 classes, and no RUNS, as an analysis by an older version of OrgLens does. Analyse it again with: orglens analyse fixture --snapshot 1',
+      'The analysis of the snapshot kept no keyword of sharing for 15 classes, and no RUNS, as an analysis by an older version of OrgLens does. Analyse it again with: orglens analyse fixture --snapshot 1',
     );
     const rows = lines.filter((line) => line.startsWith('ApexClass:'));
     expect(rows.length).toBeGreaterThan(0);

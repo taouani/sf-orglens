@@ -13,6 +13,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { parentKey } from '../src/core/keys.ts';
 import type { Reference } from '../src/core/references.ts';
+import { crossCheck } from '../src/engines/cross-check.ts';
 import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
 import type { AnalysedComponent } from '../src/extraction/analysed.ts';
 import { KINDS, NO_ELEMENTS, ON_RECORDS, ON_SCHEDULE, PROCESS_ON_RECORDS, STARTS } from '../src/extraction/flows.ts';
@@ -59,7 +60,7 @@ describe('the flows of the fixture project', () => {
   });
 
   it('give every reference of the key, from the element and with the tier the key says, and no other', () => {
-    expect(keyed).toHaveLength(129);
+    expect(keyed).toHaveLength(136);
     expect(answers.references.filter((one) => one.file.startsWith(FLOWS) && one.phase !== 2)).toHaveLength(3);
     const found = references.map(idOf).sort();
     // A stretch entry may be missed. Nothing may be found that the key does not hold.
@@ -68,7 +69,8 @@ describe('the flows of the fixture project', () => {
     const all = new Set(keyed.map(idOfKeyed));
     expect(found.filter((id) => !all.has(id))).toEqual([]);
     expect(new Set(found).size).toBe(found.length);
-    // The two stretch entries are found as well: every entry of the key is.
+    // The two entries that version 4 of the key called a stretch are found as well: every entry of the key is.
+    expect(keyed.filter((one) => one.stretch)).toEqual([]);
     expect(found).toHaveLength(keyed.length);
   });
 
@@ -88,7 +90,7 @@ describe('the flows of the fixture project', () => {
 
   it('report no reference where the key forbids one', () => {
     const forbidden = answers.negatives.filter((one) => one.file.startsWith(FLOWS));
-    expect(forbidden).toHaveLength(22);
+    expect(forbidden).toHaveLength(23);
     for (const negative of forbidden) {
       const hit = references.filter(
         (one) => one.location?.file === negative.file && one.location.line === negative.line && one.to === negative.not,
@@ -145,6 +147,9 @@ describe('the flows of the fixture project', () => {
     expect(own.map((one) => `${one.name} ${String(one.references.length)}`)).toEqual([
       'Invoice_After_Save 0',
       'Invoice_Before_Save 0',
+      'Invoice_Desk_Actions 0',
+      'Invoice_Ledger_Notice 0',
+      'Invoice_Line_Orphan 0',
       'Invoice_Object_Name 0',
       'Invoice_Purge_Void 0',
       'Invoice_Recalculate 0',
@@ -160,7 +165,7 @@ describe('the flows of the fixture project', () => {
       components: flows.length,
       failedFiles: 0,
     });
-    expect(flows).toHaveLength(64);
+    expect(flows).toHaveLength(76);
   });
 });
 
@@ -664,6 +669,82 @@ describe('small flows that are written here', () => {
     ]);
   });
 
+  it('read what an action of another kind starts: a message, a quick action, a local action, a prompt template', () => {
+    const action = (name: string, target: string, type: string): string[] =>
+      group('actionCalls', name, `<actionName>${target}</actionName>`, `<actionType>${type}</actionType>`);
+    const analysis = analysed(
+      [
+        ACTIVE,
+        ...ON_INVOICE,
+        ...action('Send_Message', 'Invoice__c.Ledger', 'outboundMessage'),
+        ...action('Add_Line', 'Invoice__c.Add_Line', 'quickAction'),
+        ...action('Log_Call', 'LogACall', 'quickAction'),
+        ...action('Show_Lamp', 'c:lamp', 'component'),
+        ...action('Show_Wick', 'C:wick', 'component'),
+        ...action('Show_Wick_Again', 'c:wick', 'lwcComponent'),
+        ...action('Summarise', 'Summarise_Invoice', 'generatePromptResponse'),
+        ...action('Of_Shine', 'shine:lamp', 'component'),
+        ...action('No_Namespace', 'lamp', 'component'),
+        ...action('Odd_Message', 'Not a name', 'outboundMessage'),
+      ],
+      (source) => {
+        // An outbound message is a part of the file of the workflow rules of its object, as an alert is.
+        const messages = source.file(
+          'workflows/Invoice__c.workflow-meta.xml',
+          xml('Workflow', '<outboundMessages><fullName>Ledger</fullName></outboundMessages>'),
+        );
+        source.listed.push({ type: 'Workflow', fullName: 'Invoice__c', files: [messages] });
+        source.listed.push({
+          type: 'WorkflowOutboundMessage',
+          fullName: 'Invoice__c.Ledger',
+          files: [],
+          within: { file: messages, element: 'outboundMessages', nameElement: 'fullName' },
+        });
+        const quick = source.file(
+          'quickActions/Invoice__c.Add_Line.quickAction-meta.xml',
+          xml('QuickAction', '<targetObject>Invoice_Line__c</targetObject>', '<type>Create</type>'),
+        );
+        source.listed.push({ type: 'QuickAction', fullName: 'Invoice__c.Add_Line', files: [quick] });
+        source.aura('lamp', { 'lamp.cmp': '<aura:component implements="lightning:availableForFlowActions"/>\n' });
+        // The snapshot defines `wick` only as a Lightning web component.
+        source.bundle('wick', { 'wick.js': "import { LightningElement } from 'lwc';\n" });
+        const template = source.file(
+          'genAiPromptTemplates/Summarise_Invoice.genAiPromptTemplate-meta.xml',
+          xml('GenAiPromptTemplate', '<masterLabel>Summarise Invoice</masterLabel>'),
+        );
+        source.listed.push({ type: 'GenAiPromptTemplate', fullName: 'Summarise_Invoice', files: [template] });
+      },
+    );
+    // The reference stands at the name of the message and of the action, behind the object.
+    expect(from(analysis, 'send_message')).toEqual([
+      '10:32 references WorkflowOutboundMessage:invoice__c.ledger [Ledger] action confirmed',
+    ]);
+    expect(from(analysis, 'add_line')).toEqual([
+      '15:32 references QuickAction:invoice__c.add_line [Add_Line] action confirmed',
+    ]);
+    // A global action of Salesforce that the snapshot does not hold.
+    expect(from(analysis, 'log_call')).toEqual(['20:21 references unresolved [LogACall] action confirmed']);
+    // A local action is an Aura component, or a Lightning web component where the snapshot defines only that.
+    expect(from(analysis, 'show_lamp')).toEqual(['25:23 references AuraDefinitionBundle:lamp [lamp] action confirmed']);
+    expect(from(analysis, 'show_wick')).toEqual([
+      '30:23 references LightningComponentBundle:wick [wick] action confirmed',
+    ]);
+    expect(from(analysis, 'show_wick_again')).toEqual([
+      '35:23 references LightningComponentBundle:wick [wick] action confirmed',
+    ]);
+    expect(from(analysis, 'summarise')).toEqual([
+      '40:21 references GenAiPromptTemplate:summarise_invoice [Summarise_Invoice] action confirmed',
+    ]);
+    expect(from(analysis, 'of_shine')).toEqual([]);
+    expect(from(analysis, 'no_namespace')).toEqual([]);
+    expect(from(analysis, 'odd_message')).toEqual([]);
+    expect(messages(analysis)).toEqual([
+      `${FILE}, line 45: the element "actionName" holds "shine:lamp", which names a component of another namespace than \`c\`, or of none, so the component the action runs is not known.`,
+      `${FILE}, line 50: the element "actionName" holds "lamp", which names a component of another namespace than \`c\`, or of none, so the component the action runs is not known.`,
+      `${FILE}, line 55: the element "actionName" holds "Not a name", which is not read as a name.`,
+    ]);
+  });
+
   it('read an element of a kind it does not know as probable, on the flow where the element has no name', () => {
     const analysis = analysed([
       ACTIVE,
@@ -1151,6 +1232,64 @@ describe('small flows that are written here', () => {
     expect(analysis.issues).toEqual([]);
   });
 
+  it('take a text for the name of a record type behind a relationship that says the kind of record it is (issue 86)', () => {
+    const compared = (left: string): string[] =>
+      condition(
+        left,
+        '<operator>EqualTo</operator>',
+        '<rightValue>',
+        '    <stringValue>Special</stringValue>',
+        '</rightValue>',
+      );
+    const analysis = analysed(
+      [
+        ACTIVE,
+        '<start>',
+        '    <object>Task</object>',
+        '    <triggerType>RecordAfterSave</triggerType>',
+        '</start>',
+        ...group(
+          'decisions',
+          'Kind',
+          '<rules>',
+          '    <name>Is</name>',
+          ...compared('$Record.What:Invoice__c.RecordType.DeveloperName'),
+          ...compared('$Record.What:Account.RecordType.DeveloperName'),
+          ...compared('$Record.What:Invoice__c.Owner:Queue.RecordType.DeveloperName'),
+          ...compared('$Record.What:Contact.RecordType.DeveloperName'),
+          '</rules>',
+        ),
+      ],
+      (source) => {
+        for (const object of ['Invoice__c', 'Account', 'Group']) {
+          const type = source.file(`objects/${object}/recordTypes/Special.recordType-meta.xml`, xml('RecordType'));
+          source.listed.push({ type: 'RecordType', fullName: `${object}.Special`, files: [type] });
+        }
+      },
+    );
+    // The relationship `What` of a task leads to the object it says, and `Owner:Queue` to a group, as a merge field
+    // reads it. A contact of the snapshot has no record type `Special`, so that text names nothing.
+    expect(from(analysis, 'kind')).toEqual([
+      '13:41 reads CustomField:task.whatid [What] path confirmed',
+      '13:57 reads CustomField:invoice__c.recordtypeid [RecordType] path confirmed',
+      '13:68 reads CustomField:recordtype.developername [DeveloperName] path confirmed',
+      '16:30 references RecordType:invoice__c.special [Special] text probable',
+      '20:41 reads CustomField:task.whatid [What] path confirmed',
+      '20:54 reads CustomField:account.recordtypeid [RecordType] path confirmed',
+      '20:65 reads CustomField:recordtype.developername [DeveloperName] path confirmed',
+      '23:30 references RecordType:account.special [Special] text probable',
+      '27:41 reads CustomField:task.whatid [What] path confirmed',
+      '27:57 reads CustomField:invoice__c.ownerid [Owner] path confirmed',
+      '27:69 reads CustomField:group.recordtypeid [RecordType] path confirmed',
+      '27:80 reads CustomField:recordtype.developername [DeveloperName] path confirmed',
+      '30:30 references RecordType:group.special [Special] text probable',
+      '34:41 reads CustomField:task.whatid [What] path confirmed',
+      '34:54 reads CustomField:contact.recordtypeid [RecordType] path confirmed',
+      '34:65 reads CustomField:recordtype.developername [DeveloperName] path confirmed',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
   it('read the object and the formulas of a process of the Process Builder', () => {
     const builder = (name: string, value: string): string[] =>
       group('processMetadataValues', name, '<value>', `    <stringValue>${value}</stringValue>`, '</value>');
@@ -1414,7 +1553,8 @@ describe('small flows that are written here', () => {
     expect(analysis.issues).toEqual([]);
   });
 
-  it('read what the actions of a screen and the steps of an orchestration start', () => {
+  it('read what the actions of a screen and the steps of an orchestration start, and what they give back', () => {
+    const LONG = 'Fetch_The_Lines_Of_The_Invoice_From_The_Ledger_And_Count_Them_Before_Saving';
     const analysis = analysed(
       [
         ACTIVE,
@@ -1423,6 +1563,11 @@ describe('small flows that are written here', () => {
           'Scr',
           '<actions>',
           '    <name>Act</name>',
+          '    <actionName>Other_Flow</actionName>',
+          '    <actionType>flow</actionType>',
+          '</actions>',
+          '<actions>',
+          `    <name>${LONG}</name>`,
           '    <actionName>Other_Flow</actionName>',
           '    <actionType>flow</actionType>',
           '</actions>',
@@ -1445,22 +1590,62 @@ describe('small flows that are written here', () => {
           '    <name>R</name>',
           ...condition('Step_1.Outputs'),
           ...condition('Stage_1.Step_1.Outputs.rec'),
+          // What a screen action gives back, also under the first 60 characters of a longer name.
+          ...condition('Act'),
+          ...condition('Act.Results.rec'),
+          ...condition(LONG.slice(0, 60)),
+          ...condition(`${LONG.slice(0, 60)}.Results.rec`),
+          // Fewer characters of it name nothing.
+          ...condition(LONG.slice(0, 59)),
           '</rules>',
         ),
       ],
       (source) => source.flow('Other_Flow', ACTIVE),
     );
-    expect(from(analysis, 'scr')).toEqual(['8:25 calls Flow:other_flow [Other_Flow] action confirmed']);
+    expect(from(analysis, 'scr')).toEqual([
+      '8:25 calls Flow:other_flow [Other_Flow] action confirmed',
+      '13:25 calls Flow:other_flow [Other_Flow] action confirmed',
+    ]);
     // No file here holds a step of an orchestration, so what it runs is less certain.
     expect(from(analysis, 'stage_1')).toEqual([
-      '16:25 calls Flow:other_flow [Other_Flow] action probable',
-      '18:30 calls Flow:other_flow [Other_Flow] action probable',
+      '21:25 calls Flow:other_flow [Other_Flow] action probable',
+      '23:30 calls Flow:other_flow [Other_Flow] action probable',
     ]);
-    // A stage and a step give values back under names of their own, as an action does.
+    // A stage, a step and a screen action give values back under names of their own, as an action does.
     expect(from(analysis, 'd')).toEqual([]);
     expect(messages(analysis)).toEqual([
-      `${FILE}, line 30: it is not known which object "Stage_1" holds, so "Step_1.Outputs.rec" after it was not followed.`,
+      `${FILE}, line 50: the element "leftValueReference" holds "${LONG.slice(0, 59)}", and the flow has no resource "${LONG.slice(0, 59)}". It is not read.`,
+      `${FILE}, line 35: it is not known which object "Stage_1" holds, so "Step_1.Outputs.rec" after it was not followed.`,
+      `${FILE}, line 41: it is not known which object "Act" holds, so "Results.rec" after it was not followed.`,
+      `${FILE}, line 47: it is not known which object "${LONG.slice(0, 60)}" holds, so "Results.rec" after it was not followed.`,
     ]);
+  });
+
+  it('keep a resource whose name is the first 60 characters of the name of a screen action as what it holds', () => {
+    const LONG = 'Fetch_The_Lines_Of_The_Invoice_From_The_Ledger_And_Count_Them_Before_Saving';
+    const analysis = analysed([
+      ACTIVE,
+      ...group(
+        'screens',
+        'Scr',
+        '<actions>',
+        `    <name>${LONG}</name>`,
+        '    <actionName>Other_Flow</actionName>',
+        '    <actionType>flow</actionType>',
+        '</actions>',
+      ),
+      ...group(
+        'decisions',
+        'D',
+        '<rules>',
+        '    <name>R</name>',
+        ...condition(`${LONG.slice(0, 60)}.Amount__c`),
+        '</rules>',
+      ),
+      ...variable(LONG.slice(0, 60), 'SObject', 'Invoice__c'),
+    ]);
+    expect(from(analysis, 'd')).toEqual(['17:94 reads CustomField:invoice__c.amount__c [Amount__c] path confirmed']);
+    expect(analysis.issues).toEqual([]);
   });
 
   it('read the records a wait waits for, the field an upsert finds records by, and the fields a transform sets', () => {
@@ -1543,6 +1728,65 @@ describe('small flows that are written here', () => {
     expect(codes(analysis.issues)).toEqual(['error METADATA_UNEXPECTED']);
     // The file was read, and holds no flow: it is no file that failed.
     expect(analysis.work[2]).toEqual({ origin: 'parser:flow', components: 0, failedFiles: 0 });
+  });
+
+  it('do not analyse a flow whose file holds no element and no status, as Salesforce hands out one of a package', () => {
+    const source = project();
+    // What Salesforce hands out of a flow of a managed package that does not show its content: settings only.
+    const path = source.file(
+      'flows/alpha__Knob_Flow.flow-meta.xml',
+      xml(
+        'Flow',
+        '<apiVersion>62.0</apiVersion>',
+        '<description>Made up.</description>',
+        '<environments>Default</environments>',
+        '<label>Knob Flow</label>',
+        '<processType>AutoLaunchedFlow</processType>',
+      ),
+    );
+    source.listed.push({ type: 'Flow', fullName: 'alpha__Knob_Flow', files: [path] });
+    // A flow with a status and nothing else is analysed, and so is one without a status that holds an element.
+    source.flow('Empty_Draft', '<label>Empty</label>', '<status>Draft</status>');
+    source.flow(
+      'No_Status',
+      '<label>No status</label>',
+      '<start><object>Invoice__c</object><triggerType>RecordAfterSave</triggerType></start>',
+    );
+    const analysis = source.analyse();
+    const knob = analysis.components.find((one) => one.key === key('Flow', 'alpha__Knob_Flow'));
+    expect(knob).toMatchObject({ attrs: null, references: [] });
+    // It keeps its component, of which only the analysis is missing.
+    expect(knob?.definition).not.toBeNull();
+    expect(analysis.components.filter((one) => one.key.startsWith(`${key('Flow', 'alpha__Knob_Flow')}#`))).toEqual([]);
+    expect(analysis.components.find((one) => one.key === key('Flow', 'Empty_Draft'))?.attrs).not.toBeNull();
+    expect(analysis.components.find((one) => one.key === key('Flow', 'No_Status'))?.attrs).not.toBeNull();
+    expect(analysis.issues).toEqual([
+      {
+        severity: 'warning',
+        code: 'FLOW_NO_CONTENT',
+        message: `${path} holds no element and no status of the flow, as Salesforce hands out a flow of a managed package that does not show its content. Nothing of the flow is analysed, so what it refers to is not known.`,
+        componentKey: key('Flow', 'alpha__Knob_Flow'),
+        details: { path },
+      },
+    ]);
+    // It is no file that failed, and it does not count as analysed.
+    expect(analysis.work[2]).toEqual({ origin: 'parser:flow', components: 3, failedFiles: 0 });
+    // The cross-check counts a row from it as a row of a component that was not analysed, and misses nothing.
+    const id = '301xx0000000009AAA';
+    const result = crossCheck({
+      rows: [
+        {
+          from: { type: 'Flow', id, name: 'Knob_Flow', namespace: 'alpha' },
+          to: { type: 'StandardEntity', id: 'Account', name: 'Account', namespace: null },
+        },
+      ],
+      listed: [{ type: 'Flow', fullName: 'alpha__Knob_Flow', id }],
+      components: analysis.components,
+      analysedTypes: ['Flow'],
+      flowVersions: [],
+      newerVersions: [],
+    });
+    expect(result).toMatchObject({ rowsNotHeld: 1, rowsCompared: 0, missed: [] });
   });
 });
 

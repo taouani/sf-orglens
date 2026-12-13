@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-23
 - Decisions: none (the readers of work package 5 of the Phase 2 plan)
+- Changed by: [0158](0158-two-names-the-analysis-dropped-are-read-or-warned.md), in point 10, as a choice of its author: a value that can be a name, of a field that no file the snapshot read defines, is the warning `NAME_NOT_READ`, and a value the file gives a type that is no text names nothing
 
 ## Context
 

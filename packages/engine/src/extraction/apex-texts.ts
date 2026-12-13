@@ -13,7 +13,27 @@ import type { Pos } from './apex-syntax.ts';
 /** What a part of a text that is not known is: a number, a Boolean, a date or a time make no name. */
 export type HoleOf = 'number' | 'boolean' | 'date' | 'datetime' | 'text';
 
-type Piece =
+/**
+ * A condition on a parameter of the member that is read, under which a piece of a text is made (decision record 0170):
+ * the parameter is one of `values`, or, where `is` is false, none of them. `folded` says that the case of the letters
+ * does not count, as for `==` of Apex. A text can be made where every condition of its pieces holds at once.
+ *
+ * A condition can also be on a variable of the member that holds a record of a custom metadata type and is never
+ * assigned again (`record`, decision record 0171): a text that a field of the record holds is made where the record is
+ * one of those `values` names, which hold that text. So a text is not made of the field of one record and the field of
+ * another.
+ */
+export interface Condition {
+  /** The parameter, by its place in the list of parameters, or, where `record` is set, the number of the variable. */
+  readonly param: number;
+  /** The condition is on a variable that holds a record, which the resolver numbers, and not on a parameter. */
+  readonly record?: true;
+  readonly is: boolean;
+  readonly values: readonly string[];
+  readonly folded: boolean;
+}
+
+type Piece = (
   | {
       readonly k: 'chars';
       readonly text: string;
@@ -34,8 +54,22 @@ type Piece =
        * read what stands there (decision record 0091).
        */
       readonly arg?: number;
+      /**
+       * The text of the parameter, changed by a method of a text such as `toLowerCase` or `removeEnd`: no longer the
+       * parameter as it is, so a condition on it is not one on the parameter (decision record 0170).
+       */
+      readonly changed?: true;
+      /**
+       * It stands before each item of a list of texts (`ITEM`, decision record 0180), and `String.join` puts the text
+       * it is given between two of them. Anywhere else it is a part that is not known.
+       */
+      readonly item?: true;
       readonly of: HoleOf;
-    };
+    }
+) & {
+  /** The conditions under which the piece is made, where it is made in a branch of a condition on a parameter. */
+  readonly under?: readonly Condition[];
+};
 
 export type Text = readonly Piece[];
 /** The texts a value can be. */
@@ -84,7 +118,11 @@ export const holeText = (at: Pos | undefined, of: HoleOf, param?: number): Text 
  * A text that metadata of the snapshot holds, such as the value of a field of a record of a custom metadata type: all
  * its characters stand at `at`, where the code reads it (decision record 0092).
  */
-export const heldText = (text: string, at: Pos): Text => [{ k: 'chars', text, at, held: true }];
+export const heldText = (text: string, at: Pos, conditions?: readonly Condition[]): Text => [
+  conditions === undefined
+    ? { k: 'chars', text, at, held: true }
+    : { k: 'chars', text, at, held: true, under: conditions },
+];
 
 /**
  * The characters of a text that metadata holds, by the place where they stand (decision record 0093). They stand all at
@@ -155,17 +193,188 @@ export const charsBeside = (text: Text, at: Pos): boolean =>
       piece.k === 'chars' && piece.at !== undefined && (piece.at.line !== at.line || piece.at.column !== at.column),
   );
 
+/** A piece without a place yet, which stands where its text enters another (`placed`). */
+const loose = (piece: Piece): boolean =>
+  piece.at === undefined && (piece.k === 'chars' || (piece.param === undefined && piece.item !== true));
+
 /**
  * The texts of a value as they enter a text at `at`: a part that a way of a branch did not know, which has no place
- * yet, stands there.
+ * yet, stands there, and so do the characters of an item of a list that are no literal of the member that is read
+ * (decision record 0180).
  */
 export function placed(texts: Texts, at: Pos | undefined): Texts {
-  const loose = (piece: Piece): boolean => piece.k === 'hole' && piece.at === undefined && piece.param === undefined;
   if (at === undefined || !texts.some((text) => text.some(loose))) return texts;
   return texts.map((text) => text.map((piece) => (loose(piece) ? { ...piece, at } : piece)));
 }
 
-const keyOf = (text: Text): string => JSON.stringify(text);
+/**
+ * The texts of an item of a list as the list keeps them (decision record 0180): the characters of a literal of the
+ * member that is read stay at their columns, and any other character, and a part that is not known that is no
+ * parameter, loses its place, to stand where the text that `String.join` makes of the list enters another text.
+ */
+export function loosened(texts: Texts, all = false): Texts {
+  const free = (piece: Piece): Piece => {
+    if (piece.at === undefined) return piece;
+    if (piece.k === 'hole') {
+      return piece.param !== undefined || piece.arg !== undefined ? piece : { ...piece, at: undefined };
+    }
+    if (!all && piece.columns !== undefined) return piece;
+    const { text, held, under } = piece;
+    return {
+      k: 'chars',
+      text,
+      at: undefined,
+      ...(held === undefined ? {} : { held }),
+      ...(under === undefined ? {} : { under }),
+    };
+  };
+  return texts.map((text) => text.map(free));
+}
+
+/** What stands before each item of a list of texts (decision record 0180). */
+const ITEM: Piece = { k: 'hole', at: undefined, of: 'text', item: true };
+const isItem = (piece: Piece | undefined): boolean => piece?.k === 'hole' && piece.item === true;
+
+/**
+ * A list of texts with `item` after its items (decision record 0180). A list is kept as one text each way it can be,
+ * with `ITEM` before each of its items, so that an empty text is a list of no item and `[ITEM]` one of an empty item.
+ */
+export function appended(list: Texts, item: Texts): Texts {
+  return joined(
+    list,
+    distinct(item).map((text): Text => [ITEM, ...text]),
+  );
+}
+
+/**
+ * A list of texts with the items of the list `more` after its own (decision record 0180). A text of `more` that holds
+ * no item where it holds something, the part that is not known that stands for more ways than are followed
+ * (`distinct`), is one item that is not known.
+ */
+export function appendedAll(list: Texts, more: Texts): Texts {
+  return joined(
+    list,
+    distinct(more).map((text): Text => (text.length === 0 || isItem(text[0]) ? text : [ITEM, ...text])),
+  );
+}
+
+/** The texts that `String.join` makes of a list of texts, with `between` between two items (decision record 0180). */
+export function separated(list: Texts, between: Texts): Texts {
+  const all: Text[] = [];
+  for (const text of distinct(list)) {
+    // What stands before the first item is a part that is not known for the whole list (`distinct`), or nothing.
+    const parts: Piece[][] = [[]];
+    for (const piece of text) {
+      if (isItem(piece)) parts.push([]);
+      else parts.at(-1)?.push(piece);
+    }
+    const [before = [], ...items] = parts;
+    let made: Texts = [before];
+    items.forEach((item, index) => {
+      made = joined(index > 0 ? joined(made, between) : made, [item]);
+    });
+    all.push(...made);
+  }
+  return distinct(all);
+}
+
+/** A piece without the conditions it is made under. */
+function unconditioned(piece: Piece): Piece {
+  const { under: conditions, ...rest } = piece;
+  return conditions === undefined ? piece : rest;
+}
+
+/** A text without the conditions of its pieces. */
+const bare = (text: Text): Text => text.map(unconditioned);
+
+/** What tells texts apart: their pieces, without the conditions under which they are made. */
+const keyOf = (text: Text): string =>
+  JSON.stringify(text.some((piece) => piece.under !== undefined) ? bare(text) : text);
+
+/** What tells conditions apart, whatever the order of their properties. */
+export const conditionKey = (condition: Condition): string =>
+  JSON.stringify([condition.param, condition.record === true, condition.is, condition.values, condition.folded]);
+
+/** What a condition is on: a parameter, or a variable that holds a record. */
+const subjectOf = (condition: Condition): string =>
+  `${condition.record === true ? 'record' : 'param'} ${String(condition.param)}`;
+
+/**
+ * A text that is made under the conditions of `a` or under those of `b`, which are the same text apart from them: each
+ * piece keeps the conditions both have, so that it can be made where either can.
+ */
+function eitherWay(a: Text, b: Text): Text {
+  return a.map((piece, index) => {
+    const other = b[index]?.under;
+    if (piece.under === undefined) return piece;
+    const kept = new Set((other ?? []).map(conditionKey));
+    const under = piece.under.filter((condition) => kept.has(conditionKey(condition)));
+    if (under.length === piece.under.length) return piece;
+    const rest = unconditioned(piece);
+    return under.length === 0 ? rest : { ...rest, under };
+  });
+}
+
+/** The conditions, each once. */
+function once(conditions: readonly Condition[]): Condition[] {
+  const seen = new Map<string, Condition>();
+  for (const condition of conditions) seen.set(conditionKey(condition), condition);
+  return [...seen.values()];
+}
+
+/** The conditions of the pieces of a text, each once. */
+export function conditionsOf(text: Text): Condition[] {
+  return once(text.flatMap((piece) => piece.under ?? []));
+}
+
+/**
+ * The texts, each made under `conditions` as well (decision record 0170). An empty text has no piece to keep them, and
+ * can be made under any.
+ */
+export function under(texts: Texts, conditions: readonly Condition[]): Texts {
+  if (conditions.length === 0) return texts;
+  return texts.map((text) => text.map((piece) => ({ ...piece, under: once([...(piece.under ?? []), ...conditions]) })));
+}
+
+const lower = (text: string): string => text.toLowerCase();
+
+/**
+ * Whether conditions can hold at once, whatever the parameters are. Where it is not sure, it says they can: of
+ * conditions on one parameter, they cannot where the parameter would have to be a value that a condition rules out or
+ * that another does not give, in any case of the letters. Two values that differ only in case rule each other out
+ * only where every comparison they meet counts the case.
+ */
+export function canHold(conditions: readonly Condition[]): boolean {
+  const bySubject = new Map<string, Condition[]>();
+  for (const condition of conditions) {
+    const subject = subjectOf(condition);
+    bySubject.set(subject, [...(bySubject.get(subject) ?? []), condition]);
+  }
+  for (const all of bySubject.values()) {
+    const ins = all.filter((condition) => condition.is);
+    const [first] = ins;
+    if (first === undefined) continue;
+    const exact = ins.every((condition) => !condition.folded);
+    const fits = first.values.some((value) =>
+      all.every((condition) => {
+        const same = condition.values.some(
+          (other) => lower(other) === lower(value) && (condition.folded || (exact && other === value)),
+        );
+        return condition.is ? condition.values.some((other) => lower(other) === lower(value)) : !same;
+      }),
+    );
+    if (!fits) return false;
+  }
+  return true;
+}
+
+/** Whether a condition holds where its parameter is `text`: it does where the text is not known. */
+function holds(condition: Condition, text: Text): boolean {
+  const value = known(text);
+  if (value === undefined) return true;
+  const same = condition.values.some((one) => (condition.folded ? lower(one) === lower(value) : one === value));
+  return condition.is === same;
+}
 
 /** A text that is not known, which stands for the texts of a value beyond the first of them. */
 const OTHERS: Text = [{ k: 'hole', at: undefined, of: 'text' }];
@@ -179,18 +388,49 @@ export function distinct(texts: readonly Text[]): Texts {
   const seen = new Map<string, Text>();
   for (const text of texts) {
     const key = keyOf(text);
-    if (!seen.has(key)) seen.set(key, text);
+    const known = seen.get(key);
+    // A text that two ways make is made where either is: it keeps the conditions both have (decision record 0170).
+    if (known === undefined) seen.set(key, text);
+    else if (known !== text) seen.set(key, eitherWay(known, text));
     if (seen.size > MOST_TEXTS) break;
   }
   if (seen.size <= MOST_TEXTS) return [...seen.values()];
   seen.delete(OTHERS_KEY);
-  return [...[...seen.values()].slice(0, MOST_TEXTS - 1), OTHERS];
+  // A text beyond the first of them could be one of those kept, under other conditions: none is kept.
+  return [...[...seen.values()].slice(0, MOST_TEXTS - 1).map(bare), OTHERS];
 }
 
-/** Each text of `a` followed by each text of `b`. */
+/**
+ * Each text of `a` followed by each text of `b`, where the conditions of their pieces can hold at once: a text is not
+ * made of a value of one branch and a value of another that rules it out (decision record 0170).
+ */
 export function joined(a: Texts, b: Texts): Texts {
   const [first, second] = [distinct(a), distinct(b)];
-  return distinct(first.flatMap((one) => second.map((other) => [...one, ...other])));
+  const made = first.flatMap((one) => second.map((other): Text => [...one, ...other]));
+  return distinct(
+    made.filter((text) => text.every((piece) => piece.under === undefined) || canHold(conditionsOf(text))),
+  );
+}
+
+/**
+ * The texts as a variable declared before a loop keeps them from one round to the next: without the conditions on the
+ * variables that hold a record and that the loop declares, numbered `from` on, which hold another record at each round
+ * (decision record 0171). A text a round makes can go with a text another round makes. A condition on a parameter
+ * stays, whatever its number.
+ */
+export function ofEveryRound(texts: Texts, from: number): Texts {
+  const own = (condition: Condition): boolean => condition.record === true && condition.param >= from;
+  if (!texts.some((text) => text.some((piece) => piece.under?.some(own) === true))) return texts;
+  return distinct(
+    texts.map((text) =>
+      text.map((piece) => {
+        if (piece.under?.some(own) !== true) return piece;
+        const kept = piece.under.filter((condition) => !own(condition));
+        const rest = unconditioned(piece);
+        return kept.length === 0 ? rest : { ...rest, under: kept };
+      }),
+    ),
+  );
 }
 
 /** The texts of a value that is one of several. */
@@ -200,15 +440,30 @@ export function either(all: readonly Texts[]): Texts {
 
 /**
  * The texts of a constant or of what a method gives back, as the member that uses them has them: every character
- * stands at `at`, and the text a parameter stands for is the text the call gives (`args`).
+ * stands at `at`, and the text a parameter stands for is the text the call gives (`args`). `exact` says of each
+ * argument whether its texts are every text it can be, and never one that is not known: only such an argument rules a
+ * way of the method out (decision record 0170). `stands`, where it is given, says of each argument whether its texts
+ * stand in the text, or whether it only chooses the ways, as a flag that a use of a method is read again with (decision
+ * record 0173), and leaves a part that is not known.
  */
-export function usedAt(texts: Texts, at: Pos, args: readonly (Texts | undefined)[] = []): Texts {
+export function usedAt(
+  texts: Texts,
+  at: Pos,
+  args: readonly (Texts | undefined)[] = [],
+  exact: readonly boolean[] = [],
+  stands?: readonly boolean[],
+): Texts {
   let all: Texts = [];
   for (const text of texts) {
+    const fits = fitting(text, args, exact);
+    if (fits === null) continue;
     let made: Texts = [[]];
     for (const piece of text) {
       if (piece.k === 'hole' && piece.param !== undefined) {
-        made = joined(made, args[piece.param] ?? [holeText(at, piece.of)]);
+        // An argument that only chooses the ways, as a flag (decision record 0173), leaves a part that is not known.
+        const shown = stands === undefined || stands[piece.param] === true;
+        const given = !shown ? undefined : fits.args.has(piece.param) ? fits.args.get(piece.param) : args[piece.param];
+        made = joined(made, given ?? [holeText(at, piece.of)]);
       } else {
         const moved: Piece =
           piece.k === 'chars'
@@ -217,9 +472,58 @@ export function usedAt(texts: Texts, at: Pos, args: readonly (Texts | undefined)
         made = made.map((start) => [...start, moved]);
       }
     }
-    all = distinct([...all, ...made]);
+    all = distinct([...all, ...under(made, fits.under)]);
   }
   return all;
+}
+
+/**
+ * What a call that gives `args` makes of the conditions of a text that a method gives back (decision record 0170):
+ * `null` where the call cannot make the text, as where it gives a parameter a value that a condition rules out, which
+ * only an argument whose texts are every text it can be does (`exact`). Otherwise, by parameter, the texts the call
+ * gives it that the conditions let through, `undefined` where none of them does and the argument can be another text
+ * all the same, and the conditions on a parameter of the caller that the call gives as it is. A condition on a
+ * parameter the call gives nothing known of says nothing.
+ */
+function fitting(
+  text: Text,
+  args: readonly (Texts | undefined)[],
+  exact: readonly boolean[],
+): { readonly args: ReadonlyMap<number, Texts | undefined>; readonly under: readonly Condition[] } | null {
+  // A condition on a variable that holds a record is the method's own: the call has no such variable, and a text it
+  // gives back was made of the fields of one record already (decision record 0171).
+  const conditions = conditionsOf(text).filter((condition) => condition.record !== true);
+  const fits = new Map<number, Texts | undefined>();
+  const caller: Condition[] = [];
+  if (conditions.length === 0) return { args: fits, under: caller };
+  const byParam = new Map<number, Condition[]>();
+  for (const condition of conditions)
+    byParam.set(condition.param, [...(byParam.get(condition.param) ?? []), condition]);
+  for (const [param, all] of byParam) {
+    const given = args[param];
+    if (given === undefined) continue;
+    const sure = exact[param] === true;
+    // A call that gives `null`, and no text, gives none of the values.
+    if (given.length === 0) {
+      if (sure && all.some((condition) => condition.is)) return null;
+      continue;
+    }
+    const through = given.filter((one) => all.every((condition) => holds(condition, one)));
+    if (through.length === 0) {
+      // An argument that can be a text it does not show, as a variable that can be `null` or that a loop builds, rules
+      // nothing out: the text is made with a text that is not known for the parameter.
+      if (sure) return null;
+      fits.set(param, undefined);
+      continue;
+    }
+    fits.set(param, through);
+    const [only] = given;
+    const piece = given.length === 1 && only?.length === 1 ? only[0] : undefined;
+    // A parameter of the caller handed on as it is, and not changed by a method of a text: its calls choose in turn.
+    const of = piece?.k === 'hole' && piece.changed !== true ? (piece.param ?? piece.arg) : undefined;
+    if (of !== undefined) caller.push(...all.map((condition) => ({ ...condition, param: of })));
+  }
+  return { args: fits, under: caller };
 }
 
 /** The place of the character `index` of a piece of characters. */
@@ -242,8 +546,21 @@ function slice(piece: Extract<Piece, { k: 'chars' }>, start: number, end = piece
       at,
       ...(columns === undefined ? {} : { columns }),
       ...(piece.held === undefined ? {} : { held: piece.held }),
+      ...(piece.under === undefined ? {} : { under: piece.under }),
     },
   ];
+}
+
+/**
+ * The text, with the text of each parameter in it marked as changed by a method of a text (decision record 0170): it is
+ * no longer the parameter as it is.
+ */
+export function reshaped(text: Text): Text {
+  return text.map((piece) =>
+    piece.k === 'hole' && (piece.param !== undefined || piece.arg !== undefined) && piece.changed !== true
+      ? { ...piece, changed: true }
+      : piece,
+  );
 }
 
 /** The text, with each piece of characters changed by `change`, which keeps its length. */

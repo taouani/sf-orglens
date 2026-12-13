@@ -95,6 +95,10 @@ const NOTHING: Engine.CrossCheck = {
   missed: [],
   notRead: [],
   noMetadata: [],
+  throughLookup: [],
+  byApplication: [],
+  ofAggregate: [],
+  notFollowed: [],
   onlyOrgLens: [],
   notReported: [],
 };
@@ -137,9 +141,9 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     }));
     engineState.crossCheck = {
       ...READ,
-      rows: 136,
+      rows: 137,
       comparison: {
-        rows: 136,
+        rows: 137,
         rowsNotAnalysed: 61,
         notAnalysed: [
           { type: 'CustomMetadata', rows: 1 },
@@ -148,9 +152,9 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         rowsNotMatched: 1,
         rowsNotHeld: 2,
         rowsOtherVersion: 16,
-        rowsCompared: 56,
-        pairs: 54,
-        agreed: 45,
+        rowsCompared: 57,
+        pairs: 56,
+        agreed: 43,
         coveredByPart: 2,
         missed: [
           { from: 'CustomField:invoice__c.total__c', to: 'CustomField:invoice__c.status__c' },
@@ -165,6 +169,10 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
           { from: 'ApexClass:invoicetriggerhandler', to: 'CustomObject:aggregateresult' },
           { from: 'ApexClass:parsertorture', to: 'CustomObject:aggregateresult' },
         ],
+        throughLookup: [{ from: 'Flow:invoice_line_orphan', to: 'CustomObject:invoice__c' }],
+        byApplication: [{ from: 'CustomObject:invoice__c', to: 'FlexiPage:invoice_record_page' }],
+        ofAggregate: [{ from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' }],
+        notFollowed: [{ from: 'ApexClass:invoiceselector', to: 'CustomObject:loginhistory' }],
         onlyOrgLens: only,
         notReported: [
           { reason: 'lookup', pairs: 7 },
@@ -187,14 +195,28 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
           origin: 'dependency-api',
         },
       },
+      // A pair counted apart behind a relationship that was not followed is a warning too (decision record 0183).
+      {
+        stage: 'analysis',
+        severity: 'warning',
+        code: 'REFERENCE_MISSED',
+        message: 'Salesforce reports that ApexClass:invoiceselector refers to CustomObject:loginhistory.',
+        component: 'ApexClass:invoiceselector',
+        details: {
+          from: 'ApexClass:invoiceselector',
+          to: 'CustomObject:loginhistory',
+          origin: 'dependency-api',
+          apart: 'notFollowed',
+        },
+      },
     ];
     expect(await crossCheckLines(dir)).toEqual([
-      'Cross-check: the Dependency API of Salesforce reports 136 rows. No answer shows that a row is missing.',
+      'Cross-check: the Dependency API of Salesforce reports 137 rows. No answer shows that a row is missing.',
       '61 rows are from a component of a type whose rows this version does not compare: CustomMetadata 1, Layout 60.',
       '1 row names a component the org did not list, and is not compared.',
       '2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.',
       '16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.',
-      '56 rows were compared. They are 54 pairs of components: the analysis has 45 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, and gives nothing on purpose for 2 to an object that holds no metadata.',
+      '57 rows were compared. They are 56 pairs of components: the analysis has 43 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 1 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, and counts apart 1 to an object behind a relationship that it did not follow.',
       '',
       'Salesforce reports these references, and the analysis has none. Each is an error of the analysis:',
       'FROM                                       TO',
@@ -217,6 +239,27 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'ApexClass:invoicetriggerhandler  CustomObject:aggregateresult',
       'ApexClass:parsertorture          CustomObject:aggregateresult',
       '',
+      // A flow that names a lookup field reaches the object through the field (decision record 0159).
+      'Salesforce reports this reference from a flow to an object. The flow names a lookup field that leads to the object, and no field or other part of it. The analysis has the reference to the field, which refers to the object, and it is no error:',
+      'FROM                      TO',
+      'Flow:invoice_line_orphan  CustomObject:invoice__c',
+      '',
+      // An application assigns a page to an object, and the analysis has the references from the application (decision
+      // record 0160).
+      'Salesforce reports this reference from an object to a page, which an application assigns to the object. The analysis has the references from the application to both, and it is no error:',
+      'FROM                     TO',
+      'CustomObject:invoice__c  FlexiPage:invoice_record_page',
+      '',
+      // An aggregate query names a field of the same name through a relationship (decision record 0172).
+      'Salesforce reports this reference to a field of the object of a query with an aggregate function. The code reads a field of the same name through a lookup of that object in a query, and not this field, and it is no error:',
+      'FROM                        TO',
+      'ApexClass:invoicelinetally  CustomField:invoice_line__c.status__c',
+      '',
+      // The code goes through a relationship whose end the analysis does not know (decision record 0183).
+      'Salesforce reports this reference from a class or a trigger to an object. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, so it is a warning of the analysis and no error:',
+      'FROM                       TO',
+      'ApexClass:invoiceselector  CustomObject:loginhistory',
+      '',
       // One row names a component the org did not list, so a pair without a row can be the pair of that row.
       'The analysis has 22 references of a kind Salesforce reports, without a row that was compared. Either the analysis is wrong there, or the API left them out, or their rows are among those that are missing or not compared:',
       'FROM                           TO',
@@ -228,7 +271,15 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     ]);
     // The output for a script has every pair, and matches the schema.
     const json = await orglensJson(dir, ['coverage', 'work']);
-    expect(json.data).toMatchObject({ crossCheck: { comparison: { onlyOrgLens: only } } });
+    expect(json.data).toMatchObject({
+      crossCheck: {
+        comparison: {
+          onlyOrgLens: only,
+          ofAggregate: [{ from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' }],
+          notFollowed: [{ from: 'ApexClass:invoiceselector', to: 'CustomObject:loginhistory' }],
+        },
+      },
+    });
   });
 
   it('says that rows are missing, with the code, when a query was cut off or failed', async () => {

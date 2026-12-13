@@ -5,6 +5,7 @@
 - Decisions: none (builds part D of work package 6 of the Phase 3 plan, with the choices the author made in it, which
   the maintainer can strike)
 - Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 10: the rows from classes are compared, so the pairs of a class to a named credential show with the reason `credential` as well
+- Changed by: [0152](0152-a-call-of-a-member-a-class-does-not-declare-is-kept-unresolved.md), in point 12, as a choice of its author: a variable declared as `System.HttpRequest` is the request of Salesforce, also where the snapshot holds a class `HttpRequest`, so its address is read
 
 ## Context
 

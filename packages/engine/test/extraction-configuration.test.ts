@@ -43,7 +43,7 @@ describe('the record types, field sets and records of custom metadata of the fix
   });
 
   it('give every reference of the key, from the component the key says, and no other', () => {
-    expect(keyed).toHaveLength(33);
+    expect(keyed).toHaveLength(39);
     expect(keyed.every((one) => one.phase === 2 && !one.stretch && one.op === undefined)).toBe(true);
     expect(references.map(idOf).sort()).toEqual(keyed.map(idOfKeyed).sort());
   });
@@ -93,6 +93,8 @@ describe('the record types, field sets and records of custom metadata of the fix
       'CustomMetadata:billing_rule.default {}',
       'CustomMetadata:billing_rule.invoice_amount {}',
       'CustomMetadata:billing_rule.invoice_late_fee {}',
+      'CustomMetadata:billing_rule.invoice_status {}',
+      'CustomMetadata:billing_rule.line_amount {}',
       'CustomMetadata:billing_rule.line_quantity {}',
       'FieldSet:invoice__c.invoice_summary {}',
       'RecordType:invoice__c.credit_note {"active":true}',
@@ -113,8 +115,8 @@ describe('the record types, field sets and records of custom metadata of the fix
 
   it('are counted for the reader of XML', async () => {
     expect(analysis.types).toEqual(expect.arrayContaining(['CustomMetadata', 'FieldSet', 'RecordType']));
-    expect(components).toHaveLength(8);
-    // Without the eight, the reader of XML looks at eight components less.
+    expect(components).toHaveLength(10);
+    // Without the ten, the reader of XML looks at ten components less.
     const tree = readFolders(join(FIXTURES_DIR, answers.project), ['force-app']).tree;
     const listed = (await resolveComponents(tree, ['force-app'])).components;
     const without = analyseSource(
@@ -123,7 +125,7 @@ describe('the record types, field sets and records of custom metadata of the fix
     );
     const read = (of: SourceAnalysis): number | undefined =>
       of.work.find((work) => work.origin === 'parser:xml')?.components;
-    expect(read(analysis)).toBe((read(without) ?? 0) + 8);
+    expect(read(analysis)).toBe((read(without) ?? 0) + 10);
   });
 });
 
@@ -478,7 +480,10 @@ describe('small records of custom metadata types that are written here', () => {
       {},
       {},
     ]);
-    expect(issuesOf(analysis)).toEqual([]);
+    // Of the field the type does not define, nothing says what the value names (issue 86).
+    expect(issuesOf(analysis)).toEqual([
+      'warning NAME_NOT_READ CustomMetadata:rule.words customMetadata/Rule.Words.md-meta.xml, line 19: nothing the snapshot read says what the field "Gone__c" of "Rule__mdt" is, so what its value "Invoice__c.Amount__c" names is not known. It is not read.',
+    ]);
   });
 
   it('give nothing for the value of a relationship that is not one name, and no warning', () => {
@@ -498,6 +503,59 @@ describe('small records of custom metadata types that are written here', () => {
       '14:16 references CustomField:rule__mdt.group__c [Group__c] listed-field confirmed',
     ]);
     expect(issuesOf(analysis)).toEqual([]);
+  });
+
+  it('warn where a value that can be a name is of a field the source holds no file of (issue 86)', () => {
+    const source = project();
+    record(source, 'Rule.Wick', ['Beacon__c', 'Invoice__c'], ['Lantern__c', 'Ledger__c.Amount__c']);
+    record(source, 'Sconce.Taper', ['Object__c', 'Invoice__c']);
+    // A value the file gives a type that is no text names nothing, whether or not the source holds its field, and
+    // one of no type is a text.
+    const value = (field: string, written: string): string[] => [
+      '    <values>',
+      `        <field>${field}</field>`,
+      `        ${written}`,
+      '    </values>',
+    ];
+    const text = [
+      HEAD,
+      `<CustomMetadata xmlns="${XMLNS}" ${XSI}>`,
+      '    <label>A rule</label>',
+      ...value('Glow__c', '<value xsi:type="xsd:boolean">true</value>'),
+      ...value('Name_Text__c', '<value xsi:type=" xsd:double ">Invoice__c.Amount__c</value>'),
+      ...value('Tinder__c', '<value>Invoice__c</value>'),
+      '</CustomMetadata>',
+      '',
+    ].join('\n');
+    const path = source.file('customMetadata/Rule.Glow.md-meta.xml', text);
+    source.listed.push({ type: 'CustomMetadata', fullName: 'Rule.Glow', files: [path] });
+    const analysis = source.analyse();
+    expect(from(analysis, 'CustomMetadata:rule.wick')).toEqual([
+      '2:2 references CustomObject:rule__mdt [Rule__mdt] record-of confirmed',
+      '6:16 references unresolved [Beacon__c] listed-field confirmed',
+      '10:16 references unresolved [Lantern__c] listed-field confirmed',
+    ]);
+    // `Name_Text__c` is a text field of the type, and its value would be the field of the invoice as a text.
+    expect(from(analysis, 'CustomMetadata:rule.glow')).toEqual([
+      '2:2 references CustomObject:rule__mdt [Rule__mdt] record-of confirmed',
+      '5:16 references unresolved [Glow__c] listed-field confirmed',
+      '9:16 references CustomField:rule__mdt.name_text__c [Name_Text__c] listed-field confirmed',
+      '13:16 references unresolved [Tinder__c] listed-field confirmed',
+    ]);
+    // Nothing says what the values name: an object, a field, a record or nothing. A record of a type the source holds
+    // no file of says as much. The values of the types `xsd:boolean` and `xsd:double` give no warning.
+    expect(issuesOf(analysis)).toEqual([
+      'warning NAME_NOT_READ CustomMetadata:rule.glow customMetadata/Rule.Glow.md-meta.xml, line 14: nothing the snapshot read says what the field "Tinder__c" of "Rule__mdt" is, so what its value "Invoice__c" names is not known. It is not read.',
+      'warning NAME_NOT_READ CustomMetadata:rule.wick customMetadata/Rule.Wick.md-meta.xml, line 7: nothing the snapshot read says what the field "Beacon__c" of "Rule__mdt" is, so what its value "Invoice__c" names is not known. It is not read.',
+      'warning NAME_NOT_READ CustomMetadata:rule.wick customMetadata/Rule.Wick.md-meta.xml, line 11: nothing the snapshot read says what the field "Lantern__c" of "Rule__mdt" is, so what its value "Ledger__c.Amount__c" names is not known. It is not read.',
+      'warning NAME_NOT_READ CustomMetadata:sconce.taper customMetadata/Sconce.Taper.md-meta.xml, line 7: nothing the snapshot read says what the field "Object__c" of "Sconce__mdt" is, so what its value "Invoice__c" names is not known. It is not read.',
+    ]);
+    expect(analysis.issues.find((issue) => issue.componentKey === 'CustomMetadata:rule.wick')?.details).toEqual({
+      path: 'customMetadata/Rule.Wick.md-meta.xml',
+      line: 7,
+      column: 38,
+      field: 'Beacon__c',
+    });
   });
 
   it('find a record of another type named with the suffix of its type, and a relationship in any case', () => {

@@ -92,7 +92,10 @@ export type Via =
   | 'join'
   /** In a flow: the flow it overrides (`overriddenFlow`), which is a flow of a managed package. */
   | 'override'
-  /** What the JavaScript of a Lightning component imports: an Apex method, an object, a field, a label, a component. */
+  /**
+   * What the JavaScript of a Lightning component imports: an Apex method, an object, a field, a label, a component, a
+   * static resource.
+   */
   | 'import'
   /** A component that the markup of another holds, by its tag. */
   | 'tag'
@@ -118,7 +121,22 @@ export type Via =
   /** The page layout a profile assigns to the records of an object, or of a record type of it. */
   | 'layout'
   /** The flow or the Visualforce page that a login flow of a profile runs when its users log in. */
-  | 'login-flow';
+  | 'login-flow'
+  /** A tab an application shows, opens first, or opens the records of an object in, in a console. */
+  | 'tab'
+  /** The Lightning page that is the utility bar of an application. */
+  | 'utility-bar'
+  /** The asset file an application shows as its logo, or the document the older kind of application shows. */
+  | 'logo'
+  /** The field by which a console of an application opens a record of a tab under the record the field leads to. */
+  | 'console-field'
+  /** The static resource a quick action shows as its icon. */
+  | 'icon'
+  /**
+   * The Apex class that gives the values a property of a Lightning web component can take, as the file of metadata of
+   * the component names it (decision record 0183).
+   */
+  | 'datasource';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';
@@ -128,9 +146,9 @@ interface Raw {
   readonly via: Via;
   /**
    * Set for a name that was found among the tokens of a formula that could not be read as a whole, and for a
-   * name in an element of a flow of a kind the reader does not know.
+   * name in an element of a flow of a kind the reader does not know. `possible` only where the resolution says it.
    */
-  readonly tier?: 'probable';
+  readonly tier?: 'probable' | 'possible';
   /** For a reference to an object from a record element of a flow: what the element does to its records. */
   readonly op?: RecordOp;
   /** For a reference to a picklist field from a record type: the values it allows, as the file writes them. */
@@ -142,6 +160,11 @@ interface Raw {
   readonly access?: readonly string[];
   /** For a grant of a muting permission set: it takes away what it names, from the permission sets of its group. */
   readonly muted?: true;
+  /**
+   * For a reference of an override of an action that an application assigns for one profile: the profile, by its
+   * whole name. It is no reference of its own, so that a walk does not go through a profile (decision record 0160).
+   */
+  readonly profile?: string;
 }
 
 /** A reference as a file writes it, before its names are resolved. */
@@ -237,14 +260,30 @@ export type RawReference = Raw &
     | { readonly form: 'record'; readonly start: string; readonly names: readonly NameAt[]; readonly at: NameAt }
     /**
      * A text that is compared with the name of a record type of the object at the end of a path of
-     * relationships. It is a reference only if the snapshot holds a record type of that name on that object.
+     * relationships. It is a reference only if the snapshot holds a record type of that name on that object. A
+     * relationship can say the object it leads to (`leadsTo`), as `What:Account` does.
      */
-    | { readonly form: 'record-type'; readonly start: string; readonly names: readonly NameAt[]; readonly at: NameAt }
+    | {
+        readonly form: 'record-type';
+        readonly start: string;
+        readonly names: readonly (NameAt & PathHint)[];
+        readonly at: NameAt;
+      }
     /**
      * Names that could not be followed, because nothing says which object the name before them holds. `after`
-     * is that name, or `null` where the element names nothing that could say it.
+     * is that name, or `null` where the element names nothing that could say it. `oneOf` holds the objects that
+     * record can be of, where that is known: a field alone after it is then read on each of them that defines it, at
+     * `possible`, and is not followed only where none does, as the recipient of a Lightning email template (decision
+     * record 0167).
      */
-    | { readonly form: 'unfollowed'; readonly after: NameAt | null; readonly names: readonly NameAt[] }
+    | {
+        readonly form: 'unfollowed';
+        readonly after: NameAt | null;
+        readonly names: readonly NameAt[];
+        readonly oneOf?: readonly string[];
+        /** Where `oneOf` is set: the value of a picklist that a formula compares the field with. */
+        readonly value?: string;
+      }
     /**
      * A child relationship that a report type joins, at `at`, of the object reached from `start` through the child
      * relationships `joins`, which earlier joins of the same report type name. The reference is to the lookup
@@ -300,10 +339,15 @@ export interface Unread {
    * Why it is not read, where the reader knows more than that it is no name: `start` for a name whose first
    * part is nothing the text around it knows, such as a resource that a flow does not hold, `action-type` for an
    * action of a workflow rule of a type that is not known here (the element `type`) or of no type (the element
-   * `name`), and `override-type` for an override of an action of an object of a type that is not known here (the
-   * element `type`) or of no type (the element `content`).
+   * `name`), `override-type` for an override of an action of an object of a type that is not known here (the
+   * element `type`) or of no type (the element `content`), `console-tab` for a field of a mapping of a console whose
+   * tab is no tab of an object, `console` for the settings of a console of the older kind of application, `tag` for
+   * a tag of the markup of a Visualforce email template of a namespace not known here or of a name of a form not known
+   * here, `markup` for the place where the reader of markup cannot read such a markup on (decision record 0163), and
+   * `namespace` for a component of a local action of a flow of a namespace that is not known here, or of none
+   * (decision record 0164).
    */
-  readonly why?: 'start' | 'action-type' | 'override-type';
+  readonly why?: 'start' | 'action-type' | 'override-type' | 'console-tab' | 'console' | 'tag' | 'markup' | 'namespace';
 }
 
 /** At most this many characters of a text that is not a name, or of one name, are shown in an issue. */
@@ -416,6 +460,7 @@ export function resolveReferences(
           ...(one.values === undefined ? {} : { values: [...one.values] }),
           ...(one.access === undefined ? {} : { access: [...one.access] }),
           ...(one.muted === undefined ? {} : { muted: true }),
+          ...(one.profile === undefined ? {} : { profile: one.profile }),
           ...rest,
           ...(target.to === null && object !== undefined ? { object } : {}),
         },
@@ -490,7 +535,20 @@ export function resolveReferences(
   const recordValue = (one: Extract<RawReference, { form: 'record-value' }>): void => {
     const facts = model.facts(one.start, one.field);
     const [first, second] = one.names;
-    if (facts === undefined || first === undefined) return;
+    if (first === undefined) return;
+    if (facts === undefined) {
+      // Without the file of the field nothing says whether the value names an object, a field, a record or nothing
+      // (issue 86).
+      const value = one.names.map((at) => at.name).join('.');
+      issues.push({
+        severity: 'warning',
+        code: 'NAME_NOT_READ',
+        message: `${owner.file}, line ${String(first.line)}: nothing the snapshot read says what the field "${cut(one.field, LONGEST_TEXT_SHOWN)}" of "${cut(one.start, LONGEST_TEXT_SHOWN)}" is, so what its value "${cut(value, LONGEST_TEXT_SHOWN)}" names is not known. It is not read.`,
+        componentKey: owner.key,
+        details: { path: owner.file, line: first.line, column: first.column, field: one.field },
+      });
+      return;
+    }
     const target = relationshipTo(facts);
     if (target !== null) {
       // Salesforce accepts only a name as the value of a relationship.
@@ -543,16 +601,18 @@ export function resolveReferences(
    * known object. With `step`, each relationship is a read of the field behind it, and an issue says where the
    * walk ended. Without, nothing is recorded: another reference holds the same names.
    */
-  const through = (start: string, names: readonly NameAt[], step: Raw | null): string | null => {
+  const through = (start: string, names: readonly (NameAt & PathHint)[], step: Raw | null): string | null => {
     let current = start;
     for (const [index, at] of names.entries()) {
       const { field, leadsTo } = model.relationship(current, at.name);
       if (step !== null) add(at, field, 'reads', step, { object: current });
-      if (leadsTo === null) {
+      // The object a relationship says it leads to is believed before the model, as in `walkPath`.
+      const next = at.leadsTo ?? leadsTo;
+      if (next === null) {
         if (step !== null) notFollowed(at, names.slice(index + 1), 'leads to', 'object');
         return null;
       }
-      current = leadsTo;
+      current = next;
     }
     return current;
   };
@@ -690,6 +750,31 @@ export function resolveReferences(
     }
   };
 
+  /**
+   * A field alone after a record that can be of several objects: it is read on each of them that a file of the
+   * snapshot or a description of the org says has it, at `possible`. True where that is every object that can have
+   * it, or where the field is `Id`, which gives no reference. False where none has it, or where one of them may have
+   * it and nothing says whether, as a standard field of an object the org did not describe: then it is not followed,
+   * as before, beside what was read (decision record 0167).
+   */
+  const oneOf = (one: Extract<RawReference, { form: 'unfollowed' }>): boolean => {
+    const [field, ...more] = one.names;
+    if (one.oneOf === undefined || field === undefined || more.length > 0) return false;
+    if (onlyId(one.names)) return true;
+    const possible: Raw = { ...one, tier: 'possible' };
+    const value = one.value === undefined ? {} : { value: one.value };
+    let found = false;
+    let unknown = false;
+    for (const object of one.oneOf) {
+      const on = model.fieldOn(object, field.name);
+      if (on.is === 'unknown') unknown = true;
+      if (on.is !== 'defined') continue;
+      add(field, on.target, 'reads', possible, value);
+      found = true;
+    }
+    return found && !unknown;
+  };
+
   for (const one of raw) {
     if (one.form === 'object') add(one.at, model.object(one.at.name), one.kind ?? 'references', one);
     else if (one.form === 'field') {
@@ -714,8 +799,9 @@ export function resolveReferences(
       const step: Raw = { via: 'path', ...(one.tier === undefined ? {} : { tier: one.tier }) };
       const { field, leadsTo } = model.relationship(one.start, relationshipOf(one.through.name));
       add(one.through, field, 'reads', step, { object: one.start });
-      // The parent is never the object itself: the model takes `Parent` for it, which is wrong for the parent of
-      // a comment or an email of a case, and a hierarchy field leads there too. Then where it leads is not known.
+      // The parent is never the object itself: without a description the model takes `Parent` for it, which is wrong
+      // for the parent of a comment or an email of a case, and a hierarchy field leads there too. Then where it leads
+      // is not known.
       if (leadsTo === null || foldName(leadsTo) === foldName(one.start)) {
         notFollowed(one.through, [one.at], 'leads to', 'field', true);
       } else add(one.at, model.field(leadsTo, one.at.name), 'writes', one, { object: leadsTo });
@@ -731,6 +817,7 @@ export function resolveReferences(
       // A text is a name only where it names something: the snapshot holds the record type, or it is no reference.
       if (target?.resolution === 'resolved') add(one.at, target, 'references', one);
     } else if (one.form === 'unfollowed') {
+      if (oneOf(one)) continue;
       // The record an element writes or deletes as a whole ends at its object, any other name at a field.
       const endsAt = one.via === 'record' ? 'object' : 'field';
       if (one.after !== null) notFollowed(one.after, one.names, 'holds', endsAt);

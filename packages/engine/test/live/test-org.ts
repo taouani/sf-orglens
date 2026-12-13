@@ -19,7 +19,7 @@ const ROOT = join(import.meta.dirname, '../../../..');
 export const FIXTURE_PROJECT = join(ROOT, 'fixtures/billing-sfdx');
 export const FIXTURE_DIR = join(FIXTURE_PROJECT, 'force-app');
 /** The newest version of the answer key of the fixture project. */
-const KEY_VERSION = 4;
+const KEY_VERSION = 5;
 
 /** The name of the source the test org is declared as. It gives the variables of the login their names. */
 export const SOURCE_NAME = 'test-org';
@@ -32,46 +32,63 @@ export const SOURCE: OrgSource = {
   excludeTypes: [],
 };
 
-/** The variables of the login with a key, and the secret of the environment `live-org` each one comes from. */
-const SETTINGS = [
-  { variable: 'ORGLENS_JWT_TEST_ORG_LOGIN_URL', secret: 'ORGLENS_TEST_ORG_LOGIN_URL' },
-  { variable: 'ORGLENS_JWT_TEST_ORG_USERNAME', secret: 'ORGLENS_TEST_ORG_USERNAME' },
-  { variable: 'ORGLENS_JWT_TEST_ORG_CLIENT_ID', secret: 'ORGLENS_TEST_ORG_CLIENT_ID' },
-  { variable: 'ORGLENS_JWT_TEST_ORG_KEY', secret: 'ORGLENS_TEST_ORG_JWT_KEY' },
-] as const;
+/**
+ * The orgs a tool logs in to with a key, by the name of the source each is declared as: what the lines call it, the
+ * start of the names of the variables of its login, and of the secrets of the environment `live-org` they come from.
+ * The Dev Hub is the org that scratch orgs are created from (decision records 0147 and 0181).
+ */
+export const KEYED_ORGS = {
+  'test-org': { name: 'the test org', variables: 'ORGLENS_JWT_TEST_ORG_', secrets: 'ORGLENS_TEST_ORG_' },
+  'dev-hub': { name: 'the Dev Hub', variables: 'ORGLENS_JWT_DEV_HUB_', secrets: 'ORGLENS_DEV_HUB_' },
+} as const;
+export type KeyedOrg = keyof typeof KEYED_ORGS;
+
+/** The variables of the login with a key of an org, and the secret of the environment `live-org` each one comes from. */
+const settingsOf = (org: KeyedOrg): { variable: string; secret: string }[] => {
+  const { variables, secrets } = KEYED_ORGS[org];
+  return [
+    { variable: `${variables}LOGIN_URL`, secret: `${secrets}LOGIN_URL` },
+    { variable: `${variables}USERNAME`, secret: `${secrets}USERNAME` },
+    { variable: `${variables}CLIENT_ID`, secret: `${secrets}CLIENT_ID` },
+    { variable: `${variables}KEY`, secret: `${secrets}JWT_KEY` },
+  ];
+};
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
 /**
- * The environment a tool logs in with: the variables of the login and
- * nothing else of OrgLens. Returns `undefined`, and says why, if a secret is
- * missing. The words of the settings are never printed from then on.
+ * The environment a tool logs in to an org with: the variables of the login of that org and nothing else of
+ * OrgLens. Returns `undefined`, and says why, if a secret is missing. The words of the settings are never printed
+ * from then on.
  */
-export function loginEnvironment(log: PublicLog, env: Environment = process.env): Environment | undefined {
-  const missing = SETTINGS.filter(({ variable }) => (env[variable] ?? '').trim() === '');
+export function loginEnvironment(
+  log: PublicLog,
+  env: Environment = process.env,
+  org: KeyedOrg = 'test-org',
+): Environment | undefined {
+  const settings = settingsOf(org);
+  const missing = settings.filter(({ variable }) => (env[variable] ?? '').trim() === '');
+  const { name, variables } = KEYED_ORGS[org];
   if (missing.length > 0) {
     log.fail([
-      'The test org was not logged in to: secrets are missing.',
+      `${name.charAt(0).toUpperCase()}${name.slice(1)} was not logged in to: secrets are missing.`,
       `Not set in the environment "live-org": ${missing.map(({ secret }) => secret).join(', ')}.`,
       'docs/live-org-setup.md says how they are set.',
     ]);
     return undefined;
   }
   const own: Record<string, string | undefined> = {};
-  for (const [name, value] of Object.entries(env)) if (!/^ORGLENS_/i.test(name)) own[name] = value;
-  for (const { variable } of SETTINGS) own[variable] = env[variable];
-  log.forbid(
-    env['ORGLENS_JWT_TEST_ORG_LOGIN_URL'],
-    env['ORGLENS_JWT_TEST_ORG_USERNAME'],
-    env['ORGLENS_JWT_TEST_ORG_CLIENT_ID'],
-  );
+  for (const [variable, value] of Object.entries(env)) if (!/^ORGLENS_/i.test(variable)) own[variable] = value;
+  for (const { variable } of settings) own[variable] = env[variable];
+  log.forbid(env[`${variables}LOGIN_URL`], env[`${variables}USERNAME`], env[`${variables}CLIENT_ID`]);
   return own;
 }
 
 /** What stopped a tool, in lines that may be printed: the codes of an engine error, and no message. */
 export function failureLines(log: PublicLog, what: string, error: unknown): string[] {
   if (!isEngineError(error)) {
-    const name = error instanceof Error ? log.name(error.name) : null;
+    // The Salesforce library names an error it wraps by the code of Salesforce, such as `LIMIT_EXCEEDED`.
+    const name = error instanceof Error ? (log.name(error.name) ?? log.code(error.name)) : null;
     return [`${what}: an error that is not one of OrgLens (${name ?? 'not shown'}). Its message is not shown here.`];
   }
   const details = error.details ?? {};

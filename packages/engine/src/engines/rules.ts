@@ -15,7 +15,7 @@
  * element or initialiser the strongest of theirs.
  *
  * The rules are what the documentation of Salesforce says, or what follows from how Salesforce saves a component.
- * Each has a test, and those that answer key v4 holds a case of are held against the validations of the test org.
+ * Each has a test, and those that answer key v5 holds a case of are held against the validations of the test org.
  */
 import type { ComponentKey } from '../core/keys.ts';
 import type { Reference } from '../core/references.ts';
@@ -86,6 +86,12 @@ const SAVED = 'How Salesforce saves the component: it checks what it names when 
 const NOT_CHECKED = 'How Salesforce saves the component: it does not check what a text names.';
 const GOES_ALONG = 'How Salesforce deletes a component: it takes the entries that name it out of these files.';
 const RUN_39 = 'Run 39 of "Live org": Salesforce took the delete in a check-only validation.';
+const RUN_51 =
+  'Run 51 of "Live org": Salesforce refused the delete of the page in a check-only validation while the application that assigns it was in the org, though its words do not name the application, and took the delete of the application.';
+const RUN_55_COMPONENT =
+  'Run 55 of "Live org": Salesforce refused the delete of the Visualforce component in a check-only validation while the email template that holds it was in the org, and its problem named the template.';
+const RUN_55_MESSAGE =
+  'Run 55 of "Live org": Salesforce took the delete of the outbound message in a check-only validation while the version of a flow that sends it was in the org.';
 const DATES = ['Date', 'DateTime'];
 
 /**
@@ -232,7 +238,17 @@ export const RULES: readonly VerdictRule[] = [
     why: 'The template names it in a merge field, which nothing checks: the merge field stays empty.',
     source: NOT_CHECKED,
   },
-  // Flows: Salesforce keeps what a version of a flow names, in any way but a text it compares.
+  {
+    change: 'delete',
+    from: 'EmailTemplate',
+    via: 'tag',
+    to: null,
+    verdict: 'refused',
+    why: 'The markup of the template holds it, and Salesforce does not delete a Visualforce component an email template holds.',
+    source: RUN_55_COMPONENT,
+  },
+  // Flows: Salesforce keeps what a version of a flow names, in any way but a text it compares and an outbound message it
+  // sends (run 55).
   {
     change: 'delete',
     from: 'Flow',
@@ -250,6 +266,15 @@ export const RULES: readonly VerdictRule[] = [
     verdict: 'breaks',
     why: 'The flow compares a text with its name, which nothing checks.',
     source: NOT_CHECKED,
+  },
+  {
+    change: 'delete',
+    from: 'Flow',
+    via: 'action',
+    to: 'WorkflowOutboundMessage',
+    verdict: 'breaks',
+    why: 'A flow sends it as an action, and Salesforce deletes an outbound message a version of a flow sends: the action fails when the flow runs.',
+    source: RUN_55_MESSAGE,
   },
   // Named credentials, quick actions, report types, validation rules.
   {
@@ -323,6 +348,25 @@ export const RULES: readonly VerdictRule[] = [
     to: null,
     verdict: 'reached',
     why: 'A workflow rule runs it as an action, and loses only that action.',
+    source: RUN_39,
+  },
+  // An application: it assigns a Lightning page to the records of an object, and shows tabs (decision record 0162).
+  {
+    change: 'delete',
+    from: 'CustomApplication',
+    via: 'action-override',
+    to: 'FlexiPage',
+    verdict: 'refused',
+    why: 'An application assigns it to the records of an object, and Salesforce does not delete a Lightning page an application assigns.',
+    source: RUN_51,
+  },
+  {
+    change: 'delete',
+    from: 'CustomApplication',
+    via: 'tab',
+    to: null,
+    verdict: 'reached',
+    why: 'An application shows it as a tab, and loses only that tab.',
     source: RUN_39,
   },
   // Permissions: the entry that names the component goes with it.
@@ -502,26 +546,45 @@ export function strongest(judgements: readonly Judgement[]): Judgement | undefin
 }
 
 /**
+ * What the second commit does to a result, or to what it holds, about what the change takes away (decision records
+ * 0123 and 0153):
+ *
+ * - `still`: it may still name it, so its references to it are judged by the rules.
+ * - `no-more`: the second commit changes it so that it no longer names it.
+ * - `by-name`: in the second commit it names, by the same name, a member of the class that takes the place of the
+ *   removed one: a method of the name, a constructor, or a variable or a property of the name.
+ * - `cannot-tell`: whether it still names it cannot be told.
+ */
+export type Naming = 'still' | 'no-more' | 'by-name' | 'cannot-tell';
+
+/**
  * What the second commit does to the results of an answer about the changes between two commits, besides the change
  * it is judged on (decision record 0123).
  */
 export interface SecondCommit {
   /** Whether the second commit takes the result away as well: the first commit holds it, and the second does not. */
   readonly removes: (key: ComponentKey) => boolean;
-  /**
-   * Whether the result, or what it holds, may still name what the change takes away in the second commit. Only
-   * where it may not are its references to it not judged by the rules.
-   */
-  readonly mayName: (key: ComponentKey) => boolean;
+  /** What the second commit does to the result about what the change takes away (`Naming`). */
+  readonly naming: (key: ComponentKey) => Naming;
 }
 
 /** A result that the second commit takes away as well: it goes with the change, and Salesforce deletes the two. */
 const REMOVED_AS_WELL: Judgement = { verdict: 'reached', why: 'The second commit removes it as well.' };
 
-/** A result that the second commit changes so that it no longer names what the change takes away. */
-const NO_LONGER_NAMES: Judgement = {
-  verdict: 'reached',
-  why: 'The second commit changes it so that it no longer names what the change takes away.',
+/** What a result is, by what the second commit does to it, where that is not `still` (decision record 0153). */
+const SECOND_COMMIT: Readonly<Record<Exclude<Naming, 'still'>, Judgement>> = {
+  'no-more': {
+    verdict: 'reached',
+    why: 'The second commit changes it so that it no longer names what the change takes away.',
+  },
+  'by-name': {
+    verdict: 'reached',
+    why: 'The second commit names a member of the same name in the place of what the change takes away.',
+  },
+  'cannot-tell': {
+    verdict: 'unknown',
+    why: 'Whether the second commit still names what the change takes away cannot be told.',
+  },
 };
 
 /** A result found through one that the second commit takes away as well, which the answer about that one judges. */
@@ -611,8 +674,8 @@ function holdersOf(key: ComponentKey): string[] {
  * found at its depth or nearer, such as the members of a class, and of the part it is listed with.
  *
  * `second` says what the second commit of an answer between two commits does to a result besides the change: a
- * result it takes away as well is `reached` whatever else, and the references of one of which nothing may name what
- * the change takes away in the second commit are not judged by the rules: they are `reached`.
+ * result it takes away as well is `reached` whatever else, and the references of one that the second commit no longer
+ * lets name what the change takes away are not judged by the rules, but by what it does (`SECOND_COMMIT`).
  */
 export function judgeResults(
   change: ImpactChange,
@@ -655,10 +718,11 @@ export function judgeResults(
       const ways = around.ways?.get(result.key) ?? (isOwn ? [result.reference] : []);
       const part = isOwn ? undefined : judged.get(result.reference.from);
       const references = direct.get(result.key) ?? [];
+      const naming = references.length > 0 ? (around.second?.naming(result.key) ?? 'still') : 'still';
       const verdicts = [
-        ...(references.length > 0 && around.second?.mayName(result.key) === false
-          ? [NO_LONGER_NAMES]
-          : references.map((reference) => judgeReference(change, reference))),
+        ...(naming === 'still'
+          ? references.map((reference) => judgeReference(change, reference))
+          : [SECOND_COMMIT[naming]]),
         ...ways.flatMap((way) => {
           const nearer = judged.get(way.to) ?? (brought.has(way.to) ? RUNS_IT : undefined);
           return nearer === undefined ? [] : [judgeChain(nearer, way.kind)];

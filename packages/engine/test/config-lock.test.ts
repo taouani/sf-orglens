@@ -1,4 +1,14 @@
-import { existsSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  lutimesSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -39,10 +49,18 @@ function clock(tick: (now: number) => void = () => undefined): {
   pass: (milliseconds: number) => void;
 } {
   let now = START;
+  // A command that reads the clock this often without a pause tries again without an end (issue 49). The test fails
+  // instead of hanging.
+  let looks = 0;
   return {
     system: {
-      now: () => now,
+      now: () => {
+        looks += 1;
+        if (looks > 10_000) throw new Error('The command reads the clock again and again without a pause.');
+        return now;
+      },
       pause: (milliseconds) => {
+        looks = 0;
         now += milliseconds;
         tick(now);
       },
@@ -128,6 +146,55 @@ describe('the lock of the configuration', () => {
     const { system, waited } = clock();
     expect(thrownBy(() => withConfigLock(lock, () => 'done', { system }))).toMatchObject({ code: 'ENOENT' });
     expect(waited()).toBe(0);
+  });
+
+  it('removes the lock again where its content cannot be written, and passes the failure on (issue 49)', () => {
+    const lock = join(dirs.next(), 'config.lock');
+    const full = Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+    const { system, waited } = clock();
+    const failing: LockSystem = {
+      ...system,
+      write: () => {
+        throw full;
+      },
+    };
+    let ran = false;
+    const error = thrownBy(() => {
+      withConfigLock(
+        lock,
+        () => {
+          ran = true;
+        },
+        { system: failing },
+      );
+    });
+    expect(error).toBe(full);
+    // No empty lock is left that would keep the next command out for thirty seconds.
+    expect(readdirSync(dirname(lock))).toEqual([]);
+    expect(ran).toBe(false);
+    expect(waited()).toBe(0);
+  });
+
+  it('waits for a link that leads nowhere at the place of the lock as for a lock (issue 49)', (context) => {
+    const lock = join(dirs.next(), 'config.lock');
+    const nowhere = join(dirname(lock), 'nowhere');
+    try {
+      symlinkSync(nowhere, lock);
+    } catch (error) {
+      // Windows lets only some users make a link. Where it refuses, the case is not tested.
+      if (process.platform !== 'win32') throw error;
+      context.skip();
+    }
+    lutimesSync(lock, new Date(START), new Date(START));
+    const { system, waited } = clock();
+    // The creation of the lock fails with `EEXIST`, and the command looked at the file behind the link, which is
+    // not there, and tried again without an end.
+    expect(thrownBy(() => withConfigLock(lock, () => 'done', { system }))).toMatchObject(
+      locked(lock, LOCK_HELD_MS, LOCK_HELD_MS),
+    );
+    expect(waited()).toBe(LOCK_HELD_MS);
+    expect(lstatSync(lock).isSymbolicLink()).toBe(true);
+    expect(existsSync(nowhere)).toBe(false);
   });
 
   it('waits for one command that holds the lock, and gives up when that one has held it for ten seconds', () => {
@@ -310,6 +377,23 @@ describe('a lock of the configuration that was left behind', () => {
 
     hold(lock, 1, START - LOCK_STALE_MS - 1000);
     expect(withConfigLock(lock, () => readFileSync(lock, 'utf8'), { system })).toMatch(OWN);
+    expect(readdirSync(dirname(lock))).toEqual([]);
+    expect(waited()).toBe(0);
+  });
+
+  it('is a link that leads nowhere too, which is removed, and nothing is made where it leads (issue 49)', (context) => {
+    const lock = join(dirs.next(), 'config.lock');
+    try {
+      symlinkSync(join(dirname(lock), 'nowhere'), lock);
+    } catch (error) {
+      // Windows lets only some users make a link. Where it refuses, the case is not tested.
+      if (process.platform !== 'win32') throw error;
+      context.skip();
+    }
+    const old = new Date(START - LOCK_STALE_MS - 1000);
+    lutimesSync(lock, old, old);
+    const { system, waited } = clock();
+    expect(withConfigLock(lock, () => lstatSync(lock).isSymbolicLink(), { system })).toBe(false);
     expect(readdirSync(dirname(lock))).toEqual([]);
     expect(waited()).toBe(0);
   });

@@ -18,7 +18,7 @@ TYPE           NAME             COMPONENT                                      G
 PermissionSet  Invoice_Manager  CustomField:invoice__c.paid_date__c (removed)  -      read, edit
 
 What refers to ApexClass:invoicepricing#method:discount(account), in snapshot #2 (head):
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
 DEPTH  COMPONENT                                                            TEST  CONFIDENCE  KIND   REFERS TO                                           WHERE
 1      ApexClass:standardpricing                                            no    confirmed   calls  ApexClass:invoicepricing#method:discount(account)   force-app/main/default/classes/StandardPricing.cls:14
 1      ApexClass:standardpricing#method:discount(account)                   no    confirmed   calls  ApexClass:invoicepricing#method:discount(account)   force-app/main/default/classes/StandardPricing.cls:14
@@ -27,7 +27,7 @@ DEPTH  COMPONENT                                                            TEST
 3      ApexClass:invoicepricingtest#method:pricesthelineslessthediscount()  yes   probable    calls  ApexClass:standardpricing#method:price(invoice__c)  force-app/main/default/classes/InvoicePricingTest.cls:20
 
 What refers to CustomField:invoice__c.paid_date__c, in snapshot #1 (base), judged on the delete:
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
 Salesforce refuses the delete because of 12 of them. 4 break and 13 still work.
 VERDICT  DEPTH  COMPONENT                                                                           TEST  CONFIDENCE  KIND        REFERS TO                                                                           WHERE
 refused  1      ApexClass:invoiceaccess                                                             no    confirmed   reads       CustomField:invoice__c.paid_date__c                                                 force-app/main/default/classes/InvoiceAccess.cls:27
@@ -62,6 +62,6 @@ reached  3      LightningComponentBundle:invoicesummary                         
 
 What refers to CustomField:invoice__c.unused_field__c, in snapshot #1 (base), judged on the delete:
 Nothing that was analysed refers to it.
-The answer is not complete: 3 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
+The answer is not complete: 4 types are not analysed yet, and 3 types are read only in part, and 4 warnings of the analysis bear on the answer.
 
 What an answer does not cover is shown in full where the change is asked about alone, as: orglens impact "ApexClass:invoicepricing#method:discount(account)" --source project --snapshot 2

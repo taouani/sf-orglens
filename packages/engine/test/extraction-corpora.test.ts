@@ -257,6 +257,27 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * `update as user securityDecision.getRecords()` and the like, and PMM 3 and 3, at `insert`, `update` and
  * `Database.upsert` of `ServiceDeliveryDomain`. Each of the 7 places was read by hand. `EXPECTED_SHARING` below counts
  * the keywords of sharing and the checks of access of every codebase against finding 6 of the Phase 4 plan.
+ *
+ * Since 9 December 2026 Apex names a custom label as `Label.Name`, `System.Label.Name`, `Label.ns.Name` and the like,
+ * and a Visualforce page as `Page.Name` (decision record 0136): a reference with the `via` `token`. Nebula Logger has 3
+ * more `token`, all of pages, NPSP 2,294 (2,178 of labels, 134 of them `probable`, of a namespace no file of NPSP
+ * defines, and 116 of pages), PMM 39 of labels, V4S 131 (109 of labels and 22 of pages), Outbound Funds 25 and EDA
+ * 1,245, both of labels. A script compared the references of every codebase one by one with those of commit `e735aac`
+ * (#172), the last to change these counts: the 3,737 were added, nothing else was, none was taken away, and no
+ * resolution changed. It checked each of the 3,737 against the text at its place. The sample test counts them by
+ * codebase, type, tier and resolution (`FORMS_SINCE_THE_DRAW`).
+ *
+ * Since 10 December 2026 the applications are read (decision record 0160): each codebase holds one in its package
+ * folders, Coral Cloud two, and they are counted in `analysed`. `tab` is a tab an application shows, its first tab or a
+ * tab of its console (Apex Recipes 1, Nebula Logger 10, NPSP 7, PMM 7, V4S 6, Outbound Funds 4, Coral Cloud 5, EDA 6),
+ * and a standard tab gives none: V4S writes its tabs in the older element `tab`. `action-override` is now also the page
+ * an application assigns and the object it assigns it to (Nebula Logger 1, a home page, PMM 23 and Outbound Funds 10),
+ * `utility-bar` its utility bar (Nebula Logger 1, Outbound Funds 1, Coral Cloud 2), `logo` the asset of its logo (PMM,
+ * Outbound Funds and Coral Cloud 1 each) or the document of the logo of the older kind (V4S 1), and `console-field` the
+ * field by which the console of Nebula Logger opens a record under another (2). A script compared the references and the
+ * issues of every codebase one by one with those of commit `f809a0b` (#217): the 90 were added, the applications are
+ * marked as read, and nothing else changed. The overrides of PMM and Outbound Funds, the tabs of NPSP and V4S, the
+ * fields of the console and the logos were read by hand against the files.
  */
 interface Expected {
   readonly components: number;
@@ -268,7 +289,7 @@ interface Expected {
 const EXPECTED: Readonly<Record<string, Expected>> = {
   'apex-recipes': {
     components: 1195,
-    analysed: 66,
+    analysed: 67,
     withFormula: 1,
     references: {
       call: 920,
@@ -276,15 +297,17 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       declaration: 14,
       dml: 142,
       field: 1139,
-      import: 4,
+      // Each static resource a module imports, and the DataWeave resource of each `new` (decision record 0183).
+      import: 8,
       'listed-field': 19,
       lookup: 8,
-      new: 374,
+      new: 388,
       object: 1,
       permission: 148,
       'record-of': 11,
       soql: 414,
       sosl: 16,
+      tab: 1,
       tag: 7,
       text: 49,
       token: 20,
@@ -295,21 +318,24 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   },
   'nebula-logger': {
     components: 3979,
-    analysed: 684,
+    analysed: 685,
     withFormula: 142,
     references: {
       action: 1,
-      'action-override': 10,
+      'action-override': 11,
       attribute: 2,
       call: 13_771,
+      'console-field': 2,
       'controlling-field': 3,
+      // The class that gives the values of a property of `relatedLogEntries` (decision record 0183).
+      datasource: 1,
       declaration: 45,
       'display-field': 4,
       dml: 146,
       field: 11_484,
       filter: 7,
       formula: 387,
-      import: 39,
+      import: 40,
       'listed-field': 153,
       lookup: 17,
       new: 1278,
@@ -317,10 +343,13 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'record-of': 55,
       soql: 1417,
       summary: 16,
+      tab: 10,
       tag: 10,
       text: 106,
-      token: 1006,
+      // Three of them name the sharing reason `Log__c.LoggedByUser__c` (decision record 0183).
+      token: 1012,
       type: 4022,
+      'utility-bar': 1,
       value: 6,
       'value-set': 2,
     },
@@ -328,7 +357,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   },
   npsp: {
     components: 29_761,
-    analysed: 1065,
+    analysed: 1066,
     withFormula: 176,
     references: {
       action: 6,
@@ -343,7 +372,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       field: 59_928,
       filter: 11,
       formula: 70,
-      import: 1665,
+      import: 1672,
       'listed-field': 2241,
       lookup: 77,
       'merge-field': 248,
@@ -353,10 +382,11 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       soql: 10_188,
       sosl: 2,
       summary: 4,
+      tab: 7,
       tag: 222,
       template: 2,
-      text: 1925,
-      token: 4053,
+      text: 1938,
+      token: 6347,
       type: 26_036,
       value: 318,
       'value-set': 2,
@@ -366,22 +396,25 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   // Added on 17 November 2026, with the codebase.
   pmm: {
     components: 3119,
-    analysed: 185,
+    analysed: 186,
     withFormula: 44,
     references: {
       action: 4,
-      'action-override': 3,
+      'action-override': 26,
       assignment: 16,
       call: 2679,
       'controlling-field': 1,
+      // The class that gives the values of a property of a component (decision record 0183).
+      datasource: 1,
       declaration: 19,
       dml: 85,
       field: 4187,
       filter: 4,
       formula: 133,
-      import: 316,
+      import: 321,
       join: 1,
       'listed-field': 652,
+      logo: 1,
       lookup: 26,
       'merge-field': 1,
       new: 719,
@@ -390,9 +423,10 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'record-of': 27,
       soql: 752,
       sosl: 4,
+      tab: 7,
       tag: 66,
       text: 52,
-      token: 896,
+      token: 935,
       type: 1816,
       value: 25,
     },
@@ -401,7 +435,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   // Added on 25 November 2026, with the codebases.
   'volunteers-for-salesforce': {
     components: 1534,
-    analysed: 195,
+    analysed: 196,
     withFormula: 35,
     references: {
       action: 10,
@@ -417,26 +451,28 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       formula: 43,
       join: 6,
       'listed-field': 766,
+      logo: 1,
       lookup: 10,
       'merge-field': 404,
       new: 384,
       object: 4,
       soql: 1217,
       summary: 24,
+      tab: 6,
       template: 13,
       text: 197,
-      token: 189,
+      token: 320,
       type: 973,
     },
     issues: { PATH_NOT_FOLLOWED: 207 },
   },
   'outbound-funds': {
     components: 841,
-    analysed: 72,
+    analysed: 73,
     withFormula: 3,
     references: {
       action: 1,
-      'action-override': 3,
+      'action-override': 13,
       assignment: 3,
       attribute: 1,
       call: 304,
@@ -447,26 +483,30 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       formula: 3,
       join: 4,
       'listed-field': 167,
+      logo: 1,
       lookup: 15,
       'merge-field': 12,
       new: 69,
       object: 6,
       soql: 62,
       summary: 6,
+      tab: 4,
       tag: 1,
       text: 4,
-      token: 104,
+      token: 129,
       type: 239,
+      'utility-bar': 1,
     },
     issues: { PATH_NOT_FOLLOWED: 13 },
   },
   // Added on 25 November 2026, for the check by hand of Phase 2.
   'coral-cloud': {
     components: 444,
-    analysed: 74,
+    analysed: 76,
     withFormula: 23,
     references: {
-      action: 1,
+      // The second is the prompt template of an action (record 0164).
+      action: 2,
       'action-override': 5,
       assignment: 10,
       attribute: 8,
@@ -476,7 +516,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       field: 228,
       filter: 11,
       formula: 42,
-      import: 17,
+      import: 18,
+      logo: 1,
       lookup: 6,
       new: 43,
       object: 12,
@@ -487,18 +528,20 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       record: 1,
       soql: 109,
       summary: 6,
+      tab: 5,
       tag: 7,
       // `Type__c` of the filter of `ExperienceController.getExperiences` is read by two queries, one of them
       // `WITH USER_MODE`: each keeps its reference (decision record 0130).
       text: 9,
       token: 11,
       type: 161,
+      'utility-bar': 2,
     },
     issues: {},
   },
   eda: {
     components: 11_868,
-    analysed: 491,
+    analysed: 492,
     withFormula: 90,
     references: {
       'action-override': 10,
@@ -516,9 +559,10 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       new: 4081,
       'record-of': 2,
       soql: 5678,
+      tab: 6,
       tag: 145,
       text: 659,
-      token: 510,
+      token: 1755,
       type: 12_910,
     },
     issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 466 },
@@ -584,7 +628,7 @@ interface ExpectedFlows {
 }
 const EXPECTED_FLOWS: Readonly<Record<string, ExpectedFlows>> = {
   'apex-recipes': { flows: 1, processes: 0, elements: 3, references: { resolved: 1 }, issues: {} },
-  'coral-cloud': { flows: 10, processes: 0, elements: 85, references: { external: 20, resolved: 30 }, issues: {} },
+  'coral-cloud': { flows: 10, processes: 0, elements: 85, references: { external: 20, resolved: 31 }, issues: {} },
   'nebula-logger': {
     flows: 10,
     processes: 1,
@@ -694,7 +738,9 @@ const EXPECTED_RECORDS: Readonly<Record<string, ExpectedRecords>> = {
  * Salesforce has no Lightning web component in the folders this test reads, and the one of Outbound Funds names
  * nothing. A bundle that is a module of code only has no template (Apex Recipes 1, Nebula Logger 1, NPSP 18, PMM 4,
  * Coral Cloud 1). PMM holds a folder `lwc/__tests__` of mocks for its tests, which the Salesforce library takes for a
- * bundle, and of which nothing is read. 15 references of NPSP, 22 of Coral Cloud and 10 each of EDA, PMM and Nebula
+ * bundle, and of which nothing is read. Since 12 December 2026 a component refers to each static resource it imports,
+ * as many as a search of the modules for `@salesforce/resourceUrl/` finds, and to the class of the data source of a
+ * property, of which Nebula Logger and PMM have one each (decision record 0183). 15 references of NPSP, 22 of Coral Cloud and 10 each of EDA, PMM and Nebula
  * Logger, drawn at random, were checked by hand against their code.
  */
 interface ExpectedLightning {
@@ -713,6 +759,7 @@ const LIGHTNING: Readonly<Record<string, ExpectedLightning>> = {
     references: {
       'parser:javascript calls ApexClass resolved confirmed': 3,
       'parser:javascript references LightningComponentBundle resolved confirmed': 1,
+      'parser:javascript references StaticResource resolved confirmed': 4,
       'parser:markup references LightningComponentBundle resolved confirmed': 7,
     },
     issues: {},
@@ -726,6 +773,7 @@ const LIGHTNING: Readonly<Record<string, ExpectedLightning>> = {
       'parser:javascript references CustomField external confirmed': 4,
       'parser:javascript references CustomField resolved confirmed': 6,
       'parser:javascript references LightningComponentBundle resolved confirmed': 1,
+      'parser:javascript references StaticResource resolved confirmed': 1,
       'parser:markup references CustomField external probable': 2,
       'parser:markup references CustomField resolved probable': 4,
       'parser:markup references CustomObject resolved probable': 1,
@@ -753,7 +801,9 @@ const LIGHTNING: Readonly<Record<string, ExpectedLightning>> = {
       'parser:javascript calls ApexClass resolved confirmed': 24,
       'parser:javascript references CustomField resolved confirmed': 14,
       'parser:javascript references CustomObject resolved confirmed': 1,
+      'parser:javascript references StaticResource resolved confirmed': 1,
       'parser:markup references LightningComponentBundle resolved confirmed': 10,
+      'parser:xml references ApexClass resolved confirmed': 1,
     },
     issues: {},
   },
@@ -770,6 +820,7 @@ const LIGHTNING: Readonly<Record<string, ExpectedLightning>> = {
       'parser:javascript references CustomObject external confirmed': 26,
       'parser:javascript references CustomObject resolved confirmed': 28,
       'parser:javascript references LightningComponentBundle resolved confirmed': 205,
+      'parser:javascript references StaticResource resolved confirmed': 7,
       'parser:markup references CustomObject external probable': 4,
       'parser:markup references LightningComponentBundle resolved confirmed': 151,
     },
@@ -788,7 +839,9 @@ const LIGHTNING: Readonly<Record<string, ExpectedLightning>> = {
       'parser:javascript references CustomObject external confirmed': 3,
       'parser:javascript references CustomObject resolved confirmed': 11,
       'parser:javascript references LightningComponentBundle resolved confirmed': 23,
+      'parser:javascript references StaticResource resolved confirmed': 5,
       'parser:markup references LightningComponentBundle resolved confirmed': 61,
+      'parser:xml references ApexClass resolved confirmed': 1,
     },
     issues: {},
   },
@@ -969,7 +1022,7 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 175, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 431 },
   'nebula-logger': { written: 39, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 60 },
-  npsp: { written: 488, metadata: 74, built: 931, possible: 269, pathsNotFollowed: 1479 },
+  npsp: { written: 488, metadata: 74, built: 944, possible: 269, pathsNotFollowed: 1479 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 16, possible: 0, pathsNotFollowed: 71 },
   'volunteers-for-salesforce': { written: 11, metadata: 56, built: 85, possible: 45, pathsNotFollowed: 196 },
@@ -1498,9 +1551,20 @@ describe('the analysis of the public codebases', () => {
         const inApex = references.filter((one) => one.origin === 'parser:apex' && one.confidence === 'confirmed');
         expect(inApex.filter((one) => one.toType === 'CustomField' && one.resolution !== 'resolved')).toEqual([]);
         expect(inApex.filter((one) => one.resolution === 'unresolved')).toEqual([]);
-        // Every override of an action names a page or a component that the codebase defines.
+        // Every override of an action names a page or a component that the codebase defines. An application names the
+        // object of its override too, which is a standard object of which the codebase holds no file only once: the
+        // record page of contacts of PMM (decision record 0160).
         const overrides = references.filter((one) => one.attrs?.['via'] === 'action-override');
-        expect(overrides.filter((one) => one.resolution !== 'resolved')).toEqual([]);
+        expect(
+          overrides
+            .filter((one) => one.toType !== 'CustomObject' && one.resolution !== 'resolved')
+            .map((one) => one.to),
+        ).toEqual([]);
+        expect(
+          overrides
+            .filter((one) => one.toType === 'CustomObject' && one.resolution !== 'resolved')
+            .map((one) => one.to),
+        ).toEqual(name === 'pmm' ? ['CustomObject:contact'] : []);
         // Every key once.
         expect(new Set(analysis.components.map((one) => one.key)).size).toBe(analysis.components.length);
       },

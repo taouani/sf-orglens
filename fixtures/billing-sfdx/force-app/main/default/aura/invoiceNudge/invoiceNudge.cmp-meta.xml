@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AuraDefinitionBundle xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>65.0</apiVersion>
+    <description>A local action of a screen flow that does nothing. Fixture component of the OrgLens tests.</description>
+</AuraDefinitionBundle>

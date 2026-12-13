@@ -196,6 +196,54 @@
       "why": null
     },
     {
+      "key": "ApexClass:invoicequeries",
+      "type": "ApexClass",
+      "name": "InvoiceQueries",
+      "file": "force-app/main/default/classes/InvoiceQueries.cls-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicequeries#method:matching(string,string)",
+        "to": "CustomField:invoice__c.region__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceQueries.cls",
+        "line": 16,
+        "column": 51
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:invoicequeries#method:matching(string,string)",
+      "type": "ApexClass",
+      "name": "InvoiceQueries.matching(String, String)",
+      "file": "force-app/main/default/classes/InvoiceQueries.cls",
+      "test": false,
+      "depth": 2,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicequeries#method:matching(string,string)",
+        "to": "CustomField:invoice__c.region__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceQueries.cls",
+        "line": 16,
+        "column": 51
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "CustomField:invoice__c.approver_backup_email__c",
       "type": "CustomField",
       "name": "Invoice__c.Approver_Backup_Email__c",
@@ -325,6 +373,13 @@
   "notCovered": {
     "notAnalysed": [
       {
+        "type": "ApexComponent",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
         "type": "ApexPage",
         "listed": 2,
         "retrieved": 2,
@@ -333,17 +388,10 @@
       },
       {
         "type": "AuraDefinitionBundle",
-        "listed": 1,
-        "retrieved": 1,
+        "listed": 2,
+        "retrieved": 2,
         "listing": "ok",
         "readInPart": true
-      },
-      {
-        "type": "CustomApplication",
-        "listed": 1,
-        "retrieved": 1,
-        "listing": "ok",
-        "readInPart": false
       },
       {
         "type": "CustomTab",
@@ -354,6 +402,13 @@
       },
       {
         "type": "ExternalCredential",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "FlexiPage",
         "listed": 1,
         "retrieved": 1,
         "listing": "ok",
