@@ -63,9 +63,9 @@ pnpm run bench:compare 2 --out result.json
 ```
 
 A run of factor 2 takes about six minutes, and at most about 420 MiB in the temporary folder while it runs. With
-`--targets` it takes about four minutes more. An
-interrupted run leaves its folder, and the next run removes such folders once they are an hour old. `--runs` sets how
-often each comparison is run, by the engine and as each command.
+`--targets` it takes about two minutes more, the time of the commands it adds. An interrupted run leaves its folder,
+and the next run removes such folders once they are an hour old. `--runs` sets how often each comparison is run, by the
+engine and as each command, and each impact question as each command.
 
 ## What it measures
 
@@ -166,11 +166,13 @@ the size of the JSON.
 With `--targets` it also measures, after the comparisons, the other targets of record
 [0037](../docs/adr/0037-performance-targets.md) that it can on `a` (work package 6 of the
 [plan of the correctness gate](../docs/plans/correctness-gate.md)), and counts its components as an org lists them, a
-top-level component or a field (record [0146](../docs/adr/0146-the-components-of-the-targets-are-counted-as-the-org-lists-them.md)):
+top-level component or a field (record
+[0146](../docs/adr/0146-the-components-of-the-targets-are-counted-as-the-org-lists-them.md)):
 
 - `orglens impact` run as a command, with `--json` and as text, from the field that most references of the generator
   point at and from an ordinary one, the one in the middle of the fields that something refers to, by how many do, as
-  `store.mjs` chooses them, with the time, the most memory, the number of results and the size of the answer;
+  `store.mjs` chooses them, with the time, the most memory, the exit codes, the number of results and the size of the
+  answer;
 - `orglens analyse a`, which analyses the files of `a` with the engine in place of the analysis of the generator, with
   its time, its most memory, and the components, references and issues of the analysis. It comes last, since it
   replaces what the impact questions read.
@@ -195,4 +197,6 @@ The numbers of `bench.mjs` are in
 analysis keeps, in [docs/research/gate/compare-benchmark.md](../docs/research/gate/compare-benchmark.md), and those of
 `corpora.mjs` in [docs/research/phase-1/public-codebases.md](../docs/research/phase-1/public-codebases.md),
 [docs/research/phase-2/public-codebases.md](../docs/research/phase-2/public-codebases.md) and
-[docs/research/phase-3/public-codebases.md](../docs/research/phase-3/public-codebases.md).
+[docs/research/phase-3/public-codebases.md](../docs/research/phase-3/public-codebases.md). The numbers of the targets
+of record 0037, which `--targets` takes, are in [docs/benchmarks.md](../docs/benchmarks.md), with the impact times of
+`store.mjs` and the times of the test org.

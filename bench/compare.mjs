@@ -5,8 +5,8 @@
  *
  *   factor     the size of the orgs, as in bench/store.mjs: 1 is the org of Phase 0, 2 (the default) about 100,000
  *              components as an org lists them, the size of the targets of record 0037 (record 0146)
- *   --runs     how often each comparison and each impact question is run, by the engine and as each command,
- *              default 3
+ *   --runs     how often each comparison is run, by the engine and as each command, and each impact question as
+ *              each command, default 3
  *   --targets  also measures the other targets it can on the first org (work package 6 of the plan of the
  *              correctness gate): the impact question as a command, and the analysis of its files by the engine
  *   --out      also writes the measurements as JSON into this file
@@ -941,22 +941,26 @@ function impactCommand(i) {
   const asText = [];
   let jsonPeak = 0;
   let textPeak = 0;
+  const exits = new Set();
   let answer;
   let lines = 0;
   for (let run = 0; run < runs; run++) {
     const withJson = orglens(workspace, ['impact', keys[i], '--source', 'a', '--json'], [0, 5]);
     asJson.push(withJson.milliseconds);
     jsonPeak = Math.max(jsonPeak, withJson.mebibytes);
+    exits.add(withJson.status);
     answer = withJson.stdout;
     const withText = orglens(workspace, ['impact', keys[i], '--source', 'a'], [0, 5]);
     asText.push(withText.milliseconds);
     textPeak = Math.max(textPeak, withText.mebibytes);
+    exits.add(withText.status);
     lines = withText.stdout.split('\n').length - 1;
   }
   const report = JSON.parse(answer).data;
   const range = (times) => ({ least: seconds(Math.min(...times)), most: seconds(Math.max(...times)) });
   return {
     key: keys[i],
+    exits: [...exits].sort((x, y) => x - y),
     results: report.results.length,
     deepest: report.results.at(-1)?.depth ?? 0,
     json_mb: megabytes(Buffer.byteLength(answer)),
@@ -974,9 +978,12 @@ if (targets) {
   // The references of the generator from the first org, by the component they point at.
   const inbound = new Int32Array(N);
   for (let j = 0; j < universe.M; j++) if (first[universe.rsrc[j]]) inbound[universe.rdst[j]] += 1;
+  // As bench/store.mjs chooses them: the hub is the first field with the most, the ordinary one the middle of the
+  // fields something refers to, by how many do.
   const referred = universe.fields.filter((field) => first[field] && inbound[field] > 0);
+  let hub = -1;
+  for (const field of referred) if (hub < 0 || inbound[field] > inbound[hub]) hub = field;
   referred.sort((x, y) => inbound[x] - inbound[y] || x - y);
-  const hub = referred.at(-1);
   const ordinary = referred[referred.length >> 1];
   result.targets = {
     listed,
