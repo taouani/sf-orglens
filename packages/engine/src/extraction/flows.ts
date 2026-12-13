@@ -12,7 +12,7 @@
  */
 import type { JsonValue } from '../core/errors.ts';
 import { cut } from './analysed.ts';
-import type { MergeStart } from './formula-names.ts';
+import { relationshipIn, type MergeStart } from './formula-names.ts';
 import {
   readFormulaOfMergeFields,
   readMergeFields,
@@ -21,6 +21,7 @@ import {
   type MergeFieldsReading,
   type StartOf,
 } from './names-in-text.ts';
+import type { PathHint } from './model.ts';
 import type { ElementReading } from './objects.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference, type RecordOp, type Unread, type Via } from './raw-references.ts';
 import { placesIn, textOf, valueOf, type NameAt, type PlaceOf, type Value } from './values.ts';
@@ -121,17 +122,40 @@ const SAME_OBJECT: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * What an action starts, by the type of the action: an Apex class, a flow or an email alert. A step of an
- * orchestration runs a flow, and so does the condition of a step that an evaluation flow decides. Those three
- * types are written as the author knows them, and no file here holds one.
+ * What an action starts, by the type of the action. `named` says how the action names it, where that is more than
+ * its name: `of-object` where the name starts with its object, as `Invoice__c.Notify_Ledger`, and the reference
+ * stands at what follows it, and `of-namespace` where it starts with the namespace of a component, `c:` for one of
+ * the project. `orType` is the other type a component can be of, as for a tag of Aura.
  */
-export const STARTS: ReadonlyMap<
-  string,
-  { type: string; kind: 'calls' | 'references'; tier?: 'probable'; invocable?: true }
-> = new Map([
+interface Starts {
+  readonly type: string;
+  readonly kind: 'calls' | 'references';
+  readonly tier?: 'probable';
+  readonly invocable?: true;
+  readonly orType?: string;
+  readonly named?: 'of-object' | 'of-namespace';
+}
+
+/**
+ * What an action starts, by the type of the action: an Apex class, a flow, an email alert, an outbound message, a
+ * quick action, a local action, which is an Aura component or a Lightning web component, or a prompt template
+ * (decision record 0164). A step of an orchestration runs a flow, and so does the condition of a step that an
+ * evaluation flow decides. Those three types are written as the author knows them, and no file here holds one, and
+ * neither does the type `lwcComponent`, whose form of name is taken to be that of `component` `[unverified]`. An
+ * action of any other type runs something of Salesforce, or is not read.
+ */
+export const STARTS: ReadonlyMap<string, Starts> = new Map<string, Starts>([
   ['apex', { type: 'ApexClass', kind: 'calls', invocable: true }],
   ['flow', { type: 'Flow', kind: 'calls' }],
-  ['emailAlert', { type: 'WorkflowAlert', kind: 'references' }],
+  ['emailAlert', { type: 'WorkflowAlert', kind: 'references', named: 'of-object' }],
+  ['outboundMessage', { type: 'WorkflowOutboundMessage', kind: 'references', named: 'of-object' }],
+  ['quickAction', { type: 'QuickAction', kind: 'references', named: 'of-object' }],
+  [
+    'component',
+    { type: 'AuraDefinitionBundle', orType: 'LightningComponentBundle', kind: 'references', named: 'of-namespace' },
+  ],
+  ['lwcComponent', { type: 'LightningComponentBundle', kind: 'references', named: 'of-namespace' }],
+  ['generatePromptResponse', { type: 'GenAiPromptTemplate', kind: 'references' }],
   ['stepInteractive', { type: 'Flow', kind: 'calls', tier: 'probable' }],
   ['stepBackground', { type: 'Flow', kind: 'calls', tier: 'probable' }],
   ['evaluationFlow', { type: 'Flow', kind: 'calls', tier: 'probable' }],
@@ -197,6 +221,12 @@ const NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 /** A text that holds a merge field, or the start of one. */
 const OPENS = '{!';
 
+/**
+ * The characters of the name of a screen action that another element of the flow holds, where the name is longer: an
+ * org of the maintainer's own choosing showed such names `[my reading]` (decision record 0166).
+ */
+const SCREEN_ACTION_CUT = 60;
+
 const HOLDS_NOTHING: MergeStart = { object: null };
 const SOME_RECORD: MergeStart = { object: null, notKnown: 'record' };
 const OUTPUTS: MergeStart = { object: null, notKnown: 'outputs' };
@@ -227,8 +257,8 @@ function outputObjects(element: XmlElement): Map<string, string> {
  * `$Record` and `$Record__Prior` are a record of the object of the start. A record variable is one of the
  * object it declares. A lookup holds what it reads. A loop holds one of the list it goes over, and so does a
  * step that filters or sorts a list. A step that makes records of another object out of a list holds those.
- * What an action or a subflow gives back is of no known object, and neither is what a stage of an orchestration,
- * a step of it, a lookup of data or a filter of a list of the newer kinds holds.
+ * What an action, a screen action or a subflow gives back is of no known object, and neither is what a stage of an
+ * orchestration, a step of it, a lookup of data or a filter of a list of the newer kinds holds.
  */
 function resourcesOf(root: XmlElement): StartOf {
   const resources = new Map<string, () => MergeStart>();
@@ -250,6 +280,20 @@ function resourcesOf(root: XmlElement): StartOf {
       return resources.get(fold(list))?.() ?? SOME_RECORD;
     } finally {
       resolving.delete(fold(list));
+    }
+  };
+
+  /** The names of the screen actions that are longer than other elements write them, as other elements write them. */
+  const cut: string[] = [];
+  /**
+   * A screen action gives back what the flow it runs gives, under its own name. An element that names a screen action
+   * whose name is longer than 60 characters can hold the first 60 of them (decision record 0166).
+   */
+  const ofActions = (screen: XmlElement): void => {
+    for (const action of childrenOf(screen, 'actions')) {
+      const name = textOf(childOf(action, 'name'));
+      set(name, fixed(OUTPUTS));
+      if (name !== null && name.length > SCREEN_ACTION_CUT) cut.push(name.slice(0, SCREEN_ACTION_CUT));
     }
   };
 
@@ -307,13 +351,18 @@ function resourcesOf(root: XmlElement): StartOf {
       set(name, fixed(OUTPUTS));
     } else {
       set(name, fixed(HOLDS_NOTHING));
-      if (group === 'screens') ofFields(element);
+      if (group === 'screens') {
+        ofFields(element);
+        ofActions(element);
+      }
       // The outcome of a decision and the event of a wait are names of the flow that hold no record.
       for (const inner of [...childrenOf(element, 'rules'), ...childrenOf(element, 'waitEvents')]) {
         set(textOf(childOf(inner, 'name')), fixed(HOLDS_NOTHING));
       }
     }
   }
+  // A name as cut is the screen action only where no resource has that name.
+  for (const name of cut) set(name, fixed(OUTPUTS));
   return (first) => resources.get(fold(first))?.();
 }
 
@@ -369,7 +418,7 @@ class Reader {
     return placesIn(this.#document, value);
   }
 
-  #refuse(sink: Sink, element: XmlElement, value: Value, why?: 'start'): void {
+  #refuse(sink: Sink, element: XmlElement, value: Value, why?: 'start' | 'namespace'): void {
     const { name, line, column } = this.#places(value)(0, value.value.length);
     const text = cut(name, LONGEST_TEXT_SHOWN);
     sink.unread.push({ element: element.local, text, line, column, ...(why === undefined ? {} : { why }) });
@@ -542,11 +591,14 @@ class Reader {
     const start = this.#startOf(first);
     if (start === undefined || start.object === null) return;
     const at = this.#places(left);
-    const names: NameAt[] = [];
+    const names: (NameAt & PathHint)[] = [];
     let from = first.length + 1;
     for (const part of rest.slice(0, -2)) {
-      if (!NAME.test(part)) return;
-      names.push(at(from, from + part.length));
+      // A polymorphic relationship says the kind of record it is taken as, which the walk believes (issue 86).
+      const relationship = relationshipIn(part);
+      if (relationship === null) return;
+      const { name, leadsTo } = relationship;
+      names.push({ ...at(from, from + name.length), ...(leadsTo === undefined ? {} : { leadsTo }) });
       from += part.length + 1;
     }
     sink.references.push({
@@ -694,8 +746,8 @@ class Reader {
   }
 
   /**
-   * What the actions an element names start: an Apex class, another flow or an email alert. An element can name
-   * an action, and also one it runs when it starts or ends, each with its type.
+   * What the actions an element names start, by `STARTS`. An element can name an action, and also one it runs when
+   * it starts or ends, each with its type.
    */
   #actions(sink: Sink, element: XmlElement, tier: 'probable' | undefined): void {
     for (const action of ACTIONS) {
@@ -707,28 +759,43 @@ class Reader {
   }
 
   /** The name of what an action starts, in `holder`. */
-  #started(
-    sink: Sink,
-    holder: XmlElement,
-    starts: { type: string; kind: 'calls' | 'references'; tier?: 'probable'; invocable?: true },
-    tier: 'probable' | undefined,
-  ): void {
-    const { type, kind, invocable } = starts;
+  #started(sink: Sink, holder: XmlElement, starts: Starts, tier: 'probable' | undefined): void {
+    const { type, kind, invocable, orType, named } = starts;
     const sure = tier ?? starts.tier;
     const value = valueOf(holder);
     if (value === null) return;
-    // The name of an alert starts with its object. The reference stands at the name of the alert.
-    const from = type === 'WorkflowAlert' ? value.value.lastIndexOf('.') + 1 : 0;
-    const at = this.#places(value)(from, value.value.length);
-    if (!/^[A-Za-z][A-Za-z0-9_.]*$/.test(value.value) || at.name === '') this.#refuse(sink, holder, value);
+    const written = value.value;
+    let from = 0;
+    if (named === 'of-namespace') {
+      // A local action names its component as a tag of Aura does: `c:name` for one of the project. A component of
+      // another namespace, or a name without one, is not known here.
+      const namespace = /^(?:([A-Za-z][A-Za-z0-9_]*):)?[A-Za-z][A-Za-z0-9_]*$/.exec(written);
+      if (namespace === null) {
+        this.#refuse(sink, holder, value);
+        return;
+      }
+      if (namespace[1]?.toLowerCase() !== 'c') {
+        this.#refuse(sink, holder, value, 'namespace');
+        return;
+      }
+      from = namespace[1].length + 1;
+    } else if (named === 'of-object') {
+      // The name of an alert, an outbound message or a quick action of an object starts with the object. The
+      // reference stands at the name of the alert, the message or the action.
+      from = written.lastIndexOf('.') + 1;
+    }
+    const at = this.#places(value)(from, written.length);
+    const readable = named === 'of-namespace' || /^[A-Za-z][A-Za-z0-9_.]*$/.test(written);
+    if (!readable || at.name === '') this.#refuse(sink, holder, value);
     else {
       const more = sure === undefined ? {} : { tier: sure };
       const action = invocable === undefined ? {} : { invocable };
       sink.references.push({
         form: 'component',
         type,
+        ...(orType === undefined ? {} : { orType }),
         at,
-        fullName: value.value,
+        fullName: named === 'of-namespace' ? at.name : written,
         kind,
         via: 'action',
         ...more,
@@ -761,6 +828,15 @@ class Reader {
       if (holder !== null) this.#started(sink, holder, { type: 'ApexClass', kind: 'calls' }, undefined);
     }
   }
+}
+
+/**
+ * Whether the file of a flow holds nothing of what the flow does: no status and no element that holds others, only
+ * settings such as its label, its type and its version of the API. Salesforce hands out a flow of a managed package so
+ * where the package does not show its content (decision record 0144).
+ */
+export function holdsNoContent(document: XmlDocument): boolean {
+  return document.root.children.every((child) => isLeaf(child) && child.local !== 'status');
 }
 
 /**

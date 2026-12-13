@@ -16,7 +16,7 @@ import type { CoverageReport } from '../src/api/snapshot.ts';
 import { openWorkspace } from '../src/api/workspace.ts';
 import type { OrgSource } from '../src/core/config/config.ts';
 import { getBlob } from '../src/store/blobs.ts';
-import { addIssue } from '../src/store/snapshots.ts';
+import { addIssue, snapshotTree } from '../src/store/snapshots.ts';
 import { openStore, type Store } from '../src/store/open.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { besidesKnownGap } from './helpers/known-gap.ts';
@@ -49,10 +49,15 @@ const PART = ['classes', 'triggers', 'objects/Account', 'objects/Invoice__c', 'o
 const NOT_OF_THE_PART = [
   ...[
     'AccountInvoices',
+    'BillingRuleRows',
     'EmailNotifier',
     'InvoiceAccess',
+    'InvoiceAccountFilter',
     'InvoiceArchive',
+    'InvoiceColumns',
     'InvoiceEvents',
+    'InvoiceGatewayClient',
+    'InvoiceLineTally',
     'InvoiceNotifications',
     'InvoiceNotifier',
     'InvoicePageController',
@@ -63,10 +68,13 @@ const NOT_OF_THE_PART = [
     'InvoiceQueries',
     'InvoiceReminderJob',
     'InvoiceReminderSchedule',
+    'InvoiceResaver',
     'RecordObjectAction',
     'StandardPricing',
     'TaskNotifier',
   ].flatMap((name) => [`classes/${name}.cls`, `classes/${name}.cls-meta.xml`]),
+  'triggers/InvoiceLineLimit.trigger',
+  'triggers/InvoiceLineLimit.trigger-meta.xml',
   'triggers/InvoiceLineTrigger.trigger',
   'triggers/InvoiceLineTrigger.trigger-meta.xml',
   'objects/Invoice__c/fieldSets',
@@ -432,11 +440,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
     it('stores the files of every component the org lists, in the form a repository holds them', async () => {
       // This org holds the whole project, with every type it has. The project has only fields of two standard
-      // objects, and the org hands out the file of each of them. It keeps a definition of each of the seven flows.
+      // objects, and the org hands out the file of each of them. It keeps a definition of each of the ten flows.
       metadata = await metadataFromSource(WHOLE);
       mock.metadata = metadata;
       const flows = wholeFiles.filter((path) => path.startsWith('flows/'));
-      expect(flows).toHaveLength(7);
+      expect(flows).toHaveLength(10);
       const expected = [
         ...wholeFiles,
         ...flows.map((path) =>
@@ -463,9 +471,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.snapshot.finishedAt).toMatch(UTC);
       // Neither the reading nor the analysis has anything to say about the whole project, but for the places the
       // answer key calls unknown, and the note that the profile, the permission sets, the group and the muting
-      // permission set were asked for again with the 52 components they can give access to, and came back whole
-      // (decision record 0126): 30 classes, 2 pages, the application, 8 objects, the permission, the tab, 7 flows and
-      // the 2 record types. The fixture project has no page layout, and every object a field names is listed. The 7
+      // permission set were asked for again with the 61 components they can give access to, and came back whole
+      // (decision record 0126): 36 classes, 2 pages, the application, 8 objects, the permission, the tab, 10 flows and
+      // the 2 record types. The fixture project has no page layout, and every object a field names is listed. The 10
       // definitions of the flows were asked for with them (decision record 0128).
       expect(besidesKnownGap(report.issues)).toEqual([
         {
@@ -474,15 +482,21 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           code: 'ACCESS_RETRIEVED',
           component: null,
           message: expect.stringMatching(
-            /^5 components of the types MutingPermissionSet, PermissionSet, PermissionSetGroup and Profile were asked for again with the 52 components they can give access to and 7 definitions of flows, in 1 retrieve\. Each holds every access setting\. It took (less than a second|\d+ seconds?)\.$/u,
+            /^5 components of the types MutingPermissionSet, PermissionSet, PermissionSetGroup and Profile were asked for again with the 61 components they can give access to and 10 definitions of flows, in 1 retrieve\. Each holds every access setting\. It took (less than a second|\d+ seconds?)\.$/u,
           ) as string,
           details: {
             asked: 5,
-            granted: 52,
-            definitions: 7,
+            granted: 61,
+            definitions: 10,
             retrieves: 1,
             whole: 5,
             held: 5,
+            translations: 0,
+            translationsHeld: 0,
+            translationsWhole: 0,
+            settings: 0,
+            settingsHeld: 0,
+            settingsWhole: 0,
             startedAt: expect.stringMatching(UTC) as string,
             endedAt: expect.stringMatching(UTC) as string,
           },
@@ -490,26 +504,28 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       ]);
       expect(report.analysis?.complete).toBe(true);
       expect(report.types.filter((type) => type.listed > 0)).toEqual([
-        // A class and a trigger are counted with their members: 156 of the 32 files.
-        { type: 'ApexClass', listed: 30, retrieved: 30, analysed: 183, listing: 'ok', note: null, packaged: 0 },
+        // A class and a trigger are counted with their members: 169 of the 39 files.
+        { type: 'ApexClass', listed: 36, retrieved: 36, analysed: 202, listing: 'ok', note: null, packaged: 0 },
+        { type: 'ApexComponent', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'ApexPage', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
-        { type: 'ApexTrigger', listed: 2, retrieved: 2, analysed: 5, listing: 'ok', note: null, packaged: 0 },
-        { type: 'AuraDefinitionBundle', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
-        { type: 'CustomApplication', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
-        { type: 'CustomField', listed: 59, retrieved: 59, analysed: 59, listing: 'ok', note: null, packaged: 0 },
+        { type: 'ApexTrigger', listed: 3, retrieved: 3, analysed: 6, listing: 'ok', note: null, packaged: 0 },
+        { type: 'AuraDefinitionBundle', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
+        { type: 'CustomApplication', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
+        { type: 'CustomField', listed: 60, retrieved: 60, analysed: 60, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomLabel', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomLabels', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
-        { type: 'CustomMetadata', listed: 5, retrieved: 5, analysed: 5, listing: 'ok', note: null, packaged: 0 },
+        { type: 'CustomMetadata', listed: 7, retrieved: 7, analysed: 7, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomObject', listed: 8, retrieved: 8, analysed: 8, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomPermission', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'CustomTab', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'EmailFolder', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
-        { type: 'EmailTemplate', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
+        { type: 'EmailTemplate', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
         { type: 'ExternalCredential', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'FieldSet', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
-        // A flow is counted with its 57 elements.
-        { type: 'Flow', listed: 7, retrieved: 7, analysed: 64, listing: 'ok', note: null, packaged: 0 },
-        { type: 'FlowDefinition', listed: 7, retrieved: 7, analysed: 0, listing: 'ok', note: null, packaged: 0 },
+        { type: 'FlexiPage', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
+        // A flow is counted with its 66 elements.
+        { type: 'Flow', listed: 10, retrieved: 10, analysed: 76, listing: 'ok', note: null, packaged: 0 },
+        { type: 'FlowDefinition', listed: 10, retrieved: 10, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         { type: 'GlobalValueSet', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
         {
           type: 'LightningComponentBundle',
@@ -575,10 +591,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(events.filter((event) => event.step === 'listing').length).toBeGreaterThan(5);
       const fromPlan = events.slice(events.findIndex((event) => event.step === 'planned'));
       expect(fromPlan.slice(0, 4)).toEqual([
-        { step: 'planned', snapshot: 1, components: 166, chunks: 1, refreshes: null, takenOver: 0 },
+        { step: 'planned', snapshot: 1, components: 186, chunks: 1, refreshes: null, takenOver: 0 },
         { step: 'retrieved', snapshot: 1, done: 1, chunks: 1 },
         // Before the retrieve of the access components (decision record 0126).
-        { step: 'access', snapshot: 1, components: 5, granted: 52 },
+        { step: 'access', snapshot: 1, components: 5, translations: 0, granted: 61, settings: 0 },
         // Before the first request to the Dependency API.
         { step: 'cross-checking', snapshot: 1, requests: 0, rows: 0 },
       ]);
@@ -618,7 +634,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'RecordType',
         'FlowDefinition',
       ]);
-      expect(metadata.retrieves[1]).toHaveLength(64);
+      expect(metadata.retrieves[1]).toHaveLength(76);
       expect(metadata.retrieves[1]).toContain('CustomObject:Account');
       expect(operations().filter((one) => one.startsWith('zip'))).toHaveLength(2);
 
@@ -634,7 +650,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
                   SUM(salesforce_id IS NOT NULL) AS ids, SUM(last_modified_at IS NOT NULL) AS dates
              FROM inventory_item WHERE snapshot_id = 1`,
           ),
-        ).toEqual({ items: 166, listed: 166, retrieved: 166, ids: 166, dates: 166 });
+        ).toEqual({ items: 186, listed: 186, retrieved: 186, ids: 186, dates: 186 });
       });
       expect(chunks(dir, 1)).toEqual(['0 done - 1']);
       // Nothing is left of the work: not the lock, and not the folder the files were converted in.
@@ -677,7 +693,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const definitions = reading(dir, (store) => storedComponents(store, 1))
         .map((one) => one.key)
         .filter((key) => key.startsWith('FlowDefinition:'));
-      expect(definitions).toHaveLength(7);
+      expect(definitions).toHaveLength(10);
       const org = reading(dir, (store) => ({
         components: storedComponents(store, 1).filter((one) => !one.key.startsWith('FlowDefinition:')),
         references: storedReferences(store, 1),
@@ -690,7 +706,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The same keys and the same references. A line of a reference is compared within one snapshot only: an
       // org rewrites the files.
       expect(org.components.map((one) => one.key)).toEqual(folder.components.map((one) => one.key));
-      expect(org.components).toHaveLength(372);
+      expect(org.components).toHaveLength(411);
       // But for a tier: the mock org describes the fields `Name` of the account and of the invoice and the fields
       // `OwnerId` and `CreatedDate` of the invoice, which no file of the project defines, and the description of the
       // account names the field `AccountId` of the contact behind its child relationship `Contacts`. The code of Apex
@@ -713,15 +729,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(20);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(969);
-      // The classes and triggers among them: 32 with 156 members, and 564 references of them, which the answer key
-      // holds, three of them a stretch (`extraction-apex-resolver.test.ts`), and one the named credential of a
-      // callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark: two test classes
-      // and their four methods.
+      expect(org.references).toHaveLength(1030);
+      // The classes and triggers among them: 39 with 169 members, and 603 references of them, which the answer key
+      // holds, none of them a stretch since decision record 0180 (`extraction-apex-resolver.test.ts`), and one the
+      // named credential of a callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark:
+      // two test classes and their four methods.
       const ofApex = (one: { key?: string; from?: string }): boolean =>
         /^Apex(?:Class|Trigger):/.test(one.key ?? one.from ?? '');
-      expect(org.components.filter(ofApex)).toHaveLength(188);
-      expect(org.references.filter(ofApex)).toHaveLength(564);
+      expect(org.components.filter(ofApex)).toHaveLength(208);
+      expect(org.references.filter(ofApex)).toHaveLength(603);
       const tests = (components: readonly StoredComponent[]): string[] =>
         components.filter((one) => one.attrs?.['test'] === true).map((one) => one.key);
       expect(tests(org.components)).toEqual([
@@ -733,11 +749,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'ApexClass:invoiceservicetest#method:setup()',
       ]);
       expect(tests(folder.components)).toEqual(tests(org.components));
-      // The flows among them: 7 flows with 57 elements, and the 132 references the answer key holds: 129 of Phase 2,
+      // The flows among them: 10 flows with 66 elements, and the 139 references the answer key holds: 136 of Phase 2,
       // and the two invocable methods and the one variable of Apex actions (decision record 0102).
       const ofFlow = (one: { key?: string; from?: string }): boolean => (one.key ?? one.from ?? '').startsWith('Flow:');
-      expect(org.components.filter(ofFlow)).toHaveLength(64);
-      expect(org.references.filter(ofFlow)).toHaveLength(132);
+      expect(org.components.filter(ofFlow)).toHaveLength(76);
+      expect(org.references.filter(ofFlow)).toHaveLength(139);
       // Every reference has its place in a file of its own snapshot.
       const orgFiles = new Set(stored(dir, 1));
       const folderFiles = new Set(stored(dir, 2));
@@ -754,8 +770,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The org hands out a file for the two standard objects, which the folder does not have. So the objects
       // are defined in the snapshot of the org, and a reference to one of them is resolved there: the lookup of
       // a field, the record a flow updates, the 16 places where Apex uses `Account` as a type, the 3 where DML
-      // writes accounts, the 3 where a query or a search reads them, the token of the object that a check of
-      // access names, and the permission set that grants access to accounts.
+      // writes accounts, the 3 where a query or a search reads them, the text that names them for a query a helper
+      // builds (decision record 0170), the token of the object that a check of access names, and the permission set
+      // that grants access to accounts.
       const undefinedIn = (components: readonly StoredComponent[]): string[] =>
         components.filter((one) => one.path === null).map((one) => one.key);
       const lookupToAccount = (references: readonly StoredReference[]): string[] =>
@@ -764,7 +781,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(undefinedIn(folder.components)).toEqual(['CustomObject:account', 'CustomObject:user']);
       const toAccount = (resolution: string): string[] =>
         [
-          ...Array.from({ length: 23 }, () => `parser:apex ${resolution}`),
+          ...Array.from({ length: 24 }, () => `parser:apex ${resolution}`),
           `parser:flow ${resolution}`,
           `parser:xml ${resolution}`,
           `parser:xml ${resolution}`,
@@ -774,12 +791,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       // What the reports say about it: no issue, and the two objects more that the org has a file of.
       // The 12 components of the two files of workflow rules are read as XML too, with 21 references, and so are
-      // the 2 record types, the field set and the 5 records of custom metadata, with 33, and the email template,
-      // the report type and the quick action, with 26, the named credential, with the external credential it signs
-      // in with, and the profile, the two permission sets, the muting permission set and the group, with 40.
-      const xml = { failedFiles: 0, references: 151, unresolved: 0, pathsNotFollowed: 0, texts: null };
+      // the 2 record types, the field set and the 7 records of custom metadata, with 39, and the two email templates,
+      // the report type and the quick action, with 32, the named credential, with the external credential it signs
+      // in with, the profile, the two permission sets, the muting permission set and the group, with 40, and the
+      // application, with the page it assigns, the object of that page and its tab (decision record 0160).
+      const xml = { failedFiles: 0, references: 166, unresolved: 0, pathsNotFollowed: 0, texts: null };
       // The formulas of 35 fields and rules, of 7 elements of flows, of 2 workflow rules and 2 field updates and of
-      // the quick action: 82 names, 19, 12 and 1. Of the 132 references of flows, the other 113 are of the reader
+      // the quick action: 82 names, 19, 12 and 1. Of the 139 references of flows, the other 120 are of the reader
       // of flows. One path of a flow is not followed.
       const formula = {
         components: 47,
@@ -789,30 +807,32 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         pathsNotFollowed: 0,
         texts: null,
       };
-      const flow = { components: 64, failedFiles: 0, references: 113, unresolved: 0, pathsNotFollowed: 1, texts: null };
-      // Of Apex, 155 references of declarations and types, 313 of fields, tokens, DML, queries and searches, 42 of
-      // calls, 53 of names in texts and the named credential of a callout. The 8 places that the key calls unknown
+      const flow = { components: 76, failedFiles: 0, references: 120, unresolved: 0, pathsNotFollowed: 1, texts: null };
+      // Of Apex, 157 references of declarations and types, 323 of fields, tokens, DML, queries and searches, 49 of
+      // calls, 73 of names in texts and the named credential of a callout. The 8 places that the key calls unknown
       // are not followed: a write by DML of a list of `SObject`, and 7 texts the code does not know. Of the names in
-      // texts, 16 stand in a literal, the named credential among them, 5 are held by metadata, 26 stand in a text the
-      // code builds, and 7 are `possible` (decision records 0093 and 0097).
-      const texts = { written: 16, metadata: 5, built: 26, possible: 7, pathsNotFollowed: 7 };
-      const apex = { components: 188, failedFiles: 0, references: 564, unresolved: 0, pathsNotFollowed: 8, texts };
+      // texts, 17 stand in a literal, the named credential among them, 9 are held by metadata, 43 stand in a text the
+      // code builds, the items of lists that queries join among them, and 5 are `possible` (decision records 0093,
+      // 0097 and 0180).
+      const texts = { written: 17, metadata: 9, built: 43, possible: 5, pathsNotFollowed: 7 };
+      const apex = { components: 208, failedFiles: 0, references: 603, unresolved: 0, pathsNotFollowed: 8, texts };
       // Of the two Lightning web components, 8 references of the imports of their JavaScript and 4 of their templates.
-      // Of the Aura component, 3 references of the strings of its JavaScript and 8 of its markup. Of the two
-      // Visualforce pages, 4 references of their markup.
-      const lightning = { components: 3, failedFiles: 0, unresolved: 0, pathsNotFollowed: 0, texts: null };
+      // Of the Aura component of Phase 3, 3 references of the strings of its JavaScript and 8 of its markup, and of the
+      // one a flow runs as a local action, none (decision record 0164). Of the two Visualforce pages, 4 references of
+      // their markup.
+      const lightning = { components: 4, failedFiles: 0, unresolved: 0, pathsNotFollowed: 0, texts: null };
       const script = { origin: 'parser:javascript', references: 11, ...lightning };
-      const markup = { origin: 'parser:markup', references: 16, ...lightning, components: 5 };
+      const markup = { origin: 'parser:markup', references: 16, ...lightning, components: 6 };
       // The reading says only that the access components were retrieved again.
       expect(ofReading(fromOrg).map((one) => one.code)).toEqual(['ACCESS_RETRIEVED']);
       expect(fromOrg.analysis).toEqual({
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
-        components: 379,
-        references: 969,
+        components: 421,
+        references: 1030,
         complete: true,
         origins: [
-          { origin: 'parser:xml', components: 107, ...xml },
+          { origin: 'parser:xml', components: 112, ...xml },
           { origin: 'parser:formula', ...formula },
           { origin: 'parser:flow', ...flow },
           { origin: 'parser:apex', ...apex },
@@ -821,11 +841,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         ],
       });
       expect(fromFolder.analysis).toMatchObject({
-        components: 372,
-        references: 969,
+        components: 411,
+        references: 1030,
         complete: true,
         origins: [
-          { origin: 'parser:xml', components: 105, ...xml },
+          { origin: 'parser:xml', components: 110, ...xml },
           { origin: 'parser:formula', ...formula },
           { origin: 'parser:flow', ...flow },
           { origin: 'parser:apex', ...apex },
@@ -838,8 +858,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // A flow is counted with its elements, and the named credential is read as XML (decision record 0097). The
       // pages and the components are counted as read (decision record 0100). The other types of Phase 2:
       const ofPhase2 = {
-        CustomMetadata: 5,
-        EmailTemplate: 1,
+        CustomMetadata: 7,
+        EmailTemplate: 2,
         FieldSet: 1,
         QuickAction: 1,
         RecordType: 2,
@@ -851,31 +871,35 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         WorkflowRule: 4,
         WorkflowTask: 1,
       };
-      const ofPhase3 = { ApexPage: 2, AuraDefinitionBundle: 1, LightningComponentBundle: 2 };
+      const ofPhase3 = { ApexPage: 2, AuraDefinitionBundle: 2, LightningComponentBundle: 2 };
       const ofPhase4 = { MutingPermissionSet: 1, PermissionSet: 2, PermissionSetGroup: 1, Profile: 1 };
+      // The application, which the gate reads (decision record 0160).
+      const ofGate = { CustomApplication: 1 };
       expect(analysed(fromOrg)).toEqual({
-        ApexClass: 183,
-        ApexTrigger: 5,
-        CustomField: 59,
+        ApexClass: 202,
+        ApexTrigger: 6,
+        CustomField: 60,
         CustomObject: 8,
-        Flow: 64,
+        Flow: 76,
         NamedCredential: 1,
         ValidationRule: 11,
         ...ofPhase2,
         ...ofPhase3,
         ...ofPhase4,
+        ...ofGate,
       });
       expect(analysed(fromFolder)).toEqual({
-        ApexClass: 183,
-        ApexTrigger: 5,
-        CustomField: 59,
+        ApexClass: 202,
+        ApexTrigger: 6,
+        CustomField: 60,
         CustomObject: 6,
-        Flow: 64,
+        Flow: 76,
         NamedCredential: 1,
         ValidationRule: 11,
         ...ofPhase2,
         ...ofPhase3,
         ...ofPhase4,
+        ...ofGate,
       });
     });
 
@@ -1563,7 +1587,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(second.snapshot).toMatchObject({ id: 2, status: 'partial', files: 0 });
       expect(metadata.retrieves).toHaveLength(5);
       expect(chunks(dir, 2)).toEqual(['0 failed - 3']);
-      expect(ofReading(second)[0]).toMatchObject({
+      // Its chunks are planned by the sizes of the first (decision record 0165).
+      expect(ofReading(second)[0]).toMatchObject({ severity: 'info', code: 'CHUNKS_SIZED', details: { snapshot: 1 } });
+      expect(ofReading(second)[1]).toMatchObject({
         severity: 'error',
         code: 'RETRIEVE_FAILED',
         message:
@@ -2120,7 +2146,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           ACCESS_MEMBERS,
         ]);
         expect(events.filter((event) => event.step === 'access')).toEqual([
-          { step: 'access', snapshot: 1, components: 2, granted: 4 },
+          { step: 'access', snapshot: 1, components: 2, translations: 0, granted: 4, settings: 0 },
         ]);
         // Each holds every entry, as the project does, and the snapshot holds nothing else of the retrieve.
         expect(content(dir, 1, PROFILE).toString('utf8')).toBe(ACCESS_PROJECT[PROFILE]);
@@ -2142,6 +2168,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
               retrieves: 1,
               whole: 2,
               held: 2,
+              translations: 0,
+              translationsHeld: 0,
+              translationsWhole: 0,
+              settings: 0,
+              settingsHeld: 0,
+              settingsWhole: 0,
               startedAt: expect.stringMatching(UTC) as string,
               endedAt: expect.stringMatching(UTC) as string,
             },
@@ -2414,6 +2446,463 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             note: 'Holds only a part of the access settings.',
           });
         }
+      });
+
+      /**
+       * The project with a label, and the translations into French of the object `Thing__c`, with its field, and of the
+       * label (decision record 0161).
+       */
+      const OBJECT_TRANSLATION = 'objectTranslations/Thing__c-fr/Thing__c-fr.objectTranslation-meta.xml';
+      const FIELD_TRANSLATION = 'objectTranslations/Thing__c-fr/Size__c.fieldTranslation-meta.xml';
+      const GONE_TRANSLATION = 'objectTranslations/Thing__c-fr/Old__c.fieldTranslation-meta.xml';
+      const LANGUAGE = 'translations/fr.translation-meta.xml';
+      const TRANSLATED_PROJECT: Readonly<Record<string, string>> = {
+        ...ACCESS_PROJECT,
+        'labels/CustomLabels.labels-meta.xml': `${XML}<CustomLabels ${NS}>\n    <labels>\n        <fullName>Welcome_Note</fullName>\n        <language>en_US</language>\n        <protected>false</protected>\n        <shortDescription>Welcome_Note</shortDescription>\n        <value>Hello</value>\n    </labels>\n</CustomLabels>\n`,
+        [OBJECT_TRANSLATION]: `${XML}<CustomObjectTranslation ${NS}>\n    <nameFieldLabel>Appellation</nameFieldLabel>\n</CustomObjectTranslation>\n`,
+        [FIELD_TRANSLATION]: `${XML}<CustomFieldTranslation ${NS}>\n    <label>Grandeur</label>\n    <name>Size__c</name>\n</CustomFieldTranslation>\n`,
+        [LANGUAGE]: `${XML}<Translations ${NS}>\n    <customLabels>\n        <label>Bonjour</label>\n        <name>Welcome_Note</name>\n    </customLabels>\n</Translations>\n`,
+      };
+
+      /**
+       * An org that holds the project with the translations, and hands out a translation as Salesforce does: with the
+       * entries for the components of the same retrieve, and no other. The translation of `Thing__c` has an entry of
+       * its field where the retrieve asks for the object. It has one of a field `Old__c` where the retrieve asks for the
+       * layout and not for the object: the layout showed that field when the chunks were read, and the org deleted it
+       * before the retrieve of the translations.
+       */
+      async function translatedOrg(files: Readonly<Record<string, string>> = TRANSLATED_PROJECT): Promise<string> {
+        const dir = await accessOrg([], files);
+        const access = metadata.handOutIn;
+        metadata.handOutIn = (member, members) => {
+          const asked = (type: string, name: string): boolean =>
+            members.some((one) => one.type === type && one.fullName === name);
+          const entry = (element: string, label: string, name: string): string =>
+            `    <${element}>\n        <label>${label}</label>\n        <name>${name}</name>\n    </${element}>\n`;
+          if (member.type === 'CustomObjectTranslation' && member.fullName === 'Thing__c-fr') {
+            const object = asked('CustomObject', 'Thing__c');
+            const old = asked('Layout', 'Thing__c-Thing Layout') && !object;
+            return {
+              path: 'objectTranslations/Thing__c-fr.objectTranslation',
+              text: `${XML}<CustomObjectTranslation ${NS}>\n${old ? entry('fields', 'Ancien', 'Old__c') : ''}${object ? entry('fields', 'Grandeur', 'Size__c') : ''}    <nameFieldLabel>Appellation</nameFieldLabel>\n</CustomObjectTranslation>\n`,
+            };
+          }
+          if (member.type === 'Translations' && member.fullName === 'fr') {
+            return {
+              path: 'translations/fr.translation',
+              text: `${XML}<Translations ${NS}>\n${asked('CustomLabel', 'Welcome_Note') ? entry('customLabels', 'Bonjour', 'Welcome_Note') : ''}</Translations>\n`,
+            };
+          }
+          return access?.(member, members);
+        };
+        return dir;
+      }
+      const TRANSLATION_MEMBERS = [
+        'CustomObjectTranslation:Thing__c-fr',
+        'Translations:fr',
+        'CustomLabel:Welcome_Note',
+        'CustomObject:Account',
+        'CustomObject:Thing__c',
+        'Layout:Thing__c-Thing Layout',
+      ];
+      const objectTranslations = (dir: string): string[] =>
+        reading(dir, (store) => snapshotTree(store, 1).files.filter((one) => one.startsWith('objectTranslations/')));
+
+      it('retrieves the translations again with what they translate, and keeps them in the place of what the chunks gave (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        const events: SnapshotProgress[] = [];
+        const report = await snap(dir, { tuning: CHUNKED, onProgress: (event) => events.push(event) });
+        expect(report.snapshot.status).toBe('complete');
+        expect(metadata.retrieves.slice(0, -2)).toEqual([
+          ['ApexClass:Plain', 'CustomLabels:CustomLabels', 'CustomObject:Account', 'CustomObject:Thing__c'],
+          // The translation of the object comes without the object, and that of the language without the label.
+          ['CustomObjectTranslation:Thing__c-fr', 'Layout:Thing__c-Thing Layout'],
+          ['PermissionSet:Billing'],
+          ['Profile:Clerk'],
+          ['Translations:fr'],
+        ]);
+        // The four types are asked for as before, and the translations after them in a retrieve of their own, with what
+        // they can translate.
+        expect(metadata.retrieves.slice(-2)).toEqual([ACCESS_MEMBERS, TRANSLATION_MEMBERS]);
+        expect(events.filter((event) => event.step === 'access')).toEqual([
+          { step: 'access', snapshot: 1, components: 2, translations: 2, granted: 5, settings: 0 },
+        ]);
+        // Each translation holds the entries of what it translates, as the project does. The translation of the field
+        // its chunk gave, of the field the org deleted since, is gone, also from what the snapshot says it holds.
+        for (const path of [OBJECT_TRANSLATION, FIELD_TRANSLATION, LANGUAGE]) {
+          expect(content(dir, 1, path).toString('utf8'), path).toBe(TRANSLATED_PROJECT[path]);
+        }
+        expect(objectTranslations(dir)).toEqual([FIELD_TRANSLATION, OBJECT_TRANSLATION]);
+        expect(
+          ofReading(report).filter(
+            (one) => one.code === 'UNLISTED_COMPONENTS' && one.details['type'] === 'CustomFieldTranslation',
+          ),
+        ).toEqual([]);
+        expect(typeOf(report, 'CustomFieldTranslation')).toMatchObject({ listed: 1, retrieved: 1, note: null });
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')).toMatchObject({
+          message: expect.stringMatching(
+            new RegExp(
+              `^2 components of the types PermissionSet and Profile and 2 translations of the types CustomObjectTranslation and Translations were asked for again with the 5 components they can give access to or translate, in 2 retrieves\\. Each holds every access setting\\. Each translation came back\\. It took ${TOOK}\\.$`,
+              'u',
+            ),
+          ) as string,
+          details: { asked: 2, granted: 5, retrieves: 2, translations: 2, translationsHeld: 2, translationsWhole: 2 },
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('TRANSLATIONS_INCOMPLETE');
+      });
+
+      it('retrieves the translations where the org lists no profile or permission set (decision record 0161)', async () => {
+        const dir = await translatedOrg(
+          Object.fromEntries(
+            Object.entries(TRANSLATED_PROJECT).filter(
+              ([path]) => !path.startsWith('profiles/') && !path.startsWith('permissionsets/'),
+            ),
+          ),
+        );
+        const report = await snap(dir, { tuning: CHUNKED });
+        expect(metadata.retrieves.at(-1)).toEqual(TRANSLATION_MEMBERS);
+        expect(content(dir, 1, LANGUAGE).toString('utf8')).toBe(TRANSLATED_PROJECT[LANGUAGE]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')).toMatchObject({
+          message: expect.stringMatching(
+            new RegExp(
+              `^2 translations of the types CustomObjectTranslation and Translations were asked for again with the 4 components they translate, in 1 retrieve\\. Each translation came back\\. It took ${TOOK}\\.$`,
+              'u',
+            ),
+          ) as string,
+          details: { asked: 0, granted: 4, retrieves: 1, held: 0, translations: 2, translationsWhole: 2 },
+        });
+      });
+
+      it('keeps what the chunk gave of a translation that does not come back, and names it (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        // Every retrieve of the access components and of the translations with the others fails, and every chunk goes
+        // through, the first in halves.
+        metadata.maxFiles = 4;
+        const report = await snap(dir, { tuning: CHUNKED });
+        expect(report.snapshot.status).toBe('complete');
+        const limit = 'LIMIT_EXCEEDED: Too many files in retrieve call, limit is 4.';
+        const warning = ofReading(report).find((one) => one.code === 'TRANSLATIONS_INCOMPLETE');
+        expect(warning).toEqual({
+          severity: 'warning',
+          code: 'TRANSLATIONS_INCOMPLETE',
+          message: `2 translations of the types CustomObjectTranslation and Translations did not come back with what they translate in a retrieve of the translations, so they may hold only the entries of the components their chunk asked for. The last retrieve that failed: ${limit} The first: CustomObjectTranslation Thing__c-fr`,
+          details: {
+            types: ['CustomObjectTranslation', 'Translations'],
+            count: 2,
+            components: ['CustomObjectTranslation Thing__c-fr', 'Translations fr'],
+            givenUp: false,
+            said: limit,
+            code: 'LIMIT_EXCEEDED',
+          },
+        });
+        // The translations are split on their own, with all the others.
+        expect(
+          ofReading(report).filter(
+            (one) => one.code === 'CHUNK_SPLIT' && one.message.startsWith('A retrieve of 2 translations'),
+          ),
+        ).toMatchObject([
+          {
+            message: `A retrieve of 2 translations with the components they translate failed and was tried again in two halves, each with all those components. ${limit}`,
+            details: { members: 2 },
+          },
+        ]);
+        expect(metadata.retrieves.slice(-3)).toEqual([
+          TRANSLATION_MEMBERS,
+          TRANSLATION_MEMBERS.filter((one) => one !== 'Translations:fr'),
+          TRANSLATION_MEMBERS.filter((one) => one !== 'CustomObjectTranslation:Thing__c-fr'),
+        ]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.message).toContain(
+          'Of the 2 translations the snapshot holds, 0 came back.',
+        );
+        // What the chunks gave, also of the field the org deleted since, and the note in the coverage of the types.
+        expect(content(dir, 1, GONE_TRANSLATION).toString('utf8')).toContain('<name>Old__c</name>');
+        expect(content(dir, 1, LANGUAGE).toString('utf8')).not.toContain('Welcome_Note');
+        for (const type of ['CustomFieldTranslation', 'CustomObjectTranslation', 'Translations']) {
+          expect(typeOf(report, type)?.note, type).toMatch(/May hold only the entries of what its chunk asked for\.$/u);
+        }
+      });
+
+      it('keeps what the chunk gave of the translation of an object that does not come back with it (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        // The org no longer hands out the object once the chunks are read.
+        const report = await snap(dir, {
+          tuning: CHUNKED,
+          onProgress: (event) => {
+            if (event.step === 'access') metadata.withheld.add('CustomObject:Thing__c');
+          },
+        });
+        expect(metadata.retrieves.at(-1)).toEqual(TRANSLATION_MEMBERS);
+        expect(ofReading(report).find((one) => one.code === 'TRANSLATIONS_INCOMPLETE')).toMatchObject({
+          details: {
+            types: ['CustomObjectTranslation'],
+            count: 1,
+            components: ['CustomObjectTranslation Thing__c-fr'],
+          },
+        });
+        // The translation of the object and of its fields stay as the chunk gave them, that of the language came back.
+        expect(objectTranslations(dir)).toEqual([GONE_TRANSLATION, OBJECT_TRANSLATION]);
+        expect(content(dir, 1, GONE_TRANSLATION).toString('utf8')).toContain('<name>Old__c</name>');
+        expect(content(dir, 1, LANGUAGE).toString('utf8')).toBe(TRANSLATED_PROJECT[LANGUAGE]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.details).toMatchObject({
+          translationsHeld: 2,
+          translationsWhole: 1,
+        });
+      });
+
+      it('retrieves the translations where the retrieve of the access components was given up (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        // The retrieve of the access components holds 7 files and that of the translations 6.
+        metadata.maxFiles = 6;
+        const report = await snap(dir, { tuning: { ...CHUNKED, failuresInARow: 1 } });
+        expect(metadata.retrieves.slice(-2)).toEqual([ACCESS_MEMBERS, TRANSLATION_MEMBERS]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_INCOMPLETE')?.details).toMatchObject({
+          givenUp: true,
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('TRANSLATIONS_INCOMPLETE');
+        expect(content(dir, 1, LANGUAGE).toString('utf8')).toBe(TRANSLATED_PROJECT[LANGUAGE]);
+        expect(objectTranslations(dir)).toEqual([FIELD_TRANSLATION, OBJECT_TRANSLATION]);
+      });
+
+      it('keeps what the chunk gave of a translation of which a file cannot be read (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        // After the chunks, every retrieve holds a file beside the translation of the object that is no metadata.
+        const report = await snap(dir, {
+          tuning: CHUNKED,
+          onProgress: (event) => {
+            if (event.step === 'access') metadata.extraFiles.set('objectTranslations/Thing__c-fr.unknown', 'x');
+          },
+        });
+        expect(metadata.retrieves.at(-1)).toEqual(TRANSLATION_MEMBERS);
+        expect(ofReading(report).find((one) => one.code === 'TRANSLATIONS_INCOMPLETE')?.details).toMatchObject({
+          components: ['CustomObjectTranslation Thing__c-fr'],
+        });
+        expect(objectTranslations(dir)).toEqual([GONE_TRANSLATION, OBJECT_TRANSLATION]);
+        expect(content(dir, 1, LANGUAGE).toString('utf8')).toBe(TRANSLATED_PROJECT[LANGUAGE]);
+      });
+
+      it('keeps the translation of an object the snapshot does not hold as it comes back (decision record 0161)', async () => {
+        const dir = await translatedOrg();
+        metadata.withheld.add('CustomObject:Thing__c');
+        const report = await snap(dir, { tuning: CHUNKED });
+        // The object is not asked for, and the translation comes back with what the mock org gives for the layout
+        // alone, as from its chunk.
+        expect(metadata.retrieves.at(-1)).toEqual(TRANSLATION_MEMBERS.filter((one) => one !== 'CustomObject:Thing__c'));
+        expect(ofReading(report).map((one) => one.code)).not.toContain('TRANSLATIONS_INCOMPLETE');
+        expect(objectTranslations(dir)).toEqual([GONE_TRANSLATION, OBJECT_TRANSLATION]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.details).toMatchObject({
+          translationsHeld: 2,
+          translationsWhole: 2,
+        });
+      });
+
+      /**
+       * The project with the password policy and the settings of a session of the profile `Clerk` (decision record 0178),
+       * and a second profile where `profiles` says so.
+       */
+      const POLICY = 'profilePasswordPolicies/Clerk.profilePasswordPolicy-meta.xml';
+      const SESSION = 'profileSessionSettings/Clerk.profileSessionSetting-meta.xml';
+      const SETTING_FOLDERS: Readonly<Record<string, readonly [string, string]>> = {
+        ProfilePasswordPolicy: ['profilePasswordPolicies', '.profilePasswordPolicy'],
+        ProfileSessionSetting: ['profileSessionSettings', '.profileSessionSetting'],
+      };
+      const SETTINGS_PROJECT: Readonly<Record<string, string>> = {
+        ...ACCESS_PROJECT,
+        [POLICY]: `${XML}<ProfilePasswordPolicy ${NS}>\n    <maxLoginAttempts>10</maxLoginAttempts>\n    <profile>Clerk</profile>\n</ProfilePasswordPolicy>\n`,
+        [SESSION]: `${XML}<ProfileSessionSetting ${NS}>\n    <profile>Clerk</profile>\n    <sessionTimeout>120</sessionTimeout>\n</ProfileSessionSetting>\n`,
+      };
+      const SETTING_MEMBERS = ['ProfilePasswordPolicy:Clerk', 'ProfileSessionSetting:Clerk', 'Profile:Clerk'];
+
+      /**
+       * An org that holds the project with the settings of the profile, and hands out a setting without the element
+       * that names its profile where the retrieve does not ask for a profile. Runs 45 and 65 of "Live org" showed a
+       * setting of a profile come back otherwise from a chunk without the profiles. What differed, their logs do not
+       * show: this is a stand-in.
+       */
+      async function settingsOrg(files: Readonly<Record<string, string>> = SETTINGS_PROJECT): Promise<string> {
+        const dir = await accessOrg([], files);
+        const access = metadata.handOutIn;
+        metadata.handOutIn = (member, members) => {
+          const [folder, ending] = SETTING_FOLDERS[member.type] ?? [];
+          if (folder === undefined || ending === undefined) return access?.(member, members);
+          const text = files[`${folder}/${member.fullName}${ending}-meta.xml`] ?? '';
+          const withProfile = members.some((one) => one.type === 'Profile');
+          return {
+            path: `${folder}/${member.fullName}${ending}`,
+            text: withProfile ? text : text.replace(/ {4}<profile>[^<]*<\/profile>\n/u, ''),
+          };
+        };
+        return dir;
+      }
+      /** The chunks of the project with the settings: the profile and its settings are in chunks of their own. */
+      const SETTINGS_CHUNKED = { chunkWeight: 2 } as const;
+
+      it('retrieves the settings of the profiles again with the profiles, and keeps them in the place of what the chunks gave (decision record 0178)', async () => {
+        const dir = await settingsOrg();
+        const events: SnapshotProgress[] = [];
+        const report = await snap(dir, { tuning: SETTINGS_CHUNKED, onProgress: (event) => events.push(event) });
+        expect(report.snapshot.status).toBe('complete');
+        // Each component is a chunk of its own, so the chunks give the settings without the profile. The retrieves of
+        // their own ask for the four types first, and then for the settings with the profile.
+        expect(metadata.retrieves.slice(0, -2)).toEqual([
+          ['ApexClass:Plain'],
+          ['CustomObject:Account'],
+          ['CustomObject:Thing__c'],
+          ['Layout:Thing__c-Thing Layout'],
+          ['PermissionSet:Billing'],
+          ['Profile:Clerk'],
+          ['ProfilePasswordPolicy:Clerk'],
+          ['ProfileSessionSetting:Clerk'],
+        ]);
+        expect(metadata.retrieves.at(-2)).toEqual(ACCESS_MEMBERS);
+        expect(metadata.retrieves.at(-1)).toEqual(SETTING_MEMBERS);
+        expect(events.filter((event) => event.step === 'access')).toEqual([
+          { step: 'access', snapshot: 1, components: 2, translations: 0, granted: 4, settings: 2 },
+        ]);
+        for (const path of [POLICY, SESSION]) {
+          expect(content(dir, 1, path).toString('utf8'), path).toBe(SETTINGS_PROJECT[path]);
+        }
+        // The profile of the retrieve of the settings, which holds none of its entries, is not kept.
+        expect(content(dir, 1, PROFILE).toString('utf8')).toBe(SETTINGS_PROJECT[PROFILE]);
+        expect(grants(dir)).toEqual(WHOLE_GRANTS);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')).toMatchObject({
+          message: expect.stringMatching(
+            new RegExp(
+              `^2 components of the types PermissionSet and Profile were asked for again with the 4 components they can give access to, in 1 retrieve\\. Each holds every access setting\\. 2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting were asked for again with the 1 profile the snapshot holds, in 1 retrieve\\. Each came back\\. It took ${TOOK}\\.$`,
+              'u',
+            ),
+          ) as string,
+          details: { asked: 2, retrieves: 2, whole: 2, settings: 2, settingsHeld: 2, settingsWhole: 2 },
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('PROFILE_SETTINGS_INCOMPLETE');
+        for (const type of ['ProfilePasswordPolicy', 'ProfileSessionSetting']) {
+          expect(typeOf(report, type)).toMatchObject({ listed: 1, retrieved: 1, note: null });
+        }
+      });
+
+      it('keeps what the chunk gave of a setting of a profile that does not come back, and names it (decision record 0178)', async () => {
+        const dir = await settingsOrg(
+          Object.fromEntries(Object.entries(SETTINGS_PROJECT).filter(([path]) => !path.startsWith('classes/'))),
+        );
+        // Every chunk is of one file and goes through, and every retrieve of their own fails.
+        metadata.maxFiles = 1;
+        const report = await snap(dir, { tuning: SETTINGS_CHUNKED });
+        expect(report.snapshot.status).toBe('complete');
+        const limit = 'LIMIT_EXCEEDED: Too many files in retrieve call, limit is 1.';
+        expect(ofReading(report).find((one) => one.code === 'PROFILE_SETTINGS_INCOMPLETE')).toEqual({
+          severity: 'warning',
+          code: 'PROFILE_SETTINGS_INCOMPLETE',
+          message: `2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting did not come back with the profiles in a retrieve of the settings, so they may be held as their chunk gave them, which the org may hand out otherwise without the profiles. The last retrieve that failed: ${limit} The first: ProfilePasswordPolicy Clerk`,
+          details: {
+            types: ['ProfilePasswordPolicy', 'ProfileSessionSetting'],
+            count: 2,
+            components: ['ProfilePasswordPolicy Clerk', 'ProfileSessionSetting Clerk'],
+            givenUp: false,
+            said: limit,
+            code: 'LIMIT_EXCEEDED',
+          },
+        });
+        // The settings are split on their own, each half with the profile.
+        expect(
+          ofReading(report).filter((one) => one.code === 'CHUNK_SPLIT' && one.message.includes('settings of profiles')),
+        ).toMatchObject([
+          {
+            message: `A retrieve of 2 settings of profiles with the profiles failed and was tried again in two halves, each with all the profiles. ${limit}`,
+            details: { members: 2 },
+          },
+        ]);
+        expect(metadata.retrieves.slice(-3)).toEqual([
+          SETTING_MEMBERS,
+          ['ProfilePasswordPolicy:Clerk', 'Profile:Clerk'],
+          ['ProfileSessionSetting:Clerk', 'Profile:Clerk'],
+        ]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.message).toContain(
+          '2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting were asked for again with the 1 profile the snapshot holds, in 3 retrieves. Of the 2 settings the snapshot holds, 0 came back.',
+        );
+        // What the chunks gave, and the note in the coverage of both types.
+        expect(content(dir, 1, POLICY).toString('utf8')).not.toContain('<profile>');
+        for (const type of ['ProfilePasswordPolicy', 'ProfileSessionSetting']) {
+          expect(typeOf(report, type)?.note, type).toBe('May be held as its chunk gave it, without the profiles.');
+        }
+      });
+
+      it('does not ask for the settings of profiles again where the org lists no profile (decision record 0178)', async () => {
+        const dir = await settingsOrg(
+          Object.fromEntries(Object.entries(SETTINGS_PROJECT).filter(([path]) => !path.startsWith('profiles/'))),
+        );
+        const events: SnapshotProgress[] = [];
+        const report = await snap(dir, { tuning: SETTINGS_CHUNKED, onProgress: (event) => events.push(event) });
+        expect(metadata.retrieves.flat().filter((one) => one.startsWith('ProfileSessionSetting:'))).toHaveLength(1);
+        expect(events.filter((event) => event.step === 'access')).toMatchObject([{ components: 1, settings: 0 }]);
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')).toMatchObject({
+          message: expect.not.stringContaining('ProfileSessionSetting') as string,
+          details: { retrieves: 1, settings: 0, settingsHeld: 0, settingsWhole: 0 },
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('PROFILE_SETTINGS_INCOMPLETE');
+      });
+
+      /** Salesforce refuses every retrieve of the profile alone, and of a setting alone where `settings` says so. */
+      const refuseAlone =
+        (settings: boolean) =>
+        (request: { readonly body: string }): ReturnType<typeof soapFault> | undefined => {
+          if (!request.body.includes('<retrieve>')) return undefined;
+          const profile = request.body.includes('<name>Profile</name>');
+          const setting = request.body.includes('<name>ProfileSessionSetting</name>');
+          return (profile && !setting && !request.body.includes('<members>Plain</members>')) ||
+            (settings && setting && !profile)
+            ? soapFault('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id')
+            : undefined;
+        };
+
+      it('asks for the settings with a profile whose chunk failed and that the retrieve of the access components brought (decision record 0178)', async () => {
+        const dir = await settingsOrg();
+        mock.intercept = refuseAlone(false);
+        const report = await snap(dir, { tuning: { ...SETTINGS_CHUNKED, pollMaxMs: 5 } });
+        // The chunk of the profile was refused, and the chunks of the settings were not.
+        expect(metadata.retrieves).not.toContainEqual(['Profile:Clerk']);
+        expect(metadata.retrieves).toContainEqual(['ProfileSessionSetting:Clerk']);
+        expect(report.snapshot.status).toBe('complete');
+        expect(metadata.retrieves.at(-1)).toEqual(SETTING_MEMBERS);
+        for (const path of [POLICY, SESSION, PROFILE]) {
+          expect(content(dir, 1, path).toString('utf8'), path).toBe(SETTINGS_PROJECT[path]);
+        }
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.details).toMatchObject({
+          settings: 2,
+          settingsWhole: 2,
+        });
+        expect(ofReading(report).map((one) => one.code)).not.toContain('PROFILE_SETTINGS_INCOMPLETE');
+      });
+
+      it('takes a setting whose chunk failed, and its chunk is no issue any more (decision record 0178)', async () => {
+        const dir = await settingsOrg();
+        // The chunk of the settings of a session fails, and the retrieve of the settings with the profile does not.
+        mock.intercept = refuseAlone(true);
+        const report = await snap(dir, { tuning: { ...SETTINGS_CHUNKED, pollMaxMs: 5 } });
+        expect(metadata.retrieves).not.toContainEqual(['ProfileSessionSetting:Clerk']);
+        expect(report.snapshot.status).toBe('complete');
+        expect(metadata.retrieves.at(-1)).toEqual(SETTING_MEMBERS);
+        expect(content(dir, 1, SESSION).toString('utf8')).toBe(SETTINGS_PROJECT[SESSION]);
+        expect(typeOf(report, 'ProfileSessionSetting')).toMatchObject({ listed: 1, retrieved: 1, note: null });
+        expect(ofReading(report).filter((one) => one.code === 'RETRIEVE_FAILED')).toEqual([]);
+      });
+
+      it('names the settings where the org lists a profile and the snapshot holds none (decision record 0178)', async () => {
+        const dir = await settingsOrg();
+        // Every retrieve of the profile fails, also with what it can give access to.
+        mock.intercept = (request) =>
+          request.body.includes('<retrieve>') && request.body.includes('<name>Profile</name>')
+            ? soapFault('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id')
+            : undefined;
+        const report = await snap(dir, { tuning: { ...SETTINGS_CHUNKED, pollMaxMs: 5 } });
+        // The settings are not asked for again: a retrieve of them alone is what their chunks were.
+        expect(metadata.retrieves.flat().filter((one) => one.startsWith('ProfileSessionSetting:'))).toHaveLength(1);
+        expect(ofReading(report).find((one) => one.code === 'PROFILE_SETTINGS_INCOMPLETE')).toMatchObject({
+          message:
+            '2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting did not come back with the profiles in a retrieve of the settings, so they may be held as their chunk gave them, which the org may hand out otherwise without the profiles. The snapshot holds no profile to ask for them with. The first: ProfilePasswordPolicy Clerk',
+          details: { count: 2, givenUp: false },
+        });
+        expect(ofReading(report).find((one) => one.code === 'ACCESS_RETRIEVED')?.message).toContain(
+          '2 settings of profiles of the types ProfilePasswordPolicy and ProfileSessionSetting were not asked for again, since the snapshot holds no profile. Of the 2 settings the snapshot holds, 0 came back.',
+        );
       });
 
       it('gives the retrieve up after as many failures in a row as the chunks, and asks for nothing more', async () => {
@@ -2808,6 +3297,33 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         );
       });
 
+      it('takes names that differ only in case for one name, as Salesforce does', async () => {
+        // A copy in a package whose name differs from the org's own class only in case: Salesforce hands out one of
+        // the two where a retrieve asks for both.
+        metadata.copies.set('ApexClass:alpha__dynamicaccess', 'alpha');
+        const dir = workspaceDir();
+        const report = await snap(dir);
+
+        expect(metadata.retrieves.slice(-1)).toEqual([['ApexClass:DynamicAccess']]);
+        expect(metadata.retrieves.slice(0, -1).flat()).toContain('ApexClass:alpha__dynamicaccess');
+        expect(report.snapshot.status).toBe('complete');
+        const copy = ['classes/alpha__dynamicaccess.cls', 'classes/alpha__dynamicaccess.cls-meta.xml'];
+        expect(stored(dir, 1)).toEqual([...expectedFiles(), ...copy].sort());
+        expect(content(dir, 1, 'classes/DynamicAccess.cls').toString('utf8')).not.toContain('// of ');
+        expect(content(dir, 1, 'classes/alpha__dynamicaccess.cls').toString('utf8')).toMatch(/\/\/ of alpha\n$/u);
+        const classes = typeOf(report, 'ApexClass');
+        expect(classes?.retrieved).toBe(classes?.listed);
+        expect(ofReading(report)).toEqual([
+          {
+            severity: 'info',
+            code: 'RETRIEVED_WITHOUT_PREFIX',
+            message:
+              '1 component of the type ApexClass came back under its name without the prefix of its package, which another component of the type comes back under too. The snapshot holds it under the name the org lists it with, with the prefix. The first: alpha__dynamicaccess',
+            details: { type: 'ApexClass', heldAs: 'listed', count: 1, components: ['alpha__dynamicaccess'] },
+          },
+        ]);
+      });
+
       it('does not hold a copy under its listed name where parts come back with it', async () => {
         // An object comes back with its fields, whose names hold the name of the object.
         metadata.copies.set('CustomObject:alpha__Invoice_Line__c', 'alpha');
@@ -2827,6 +3343,31 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           severity: 'warning',
           details: { type: 'CustomObject', components: ['alpha__Invoice_Line__c'], ofPackages: true },
         });
+      });
+
+      it('asks for an object and a copy whose names differ only in case in one retrieve', async () => {
+        // A component with parts keeps the name it comes back under (decision record 0138, point 5). Apart, the two
+        // would be stored under two paths for one key, so they are asked for together, and Salesforce hands out one
+        // (decision record 0142). The mock hands out the copy.
+        metadata.copies.set('CustomObject:alpha__invoice_line__c', 'alpha');
+        const dir = workspaceDir();
+        const report = await snap(dir);
+
+        expect(
+          metadata.retrieves.filter((chunk) =>
+            chunk.some((member) => /^CustomObject:(?:alpha__)?invoice_line__c$/iu.test(member)),
+          ),
+        ).toEqual([expect.arrayContaining(['CustomObject:Invoice_Line__c', 'CustomObject:alpha__invoice_line__c'])]);
+        const files = stored(dir, 1).filter((path) => path.toLowerCase().startsWith('objects/invoice_line__c/'));
+        expect(files.length).toBeGreaterThan(0);
+        expect(files.every((path) => path.startsWith('objects/invoice_line__c/'))).toBe(true);
+        // What the org lists of its own did not come back, and the analysis has no two components of one key.
+        expect(report.snapshot.status).toBe('partial');
+        expect(
+          ofReading(report).find((issue) => issue.code === 'NOT_RETRIEVED' && issue.details['type'] === 'CustomObject'),
+        ).toMatchObject({ severity: 'error', details: { components: ['Invoice_Line__c'] } });
+        expect(report.analysis?.complete).toBe(true);
+        expect(report.issues.map((issue) => issue.code)).not.toContain('KEY_COLLISION');
       });
 
       it('does not take it when the retrieve asked for the name without the prefix as well', async () => {
@@ -3573,8 +4114,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             severity: 'info',
             code: 'SNAPSHOT_REFRESHED',
             message:
-              'The snapshot refreshes snapshot #1. 12 components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 12 of the type ApexClass. What else the org lists was retrieved.',
-            details: { snapshot: 1, takenOver: 12, types: { ApexClass: 12 } },
+              'The snapshot refreshes snapshot #1. 13 components that the org lists with the id and the date of change they had then were taken over from it and not retrieved again: 12 of the type ApexClass and 1 of the type ApexTrigger. What else the org lists was retrieved.',
+            details: { snapshot: 1, takenOver: 13, types: { ApexClass: 12, ApexTrigger: 1 }, access: 'none' },
+          },
+          {
+            severity: 'info',
+            code: 'CHUNKS_SIZED',
+            message:
+              'The chunks were planned by the sizes the components had in snapshot #1: each of the 3 components to retrieve by name came back there.',
+            details: { snapshot: 1, members: 3, measured: 3 },
           },
           {
             severity: 'info',
@@ -3594,10 +4142,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           { id: 3, org_id: OTHER_ORG_ID },
           { name: 'prod', org_id: OTHER_ORG_ID },
         ]);
-        // The snapshot of the new org refreshes nothing of the old one.
+        // The snapshot of the new org refreshes nothing of the old one, and plans its chunks by no size of it.
         const taken = await workspace.coverage('prod', { snapshot: 3 });
         expect(taken.snapshot).toMatchObject({ refreshedFrom: null, takenOver: 0 });
-        expect(ofReading(taken).filter((issue) => issue.code.startsWith('SNAPSHOT_'))).toEqual([
+        expect(
+          ofReading(taken).filter((issue) => issue.code.startsWith('SNAPSHOT_') || issue.code === 'CHUNKS_SIZED'),
+        ).toEqual([
           {
             severity: 'info',
             code: 'SNAPSHOT_NOT_REFRESHED',

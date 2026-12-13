@@ -614,24 +614,32 @@ const tally = (parts: readonly (readonly [string, number])[]): string =>
   parts.map(([name, number]) => `${name} ${String(number)}`).join(', ');
 
 /**
- * The line about how the org described its objects for a snapshot of an org (decision record 0085). Nothing for a
- * snapshot of a repository, and for one that holds no object, of which nothing was asked.
+ * The lines about how the org described and listed its objects for a snapshot of an org (decision records 0085 and
+ * 0168). Nothing for a snapshot of a repository. A snapshot that holds no object asked for no description, and says
+ * only how the org listed its objects. A snapshot that has not ended, or that failed, may not have got so far, and
+ * says nothing of what it lacks.
  */
 function descriptionLines(report: CoverageReport): string[] {
   const { snapshot, descriptions } = report;
+  const ended = snapshot.status !== 'running' && snapshot.status !== 'failed';
   if (descriptions === null) {
-    if (snapshot.kind === 'git' || snapshot.status === 'running' || snapshot.status === 'failed') return [];
+    if (snapshot.kind === 'git' || !ended) return [];
     return [
       '',
       'The org was not asked to describe its objects for this snapshot: an earlier version of OrgLens took it.',
     ];
   }
+  const list = descriptions.list === null && !ended ? [] : [listLine(descriptions.list)];
+  return ['', ...describedLine(descriptions), ...list];
+}
+
+/** The line about how the org described its objects, or none where no object was asked for. */
+function describedLine(descriptions: NonNullable<CoverageReport['descriptions']>): string[] {
   const { asked, described, unknown, failed, code } = descriptions;
   if (asked === 0) return [];
   const took = tookLine(descriptions.startedAt, descriptions.readAt);
   if (described === asked) {
     return [
-      '',
       `Descriptions: the org described ${asked === 1 ? 'the object' : `the ${String(asked)} objects`} the snapshot holds a file of. ${took}`,
     ];
   }
@@ -642,9 +650,17 @@ function descriptionLines(report: CoverageReport): string[] {
       : [`${unknown === 0 ? 'it ' : ''}gave no description of ${String(failed)} (${code ?? 'no code'})`]),
   ];
   return [
-    '',
     `Descriptions: the org described ${String(described)} of the ${count(asked, 'object', 'objects')} the snapshot holds a file of: ${lacks.join(', and ')}. ${took}`,
   ];
+}
+
+/** The line about how the org listed its objects (decision record 0168). */
+function listLine(list: NonNullable<CoverageReport['descriptions']>['list']): string {
+  if (list === null)
+    return 'The org was not asked for the list of its objects: an earlier version of OrgLens took this snapshot.';
+  const took = tookLine(list.startedAt, list.readAt);
+  if (list.state === 'whole') return `Objects: the org listed ${count(list.objects, 'object', 'objects')}. ${took}`;
+  return `Objects: the org gave no list of its objects (${list.code ?? 'no code'}). An object of Salesforce that the snapshot holds no file of is known only where the short lists of OrgLens name it. ${took}`;
 }
 
 /** How long a reading took, from two times as `Date.prototype.toISOString` writes them, in seconds. */
@@ -724,6 +740,10 @@ function crossCheckLines(report: CoverageReport): string[] {
   const missed = comparison.missed.length;
   const notRead = comparison.notRead.length;
   const noMetadata = comparison.noMetadata.length;
+  const throughLookup = comparison.throughLookup.length;
+  const byApplication = comparison.byApplication.length;
+  const ofAggregate = comparison.ofAggregate.length;
+  const notFollowed = comparison.notFollowed.length;
   // A pair missed from a type an answer reads only in part is a warning of the analysis, and not an error (decision
   // records 0100 and 0101). The issue says which.
   const warned = new Set(
@@ -745,6 +765,20 @@ function crossCheckLines(report: CoverageReport): string[] {
     ...(notRead > 0 ? [`does not read ${String(notRead)}`] : []),
     ...(noMetadata > 0
       ? [`gives nothing on purpose for ${String(noMetadata)} to an object that holds no metadata`]
+      : []),
+    ...(throughLookup > 0
+      ? [`has ${String(throughLookup)} from a flow through a lookup field that leads to the object`]
+      : []),
+    ...(byApplication > 0
+      ? [`has ${String(byApplication)} from an object to a page through an application that assigns it`]
+      : []),
+    ...(ofAggregate > 0
+      ? [
+          `counts apart ${String(ofAggregate)} to a field of the object of an aggregate query, which the code does not read`,
+        ]
+      : []),
+    ...(notFollowed > 0
+      ? [`counts apart ${String(notFollowed)} to an object behind a relationship that it did not follow`]
       : []),
   ];
   const last = besides.pop() ?? '';
@@ -777,6 +811,30 @@ function crossCheckLines(report: CoverageReport): string[] {
       noMetadata === 1
         ? 'Salesforce reports this reference to a type of Apex that it names as an object and that holds no metadata, such as the rows of a query with an aggregate function. The analysis gives nothing for such a type on purpose, and it is no error:'
         : 'Salesforce reports these references to a type of Apex that it names as an object and that holds no metadata, such as the rows of a query with an aggregate function. The analysis gives nothing for such a type on purpose, and they are no error:',
+    ),
+    ...pairLines(
+      comparison.throughLookup,
+      throughLookup === 1
+        ? 'Salesforce reports this reference from a flow to an object. The flow names a lookup field that leads to the object, and no field or other part of it. The analysis has the reference to the field, which refers to the object, and it is no error:'
+        : 'Salesforce reports these references from flows to objects. Each flow names a lookup field that leads to the object, and no field or other part of it. The analysis has the references to the fields, which refer to the objects, and they are no error:',
+    ),
+    ...pairLines(
+      comparison.byApplication,
+      byApplication === 1
+        ? 'Salesforce reports this reference from an object to a page, which an application assigns to the object. The analysis has the references from the application to both, and it is no error:'
+        : 'Salesforce reports these references from objects to pages, which applications assign to the objects. The analysis has the references from the applications to both, and they are no error:',
+    ),
+    ...pairLines(
+      comparison.ofAggregate,
+      ofAggregate === 1
+        ? 'Salesforce reports this reference to a field of the object of a query with an aggregate function. The code reads a field of the same name through a lookup of that object in a query, and not this field, and it is no error:'
+        : 'Salesforce reports these references to fields of the objects of queries with an aggregate function. The code reads a field of the same name through a lookup of that object in a query, and not the field, and they are no error:',
+    ),
+    ...pairLines(
+      comparison.notFollowed,
+      notFollowed === 1
+        ? 'Salesforce reports this reference from a class or a trigger to an object. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, so it is a warning of the analysis and no error:'
+        : 'Salesforce reports these references from classes or triggers to objects. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, so each is a warning of the analysis and no error:',
     ),
     ...pairLines(
       comparison.onlyOrgLens,
@@ -847,8 +905,29 @@ function progressLines(source: string, write: (line: string) => void): (event: S
         `Snapshot #${String(event.snapshot)}: ${String(event.done)} of ${count(event.chunks, 'chunk is', 'chunks are')} stored.`,
       );
     } else if (event.step === 'access') {
+      // The translations are retrieved again after the four types, in retrieves of their own (decision record 0161).
+      const what = [
+        ...(event.components === 0
+          ? []
+          : [count(event.components, 'profile, permission set or group', 'profiles, permission sets and groups')]),
+        ...(event.translations === 0 ? [] : [count(event.translations, 'translation', 'translations')]),
+      ].join(' and ');
+      const asked = event.components + event.translations;
+      const does =
+        event.components === 0
+          ? asked === 1
+            ? 'translates'
+            : 'translate'
+          : event.translations === 0
+            ? 'can give access to'
+            : 'can give access to or translate';
+      // The settings of profiles after them, with the profiles (decision record 0178).
+      const settings =
+        event.settings === 0 ? '' : count(event.settings, 'setting of a profile', 'settings of profiles');
       write(
-        `Snapshot #${String(event.snapshot)}: every chunk is stored. Retrieving ${count(event.components, 'profile, permission set or group', 'profiles, permission sets and groups')} again, with ${count(event.granted, 'component', 'components')} ${event.components === 1 ? 'it' : 'they'} can give access to.`,
+        asked === 0
+          ? `Snapshot #${String(event.snapshot)}: every chunk is stored. Retrieving ${settings} again, with the profiles.`
+          : `Snapshot #${String(event.snapshot)}: every chunk is stored. Retrieving ${what} again, with ${count(event.granted, 'component', 'components')} ${asked === 1 ? 'it' : 'they'} ${does}${settings === '' ? '' : `, and ${settings} with the profiles`}.`,
       );
     } else if (event.step === 'flow-versions') {
       write(
@@ -3036,6 +3115,13 @@ function compareLines(report: ComparisonReport): string[] {
           ...(notRead ? [String(type.notRead)] : []),
         ]),
       ),
+    );
+  }
+  if (report.retrieveDependent.length > 0) {
+    const differ = report.retrieveDependent.reduce((sum, one) => sum + one.components, 0);
+    lines.push(
+      '',
+      `${count(differ, 'component that differs is a translation', 'components that differ are translations')} (${report.retrieveDependent.map((one) => `${one.type} ${String(one.components)}`).join(', ')}). As far as is known, an org hands out a translation with only the entries of what else its retrieve asks for, so a snapshot of an org can hold one otherwise for the chunks it was retrieved in alone, and such a difference may be none.`,
     );
   }
 

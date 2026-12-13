@@ -676,6 +676,54 @@
       "why": null
     },
     {
+      "key": "ApexClass:billingrulerows",
+      "type": "ApexClass",
+      "name": "BillingRuleRows",
+      "file": "force-app/main/default/classes/BillingRuleRows.cls-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:billingrulerows#method:rowsbyrule()",
+        "to": "CustomField:invoice_line__c.line_amount__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/BillingRuleRows.cls",
+        "line": 9,
+        "column": 45
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:billingrulerows#method:rowsbyrule()",
+      "type": "ApexClass",
+      "name": "BillingRuleRows.rowsByRule()",
+      "file": "force-app/main/default/classes/BillingRuleRows.cls",
+      "test": false,
+      "depth": 2,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:billingrulerows#method:rowsbyrule()",
+        "to": "CustomField:invoice_line__c.line_amount__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/BillingRuleRows.cls",
+        "line": 9,
+        "column": 45
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "ApexClass:invoicepricingtest#method:pricesthelineslessthediscount()",
       "type": "ApexClass",
       "name": "InvoicePricingTest.pricesTheLinesLessTheDiscount()",
@@ -862,6 +910,54 @@
         "file": "force-app/main/default/flows/Invoice_After_Save.flow-meta.xml",
         "line": 251,
         "column": 19
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "Flow:invoice_desk_actions",
+      "type": "Flow",
+      "name": "Invoice_Desk_Actions",
+      "file": "force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "Flow:invoice_desk_actions#element:add_a_line",
+        "to": "QuickAction:invoice__c.new_line",
+        "kind": "references",
+        "origin": "parser:flow",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml",
+        "line": 8,
+        "column": 32
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "Flow:invoice_desk_actions#element:add_a_line",
+      "type": "Flow",
+      "name": "Invoice_Desk_Actions.Add_A_Line",
+      "file": "force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "Flow:invoice_desk_actions#element:add_a_line",
+        "to": "QuickAction:invoice__c.new_line",
+        "kind": "references",
+        "origin": "parser:flow",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml",
+        "line": 8,
+        "column": 32
       },
       "package": null,
       "verdict": null,
@@ -1213,6 +1309,13 @@
   "notCovered": {
     "notAnalysed": [
       {
+        "type": "ApexComponent",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
         "type": "ApexPage",
         "listed": 2,
         "retrieved": 2,
@@ -1221,17 +1324,10 @@
       },
       {
         "type": "AuraDefinitionBundle",
-        "listed": 1,
-        "retrieved": 1,
+        "listed": 2,
+        "retrieved": 2,
         "listing": "ok",
         "readInPart": true
-      },
-      {
-        "type": "CustomApplication",
-        "listed": 1,
-        "retrieved": 1,
-        "listing": "ok",
-        "readInPart": false
       },
       {
         "type": "CustomTab",
@@ -1242,6 +1338,13 @@
       },
       {
         "type": "ExternalCredential",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "FlexiPage",
         "listed": 1,
         "retrieved": 1,
         "listing": "ok",

@@ -43,11 +43,24 @@ export interface FieldFacts {
   readonly relationshipName?: string;
 }
 
+/** Whether an object has a field, as far as the snapshot can tell (`ObjectModel.fieldOn`). */
+export type FieldOn =
+  { readonly is: 'defined'; readonly target: Target } | { readonly is: 'absent' } | { readonly is: 'unknown' };
+
 export interface ObjectModel {
   /** The object of this name. */
   object(name: string): Target;
   /** The field `name` of the object `object`. */
   field(object: string, name: string): Target;
+  /**
+   * Whether the object `object` has the field `name`, as far as the snapshot can tell (decision record 0167):
+   * `defined`, with the field, where a file of the snapshot defines it or, in a model that knows the descriptions of
+   * the org (`describedModel`), the description of the object holds it; `absent` where the field can be on the object
+   * only by a file the snapshot would hold, as a custom field of no package, or the object was described without it;
+   * `unknown` otherwise, as for a standard field or a field of a package that no file and no description names, also
+   * one the short lists name.
+   */
+  fieldOn(object: string, name: string): FieldOn;
   /** A component whose name has no suffix and no parent, such as a global value set. */
   component(type: string, name: string): Target;
   /**
@@ -65,17 +78,24 @@ export interface ObjectModel {
   facts(object: string, name: string): FieldFacts | undefined;
   /**
    * Whether a name is that of an object: one the snapshot has a component for, one a file uses as the name of an
-   * object, a custom one by its suffix (`Invoice__c`, `Billing_Rule__mdt`), or a standard object the short lists of
-   * this file name (`STANDARD_OBJECTS`). Apex needs it to tell an object from a type of Salesforce, such as
-   * `Database.SaveResult`, without a description of the org (decision record 0084).
+   * object, a custom one by its suffix (`Invoice__c`, `Billing_Rule__mdt`), a standard object the short lists of
+   * this file name (`STANDARD_OBJECTS`), or one the org lists (decision record 0168). Apex needs it to tell an object
+   * from a type of Salesforce, such as `Database.SaveResult`, without a description of the org (decision record 0084).
    */
   isObject(name: string): boolean;
   /**
-   * Whether the snapshot or the short lists say that an object of this name exists: one the snapshot has a
-   * component for, one a file uses as the name of an object, or a standard object of the short lists. A custom name
-   * alone does not say it (decision record 0087).
+   * Whether the snapshot, the short lists or the org say that an object of this name exists: one the snapshot has a
+   * component for, one a file uses as the name of an object, a standard object of the short lists, or one the org
+   * lists by a custom name, such as a share object (decision record 0168). A custom name alone does not say it
+   * (decision record 0087), and neither does the list alone for a name without a suffix (`listedOnly`).
    */
   knowsObject(name: string): boolean;
+  /**
+   * Whether only the list of the org makes this name one of an object: the org lists it, it has no suffix of a custom
+   * object, and neither the snapshot nor the short lists know it. Salesforce has classes of some such names, such as
+   * `Site` and `Location`, so code that names it may mean the class (decision record 0168).
+   */
+  listedOnly(name: string): boolean;
 }
 
 export interface ModelInput {
@@ -87,6 +107,11 @@ export interface ModelInput {
   readonly namedObjects: Iterable<string>;
   /** What is known of each field that a file defines. */
   readonly fields: ReadonlyMap<ComponentKey, FieldFacts>;
+  /**
+   * The objects the org lists, for a snapshot of an org that holds the list (decision record 0168). Each is an object
+   * the org has, whether or not the snapshot holds a file of it. A name the list lacks is not said to be none.
+   */
+  readonly listed?: Iterable<string> | undefined;
 }
 
 /** A custom field of a contact as a person account shows it: `Level__pc` of the account is `Level__c` of the contact. */
@@ -100,6 +125,17 @@ const PERSON_ACCOUNT_OBJECTS: ReadonlySet<string> = new Set(['account', 'persona
 
 /** The object of the record that holds a relationship. */
 const SELF = '';
+
+/**
+ * The names Salesforce reports and lists as objects that hold no metadata: `AggregateResult`, which Apex names as the
+ * type of the rows of a query with an aggregate function, and `Name`, the object of the record that a relationship of
+ * several objects, such as `Owner`, leads to in a query. The analysis gives nothing for them on purpose (decision record
+ * 0087), the cross-check counts a pair to one apart (decision records 0110 and 0166), and the list of the objects of an
+ * org does not make one an object (decision record 0172): the test org lists `AggregateResult`, as what run 58 of
+ * "Live org" printed suggests.
+ */
+export const NO_METADATA_OBJECTS: readonly string[] = ['AggregateResult', 'Name'];
+const NO_METADATA: ReadonlySet<string> = new Set(NO_METADATA_OBJECTS.map((name) => foldName(name)));
 
 /**
  * Where the relationships lead that every org has, by their folded name. A relationship named like a standard
@@ -240,13 +276,16 @@ const OBJECT_SUFFIX = /__[cx]$/i;
 /**
  * The prefix of the package of a component a name of the snapshot does not define, or `null` where it is of none. A
  * name with a parent, such as the alert `Invoice__c.Overdue`, says with its own part whether it is of a package: the
- * suffix of the object is no prefix. The record of a custom metadata type is named with its type, which is written
- * without a suffix, and is of a package when its type is. A tab of an object has the name of the object, with its
+ * suffix of the object is no prefix, and neither is that of a sharing reason. The record of a custom metadata type is
+ * named with its type, which is written without a suffix, and is of a package when its type is. A tab of an object has the name of the object, with its
  * suffix, and a page layout the name of its object before a hyphen: it is of a package where its object is, or where
  * its own name has a prefix (decision record 0125).
  */
 function packageOf(type: string, name: string): string | null {
   if (type === 'CustomMetadata') return plainNamespaceOf(name);
+  // A sharing reason has the suffix of a custom field in its own name, `Invoice__c.ns__Keeper__c` (decision record
+  // 0183).
+  if (type === 'SharingReason') return namespaceOf(name.slice(name.lastIndexOf('.') + 1));
   if (type === 'Layout') {
     const hyphen = name.indexOf('-');
     if (hyphen > 0) return namespaceOf(name.slice(0, hyphen)) ?? plainNamespaceOf(name.slice(hyphen + 1));
@@ -262,6 +301,12 @@ export function buildModel(input: ModelInput): ObjectModel {
   for (const name of input.objects) objects.set(foldName(name), name);
   const named = new Map<string, string>(objects);
   for (const name of input.namedObjects) if (!named.has(foldName(name))) named.set(foldName(name), name);
+  /**
+   * The objects the org lists, by folded name, but for those that hold no metadata (decision record 0172). They name
+   * no relationship, as the names of the files do.
+   */
+  const listed = new Set<string>();
+  for (const name of input.listed ?? []) if (!NO_METADATA.has(foldName(name))) listed.add(foldName(name));
 
   const resolved = (to: ComponentKey, toType: string): Target => ({ to, toType, resolution: 'resolved' });
   const external = (to: ComponentKey, toType: string): Target => ({ to, toType, resolution: 'external' });
@@ -271,8 +316,10 @@ export function buildModel(input: ModelInput): ObjectModel {
     const key = keyOf('CustomObject', name);
     if (key === null) return unresolved('CustomObject');
     if (defined.has(key)) return resolved(key, 'CustomObject');
-    // The snapshot holds parts of the object and not its file, Salesforce provides it, or a package does.
-    if (objects.has(foldName(name)) || !isCustomName(name) || namespaceOf(name) !== null) {
+    // The snapshot holds parts of the object and not its file, Salesforce provides it, a package does, or the org
+    // lists it, as a share object of a custom object (decision record 0168).
+    const folded = foldName(name);
+    if (objects.has(folded) || !isCustomName(name) || namespaceOf(name) !== null || listed.has(folded)) {
       return external(key, 'CustomObject');
     }
     return unresolved('CustomObject');
@@ -300,9 +347,13 @@ export function buildModel(input: ModelInput): ObjectModel {
     const wholeKey = whole === null ? null : keyOf('CustomField', `${objectName}.${whole}`);
     if (wholeKey !== null && defined.has(wholeKey)) return resolved(wholeKey, 'CustomField');
 
-    if (!objects.has(foldName(objectName)) && isCustomName(objectName)) {
-      // The object is not in the snapshot. A package explains that, and nothing else does.
-      return namespaceOf(objectName) === null ? unresolved('CustomField') : external(key, 'CustomField');
+    const ofObject = foldName(objectName);
+    if (!objects.has(ofObject) && isCustomName(objectName)) {
+      // The object is not in the snapshot. A package explains that, whether or not the org lists the object. An
+      // object of the org's own that it lists, such as a share object, is as one the snapshot holds (decision record
+      // 0168), and nothing else explains one it does not list.
+      if (namespaceOf(objectName) !== null) return external(key, 'CustomField');
+      if (!listed.has(ofObject)) return unresolved('CustomField');
     }
     if (isCustomName(name) && namespaceOf(name) === null) return unresolved('CustomField');
     return external(key, 'CustomField');
@@ -373,14 +424,35 @@ export function buildModel(input: ModelInput): ObjectModel {
 
   const isObject = (name: string): boolean => {
     const folded = foldName(name);
-    return named.has(folded) || isCustomName(name) || STANDARD_OBJECTS.has(folded);
+    return named.has(folded) || isCustomName(name) || STANDARD_OBJECTS.has(folded) || listed.has(folded);
+  };
+  const listedOnly = (name: string): boolean => {
+    const folded = foldName(name);
+    return listed.has(folded) && !isCustomName(name) && !named.has(folded) && !STANDARD_OBJECTS.has(folded);
   };
   const knowsObject = (name: string): boolean => {
     const folded = foldName(name);
-    return named.has(folded) || STANDARD_OBJECTS.has(folded);
+    return named.has(folded) || STANDARD_OBJECTS.has(folded) || (listed.has(folded) && isCustomName(name));
   };
 
-  return { object, field, component, relationship, childRelationship, facts: factsOf, isObject, knowsObject };
+  const fieldOn = (objectName: string, name: string): FieldOn => {
+    const target = field(objectName, name);
+    if (target.resolution === 'resolved') return { is: 'defined', target };
+    return target.resolution === 'unresolved' ? { is: 'absent' } : { is: 'unknown' };
+  };
+
+  return {
+    object,
+    field,
+    fieldOn,
+    component,
+    relationship,
+    childRelationship,
+    facts: factsOf,
+    isObject,
+    knowsObject,
+    listedOnly,
+  };
 }
 
 /** What the source says about one name of a path beyond the name. */

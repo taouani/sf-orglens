@@ -68,15 +68,16 @@ const outline = (report: ImpactReport): (readonly [string, number, string])[] =>
  * 0101), with the number of components of each and whether it is read in part.
  */
 const NOT_ANALYSED: readonly (readonly [string, number, boolean])[] = [
+  ['ApexComponent', 1, false],
   ['ApexPage', 2, true],
-  ['AuraDefinitionBundle', 1, true],
-  ['CustomApplication', 1, false],
+  ['AuraDefinitionBundle', 2, true],
   ['CustomLabel', 1, false],
   ['CustomLabels', 1, false],
   ['CustomPermission', 1, false],
   ['CustomTab', 1, false],
   ['EmailFolder', 1, false],
   ['ExternalCredential', 1, false],
+  ['FlexiPage', 1, false],
   ['GlobalValueSet', 1, false],
   ['LightningComponentBundle', 2, true],
 ];
@@ -218,12 +219,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await workspace.impact('fixture', 'Invoice__c.Amount__c');
       expect(report.notCovered.notAnalysed.map(({ type, readInPart }) => [type, readInPart])).toEqual([
         ['ApexClass', false],
+        ['ApexComponent', false],
         ['ApexPage', false],
         ['ApexTrigger', false],
         ['AuraDefinitionBundle', false],
-        ['CustomApplication', false],
         ['CustomTab', false],
         ['ExternalCredential', false],
+        ['FlexiPage', false],
         ['LightningComponentBundle', false],
       ]);
       expect(report).toMatchObject({ complete: false, mayMiss: false });
@@ -405,13 +407,39 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // and the variable of the two Apex actions of flows (decision record 0102) 0 and 20, the two classes of
       // Phase 4, with their members, 16 and 52, and the profile, the permission sets, the muting permission set and
       // the group, with the application and the tab they grant, 7 and 149 (decision record 0125). The two methods
-      // of a class of Phase 4 that name a custom label and a Visualforce page added 2 and 7 (decision record 0136).
-      expect(asked.size).toBe(372);
-      expect(results).toBe(2008);
-      // Of them, 301 are reached through a call: callers of callers, the classes found beside them, the flows and
+      // of a class of Phase 4 that name a custom label and a Visualforce page added 2 and 7 (decision record 0136). The
+      // trigger of the gate whose statement starts with `Trigger.` added 1 and 2 (decision record 0155), and the class of
+      // the gate whose private helper has the name of a method of `Http` 3 and 2 (decision record 0156), and the class of
+      // the gate that updates the records of a query of a text 2 and 2 (decision record 0157), and the flow of the gate
+      // that reads the lookup field of a line 4 and 10 (decision record 0159). The page the application assigns added 1
+      // and 7: the application in the answers about the page, the object and the tab, and in the answer about the page
+      // the profile and the permission sets that grant the application, and the group that holds the sets (decision
+      // record 0160). The Visualforce email template and the Visualforce component it holds added 2 and 5: the
+      // template in the answers about the component, the two objects of its records and the two fields its merge fields
+      // read (decision record 0163). The two flows of the gate whose actions are of other kinds than Apex, and the Aura
+      // component one of them runs, added 7 and 31: the flows and their elements in the answers about what their
+      // actions run and about what those refer to, and the object one of them is triggered on (decision record 0164).
+      // The class of the gate whose aggregate query groups the lines of invoices by the status of their invoice added
+      // 2 and 8: the class and its method in the answers about the object of the lines, the lookup field of a line, the
+      // status of the invoice and the object of the invoice. The class of the gate whose helper picks the field of a
+      // query by the object it is handed added 6 and 23: the class and its methods in the answers about the objects and
+      // the fields the queries read, and about the methods they call (decision record 0170). The class of the gate that
+      // runs a query for each record of custom metadata, of the object one field of the record names and the field
+      // another names, with the text field and the two records that give it a value, added 5 and 22: the class and its
+      // method in the answers about the type, its two fields, the two objects and the two fields the query reads and
+      // the two fields that the formula of one of them reads, and the records in the answers about the two fields
+      // (decision record 0171). The class of the gate whose helper gives back a list of fields or a whole query, as a
+      // flag of its call chooses, added 4 and 11: the class and its methods in the answers about the object, the two
+      // fields the queries read and the method they call (decision record 0173). The lists of texts that two queries
+      // join, whose items the analysis follows since the gate, added 0 and 11: the two methods that run the queries, in
+      // the answers about the five fields the items name and about the three that two of those fields lead to, and the
+      // class of one of the methods in three of those answers (decision record 0180).
+      expect(asked.size).toBe(409);
+      expect(results).toBe(2142);
+      // Of them, 304 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.
-      expect(viaCalls).toBe(301);
+      expect(viaCalls).toBe(304);
 
       // The fields the key lists as referred to by nothing have an empty answer.
       for (const component of answers.unreferenced) {
@@ -797,16 +825,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // 8 fields and validation rules, 10 elements of flows and the 4 flows they are of, an element that calls one
       // of those flows, 2 workflow rules and an outbound message, a field set, 2 records of custom metadata, the
       // email template with the alert that sends it and the element of a flow that starts the alert, the report type
-      // and the quick action. And 31 members of classes: 23 that read, write or name the field, among them a
-      // constant that holds its token, 11 that query it, 2 of them in a text, and one that reads the field set that
+      // and the quick action. And 33 members of classes: 25 that read, write or name the field, among them a
+      // constant that holds its token, 13 that query it, 4 of them in a text, and one that reads the field set that
       // holds it, one that reads the formula field `Total__c`, one that queries the formula field `Summary__c`, 2 that
       // query the formula field `Late_Fee__c` in a text, one of them where a record of custom metadata holds its
       // name, and 4 that read or query `Grand_Total__c`. And 6 members that call one of those, and a trigger that
       // calls one of them. And the Lightning web component that imports the field, and the Aura component that loads
-      // it with `force:recordData`. And beside the members, the 19 classes they are of, and the inner class one of
+      // it with `force:recordData`. And beside the members, the 20 classes they are of, and the inner class one of
       // them is of (decision record 0098). And the profile and the two permission sets that grant the field, and the
       // group that holds the two (decision record 0125).
-      expect(report.results).toHaveLength(98);
+      expect(report.results).toHaveLength(105);
       // The error names no type, so nothing says that what is missing is of a type the answer does not cover.
       expect(report).toMatchObject({ complete: false, mayMiss: true, notCovered: { partial: [], readErrors: 1 } });
     });
@@ -824,7 +852,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // are the 5 methods that read only those fields, and the 3 that reach the field only through calls of them,
       // and 3 classes and an inner class of which only such members were found.
       expect(report.results.map((result) => result.key)).not.toContain('CustomField:invoice__c.total__c');
-      expect(report.results).toHaveLength(84);
+      expect(report.results).toHaveLength(91);
       expect(report).toMatchObject({
         complete: false,
         mayMiss: true,
@@ -982,7 +1010,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await workspace.impact('fixture', AMOUNT);
       expect(report).toMatchObject({ complete: false, mayMiss: true });
       expect(report.notCovered.partial).toEqual([
-        { type: 'CustomField', listed: 65, retrieved: 59, listing: 'ok', readInPart: false },
+        { type: 'CustomField', listed: 66, retrieved: 60, listing: 'ok', readInPart: false },
       ]);
       // A type that is not analysed is named, in part or not. It is not something the answer claims to cover.
       expect(report.notCovered.notAnalysed).toContainEqual({
@@ -1035,7 +1063,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // or a field that points at a field of the type gives no result: both are of what was asked about. Of the
       // fields in a text, one is a formula, and what it reads is found behind it, as probable as the text.
       const settings = await workspace.impact('fixture', 'Billing_Rule__mdt', { outgoing: true });
-      expect(settings.parts).toBe(9);
+      expect(settings.parts).toBe(12);
       expect(outline(settings)).toEqual([
         ['CustomField:account.credit_limit__c', 1, 'probable'],
         [AMOUNT, 1, 'confirmed'],
@@ -1261,8 +1289,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         beyondDepth: true,
       });
       // A record of custom metadata names the field in a text, which is probable, and so do the two methods that
-      // query the formula field in a text. Every other reference to it, or to what refers to it, is confirmed, so
-      // the strictest question gives the same answer without them.
+      // query the formula field in a text, and the method whose query names the formula field that a record of
+      // custom metadata holds (decision record 0171). Every other reference to it, or to what refers to it, is
+      // confirmed, so the strictest question gives the same answer without them.
       const strict = await workspace.impact('fixture', 'Invoice_Line__c.Quantity__c', { minConfidence: 'confirmed' });
       expect(strict.minConfidence).toBe('confirmed');
       const record = 'CustomMetadata:billing_rule.line_quantity';
@@ -1273,11 +1302,18 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'ApexClass:invoiceselector',
         'ApexClass:invoiceselector#method:aboveamount(decimal)',
       ];
-      expect(outline(all).filter(([key]) => key === record || inTexts.includes(key))).toEqual([
+      // The method of decision record 0171, and its class.
+      const ofRecords = ['ApexClass:billingrulerows', 'ApexClass:billingrulerows#method:rowsbyrule()'];
+      expect(
+        outline(all).filter(([key]) => key === record || inTexts.includes(key) || ofRecords.includes(key)),
+      ).toEqual([
         [record, 1, 'probable'],
+        ...ofRecords.map((key) => [key, 2, 'probable']),
         ...inTexts.map((key) => [key, 4, 'probable']),
       ]);
-      expect(outline(strict)).toEqual(outline(all).filter(([key]) => key !== record && !inTexts.includes(key)));
+      expect(outline(strict)).toEqual(
+        outline(all).filter(([key]) => key !== record && !inTexts.includes(key) && !ofRecords.includes(key)),
+      );
 
       for (const depth of [0, -1, 1.5, Number.NaN]) {
         expect(await failure(() => workspace.impact('fixture', AMOUNT, { depth }))).toMatchObject({
@@ -1471,8 +1507,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       await workspace.snapshot('fixture');
       const latest = await workspace.impact('fixture', AMOUNT);
       const first = await workspace.impact('fixture', AMOUNT, { snapshot: 1 });
-      expect([latest.snapshot.id, latest.results.length]).toEqual([2, 94]);
-      expect([first.snapshot.id, first.results.length]).toEqual([1, 98]);
+      expect([latest.snapshot.id, latest.results.length]).toEqual([2, 101]);
+      expect([first.snapshot.id, first.results.length]).toEqual([1, 105]);
       // The field is known to the first snapshot only.
       expect((await workspace.impact('fixture', 'Invoice__c.Late_Fee__c', { snapshot: 1 })).component.key).toBe(
         'CustomField:invoice__c.late_fee__c',
@@ -1546,12 +1582,22 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(outline(incoming)).toEqual([
         ['Flow:invoice_after_save', 1, 'confirmed'],
         ['Flow:invoice_after_save#element:send_overdue_alert', 1, 'confirmed'],
+        ['Flow:invoice_ledger_notice', 1, 'confirmed'],
+        ['Flow:invoice_ledger_notice#element:tell_the_ledger', 1, 'confirmed'],
       ]);
+      // One flow starts the alert of the file, and the other sends its outbound message (decision record 0164).
       for (const result of incoming.results) {
-        expect(result.reference).toMatchObject({
-          from: 'Flow:invoice_after_save#element:send_overdue_alert',
-          to: 'WorkflowAlert:invoice__c.invoice_overdue_alert',
-        });
+        expect(result.reference).toMatchObject(
+          result.key.startsWith('Flow:invoice_ledger_notice')
+            ? {
+                from: 'Flow:invoice_ledger_notice#element:tell_the_ledger',
+                to: 'WorkflowOutboundMessage:invoice__c.notify_ledger',
+              }
+            : {
+                from: 'Flow:invoice_after_save#element:send_overdue_alert',
+                to: 'WorkflowAlert:invoice__c.invoice_overdue_alert',
+              },
+        );
       }
 
       const outgoing = await workspace.impact('fixture', 'Workflow:Invoice__c', { outgoing: true });
@@ -1608,7 +1654,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // It is the latest snapshot of the source, and the one that is named.
       expect(await failure(() => workspace.impact('fixture', AMOUNT))).toEqual(expected);
       expect(await failure(() => workspace.impact('fixture', AMOUNT, { snapshot: old }))).toEqual(expected);
-      expect((await workspace.impact('fixture', AMOUNT, { snapshot: 1 })).results).toHaveLength(98);
+      expect((await workspace.impact('fixture', AMOUNT, { snapshot: 1 })).results).toHaveLength(105);
     });
 
     it('refuses a source without a snapshot, and a snapshot that has not ended or was given up', async () => {

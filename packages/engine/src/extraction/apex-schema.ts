@@ -7,11 +7,14 @@
  * and of packages that no file defines.
  *
  * Each answer says whether the name was checked. A name that a file or a description defines keeps the tier of its
- * syntax, and so does an object that every org has. The lookup field behind a child relationship is defined by the
- * description of the parent object, which names it, also where the org did not describe the child object. A field of Salesforce or of a package that nothing checks is
- * `external` and `probable`, as in a repository, also of an object the org did not describe: the short lists say
- * only that such a name is a field and not a child relationship. A name that an object the org described lacks, and
- * that no file defines, is `unresolved`: the org does not know it, or the user who took the snapshot cannot see it.
+ * syntax, and so does an object that every org has or that the org lists by a custom name. An object that only the
+ * list of the org knows by a name without a suffix is `probable`, since Salesforce has classes of some such names
+ * (decision record 0168). The lookup field behind a child relationship is defined by the description of the parent
+ * object, which names it, also where the org did not describe the child object. A field of Salesforce or of a package
+ * that nothing checks is `external` and `probable`, as in a repository, also of an object the org did not describe:
+ * the short lists say only that such a name is a field and not a child relationship. A name that an object the org
+ * described lacks, and that no file defines, is `unresolved`: the org does not know it, or the user who took the
+ * snapshot cannot see it.
  *
  * The schema also holds what records of custom metadata types and field sets of the snapshot say (decision record
  * 0092): the texts of each record, and the fields of each field set, which the code can read as names.
@@ -23,6 +26,7 @@ import {
   isListedField,
   standardLookupField,
   type FieldFacts,
+  type FieldOn,
   type ObjectModel,
   type Target,
 } from './model.ts';
@@ -76,6 +80,8 @@ export interface HeldNames {
 interface HeldTexts {
   /** Each text once, in the order of the records. */
   readonly texts: readonly string[];
+  /** The names of the records that hold each text, in the order of `texts` (decision record 0171). */
+  readonly records: readonly (readonly string[])[];
   /** A record that can be read is not in the snapshot, or no record that can be read gives the field a value. */
   readonly unknown: boolean;
 }
@@ -83,6 +89,11 @@ interface HeldTexts {
 export interface ApexSchema {
   /** Whether a name is that of an object (`ObjectModel.isObject`), or of one the org described. */
   isObject(name: string): boolean;
+  /**
+   * Whether only the list of the org makes the name one of an object (`ObjectModel.listedOnly`), and the org did not
+   * describe it: Salesforce can have a class of the name (decision record 0168).
+   */
+  listedOnly(name: string): boolean;
   object(name: string): Checked;
   /** The field `name` of the object `object`. */
   field(object: string, name: string): Checked;
@@ -108,6 +119,11 @@ export interface ApexSchema {
   label(name: string): Checked;
   /** The Visualforce page `name`, which has the prefix of its package where it is of one. */
   page(name: string): Checked;
+  /**
+   * A component of the type `type`, by its whole name: a DataWeave resource, or a sharing reason by the name of its
+   * object and its own (decision record 0183).
+   */
+  component(type: string, name: string): Checked;
   /**
    * The texts that the field `field` of records of the custom metadata type `type` holds: of the records named
    * `names`, which can be none, or of every record of the type that the snapshot holds. `null` among the names is a
@@ -282,6 +298,7 @@ export function buildApexSchema(
 
   return {
     isObject: (name) => model.isObject(name) || describedOf(name) !== undefined,
+    listedOnly: (name) => model.listedOnly(name) && describedOf(name) === undefined,
     object,
     field,
     relationship,
@@ -297,28 +314,58 @@ export function buildApexSchema(
     credential: (name) => componentOf(model, 'NamedCredential', name),
     label: (name) => componentOf(model, 'CustomLabel', name),
     page: (name) => componentOf(model, 'ApexPage', name),
+    component: (type, name) => componentOf(model, type, name),
     held: (type, field, names) => {
       const records = held.records.get(foldName(type));
       if (records === undefined || !holdsText(model.facts(type, field))) return undefined;
       // The code names no record that can be: it gets none, whose field names nothing.
-      if (names?.length === 0) return { texts: [], unknown: false };
+      if (names?.length === 0) return { texts: [], records: [], unknown: false };
       const folded = foldName(field);
       // A record the code makes is named so that no record of the snapshot is it.
       const wanted = names === undefined ? undefined : new Set(names.map((name) => foldName(name ?? '')));
       const read = wanted === undefined ? records : records.filter((one) => wanted.has(foldName(one.name)));
-      const texts = new Set<string>();
+      const texts = new Map<string, string[]>();
       for (const one of read) {
         const value = one.values.get(folded);
-        if (value !== undefined) texts.add(value);
+        if (value !== undefined) texts.set(value, [...(texts.get(value) ?? []), one.name]);
       }
       // A record the code names that the snapshot does not hold, or makes, can hold any text.
       const missing = wanted !== undefined && wanted.size > new Set(read.map((one) => foldName(one.name))).size;
-      return { texts: [...texts], unknown: missing || texts.size === 0 };
+      return { texts: [...texts.keys()], records: [...texts.values()], unknown: missing || texts.size === 0 };
     },
     fieldSet: (object, name) => {
       const checked = componentOf(model, 'FieldSet', `${object}.${name}`);
       const members = held.fieldSets.get(`${foldName(object)}.${foldName(name)}`);
       return members === undefined ? { checked } : { checked, members };
+    },
+  };
+}
+
+/**
+ * The model of objects that the readers other than Apex resolve names against, with the descriptions of the org
+ * (decision record 0141): where the description of an object names a relationship and the object it leads to, and no
+ * file of the snapshot says where it leads, the relationship leads there. So `Parent` of an email message leads to a
+ * case and `PersonContact` of an account to a contact, as in the code of Apex. Where the description does not name
+ * the relationship, or names several objects, the model answers as before, by its files and its short lists: a
+ * description can lack a field the user who took the snapshot cannot see. A field is defined where a file or the
+ * description holds it, and absent where the org described the object without it (`fieldOn`, decision record 0167). The
+ * field behind a relationship, child relationships
+ * and every other answer are the model's.
+ */
+export function describedModel(model: ObjectModel, schema: ApexSchema): ObjectModel {
+  return {
+    ...model,
+    // A file of the field, or the description of its object (decision record 0167). An object the org did not describe
+    // is as the files say.
+    fieldOn: (object, name): FieldOn => {
+      const checked = schema.field(object, name);
+      if (checked.checked) return { is: 'defined', target: checked.target };
+      return schema.described(object) ? { is: 'absent' } : model.fieldOn(object, name);
+    },
+    relationship: (object, name) => {
+      const fromFiles = model.relationship(object, name);
+      if (!schema.described(object) || !schema.isRelationship(object, name)) return fromFiles;
+      return { field: fromFiles.field, leadsTo: schema.relationship(object, name).leadsTo ?? fromFiles.leadsTo };
     },
   };
 }

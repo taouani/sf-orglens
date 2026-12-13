@@ -48,7 +48,7 @@ CREATE TABLE inventory_item (
   -- As the org reported it.
   last_modified_at TEXT,
   namespace_prefix TEXT,
-  manageable_state TEXT, listed INTEGER NOT NULL DEFAULT 1 CHECK (listed IN (0, 1)), retrieved INTEGER NOT NULL DEFAULT 0 CHECK (retrieved IN (0, 1)), came_back_as TEXT CHECK (came_back_as IS NULL OR came_back_as <> ''), taken_over INTEGER NOT NULL DEFAULT 0 CHECK (taken_over IN (0, 1)),
+  manageable_state TEXT, listed INTEGER NOT NULL DEFAULT 1 CHECK (listed IN (0, 1)), retrieved INTEGER NOT NULL DEFAULT 0 CHECK (retrieved IN (0, 1)), came_back_as TEXT CHECK (came_back_as IS NULL OR came_back_as <> ''), taken_over INTEGER NOT NULL DEFAULT 0 CHECK (taken_over IN (0, 1)), files INTEGER CHECK (files IS NULL OR files >= 0), bytes INTEGER CHECK (bytes IS NULL OR bytes >= 0),
   PRIMARY KEY (snapshot_id, type, full_name)
 ) STRICT, WITHOUT ROWID;
 
@@ -203,7 +203,7 @@ CREATE TABLE snapshot_dependency_reading (
   unproven    INTEGER NOT NULL CHECK (unproven >= 0),
   -- The code of the first failure.
   code        TEXT
-) STRICT;
+, scope TEXT CHECK (scope IS NULL OR (json_valid(scope) AND json_type(scope) = 'object')), cuts TEXT CHECK (cuts IS NULL OR (json_valid(cuts) AND json_type(cuts) = 'array')), not_as_written TEXT CHECK (not_as_written IS NULL OR (json_valid(not_as_written) AND json_type(not_as_written) = 'array'))) STRICT;
 
 CREATE TABLE snapshot_dependency (
   snapshot_id    INTEGER NOT NULL REFERENCES snapshot_dependency_reading (snapshot_id) ON DELETE CASCADE,
@@ -278,3 +278,24 @@ CREATE TABLE snapshot_object_description (
   description TEXT NOT NULL CHECK (json_valid(description) AND json_type(description) = 'object'),
   PRIMARY KEY (snapshot_id, object)
 ) STRICT, WITHOUT ROWID;
+
+CREATE TABLE snapshot_resolution (
+  snapshot_id INTEGER PRIMARY KEY REFERENCES snapshot_analysis (snapshot_id) ON DELETE CASCADE,
+  blob_id     INTEGER NOT NULL REFERENCES blob (id)
+) STRICT;
+
+CREATE TABLE snapshot_object_list (
+  snapshot_id INTEGER PRIMARY KEY REFERENCES snapshot (id) ON DELETE CASCADE,
+  -- whole: the org gave its list. none: it gave none, and code says why.
+  state       TEXT NOT NULL CHECK (state IN ('whole', 'none')),
+  -- When the request was sent and when the reading ended, so that its time is known.
+  started_at  TEXT NOT NULL CHECK (started_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z'),
+  read_at     TEXT NOT NULL CHECK (read_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z'
+                                   AND read_at >= started_at),
+  requests    INTEGER NOT NULL CHECK (requests >= 0),
+  -- The code of the failure.
+  code        TEXT,
+  -- The names of the objects, as the org writes them, sorted: an empty array where the org gave no list.
+  objects     TEXT NOT NULL CHECK (json_valid(objects) AND json_type(objects) = 'array'),
+  CHECK (state = 'whole' OR objects = '[]')
+) STRICT;

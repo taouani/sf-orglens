@@ -80,7 +80,8 @@ describe('the rules', () => {
     }
   });
 
-  it('holds every verdict of answer key v4, by the references of the key', () => {
+  it('holds every verdict of answer key v5, by the references of the key', () => {
+    // The rules judge a change alone. A verdict that reads the second commit has the verdict alone as `alone`.
     const wrong: string[] = [];
     let held = 0;
     for (const change of key.changes) {
@@ -90,14 +91,16 @@ describe('the rules', () => {
         const judgements = referencesOf(verdict).map((reference) => judgeReference(asked, reference));
         held += 1;
         const found = strongest(judgements);
-        if (found?.verdict !== verdict.verdict)
+        if (found?.verdict !== (verdict.alone ?? verdict.verdict))
           wrong.push(
             `${change.commit}: ${verdict.from} on ${verdict.of} is ${String(found?.verdict)}: ${String(found?.why)}`,
           );
       }
     }
     expect(wrong).toEqual([]);
-    expect(held).toBe(119);
+    // Two of them are of the flows that run the quick action and send the outbound message that the commit
+    // `delete-configuration` deletes (decision record 0164).
+    expect(held).toBe(131);
   });
 
   it('names the lines of which the key holds no case: each is held by the case of its own shape above', () => {
@@ -114,13 +117,16 @@ describe('the rules', () => {
     }
     // What Apex names in other ways, what a muting permission set mutes, and a change of type of a field that Apex
     // names in a search or by a token, or that a permission set grants: the fixture project deletes or changes no
-    // component that is named so.
+    // component that is named so. The application is deleted with its page and with its tab, and the email template
+    // with the Visualforce component it holds, so they have no verdict.
     expect(RULES.filter((rule) => !used.has(rule)).map(lineOf)).toEqual([
       'delete Apex sosl (any type)',
       'delete Apex new (any type)',
-      'delete Apex call (any type)',
       'delete Apex dml (any type)',
       'delete Apex declaration (any type)',
+      'delete EmailTemplate tag (any type)',
+      'delete CustomApplication action-override FlexiPage',
+      'delete CustomApplication tab (any type)',
       'delete MutingPermissionSet permission (any type)',
       'type Apex sosl (any type)',
       'type Apex token (any type)',
@@ -138,6 +144,13 @@ describe('the rules', () => {
       [DELETE, ref(apex, 'ApexClass', 'call')],
       [DELETE, ref(apex, 'CustomObject', 'dml')],
       [DELETE, ref(apex, 'ApexClass', 'declaration')],
+      // An application does not let its Lightning page go, and lets its tab go (decision record 0162). Nothing
+      // covers the object it assigns the page for.
+      [DELETE, ref(component('CustomApplication', 'Shipping'), 'FlexiPage', 'action-override')],
+      [DELETE, ref(component('CustomApplication', 'Shipping'), 'CustomTab', 'tab')],
+      [DELETE, ref(component('CustomApplication', 'Shipping'), 'CustomObject', 'action-override')],
+      // A Visualforce email template does not let the component it holds go (run 55, decision record 0163).
+      [DELETE, ref(component('EmailTemplate', 'Shipping/Shipping_Note'), 'ApexComponent', 'tag')],
       // What a muting permission set mutes goes with what it names.
       [DELETE, ref(component('MutingPermissionSet', 'No_Shipping'), 'CustomField', 'permission')],
       // Salesforce does not change the type of a field Apex names in a search or by a token.
@@ -158,6 +171,10 @@ describe('the rules', () => {
       ['delete Apex call (any type)', 'refused'],
       ['delete Apex dml (any type)', 'refused'],
       ['delete Apex declaration (any type)', 'refused'],
+      ['delete CustomApplication action-override FlexiPage', 'refused'],
+      ['delete CustomApplication tab (any type)', 'reached'],
+      ['no line', 'unknown'],
+      ['delete EmailTemplate tag (any type)', 'refused'],
       ['delete MutingPermissionSet permission (any type)', 'reached'],
       ['type Apex sosl (any type)', 'refused'],
       ['type Apex token (any type)', 'refused'],

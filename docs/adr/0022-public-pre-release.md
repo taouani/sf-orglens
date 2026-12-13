@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-11
 - Decisions: M5
+- Followed by: [0149](0149-the-gate-ends-with-the-first-release.md), with which the gate ends with `0.1.0` and an announcement
 
 ## Context
 

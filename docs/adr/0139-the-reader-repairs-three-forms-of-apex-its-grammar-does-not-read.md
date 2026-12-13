@@ -4,6 +4,8 @@
 - Date: 2026-12-09
 - Decisions: none (a correction made after a snapshot of a large org, with the choices the author made in it, which
   the maintainer can strike)
+- Changed by: [0155](0155-the-reader-repairs-a-statement-that-starts-with-trigger.md), in the last point of the
+  consequences, as a choice of its author: a fourth form, a statement that starts with `Trigger.`, is repaired
 
 ## Context
 

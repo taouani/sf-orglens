@@ -23,7 +23,9 @@
  *   of the repository in what it means (decision records 0103, 0113 and 0117):
  *   the type and the element, whether the org added it, left it out or
  *   wrote another value or another order, and whether the table of
- *   defaults of the engine explains it, and never a value,
+ *   defaults of the engine explains it, and never a value. Of a text that
+ *   differs as a whole, whether only in white space, or how many lines each
+ *   side has and which is the first that differs,
  * - the test org held against a snapshot of the fixture project by the
  *   comparison of the engine (decision records 0114 and 0115): the change
  *   of each component of the fixture project, with the elements of its
@@ -80,7 +82,7 @@ import { workspacePaths } from '../../src/api/layout.ts';
 import type { CrossCheckReport } from '../../src/api/analysis.ts';
 import type { ComparisonReport } from '../../src/api/compare.ts';
 import type { SnapshotProgress } from '../../src/api/org-snapshot.ts';
-import type { CoverageReport, DescriptionsReport } from '../../src/api/snapshot.ts';
+import type { CoverageReport, DescriptionsReport, ObjectListReport } from '../../src/api/snapshot.ts';
 import { openWorkspace } from '../../src/api/workspace.ts';
 import { buildKey, parseKey, type ComponentKey } from '../../src/core/keys.ts';
 import { isReferenceKind, RESOLUTIONS } from '../../src/core/references.ts';
@@ -100,11 +102,11 @@ import { connectToOrg, type OrgSession } from '../../src/sources/org.ts';
 import { getBlob } from '../../src/store/blobs.ts';
 import { readDependencyRows, readFlowVersionIds, readListedIds, type ListedId } from '../../src/store/dependencies.ts';
 import { readSnapshotContents } from '../../src/store/contents.ts';
-import { readDescriptions } from '../../src/store/descriptions.ts';
+import { readDescriptions, readObjectList } from '../../src/store/descriptions.ts';
 import { sqlGraph, type GraphReference } from '../../src/store/graph.ts';
 import { openStore, type Store } from '../../src/store/open.ts';
 import { readPackages } from '../../src/store/packages.ts';
-import { descriptionsOfFolder } from '../helpers/mock-descriptions.ts';
+import { descriptionsOfFolder, objectsOfDescriptions } from '../helpers/mock-descriptions.ts';
 import { draftPlaces, FLOW_WITH_DRAFT, MADE_UP_USER } from './deploy-fixture.ts';
 import { asStep } from './own-output.ts';
 import { everydayWords, type PublicLog } from './public-log.ts';
@@ -210,6 +212,23 @@ function shownElement(log: PublicLog, difference: Pick<Difference, 'type' | 'at'
   return shown === null ? names.join('/') : [`userPermissions[${shown}]`, ...names.slice(1)].join('/');
 }
 
+/**
+ * How a text differs from the text of the repository as a whole, in numbers alone: only in white space, or by its lines,
+ * how many each side has and the first that differs. Both texts are as the comparison reads them: with the line ends of
+ * Unix, and none at the end. Run 54 showed the text of an email template of the fixture project differing as a whole,
+ * and the log could not say how.
+ */
+export function textShape(ours: string, theirs: string): string {
+  if (ours.replace(/\s+/g, '') === theirs.replace(/\s+/g, '')) return 'only in white space';
+  // An empty text has no line.
+  const linesOf = (text: string): string[] => (text === '' ? [] : text.split('\n'));
+  const [here, there] = [linesOf(ours), linesOf(theirs)];
+  let first = 0;
+  while (first < here.length && first < there.length && here[first] === there[first]) first += 1;
+  const lines = (count: number): string => `${String(count)} ${count === 1 ? 'line' : 'lines'}`;
+  return `${lines(here.length)} here and ${lines(there.length)} from the org, the first that differs is line ${String(first + 1)}`;
+}
+
 /** How a difference is counted: the table explains it, it is one the tools of the tests make, or neither. */
 function kindOf(
   difference: Pick<Difference, 'type' | 'element' | 'change' | 'first'> & { readonly explained: unknown },
@@ -277,7 +296,11 @@ export function meaningLines(
       const said = differences
         .filter((difference) => kindOf(difference) === 'other')
         .map((difference) => {
-          const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}`;
+          const shape =
+            difference.element === '' && here.form === 'text' && there.form === 'text'
+              ? `, ${textShape(here.text, there.text)}`
+              : '';
+          const how = `${CHANGES[difference.change]}${difference.mayBeDefault ? ', may be a default' : ''}${shape}`;
           return `${typeName(difference, forms)} ${shownElement(log, difference)} (${how})`;
         });
       files.other.push(`- ${path}: ${[...new Set(said)].join('; ')}`);
@@ -888,7 +911,9 @@ export function missingLines(
  * What the retrieve of the profiles, permission sets, groups and muting permission sets said in its note (decision
  * record 0126), in numbers only: how many of the four types were asked for with how many other components and, since
  * decision record 0128, how many definitions of flows, in how many retrieves and seconds, and how many of those the
- * snapshot holds came back whole.
+ * snapshot holds came back whole, since decision record 0161 how many translations the org listed, the snapshot holds
+ * and came back with what they translate, and since decision record 0178 how many settings of profiles the org listed,
+ * the snapshot holds and came back with the profiles.
  */
 function accessRetrievedLine(details: Readonly<Record<string, unknown>>): string {
   const number = (key: string): string => {
@@ -900,11 +925,18 @@ function accessRetrievedLine(details: Readonly<Record<string, unknown>>): string
   return (
     `The retrieve of the access components (decision record 0126): ${number('asked')} of the four types with ` +
     `${number('granted')} components they can give access to` +
+    (typeof details['translations'] === 'number' && details['translations'] > 0 ? ' or translate' : '') +
     (typeof details['definitions'] === 'number'
       ? ` and ${plural(details['definitions'], 'definition of a flow', 'definitions of flows')}`
       : '') +
     `, in ${typeof details['retrieves'] === 'number' ? plural(details['retrieves'], 'retrieve', 'retrieves') : '? retrieves'} and ${took} s. ` +
-    `Of the ${number('held')} the snapshot holds, ${number('whole')} came back whole.`
+    `Of the ${number('held')} the snapshot holds, ${number('whole')} came back whole.` +
+    (typeof details['translations'] === 'number'
+      ? ` Translations (decision record 0161): ${number('translations')} listed, ${number('translationsHeld')} held, ${number('translationsWhole')} came back with what they translate.`
+      : '') +
+    (typeof details['settings'] === 'number'
+      ? ` Settings of profiles (decision record 0178): ${number('settings')} listed, ${number('settingsHeld')} held, ${number('settingsWhole')} came back with the profiles.`
+      : '')
   );
 }
 
@@ -1330,6 +1362,21 @@ function fixtureKeys(): Set<string> {
 }
 
 /**
+ * The components the lines about the cross-check may name, and what the lines call the project they are of: the
+ * fixture project in the step "read", a codebase in the step "codebases" (`deploy-codebase.ts`).
+ */
+export interface Named {
+  readonly has: (key: string) => boolean;
+  readonly project: string;
+}
+
+/** The fixture project: its keys and the targets of Salesforce its answer key names. */
+function fixtureNamed(): Named {
+  const keys = fixtureKeys();
+  return { has: (key) => keys.has(key), project: 'the fixture project' };
+}
+
+/**
  * The roadmap phases whose entries are held against the rows. Of Phase 2, a file of workflow rules gives only the
  * fields the formula of a field update reads (decision record 0063), and a row from a flow can be from a version of
  * it that the snapshot does not hold (decision record 0067). The analysers of Phase 3 are not built yet, so the
@@ -1593,29 +1640,32 @@ const reasonWord = (value: string): string => (/^[a-z][a-z-]{0,39}$/.test(value)
 /**
  * Says which versions of its flows the org named for the cross-check (decision records 0067 and 0078): how many
  * flows, of how many the active version is not the latest or none is active, and how many versions are neither
- * active nor the latest, of how many flows. A flow of the fixture project is named, any other is counted. No id is
- * shown.
+ * active nor the latest, of how many flows. A flow of the project (`named`, the fixture project where nothing else is
+ * said) is named, any other is counted. No id is shown.
  */
-export function flowVersionLines(log: PublicLog, versions: readonly FlowVersionIds[]): string[] {
+export function flowVersionLines(
+  log: PublicLog,
+  versions: readonly FlowVersionIds[],
+  ours: Named = fixtureNamed(),
+): string[] {
   if (versions.length === 0) {
     return [
       'The snapshot holds no version of a flow. A row from a flow is matched by the id the org listed the flow with.',
     ];
   }
-  const fixture = fixtureKeys();
   const named = (flows: readonly FlowVersionIds[]): string => {
-    const ours = flows
+    const shown = flows
       .filter(({ flow }) => {
         try {
-          return fixture.has(buildKey({ type: 'Flow', fullName: flow })) && log.clean(flow);
+          return ours.has(buildKey({ type: 'Flow', fullName: flow })) && log.clean(flow);
         } catch {
-          // A name the engine has no key for is of no flow of the fixture project.
+          // A name the engine has no key for is of no flow of the project.
           return false;
         }
       })
       .map(({ flow }) => flow);
-    const others = flows.length - ours.length;
-    return ` (${[...ours, ...(others > 0 ? [`${plural(others, 'flow', 'flows')} not of the fixture project`] : [])].join(', ')})`;
+    const others = flows.length - shown.length;
+    return ` (${[...shown, ...(others > 0 ? [`${plural(others, 'flow', 'flows')} not of ${ours.project}`] : [])].join(', ')})`;
   };
   const newer = versions.filter(({ active, latest }) => active !== null && latest !== null && active !== latest);
   const inactive = versions.filter(({ active }) => active === null);
@@ -1779,6 +1829,50 @@ export function descriptionLines(
   );
   const verdict = notDescribed.length === expected.size ? 'none' : missingFixture.length > 0 ? 'fields missing' : 'ok';
   return { lines, verdict };
+}
+
+/** The heading of the lines about the list of the objects of the org, with the request of the REST API. */
+export const OBJECT_LIST_HEADING = 'The list of the objects of the org (REST API, sobjects)';
+
+/**
+ * Says how the org listed its objects (decision record 0168), and holds the list against the objects the mock org of
+ * the tests lists (`objectsOfDescriptions` in `helpers/mock-descriptions.ts`): those of the fixture project, and those
+ * their lookups and child relationships name. A name is printed only where the mock org writes it, which this
+ * repository holds. What only the org lists is counted. Returns what the step makes of it: `ok`, `objects missing`
+ * where an object the mock org lists is not on the list of the org, and `none` where the org gave no list or was not
+ * asked for it. It says too whether the list holds `AggregateResult`, without its name (decision record 0172).
+ */
+export function objectListLines(
+  log: PublicLog,
+  report: ObjectListReport | null,
+  listed: readonly string[],
+  expected: readonly string[],
+): { readonly lines: string[]; readonly verdict: 'ok' | 'objects missing' | 'none' } {
+  const lines = ['', OBJECT_LIST_HEADING];
+  if (report === null) {
+    lines.push('The snapshot holds no list of the objects: the org was not asked for it.');
+    return { lines, verdict: 'none' };
+  }
+  const took = `with ${plural(report.requests, 'request', 'requests')}, in ${seconds(Date.parse(report.readAt) - Date.parse(report.startedAt))} s`;
+  if (report.state !== 'whole') {
+    const code = report.code === null ? 'no code' : (log.code(report.code) ?? 'a code that is not shown');
+    lines.push(`The org gave no list of its objects (${code}), ${took}.`);
+    return { lines, verdict: 'none' };
+  }
+  const on = new Set(listed);
+  const missing = [...new Set(expected)].sort().filter((name) => !on.has(name));
+  const ours = new Set(expected);
+  lines.push(
+    `Objects listed: ${String(report.objects)}, ${took}.`,
+    `Objects the mock org of the tests lists (those of the fixture project, and those their lookups and child relationships name): ${String(ours.size)}. On the list of the org: ${String(ours.size - missing.length)}.`,
+    ...missing.slice(0, MISSING_SHOWN).map((name) => `- ${name}: not on the list`),
+    ...(missing.length > MISSING_SHOWN ? [`- and ${String(missing.length - MISSING_SHOWN)} more objects.`] : []),
+    `Objects only the org lists: ${String(listed.filter((name) => !ours.has(name)).length)}.`,
+    // Whether the org lists `AggregateResult`, which the analysis takes for no object all the same (decision record
+    // 0172). The name is not printed, as the step prints only names the mock org writes into its descriptions.
+    `The list holds the type of the rows of a query with an aggregate function, which the analysis takes for no object: ${listed.some((name) => name.toLowerCase() === 'aggregateresult') ? 'yes' : 'no'}.`,
+  );
+  return { lines, verdict: missing.length > 0 ? 'objects missing' : 'ok' };
 }
 
 /** How many of the pairs the analysis missed that have a component outside the fixture project are described. */
@@ -1967,15 +2061,16 @@ export function missedOutsideLines(
 }
 
 /**
- * Says what the cross-check of the snapshot found. A pair is named if both of its components are of the fixture
- * project, and counted otherwise. `versions`: the versions of flows the snapshot holds. Returns what the step makes
- * of it: `ok`, or why it fails.
+ * Says what the cross-check of the snapshot found. A pair is named if both of its components are of the project
+ * (`ours`, the fixture project where nothing else is said), and counted otherwise. `versions`: the versions of flows
+ * the snapshot holds. Returns what the step makes of it: `ok`, or why it fails.
  */
 export function crossCheckLines(
   log: PublicLog,
   crossCheck: CrossCheckReport | null,
   versions: readonly FlowVersionIds[],
   outside: (pairs: readonly CrossCheckPair[]) => string[] = () => [],
+  ours: Named = fixtureNamed(),
 ): 'ok' | 'not compared' | 'missed' {
   log.say('');
   log.say(CROSS_CHECK_HEADING);
@@ -2001,7 +2096,7 @@ export function crossCheckLines(
         ? 'No answer shows that a row is missing.'
         : `Rows are missing, or may be: ${plural(crossCheck.queriesCutOff, 'query was', 'queries were')} cut off, ${String(crossCheck.queriesFailed)} failed, and ${String(crossCheck.queriesNotProven)} asked again per component for more components than one query names.${code}`),
   );
-  for (const line of flowVersionLines(log, versions)) log.say(line);
+  for (const line of flowVersionLines(log, versions, ours)) log.say(line);
   const { comparison } = crossCheck;
   if (comparison === null) {
     log.say('The rows were not compared: the snapshot has no analysis with a comparison.');
@@ -2030,42 +2125,54 @@ export function crossCheckLines(
     `Rows compared: ${String(comparison.rowsCompared)}, which are ${plural(comparison.pairs, 'pair', 'pairs')} of components. ` +
       `The analysis has ${String(comparison.agreed)} of them, has ${String(comparison.coveredByPart)} as a reference to a part of the object Salesforce names, ` +
       `does not read ${String(comparison.notRead.length)} that an expression of a Visualforce page or an Aura component names, ` +
-      `gives nothing on purpose for ${String(comparison.noMetadata.length)} to a type of Apex that holds no metadata, and missed ${String(comparison.missed.length)}.`,
+      `gives nothing on purpose for ${String(comparison.noMetadata.length)} to a type of Apex that holds no metadata, ` +
+      `has ${String(comparison.throughLookup.length)} from a flow through a lookup field that leads to the object, ` +
+      `has ${String(comparison.byApplication.length)} from an object to a page through an application that assigns it, ` +
+      `counts apart ${String(comparison.ofAggregate.length)} to a field of the object of an aggregate query, which the code does not read, ` +
+      `counts apart ${String(comparison.notFollowed.length)} to an object behind a relationship that it did not follow, and missed ${String(comparison.missed.length)}.`,
   );
 
-  const fixture = fixtureKeys();
   const list = (pairs: readonly CrossCheckPair[], what: string, describe = false): void => {
-    const ours = pairs.filter(({ from, to }) => fixture.has(from) && fixture.has(to) && log.clean(`${from} ${to}`));
-    for (const { from, to } of ours.slice(0, PAIRS_SHOWN)) log.say(`- ${what}  ${from} -> ${to}`);
-    if (ours.length > PAIRS_SHOWN)
-      log.say(`- and ${String(ours.length - PAIRS_SHOWN)} more pairs of the fixture project.`);
-    if (ours.length < pairs.length) {
+    const shown = pairs.filter(({ from, to }) => ours.has(from) && ours.has(to) && log.clean(`${from} ${to}`));
+    for (const { from, to } of shown.slice(0, PAIRS_SHOWN)) log.say(`- ${what}  ${from} -> ${to}`);
+    if (shown.length > PAIRS_SHOWN)
+      log.say(`- and ${String(shown.length - PAIRS_SHOWN)} more pairs of ${ours.project}.`);
+    if (shown.length < pairs.length) {
       // The types of the two ends are shown, not the names, so that a pair of the org can be told apart by kind.
       const kinds = new Map<string, number>();
-      for (const { from, to } of pairs.filter((pair) => !ours.includes(pair))) {
+      for (const { from, to } of pairs.filter((pair) => !shown.includes(pair))) {
         const kind = [from, to].map((key) => log.name(parseKey(key).type) ?? '(a type that is not shown)').join(' to ');
         kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
       }
-      const unnamed = pairs.length - ours.length;
+      const unnamed = pairs.length - shown.length;
       log.say(
-        `- ${plural(unnamed, 'pair has', 'pairs have')} a component that is not of the fixture project, and ${unnamed === 1 ? 'is' : 'are'} not named. ` +
+        `- ${plural(unnamed, 'pair has', 'pairs have')} a component that is not of ${ours.project}, and ${unnamed === 1 ? 'is' : 'are'} not named. ` +
           `By the types of ${unnamed === 1 ? 'its' : 'their'} two ends: ${tallied(kinds)}.`,
       );
-      if (describe) for (const line of outside(pairs.filter((pair) => !ours.includes(pair)))) log.say(line);
+      if (describe) for (const line of outside(pairs.filter((pair) => !shown.includes(pair)))) log.say(line);
     }
   };
   list(comparison.notRead, 'not read');
   // A pair to a type of Apex that holds no metadata, such as the rows of a query with an aggregate function, ends at a
   // name of the short list of the engine, not at a component the org holds (decision record 0110). The step names the
-  // component of the fixture project it is from, and not the type.
-  const fromOurs = comparison.noMetadata.filter(({ from }) => fixture.has(from) && log.clean(from));
+  // component of the project it is from, and not the type.
+  const fromOurs = comparison.noMetadata.filter(({ from }) => ours.has(from) && log.clean(from));
   for (const { from } of fromOurs) log.say(`- no metadata  ${from} -> a type of Apex that holds no metadata`);
   if (fromOurs.length < comparison.noMetadata.length) {
     const others = comparison.noMetadata.length - fromOurs.length;
     log.say(
-      `- ${plural(others, 'pair to such a type is', 'pairs to such a type are')} from a component that is not of the fixture project, and ${others === 1 ? 'is' : 'are'} not named.`,
+      `- ${plural(others, 'pair to such a type is', 'pairs to such a type are')} from a component that is not of ${ours.project}, and ${others === 1 ? 'is' : 'are'} not named.`,
     );
   }
+  list(comparison.throughLookup, 'through a lookup');
+  // A pair from an object to the page that an application assigns to its records (decision record 0160).
+  list(comparison.byApplication, 'through an application');
+  // A pair to a field of the object of a query with an aggregate function, whose name the query reads through a
+  // relationship (decision record 0172).
+  list(comparison.ofAggregate, 'of an aggregate query');
+  // A pair from a class or a trigger to an object, behind a relationship whose end the analysis does not know (decision
+  // record 0183).
+  list(comparison.notFollowed, 'not followed');
   list(comparison.missed, 'missed', true);
   log.say(
     `References of the analysis of a kind Salesforce reports, for which it has no row: ${String(comparison.onlyOrgLens.length)}.`,
@@ -2444,7 +2551,7 @@ export async function readOrg(
       log.say(`After ${elapsed} s: ${String(event.done)} of ${plural(event.chunks, 'chunk', 'chunks')} ended.`);
     } else if (event.step === 'access') {
       log.say(
-        `After ${elapsed} s: ${plural(event.components, 'profile, permission set or group is', 'profiles, permission sets and groups are')} retrieved again, with ${plural(event.granted, 'component', 'components')} ${event.components === 1 ? 'it' : 'they'} can give access to.`,
+        `After ${elapsed} s: ${plural(event.components, 'profile, permission set or group is', 'profiles, permission sets and groups are')} retrieved again, with ${plural(event.granted, 'component', 'components')} ${event.components === 1 ? 'it' : 'they'} can give access to${event.settings > 0 ? `, and ${plural(event.settings, 'setting of a profile', 'settings of profiles')} with the profiles` : ''}.`,
       );
     } else if (event.step === 'flow-versions') {
       log.say(
@@ -2503,6 +2610,7 @@ export async function readOrg(
 
     let fixtureWhole = false;
     let described: ReturnType<typeof descriptionLines>['verdict'] = 'ok';
+    let listedObjects: ReturnType<typeof objectListLines>['verdict'] = 'ok';
     let compared: ReturnType<typeof crossCheckLines> = 'ok';
     let inParts: Awaited<ReturnType<typeof readInParts>> = 'same';
     if (existsSync(database)) {
@@ -2564,6 +2672,15 @@ export async function readOrg(
           );
           for (const line of said.lines) log.say(line);
           described = said.verdict;
+          // How the org listed its objects (decision record 0168).
+          const list = objectListLines(
+            log,
+            descriptions?.list ?? null,
+            readObjectList(store, taken.id)?.objects ?? [],
+            objectsOfDescriptions(descriptionsOfFolder(FIXTURE_DIR)),
+          );
+          for (const line of list.lines) log.say(line);
+          listedObjects = list.verdict;
           // What Salesforce reports for the entries of Phases 2 and 3, most of which the cross-check leaves out.
           if (crossCheck !== null && crossCheck.state !== 'none') {
             const rows = readDependencyRows(store, taken.id);
@@ -2634,6 +2751,14 @@ export async function readOrg(
       log.say('');
       log.say(
         '::warning::The snapshot of the test org is not complete, and the fixture project is whole in it. The observations above say what is missing.',
+      );
+    }
+    if (!log.failed && listedObjects !== 'ok') {
+      log.say('');
+      log.say(
+        listedObjects === 'none'
+          ? '::warning::The test org gave no list of its objects. The lines above say why.'
+          : '::warning::Objects the mock org of the tests lists are not on the list of the objects of the test org. The lines above name them. The user the run logs in as may not see them.',
       );
     }
     if (!log.failed && described === 'fields missing') {

@@ -21,8 +21,10 @@
  *            repository does. The object of the custom metadata type gets none, and its field neither
  *
  * Each snapshot gets an analysis written as bench/store.mjs writes it: the components and references of the
- * generator, with the version of each component that a changed file holds changed. Both sides are analysed by one
- * version of the engine, so the comparison also holds what the analyses found.
+ * generator, with the version of each component that a changed file holds changed. Both sides are analysed by the
+ * version of the engine that compares them, so the comparison also holds what the analyses found, and each analysis
+ * keeps the components its files resolve into, as an analysis of that version does (decision record 0151): the script
+ * resolves them with the engine and measures that too.
  *
  * It measures, for `a` against `b@2` and against `b@3`: the time of `compareOf` of the engine on a database that was
  * just opened, in the process of this script, and the time and the most memory of `orglens compare` run as a command,
@@ -45,10 +47,12 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compareOf } from '../packages/engine/src/api/compare.ts';
 import { buildKey } from '../packages/engine/src/core/keys.ts';
+import { engineVersion } from '../packages/engine/src/core/version.ts';
+import { resolveComponents } from '../packages/engine/src/sources/resolve.ts';
 import { writeAnalysis } from '../packages/engine/src/store/analysis.ts';
 import { nodeSqliteDriver } from '../packages/engine/src/store/node-sqlite.ts';
 import { openStore } from '../packages/engine/src/store/open.ts';
-import { addSnapshotFile, ensureSource, insertSnapshot } from '../packages/engine/src/store/snapshots.ts';
+import { addSnapshotFile, ensureSource, insertSnapshot, snapshotTree } from '../packages/engine/src/store/snapshots.ts';
 import { buildUniverse, contentHash, initialState } from './generate.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -723,7 +727,7 @@ const sources = {
  * Writes a snapshot of an org: its files, and an analysis with the components and references of the generator, the
  * version of each changed. Returns the paths of its files with the hash of each.
  */
-function writeSnapshot(source, alive, differs, objectsDiffer) {
+async function writeSnapshot(source, alive, differs, objectsDiffer) {
   const started = now();
   const at = new Date().toISOString();
   const snapshotId = store.write(() =>
@@ -799,14 +803,19 @@ function writeSnapshot(source, alive, differs, objectsDiffer) {
       references: from,
     });
   }
+  // The files are resolved as an analysis resolves them, which keeps what they resolve into.
+  const resolving = now();
+  const resolution = await resolveComponents(snapshotTree(store, snapshotId), [''], null);
+  const resolved = now() - resolving;
   const analysed = now();
   writeAnalysis(store, snapshotId, {
-    engineVersion: 'bench',
+    engineVersion: engineVersion(),
     analysedAt: at,
     types: [],
     components,
     work: ORIGIN.map((origin) => ({ origin, components: components.length, failedFiles: 0 })),
     issues: [],
+    resolution,
   });
   store.checkpoint();
   result.snapshots.push({
@@ -817,15 +826,17 @@ function writeSnapshot(source, alive, differs, objectsDiffer) {
     components: components.length,
     references,
     files_s: seconds(filesIn),
+    resolve_s: seconds(resolved),
+    resolved_components: resolution.components.length,
     analysis_s: seconds(now() - analysed),
     db_mb: megabytes(fs.statSync(databaseFile).size),
   });
   return { snapshotId, hashes };
 }
 
-const one = writeSnapshot('a', first, () => false, false);
-const two = writeSnapshot('b', second, changedFile, false);
-const three = writeSnapshot('b', second, changedFile, true);
+const one = await writeSnapshot('a', first, () => false, false);
+const two = await writeSnapshot('b', second, changedFile, false);
+const three = await writeSnapshot('b', second, changedFile, true);
 store.close();
 
 /** How many files of the first snapshot the second holds otherwise, and how many only one of them holds. */

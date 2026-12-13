@@ -570,7 +570,7 @@
             "files": { "description": "The number of files in the snapshot.", "type": "integer", "minimum": 0 },
             "bytes": { "description": "The size of the files together.", "type": "integer", "minimum": 0 },
             "refreshedFrom": {
-              "description": "The snapshot of the same source that a snapshot of an org or a sandbox refreshed: it took over the files of the components the org lists with the id and the date of change they had then, of the types whose date OrgLens trusts, and retrieved every other component. Null where the snapshot refreshes none: with --full, for the first snapshot of a source, where the snapshot before is of another org, version of OrgLens or version of the Metadata API, and for a source of the kind git. A refresh that took nothing over names the snapshot all the same, with takenOver 0.",
+              "description": "The snapshot of the same source that a snapshot of an org or a sandbox refreshed: it took over the files of the components the org lists with the id and the date of change they had then, of the types whose date OrgLens trusts, and of the profiles, permission sets and their groups where nothing that gives access changed, and retrieved every other component. Null where the snapshot refreshes none: with --full, for the first snapshot of a source, where the snapshot before is of another org, version of OrgLens or version of the Metadata API, and for a source of the kind git. A refresh that took nothing over names the snapshot all the same, with takenOver 0.",
               "type": ["integer", "null"],
               "minimum": 1
             },
@@ -906,7 +906,7 @@
                 "type": "string"
               },
               "name": {
-                "description": "The target as the source writes it. For DML of Apex, the name of the object it writes.",
+                "description": "The target as the source writes it. For DML of Apex, the name of the object it writes. For a call of a method or a constructor that a class does not declare (decision record 0152), the method, or the class, `this` or `super` as written: `type` is the type of the class.",
                 "type": "string"
               },
               "kind": {
@@ -1854,9 +1854,20 @@
       }
     },
     "descriptions": {
-      "description": "How the org described its objects for a snapshot of an org, through its REST API. A description says which fields an object has, of which type, which objects a lookup points at, and which child relationships the object has. It follows the permissions of the user who logged in. The snapshot keeps them, so that every analysis of it checks names against the org without the org.",
+      "description": "How the org described its objects for a snapshot of an org, through its REST API, and how it listed them. A description says which fields an object has, of which type, which objects a lookup points at, and which child relationships the object has. It follows the permissions of the user who logged in. The snapshot keeps them, so that every analysis of it checks names against the org without the org.",
       "type": "object",
-      "required": ["state", "startedAt", "readAt", "requests", "asked", "described", "unknown", "failed", "code"],
+      "required": [
+        "state",
+        "startedAt",
+        "readAt",
+        "requests",
+        "asked",
+        "described",
+        "unknown",
+        "failed",
+        "code",
+        "list"
+      ],
       "additionalProperties": false,
       "properties": {
         "state": {
@@ -1899,11 +1910,49 @@
         "code": {
           "description": "The code of the first failure, such as TIMEOUT or INVALID_SESSION_ID. Null if no request failed. An object the org does not know is no failure.",
           "type": ["string", "null"]
+        },
+        "list": {
+          "description": "How the org listed its objects, in one request of its REST API. Null if it was not asked: a version before the list took the snapshot, or the snapshot has not got so far.",
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/objectList" }]
+        }
+      }
+    },
+    "objectList": {
+      "description": "How the org listed its objects for a snapshot of an org. The list names each object the org knows, also one of which the snapshot holds no file, and follows the permissions of the user who logged in. The snapshot keeps the names, so that every analysis of it takes such a name for an object without the org.",
+      "type": "object",
+      "required": ["state", "startedAt", "readAt", "requests", "objects", "code"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "description": "`whole`: the org gave its list. `none`: it gave none, and code says why.",
+          "enum": ["whole", "none"]
+        },
+        "startedAt": {
+          "description": "When the request was sent. UTC, as in 2026-01-31T09:31:10.500Z.",
+          "type": "string"
+        },
+        "readAt": {
+          "description": "When the reading ended: its time is the difference to startedAt. UTC, as in 2026-01-31T09:31:11.000Z.",
+          "type": "string"
+        },
+        "requests": {
+          "description": "The requests that were sent to the org for it, with those sent again.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "objects": {
+          "description": "How many objects the org listed. 0 where it gave no list.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "code": {
+          "description": "The code of the failure, such as TIMEOUT, INVALID_SESSION_ID or NOT_AN_OBJECT_LIST for an answer that is no list. Null if the org gave its list.",
+          "type": ["string", "null"]
         }
       }
     },
     "crossCheckComparison": {
-      "description": "A row names two components. It is matched to two components of the snapshot by the ids the org listed them with. A name is taken only where there is no id: for a standard object, which the API names in the place of an id, and for a component the org listed without one. A row from a flow carries the id of a version of the flow: it is matched by the ids the org named for the versions of each flow, the active, the latest and every other one, and else by the id it listed the flow with, which is that of its latest version. A row names a class, not a member of it, and the references of a member are compared as references of its class. `rows` is the sum of `rowsNotAnalysed`, `rowsNotMatched`, `rowsNotHeld`, `rowsOtherVersion` and `rowsCompared`. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead` and `noMetadata`.",
+      "description": "A row names two components. It is matched to two components of the snapshot by the ids the org listed them with. A name is taken only where there is no id: for a standard object, which the API names in the place of an id, and for a component the org listed without one. A row from a flow carries the id of a version of the flow: it is matched by the ids the org named for the versions of each flow, the active, the latest and every other one, and else by the id it listed the flow with, which is that of its latest version. A row names a class, not a member of it, and the references of a member are compared as references of its class. `rows` is the sum of `rowsNotAnalysed`, `rowsNotMatched`, `rowsNotHeld`, `rowsOtherVersion` and `rowsCompared`. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead`, `noMetadata`, `throughLookup`, `byApplication`, `ofAggregate` and `notFollowed`.",
       "type": "object",
       "required": [
         "rows",
@@ -1919,6 +1968,10 @@
         "missed",
         "notRead",
         "noMetadata",
+        "throughLookup",
+        "byApplication",
+        "ofAggregate",
+        "notFollowed",
         "onlyOrgLens",
         "notReported"
       ],
@@ -1978,7 +2031,27 @@
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },
         "noMetadata": {
-          "description": "The pairs Salesforce reports and the analysis lacks, to a type of Apex that holds no metadata, named as an object, sorted: `AggregateResult`, the type of the rows of a query with an aggregate function. The analysis gives nothing for it on purpose. They are no issues (decision record 0110). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
+          "description": "The pairs Salesforce reports and the analysis lacks, to a type that holds no metadata, named as an object, sorted: `AggregateResult`, the type of the rows of a query with an aggregate function, and `Name`, the object of the record that a relationship of several objects leads to. The analysis gives nothing for them on purpose. They are no issues (decision records 0110 and 0166). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/crossCheckPair" }
+        },
+        "throughLookup": {
+          "description": "The pairs Salesforce reports and the analysis lacks, from a flow to an object, where the flow refers to a lookup or master-detail field whose file says that it leads to that object, in any way and at any confidence, and to no field or other part of the object, sorted. The analysis has the reference to the field, and the field refers to the object. They are no issues (decision record 0159). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/crossCheckPair" }
+        },
+        "byApplication": {
+          "description": "The pairs Salesforce reports and the analysis lacks, from an object to a page or a component, where an application refers to that page or component and to that object in its overrides of actions, as it does where it assigns the Lightning page of the records of the object, sorted. The analysis has the references from the application to both. They are no issues (decision record 0160). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/crossCheckPair" }
+        },
+        "ofAggregate": {
+          "description": "The pairs Salesforce reports and the analysis lacks, from a class or a trigger to a field of an object, where Salesforce reports a pair from the same class or trigger to `AggregateResult`, and the analysis has from it references of a query to that object, to a lookup field of it that leads to another object, and to a field of the same name of that other object, sorted. Salesforce reports a field of the object of a query with an aggregate function where the query names a field of that name through the lookup, and the code does not read it. They are no issues (decision record 0172). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/crossCheckPair" }
+        },
+        "notFollowed": {
+          "description": "The pairs Salesforce reports and the analysis lacks, from a class or a trigger to an object, where the analysis of the class or the trigger did not follow a relationship because it does not know which object the relationship leads to, and the warning `PATH_NOT_FOLLOWED` that names the relationship, and not a text, says so, sorted. The object can be the one at the end of the relationship. Had the analysis known it, it would have a reference to a field of that object, and the pair would count in `coveredByPart`. Each is a warning `REFERENCE_MISSED` of the analysis, not an error (decision record 0183). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
           "type": "array",
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },
@@ -1996,7 +2069,7 @@
             "additionalProperties": false,
             "properties": {
               "reason": {
-                "description": "`standard-field`, `standard-object`: the reference is to something Salesforce provides. `inactive-rule`: it is from a validation rule that is not active. `default-value`: it is in the default value of a field. `lookup`, `lookup-filter`, `roll-up-summary`, `controlling-field`, `value-set`, `display-field`: it is that part of the definition of a field or an object. `workflow-rule`: it is from a workflow rule. `workflow-action`: it is from an email alert, an outbound message or a task of a workflow rule. `field-update`: it is from a field update, and not in its formula. `custom-metadata`: it is from a record of a custom metadata type, and not to the type of the record. `record-type`: it is from a record type. `subflow`: it is from a flow, to a flow it starts or overrides. `name-in-text`: only a text names it: of a flow, such as the name of a record type a condition compares a text with, and of Apex, such as a query built as a string or a name handed to a describe. `global-variable`: it is from a flow, to a field of a custom setting or a custom permission that only formulas of the flow name. `action-override`: it is from an object, to a Visualforce page, a Lightning component or an s-control that overrides one of its actions. `report-type`: it is from a report type. `quick-action`: it is from a quick action. `credential`: it is to a named credential that the address of a request names, or from a named credential to its external credential. `override`: it is from an Apex class to a class below it or below a class or an interface it refers to, whose override of a method a call of the class can reach. `inherited`: it is from Apex to a class above another one it refers to, such as the class that declares a method the code calls on a class below it, which Salesforce reports in its place. `field-attribute`: it is from a Lightning web component or an Aura component, to a field that only an attribute names, such as `field-name` of a field of a form or `fields` of `force:recordData`. `permission`: it is from a profile, a permission set, a muting permission set or a permission set group. `other`: any other reference from the definition of a component. Reasons can be added.",
+                "description": "`standard-field`, `standard-object`: the reference is to something Salesforce provides. `inactive-rule`: it is from a validation rule that is not active. `default-value`: it is in the default value of a field. `lookup`, `lookup-filter`, `roll-up-summary`, `controlling-field`, `value-set`, `display-field`: it is that part of the definition of a field or an object. `workflow-rule`: it is from a workflow rule. `workflow-action`: it is from an email alert, an outbound message or a task of a workflow rule. `field-update`: it is from a field update, and not in its formula. `custom-metadata`: it is from a record of a custom metadata type, and not to the type of the record. `record-type`: it is from a record type. `subflow`: it is from a flow, to a flow it starts or overrides. `name-in-text`: only a text names it: of a flow, such as the name of a record type a condition compares a text with, and of Apex, such as a query built as a string or a name handed to a describe. `global-variable`: it is from a flow, to a field of a custom setting or a custom permission that only formulas of the flow name. `action-override`: it is from an object, to a Visualforce page, a Lightning component or an s-control that overrides one of its actions, or from an application, to such a page or component, or to the object or the record type of an override of an action. `application-tab`: it is from an application, to a tab. `report-type`: it is from a report type. `quick-action`: it is from a quick action. `credential`: it is to a named credential that the address of a request names, or from a named credential to its external credential. `override`: it is from an Apex class to a class below it or below a class or an interface it refers to, whose override of a method a call of the class can reach. `inherited`: it is from Apex to a class above another one it refers to, such as the class that declares a method the code calls on a class below it, which Salesforce reports in its place. `field-attribute`: it is from a Lightning web component or an Aura component, to a field that only an attribute names, such as `field-name` of a field of a form or `fields` of `force:recordData`. `permission`: it is from a profile, a permission set, a muting permission set or a permission set group. `other`: any other reference from the definition of a component. Reasons can be added.",
                 "type": "string"
               },
               "pairs": { "type": "integer", "minimum": 1 }
@@ -2150,6 +2223,7 @@
         "components",
         "notRead",
         "notCompared",
+        "retrieveDependent",
         "access"
       ],
       "additionalProperties": false,
@@ -2243,6 +2317,27 @@
               "side": { "enum": ["first", "second"] },
               "type": { "type": "string" },
               "fullName": { "type": "string" }
+            }
+          }
+        },
+        "retrieveDependent": {
+          "description": "Where a side is a snapshot of an org or a sandbox: each type of translation of which components differ, with how many, sorted by type. A component counts where it is changed, and a translation of a field also where it is added or removed. As far as is known, an org hands out a translation with only the entries of what else its retrieve asks for, so such a difference may come from the chunks of the snapshot alone. Empty between two repositories. Only the types of which a side may hold a translation as its chunk gave it count: every type for a snapshot of an org that holds a translation and was taken with an earlier version or has no note `ACCESS_RETRIEVED`, and for one that retrieved its translations again with what they translate the types the warning `TRANSLATIONS_INCOMPLETE` names, with the translation of a field where it names that of an object (decision record 0161).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "components"],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "CustomFieldTranslation",
+                  "CustomObjectTranslation",
+                  "GlobalValueSetTranslation",
+                  "StandardValueSetTranslation",
+                  "Translations"
+                ]
+              },
+              "components": { "type": "integer", "minimum": 1 }
             }
           }
         },
@@ -2516,7 +2611,7 @@
               "side": { "enum": ["first", "second"] },
               "from": { "description": "The key of the component the reference stands in.", "type": "string" },
               "to": {
-                "description": "The key of the target. Where the analysis found none, the key a component of its type and name would have, or where the name cannot have a key, its type and its name with a space between.",
+                "description": "The key of the target. Where the analysis found none, the key a component of its type and name would have, or where the name cannot have a key, its type and its name with a space between. A call of a method or a constructor that a class does not declare (decision record 0152): the key of the class, a space, the method in small letters or `new`, a slash and the number of arguments.",
                 "type": "string"
               },
               "kind": {

@@ -619,6 +619,15 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
                 full: options.full,
                 crossCheck: options.crossCheck,
                 onProgress: options.onProgress,
+                // A step on the lock that Windows refused, and a lock that could not be given back, go to the log.
+                lock: {
+                  refused: (refusals) => {
+                    workspaceLogger(paths).warn('snapshot.lock.refused', { source: name, ...refusals });
+                  },
+                  left: (code) => {
+                    workspaceLogger(paths).warn('snapshot.lock.left', { source: name, code });
+                  },
+                },
               });
         const { id, status, files, commit } = taken.snapshot;
         workspaceLogger(paths).info('snapshot.taken', { source: name, snapshot: id, status, files, commit });

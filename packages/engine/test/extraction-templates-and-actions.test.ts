@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
+import type { ObjectDescription } from '../src/sources/describe.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
 import { key, Source, told, xml } from './helpers/written-source.ts';
 
@@ -49,8 +50,12 @@ const project = (): Source => {
   return source;
 };
 
-const analysed = async (source: Source): Promise<SourceAnalysis> =>
-  analyseSource(source.tree, (await resolveComponents(source.tree, [''])).components);
+const analysed = async (source: Source, descriptions?: readonly ObjectDescription[]): Promise<SourceAnalysis> =>
+  analyseSource(
+    source.tree,
+    (await resolveComponents(source.tree, [''])).components,
+    descriptions === undefined ? {} : { descriptions },
+  );
 
 /** The issues of an analysis, as `severity CODE component message`. */
 const issuesOf = (analysis: SourceAnalysis): string[] =>
@@ -173,7 +178,7 @@ describe('an email template', () => {
     });
   });
 
-  it('of the Lightning kind names the sender, the org and the related record, and does not follow the recipient', async () => {
+  it('of the Lightning kind names the sender, the org and the related record, and does not follow a field of the recipient nothing defines', async () => {
     const analysis = await analysed(
       withTemplate(
         [
@@ -210,6 +215,94 @@ describe('an email template', () => {
       ),
     );
     expect(told(sample, TEMPLATE)).toEqual(['1:11 reads CustomField:user.email [Email] external merge-field']);
+  });
+
+  it('of the Lightning kind reads a field of its recipient on each of a contact, a lead and a user that has it', async () => {
+    const body = [
+      '{{{Recipient.Wick__c}}} {{{Recipient.Glimmer__c}}} {{{Recipient.Taper__c}}}',
+      '{{{Recipient.Id}}} {{{Recipient.Account.Name}}} {!Recipient.Wick__c}',
+    ].join('\n');
+    const source = withTemplate(
+      ['<name>Overdue</name>', '<type>custom</type>', '<uiType>SFX</uiType>'],
+      body,
+      (one) => {
+        one.field('Contact', 'Wick__c', '<type>Text</type>');
+        one.field('User', 'Wick__c', '<type>Text</type>');
+      },
+    );
+    // The org describes the lead with a field that no file of the snapshot defines.
+    const descriptions: ObjectDescription[] = [
+      {
+        name: 'Lead',
+        fields: [{ name: 'Glimmer__c', type: 'string', referenceTo: [], relationshipName: null }],
+        childRelationships: [],
+      },
+    ];
+    const analysis = await analysed(source, descriptions);
+    expect(told(analysis, TEMPLATE)).toEqual([
+      '1:14 reads CustomField:contact.wick__c [Wick__c] resolved merge-field',
+      '1:14 reads CustomField:user.wick__c [Wick__c] resolved merge-field',
+      '1:38 reads CustomField:lead.glimmer__c [Glimmer__c] external merge-field',
+      '2:61 reads CustomField:contact.wick__c [Wick__c] resolved merge-field',
+      '2:61 reads CustomField:user.wick__c [Wick__c] resolved merge-field',
+    ]);
+    const tiers = analysis.components.find((one) => one.key === TEMPLATE)?.references.map((one) => one.confidence);
+    expect(new Set(tiers)).toEqual(new Set(['possible']));
+    // A field none of the three defines, and a path through a relationship of the recipient, are not followed.
+    expect(issuesOf(analysis)).toEqual([
+      `warning PATH_NOT_FOLLOWED ${TEMPLATE} ${BODY}, line 1: it is not known which object "Recipient" holds, so "Taper__c" after it was not followed.`,
+      `warning PATH_NOT_FOLLOWED ${TEMPLATE} ${BODY}, line 2: it is not known which object "Recipient" holds, so "Account.Name" after it was not followed.`,
+    ]);
+
+    // Without the description, the lead defines no such field either, and it is not followed.
+    const withoutDescriptions = await analysed(source);
+    expect(told(withoutDescriptions, TEMPLATE)).not.toContain(
+      '1:38 reads CustomField:lead.glimmer__c [Glimmer__c] external merge-field',
+    );
+    expect(issuesOf(withoutDescriptions)).toContain(
+      `warning PATH_NOT_FOLLOWED ${TEMPLATE} ${BODY}, line 1: it is not known which object "Recipient" holds, so "Glimmer__c" after it was not followed.`,
+    );
+  });
+
+  it('of the Lightning kind still says it did not follow a field of its recipient that an object may have unseen', async () => {
+    // A standard field: a file defines it on the contact, and the lead and the user have it in every org.
+    const body = '{{{recipient.TITLE}}} {!IF(ISPICKVAL(Recipient.Wick__c, "Lit"), 1, 2)}';
+    const source = withTemplate(
+      ['<name>Overdue</name>', '<type>custom</type>', '<uiType>SFX</uiType>'],
+      body,
+      (one) => {
+        one.field('Contact', 'Title', '<type>Text</type>');
+        one.field('Contact', 'Wick__c', '<type>Picklist</type>');
+      },
+    );
+    const fromFiles = await analysed(source);
+    expect(told(fromFiles, TEMPLATE)).toEqual([
+      '1:14 reads CustomField:contact.title [TITLE] resolved merge-field',
+      '1:48 reads CustomField:contact.wick__c [Wick__c] resolved merge-field',
+    ]);
+    // The value of the picklist the formula compares the field with stays with the reference, as of any field.
+    const wick = fromFiles.components
+      .find((one) => one.key === TEMPLATE)
+      ?.references.find((one) => one.to === 'CustomField:contact.wick__c');
+    expect(wick?.attrs).toEqual({ via: 'merge-field', value: 'Lit' });
+    // The custom field of no package is on the lead and the user only by a file, which the snapshot does not hold.
+    expect(issuesOf(fromFiles)).toEqual([
+      `warning PATH_NOT_FOLLOWED ${TEMPLATE} ${BODY}, line 1: it is not known which object "recipient" holds, so "TITLE" after it was not followed.`,
+    ]);
+
+    // Where the org described the lead and the user, their descriptions say which has the field.
+    const described = (name: string, fields: readonly string[]): ObjectDescription => ({
+      name,
+      fields: fields.map((field) => ({ name: field, type: 'string', referenceTo: [], relationshipName: null })),
+      childRelationships: [],
+    });
+    const fromOrg = await analysed(source, [described('Lead', ['Title']), described('User', ['Email'])]);
+    expect(told(fromOrg, TEMPLATE)).toEqual([
+      '1:14 reads CustomField:contact.title [TITLE] resolved merge-field',
+      '1:14 reads CustomField:lead.title [TITLE] external merge-field',
+      '1:48 reads CustomField:contact.wick__c [Wick__c] resolved merge-field',
+    ]);
+    expect(issuesOf(fromOrg)).toEqual([]);
   });
 
   it('of the Visualforce kind takes the objects of the records from the attributes of its markup', async () => {
@@ -259,6 +352,85 @@ describe('an email template', () => {
       `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 1: a merge field holds "Invoice__c.Amount__c", and the template knows no "Invoice__c". It is not read.`,
       `warning PATH_NOT_FOLLOWED ${TEMPLATE} ${BODY}, line 1: it is not known which object "relatedTo" holds, so "Amount__c" after it was not followed.`,
     ]);
+  });
+
+  it('of the Visualforce kind refers to each Visualforce component of the project its markup holds as a tag', async () => {
+    const markup = [
+      '<messaging:emailTemplate subject="Overdue" relatedToType="Invoice__c">',
+      '<messaging:htmlEmailBody><c:Lantern invoice="{!relatedTo.Id}"/> <C:Wick/><apex:outputText value="1"/>',
+      '<messaging:attachment filename="a.txt">x</messaging:attachment><glimmer:Taper/><c:9Beacon/>',
+      '</messaging:htmlEmailBody>',
+      '</messaging:emailTemplate>',
+    ].join('\n');
+    const withComponent = (source: Source): void => {
+      source.file('components/Lantern.component', '<apex:component>\n<p>Lines</p>\n</apex:component>\n');
+      source.file('components/Lantern.component-meta.xml', xml('ApexComponent', '<apiVersion>65.0</apiVersion>'));
+    };
+    const analysis = await analysed(
+      withTemplate(['<name>Overdue</name>', '<type>visualforce</type>'], markup, withComponent),
+    );
+    // A tag of the namespace `c`, in any case, names a component of the project, which is unresolved where the
+    // snapshot does not hold it. A tag of a namespace of Salesforce names nothing of the project.
+    expect(told(analysis, TEMPLATE)).toEqual([
+      '1:59 references CustomObject:invoice__c [Invoice__c] resolved object',
+      '2:29 references ApexComponent:lantern [Lantern] resolved tag',
+      '2:68 references null [Wick] unresolved tag',
+    ]);
+    // A tag of another namespace names a component of a package, and one of a name of a form not known here names
+    // nothing that is known.
+    expect(issuesOf(analysis)).toEqual([
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 3: the markup holds "glimmer:Taper", a tag of a namespace or of a form that is not known here, so the Visualforce component it names is not known. It is not read.`,
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 3: the markup holds "c:9Beacon", a tag of a namespace or of a form that is not known here, so the Visualforce component it names is not known. It is not read.`,
+    ]);
+
+    // The name of a component is read in any case, its end tag names it no more, and a tag in a comment or in the
+    // value of an attribute is no tag.
+    const more = await analysed(
+      withTemplate(
+        ['<name>Overdue</name>', '<type>visualforce</type>'],
+        [
+          '<messaging:emailTemplate subject="Lines of <c:Wick/>">',
+          '<C:LANTERN invoice="{!relatedTo.Id}"></C:LANTERN> <!-- <c:Wick/> -->',
+          '</messaging:emailTemplate>',
+        ].join('\n'),
+        withComponent,
+      ),
+    );
+    expect(told(more, TEMPLATE)).toEqual(['2:4 references ApexComponent:lantern [LANTERN] resolved tag']);
+    expect(issuesOf(more)).toEqual([]);
+
+    // Where the markup cannot be read on, in a comment, a tag or a section of CDATA that is not closed, a tag after that
+    // place is not read, and the warning shows the line where it starts. The merge fields are read whole.
+    const notClosed = async (body: string): Promise<Awaited<ReturnType<typeof analysed>>> =>
+      analysed(withTemplate(['<name>Overdue</name>', '<type>visualforce</type>'], body, withComponent));
+    const comment = await notClosed(
+      '<messaging:emailTemplate subject="Overdue" relatedToType="Invoice__c">\n<c:Lantern/> <!-- not closed\n<c:Wick/> {!relatedTo.Name}',
+    );
+    expect(told(comment, TEMPLATE)).toEqual([
+      '1:59 references CustomObject:invoice__c [Invoice__c] resolved object',
+      '2:4 references ApexComponent:lantern [Lantern] resolved tag',
+      '3:23 reads CustomField:invoice__c.name [Name] external merge-field',
+    ]);
+    expect(issuesOf(comment)).toEqual([
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 2: the markup holds "<!-- not closed", which starts a comment that is not closed, so the markup is not read after it. A Visualforce component a tag there names is not known.`,
+    ]);
+    const tag = await notClosed('<messaging:emailTemplate subject="Overdue">\n<c:Lantern/> <c:Wick title="x');
+    expect(told(tag, TEMPLATE)).toEqual(['2:4 references ApexComponent:lantern [Lantern] resolved tag']);
+    expect(issuesOf(tag)).toEqual([
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 2: the markup holds "<c:Wick title="x", which starts a tag that is not closed, so the markup is not read after it. A Visualforce component a tag there names is not known.`,
+    ]);
+    const section = await notClosed('<messaging:emailTemplate subject="Overdue">\n<c:Lantern/> <![CDATA[ <c:Wick/>');
+    expect(told(section, TEMPLATE)).toEqual(['2:4 references ApexComponent:lantern [Lantern] resolved tag']);
+    expect(issuesOf(section)).toEqual([
+      `warning NAME_NOT_READ ${TEMPLATE} ${BODY}, line 2: the markup holds "<![CDATA[ <c:Wick/>", which starts a section of CDATA that is not closed, so the markup is not read after it. A Visualforce component a tag there names is not known.`,
+    ]);
+
+    // The body of a template of another kind is no markup: a tag in it names nothing.
+    const html = await analysed(
+      withTemplate(['<name>Overdue</name>', '<type>html</type>'], '<p><c:Lantern/></p>', withComponent),
+    );
+    expect(told(html, TEMPLATE)).toEqual([]);
+    expect(issuesOf(html)).toEqual([]);
   });
 
   it('places a merge field of the body after a byte order mark and over lines that end in CRLF', async () => {
@@ -819,5 +991,39 @@ describe('a quick action', () => {
     expect(await opened('Invoice__c.Print', 'page', 'InvoicePrint', 'VisualforcePage')).toEqual([
       '4:11 references null [InvoicePrint] unresolved action',
     ]);
+  });
+
+  it('names the static resource it shows as its icon', async () => {
+    const source = withAction('Invoice__c.Recalculate', [
+      '<icon>Lamp</icon>',
+      '<label>Recalculate</label>',
+      '<type>Flow</type>',
+    ]);
+    source.file('staticresources/Lamp.resource', 'GIF89a');
+    source.file(
+      'staticresources/Lamp.resource-meta.xml',
+      xml('StaticResource', '<cacheControl>Public</cacheControl>', '<contentType>image/gif</contentType>'),
+    );
+    const analysis = await analysed(source);
+    const ACTION = key('QuickAction', 'Invoice__c.Recalculate');
+    expect(told(analysis, ACTION)).toEqual(['3:11 references StaticResource:lamp [Lamp] resolved icon']);
+    const [icon] = analysis.components.find((one) => one.key === ACTION)?.references ?? [];
+    expect([icon?.confidence, icon?.origin]).toEqual(['confirmed', 'parser:xml']);
+    expect(issuesOf(analysis)).toEqual([]);
+  });
+
+  it('names a static resource the project does not hold by its icon, and nothing by an icon of another form', async () => {
+    const ACTION = key('QuickAction', 'Invoice__c.Recalculate');
+    const missing = await analysed(withAction('Invoice__c.Recalculate', ['<icon>Lamp</icon>', '<type>Flow</type>']));
+    expect(told(missing, ACTION)).toEqual(['3:11 references null [Lamp] unresolved icon']);
+    expect(issuesOf(missing)).toEqual([]);
+
+    // The value of an icon of another form names no static resource the reader knows, and says nothing.
+    for (const value of ['Icons/Lamp.png', 'Lamp.png', '$Resource.Lamp', 'a lamp']) {
+      const other = await analysed(
+        withAction('Invoice__c.Recalculate', [`<icon>${value}</icon>`, '<type>Flow</type>']),
+      );
+      expect([value, told(other, ACTION), issuesOf(other)]).toEqual([value, [], []]);
+    }
   });
 });

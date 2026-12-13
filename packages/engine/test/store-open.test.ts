@@ -712,7 +712,9 @@ describe.each(DRIVERS)('openStore with $name', (driver) => {
         'snapshot_flow_version',
         'snapshot_issue',
         'snapshot_object_description',
+        'snapshot_object_list',
         'snapshot_origin_coverage',
+        'snapshot_resolution',
         'snapshot_type_coverage',
         'source',
         // Kept by SQLite for the tables whose ids are never used twice.

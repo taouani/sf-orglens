@@ -19,6 +19,7 @@
 import type { JsonValue } from '../core/errors.ts';
 import { buildKey, parentKey, parseKey, type ComponentKey } from '../core/keys.ts';
 import type { AnalysedComponent, AnalysisIssue } from '../extraction/analysed.ts';
+import { NO_METADATA_OBJECTS } from '../extraction/model.ts';
 import type { DependencyEnd, DependencyRow, FlowVersionIds } from '../sources/dependency-api.ts';
 import type { ListedId } from '../store/dependencies.ts';
 
@@ -49,6 +50,7 @@ export type NotReportedReason =
   | 'name-in-text'
   | 'global-variable'
   | 'action-override'
+  | 'application-tab'
   | 'report-type'
   | 'quick-action'
   | 'credential'
@@ -97,12 +99,47 @@ export interface CrossCheck {
    */
   readonly notRead: readonly CrossCheckPair[];
   /**
-   * Pairs Salesforce reports and the analysis lacks, to a type of Apex that holds no metadata, named as an object,
-   * sorted: `AggregateResult`, the type of the rows of a query with an aggregate function. The analysis gives nothing
-   * for it on purpose: it is no object the analysis knows (decision record 0087). They are no issue of the analysis
-   * (decision record 0110).
+   * Pairs Salesforce reports and the analysis lacks, to a type that holds no metadata, named as an object, sorted:
+   * `AggregateResult`, the type of the rows of a query with an aggregate function, and `Name`, the object of the record
+   * a relationship of several objects leads to. The analysis gives nothing for them on purpose: they are no objects the
+   * analysis knows (decision record 0087). They are no issue of the analysis (decision records 0110 and 0166).
    */
   readonly noMetadata: readonly CrossCheckPair[];
+  /**
+   * Pairs Salesforce reports and the analysis lacks, from a flow to an object, where the flow refers to a lookup or
+   * master-detail field that the analysis has leading to that object (`via` `lookup`), sorted. A flow that names a field
+   * of the object has its pair covered by that part already. The analysis has the reference to the field, and the field
+   * refers to the object, so an answer about what refers to the object holds the flow behind the field. They are no
+   * issue of the analysis (decision record 0159).
+   */
+  readonly throughLookup: readonly CrossCheckPair[];
+  /**
+   * Pairs Salesforce reports and the analysis lacks, from an object to a page or a component that overrides an action of
+   * it, where an application of the snapshot assigns it in an override of an action of that object, sorted: the
+   * Lightning page of its records, most of the time. The analysis has a reference from the application to the page and
+   * one to the object (`via` `action-override`), so an answer about the page holds the application, and so does one
+   * about the object. They are no issue of the analysis (decision record 0160).
+   */
+  readonly byApplication: readonly CrossCheckPair[];
+  /**
+   * Pairs Salesforce reports and the analysis lacks, from a class or a trigger to a field of an object, where Salesforce
+   * reports a pair from the same class or trigger to `AggregateResult`, and the analysis has from it references of a
+   * query to that object, to a lookup field of it that leads to another object, and to a field of the same name of that
+   * other object, sorted. Salesforce reports a field of the object of a query with an aggregate function where the query
+   * names a field of that name through a relationship, such as `Invoice__r.Status__c` of a line, as run 58 of "Live org"
+   * showed, and the code does not read it. They are no issue of the analysis (decision record 0172).
+   */
+  readonly ofAggregate: readonly CrossCheckPair[];
+  /**
+   * Pairs Salesforce reports and the analysis lacks, from a class or a trigger to an object, where the analysis of the
+   * class or the trigger did not follow a relationship because it does not know which object the relationship leads to
+   * (a `PATH_NOT_FOLLOWED` of a relationship), sorted: `AuthSession.LoginHistory.Application` of a query, where no file
+   * or description says where `LoginHistory` leads. The object can be the one at the end of the relationship. Had the
+   * analysis known it, it would have a reference to a field of the object, and the pair would be covered by that part.
+   * They are no error of the analysis: each is a warning, which bears on an answer that holds an end of it
+   * (`crossCheckIssues`, decision record 0183).
+   */
+  readonly notFollowed: readonly CrossCheckPair[];
   /**
    * Pairs the analysis has, of a kind the API is known to report, for which no row was compared, sorted. Either
    * the analysis found a reference that is none, or the API left one out, or the row is one that is missing or
@@ -135,6 +172,12 @@ export interface CrossCheckInput {
    * `FLOW_NEWER_VERSION` says. Of any other flow it holds the version that came for its name, the latest.
    */
   readonly newerVersions: readonly string[];
+  /**
+   * The classes and the triggers whose analysis did not follow a relationship because it does not know which object
+   * the relationship leads to: the components of the warnings `PATH_NOT_FOLLOWED` that name a relationship and are not
+   * of a text, as whole components (`relationshipsNotFollowed`, decision record 0183). None where it is left out.
+   */
+  readonly notFollowed?: readonly string[];
 }
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -387,6 +430,15 @@ function notReported(
     const global = typeOf(to) === 'CustomPermission' || (parent !== undefined && isSetting(parent));
     return global && only(found.vias, 'formula') ? 'global-variable' : null;
   }
+  // Of an application, the test org reported no row to a tab in run 48 of "Live org", though the application of the
+  // fixture project shows the tab of the invoice. What else it reports of an application was not measured: the utility
+  // bar, the logo and the field of a mapping of a console are compared. An override is counted as one of an object is,
+  // below: the Lightning page it assigns is compared, and a Visualforce page, a Lightning component or an s-control,
+  // the object and the record type it is for are counted with the reason `action-override` (decision record 0160).
+  if (type === 'CustomApplication') {
+    if (typeOf(to) === 'CustomTab') return 'application-tab';
+    if (found.vias.has('utility-bar') || found.vias.has('logo') || found.vias.has('console-field')) return null;
+  }
   if (type === 'ValidationRule' && from.attrs?.['active'] === false) return 'inactive-rule';
   // Of a file of workflow rules, the test org reports the custom fields the formula of a field update reads, and
   // nothing else: not what a rule reads or starts, not what an alert, an outbound message or a task names, not the
@@ -406,7 +458,8 @@ function notReported(
   // of. Of a report type it reports nothing. Of a quick action it reports the object it creates records of and the
   // field `targetParentField`, which is `assignment` as a field a predefined value sets is, and the object was
   // measured for one action of one kind: a pair of a quick action without a row is counted and not listed too
-  // (decision record 0077).
+  // (decision record 0077). A large org of the maintainer's own choosing reported the static resource of its icon
+  // (decision record 0166).
   if (type === 'EmailTemplate') return null;
   if (type === 'ReportType') return 'report-type';
   if (type === 'QuickAction') return 'quick-action';
@@ -435,6 +488,12 @@ function notReported(
 const pairId = (from: string, to: string): string => `${from}\u0000${to}`;
 
 /**
+ * The types an override of an application names besides the page or component it assigns: the object and the record
+ * type it is for (decision record 0160).
+ */
+const NOT_A_PAGE: ReadonlySet<string> = new Set(['CustomObject', 'RecordType']);
+
+/**
  * True for a pair that an expression can give, which this version does not read, and that nothing it reads gives
  * (decision records 0095 and 0096): from a page to a field, which only a merge field names, or to an object, which a
  * merge field names as well as the standard controller does; and from an Aura component to a field, which the path
@@ -447,13 +506,44 @@ const expressionOf = ({ from, to }: CrossCheckPair): boolean =>
 
 /**
  * The objects Salesforce reports that hold no metadata, as keys: `AggregateResult`, which Apex names as the type of the
- * rows of a query with an aggregate function. The test org reports a pair to it from each class of the fixture project
- * that names it, as the author reads the public log of run 37 of "Live org" (decision record 0110).
+ * rows of a query with an aggregate function, and `Name`, the object of the record that a relationship of several
+ * objects, such as `Owner`, leads to in a query. The test org reports a pair to `AggregateResult` from each class of
+ * the fixture project that names it, as the author reads the public log of run 37 of "Live org" (decision record 0110).
+ * A large org of the maintainer's own choosing reported a pair to `Name` from three classes, two of which read
+ * `Owner.Name` of an object that a queue can own in a query (decision record 0166).
  */
-const NO_METADATA: ReadonlySet<string> = new Set([buildKey({ type: 'CustomObject', fullName: 'AggregateResult' })]);
+const NO_METADATA: ReadonlySet<string> = new Set(
+  NO_METADATA_OBJECTS.map((fullName) => buildKey({ type: 'CustomObject', fullName })),
+);
 
 /** True for the key of an object Salesforce reports that holds no metadata (decision record 0110). */
 export const holdsNoMetadata = (key: string): boolean => NO_METADATA.has(key);
+
+/** The types whose code is Apex. */
+const APEX_TYPES: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
+
+/** The key of `AggregateResult`, the type of the rows of a query with an aggregate function. */
+const AGGREGATE = buildKey({ type: 'CustomObject', fullName: 'AggregateResult' });
+
+/** The name of a field without its object, from its key: `status__c` of `CustomField:invoice_line__c.status__c`. */
+const fieldOf = (key: string): string => key.slice(key.lastIndexOf('.') + 1);
+
+/**
+ * The components, as whole components, of the warnings `PATH_NOT_FOLLOWED` that name a relationship: the analysis does
+ * not know which object the relationship leads to. A row names a class, not a member of it (decision record 0183). A
+ * path that a text names is left out: the Dependency API reports no name that only a text holds (decision record
+ * 0100), so such a path cannot be what a row is of.
+ */
+export function relationshipsNotFollowed(issues: readonly AnalysisIssue[]): string[] {
+  const from = new Set<string>();
+  for (const { code, componentKey, details } of issues) {
+    if (code !== 'PATH_NOT_FOLLOWED' || componentKey === null || typeof details?.['relationship'] !== 'string')
+      continue;
+    if (details['via'] === 'text') continue;
+    from.add(whole(componentKey));
+  }
+  return [...from].sort(compare);
+}
 
 /** Compares the rows of the Dependency API with the references of an analysis. */
 export function crossCheck(input: CrossCheckInput): CrossCheck {
@@ -555,6 +645,58 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   const missed: CrossCheckPair[] = [];
   const notRead: CrossCheckPair[] = [];
   const noMetadata: CrossCheckPair[] = [];
+  const throughLookup: CrossCheckPair[] = [];
+  const byApplication: CrossCheckPair[] = [];
+  const ofAggregate: CrossCheckPair[] = [];
+  const notFollowed: CrossCheckPair[] = [];
+  const relationshipsNotFollowed = new Set(input.notFollowed ?? []);
+  /**
+   * The pairs of an object and a page or component that an application assigns to it in an override of an action, as
+   * `pairId`. An application can assign several pages to several objects, and each of its pages is taken with each of
+   * its objects (decision record 0160).
+   */
+  const assigned = new Set<string>();
+  for (const [from, targets] of found) {
+    if (typeOf(from) !== 'CustomApplication') continue;
+    const overriding = [...targets].filter(([, one]) => one.vias.has('action-override')).map(([to]) => to);
+    const objects = overriding.filter((to) => typeOf(to) === 'CustomObject');
+    const pages = overriding.filter((to) => !NOT_A_PAGE.has(typeOf(to)));
+    for (const object of objects) for (const page of pages) assigned.add(pairId(object, page));
+  }
+  /** True where the flow of the pair names a field that leads to the object of the pair (decision record 0159). */
+  const lookupOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean =>
+    typeOf(from) === 'Flow' &&
+    typeOf(to) === 'CustomObject' &&
+    [...(targets?.keys() ?? [])].some(
+      (target) => typeOf(target) === 'CustomField' && found.get(target)?.get(to)?.vias.has('lookup') === true,
+    );
+  /**
+   * True where Salesforce reports a pair from the class or the trigger of the pair to `AggregateResult`, which it does
+   * where the code names the type of the rows of a query with an aggregate function (decision record 0110), and the
+   * analysis has from it references of a query (`via` `soql`) to the object of the field of the pair, to a lookup or
+   * master-detail field of that object whose file says that it leads to another object, and to a field of that other
+   * object of the name of the field of the pair: `Invoice__r.Status__c` of a line (decision record 0172). Rows name a
+   * class, not a member, so the references need not be of one query.
+   */
+  const aggregateOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean => {
+    const type = typeOf(from);
+    if ((type !== 'ApexClass' && type !== 'ApexTrigger') || typeOf(to) !== 'CustomField') return false;
+    if (targets === undefined || !reported.has(pairId(from, AGGREGATE))) return false;
+    const object = parentKey(to as ComponentKey);
+    if (object === undefined || targets.get(object)?.vias.has('soql') !== true) return false;
+    const field = fieldOf(to);
+    const queried = [...targets].filter(([target, one]) => typeOf(target) === 'CustomField' && one.vias.has('soql'));
+    // The objects the lookup fields of the object that the code reads in a query lead to.
+    const across = new Set<string>();
+    for (const [lookup] of queried) {
+      if (parentKey(lookup as ComponentKey) !== object) continue;
+      for (const [leadsTo, one] of found.get(lookup) ?? []) if (one.vias.has('lookup')) across.add(leadsTo);
+    }
+    return queried.some(([target]) => {
+      const of = parentKey(target as ComponentKey);
+      return of !== undefined && of !== object && across.has(of) && fieldOf(target) === field;
+    });
+  };
   for (const pair of reported.values()) {
     const targets = found.get(pair.from);
     if (targets?.has(pair.to) === true) {
@@ -568,6 +710,18 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       notRead.push(pair);
     } else if (holdsNoMetadata(pair.to)) {
       noMetadata.push(pair);
+    } else if (lookupOf(pair, targets)) {
+      throughLookup.push(pair);
+    } else if (typeOf(pair.from) === 'CustomObject' && assigned.has(pairId(pair.from, pair.to))) {
+      byApplication.push(pair);
+    } else if (aggregateOf(pair, targets)) {
+      ofAggregate.push(pair);
+    } else if (
+      APEX_TYPES.has(typeOf(pair.from)) &&
+      typeOf(pair.to) === 'CustomObject' &&
+      relationshipsNotFollowed.has(pair.from)
+    ) {
+      notFollowed.push(pair);
     } else {
       missed.push(pair);
     }
@@ -601,6 +755,10 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     missed: missed.sort(byPair),
     notRead: notRead.sort(byPair),
     noMetadata: noMetadata.sort(byPair),
+    throughLookup: throughLookup.sort(byPair),
+    byApplication: byApplication.sort(byPair),
+    ofAggregate: ofAggregate.sort(byPair),
+    notFollowed: notFollowed.sort(byPair),
     onlyOrgLens: onlyOrgLens.sort(byPair),
     notReported: [...reasons].sort(([a], [b]) => compare(a, b)).map(([reason, pairs]) => ({ reason, pairs })),
   };
@@ -608,11 +766,12 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
 
 /**
  * The issues of an analysis that a comparison gives, one for every pair that was missed: an error where the pair is
- * from a type of `read`, the types an answer counts as analysed, and a warning otherwise.
+ * from a type of `read`, the types an answer counts as analysed, and a warning otherwise. A pair counted apart behind a
+ * relationship that was not followed is a warning too (decision record 0183).
  */
 export function crossCheckIssues(result: CrossCheck, read: readonly string[]): AnalysisIssue[] {
   const counted = new Set(read);
-  return result.missed.map(({ from, to }) => {
+  const missed = result.missed.map(({ from, to }): AnalysisIssue => {
     const type = typeOf(from);
     // An answer names a type it reads only in part among those it does not cover, where what is not read of it can
     // name what the answer is about. A pair it lacks from such a type is a warning, which bears only on an answer that
@@ -626,4 +785,14 @@ export function crossCheckIssues(result: CrossCheck, read: readonly string[]): A
       details: { from, to, origin: 'dependency-api' } satisfies Record<string, JsonValue>,
     };
   });
+  // The object can be the one at the end of a relationship the analysis did not follow, or one the analysis missed.
+  // An answer that holds an end of the pair is told so, as by a pair missed from a type read in part.
+  const notFollowed = result.notFollowed.map(({ from, to }): AnalysisIssue => ({
+    severity: 'warning',
+    code: 'REFERENCE_MISSED',
+    message: `Salesforce reports that ${from} refers to ${to}, and the analysis found no such reference. The analysis of ${from} did not follow a relationship whose end it does not know, which can lead to ${to}.`,
+    componentKey: from,
+    details: { from, to, origin: 'dependency-api', apart: 'notFollowed' } satisfies Record<string, JsonValue>,
+  }));
+  return [...missed, ...notFollowed];
 }

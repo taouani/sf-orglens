@@ -1,10 +1,17 @@
 /**
- * The descriptions of the objects of an org that a snapshot holds (decision records 0085 and 0086).
+ * The descriptions of the objects of an org that a snapshot holds, and the list of its objects (decision records
+ * 0085, 0086, 0168 and 0169).
  *
  * They are stored as the reading kept them, beside the snapshot, so that every analysis of the snapshot checks
  * names against the org without the org. They are no references and no components.
  */
-import type { DescribedChild, DescribedField, DescriptionReading, ObjectDescription } from '../sources/describe.ts';
+import type {
+  DescribedChild,
+  DescribedField,
+  DescriptionReading,
+  ObjectDescription,
+  ObjectListReading,
+} from '../sources/describe.ts';
 import type { Store } from './open.ts';
 
 /** How the descriptions were read for a snapshot. */
@@ -133,4 +140,57 @@ export function objectsWithFiles(store: Store, snapshotId: number): string[] {
       snapshotId,
     )
     .map((row) => String(row['full_name']));
+}
+
+/** How the list of the objects of the org was read for a snapshot (decision record 0169). */
+export interface StoredObjectList {
+  readonly state: ObjectListReading['state'];
+  /** When the request was sent, and when the reading ended. UTC, as `Date.prototype.toISOString` writes it. */
+  readonly startedAt: string;
+  readonly readAt: string;
+  readonly requests: number;
+  readonly code: string | null;
+  /** The names of the objects, sorted. Empty where the org gave no list. */
+  readonly objects: readonly string[];
+}
+
+/**
+ * Stores what was read of the list of the objects of the org for a snapshot. What the snapshot held of it before is
+ * replaced. It is called inside a write of the caller, as the other writers of a snapshot are.
+ */
+export function writeObjectList(
+  store: Store,
+  snapshotId: number,
+  reading: ObjectListReading,
+  times: { readonly startedAt: string; readonly readAt: string },
+): void {
+  store.run('DELETE FROM snapshot_object_list WHERE snapshot_id = ?', snapshotId);
+  store.run(
+    `INSERT INTO snapshot_object_list (snapshot_id, state, started_at, read_at, requests, code, objects)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    snapshotId,
+    reading.state,
+    times.startedAt,
+    times.readAt,
+    reading.requests,
+    reading.code,
+    JSON.stringify(reading.state === 'whole' ? reading.objects : []),
+  );
+}
+
+/** How the list of the objects was read for a snapshot, or `undefined` for a snapshot it was not asked for. */
+export function readObjectList(store: Store, snapshotId: number): StoredObjectList | undefined {
+  const row = store.get(
+    'SELECT state, started_at, read_at, requests, code, objects FROM snapshot_object_list WHERE snapshot_id = ?',
+    snapshotId,
+  );
+  if (row === undefined) return undefined;
+  return {
+    state: String(row['state']) === 'whole' ? 'whole' : 'none',
+    startedAt: String(row['started_at']),
+    readAt: String(row['read_at']),
+    requests: Number(row['requests']),
+    code: typeof row['code'] === 'string' ? row['code'] : null,
+    objects: texts(JSON.parse(String(row['objects']))),
+  };
 }

@@ -16,7 +16,7 @@ import type { ObjectDescription } from '../src/sources/describe.ts';
 import { readFolders } from '../src/sources/folder.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
 import { FIXTURES_DIR, loadAnswerKey, ofMetadata, tierInRepository as repositoryTier } from './helpers/answer-key.ts';
-import { ApexSource, viaOf } from './helpers/written-source.ts';
+import { ApexSource, viaOf, xml } from './helpers/written-source.ts';
 
 /** The ways of naming a target that this part of the resolver reads. */
 const VIAS: ReadonlySet<string> = new Set(['field', 'token', 'dml', 'soql', 'sosl', 'call', 'new']);
@@ -56,7 +56,7 @@ describe('the code of the Apex of the fixture project', () => {
   });
 
   it('gives every reference of the key of a field, a variable, a token, DML, a query and a call, at its place, and no other', () => {
-    expect(keyed).toHaveLength(367);
+    expect(keyed).toHaveLength(384);
     expect(keyed.filter((one) => one.stretch)).toEqual([]);
     const found = references.map(idOf).sort();
     expect(keyed.map(idOfKeyed).filter((id) => !found.includes(id))).toEqual([]);
@@ -74,20 +74,20 @@ describe('the code of the Apex of the fixture project', () => {
       .map(idOf)
       .sort();
     const wanted = texts.filter((one) => !one.stretch).map(idOfKeyed);
-    expect(wanted).toHaveLength(50);
+    expect(wanted).toHaveLength(73);
     // Of them, the names that a record of custom metadata and a field set hold (decision record 0092).
-    expect(texts.filter((one) => !one.stretch && ofMetadata(one))).toHaveLength(7);
+    expect(texts.filter((one) => !one.stretch && ofMetadata(one))).toHaveLength(11);
     expect(wanted.filter((id) => !found.includes(id))).toEqual([]);
     const all = new Set(texts.map(idOfKeyed));
     expect(found.filter((id) => !all.has(id))).toEqual([]);
-    // Of what the key calls a stretch, the analysis finds the object of a query whose fields are a list, which it does
-    // not follow, a list constant of another class and a list that the code fills in, and a field of the map of fields
-    // of an object that reaches the line through two variables.
-    expect(texts.filter((one) => one.stretch && found.includes(idOfKeyed(one))).map(idOfKeyed)).toEqual([
+    // The key calls a stretch only the object of a query whose fields are a list, which an analyser that does not
+    // follow the list reports. This one follows a list constant of another class and a list that the code fills in,
+    // and reports their fields instead (decision record 0180).
+    expect(texts.filter((one) => one.stretch).map(idOfKeyed)).toEqual([
       'ApexClass:invoiceselector#method:summaries() force-app/main/default/classes/InvoiceSelector.cls:19:43:reads:CustomObject:invoice__c text possible',
-      'ApexClass:dynamicaccess#method:statusdescribe() force-app/main/default/classes/DynamicAccess.cls:45:44:references:CustomField:invoice__c.status__c text probable',
       'ApexClass:invoicequeries#method:matching(string,string) force-app/main/default/classes/InvoiceQueries.cls:20:72:reads:CustomObject:invoice__c text possible',
     ]);
+    expect(texts.filter((one) => one.stretch && found.includes(idOfKeyed(one)))).toEqual([]);
     expect(new Set(found).size).toBe(found.length);
   });
 
@@ -188,6 +188,7 @@ describe('the resolver of Apex', () => {
   const analysed = (
     write: (source: ApexSource) => void,
     descriptions?: readonly ObjectDescription[],
+    objects?: readonly string[],
   ): SourceAnalysis => {
     const source = new ApexSource();
     source.object('Invoice__c', '<label>Invoice</label>');
@@ -198,6 +199,7 @@ describe('the resolver of Apex', () => {
     return analyseSource(source.tree, source.listed, {
       apex: reader,
       ...(descriptions === undefined ? {} : { descriptions }),
+      ...(objects === undefined ? {} : { objects }),
     });
   };
   const code = (...lines: string[]): string => [...lines, ''].join('\n');
@@ -645,6 +647,70 @@ describe('the resolver of Apex', () => {
     expect(analysis.issues).toEqual([]);
   });
 
+  it('takes a name the org lists for an object, also one the snapshot holds no file of', () => {
+    const write = (source: ApexSource): void => {
+      source.apexClass(
+        'Lit',
+        code(
+          'public class Lit {',
+          '    Lantern held;',
+          '    void m() {',
+          '        List<Lantern> all = [SELECT Name, Wick__c FROM Lantern];',
+          "        Lantern one = new Lantern(Name = 'x');",
+          '        insert new Invoice__Share(ParentId = null);',
+          '        Object tok = Lantern.Name;',
+          "        Lantern.shine('x');",
+          '    }',
+          '}',
+        ),
+      );
+    };
+    const shown = (analysis: SourceAnalysis): string[] =>
+      analysis.components
+        .filter((one) => isApex(one.key))
+        .flatMap((one) => one.references)
+        .map(
+          (one) =>
+            `${String(one.location?.line)}:${String(one.location?.column)} ${one.kind} ${String(one.to)} [${one.toNameRaw}] ${viaOf(one)} ${one.confidence} ${one.resolution}`,
+        );
+    const listed = analysed(write, undefined, ['Account', 'Invoice__Share', 'Invoice__c', 'Lantern']);
+    const inRepository = analysed(write);
+    // An object only the list knows by a name without a suffix is `probable`: Salesforce has classes of some such
+    // names, such as `Site`, and a call of a method on the name is one of such a class, which gives nothing. A share
+    // object the org lists keeps the tier of its syntax.
+    expect(shown(listed)).toEqual([
+      '4:14 uses-type CustomObject:lantern [Lantern] type probable external',
+      '5:9 uses-type CustomObject:lantern [Lantern] type probable external',
+      '5:27 uses-type CustomObject:lantern [Lantern] new probable external',
+      '6:20 uses-type CustomObject:invoice__share [Invoice__Share] new confirmed external',
+      // A standard field of an object no file defines and the org did not describe is not checked, as in a
+      // repository, and a custom name that no file defines is unresolved, as on any object.
+      '4:37 reads CustomField:lantern.name [Name] soql probable external',
+      '4:43 reads null [Wick__c] soql probable unresolved',
+      '4:56 reads CustomObject:lantern [Lantern] soql probable external',
+      '5:35 writes CustomField:lantern.name [Name] field probable external',
+      '6:9 writes CustomObject:invoice__share [Invoice__Share] dml confirmed external',
+      '6:35 writes CustomField:invoice__share.parentid [ParentId] field probable external',
+      '7:22 references CustomObject:lantern [Lantern] token probable external',
+      '7:30 references CustomField:lantern.name [Name] token probable external',
+      '2:5 uses-type CustomObject:lantern [Lantern] type probable external',
+    ]);
+    // Without the list, a name that is no custom one and that nothing else knows is no object: a type or a token of it
+    // gives nothing, and only a query takes it for one, which nothing checks. A share object that no file defines
+    // is not known.
+    expect(shown(inRepository)).toEqual([
+      '6:20 uses-type null [Invoice__Share] new probable unresolved',
+      '4:37 reads CustomField:lantern.name [Name] soql probable external',
+      '4:43 reads null [Wick__c] soql probable unresolved',
+      '4:56 reads CustomObject:lantern [Lantern] soql probable external',
+      '5:35 writes CustomField:lantern.name [Name] field probable external',
+      '6:9 writes null [Invoice__Share] dml probable unresolved',
+      '6:35 writes null [ParentId] field probable unresolved',
+    ]);
+    expect(warned(listed.issues)).toEqual([]);
+    expect(warned(inRepository.issues)).toEqual([]);
+  });
+
   it('checks a name against the descriptions of an org, and warns where a described object lacks it', () => {
     const field = (
       name: string,
@@ -850,6 +916,91 @@ describe('the resolver of Apex', () => {
       'FIELD_NOT_DESCRIBED 4:25 {"object":"Contact","name":"AccountId"}',
       'FIELD_NOT_DESCRIBED 6:24 {"object":"Invoice__c","name":"Partner__c"}',
       'PATH_NOT_FOLLOWED 6:24 {"relationship":"Partner__r","notFollowed":["Name"],"endsAt":"field","origin":"parser:apex"}',
+    ]);
+  });
+
+  it('reads no field for an alias of a query that a row is read by, unless the object has a field of that name', () => {
+    const field = (name: string, type = 'string'): ObjectDescription['fields'][number] => ({
+      name,
+      type,
+      referenceTo: [],
+      relationshipName: null,
+    });
+    const descriptions: ObjectDescription[] = [
+      {
+        name: 'Account',
+        fields: [field('Id', 'id'), field('Name'), field('Industry'), field('Type'), field('CreatedDate', 'datetime')],
+        childRelationships: [],
+      },
+      { name: 'Contact', fields: [field('Id', 'id'), field('AccountId', 'reference')], childRelationships: [] },
+    ];
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Labels',
+        code(
+          'public class Labels {',
+          '    void m() {',
+          '        for (Account a : [SELECT toLabel(Industry) IndustryLabel, FORMAT(CreatedDate) n FROM Account]) {',
+          "            Object l = a.get('IndustryLabel');",
+          "            Object k = a.get('n');",
+          "            Object r = a.get('Rating');",
+          "            Object m = a.get('Name');",
+          "            a.put('n', 'x');",
+          '        }',
+          '        Contact c = [SELECT Id FROM Contact WHERE AccountId IN (SELECT Id FROM Account) LIMIT 1];',
+          "        Object x = c.get('IndustryLabel');",
+          '    }',
+          "    void n(Account b) { Object y = b.get('industrylabel'); }",
+          "    void p(Account d) { Object z = d.get('Industry'); List<Account> q = [SELECT toLabel(Type) Industry FROM Account]; }",
+          '}',
+        ),
+      );
+    }, descriptions);
+    // `IndustryLabel` and `n` are keys of the rows of a query of the account, in any member, and no field of it. A
+    // name that is no alias of a query of the object is a field, as before, also where the description lacks it, and
+    // so is a name `put` writes, which a row does not gain as an alias.
+    expect(said(analysis, TEXT)).toEqual([
+      '6:31 reads null [Rating] text probable unresolved of Account',
+      '7:31 reads CustomField:account.name [Name] text probable external',
+      '8:20 writes null [n] text probable unresolved of Account',
+      '11:27 reads null [IndustryLabel] text probable unresolved of Contact',
+      '14:43 reads CustomField:account.industry [Industry] text probable external',
+    ]);
+    expect(warned(analysis.issues)).toEqual([
+      'FIELD_NOT_DESCRIBED 6:31 {"object":"Account","name":"Rating"}',
+      'FIELD_NOT_DESCRIBED 8:20 {"object":"Account","name":"n"}',
+      'FIELD_NOT_DESCRIBED 11:27 {"object":"Contact","name":"IndustryLabel"}',
+    ]);
+  });
+
+  it('takes the aliases of subqueries of the select list and of bound queries, and not those of aggregate rows', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Rows',
+        code(
+          'public class Rows {',
+          '    void m(Account a, Contact c, Account b, Case k, Contact d) {',
+          '        List<AggregateResult> rows = [SELECT MAX(AnnualRevenue) AnnualRevenue FROM Account];',
+          "        Object r = a.get('AnnualRevenue');",
+          '        List<Account> l = [SELECT Id, (SELECT toLabel(LeadSource) SourceLabel FROM Contacts) FROM Account];',
+          "        Object s = c.get('SourceLabel');",
+          "        List<List<SObject>> f = [FIND 'x' RETURNING Contact(Id WHERE AccountId = :[SELECT Id, toLabel(Rating) RatingLabel FROM Account LIMIT 1].Id)];",
+          "        Object t = b.get('RatingLabel');",
+          '        List<Account> g = [SELECT Id, (SELECT Id, (SELECT toLabel(Status) CaseLabel FROM Cases) FROM Contacts) FROM Account];',
+          "        Object u = k.get('CaseLabel');",
+          '        List<Account> h = [SELECT Id FROM Account WHERE Id = :[SELECT Id, toLabel(Salutation) SalutationLabel FROM Contact LIMIT 1].AccountId];',
+          "        Object v = d.get('SalutationLabel');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    // A row of a query with an aggregate function is no record of its object, so its alias does not hide the field
+    // that `get` of an account reads, which nothing here knows. The alias of a subquery counts for the object its child
+    // relationship leads to, the contact and the case below it, and that of a query a search or a query binds for its
+    // object.
+    expect(said(analysis, TEXT)).toEqual([
+      '4:27 reads CustomField:account.annualrevenue [AnnualRevenue] text probable external',
     ]);
   });
 
@@ -1217,8 +1368,16 @@ describe('the resolver of Apex', () => {
       .filter((one) => one.kind === 'calls')
       .map((one) => {
         const method = one.attrs?.['method'];
+        const missing = one.attrs?.['class'];
+        const count = one.attrs?.['arguments'];
         const at = `${String(one.location?.line)}:${String(one.location?.column)}`;
-        return `${one.from} ${at} ${String(one.to)} ${viaOf(one)} ${one.confidence}${typeof method === 'string' ? ` ${method}` : ''}`;
+        // A call of a method or a constructor a class of the snapshot does not declare names the class and the number
+        // of its arguments (decision record 0152).
+        const of =
+          typeof missing === 'string'
+            ? ` of ${missing} with ${typeof count === 'number' ? String(count) : '?'} ${one.resolution} [${one.toNameRaw}]${one.attrs?.['outside'] === true ? ' outside' : ''}`
+            : '';
+        return `${one.from} ${at} ${String(one.to)} ${viaOf(one)} ${one.confidence}${typeof method === 'string' ? ` ${method}` : ''}${of}`;
       });
 
   it('calls the method that the name, the number and the types of the arguments choose', () => {
@@ -1625,6 +1784,83 @@ describe('the resolver of Apex', () => {
     expect(analysis.issues).toEqual([]);
   });
 
+  it('refers to the DataWeave resource a new makes the script of, and to the sharing reason a token names (decision record 0183)', () => {
+    const analysis = analysed((source) => {
+      const script = source.file('dw/Lantern.dwl', '%dw 2.0\noutput application/json\n---\npayload\n');
+      const meta = source.file('dw/Lantern.dwl-meta.xml', xml('DataWeaveResource', '<apiVersion>65.0</apiVersion>'));
+      source.listed.push({ type: 'DataWeaveResource', fullName: 'Lantern', files: [meta, script] });
+      const reason = source.file(
+        'objects/Invoice__c/sharingReasons/Keeper__c.sharingReason-meta.xml',
+        xml('SharingReason', '<label>Keeper</label>'),
+      );
+      source.listed.push({ type: 'SharingReason', fullName: 'Invoice__c.Keeper__c', files: [reason] });
+      source.apexClass(
+        'Lights',
+        code(
+          'public class Lights {',
+          '    public static Object run() {',
+          '        DataWeave.Script one = new DataWeaveScriptResource.Lantern();',
+          '        DataWeave.Script two = new dataweavescriptresource.Wick();',
+          '        return one.execute(new Map<String, Object>()).getValue();',
+          '    }',
+          '    public static Invoice__Share share(Id invoice, Id user) {',
+          '        Invoice__Share given = new Invoice__Share(ParentId = invoice, UserOrGroupId = user);',
+          '        given.RowCause = Schema.Invoice__Share.RowCause.Keeper__c;',
+          '        Object manual = Invoice__Share.RowCause.Manual;',
+          '        Object other = Invoice__Share.RowCause.Wick__c;',
+          '        Object packaged = ns__Invoice__Share.RowCause.ns__Keeper__c;',
+          '        Object standard = AccountShare.RowCause.Wick__c;',
+          '        return given;',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const ours = said(analysis).filter(
+      (line) => / (?:new|token) /.test(line) && !/\[(?:ns__)?Invoice__Share\]/.test(line),
+    );
+    expect(ours).toEqual([
+      // The script of a resource is a type Salesforce makes for it, which it checks when it saves the code. The
+      // reference stands where the name of the resource does.
+      '3:60 references DataWeaveResource:lantern [Lantern] new confirmed resolved',
+      '4:60 references null [Wick] new probable unresolved',
+      // `RowCause` is a field of the share, which no file defines.
+      '9:48 references null [RowCause] token probable unresolved of Invoice__Share',
+      '9:57 references SharingReason:invoice__c.keeper__c [Keeper__c] token confirmed resolved',
+      // A reason of Salesforce, such as `Manual`, is no component.
+      '10:40 references null [RowCause] token probable unresolved of Invoice__Share',
+      '11:39 references null [RowCause] token probable unresolved of Invoice__Share',
+      '11:48 references null [Wick__c] token probable unresolved',
+      // A share and a reason of a package are of the package.
+      '12:46 references CustomField:ns__invoice__share.rowcause [RowCause] token probable external',
+      '12:55 references SharingReason:ns__invoice__c.ns__keeper__c [ns__Keeper__c] token probable external',
+      // The share of a standard object, `AccountShare`, gives no sharing reason.
+    ]);
+  });
+
+  it('takes a new of an inner class of a class of the snapshot named DataWeaveScriptResource for that class', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'DataWeaveScriptResource',
+        code('public class DataWeaveScriptResource {', '    public class Lantern {}', '}'),
+      );
+      source.apexClass(
+        'Lights',
+        code(
+          'public class Lights {',
+          '    public static Object run() {',
+          '        return new DataWeaveScriptResource.Lantern();',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    // The class of the snapshot comes first, as for any type: no DataWeave resource.
+    expect(said(analysis).filter((line) => line.includes(' new '))).toEqual([
+      '3:20 calls ApexClass:dataweavescriptresource#inner:lantern [DataWeaveScriptResource.Lantern] new confirmed resolved',
+    ]);
+  });
+
   it('refers to a custom label and a Visualforce page the code names, also of a package, unless the code hides them', () => {
     const analysis = analysed((source) => {
       source.labels('Overdue_Notice');
@@ -1652,6 +1888,10 @@ describe('the resolver of Apex', () => {
           '}',
         ),
       );
+      source.apexClass(
+        'Texts',
+        code('public class Texts {', "    static String m() { return Label.get('c', 'Overdue_Notice'); }", '}'),
+      );
     });
     expect(said(analysis)).toEqual([
       // A page is a `PageReference` to it, which the code names as it is, also with the prefix of a package.
@@ -1670,10 +1910,12 @@ describe('the resolver of Apex', () => {
       '6:54 references CustomLabel:overdue_notice [c.Overdue_Notice] token confirmed resolved',
       '6:79 references CustomLabel:overdue_notice [Overdue_Notice] token confirmed resolved',
     ]);
+    // `Label.get(...)` names a label by a text, which is not read, where the namespace is not hidden (record 0136).
+    expect(called(analysis)).toEqual([]);
     expect(analysis.issues).toEqual([]);
 
-    // A parameter `label` and a class `Label` hide the namespace, also before a second dot, and `Label.get` names a
-    // label by a text, which is not read.
+    // A parameter `label` and a class `Label` hide the namespace, also before a second dot. So `Label.get` is a method
+    // the class does not declare: the call refers to the class (decision record 0143).
     const hidden = analysed((source) => {
       source.labels('Overdue_Notice');
       source.apexClass('Label', code('public class Label {', '    public static Invoice__c inv;', '}'));
@@ -1702,6 +1944,7 @@ describe('the resolver of Apex', () => {
       '6:26 reads CustomField:invoice__c.amount__c [Amount__c] field confirmed resolved',
       // `System.Label` is the namespace whatever the snapshot holds.
       '6:51 references CustomLabel:overdue_notice [Overdue_Notice] token confirmed resolved',
+      '2:38 calls ApexClass:label [get] call confirmed resolved',
     ]);
     expect(hidden.issues).toEqual([]);
   });
@@ -1971,6 +2214,236 @@ describe('the resolver of Apex', () => {
     expect(analysis.issues.map((one) => one.code).sort()).toEqual(['APEX_MALFORMED', 'APEX_NO_CODE', 'APEX_NO_CODE']);
   });
 
+  it('calls a class by its name where it declares no method of the name and the number of arguments', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Pebble',
+        code(
+          'public class Pebble extends Exception {',
+          '    public static void polish(Integer times) {}',
+          '    void x() { Pebble.wobble(); }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Caller',
+        code(
+          'public class Caller {',
+          '    void m(Pebble p) {',
+          '        Pebble.polish(1); Pebble.polish(); Pebble.wobble(1, 2);',
+          '        p.wobble(); p.getMessage();',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const from = 'ApexClass:caller#method:m(pebble)';
+    expect(called(analysis)).toEqual([
+      `${from} 3:16 ApexClass:pebble#method:polish(integer) call confirmed`,
+      // The code of the class changed after the code that calls it, which does not compile: the call refers to the
+      // class and names the method.
+      `${from} 3:34 ApexClass:pebble call confirmed polish`,
+      `${from} 3:51 ApexClass:pebble call confirmed wobble`,
+      // A call on a value of the class, and the class's own call by its name, are kept with the class, the method and
+      // the number of arguments, as no reference to the class (decision record 0152). `getMessage` is a method of
+      // Salesforce that every exception has: it gives nothing.
+      `${from} 4:11 null call probable wobble of ApexClass:pebble with 0 unresolved [wobble]`,
+      'ApexClass:pebble#method:x() 3:23 null call probable wobble of ApexClass:pebble with 0 unresolved [wobble]',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('calls a class that does not declare the method only where the code can name the class so', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Lantern',
+        code(
+          'public class Lantern {',
+          '    public static void glow() {}',
+          '    public class Wick { public static void stitch() {} }',
+          '    public class Glass { void m() { Lantern.shine(); Lantern.Wick.snuff(); } }',
+          '}',
+        ),
+      );
+      source.apexClass('Quill', code('public virtual class Quill {', '    public static void dip(Integer n) {}', '}'));
+      source.apexClass('Nib', code('public class Nib extends Quill {', '}'));
+      source.apexClass('alpha__Thimble', code('global class Thimble {', '    void m() { Thimble.prick(); }', '}'));
+      source.apexClass(
+        'alpha__Needle',
+        code('global class Needle {', '    void m() { Thimble.prick(); alpha.Thimble.prick(); Nib.dip(); }', '}'),
+      );
+      source.apexClass(
+        'Sewing',
+        code(
+          'public class Sewing {',
+          '    void m() {',
+          '        Lantern.Wick.stitch(); Lantern.Wick.snuff(); Nib.dip(1); Nib.dip();',
+          '        Thimble.prick(); alpha.Thimble.prick(); alpha__Thimble.prick();',
+          '    }',
+          '    void n(alpha.Thimble t, Thimble u) { t.prick(); u.prick(); }',
+          '}',
+        ),
+      );
+      source.apexTrigger(
+        'SewingTrigger',
+        code('trigger SewingTrigger on Invoice__c (before insert) {', '    Quill.dip(); Quill.dip(1);', '}'),
+      );
+    });
+    expect(called(analysis)).toEqual([
+      // Code of a package names a class of its own package by the name its code declares, also with the prefix, and
+      // names no class of the org's own: `Nib.dip()` gives nothing.
+      'ApexClass:alpha__needle#method:m() 2:24 ApexClass:alpha__thimble call confirmed prick',
+      'ApexClass:alpha__needle#method:m() 2:47 ApexClass:alpha__thimble call confirmed prick',
+      // The class's own call is kept with the class, the method and the number of arguments (decision record 0152).
+      'ApexClass:alpha__thimble#method:m() 2:24 null call probable prick of ApexClass:alpha__thimble with 0 unresolved [prick]',
+      // A class around the code is no reference, an inner class beside it is.
+      'ApexClass:lantern#inner:glass/method:m() 4:45 null call probable shine of ApexClass:lantern with 0 unresolved [shine]',
+      'ApexClass:lantern#inner:glass/method:m() 4:67 ApexClass:lantern#inner:wick call confirmed snuff',
+      'ApexClass:sewing#method:m() 3:22 ApexClass:lantern#inner:wick/method:stitch() call confirmed',
+      'ApexClass:sewing#method:m() 3:45 ApexClass:lantern#inner:wick call confirmed snuff',
+      // A static method of the class it extends is the method where the number of arguments fits, else the class.
+      'ApexClass:sewing#method:m() 3:58 ApexClass:quill#method:dip(integer) call confirmed',
+      'ApexClass:sewing#method:m() 3:70 ApexClass:nib call confirmed dip',
+      // Code of the org's own names a class of a package only with its prefix: `Thimble.prick()` gives nothing.
+      'ApexClass:sewing#method:m() 4:40 ApexClass:alpha__thimble call confirmed prick',
+      'ApexClass:sewing#method:m() 4:64 ApexClass:alpha__thimble call confirmed prick',
+      'ApexTrigger:sewingtrigger 2:11 ApexClass:quill call confirmed dip',
+      'ApexTrigger:sewingtrigger 2:24 ApexClass:quill#method:dip(integer) call confirmed',
+      // A call on a value of a class of a package, from code of another namespace, is not kept (decision record 0152).
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('keeps a call of a method or a constructor a class does not declare, where nothing of Salesforce can run', () => {
+    const analysis = analysed((source) => {
+      source.apexClass('Hidden', '(hidden)');
+      source.apexClass(
+        'Kettle',
+        code(
+          'public virtual class Kettle {',
+          '    public Kettle() {}',
+          '    public void boil(Integer degrees) {}',
+          '    public class Spout { void m() { pourOut(); boil(1); } }',
+          '    void n() { this.whistle(2); steep(); }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Teacup',
+        code('public class Teacup extends Kettle {', '    void m() { super.whistle(); }', '}'),
+      );
+      source.apexClass('Saucer', code('public interface Saucer {', '    void hold();', '}'));
+      source.apexClass('Ladle', code('public class Ladle extends Hidden {', '    void m() { stir(); }', '}'));
+      source.apexClass(
+        'Whisk',
+        code('public abstract class Whisk implements Schedulable {', '    void m() { simmer(); }', '}'),
+      );
+      source.apexClass(
+        'Skillet',
+        code(
+          'public class Skillet implements Schedulable {',
+          '    public void execute(SchedulableContext context) {}',
+          '    void m() { sizzle(); }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Griddle',
+        code('public class Griddle extends Teacup {', '    public Griddle() { super(2); }', '}'),
+      );
+      source.apexClass('Simmer', code('public enum Simmer { LOW, HIGH }'));
+      source.apexClass('Spatula', code('public virtual class Spatula extends Hidden {', '}'));
+      source.apexClass('Trowel', code('public class Trowel extends Spatula {', '}'));
+      source.apexClass(
+        'Teapot',
+        code(
+          'public class Teapot extends Kettle {',
+          '    public Teapot() { super(5); }',
+          '    public Teapot(Integer a) { this(a, a); }',
+          '}',
+        ),
+      );
+      source.apexClass('Matcher', code('public class Matcher {', '    public Matcher(Integer n) {}', '}'));
+      source.apexTrigger(
+        'KettleTrigger',
+        code('trigger KettleTrigger on Invoice__c (before insert) {', '    pourOut();', '}'),
+      );
+      source.apexClass(
+        'Brew',
+        code('public class Brew extends Exception {', '    void m() { getMessage(); brewed(); }', '}'),
+      );
+      source.apexClass(
+        'Stove',
+        code(
+          'public class Stove {',
+          '    void m(Kettle k, Teacup t, Saucer s, Whisk w, Ladle l, Brew b) {',
+          '        k.boil(1); k.boil(); t.boil(1, 2); s.hold(); s.spill(); w.simmer(); l.stir();',
+          '        b.getMessage(); b.getLineNumber(); b.brewed(3); Simmer.LOW.name(); Simmer.LOW.stir();',
+          '        k.equals(t); k.hashCode(); k.toString(); k.clone();',
+          "        new Kettle(); new Kettle(1, 2); new Brew(); new Brew('a', b, 3); new Teacup(4);",
+          '    }',
+          '    void n(Trowel r, Kettle k, System.Matcher x) {',
+          '        r.stir(); k.getMessage(); x.matches(); new System.Matcher();',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const from = 'ApexClass:stove#method:m(kettle,teacup,saucer,whisk,ladle,brew)';
+    expect(called(analysis)).toEqual([
+      // A call with nothing in front is of the class or a class around it, and names the class of the code.
+      'ApexClass:brew#method:m() 2:30 null call probable brewed of ApexClass:brew with 0 unresolved [brewed]',
+      // So is a `super(...)` with arguments of a class that declares no constructor.
+      'ApexClass:griddle#ctor:() 2:24 ApexClass:teacup call confirmed',
+      'ApexClass:griddle#ctor:() 2:24 null call probable of ApexClass:teacup with 1 unresolved [super]',
+      'ApexClass:kettle#inner:spout/method:m() 4:37 null call probable pourOut of ApexClass:kettle#inner:spout with 0 unresolved [pourOut]',
+      'ApexClass:kettle#inner:spout/method:m() 4:48 ApexClass:kettle#method:boil(integer) call confirmed',
+      'ApexClass:kettle#method:n() 5:21 null call probable whistle of ApexClass:kettle with 1 unresolved [whistle]',
+      'ApexClass:kettle#method:n() 5:33 null call probable steep of ApexClass:kettle with 0 unresolved [steep]',
+      // A class that extends a class whose code is not read, or an abstract class that implements an interface of
+      // Salesforce, can have the method from it: the call is kept, and says so (decision record 0153).
+      'ApexClass:ladle#method:m() 2:16 null call probable stir of ApexClass:ladle with 0 unresolved [stir] outside',
+      // A class that is not abstract declares every method of an interface it implements: the interface gives it none.
+      'ApexClass:skillet#method:m() 3:16 null call probable sizzle of ApexClass:skillet with 0 unresolved [sizzle]',
+      `${from} 3:11 ApexClass:kettle#method:boil(integer) call confirmed`,
+      `${from} 3:22 null call probable boil of ApexClass:kettle with 0 unresolved [boil]`,
+      // A method a class has from the class it extends counts, with the number of its arguments.
+      `${from} 3:32 null call probable boil of ApexClass:teacup with 2 unresolved [boil]`,
+      `${from} 3:46 ApexClass:saucer#method:hold() call confirmed`,
+      `${from} 3:56 null call probable spill of ApexClass:saucer with 0 unresolved [spill]`,
+      `${from} 3:67 null call probable simmer of ApexClass:whisk with 0 unresolved [simmer] outside`,
+      `${from} 3:79 null call probable stir of ApexClass:ladle with 0 unresolved [stir] outside`,
+      // An exception has the methods of every exception: they give nothing. So do the methods of a value of an enum
+      // and those every value has.
+      `${from} 4:46 null call probable brewed of ApexClass:brew with 1 unresolved [brewed]`,
+      // A class that declares constructors and none with the number of arguments is kept so. A `new` of a class that
+      // declares none calls the class, as before, and is kept too where it has more arguments than such a class takes:
+      // none, or two for an exception, which has the constructors of every exception (decision record 0153).
+      `${from} 6:13 ApexClass:kettle#ctor:() new confirmed`,
+      `${from} 6:27 null new probable of ApexClass:kettle with 2 unresolved [Kettle]`,
+      `${from} 6:45 ApexClass:brew new confirmed`,
+      `${from} 6:57 ApexClass:brew new confirmed`,
+      `${from} 6:57 null new probable of ApexClass:brew with 3 unresolved [Brew]`,
+      `${from} 6:78 ApexClass:teacup new confirmed`,
+      `${from} 6:78 null new probable of ApexClass:teacup with 1 unresolved [Teacup]`,
+      // A class whose class it extends extends a class whose code is not read can have the method from it too. A type
+      // written with `System.` is of Salesforce whatever the snapshot holds, and gives nothing. A method every
+      // exception has is kept where the class is no exception.
+      'ApexClass:stove#method:n(trowel,kettle,matcher) 9:11 null call probable stir of ApexClass:trowel with 0 unresolved [stir] outside',
+      'ApexClass:stove#method:n(trowel,kettle,matcher) 9:21 null call probable getMessage of ApexClass:kettle with 0 unresolved [getMessage]',
+      // `super` is a value of the class the class extends.
+      'ApexClass:teacup#method:m() 2:22 null call probable whistle of ApexClass:kettle with 0 unresolved [whistle]',
+      // `super(...)` and `this(...)` that no constructor of the class they call fits are kept as a `new` is.
+      'ApexClass:teapot#ctor:() 2:23 null call probable of ApexClass:kettle with 1 unresolved [super]',
+      'ApexClass:teapot#ctor:(integer) 3:32 null call probable of ApexClass:teapot with 2 unresolved [this]',
+      // A call with nothing in front, in a class that implements an interface of Salesforce.
+      'ApexClass:whisk#method:m() 2:16 null call probable simmer of ApexClass:whisk with 0 unresolved [simmer] outside',
+      // A call with nothing in front in a trigger names the trigger.
+      'ApexTrigger:kettletrigger 2:5 null call probable pourOut of ApexTrigger:kettletrigger with 0 unresolved [pourOut]',
+    ]);
+    expect(analysis.issues.map((one) => one.code)).toEqual(['APEX_NO_CODE']);
+  });
+
   it('reads and writes a class whose code is not there where the code names a variable of it', () => {
     const analysis = analysed((source) => {
       source.apexClass('Hidden', '(hidden)');
@@ -2105,6 +2578,208 @@ describe('the resolver of Apex', () => {
       '10:26 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
     ]);
     expect(warned(analysis.issues)).toEqual([]);
+  });
+
+  it('follows the items of a list of texts that a query joins, where nothing changes them unseen (decision record 0180)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Sheaf',
+        code(
+          'public class Sheaf {',
+          "    public static final List<String> QUIVER = new List<String>{ 'Amount__c', 'Status__c' };",
+          "    public static final List<String> HAMPER = new List<String>{ 'Amount__c' };",
+          "    public static final String STATUS = 'Status__c';",
+          "    static void cram() { HAMPER.add('Status__c'); }",
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Satchel',
+        code(
+          'public class Satchel {',
+          '    void m(Boolean b) {',
+          "        String f = String.join(Sheaf.QUIVER, ', ');",
+          "        List<SObject> a = Database.query('SELECT ' + f + ' FROM Invoice__c');",
+          "        List<SObject> c = Database.query('SELECT ' + String.join(Sheaf.QUIVER, ', ') + ' FROM Invoice__c');",
+          "        List<String> w = new List<String>{ 'Amount__c > 0' };",
+          '        if (b) {',
+          "            w.add('Account__r.Name != null');",
+          '        }',
+          "        w.add(Sheaf.STATUS + ' != null');",
+          "        List<SObject> d = Database.query('SELECT Id FROM Invoice__c WHERE ' + String.join(w, ' AND '));",
+          '        Set<String> s = new Set<String>();',
+          '        s.addAll(Sheaf.QUIVER);',
+          "        List<SObject> e = Database.query('SELECT ' + String.join(new List<String>(s), ', ') + ' FROM Invoice__c');",
+          '        List<String> h = new List<String>();',
+          '        for (Invoice__c i : [SELECT Status__c FROM Invoice__c]) {',
+          '            h.add(i.Status__c);',
+          '        }',
+          "        List<SObject> g = Database.query('SELECT Id, ' + String.join(h, ', ') + ' FROM Invoice__c');",
+          "        List<SObject> l = Database.query('SELECT ' + String.join(Sheaf.HAMPER, ', ') + ' FROM Invoice__c');",
+          "        List<String> k = new List<String>{ 'Amount__c' };",
+          '        tuck(k);',
+          "        List<SObject> n = Database.query('SELECT ' + String.join(k, ', ') + ' FROM Invoice__c');",
+          "        List<String> o = new List<String>{ 'Amount__c' };",
+          '        o.sort();',
+          "        List<SObject> p = Database.query('SELECT ' + String.join(o, ', ') + ' FROM Invoice__c');",
+          '    }',
+          "    void tuck(List<String> x) { x.add('Status__c'); }",
+          '}',
+        ),
+      );
+    });
+    expect(said(analysis, TEXT)).toEqual([
+      // The items of a constant stand where the text `String.join` makes of them enters the query, and the
+      // characters of a literal of the member where the member writes them.
+      '4:54 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
+      '4:54 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
+      '4:65 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      '5:72 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
+      '5:72 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
+      '5:95 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      // An item of a branch is an item of one way of the list, and the text of a constant in an item stands where the
+      // list enters the query.
+      '6:45 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
+      '8:20 reads CustomField:invoice__c.account__c [Account__r] text probable resolved',
+      '8:31 reads CustomField:account.name [Name] text probable external',
+      '11:58 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      '11:91 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
+      // A set that copies the items of a constant, and a list that copies the set.
+      '14:70 reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved',
+      '14:70 reads CustomField:invoice__c.status__c [Status__c] text probable resolved',
+      '14:102 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      // Items that are not known stand where the list enters the query, as the list did before.
+      '19:70 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      '19:88 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      // A constant list that other code adds to, a list handed to a method and a sorted list are not followed.
+      '20:72 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      '20:95 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      '23:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      '23:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      '26:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      '26:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+    ]);
+    expect(warned(analysis.issues)).toEqual([]);
+  });
+
+  it('does not follow a list that a cast, another class or a second name can change unseen (decision record 0180)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass('Brim', code('public class Brim {', '    public void addAll(List<String> x) { }', '}'));
+      source.apexClass(
+        'Ferry',
+        code(
+          'public class Ferry {',
+          '    void m() {',
+          "        List<String> a = new List<String>{ 'Amount__c' };",
+          "        ((List<String>) a).add('Status__c');",
+          "        List<SObject> q = Database.query('SELECT ' + String.join(a, ', ') + ' FROM Invoice__c');",
+          "        List<String> c = new List<String>{ 'Amount__c' };",
+          '        new Brim().addAll(c);',
+          "        List<SObject> r = Database.query('SELECT ' + String.join(c, ', ') + ' FROM Invoice__c');",
+          '        List<String> d;',
+          "        List<String> e = d = new List<String>{ 'Amount__c' };",
+          "        d.add('Status__c');",
+          "        List<SObject> t = Database.query('SELECT ' + String.join(e, ', ') + ' FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    // Each list stands for items that are not known, as a list that is not followed did before.
+    expect(said(analysis, TEXT)).toEqual([
+      '5:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      '5:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      '8:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      '8:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+      '12:66 reads CustomObject:invoice__c [Invoice__c] text possible resolved',
+      '12:84 reads CustomObject:invoice__c [Invoice__c] text probable resolved',
+    ]);
+    expect(warned(analysis.issues)).toEqual([]);
+  });
+
+  it('writes by DML the object of records that only a text names as the text reads it (decision record 0157)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Toucher',
+        code(
+          'public class Toucher {',
+          '    void m() {',
+          "        List<SObject> rows = Database.query('SELECT Id FROM Invoice__c');",
+          '        update rows;',
+          "        for (SObject row : Database.query('SELECT Id FROM Invoice__c')) {",
+          '            delete row;',
+          '        }',
+          "        List<Invoice__c> typed = Database.query('SELECT Id FROM Invoice__c');",
+          '        update typed;',
+          "        SObject made = Schema.getGlobalDescribe().get('Invoice__c').newSObject();",
+          '        insert made;',
+          '        Database.insert(made.getSObjectType().getDescribe().getSObjectType().newSObject());',
+          '        update Security.stripInaccessible(AccessType.UPDATABLE, rows).getRecords();',
+          '        List<Invoice__c> written = [SELECT Id FROM Invoice__c];',
+          '        update written;',
+          '        insert Invoice__c.SObjectType.newSObject();',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(said(analysis, new Set(['dml']))).toEqual([
+      // Only the text names the object of the records, so the write is no surer than the read of the text.
+      '4:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved update',
+      '6:13 writes CustomObject:invoice__c [Invoice__c] dml probable resolved delete',
+      // The type the code declares names the object.
+      '9:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      // A record that the token of an object of a text makes, and the token and the describe of that record.
+      '11:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved insert',
+      '12:18 writes CustomObject:invoice__c [Invoice__c] dml probable resolved insert',
+      // The records that stripInaccessible gives back of such records.
+      '13:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved update',
+      // A query in brackets and a token in the code name the object.
+      '15:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      '16:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved insert',
+    ]);
+  });
+
+  it('writes by DML as a text reads the records of a describe, a relationship and a branch it names (decision record 0157)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Wicket',
+        code(
+          'public class Wicket {',
+          '    void m(Invoice__c inv, Account acc, Boolean flag) {',
+          "        SObject made = Schema.describeSObjects(new List<String>{ 'Invoice__c' })[0].getSObjectType().newSObject();",
+          '        insert made;',
+          "        SObject parent = inv.getSObject('Account__r');",
+          '        update parent;',
+          "        List<SObject> kids = acc.getSObjects('Invoices__r');",
+          '        update kids;',
+          "        List<SObject> either = flag ? Database.query('SELECT Id FROM Invoice__c') : [SELECT Id FROM Invoice__c];",
+          '        update either;',
+          "        List<SObject> other = flag ? [SELECT Id FROM Invoice__c] : Database.query('SELECT Id FROM Invoice__c');",
+          '        update other;',
+          "        List<SObject> texts = flag ? Database.query('SELECT Id FROM Invoice__c') : Database.query('SELECT Id FROM Invoice__c');",
+          '        update texts;',
+          "        Invoice__c one = Database.query('SELECT Id FROM Invoice__c LIMIT 1');",
+          '        update one;',
+          "        update (List<Invoice__c>) Database.query('SELECT Id FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(said(analysis, new Set(['dml']))).toEqual([
+      // The object of a describe of a text, of a relationship and a child relationship a text names.
+      '4:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved insert',
+      '6:9 writes CustomObject:account [Account] dml probable external update',
+      '8:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved update',
+      // Where one way of the condition names the object in the code, in either order, the code says which it is.
+      '10:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      '12:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      '14:9 writes CustomObject:invoice__c [Invoice__c] dml probable resolved update',
+      // A declared record and a cast name the object.
+      '16:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+      '17:9 writes CustomObject:invoice__c [Invoice__c] dml confirmed resolved update',
+    ]);
   });
 
   it('follows a text through the branches of the code, and not past a branch that returns', () => {
@@ -2768,6 +3443,393 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('reads a text a method makes in a branch of a condition on a parameter only where a call takes the branch', () => {
+    // Decision record 0170.
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Sifter',
+        code(
+          'public class Sifter {',
+          "    private static final String THE_INVOICE = 'Invoice__c';",
+          '    public static String fieldFor(String whichObject) {',
+          "        if (whichObject == 'Invoice__c') {",
+          "            return 'Account__c';",
+          "        } else if (whichObject.equalsIgnoreCase('account')) {",
+          "            return 'Name';",
+          '        }',
+          "        return 'Status__c';",
+          '    }',
+          '    public static String whereFor(String whichObject) {',
+          "        String f = whichObject != THE_INVOICE ? 'Name' : 'Status__c';",
+          "        return ' WHERE ' + f + ' != null';",
+          '    }',
+          '    public static List<SObject> rowsFor(String whichObject) {',
+          '        String f;',
+          '        switch on whichObject {',
+          "            when 'Invoice__c' { f = 'Amount__c'; }",
+          "            when else { f = 'Name'; }",
+          '        }',
+          "        return Database.query('SELECT ' + f + ' FROM ' + whichObject);",
+          '    }',
+          '    public static List<SObject> passedOn(String whichObject) {',
+          "        return Database.query('SELECT ' + fieldFor(whichObject) + ' FROM ' + whichObject);",
+          '    }',
+          '    public static String trimmedFirst(String whichObject) {',
+          '        whichObject = whichObject.trim();',
+          "        return whichObject == 'Invoice__c' ? 'Amount__c' : 'Name';",
+          '    }',
+          '    public static List<SObject> guardedRows(String whichObject) {',
+          "        if (!whichObject.equals('Invoice__c') && whichObject != 'Account') {",
+          '            return null;',
+          '        }',
+          "        String f = whichObject == 'Account' || whichObject == 'Contact' ? 'Name' : 'Status__c';",
+          "        return Database.query('SELECT ' + f + ' FROM ' + whichObject);",
+          '    }',
+          '    public static List<SObject> paired(String mode) {',
+          "        String o = mode == 'tally' ? 'Invoice__c' : 'Account';",
+          "        String f = mode == 'tally' ? 'Amount__c' : 'Name';",
+          "        return Database.query('SELECT ' + f + ' FROM ' + o);",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Caller',
+        code(
+          'public class Caller {',
+          '    void m(String whatever) {',
+          "        Database.query('SELECT ' + Sifter.fieldFor('Invoice__c') + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Sifter.fieldFor('ACCOUNT') + ' FROM Account');",
+          "        Database.query('SELECT Id FROM Invoice__c' + Sifter.whereFor('invoice__c'));",
+          "        Sifter.rowsFor('Invoice__c');",
+          "        Sifter.rowsFor('Account');",
+          "        Sifter.passedOn('Account');",
+          "        Database.query('SELECT ' + Sifter.trimmedFirst('Invoice__c') + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Sifter.fieldFor(whatever) + ' FROM Invoice__c');",
+          "        Sifter.guardedRows('Invoice__c');",
+          "        Sifter.guardedRows('account');",
+          "        Sifter.guardedRows('ACCOUNT');",
+          "        Sifter.guardedRows('Contact');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // The field of the branch the object takes, of `==` in any case, of `equalsIgnoreCase` and of a constant.
+      'caller#method:m(string) 3:43 reads CustomField:invoice__c.account__c probable',
+      'caller#method:m(string) 3:75 reads CustomObject:invoice__c probable',
+      'caller#method:m(string) 4:43 reads CustomField:account.name probable',
+      'caller#method:m(string) 4:72 reads CustomObject:account probable',
+      'caller#method:m(string) 5:40 reads CustomObject:invoice__c probable',
+      'caller#method:m(string) 5:61 reads CustomField:invoice__c.status__c probable',
+      // Of a `switch`, and of a query the method runs, which each call reads again.
+      'caller#method:m(string) 6:16 reads CustomField:invoice__c.amount__c probable',
+      'caller#method:m(string) 6:25 reads CustomObject:invoice__c probable',
+      'caller#method:m(string) 7:16 reads CustomField:account.name probable',
+      'caller#method:m(string) 7:25 reads CustomObject:account probable',
+      // Through a method that hands the parameter on to the method that picks the field.
+      'caller#method:m(string) 8:16 reads CustomField:account.name probable',
+      'caller#method:m(string) 8:26 reads CustomObject:account probable',
+      // A parameter the method assigns says nothing, and nor does a text the call does not know.
+      'caller#method:m(string) 9:43 reads CustomField:invoice__c.amount__c probable',
+      'caller#method:m(string) 9:43 reads CustomField:invoice__c.name probable',
+      'caller#method:m(string) 9:79 reads CustomObject:invoice__c probable',
+      'caller#method:m(string) 10:43 reads CustomField:invoice__c.account__c probable',
+      'caller#method:m(string) 10:43 reads CustomField:invoice__c.name probable',
+      'caller#method:m(string) 10:43 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(string) 10:71 reads CustomObject:invoice__c probable',
+      // `!`, `&&` and `||`, and what runs after a branch that returns: the contact never reaches the query.
+      'caller#method:m(string) 11:16 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(string) 11:29 reads CustomObject:invoice__c probable',
+      'caller#method:m(string) 12:16 reads CustomField:account.name probable',
+      'caller#method:m(string) 12:29 reads CustomObject:account probable',
+      'caller#method:m(string) 13:16 reads CustomField:account.name probable',
+      'caller#method:m(string) 13:29 reads CustomObject:account probable',
+      // Two values of one branch go together in the method itself too, whatever its calls give.
+      'sifter#method:paired(string) 38:39 reads CustomObject:invoice__c probable',
+      'sifter#method:paired(string) 38:54 reads CustomObject:account probable',
+      'sifter#method:paired(string) 39:39 reads CustomField:invoice__c.amount__c probable',
+      'sifter#method:paired(string) 39:53 reads CustomField:account.name probable',
+    ]);
+  });
+
+  it('keeps a way of a method where the code can take it, though the texts that are followed do not show it', () => {
+    // Decision record 0170: a `catch`, a parameter a method of a text changed, a variable that can be `null` or that
+    // a loop builds, and a comparison with a variable.
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Kettle',
+        code(
+          'public class Kettle {',
+          '    public static String afterTry(String whichObject, String mode) {',
+          '        try {',
+          '            Integer i = 1;',
+          '        } catch (Exception e) {',
+          "            if (mode == 'strict') {",
+          '                throw e;',
+          '            }',
+          '        }',
+          "        return 'Status__c';",
+          '    }',
+          '    public static String inCatch(String whichObject) {',
+          '        try {',
+          "            if (whichObject == 'Invoice__c') {",
+          '                throw new DmlException();',
+          '            }',
+          "            return 'Amount__c';",
+          '        } catch (Exception e) {',
+          "            return 'Name';",
+          '        }',
+          '    }',
+          '    public static String plainPick(String whichObject) {',
+          "        if (whichObject.equals('invoice__c')) {",
+          "            return 'Amount__c';",
+          '        }',
+          "        return 'Name';",
+          '    }',
+          '    public static List<SObject> lowered(String whichObject) {',
+          "        return Database.query('SELECT ' + plainPick(whichObject.toLowerCase()) + ' FROM ' + whichObject);",
+          '    }',
+          '    public static List<SObject> byLocal(String whichObject, Boolean looped) {',
+          '        String t;',
+          '        if (looped) {',
+          "            t = 'Invoice__c';",
+          '        }',
+          "        String f = whichObject == t ? 'Amount__c' : 'Name';",
+          "        return Database.query('SELECT ' + f + ' FROM ' + whichObject);",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Skewer',
+        code(
+          'public class Skewer {',
+          '    void m(Boolean looped) {',
+          "        Database.query('SELECT ' + Kettle.afterTry('Invoice__c', 'strict') + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Kettle.inCatch('Invoice__c') + ' FROM Invoice__c');",
+          "        Kettle.lowered('Invoice__c');",
+          '        String o;',
+          '        if (looped) {',
+          "            o = 'invoice__c';",
+          '        }',
+          "        Database.query('SELECT ' + Kettle.plainPick(o) + ' FROM Invoice__c');",
+          "        String s = 'invoice';",
+          '        do {',
+          "            s += '__c';",
+          '        } while (looped);',
+          "        Database.query('SELECT ' + Kettle.plainPick(s) + ' FROM Invoice__c');",
+          "        Kettle.byLocal('Invoice__c', looped);",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis).filter((line) => line.startsWith('skewer#'))).toEqual([
+      // What follows a `try` whose `catch` goes on only for one mode runs for every mode.
+      'skewer#method:m(boolean) 3:43 reads CustomField:invoice__c.status__c probable',
+      'skewer#method:m(boolean) 3:85 reads CustomObject:invoice__c probable',
+      // A `catch` runs from any statement of its block, also from the one that throws for the invoice.
+      'skewer#method:m(boolean) 4:43 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 4:74 reads CustomObject:invoice__c probable',
+      // `toLowerCase()` changed the parameter, which `equals` compares: both ways stay.
+      'skewer#method:m(boolean) 5:16 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 5:16 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 5:25 reads CustomObject:invoice__c probable',
+      // A variable that can be `null`, and one that a loop builds, rule no way out.
+      'skewer#method:m(boolean) 10:43 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 10:43 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 10:65 reads CustomObject:invoice__c probable',
+      'skewer#method:m(boolean) 15:43 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 15:43 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 15:65 reads CustomObject:invoice__c probable',
+      // A comparison with a variable, which can be `null`, says nothing.
+      'skewer#method:m(boolean) 16:16 reads CustomField:invoice__c.amount__c probable',
+      'skewer#method:m(boolean) 16:16 reads CustomField:invoice__c.name probable',
+      'skewer#method:m(boolean) 16:25 reads CustomObject:invoice__c probable',
+    ]);
+  });
+
+  it('rules out a way of a flag only by what Apex does with `null`, and by nothing but the flag itself', () => {
+    // Decision record 0173.
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Loose',
+        code(
+          'public class Loose {',
+          '    public static String ifFlag(Boolean b) {',
+          "        if (b) return 'Name';",
+          "        return 'Amount__c';",
+          '    }',
+          '    public static String notFalse(Boolean b) {',
+          "        if (b != false) return 'Amount__c';",
+          "        return 'Name';",
+          '    }',
+          '    public static String yesOnly(Boolean b) {',
+          "        if (b == true) return 'Name';",
+          "        return 'Amount__c';",
+          '    }',
+          '    public static String byEquals(Boolean b) {',
+          "        if ('true'.equals(b)) return 'Name';",
+          "        return 'Amount__c';",
+          '    }',
+          '    public static String byVariable(Boolean b, Boolean c) {',
+          "        if (b == c) return 'Name';",
+          "        return 'Amount__c';",
+          '    }',
+          '    public static String andAssigned(Boolean b) {',
+          '        b &= true;',
+          "        if (b) return 'Name';",
+          "        return 'Amount__c';",
+          '    }',
+          '    public static Object inGet(Invoice__c inv, String f, Boolean active) {',
+          '        return inv.get(f + active);',
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'LooseCaller',
+        code(
+          'public class LooseCaller {',
+          '    void m(Invoice__c inv) {',
+          "        Database.query('SELECT ' + Loose.ifFlag(null) + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Loose.notFalse(null) + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Loose.yesOnly(null) + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Loose.byEquals(true) + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Loose.byVariable(true, true) + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Loose.andAssigned(false) + ' FROM Invoice__c');",
+          "        Loose.inGet(inv, 'Amount__', TRUE);",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // The flag stands in no text at a call: the method reports what it does not know of it, once, and the call adds
+      // nothing beside it.
+      'loose#method:inget(invoice__c,string,boolean) 28:24 reads CustomObject:invoice__c possible',
+      // `null` is not `true`: `if (b)` and `b == true` keep only the way where they do not hold, and `b != false` only
+      // the way where it holds.
+      'loosecaller#method:m(invoice__c) 3:42 reads CustomField:invoice__c.amount__c probable',
+      'loosecaller#method:m(invoice__c) 3:64 reads CustomObject:invoice__c probable',
+      'loosecaller#method:m(invoice__c) 4:42 reads CustomField:invoice__c.amount__c probable',
+      'loosecaller#method:m(invoice__c) 4:66 reads CustomObject:invoice__c probable',
+      'loosecaller#method:m(invoice__c) 5:42 reads CustomField:invoice__c.amount__c probable',
+      'loosecaller#method:m(invoice__c) 5:65 reads CustomObject:invoice__c probable',
+      // `equals` with a text, a comparison with another parameter and a flag the method assigns with `&=` say nothing:
+      // both ways.
+      'loosecaller#method:m(invoice__c) 6:42 reads CustomField:invoice__c.amount__c probable',
+      'loosecaller#method:m(invoice__c) 6:42 reads CustomField:invoice__c.name probable',
+      'loosecaller#method:m(invoice__c) 6:66 reads CustomObject:invoice__c probable',
+      'loosecaller#method:m(invoice__c) 7:42 reads CustomField:invoice__c.amount__c probable',
+      'loosecaller#method:m(invoice__c) 7:42 reads CustomField:invoice__c.name probable',
+      'loosecaller#method:m(invoice__c) 7:74 reads CustomObject:invoice__c probable',
+      'loosecaller#method:m(invoice__c) 8:42 reads CustomField:invoice__c.amount__c probable',
+      'loosecaller#method:m(invoice__c) 8:42 reads CustomField:invoice__c.name probable',
+      'loosecaller#method:m(invoice__c) 8:70 reads CustomObject:invoice__c probable',
+    ]);
+  });
+
+  it('reads a text a method makes in a branch of a flag only where a call gives the flag that takes the branch', () => {
+    // Decision record 0173.
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Folio',
+        code(
+          'public class Folio {',
+          '    public static final Boolean ENTIRE = true;',
+          '    public static String columnsOf(Boolean wholeQuery) {',
+          "        String columns = 'Id, Status__c';",
+          '        if (wholeQuery) {',
+          "            return 'SELECT ' + columns + ' FROM Invoice__c';",
+          '        }',
+          '        return columns;',
+          '    }',
+          '    public static String flipped(Boolean asQuery) {',
+          "        return !asQuery ? 'Amount__c' : 'SELECT Amount__c FROM Invoice__c';",
+          '    }',
+          '    public static String viaEquals(Boolean asQuery) {',
+          "        if (asQuery == false) return 'Name';",
+          "        return 'SELECT Name FROM Account';",
+          '    }',
+          '    public static String passedOn(Boolean asQuery) {',
+          '        return columnsOf(asQuery);',
+          '    }',
+          '    public static String afterReset(Boolean asQuery) {',
+          '        asQuery = !asQuery;',
+          "        return asQuery ? 'SELECT Name FROM Account' : 'Name';",
+          '    }',
+          '    public static List<SObject> sifted(String whichObject, Boolean asQuery) {',
+          "        String f = asQuery ? 'Amount__c' : 'Name';",
+          "        return Database.query('SELECT ' + f + ' FROM ' + whichObject);",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Caller',
+        code(
+          'public class Caller {',
+          '    void m(Boolean whatever) {',
+          '        Database.query(Folio.columnsOf(true));',
+          "        Database.query('SELECT ' + Folio.columnsOf(false) + ' FROM Invoice__c');",
+          '        Database.query(Folio.columnsOf(Folio.ENTIRE));',
+          "        Database.query('SELECT ' + Folio.flipped(FALSE) + ' FROM Invoice__c');",
+          '        Database.query(Folio.viaEquals(true));',
+          "        Database.query('SELECT ' + Folio.passedOn(false) + ' FROM Invoice__c');",
+          "        Database.query('SELECT ' + Folio.afterReset(false) + ' FROM Account');",
+          "        Database.query('SELECT ' + Folio.columnsOf(whatever) + ' FROM Invoice__c');",
+          "        Folio.sifted('Invoice__c', true);",
+          "        Folio.sifted('Account', false);",
+          '        n(false);',
+          '    }',
+          '    void n(Boolean whole) {',
+          "        Database.query('SELECT ' + Folio.columnsOf(whole) + ' FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // The whole query where the call gives `true`, a literal of any case or a constant of one, and the list of fields
+      // where it gives `false`: the list is never read as a query, and the query never as a list.
+      'caller#method:m(boolean) 3:30 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(boolean) 3:30 reads CustomObject:invoice__c probable',
+      'caller#method:m(boolean) 4:42 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(boolean) 4:68 reads CustomObject:invoice__c probable',
+      'caller#method:m(boolean) 5:30 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(boolean) 5:30 reads CustomObject:invoice__c probable',
+      // `!` of the flag, and `==` of it and `false`.
+      'caller#method:m(boolean) 6:42 reads CustomField:invoice__c.amount__c probable',
+      'caller#method:m(boolean) 6:66 reads CustomObject:invoice__c probable',
+      'caller#method:m(boolean) 7:30 reads CustomField:account.name probable',
+      'caller#method:m(boolean) 7:30 reads CustomObject:account probable',
+      // Through a method that hands the flag on to the method that gives the text back.
+      'caller#method:m(boolean) 8:42 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(boolean) 8:67 reads CustomObject:invoice__c probable',
+      // A flag the method assigns says nothing, and nor does one the call does not know: the whole query of the
+      // account and of the invoice is read as a list of fields too, which names an object that is not known.
+      'caller#method:m(boolean) 9:42 reads CustomField:account.name probable',
+      'caller#method:m(boolean) 9:42 reads CustomObject:account possible',
+      'caller#method:m(boolean) 9:69 reads CustomObject:account probable',
+      'caller#method:m(boolean) 10:42 reads CustomField:invoice__c.status__c probable',
+      'caller#method:m(boolean) 10:42 reads CustomObject:invoice__c possible',
+      'caller#method:m(boolean) 10:71 reads CustomObject:invoice__c probable',
+      // A query the method runs, which each call reads again with the flag it gives.
+      'caller#method:m(boolean) 11:15 reads CustomField:invoice__c.amount__c probable',
+      'caller#method:m(boolean) 11:23 reads CustomObject:invoice__c probable',
+      'caller#method:m(boolean) 12:15 reads CustomField:account.name probable',
+      'caller#method:m(boolean) 12:23 reads CustomObject:account probable',
+      // A method that hands a flag it is handed on and puts the text into a query of its own reads both ways, whatever
+      // its calls give: the flag is no part of the text, so the calls do not read the query again.
+      'caller#method:n(boolean) 16:42 reads CustomField:invoice__c.status__c probable',
+      'caller#method:n(boolean) 16:42 reads CustomObject:invoice__c possible',
+      'caller#method:n(boolean) 16:68 reads CustomObject:invoice__c probable',
+    ]);
+  });
+
   it('keeps the warnings of a method that code outside the snapshot can call, or that no call is known of', () => {
     const analysis = analysed((source) => {
       source.apexClass(
@@ -2776,7 +3838,7 @@ describe('the resolver of Apex', () => {
           'public class Open {',
           '    @AuraEnabled public static Object lightning(Invoice__c inv, String field) { return inv.get(field); }',
           '    public static Object alone(Invoice__c inv, String field) { return inv.get(field); }',
-          '    public static Object hidden(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public Object hidden(Invoice__c inv, String field) { return inv.get(field); }',
           '    public static Object typed(Invoice__c inv, Object field, String o) { return inv.get((String) field); }',
           '}',
         ),
@@ -2798,13 +3860,14 @@ describe('the resolver of Apex', () => {
           '}',
         ),
       );
+      source.apexClass('Hinged', code('public class Hinged implements Handler {', '}'));
       source.apexClass(
         'OpenCaller',
         code(
           'public class OpenCaller {',
           '    void m(Invoice__c inv, Handler handler) {',
           "        Open.lightning(inv, 'Amount__c');",
-          "        Open.hidden(inv, 'Amount__c');",
+          "        new Open().hidden(inv, 'Amount__c');",
           "        handler.hidden(inv, 'Status__c');",
           "        Open.typed(inv, 'Amount__c', null);",
           "        new Job().run(inv, 'Status__c');",
@@ -2815,19 +3878,191 @@ describe('the resolver of Apex', () => {
       );
     });
     expect(byMember(analysis)).toEqual([
-      // A method of Lightning, one no call is known of, one that may be called on a value of no known class, one
-      // that takes the text as an object, one of a class Salesforce runs and one of a global class keep theirs.
+      // A method of Lightning, one no call is known of, one that takes the text as an object, one of a class Salesforce
+      // runs and one of a global class keep theirs. So does `hidden`, which a call on a value of `Handler` has the name
+      // of: a class of the snapshot implements `Handler`, and the comparison by name does not ask which, though `Open`
+      // does not and the call can never run its method (decision record 0156).
       'job#method:run(invoice__c,string) 3:70 reads CustomObject:invoice__c possible',
       'open#method:alone(invoice__c,string) 3:79 reads CustomObject:invoice__c possible',
-      'open#method:hidden(invoice__c,string) 4:80 reads CustomObject:invoice__c possible',
+      'open#method:hidden(invoice__c,string) 4:73 reads CustomObject:invoice__c possible',
       'open#method:lightning(invoice__c,string) 2:96 reads CustomObject:invoice__c possible',
       'open#method:typed(invoice__c,object,string) 5:98 reads CustomObject:invoice__c possible',
       // Each call of the snapshot still reports what it gives, but a text given as an object.
       'opencaller#method:m(invoice__c,handler) 3:30 reads CustomField:invoice__c.amount__c probable',
-      'opencaller#method:m(invoice__c,handler) 4:27 reads CustomField:invoice__c.amount__c probable',
+      'opencaller#method:m(invoice__c,handler) 4:33 reads CustomField:invoice__c.amount__c probable',
       'opencaller#method:m(invoice__c,handler) 7:29 reads CustomField:invoice__c.status__c probable',
       'opencaller#method:m(invoice__c,handler) 8:26 reads CustomField:invoice__c.status__c probable',
       'world#method:read(invoice__c,string) 2:78 reads CustomObject:invoice__c possible',
+    ]);
+  });
+
+  it('lets a call on a value reach no static method, and a call from another class no private one (decision record 0156)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Shut',
+        code(
+          'public class Shut {',
+          '    public static Object once(Invoice__c inv, String field) { return inv.get(field); }',
+          '    Object twice(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public Object setHeader(Invoice__c inv, String field) { return inv.get(field); }',
+          '    Object inside(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public static Object named(Invoice__c inv, String field) { return inv.get(field); }',
+          '    void m(Invoice__c inv) {',
+          "        once(inv, 'Amount__c');",
+          "        twice(inv, 'Amount__c');",
+          "        new Shut().setHeader(inv, 'Amount__c');",
+          "        inside(inv, 'Amount__c');",
+          "        named(inv, 'Amount__c');",
+          '    }',
+          '    class Latch {',
+          "        void m(Invoice__c inv, Hatch.Lid.Ajar value) { value.inside(inv, 'Status__c'); }",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'ShutCaller',
+        code(
+          'public class ShutCaller {',
+          '    void m(Invoice__c inv, Hatch.Lid.Ajar value, HttpRequest request) {',
+          "        value.once(inv, 'Status__c');",
+          "        value.twice(inv, 'Status__c');",
+          "        request.setHeader('Latch', 'Sealed');",
+          "        value.inside(inv, 'Status__c');",
+          "        Hatch.named(inv, 'Status__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A call on a value of no known class reaches neither the static method nor, from another class, the private
+      // one, and no class of the snapshot extends `HttpRequest`: their calls read what they do with the text. A call
+      // on such a value inside the class still reaches the private method, and a call of a class not known here any
+      // method of its name, so those two keep theirs.
+      'shut#method:inside(invoice__c,string) 5:66 reads CustomObject:invoice__c possible',
+      'shut#method:m(invoice__c) 8:20 reads CustomField:invoice__c.amount__c probable',
+      'shut#method:m(invoice__c) 9:21 reads CustomField:invoice__c.amount__c probable',
+      'shut#method:m(invoice__c) 10:36 reads CustomField:invoice__c.amount__c probable',
+      'shut#method:m(invoice__c) 11:22 reads CustomField:invoice__c.amount__c probable',
+      'shut#method:m(invoice__c) 12:21 reads CustomField:invoice__c.amount__c probable',
+      'shut#method:named(invoice__c,string) 6:79 reads CustomObject:invoice__c possible',
+    ]);
+  });
+
+  it('lets a test reach a private method that is @TestVisible from another class (decision record 0156)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Tinder',
+        code(
+          'public class Tinder {',
+          '    @TestVisible private Object glow(Invoice__c inv, String field) { return inv.get(field); }',
+          '    private Object shade(Invoice__c inv, String field) { return inv.get(field); }',
+          '    void m(Invoice__c inv) {',
+          "        glow(inv, 'Amount__c');",
+          "        shade(inv, 'Amount__c');",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'TinderTest',
+        code(
+          '@IsTest',
+          'private class TinderTest {',
+          '    @IsTest static void m() {',
+          '        Hatch.Lid.Ajar value = null;',
+          "        value.glow(new Invoice__c(), 'Status__c');",
+          "        value.shade(new Invoice__c(), 'Status__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A test can call the method that is @TestVisible from its own class, so the call on a value of no known class
+      // can reach it, and it keeps its warning. The other private method it cannot reach.
+      'tinder#method:glow(invoice__c,string) 2:85 reads CustomObject:invoice__c possible',
+      'tinder#method:m(invoice__c) 5:20 reads CustomField:invoice__c.amount__c probable',
+      'tinder#method:m(invoice__c) 6:21 reads CustomField:invoice__c.amount__c probable',
+    ]);
+  });
+
+  it('counts a type the resolver does not find as a class of the snapshot of its name or of a type one implements (decision record 0156)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Sconce',
+        code(
+          'public virtual class Sconce {',
+          '    public class Wick {',
+          '        public Object glow(Invoice__c inv, String field) { return inv.get(field); }',
+          '    }',
+          '    void m(Invoice__c inv) {',
+          "        new Wick().glow(inv, 'Amount__c');",
+          "        new Spark().shade(inv, 'Amount__c');",
+          "        new Spark().taper(inv, 'Amount__c');",
+          "        new Spark().beacon(inv, 'Amount__c');",
+          "        new Spark().lantern(inv, 'Amount__c');",
+          '    }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Spark',
+        code(
+          'public class Spark {',
+          '    public Object shade(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public Object taper(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public Object beacon(Invoice__c inv, String field) { return inv.get(field); }',
+          '    public Object lantern(Invoice__c inv, String field) { return inv.get(field); }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Keeper',
+        code(
+          'public class Keeper implements System.Comparable {',
+          '    public Integer compareTo(Object other) { return 0; }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Tender',
+        code(
+          'public class Tender implements Queueable {',
+          '    public void execute(QueueableContext context) { }',
+          '}',
+        ),
+      );
+      source.apexClass(
+        'Glimmer',
+        code(
+          'public class Glimmer extends Sconce {',
+          '    void m(Invoice__c inv, Wick wick, Lamp.Spark spark, Comparable one, System.Queueable two, System.Callable three) {',
+          "        wick.glow(inv, 'Status__c');",
+          "        spark.shade(inv, 'Status__c');",
+          "        one.taper(inv, 'Status__c');",
+          "        two.beacon(inv, 'Status__c');",
+          "        three.lantern(inv, 'Status__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(byMember(analysis)).toEqual([
+      // A value of `Wick`, which names the inner class of the class `Glimmer` extends, and one of `Lamp.Spark`, which
+      // names a class of the snapshot behind a prefix, can be of those classes, and a value of `Comparable` and one of
+      // `System.Queueable` of a class that implements `System.Comparable` or `Queueable`: the methods keep their
+      // warnings. No class of the snapshot implements `System.Callable`, so `lantern` says nothing.
+      'sconce#inner:wick/method:glow(invoice__c,string) 3:75 reads CustomObject:invoice__c possible',
+      'sconce#method:m(invoice__c) 6:31 reads CustomField:invoice__c.amount__c probable',
+      'sconce#method:m(invoice__c) 7:33 reads CustomField:invoice__c.amount__c probable',
+      'sconce#method:m(invoice__c) 8:33 reads CustomField:invoice__c.amount__c probable',
+      'sconce#method:m(invoice__c) 9:34 reads CustomField:invoice__c.amount__c probable',
+      'sconce#method:m(invoice__c) 10:35 reads CustomField:invoice__c.amount__c probable',
+      'spark#method:beacon(invoice__c,string) 4:73 reads CustomObject:invoice__c possible',
+      'spark#method:shade(invoice__c,string) 2:72 reads CustomObject:invoice__c possible',
+      'spark#method:taper(invoice__c,string) 3:72 reads CustomObject:invoice__c possible',
     ]);
   });
 
@@ -3117,7 +4352,7 @@ describe('the resolver of Apex', () => {
           '    static String term;',
           '    void m(Invoice__c inv, Task t) {',
           "        Own.pre(inv, '__c');",
-          "        Own.either(inv, 'Status__c', true);",
+          "        Own.either(inv, 'Status__c', false);",
           "        Own.of(t, 'Name');",
           "        Own.guessed('Subject = null');",
           "        Own.bound('Invoice__c', 'x');",
@@ -3245,6 +4480,27 @@ describe('the resolver of Apex', () => {
           'RecCaller',
           code('public class RecCaller {', "    void m(Invoice__c inv) { Rec.read(inv, 'Amount'); }", '}'),
         );
+        // The same group with a condition on a text: the call chooses no way of a method of the group either.
+        source.apexClass(
+          'Volley',
+          code(
+            'public class Volley {',
+            '    public static Object a(Invoice__c inv, String f, String mode) {',
+            "        if (mode == 'again') return b(inv, f);",
+            '        return inv.get(f);',
+            '    }',
+            "    public static Object b(Invoice__c inv, String f) { return a(inv, f, 'once'); }",
+            '}',
+          ),
+        );
+        source.apexClass(
+          'VolleyCaller',
+          code(
+            'public class VolleyCaller {',
+            "    void m(Invoice__c inv) { Volley.a(inv, 'Status__c', 'again'); }",
+            '}',
+          ),
+        );
         source.apexClass(
           'Tri',
           code(
@@ -3266,7 +4522,8 @@ describe('the resolver of Apex', () => {
     const one = byMember(analysed(write('ACaller', 'BCaller')));
     const other = byMember(analysed(write('BCaller', 'ACaller')));
     expect(one).toEqual([
-      // The call of a, as a reads the text without b.
+      // The call of a, as a reads the text without b. Its flag `true` chooses no way of a, which reads the field
+      // through b (decision record 0173).
       'acaller#method:m(invoice__c) 2:42 reads CustomField:invoice__c.amount__c probable',
       // a and b call each other: each says what it does not know, and b hands its text to a, which the call of b
       // does not follow.
@@ -3282,6 +4539,11 @@ describe('the resolver of Apex', () => {
       'tri#method:b(invoice__c,string,integer) 6:75 reads CustomObject:invoice__c possible',
       'tri#method:c(invoice__c,string,integer) 7:81 reads CustomObject:invoice__c possible',
       'tricaller#method:m(invoice__c) 2:42 reads CustomField:invoice__c.amount__c probable',
+      // A condition on a text of a method of the group: the call that gives 'again' reads the field all the same, as
+      // a reads it through b (decision record 0173).
+      'volley#method:a(invoice__c,string,string) 4:24 reads CustomObject:invoice__c possible',
+      'volley#method:b(invoice__c,string) 6:70 reads CustomObject:invoice__c possible',
+      'volleycaller#method:m(invoice__c) 2:45 reads CustomField:invoice__c.status__c probable',
     ]);
     expect(
       other
@@ -3661,6 +4923,146 @@ describe('the resolver of Apex', () => {
     };
     expect(gone(17)).toEqual(['Gone', null, 'unresolved', 'Rule__mdt']);
     expect(gone(34)).toEqual(['Late', 'CustomMetadata:rule.late', 'resolved', undefined]);
+  });
+
+  it('puts the texts of two fields together only as one record holds them, where a variable holds one record', () => {
+    // Decision record 0171.
+    const analysis = analysed((source) => {
+      source.object('Pairing__mdt', '<label>Pairing</label>');
+      source.field('Pairing__mdt', 'Field__c', '<type>Text</type>');
+      source.field('Pairing__mdt', 'Whence__c', '<type>Text</type>');
+      source.metadataRecord('Pairing', 'Sums', { Field__c: 'Amount__c', Whence__c: 'Invoice__c' });
+      source.metadataRecord('Pairing', 'Titles', { Field__c: 'Name', Whence__c: 'Account' });
+      source.apexClass(
+        'Yoked',
+        code(
+          'public class Yoked {',
+          '    void rounds() {',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          "            Database.query('SELECT ' + p.Field__c + ' FROM ' + p.Whence__c);",
+          '        }',
+          '    }',
+          '    void byParameter(Pairing__mdt p) {',
+          "        Database.query('SELECT ' + p.Field__c + ' FROM ' + p.Whence__c);",
+          '    }',
+          '    void reassigned() {',
+          "        Pairing__mdt p = Pairing__mdt.getInstance('Sums');",
+          '        String f = p.Field__c;',
+          "        p = Pairing__mdt.getInstance('Titles');",
+          "        Database.query('SELECT ' + f + ' FROM ' + p.Whence__c);",
+          '    }',
+          '    void inRounds() {',
+          '        String f;',
+          '        String w;',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          '            if (f == null) f = p.Field__c;',
+          '            w = p.Whence__c;',
+          '        }',
+          "        Database.query('SELECT ' + f + ' FROM ' + w);",
+          '    }',
+          '    void viaCall() {',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          "            Database.query('SELECT ' + fieldOf(p) + ' FROM ' + p.Whence__c);",
+          '        }',
+          '    }',
+          '    static String fieldOf(Pairing__mdt p) {',
+          '        return p.Field__c;',
+          '    }',
+          '    void ofList() {',
+          '        List<Pairing__mdt> rowsOfType = Pairing__mdt.getAll().values();',
+          "        Database.query('SELECT ' + rowsOfType[0].Field__c + ' FROM ' + rowsOfType[0].Whence__c);",
+          '    }',
+          '    void inBody() {',
+          '        String w;',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          '            if (p.Whence__c != null) w = p.Whence__c;',
+          "            Database.query('SELECT ' + p.Field__c + ' FROM ' + w);",
+          '        }',
+          '    }',
+          '    void setOnRecord() {',
+          "        Pairing__mdt spareRow = Pairing__mdt.getInstance('Sums');",
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          '            if (p.Whence__c == null) p.Whence__c = spareRow.Whence__c;',
+          "            Database.query('SELECT ' + p.Field__c + ' FROM ' + p.Whence__c);",
+          '        }',
+          '    }',
+          '    void nestedRounds() {',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) {',
+          '            String w;',
+          '            for (Integer i = 0; i < 2; i++) w = p.Whence__c;',
+          "            Database.query('SELECT ' + p.Field__c + ' FROM ' + w);",
+          '        }',
+          '    }',
+          '    void whileRounds(List<Pairing__mdt> rowsOfType) {',
+          '        Integer i = 0;',
+          '        String f;',
+          '        while (i < rowsOfType.size()) {',
+          '            Pairing__mdt q = rowsOfType[i++];',
+          "            Database.query('SELECT ' + q.Field__c + ' FROM ' + q.Whence__c);",
+          '            f = q.Field__c;',
+          '        }',
+          '        do {',
+          '            Pairing__mdt q = rowsOfType[0];',
+          "            Database.query('SELECT ' + f + ' FROM ' + q.Whence__c);",
+          '        } while (i < 0);',
+          '    }',
+          '    void handsOn() {',
+          '        for (Pairing__mdt p : Pairing__mdt.getAll().values()) runBoth(p.Field__c, p.Whence__c);',
+          '    }',
+          '    static void runBoth(String f, String o) {',
+          "        Database.query('SELECT ' + f + ' FROM ' + o);",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    const pairs = (field: string, object: string): string[] => [
+      `${field} reads CustomField:account.name [Name] text probable external`,
+      `${field} reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved`,
+      `${object} reads CustomObject:account [Account] text probable external`,
+      `${object} reads CustomObject:invoice__c [Invoice__c] text probable resolved`,
+    ];
+    // The field of each record and the object of any record: the name of one on the object of the other as well.
+    const every = (field: string, object: string): string[] => [
+      `${field} reads CustomField:account.name [Name] text probable external`,
+      `${field} reads CustomField:invoice__c.amount__c [Amount__c] text probable resolved`,
+      `${field} reads CustomField:invoice__c.name [Name] text probable external`,
+      `${field} reads null [Amount__c] text probable unresolved of Account`,
+      `${object} reads CustomObject:account [Account] text probable external`,
+      `${object} reads CustomObject:invoice__c [Invoice__c] text probable resolved`,
+    ];
+    expect(said(analysis, TEXT)).toEqual([
+      // A parameter holds one record: the field goes only with the object of the same record.
+      ...pairs('8:38', '8:62'),
+      // Two fields of one record that a call hands a method go together there as the record holds them.
+      ...pairs('72:73', '72:85'),
+      // A variable declared before a loop can hold a text of an earlier round, also in the body.
+      ...every('41:42', '40:44').slice(4),
+      ...every('41:42', '40:44').slice(0, 4),
+      // What a loop leaves in variables declared before it can be of two rounds.
+      ...every('20:34', '21:19'),
+      // A variable of the body of a loop that an inner loop sets keeps the record of the round of the outer one.
+      ...pairs('55:42', '54:51').slice(2),
+      ...pairs('55:42', '54:51').slice(0, 2),
+      // A record of a list is any record, at each read.
+      ...every('35:50', '35:86'),
+      // A variable that the code assigns again holds another record after it, and its texts go with any other.
+      '11:52 references CustomMetadata:pairing.sums [Sums] text probable resolved',
+      ...every('12:22', '').slice(0, 4),
+      '13:39 references CustomMetadata:pairing.titles [Titles] text probable resolved',
+      ...every('', '14:53').slice(4),
+      // The variable of a loop holds one record at each round.
+      ...pairs('4:42', '4:66'),
+      // A field the code sets need not hold what a record holds: the variable holds no record of the snapshot.
+      '45:59 references CustomMetadata:pairing.sums [Sums] text probable resolved',
+      ...every('48:42', '48:66'),
+      // A call drops what a text remembers of the variables of the method it calls.
+      ...every('27:40', '27:66'),
+      // A variable of the body of a `while` holds one record at each round. What the loop leaves goes with any record.
+      ...pairs('63:42', '63:66'),
+      ...every('64:19', '68:57'),
+    ]);
+    expect(warned(analysis.issues)).toEqual([]);
   });
 
   it('reads a record that a method is handed the name of at each call, and what a method gives of any record', () => {

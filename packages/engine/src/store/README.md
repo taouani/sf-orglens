@@ -20,6 +20,7 @@ May import from: `core`, `sources`, `extraction`.
 | `contents.ts`              | What a comparison reads of a snapshot: the blob of each file, whether it was         |
 |                            | analysed, each component with its version, and the references of the versions        |
 |                            | it asks for, by their ends, kind and `op`                                            |
+| `resolution.ts`            | What an analysis resolved the files of a snapshot into, which a comparison reads     |
 | `probe.ts`                 | What the SQLite build at hand can do                                                 |
 
 Decision records: [0025](../../../../docs/adr/0025-sqlite-driver.md) for the drivers,

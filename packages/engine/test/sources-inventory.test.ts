@@ -1,7 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { RegistryAccess } from '@salesforce/source-deploy-retrieve';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { OrgSource } from '../src/core/config/config.ts';
-import { membersOf, partsWithOwnFiles, planChunks, splitMembers } from '../src/sources/chunks.ts';
+import {
+  membersOf,
+  partsWithOwnFiles,
+  planChunks,
+  RETRIEVE_DEPENDENT_PARTS,
+  RETRIEVE_DEPENDENT_TYPES,
+  splitMembers,
+} from '../src/sources/chunks.ts';
 import { takeInventory, type Inventory } from '../src/sources/inventory.ts';
 import {
   metadataApi,
@@ -400,9 +409,9 @@ describe('the plan of a retrieve', () => {
       ),
     );
     expect(members).toEqual([
-      { member: { type: 'CustomLabels', fullName: 'CustomLabels' }, weight: 2 },
-      { member: { type: 'CustomObject', fullName: 'Account' }, weight: 4 },
-      { member: { type: 'CustomObject', fullName: 'Invoice__c' }, weight: 3 },
+      { member: { type: 'CustomLabels', fullName: 'CustomLabels' }, weight: 2, bytes: 0, measured: false },
+      { member: { type: 'CustomObject', fullName: 'Account' }, weight: 4, bytes: 0, measured: false },
+      { member: { type: 'CustomObject', fullName: 'Invoice__c' }, weight: 3, bytes: 0, measured: false },
     ]);
   });
 
@@ -430,6 +439,76 @@ describe('the plan of a retrieve', () => {
     expect(plan.flat().map((member) => member.fullName)).toEqual([...classes, 'Big']);
     expect(planChunks(listed, 20)).toEqual(plan);
     expect(planChunks(await inventory([], {}))).toEqual([]);
+  });
+
+  it('weighs a member by what it came back with in the snapshot before, with its parts, and estimates the rest', async () => {
+    const listed = await inventory(
+      [type('ApexClass'), type('CustomObject', { children: ['CustomField'] }), type('Profile'), type('StaticResource')],
+      {
+        ApexClass: ['A', 'B'],
+        CustomObject: ['Invoice__c'],
+        CustomField: ['Invoice__c.Amount__c', 'Account.Tier__c', 'Invoice__c.Taper__c'],
+        Profile: ['Clerk', 'Teller'],
+        StaticResource: ['Lantern'],
+      },
+    );
+    const row = (type: string, fullName: string, files: number, bytes: number, listed = true) => ({
+      type,
+      fullName,
+      listed,
+      files,
+      bytes,
+    });
+    const members = membersOf(listed, [
+      row('ApexClass', 'A', 2, 100),
+      row('ApexClass', 'Ancien', 2, 100),
+      row('CustomObject', 'Invoice__c', 1, 300),
+      row('CustomField', 'Invoice__c.Amount__c', 1, 200),
+      // Parts and a parent that came back with what was asked for without being listed, such as a standard field.
+      row('CustomField', 'Invoice__c.Name', 1, 50, false),
+      // The org lists it now: it weighs once.
+      row('CustomField', 'Invoice__c.Taper__c', 1, 25, false),
+      row('CustomObject', 'Account', 1, 400, false),
+      row('CustomField', 'Account.Name', 1, 60, false),
+      row('CustomField', 'Hinged__c.Name', 1, 70, false),
+      // A part the org listed then and does not list now is gone: it weighs nothing.
+      row('CustomField', 'Invoice__c.Spark__c', 1, 999),
+      row('Profile', 'Clerk', 1, 5_000),
+      // A zip archive that the Salesforce library unpacked weighs no more than its estimate.
+      row('StaticResource', 'Lantern', 2_000, 9_000_000),
+    ]);
+    expect(members.map(({ member, ...weight }) => [`${member.type}:${member.fullName}`, weight])).toEqual([
+      ['ApexClass:A', { weight: 2, bytes: 100, measured: true }],
+      ['ApexClass:B', { weight: 2, bytes: 0, measured: false }],
+      // Its own file, the field the org lists now, which was not measured, and the standard field.
+      ['CustomObject:Account', { weight: 3, bytes: 460, measured: true }],
+      ['CustomObject:Invoice__c', { weight: 4, bytes: 575, measured: true }],
+      ['Profile:Clerk', { weight: 1, bytes: 5_000, measured: true }],
+      ['Profile:Teller', { weight: 20, bytes: 0, measured: false }],
+      ['StaticResource:Lantern', { weight: 20, bytes: 9_000_000, measured: true }],
+    ]);
+  });
+
+  it('plans fewer chunks by the sizes of the snapshot before, each up to the bytes, and a larger member alone', async () => {
+    const resources = ['Beacon', 'Glow', 'Lamp', 'Taper', 'Wick'];
+    const listed = await inventory([type('StaticResource')], { StaticResource: resources });
+    const bytes = [40, 50, 120, 10, 30];
+    const measured = resources.map((fullName, at) => ({
+      type: 'StaticResource',
+      fullName,
+      listed: true,
+      files: 1,
+      bytes: bytes[at] ?? 0,
+    }));
+    const names = (chunks: readonly (readonly { fullName: string }[])[]): string[][] =>
+      chunks.map((chunk) => chunk.map((member) => member.fullName));
+    // Estimated, each static resource fills a chunk alone.
+    expect(names(planChunks(listed, 20))).toEqual([['Beacon'], ['Glow'], ['Lamp'], ['Taper'], ['Wick']]);
+    expect(names(planChunks(listed, 20, measured))).toEqual([resources]);
+    expect(names(planChunks(listed, 20, measured, 100))).toEqual([['Beacon', 'Glow'], ['Lamp'], ['Taper', 'Wick']]);
+    // The weight still counts: two files a chunk.
+    expect(names(planChunks(listed, 2, measured, 100))).toEqual([['Beacon', 'Glow'], ['Lamp'], ['Taper', 'Wick']]);
+    expect(names(planChunks(listed, 1, measured, 100))).toEqual([['Beacon'], ['Glow'], ['Lamp'], ['Taper'], ['Wick']]);
   });
 
   it('never puts two components that come back under the same name into one chunk', () => {
@@ -484,11 +563,157 @@ describe('the plan of a retrieve', () => {
     expect(names(planChunks(listed, 10)).map((chunk) => chunk.length)).toEqual([1, 1, 1, 2, 1, 2, 1]);
   });
 
+  it('takes two names that differ only in case for one name, as Salesforce does', () => {
+    const of = (fullName: string, prefix: string | null = null): ListedComponent => ({
+      ...item('AuraDefinitionBundle', fullName),
+      namespacePrefix: prefix,
+    });
+    const listed: Inventory = {
+      types: [{ type: 'AuraDefinitionBundle', role: 'top', of: null, listing: 'ok', reason: null, code: null }],
+      notExcluded: [],
+      // The org's own Chip and two of packages that come back as chip and CHIP.
+      items: [of('Chip'), of('Other'), of('alpha__chip', 'alpha'), of('beta__CHIP', 'beta')],
+      requests: 0,
+    };
+    expect(planChunks(listed).map((chunk) => chunk.map((member) => member.fullName))).toEqual([
+      ['Other', 'alpha__chip'],
+      ['beta__CHIP'],
+      ['Chip'],
+    ]);
+  });
+
+  it("asks for the org's own components whose names differ only in case in one retrieve", () => {
+    const of = (fullName: string, prefix: string | null = null): ListedComponent => ({
+      ...item('ApexTestSuite', fullName),
+      namespacePrefix: prefix,
+    });
+    const listed: Inventory = {
+      types: [{ type: 'ApexTestSuite', role: 'top', of: null, listing: 'ok', reason: null, code: null }],
+      notExcluded: [],
+      // Two of the org's own whose names differ only in case: apart, both would come back, under two paths for one key
+      // (decision record 0145). With a package's one, the two of the org's own share the turn after it.
+      items: [of('Marble'), of('marble'), of('Other'), of('Quill'), of('QUILL'), of('alpha__quill', 'alpha')],
+      requests: 0,
+    };
+    expect(planChunks(listed).map((chunk) => chunk.map((member) => member.fullName))).toEqual([
+      ['Marble', 'Other', 'alpha__quill', 'marble'],
+      ['QUILL', 'Quill'],
+    ]);
+  });
+
+  it('never cuts a chunk between names that differ only in case', () => {
+    const of = (type: string, fullName: string, prefix: string | null = null): ListedComponent => ({
+      ...item(type, fullName),
+      namespacePrefix: prefix,
+    });
+    const top = (type: string): Inventory['types'][number] => ({
+      type,
+      role: 'top',
+      of: null,
+      listing: 'ok',
+      reason: null,
+      code: null,
+    });
+    const listed: Inventory = {
+      types: [top('ApexTestSuite'), top('QuickAction')],
+      notExcluded: [],
+      // By code unit, `Nib` and `Opal` stand between `Marble` and `marble`, and `Case.Lever` between an action and
+      // its copy in a package, which keeps the name it comes back under (decision record 0142, point 2).
+      items: [
+        of('ApexTestSuite', 'Marble'),
+        of('ApexTestSuite', 'marble'),
+        of('ApexTestSuite', 'Nib'),
+        of('ApexTestSuite', 'Opal'),
+        of('QuickAction', 'Case.Knob'),
+        of('QuickAction', 'Case.Lever'),
+        of('QuickAction', 'alpha__case.knob', 'alpha'),
+      ],
+      requests: 0,
+    };
+    expect(planChunks(listed, 4).map((chunk) => chunk.map((member) => member.fullName))).toEqual([
+      ['Marble', 'marble'],
+      ['Nib', 'Opal'],
+      ['Case.Knob', 'alpha__case.knob'],
+      ['Case.Lever'],
+    ]);
+  });
+
+  it('keeps the case where a component of a package is not held under its listed name', () => {
+    const type = (name: string, role: 'top' | 'part', of: string | null = null): Inventory['types'][number] => ({
+      type: name,
+      role,
+      of,
+      listing: 'ok',
+      reason: null,
+      code: null,
+    });
+    const of = (ofType: string, fullName: string, prefix: string | null = null): ListedComponent => ({
+      ...item(ofType, fullName),
+      namespacePrefix: prefix,
+    });
+    const listed: Inventory = {
+      types: [
+        type('CustomObject', 'top'),
+        type('CustomField', 'part', 'CustomObject'),
+        type('Flow', 'top'),
+        type('QuickAction', 'top'),
+      ],
+      notExcluded: [],
+      items: [
+        // An object has parts, a flow is never held, and a name with a dot keeps its name: their names differ only in
+        // case, so they stay in one chunk.
+        of('CustomObject', 'Pebble__c'),
+        of('CustomObject', 'alpha__pebble__c', 'alpha'),
+        of('Flow', 'Route'),
+        of('Flow', 'alpha__route', 'alpha'),
+        of('QuickAction', 'Case.Knob'),
+        of('QuickAction', 'alpha__case.knob', 'alpha'),
+        // Where the names are the same, they are retrieved apart, as before.
+        of('Flow', 'Sprocket'),
+        of('Flow', 'alpha__Sprocket', 'alpha'),
+      ],
+      requests: 0,
+    };
+    expect(planChunks(listed).map((chunk) => chunk.map((member) => `${member.type} ${member.fullName}`))).toEqual([
+      [
+        'CustomObject Pebble__c',
+        'CustomObject alpha__pebble__c',
+        'Flow Route',
+        'Flow alpha__Sprocket',
+        'Flow alpha__route',
+        'QuickAction Case.Knob',
+        'QuickAction alpha__case.knob',
+      ],
+      ['Flow Sprocket'],
+    ]);
+  });
+
   it('splits the members of a chunk in two halves', () => {
     const members = ['A', 'B', 'C'].map((fullName) => ({ type: 'ApexClass', fullName }));
     expect(splitMembers(members).map((half) => half.map((member) => member.fullName))).toEqual([['A', 'B'], ['C']]);
     expect(splitMembers(members.slice(0, 1))).toEqual([members.slice(0, 1), []]);
     expect(splitMembers([])).toEqual([[], []]);
+  });
+
+  it('keeps names that differ only in case in one half', () => {
+    const halves = (...members: [string, string][]): string[][] =>
+      splitMembers(members.map(([type, fullName]) => ({ type, fullName }))).map((half) =>
+        half.map((member) => member.fullName),
+      );
+    expect(halves(['ApexTestSuite', 'Nib'], ['ApexTestSuite', 'Marble'], ['ApexTestSuite', 'marble'])).toEqual([
+      ['Nib'],
+      ['Marble', 'marble'],
+    ]);
+    expect(halves(['ApexTestSuite', 'Marble'], ['ApexTestSuite', 'Nib'], ['ApexTestSuite', 'marble'])).toEqual([
+      ['Marble', 'marble'],
+      ['Nib'],
+    ]);
+    expect(
+      halves(['QuickAction', 'Case.Knob'], ['QuickAction', 'Case.Lever'], ['QuickAction', 'alpha__case.knob']),
+    ).toEqual([['Case.Knob', 'alpha__case.knob'], ['Case.Lever']]);
+    // Of another type, the same name is no reason to stay together; one group alone cannot be split.
+    expect(halves(['ApexTestSuite', 'Marble'], ['ApexClass', 'marble'])).toEqual([['Marble'], ['marble']]);
+    expect(halves(['ApexTestSuite', 'Marble'], ['ApexTestSuite', 'marble'])).toEqual([['Marble', 'marble'], []]);
   });
 
   it('names the types of parts that are stored in files of their own, with the type of their parent', async () => {
@@ -539,6 +764,7 @@ describe('the inventory of the mock org', () => {
     expect(inventory.types.filter((one) => one.listing !== 'ok')).toEqual([]);
     expect(inventory.types.filter((one) => one.role === 'top').map((one) => one.type)).toEqual([
       'ApexClass',
+      'ApexComponent',
       'ApexPage',
       'ApexTrigger',
       'AuraDefinitionBundle',
@@ -550,6 +776,7 @@ describe('the inventory of the mock org', () => {
       'CustomTab',
       'EmailTemplate',
       'ExternalCredential',
+      'FlexiPage',
       'Flow',
       // The mock org keeps a definition of every flow, as an org does.
       'FlowDefinition',
@@ -569,20 +796,21 @@ describe('the inventory of the mock org', () => {
     // The org lists the six objects of the project and the user, of which the project has only fields. The
     // account, of which it has only parts too, is the parent this org does not list.
     expect(Object.fromEntries(counts)).toMatchObject({
+      ApexComponent: 1,
       ApexPage: 2,
-      ApexTrigger: 2,
-      AuraDefinitionBundle: 1,
+      ApexTrigger: 3,
+      AuraDefinitionBundle: 2,
       CustomApplication: 1,
       CustomLabel: 1,
       CustomLabels: 1,
-      CustomMetadata: 5,
+      CustomMetadata: 7,
       CustomObject: 7,
       CustomPermission: 1,
       CustomTab: 1,
-      EmailTemplate: 1,
+      EmailTemplate: 2,
       ExternalCredential: 1,
-      Flow: 7,
-      FlowDefinition: 7,
+      Flow: 10,
+      FlowDefinition: 10,
       GlobalValueSet: 1,
       LightningComponentBundle: 2,
       MutingPermissionSet: 1,
@@ -609,5 +837,40 @@ describe('the inventory of the mock org', () => {
       'Tax_Code__c',
       'User',
     ]);
+  });
+});
+
+describe('the types a chunk can change (decision record 0154)', () => {
+  it('are the translations the record names, each a type of the Salesforce library', () => {
+    expect([...RETRIEVE_DEPENDENT_TYPES].sort()).toEqual([
+      'CustomFieldTranslation',
+      'CustomObjectTranslation',
+      'GlobalValueSetTranslation',
+      'StandardValueSetTranslation',
+      'Translations',
+    ]);
+    const registry = new RegistryAccess();
+    for (const name of RETRIEVE_DEPENDENT_TYPES) expect(registry.getTypeByName(name).name).toBe(name);
+    // Of them, the translation of a field is the one the library keeps as a part of another, which the org does not
+    // list.
+    expect([...RETRIEVE_DEPENDENT_PARTS]).toEqual(['CustomFieldTranslation']);
+    const parts = [...RETRIEVE_DEPENDENT_TYPES].filter((name) => {
+      const type = registry.getTypeByName(name);
+      return registry.getParentType(type.id) !== undefined && type.isAddressable === false;
+    });
+    expect(parts).toEqual([...RETRIEVE_DEPENDENT_PARTS]);
+  });
+
+  it('are the types the schema of the output of the command line allows in retrieveDependent', () => {
+    const schema = JSON.parse(
+      readFileSync(join(import.meta.dirname, '../../cli/schemas/output.schema.json'), 'utf8'),
+    ) as {
+      $defs: {
+        compare: { properties: { retrieveDependent: { items: { properties: { type: { enum: string[] } } } } } };
+      };
+    };
+    expect(schema.$defs.compare.properties.retrieveDependent.items.properties.type.enum).toEqual(
+      [...RETRIEVE_DEPENDENT_TYPES].sort(),
+    );
   });
 });

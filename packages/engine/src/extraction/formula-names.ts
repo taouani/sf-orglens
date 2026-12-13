@@ -29,9 +29,14 @@ export type NameUse =
   | { readonly form: 'object'; readonly part: NamePart }
   /**
    * Names after a first name of which it is not known what record it holds. Nothing can be said of them: they
-   * are counted and not followed.
+   * are counted and not followed. `oneOf` holds the objects the record can be of, where that is known.
    */
-  | { readonly form: 'unfollowed'; readonly after: NamePart; readonly parts: readonly NamePart[] }
+  | {
+      readonly form: 'unfollowed';
+      readonly after: NamePart;
+      readonly parts: readonly NamePart[];
+      readonly oneOf?: readonly string[];
+    }
   /**
    * A result of an Apex action, `variable`, after the name of the action, `after`, and the names after the
    * result. Only the analysis of the class of the action knows what the result holds (decision record 0102).
@@ -69,6 +74,18 @@ const NO_FIELD_OF_USER: ReadonlySet<string> = new Set(['uitheme', 'uithemedispla
 const TAKEN_AS: ReadonlyMap<string, { object: string; fields: ReadonlyMap<string, string> }> = new Map([
   ['queue', { object: 'Group', fields: new Map([['queuename', 'Name']]) }],
 ]);
+
+/**
+ * A relationship of a path, and the object it leads to where a colon says the kind of record it is taken as, as a
+ * merge field reads it: `What:Account` leads to `Account`, and `Owner:Queue` to `Group` (issue 86). `null` where the
+ * text is no such name.
+ */
+export function relationshipIn(text: string): { readonly name: string; readonly leadsTo?: string } | null {
+  const [, name, kind] = SEGMENT.exec(text) ?? [];
+  if (name === undefined) return null;
+  if (kind === undefined) return { name };
+  return { name, leadsTo: TAKEN_AS.get(kind.toLowerCase())?.object ?? kind };
+}
 
 /** The names a field at the end of a path is looked for under when the kind of record before it says so. */
 export const namesTakenFor = (name: string): string[] =>
@@ -193,7 +210,8 @@ export function usesOfName(name: string, own: string): readonly NameUse[] | null
  * - `{ object: null }`: something that holds no record and names nothing that can change, such as a number, a
  *   text or the time. The names after it give no reference. Anything after it that is no name is not read.
  * - `{ object: null, notKnown: 'record' }`: a record, and nothing says of which object. The names after it are
- *   not followed, and the reading says so.
+ *   not followed, and the reading says so. With `oneOf`, the record is of one of those objects, and nothing says
+ *   which: a field alone after it is that of each of them that defines it (decision record 0167).
  * - `{ object: null, notKnown: 'outputs' }`: something that gives values back under names of its own, such as
  *   an action or a subflow of a flow. One name after it is such a value, and gives no reference. More names are
  *   a path from a record of which nothing says the object: they are not followed.
@@ -204,6 +222,7 @@ export interface MergeStart {
   readonly object: string | null;
   readonly notKnown?: 'record' | 'outputs';
   readonly action?: ApexAction;
+  readonly oneOf?: readonly string[];
 }
 
 /** A name after a dot, where nothing is known of what it names. */
@@ -247,7 +266,8 @@ export function usesOfMergeField(
     }
     if (start.notKnown === undefined || (start.notKnown === 'outputs' && rest.length === 1)) return [];
     const parts = rest.map((segment): NamePart => ({ name: segment.text, from: segment.from }));
-    return [{ form: 'unfollowed', after: { name: first.text, from: first.from }, parts }];
+    const oneOf = start.oneOf === undefined ? {} : { oneOf: start.oneOf };
+    return [{ form: 'unfollowed', after: { name: first.text, from: first.from }, parts, ...oneOf }];
   }
   return first.text.startsWith('$') ? usesOfVariable(first.text.toLowerCase(), rest, null) : null;
 }

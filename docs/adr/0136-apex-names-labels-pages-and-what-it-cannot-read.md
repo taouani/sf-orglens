@@ -4,6 +4,8 @@
 - Date: 2026-12-08
 - Decisions: none (corrections made after a snapshot of a large org, with the choices the author made in them, which
   the maintainer can strike)
+- Changed by: [0141](0141-every-reader-walks-a-relationship-the-description-names.md), in point 6, as a choice of its author: the readers other than Apex walk a relationship that a description names with one object there too, where no file says where it leads, and by the files and the short lists where it names several or none
+- Changed by: [0143](0143-a-call-of-a-method-a-class-does-not-declare-refers-to-the-class.md), in point 4, as a choice of its author: where a class of the snapshot named `Label` hides the namespace, `Label.get(...)` is a call of a method that class does not declare, and refers to the class
 
 ## Context
 
@@ -88,8 +90,8 @@ The statements below are choices of the author of this record. The maintainer ca
   was read as a field of the user where the org handed out the file of `OwnerId`, and is now a `PATH_NOT_FOLLOWED`, as
   it already was where it did not. An answer about a field of the user can miss such a read and says so. A record of
   that object can be owned by a queue, so the read was a guess.
-- The test org does not hold the two new methods until the step "deploy" of "Live org" sends the fixture project
-  again. Until then its step "read" finds `InvoiceArchive` changed, and its cross-check has no row for the 2 pairs.
+- Run 48 of "Live org" deployed the two new methods. The test org reports both pairs, to the label and to the page,
+  and the analysis has both ([test-org.md](../research/gate/test-org.md)).
 - Formulas and flows still check a relationship against the short lists only, not against the descriptions. That is a
   separate correction, as are the other causes the check of the large org found: the grammar of the parser for three
   forms of code, names that a query gives a value as an alias, and parts of metadata that are not read yet.

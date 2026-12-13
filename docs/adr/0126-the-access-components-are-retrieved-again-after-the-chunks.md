@@ -6,6 +6,10 @@
   author made in it, which the maintainer can strike)
 - Changed by: [0128](0128-the-access-retrieve-asks-for-the-definitions-of-the-flows.md), in one point: the retrieve
   asks for the definition of each flow as well
+- Changed by: [0177](0177-a-refresh-takes-over-the-access-components.md): a refresh takes the four types over from the
+  snapshot before where nothing that gives access changed, and does not retrieve them again
+- Changed by: [0178](0178-the-settings-of-a-profile-are-retrieved-again-with-the-profiles.md): after the translations,
+  every setting of a profile the org lists is retrieved again, with every profile the snapshot holds
 
 ## Context
 

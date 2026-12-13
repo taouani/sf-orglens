@@ -13,10 +13,11 @@ import {
   crossCheck,
   crossCheckIssues,
   flowsNotNamed,
+  relationshipsNotFollowed,
   versionMatcher,
   type CrossCheckInput,
 } from '../src/engines/cross-check.ts';
-import type { AnalysedComponent } from '../src/extraction/analysed.ts';
+import type { AnalysedComponent, AnalysisIssue } from '../src/extraction/analysed.ts';
 import type { DependencyEnd, DependencyRow } from '../src/sources/dependency-api.ts';
 import type { ListedId } from '../src/store/dependencies.ts';
 
@@ -34,6 +35,8 @@ const LISTED: ListedId[] = [
   { type: 'CustomField', fullName: 'Payment__c.Amount__c', id: '00Nxx0000000004AAA' },
   { type: 'CustomField', fullName: 'Invoice__c.Status__c', id: '00Nxx0000000005AAA' },
   { type: 'CustomField', fullName: 'Billing_Rule__mdt.Rate__c', id: '00Nxx0000000006AAA' },
+  { type: 'CustomField', fullName: 'Payment__c.Invoice__c', id: '00Nxx0000000007AAA' },
+  { type: 'CustomField', fullName: 'Payment__c.Total__c', id: '00Nxx0000000008AAA' },
   { type: 'ValidationRule', fullName: 'Invoice__c.Amount_Positive', id: '03dxx0000000001AAA' },
   { type: 'ValidationRule', fullName: 'Invoice__c.Old_Rule', id: '03dxx0000000002AAA' },
   { type: 'CustomMetadata', fullName: 'Billing_Rule.Default', id: 'm00xx0000000001AAA' },
@@ -47,6 +50,10 @@ const LISTED: ListedId[] = [
   { type: 'LightningComponentBundle', fullName: 'summary', id: '0Rbxx0000000001AAA' },
   { type: 'AuraDefinitionBundle', fullName: 'panel', id: '0Abxx0000000001AAA' },
   { type: 'ApexPage', fullName: 'InvoiceList', id: '066xx0000000101AAA' },
+  { type: 'CustomApplication', fullName: 'Billing', id: '02uxx0000000001AAA' },
+  { type: 'FlexiPage', fullName: 'Invoice_Record_Page', id: '0M0xx0000000001AAA' },
+  { type: 'FlexiPage', fullName: 'Billing_Utility_Bar', id: '0M0xx0000000002AAA' },
+  { type: 'CustomTab', fullName: 'Invoice__c', id: '01rxx0000000001AAA' },
 ];
 
 const INVOICE = key('CustomObject', 'Invoice__c');
@@ -151,6 +158,10 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       missed: [{ from: TOTAL, to: STATUS }],
       notRead: [],
       noMetadata: [],
+      throughLookup: [],
+      byApplication: [],
+      ofAggregate: [],
+      notFollowed: [],
       onlyOrgLens: [],
       notReported: [],
     });
@@ -417,6 +428,77 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       });
     });
 
+    it('counts a pair to the object a lookup field the flow names leads to apart, as no issue (decision record 0159)', () => {
+      const PAYMENT_LOOKUP = key('CustomField', 'Invoice__c.Payment__c');
+      const RULES = key('CustomObject', 'Billing_Rule__mdt');
+      const fields = [
+        // The lookup field of the invoice says in its file that it leads to the account.
+        component(LOOKUP, { type: 'Lookup' }, [defined(LOOKUP, ACCOUNT, 'lookup')]),
+        component(PAYMENT_LOOKUP, { type: 'Lookup' }, [defined(PAYMENT_LOOKUP, PAYMENT, 'lookup')]),
+      ];
+      const result = crossCheck(
+        flowInput(
+          [
+            row(version(ACTIVE_ID), end('CustomField', 'Invoice__c.Account__c')),
+            row(version(ACTIVE_ID), end('CustomObject', 'Account')),
+            // The flow names a field of the payment as well, so the pair to the payment is covered by that part.
+            row(version(ACTIVE_ID), end('CustomObject', 'Payment__c')),
+            // Nothing the flow names leads to the custom metadata type.
+            row(version(ACTIVE_ID), end('CustomObject', 'Billing_Rule__mdt')),
+            // A rule that names the lookup field does not reach the object so: only a flow is known to.
+            row(end('ValidationRule', 'Invoice__c.Amount_Positive'), end('CustomObject', 'Account')),
+          ],
+          [
+            component(REMIND, { status: 'Active' }),
+            component(DECIDE, {}, [
+              ofFlow(LOOKUP, 'path'),
+              ofFlow(PAYMENT_LOOKUP, 'path', { kind: 'writes' }),
+              ofFlow(PAYMENT_AMOUNT, 'path'),
+            ]),
+            component(POSITIVE, { active: true }, [reference(POSITIVE, LOOKUP)]),
+            ...fields,
+          ],
+          { flowVersions: VERSIONS, newerVersions: [REMIND] },
+        ),
+      );
+      expect(result).toMatchObject({
+        rowsCompared: 5,
+        pairs: 5,
+        agreed: 1,
+        // The pair to the payment, of which the flow names a field.
+        coveredByPart: 1,
+        throughLookup: [{ from: REMIND, to: ACCOUNT }],
+        missed: [
+          { from: REMIND, to: RULES },
+          { from: POSITIVE, to: ACCOUNT },
+        ],
+      });
+      expect(
+        result.agreed +
+          result.coveredByPart +
+          result.missed.length +
+          result.notRead.length +
+          result.noMetadata.length +
+          result.throughLookup.length +
+          result.byApplication.length +
+          result.ofAggregate.length +
+          result.notFollowed.length,
+      ).toBe(result.pairs);
+      expect(crossCheckIssues(result, [...TYPES, 'Flow']).map(({ details }) => details)).toEqual([
+        { from: REMIND, to: RULES, origin: 'dependency-api' },
+        { from: POSITIVE, to: ACCOUNT, origin: 'dependency-api' },
+      ]);
+      // Without the file of the field, nothing says where it leads, and the pair stays missed.
+      const unknown = crossCheck(
+        flowInput(
+          [row(version(ACTIVE_ID), end('CustomObject', 'Account'))],
+          [component(REMIND, { status: 'Active' }), component(DECIDE, {}, [ofFlow(LOOKUP, 'path')])],
+          { flowVersions: VERSIONS, newerVersions: [REMIND] },
+        ),
+      );
+      expect(unknown).toMatchObject({ throughLookup: [], missed: [{ from: REMIND, to: ACCOUNT }] });
+    });
+
     it('takes the id the org listed a flow with for its latest version where the org named no version', () => {
       // The rows of the active version name an id that nothing names: they cannot be matched.
       const held = crossCheck(flowInput(rows, analysis, { newerVersions: [REMIND] }));
@@ -574,6 +656,15 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         flowInput(rows, [component(REMIND, null, [], false)], { flowVersions: VERSIONS, newerVersions: [REMIND] }),
       );
       expect(result).toMatchObject({ rowsNotHeld: 3, rowsOtherVersion: 0, rowsCompared: 0, missed: [] });
+    });
+
+    it('counts the rows of a flow the snapshot holds and did not analyse as such, of whichever version', () => {
+      // Its file holds no content, as Salesforce hands out a flow of a managed package (decision record 0144).
+      const result = crossCheck(
+        flowInput(rows, [component(REMIND, null)], { flowVersions: VERSIONS, newerVersions: [REMIND] }),
+      );
+      expect(result).toMatchObject({ rowsNotHeld: 3, rowsOtherVersion: 0, rowsCompared: 0, missed: [] });
+      expect(crossCheckIssues(result, TYPES)).toEqual([]);
     });
 
     it('says of every reference of a flow without a row whether Salesforce reports that kind', () => {
@@ -754,11 +845,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     const PAGE = key('FlexiPage', 'Invoice_Record_Page');
     const EDIT = key('ApexPage', 'Invoice_Edit');
     const CREATE = key('AuraDefinitionBundle', 'createInvoice');
-    const listed: ListedId[] = [
-      ...LISTED,
-      { type: 'FlexiPage', fullName: 'Invoice_Record_Page', id: '0M0xx0000000001AAA' },
-      { type: 'ApexPage', fullName: 'Invoice_Edit', id: '066xx0000000001AAA' },
-    ];
+    // `LISTED` has the Lightning page.
+    const listed: ListedId[] = [...LISTED, { type: 'ApexPage', fullName: 'Invoice_Edit', id: '066xx0000000001AAA' }];
     const components = [
       component(INVOICE, {}, [
         defined(INVOICE, PAGE, 'action-override'),
@@ -886,6 +974,149 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     });
     const result = crossCheck(input([], [record, component(TOTAL, { formula: true }, [unresolved])]));
     expect(result).toMatchObject({ onlyOrgLens: [], notReported: [] });
+  });
+
+  describe('of an application', () => {
+    const BILLING = key('CustomApplication', 'Billing');
+    const PAGE = key('FlexiPage', 'Invoice_Record_Page');
+    const UTILITY = key('FlexiPage', 'Billing_Utility_Bar');
+    const TAB = key('CustomTab', 'Invoice__c');
+    const LOGO = key('ContentAsset', 'billingLogo');
+    const WITH_APPLICATIONS = [...TYPES, 'CustomApplication'];
+    const ofApplication = (rows: readonly DependencyRow[], references: readonly Reference[]): CrossCheckInput => ({
+      ...input(rows, [component(INVOICE, {}), component(PAYMENT, {}), component(BILLING, {}, references)]),
+      analysedTypes: WITH_APPLICATIONS,
+    });
+
+    it('counts apart a pair from an object to the page an application assigns to it, and gives a tab its reason', () => {
+      const result = crossCheck(
+        ofApplication(
+          [
+            row(end('CustomObject', 'Invoice__c'), end('FlexiPage', 'Invoice_Record_Page')),
+            row(end('CustomApplication', 'Billing'), end('FlexiPage', 'Invoice_Record_Page')),
+            // The application assigns the page to invoices, not to payments.
+            row(end('CustomObject', 'Payment__c'), end('FlexiPage', 'Invoice_Record_Page')),
+          ],
+          [
+            defined(BILLING, PAGE, 'action-override'),
+            defined(BILLING, INVOICE, 'action-override'),
+            defined(BILLING, TAB, 'tab'),
+          ],
+        ),
+      );
+      expect(result).toMatchObject({
+        rowsCompared: 3,
+        pairs: 3,
+        agreed: 1,
+        byApplication: [{ from: INVOICE, to: PAGE }],
+        missed: [{ from: PAYMENT, to: PAGE }],
+        onlyOrgLens: [],
+        // The object of the override, as the object of an override of an object is, and the tab, as run 48 showed.
+        notReported: [
+          { reason: 'action-override', pairs: 1 },
+          { reason: 'application-tab', pairs: 1 },
+        ],
+      });
+      expect(
+        result.agreed +
+          result.coveredByPart +
+          result.missed.length +
+          result.notRead.length +
+          result.noMetadata.length +
+          result.throughLookup.length +
+          result.byApplication.length +
+          result.ofAggregate.length +
+          result.notFollowed.length,
+      ).toBe(result.pairs);
+      // Only the pair of the page and the object the application does not join is an issue.
+      expect(crossCheckIssues(result, WITH_APPLICATIONS).map(({ details }) => details)).toEqual([
+        { from: PAYMENT, to: PAGE, origin: 'dependency-api' },
+      ]);
+    });
+
+    it('ties a page to an object only where the application names both in its overrides', () => {
+      // The utility bar is a page the application names, but assigns to no object. The object of the override is
+      // named, and the page of it is not.
+      const result = crossCheck(
+        ofApplication(
+          [row(end('CustomObject', 'Invoice__c'), end('FlexiPage', 'Billing_Utility_Bar'))],
+          [
+            defined(BILLING, UTILITY, 'utility-bar'),
+            defined(BILLING, INVOICE, 'action-override'),
+            defined(BILLING, LOGO, 'logo'),
+          ],
+        ),
+      );
+      expect(result).toMatchObject({
+        byApplication: [],
+        missed: [{ from: INVOICE, to: UTILITY }],
+        // The utility bar and the logo are compared, and without a row they are listed.
+        onlyOrgLens: [
+          { from: BILLING, to: LOGO },
+          { from: BILLING, to: UTILITY },
+        ],
+        notReported: [{ reason: 'action-override', pairs: 1 }],
+      });
+    });
+
+    it('counts apart a Visualforce page an override assigns, as of an object, and compares the field of a console', () => {
+      const VISUALFORCE = key('ApexPage', 'LanternView');
+      const result = crossCheck(
+        ofApplication(
+          [],
+          [
+            defined(BILLING, VISUALFORCE, 'action-override'),
+            defined(BILLING, INVOICE, 'action-override'),
+            defined(BILLING, LOOKUP, 'console-field'),
+          ],
+        ),
+      );
+      expect(result).toMatchObject({
+        missed: [],
+        byApplication: [],
+        // The field of a mapping of a console is compared, and without a row it is listed.
+        onlyOrgLens: [{ from: BILLING, to: LOOKUP }],
+        notReported: [{ reason: 'action-override', pairs: 2 }],
+      });
+    });
+
+    it('takes each page of an application with each object of its overrides', () => {
+      // An application that assigns a page to invoices and a page to payments joins each page with each object.
+      const OTHER = key('FlexiPage', 'Billing_Utility_Bar');
+      const result = crossCheck(
+        ofApplication(
+          [
+            row(end('CustomObject', 'Invoice__c'), end('FlexiPage', 'Invoice_Record_Page')),
+            row(end('CustomObject', 'Payment__c'), end('FlexiPage', 'Invoice_Record_Page')),
+          ],
+          [
+            defined(BILLING, PAGE, 'action-override'),
+            defined(BILLING, INVOICE, 'action-override'),
+            defined(BILLING, OTHER, 'action-override'),
+            defined(BILLING, PAYMENT, 'action-override'),
+          ],
+        ),
+      );
+      expect(result).toMatchObject({
+        missed: [],
+        byApplication: [
+          { from: INVOICE, to: PAGE },
+          { from: PAYMENT, to: PAGE },
+        ],
+      });
+    });
+
+    it('compares nothing of an application where the analysis did not read applications', () => {
+      const result = crossCheck({
+        ...ofApplication(
+          [row(end('CustomObject', 'Invoice__c'), end('FlexiPage', 'Invoice_Record_Page'))],
+          [defined(BILLING, PAGE, 'action-override'), defined(BILLING, INVOICE, 'action-override')],
+        ),
+        analysedTypes: TYPES,
+      });
+      // The pair from the object is still counted apart: the application of the snapshot assigns the page.
+      expect(result).toMatchObject({ byApplication: [{ from: INVOICE, to: PAGE }], onlyOrgLens: [], notReported: [] });
+    });
   });
 
   describe('of Apex, the Lightning components and the pages', () => {
@@ -1074,8 +1305,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       ]);
     });
 
-    it('counts a pair to AggregateResult apart, as no issue, and still misses one to another standard object', () => {
+    it('counts a pair to AggregateResult or Name apart, as no issue, and still misses one to another standard object', () => {
       const AGGREGATE = key('CustomObject', 'AggregateResult');
+      const NAME = key('CustomObject', 'Name');
       const total = member(SERVICE, 'total');
       const result = compare(
         [
@@ -1083,23 +1315,36 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           // the analysis gives nothing for on purpose (decision records 0087 and 0110).
           row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'AggregateResult')),
           row(end('ApexTrigger', 'AccountTrigger'), end('CustomObject', 'AggregateResult')),
+          // And the object of the record that `Owner` leads to in a query, where a queue can own it (decision record
+          // 0166).
+          row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'Name')),
           row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'Account')),
           row(end('ApexClass', 'InvoiceService'), end('CustomField', 'Invoice__c.Amount__c')),
         ],
         [component(SERVICE, {}), component(total, {}, [code(total, AMOUNT, 'field')]), component(TRIGGER, {})],
       );
       expect(result).toMatchObject({
-        rowsCompared: 4,
-        pairs: 4,
+        rowsCompared: 5,
+        pairs: 5,
         agreed: 1,
         missed: [{ from: SERVICE, to: ACCOUNT }],
         notRead: [],
         noMetadata: [
           { from: SERVICE, to: AGGREGATE },
+          { from: SERVICE, to: NAME },
           { from: TRIGGER, to: AGGREGATE },
         ],
       });
-      expect(result.agreed + result.coveredByPart + result.missed.length + result.noMetadata.length).toBe(result.pairs);
+      expect(
+        result.agreed +
+          result.coveredByPart +
+          result.missed.length +
+          result.noMetadata.length +
+          result.throughLookup.length +
+          result.byApplication.length +
+          result.ofAggregate.length +
+          result.notFollowed.length,
+      ).toBe(result.pairs);
       // Only the pair to another standard object is an issue.
       expect(crossCheckIssues(result, TYPES).map(({ details }) => details)).toEqual([
         { from: SERVICE, to: ACCOUNT, origin: 'dependency-api' },
@@ -1130,9 +1375,189 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         missed: [],
       });
     });
+
+    it('counts apart a field of the object of an aggregate query of the name of one it reads through a lookup (decision record 0172)', () => {
+      const AGGREGATE = key('CustomObject', 'AggregateResult');
+      const PAYMENT_INVOICE = key('CustomField', 'Payment__c.Invoice__c');
+      const PAYMENT_TOTAL = key('CustomField', 'Payment__c.Total__c');
+      // `SELECT Invoice__r.Amount__c, COUNT(Id) FROM Payment__c GROUP BY Invoice__r.Amount__c`: Salesforce reports the
+      // amount of the payment too, which the query does not name, as run 58 of "Live org" showed of the fixture class
+      // `InvoiceLineTally`.
+      const sums = member(SERVICE, 'sums');
+      const query = [code(sums, PAYMENT, 'soql'), code(sums, PAYMENT_INVOICE, 'soql'), code(sums, AMOUNT, 'soql')];
+      // The file of the lookup of the payment says that it leads to the invoice.
+      const lookup = (to: ComponentKey = INVOICE): AnalysedComponent =>
+        component(PAYMENT_INVOICE, { type: 'Lookup' }, [defined(PAYMENT_INVOICE, to, 'lookup')]);
+      const service = (...to: DependencyEnd[]): DependencyRow[] =>
+        to.map((one) => row(end('ApexClass', 'InvoiceService'), one));
+      const rows = service(
+        end('CustomObject', 'AggregateResult'),
+        end('CustomObject', 'Payment__c'),
+        end('CustomField', 'Payment__c.Invoice__c'),
+        end('CustomField', 'Invoice__c.Amount__c'),
+        end('CustomObject', 'Invoice__c'),
+        end('CustomField', 'Payment__c.Amount__c'),
+      );
+      const result = compare(rows, [component(SERVICE, {}), component(sums, {}, query), lookup()]);
+      expect(result).toMatchObject({
+        pairs: 6,
+        agreed: 3,
+        coveredByPart: 1,
+        noMetadata: [{ from: SERVICE, to: AGGREGATE }],
+        ofAggregate: [{ from: SERVICE, to: PAYMENT_AMOUNT }],
+        missed: [],
+      });
+      expect(crossCheckIssues(result, TYPES)).toEqual([]);
+      // A trigger is read as a class is.
+      const trigger = compare(
+        [
+          row(end('ApexTrigger', 'AccountTrigger'), end('CustomObject', 'AggregateResult')),
+          row(end('ApexTrigger', 'AccountTrigger'), end('CustomField', 'Payment__c.Amount__c')),
+        ],
+        [
+          component(TRIGGER, {}, [
+            code(TRIGGER, PAYMENT, 'soql'),
+            code(TRIGGER, PAYMENT_INVOICE, 'soql'),
+            code(TRIGGER, AMOUNT, 'soql'),
+          ]),
+          lookup(),
+        ],
+      );
+      expect(trigger).toMatchObject({ ofAggregate: [{ from: TRIGGER, to: PAYMENT_AMOUNT }], missed: [] });
+
+      const missed = (
+        rowsOf: readonly DependencyRow[],
+        references: readonly Reference[],
+        field: AnalysedComponent = lookup(),
+      ): readonly object[] => compare(rowsOf, [component(SERVICE, {}), component(sums, {}, references), field]).missed;
+      const amountOfPayment = [{ from: SERVICE, to: PAYMENT_AMOUNT }];
+      // Where Salesforce reports no pair to `AggregateResult`, the code does not name the type of the rows of a query
+      // with an aggregate function.
+      expect(missed(rows.slice(1), query)).toEqual(amountOfPayment);
+      // Where the analysis does not read the object in a query, or the field of the same name not in a query.
+      expect(missed(rows, [code(sums, PAYMENT, 'declaration', 'uses-type'), ...query.slice(1)])).toEqual(
+        amountOfPayment,
+      );
+      expect(missed(rows, [...query.slice(0, 2), code(sums, AMOUNT, 'field')])).toEqual(amountOfPayment);
+      // Where the code reads the field of the same name in a query of its own object, and no lookup of the payment,
+      // as `SELECT COUNT(Id) FROM Payment__c` beside `SELECT Amount__c FROM Invoice__c`.
+      const withoutLookup = rows.filter(({ to }) => to.type !== 'CustomField' || to.name !== 'Invoice');
+      expect(missed(withoutLookup, [code(sums, PAYMENT, 'soql'), code(sums, AMOUNT, 'soql')])).toEqual(amountOfPayment);
+      // Where the lookup it reads leads to another object than that of the field of the same name.
+      expect(missed(rows, query, lookup(ACCOUNT))).toEqual(amountOfPayment);
+      // A field of the object of another name than any field the query reads.
+      expect(missed([...rows, ...service(end('CustomField', 'Payment__c.Total__c'))], query)).toEqual([
+        { from: SERVICE, to: PAYMENT_TOTAL },
+      ]);
+      // A pair from a type other than a class or a trigger stays missed, however its references read.
+      const bundle = compare(
+        [
+          row(end('LightningComponentBundle', 'summary'), end('CustomObject', 'AggregateResult')),
+          row(end('LightningComponentBundle', 'summary'), end('CustomField', 'Payment__c.Amount__c')),
+        ],
+        [
+          component(SUMMARY, {}, [
+            code(SUMMARY, PAYMENT, 'soql'),
+            code(SUMMARY, PAYMENT_INVOICE, 'soql'),
+            code(SUMMARY, AMOUNT, 'soql'),
+          ]),
+          lookup(),
+        ],
+      );
+      expect(bundle).toMatchObject({ ofAggregate: [], missed: [{ from: SUMMARY, to: PAYMENT_AMOUNT }] });
+    });
+
+    it('counts apart an object behind a relationship that a class or a trigger did not follow (decision record 0183)', () => {
+      const HISTORY = key('CustomObject', 'LoginHistory');
+      // `AuthSession.LoginHistory.Application` of a query: nothing says where `LoginHistory` leads, and the analysis
+      // warns about the path of a member of the class, which a row does not name.
+      const sessions = member(SERVICE, 'sessions');
+      const rows = [
+        row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'LoginHistory')),
+        row(end('ApexClass', 'InvoiceService'), end('CustomField', 'Invoice__c.Status__c')),
+        row(end('ApexTrigger', 'AccountTrigger'), end('CustomObject', 'LoginHistory')),
+        row(end('LightningComponentBundle', 'summary'), end('CustomObject', 'LoginHistory')),
+        row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'AggregateResult')),
+      ];
+      const components = [
+        component(SERVICE, {}),
+        component(sessions, {}),
+        component(TRIGGER, {}),
+        component(SUMMARY, {}),
+      ];
+      const notFollowed = [SERVICE, TRIGGER, SUMMARY];
+      const result = crossCheck({
+        ...input(rows, components),
+        analysedTypes: [...TYPES, 'ApexClass', 'ApexTrigger', 'LightningComponentBundle'],
+        notFollowed,
+      });
+      expect(result).toMatchObject({
+        pairs: 5,
+        // A reason before this one counts first.
+        noMetadata: [{ from: SERVICE, to: key('CustomObject', 'AggregateResult') }],
+        notFollowed: [
+          { from: SERVICE, to: HISTORY },
+          { from: TRIGGER, to: HISTORY },
+        ],
+        // Not a field, which the path would name, and not from a type whose code is not Apex.
+        missed: [
+          { from: SERVICE, to: STATUS },
+          { from: SUMMARY, to: HISTORY },
+        ],
+      });
+      // A pair counted apart is a warning, which bears on an answer that holds an end of it.
+      expect(crossCheckIssues(result, TYPES).map(({ severity, details }) => ({ severity, ...details }))).toEqual([
+        { severity: 'warning', from: SERVICE, to: STATUS, origin: 'dependency-api' },
+        { severity: 'warning', from: SUMMARY, to: HISTORY, origin: 'dependency-api' },
+        { severity: 'warning', from: SERVICE, to: HISTORY, origin: 'dependency-api', apart: 'notFollowed' },
+        { severity: 'warning', from: TRIGGER, to: HISTORY, origin: 'dependency-api', apart: 'notFollowed' },
+      ]);
+      expect(
+        crossCheckIssues(result, [...TYPES, 'ApexClass', 'ApexTrigger']).map(
+          ({ severity, code }) => `${severity} ${code}`,
+        ),
+      ).toEqual([
+        'error REFERENCE_MISSED',
+        'warning REFERENCE_MISSED',
+        'warning REFERENCE_MISSED',
+        'warning REFERENCE_MISSED',
+      ]);
+      // Without such a warning, the pairs stay missed.
+      expect(compare(rows, components)).toMatchObject({ notFollowed: [], missed: { length: 4 } });
+
+      // The classes and the triggers come from the warnings of the analysis that name a relationship, as whole
+      // components. A path that a text holds is left out: the API reports no name that only a text holds.
+      const warning = (componentKey: string | null, details: Record<string, JsonValue>): AnalysisIssue => ({
+        severity: 'warning',
+        code: 'PATH_NOT_FOLLOWED',
+        message: 'A path was not followed.',
+        componentKey,
+        details,
+      });
+      expect(
+        relationshipsNotFollowed([
+          warning(sessions, { relationship: 'LoginHistory', notFollowed: ['Application'], endsAt: 'field' }),
+          warning(member(SERVICE, 'other'), {
+            relationship: 'LoginHistory',
+            notFollowed: ['Browser'],
+            endsAt: 'field',
+          }),
+          warning(TRIGGER, { relationship: 'Owner', notFollowed: ['Name'], endsAt: 'field' }),
+          warning(member(HANDLER, 'run'), {
+            relationship: 'Owner',
+            notFollowed: ['Name'],
+            endsAt: 'field',
+            via: 'text',
+          }),
+          warning(member(HANDLER, 'other'), { notFollowed: [], endsAt: 'object', via: 'text' }),
+          warning(null, { relationship: 'LoginHistory' }),
+          { ...warning(member(ACCOUNT_HANDLER, 'run'), { relationship: 'LoginHistory' }), code: 'FIELD_NOT_DESCRIBED' },
+        ]),
+      ).toEqual([SERVICE, TRIGGER]);
+    });
   });
 
-  it('adds up: every row is counted once, and every pair is agreed, covered, missed or not read', () => {
+  it('adds up: every row is counted once, and every pair is agreed, covered, missed or counted apart', () => {
     const rule = end('ValidationRule', 'Invoice__c.Amount_Positive');
     const rows = [
       row(rule, end('CustomField', 'Invoice__c.Amount__c')),
@@ -1147,7 +1572,15 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     const { rowsNotAnalysed, rowsNotMatched, rowsNotHeld, rowsOtherVersion, rowsCompared } = result;
     expect(rowsNotAnalysed + rowsNotMatched + rowsNotHeld + rowsOtherVersion + rowsCompared).toBe(result.rows);
     expect(
-      result.agreed + result.coveredByPart + result.missed.length + result.notRead.length + result.noMetadata.length,
+      result.agreed +
+        result.coveredByPart +
+        result.missed.length +
+        result.notRead.length +
+        result.noMetadata.length +
+        result.throughLookup.length +
+        result.byApplication.length +
+        result.ofAggregate.length +
+        result.notFollowed.length,
     ).toBe(result.pairs);
     expect(result).toMatchObject({ pairs: 3, agreed: 1, coveredByPart: 1, missed: [{ from: POSITIVE, to: STATUS }] });
     // The same rows in another order give the same result.

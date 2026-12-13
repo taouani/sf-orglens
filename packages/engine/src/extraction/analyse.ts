@@ -51,14 +51,16 @@ import {
   type AuraFileReading,
   type AuraRoot,
 } from './aura.ts';
-import { buildApexSchema, type MetadataRecord } from './apex-schema.ts';
+import { buildApexSchema, describedModel, type MetadataRecord } from './apex-schema.ts';
 import type { ApexReader, Problem, Span, Unit } from './apex-syntax.ts';
+import { readApplication } from './applications.ts';
 import { readRecord } from './custom-metadata.ts';
 import { readEmailTemplate } from './email-templates.ts';
-import { readFlow, type FlowReading } from './flows.ts';
+import { holdsNoContent, readFlow, type FlowReading } from './flows.ts';
 import { buildInvocableActions } from './invocable.ts';
 import {
   apexMethodsOf,
+  readLightningMeta,
   readLightningScript,
   readLightningTemplate,
   resolveApexImports,
@@ -107,20 +109,36 @@ export interface AnalysisOptions {
    * Apex checks names against them where no file defines them (decision record 0087).
    */
   readonly descriptions?: readonly ObjectDescription[];
+  /**
+   * The objects the org lists, of a snapshot that holds the list (decision record 0168). Every reader takes such a
+   * name for an object the org has, also where the snapshot holds no file of it.
+   */
+  readonly objects?: readonly string[];
 }
 
 /** The types whose code is Apex. They are analysed where a reader of Apex is given. */
 const APEX_KINDS: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
 
 /**
- * The types whose files are markup and JavaScript, each with its files of markup and the readers of the two. The
- * markup of an Aura component is the file of a component, an application, an event or an interface, and the file of
- * its design. A Visualforce page is one file of markup, and holds no file of JavaScript.
+ * The types whose files are markup and JavaScript, each with its files of markup and the readers of the two, and the
+ * reader of the file of metadata of a Lightning web component. The markup of an Aura component is the file of a
+ * component, an application, an event or an interface, and the file of its design. A Visualforce page is one file of
+ * markup, and holds no file of JavaScript.
  */
 const MARKUP_READERS = {
-  LightningComponentBundle: { files: /\.html$/, read: readLightningTemplate, script: readLightningScript },
-  AuraDefinitionBundle: { files: /\.(?:cmp|app|evt|intf|design)$/, read: readAuraMarkup, script: readAuraScript },
-  ApexPage: { files: /\.page$/, read: readPage, script: null },
+  LightningComponentBundle: {
+    files: /\.html$/,
+    read: readLightningTemplate,
+    script: readLightningScript,
+    meta: readLightningMeta,
+  },
+  AuraDefinitionBundle: {
+    files: /\.(?:cmp|app|evt|intf|design)$/,
+    read: readAuraMarkup,
+    script: readAuraScript,
+    meta: null,
+  },
+  ApexPage: { files: /\.page$/, read: readPage, script: null, meta: null },
 } as const;
 
 /** Whether a type is one whose files are markup and JavaScript. */
@@ -198,6 +216,7 @@ function ownText(source: string, starts: readonly number[], parts: readonly Apex
 
 /** The types whose files are XML and are read as such. A component of another type gets a row and nothing else. */
 const ANALYSED: ReadonlySet<string> = new Set([
+  'CustomApplication',
   'CustomObject',
   'CustomField',
   'CustomMetadata',
@@ -275,11 +294,11 @@ interface Entry {
   };
   /**
    * Of a Lightning web component, of an Aura component and of a Visualforce page: what each file of its JavaScript
-   * and its markup names.
+   * and its markup names, and the file of metadata of a Lightning web component.
    */
   readonly bundle?: readonly {
     readonly file: string;
-    readonly origin: 'parser:javascript' | 'parser:markup';
+    readonly origin: 'parser:javascript' | 'parser:markup' | 'parser:xml';
     readonly reading: BundleFileReading | AuraFileReading | PageFileReading;
   }[];
 }
@@ -508,6 +527,7 @@ export function analyseSource(
     if (!ANALYSED.has(type)) return null;
     try {
       if (type === 'CustomObject') return readObject(document, element);
+      if (type === 'CustomApplication') return readApplication(document, element);
       if (type === 'CustomField') return readField(document, element, beforeDot(fullName));
       if (type === 'ValidationRule') return readRule(document, element, beforeDot(fullName));
       if (type === 'RecordType') return readRecordType(document, element, beforeDot(fullName));
@@ -770,11 +790,23 @@ export function analyseSource(
     type: keyof typeof MARKUP_READERS,
     contents: readonly { readonly file: string; readonly bytes: Uint8Array | null }[],
   ): NonNullable<Entry['bundle']> => {
-    const { files, read: readMarkupOf, script: readScriptOf } = MARKUP_READERS[type];
+    const { files, read: readMarkupOf, script: readScriptOf, meta: readMetaOf } = MARKUP_READERS[type];
     // The folder of a Lightning web component is that of its file of metadata. No other type holds a folder.
     const meta = contents.find(({ file }) => file.endsWith('.js-meta.xml'))?.file ?? '';
     const folder = meta.slice(0, meta.lastIndexOf('/') + 1);
-    return contents.flatMap(({ file, bytes }) => {
+    return contents.flatMap(({ file, bytes }): NonNullable<Entry['bundle']> => {
+      if (file === meta && readMetaOf !== null) {
+        // Of the file of metadata only the data sources of properties are read (decision record 0183). It is XML, and
+        // the coverage counts a bundle by its JavaScript and its markup, as before.
+        const document = bytes === null ? null : parse(file, bytes);
+        if (document === null || !rootIs(key, type, file, document)) return [];
+        try {
+          return [{ file, origin: 'parser:xml', reading: readMetaOf(key, file, document) }];
+        } catch (error) {
+          failed(key, type, file, error);
+          return [];
+        }
+      }
       const script = file.endsWith('.js');
       const read = script ? readScriptOf : files.test(file) ? readMarkupOf : null;
       const within = file.startsWith(folder) ? file.slice(folder.length) : file;
@@ -854,6 +886,17 @@ export function analyseSource(
       const document = bytes === null ? null : parse(file, bytes);
       if (document === null || !rootIs(key, type, file, document)) continue;
       if (type === 'Flow') {
+        // A flow whose file holds nothing of what it does is not analysed, as a class whose code is hidden.
+        if (holdsNoContent(document)) {
+          issues.push({
+            severity: 'warning',
+            code: 'FLOW_NO_CONTENT',
+            message: `${file} holds no element and no status of the flow, as Salesforce hands out a flow of a managed package that does not show its content. Nothing of the flow is analysed, so what it refers to is not known.`,
+            componentKey: key,
+            details: { path: file },
+          });
+          continue;
+        }
         try {
           const flow = readFlow(document);
           readings.push({ file, reading: flow.flow });
@@ -919,11 +962,12 @@ export function analyseSource(
       for (const name of reading.facts.referenceTo) namedObjects.add(name);
     }
   }
-  const model = buildModel({
+  const fromFiles = buildModel({
     defined: new Set(entries.filter((entry) => entry.definition !== null).map((entry) => entry.key)),
     objects: entries.filter((entry) => entry.type === 'CustomObject').map((entry) => entry.name),
     namedObjects,
     fields,
+    listed: options.objects,
   });
   // Every class and trigger is a type a name can stand for, also one that did not parse.
   const apexTypes = buildApexTypes({
@@ -946,12 +990,11 @@ export function analyseSource(
       if (type === 'FieldSet' && reading.members !== undefined) fieldSets.set(foldName(name), reading.members);
     }
   }
-  const apexResolver = buildApexResolver(
-    apexUnits,
-    buildApexSchema(model, options.descriptions, { records, fieldSets }),
-    apexTypes,
-    options.apex,
-  );
+  const schema = buildApexSchema(fromFiles, options.descriptions, { records, fieldSets });
+  const apexResolver = buildApexResolver(apexUnits, schema, apexTypes, options.apex);
+  // The other readers walk a relationship that the description of its object names with one object to that object,
+  // where no file says where it leads (decision record 0141). Apex reads the descriptions through its schema.
+  const model = describedModel(fromFiles, schema);
 
   // The methods of the classes of the snapshot, which a Lightning web component imports by their names, and those
   // of them that are `@AuraEnabled`, which the JavaScript of an Aura component names in a string.
@@ -985,7 +1028,11 @@ export function analyseSource(
       ...(inElement ? { element: unread.element } : {}),
     };
     const place = `${file}, line ${String(unread.line)}`;
-    const holder = inElement ? `${where} "${unread.element}"` : 'a merge field';
+    const holder = inElement
+      ? `${where} "${unread.element}"`
+      : unread.why === 'tag' || unread.why === 'markup'
+        ? 'the markup'
+        : 'a merge field';
     const issue = (code: string, message: string): AnalysisIssue => ({
       severity: 'warning',
       code,
@@ -1008,6 +1055,42 @@ export function analyseSource(
           ? 'which is no type of an override of an action that is known here'
           : 'and the override has no type';
       return issue('NAME_NOT_READ', `${said}. The override is not read.`);
+    }
+    if (unread.why === 'console-tab') {
+      return issue(
+        'NAME_NOT_READ',
+        'a field of the records of the tab of the mapping, and the tab is no tab of an object. It is not read.',
+      );
+    }
+    if (unread.why === 'console') {
+      return issue(
+        'NAME_NOT_READ',
+        'which stands in the settings of a console of the older kind of application (consoleConfig). They can name objects, fields and components, and are not read.',
+      );
+    }
+    if (unread.why === 'namespace') {
+      return issue(
+        'NAME_NOT_READ',
+        'which names a component of another namespace than `c`, or of none, so the component the action runs is not known.',
+      );
+    }
+    if (unread.why === 'tag') {
+      return issue(
+        'NAME_NOT_READ',
+        'a tag of a namespace or of a form that is not known here, so the Visualforce component it names is not known. It is not read.',
+      );
+    }
+    if (unread.why === 'markup') {
+      // The merge fields of the body are read whole: only the tags after the place are not (decision record 0163).
+      const what = unread.text.startsWith('<!--')
+        ? 'a comment'
+        : unread.text.startsWith('<![CDATA[')
+          ? 'a section of CDATA'
+          : 'a tag';
+      return issue(
+        'NAME_NOT_READ',
+        `which starts ${what} that is not closed, so the markup is not read after it. A Visualforce component a tag there names is not known.`,
+      );
     }
     if (unread.why === 'start') {
       const [first = ''] = unread.text.split('.', 1);
@@ -1034,7 +1117,7 @@ export function analyseSource(
       try {
         const events = attrs['events'];
         const types = resolveApex(
-          model,
+          fromFiles,
           apexTypes,
           { key, unit, file },
           uses,
@@ -1077,12 +1160,15 @@ export function analyseSource(
           }
         }
         for (const issue of found) issues.push(issue);
-        for (const origin of new Set(entry.bundle.map((one) => one.origin))) {
+        // The file of metadata of a Lightning web component counts for neither (decision record 0183).
+        const counted = entry.bundle.filter((one) => one.origin !== 'parser:xml');
+        for (const origin of new Set(counted.map((one) => one.origin))) {
           analysed.set(origin, (analysed.get(origin) ?? 0) + 1);
         }
-        // A bundle has no attributes of its own. That a reader read a file of it is what its empty set of them says:
-        // the cross-check compares its rows, and the coverage of the snapshot counts it (decision record 0100).
-        return { key, name, definition, attrs: entry.bundle.length > 0 ? {} : null, references };
+        // A bundle has no attributes of its own. That a reader read a file of its JavaScript or its markup is what its
+        // empty set of them says: the cross-check compares its rows, and the coverage of the snapshot counts it
+        // (decision record 0100).
+        return { key, name, definition, attrs: counted.length > 0 ? {} : null, references };
       } catch (error) {
         failed(key, entry.type, entry.bundle[0]?.file ?? null, error);
         return bare;

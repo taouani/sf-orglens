@@ -6,7 +6,9 @@
  * After each of them the database says exactly how far the snapshot is, so
  * that a process that was stopped anywhere is picked up by the next one.
  */
-import { buildKey, type ComponentKey } from '../core/keys.ts';
+import { buildKey, foldName, type ComponentKey } from '../core/keys.ts';
+import { NOT_HELD_TYPES, type MeasuredRow, type Size } from '../sources/chunks.ts';
+import type { SqlRow } from './driver.ts';
 import type { Store } from './open.ts';
 
 /** A component to retrieve. */
@@ -69,8 +71,6 @@ export interface FoundUnderAnotherName extends ChunkMember {
   readonly rule: OtherNameRule;
 }
 
-/** The types whose components are not held under their listed name (`heldUnderListedName`). */
-const NOT_HELD_TYPES: ReadonlySet<string> = new Set(['Flow', 'FlowDefinition']);
 /** What stands between the prefix of a package and the name of a component. */
 const AFTER_PREFIX = '__';
 /** The one type whose components the org lists with the ending of their file. */
@@ -93,6 +93,8 @@ const FOLDER_ASKED_AS: ReadonlyMap<string, string> = new Map([
 ]);
 
 const idOf = (member: ChunkMember): string => `${member.type}\n${member.fullName}`;
+/** The type and the name of a component, with the name folded as Salesforce compares names. */
+const foldedIdOf = (member: ChunkMember): string => `${member.type}\n${foldName(member.fullName)}`;
 
 /** A member of a retrieve that can be the listed name of a component that came back, with the rule that says so. */
 interface Candidate {
@@ -134,6 +136,9 @@ function withoutFileEnding(fullName: string): string {
  *   number, which no org was seen to answer for a name with a prefix, and its definition comes back in the retrieve
  *   of the access components under the short name (decision records 0062 and 0128).
  *
+ * Names are compared without case, as Salesforce compares them: a package's `alpha__chip` comes back under the name
+ * of an own `Chip` too (decision record 0142).
+ *
  * Whether its files can take the listed name is for the caller to say (`pathUnderName`).
  *
  * Returned by type and name of the component that came back, as `Type\nName`.
@@ -144,22 +149,51 @@ export function heldUnderListedName(
   components: readonly ChunkMember[],
   retrieve: RetrieveAsked,
 ): Map<string, string> {
-  const asked = new Set(retrieve.asked.map(idOf));
-  const notFound = new Set(retrieve.notFound.map(idOf));
-  const cameBack = new Set(components.map(idOf));
+  const asked = new Set(retrieve.asked.map(foldedIdOf));
+  const notFound = new Set(retrieve.notFound.map(foldedIdOf));
+  const cameBack = new Set(components.map(foldedIdOf));
   const byShortName = new Map<string, ChunkMember[]>();
   for (const member of retrieve.asked) {
     const at = member.fullName.indexOf(AFTER_PREFIX);
     if (at <= 0) continue;
-    const short = idOf({ type: member.type, fullName: member.fullName.slice(at + AFTER_PREFIX.length) });
+    const short = foldedIdOf({ type: member.type, fullName: member.fullName.slice(at + AFTER_PREFIX.length) });
     byShortName.set(short, [...(byShortName.get(short) ?? []), member]);
   }
+  // The listed names of each type by the names they come back under, folded: the listed name itself, and for one of a
+  // package also the name without its prefix. Read once per type, and only for a type that needs it.
+  const byNameOf = new Map<string, Map<string, string[]>>();
+  const listedUnder = (type: string, name: string): readonly string[] => {
+    let byName = byNameOf.get(type);
+    if (byName === undefined) {
+      const names = new Map<string, string[]>();
+      const add = (under: string, fullName: string): void => {
+        names.set(under, [...(names.get(under) ?? []), fullName]);
+      };
+      const rows = store.all(
+        'SELECT full_name, namespace_prefix FROM inventory_item WHERE snapshot_id = ? AND type = ? AND listed = 1',
+        snapshotId,
+        type,
+      );
+      for (const row of rows) {
+        const fullName = String(row['full_name']);
+        const folded = foldName(fullName);
+        add(folded, fullName);
+        const prefix = row['namespace_prefix'];
+        if (typeof prefix !== 'string' || prefix === '') continue;
+        const start = foldName(`${prefix}${AFTER_PREFIX}`);
+        if (folded.startsWith(start) && folded.length > start.length) add(folded.slice(start.length), fullName);
+      }
+      byName = names;
+      byNameOf.set(type, byName);
+    }
+    return byName.get(name) ?? [];
+  };
   const held = new Map<string, string>();
   for (const component of components) {
-    const candidates = byShortName.get(idOf(component));
-    if (candidates === undefined || asked.has(idOf(component)) || NOT_HELD_TYPES.has(component.type)) continue;
+    const candidates = byShortName.get(foldedIdOf(component));
+    if (candidates === undefined || asked.has(foldedIdOf(component)) || NOT_HELD_TYPES.has(component.type)) continue;
     if (/[./]/.test(component.fullName)) continue;
-    const listed = candidates.filter((member) => {
+    const ofPackage = candidates.filter((member) => {
       const row = store.get(
         'SELECT namespace_prefix FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ? AND listed = 1',
         snapshotId,
@@ -168,20 +202,12 @@ export function heldUnderListedName(
       );
       return row?.['namespace_prefix'] === member.fullName.slice(0, member.fullName.indexOf(AFTER_PREFIX));
     });
-    const [only] = listed.length === 1 ? listed : [];
-    if (only === undefined || cameBack.has(idOf(only)) || notFound.has(idOf(only))) continue;
-    const others = store.get(
-      `SELECT COUNT(*) AS count FROM inventory_item
-        WHERE snapshot_id = ? AND type = ? AND listed = 1 AND full_name <> ?
-          AND (full_name = ? OR (namespace_prefix IS NOT NULL AND namespace_prefix <> ''
-            AND full_name = namespace_prefix || '${AFTER_PREFIX}' || ?))`,
-      snapshotId,
-      component.type,
-      only.fullName,
-      component.fullName,
-      component.fullName,
-    );
-    if (Number(others?.['count'] ?? 0) > 0) held.set(idOf(component), only.fullName);
+    const [only] = ofPackage.length === 1 ? ofPackage : [];
+    if (only === undefined || cameBack.has(foldedIdOf(only)) || notFound.has(foldedIdOf(only))) continue;
+    // Another component of the type that comes back under the same name: one of the org's own of that name, or one of
+    // another package.
+    const others = listedUnder(component.type, foldName(component.fullName)).some((name) => name !== only.fullName);
+    if (others) held.set(idOf(component), only.fullName);
   }
   return held;
 }
@@ -217,12 +243,17 @@ export function heldUnderListedName(
  * made for the name that came back. Without `retrieve`
  * no component is taken this way. Returned: the listed names that were found this way for the first time, with
  * their type and the rule.
+ *
+ * `sizes` holds the size each component came back with, by its type and the name it came back under, and the row
+ * keeps it (decision record 0165). Only a chunk passes them: a later retrieve of the same snapshot, such as that of the
+ * profiles, leaves the size its chunk gave.
  */
 export function markRetrieved(
   store: Store,
   snapshotId: number,
   components: readonly ChunkMember[],
   retrieve?: RetrieveAsked,
+  sizes?: ReadonlyMap<string, Size>,
 ): FoundUnderAnotherName[] {
   const asked = new Set(retrieve?.asked.map(idOf));
   const askedTypes = new Set(retrieve?.asked.map((member) => member.type));
@@ -322,10 +353,16 @@ export function markRetrieved(
 
   const underAnotherName: FoundUnderAnotherName[] = [];
   for (const { component, listedAs, listed } of standing) {
+    const size = sizes?.get(idOf(component));
+    const files = size?.files ?? null;
+    const bytes = size?.bytes ?? null;
     if (listedAs !== undefined && listed !== undefined && times.get(listed) === 1) {
       store.run(
-        'UPDATE inventory_item SET retrieved = 1, came_back_as = ? WHERE snapshot_id = ? AND type = ? AND full_name = ?',
+        `UPDATE inventory_item SET retrieved = 1, came_back_as = ?, files = coalesce(?, files), bytes = coalesce(?, bytes)
+          WHERE snapshot_id = ? AND type = ? AND full_name = ?`,
         component.fullName,
+        files,
+        bytes,
         snapshotId,
         component.type,
         listedAs.fullName,
@@ -336,14 +373,50 @@ export function markRetrieved(
       continue;
     }
     store.run(
-      `INSERT INTO inventory_item (snapshot_id, type, full_name, listed, retrieved) VALUES (?, ?, ?, 0, 1)
-       ON CONFLICT (snapshot_id, type, full_name) DO UPDATE SET retrieved = 1`,
+      `INSERT INTO inventory_item (snapshot_id, type, full_name, listed, retrieved, files, bytes)
+         VALUES (?, ?, ?, 0, 1, ?, ?)
+       ON CONFLICT (snapshot_id, type, full_name)
+         DO UPDATE SET retrieved = 1, files = coalesce(excluded.files, files), bytes = coalesce(excluded.bytes, bytes)`,
       snapshotId,
       component.type,
       component.fullName,
+      files,
+      bytes,
     );
   }
   return underAnotherName;
+}
+
+/**
+ * The components of a snapshot whose size is known, each with that size and whether the org listed it (decision
+ * record 0165). In no particular order.
+ */
+export function sizesOf(store: Store, snapshotId: number): MeasuredRow[] {
+  return store
+    .all(
+      `SELECT type, full_name, listed, files, bytes FROM inventory_item
+        WHERE snapshot_id = ? AND retrieved = 1 AND files IS NOT NULL AND bytes IS NOT NULL`,
+      snapshotId,
+    )
+    .map((row) => ({
+      type: String(row['type']),
+      fullName: String(row['full_name']),
+      listed: Number(row['listed']) !== 0,
+      files: Number(row['files']),
+      bytes: Number(row['bytes']),
+    }));
+}
+
+/** A row of `inventory_item` as what the org said of the component. */
+function inventoryRowOf(row: SqlRow): InventoryRow {
+  return {
+    type: String(row['type']),
+    fullName: String(row['full_name']),
+    salesforceId: typeof row['salesforce_id'] === 'string' ? row['salesforce_id'] : null,
+    lastModifiedAt: typeof row['last_modified_at'] === 'string' ? row['last_modified_at'] : null,
+    namespacePrefix: typeof row['namespace_prefix'] === 'string' ? row['namespace_prefix'] : null,
+    manageableState: typeof row['manageable_state'] === 'string' ? row['manageable_state'] : null,
+  };
 }
 
 /**
@@ -359,29 +432,57 @@ export function heldAsListed(store: Store, snapshotId: number, types: readonly s
       snapshotId,
       JSON.stringify(types),
     )
-    .map((row) => ({
-      type: String(row['type']),
-      fullName: String(row['full_name']),
-      salesforceId: typeof row['salesforce_id'] === 'string' ? row['salesforce_id'] : null,
-      lastModifiedAt: typeof row['last_modified_at'] === 'string' ? row['last_modified_at'] : null,
-      namespacePrefix: typeof row['namespace_prefix'] === 'string' ? row['namespace_prefix'] : null,
-      manageableState: typeof row['manageable_state'] === 'string' ? row['manageable_state'] : null,
-    }));
+    .map(inventoryRowOf);
+}
+
+/** Each component of these types that the org listed for the snapshot, with its id and date, held or not. */
+export function listedAs(store: Store, snapshotId: number, types: readonly string[]): InventoryRow[] {
+  return store
+    .all(
+      `SELECT type, full_name, salesforce_id, last_modified_at, namespace_prefix, manageable_state FROM inventory_item
+        WHERE snapshot_id = ? AND listed = 1 AND type IN (SELECT value FROM json_each(?))`,
+      snapshotId,
+      JSON.stringify(types),
+    )
+    .map(inventoryRowOf);
 }
 
 /**
  * Notes that the snapshot holds components the org listed, under their listed names, with the files a refresh took
- * over from the snapshot before it (decision record 0133). They count as retrieved.
+ * over from the snapshot `from` before it (decision record 0133). They count as retrieved, and keep the size they had
+ * there (decision record 0165).
  */
-export function markTakenOver(store: Store, snapshotId: number, members: readonly ChunkMember[]): void {
+export function markTakenOver(store: Store, snapshotId: number, from: number, members: readonly ChunkMember[]): void {
   for (const member of members) {
     store.run(
-      'UPDATE inventory_item SET retrieved = 1, taken_over = 1 WHERE snapshot_id = ? AND type = ? AND full_name = ?',
+      `UPDATE inventory_item SET retrieved = 1, taken_over = 1,
+          files = (SELECT files FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ?),
+          bytes = (SELECT bytes FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ?)
+        WHERE snapshot_id = ? AND type = ? AND full_name = ?`,
+      from,
+      member.type,
+      member.fullName,
+      from,
+      member.type,
+      member.fullName,
       snapshotId,
       member.type,
       member.fullName,
     );
   }
+}
+
+/**
+ * Notes that the components of these types that a refresh took over are retrieved again after all (decision record
+ * 0177). They keep the files it took over until what comes back takes their place.
+ */
+export function markNotTakenOver(store: Store, snapshotId: number, types: readonly string[]): void {
+  store.run(
+    `UPDATE inventory_item SET taken_over = 0
+      WHERE snapshot_id = ? AND taken_over = 1 AND type IN (SELECT value FROM json_each(?))`,
+    snapshotId,
+    JSON.stringify(types),
+  );
 }
 
 /**
@@ -482,6 +583,29 @@ export function markNotRetrieved(store: Store, snapshotId: number, member: Chunk
     'UPDATE inventory_item SET retrieved = 0, came_back_as = NULL WHERE snapshot_id = ? AND type = ? AND full_name = ?',
     snapshotId,
     member.type,
+    member.fullName,
+  );
+}
+
+/**
+ * Notes that the snapshot no longer holds a component whose files went when a later retrieve replaced those of its
+ * parent without it, such as the translation of a field (decision record 0161), by the name it came back with: the
+ * row of one the org did not list goes, and one it listed is no longer retrieved.
+ */
+export function markNoLongerHeld(store: Store, snapshotId: number, member: ChunkMember): void {
+  store.run(
+    'DELETE FROM inventory_item WHERE snapshot_id = ? AND type = ? AND full_name = ? AND listed = 0',
+    snapshotId,
+    member.type,
+    member.fullName,
+  );
+  // A listed one, by the name it was listed or came back with.
+  store.run(
+    `UPDATE inventory_item SET retrieved = 0, came_back_as = NULL
+      WHERE snapshot_id = ? AND type = ? AND (full_name = ? OR came_back_as = ?)`,
+    snapshotId,
+    member.type,
+    member.fullName,
     member.fullName,
   );
 }

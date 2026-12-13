@@ -6,6 +6,10 @@
 - Changed by: [0074](0074-a-warning-counts-where-it-can-bear-on-the-answer.md), in two points: the narrowing of the warnings an answer counts, which this record leaves to work package 6, is built there, and a field that an element sets behind a record whose path is not followed has a warning of its own
 - Changed by: [0082](0082-what-phase-2-left-open-about-flows-comes-first.md), in two points, built in the first pull request of Phase 3: `overriddenFlow` and `dataTypeMappings` are read, and the field `Id` at the end of a path that is not followed gives no warning
 - Changed by: [0102](0102-an-apex-action-of-a-flow-calls-its-invocable-method.md), in one point: an Apex action calls the invocable method of its class, the names of its parameters are read, and what it gives back is followed where its class says which object a result holds
+- Changed by: [0144](0144-a-flow-whose-file-holds-no-content-is-not-analysed.md), in points 6 and 23, as a choice of its author: a flow whose file holds no status and no element that holds others is not analysed, keeps no status and process type, and is not counted in `parser:flow`
+- Changed by: [0158](0158-two-names-the-analysis-dropped-are-read-or-warned.md), in point 19, as a choice of its author: a relationship of the path that says the kind of record it is taken as, such as `What:Account` or `Owner:Queue`, is read as a merge field reads it
+- Changed by: [0164](0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md), in point 18, as a choice of its author: an action of the type `outboundMessage`, `quickAction`, `component`, `lwcComponent` or `generatePromptResponse` refers to the outbound message, the quick action, the component or the prompt template it runs
+- Changed by: [0166](0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md), in point 8, as a choice of its author: the name of a screen action is a resource of its flow, also by its first 60 characters where it is longer
 
 ## Context
 

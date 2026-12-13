@@ -34,6 +34,7 @@ export type {
   CoverageReport,
   DescriptionsReport,
   ListedSnapshot,
+  ObjectListReport,
   SnapshotInfo,
   SnapshotIssue,
   SnapshotList,

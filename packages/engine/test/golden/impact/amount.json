@@ -292,6 +292,54 @@
       "why": null
     },
     {
+      "key": "ApexClass:invoicecolumns",
+      "type": "ApexClass",
+      "name": "InvoiceColumns",
+      "file": "force-app/main/default/classes/InvoiceColumns.cls-meta.xml",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicecolumns#method:invoiceswithamounts()",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceColumns.cls",
+        "line": 20,
+        "column": 65
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:invoicecolumns#method:invoiceswithamounts()",
+      "type": "ApexClass",
+      "name": "InvoiceColumns.invoicesWithAmounts()",
+      "file": "force-app/main/default/classes/InvoiceColumns.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicecolumns#method:invoiceswithamounts()",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceColumns.cls",
+        "line": 20,
+        "column": 65
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "ApexClass:invoiceconstants",
       "type": "ApexClass",
       "name": "InvoiceConstants",
@@ -646,6 +694,30 @@
         "file": "force-app/main/default/classes/InvoiceSelector.cls",
         "line": 6,
         "column": 35
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:invoiceselector#method:summaries()",
+      "type": "ApexClass",
+      "name": "InvoiceSelector.summaries()",
+      "file": "force-app/main/default/classes/InvoiceSelector.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoiceselector#method:summaries()",
+        "to": "CustomField:invoice__c.amount__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceSelector.cls",
+        "line": 19,
+        "column": 43
       },
       "package": null,
       "verdict": null,
@@ -2020,6 +2092,102 @@
       "why": null
     },
     {
+      "key": "Flow:invoice_desk_actions",
+      "type": "Flow",
+      "name": "Invoice_Desk_Actions",
+      "file": "force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "Flow:invoice_desk_actions#element:add_a_line",
+        "to": "QuickAction:invoice__c.new_line",
+        "kind": "references",
+        "origin": "parser:flow",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml",
+        "line": 8,
+        "column": 32
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "Flow:invoice_desk_actions#element:add_a_line",
+      "type": "Flow",
+      "name": "Invoice_Desk_Actions.Add_A_Line",
+      "file": "force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "Flow:invoice_desk_actions#element:add_a_line",
+        "to": "QuickAction:invoice__c.new_line",
+        "kind": "references",
+        "origin": "parser:flow",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/flows/Invoice_Desk_Actions.flow-meta.xml",
+        "line": 8,
+        "column": 32
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "Flow:invoice_ledger_notice",
+      "type": "Flow",
+      "name": "Invoice_Ledger_Notice",
+      "file": "force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "Flow:invoice_ledger_notice#element:tell_the_ledger",
+        "to": "WorkflowOutboundMessage:invoice__c.notify_ledger",
+        "kind": "references",
+        "origin": "parser:flow",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml",
+        "line": 8,
+        "column": 32
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "Flow:invoice_ledger_notice#element:tell_the_ledger",
+      "type": "Flow",
+      "name": "Invoice_Ledger_Notice.Tell_The_Ledger",
+      "file": "force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml",
+      "test": false,
+      "depth": 2,
+      "confidence": "confirmed",
+      "viaCalls": false,
+      "reference": {
+        "from": "Flow:invoice_ledger_notice#element:tell_the_ledger",
+        "to": "WorkflowOutboundMessage:invoice__c.notify_ledger",
+        "kind": "references",
+        "origin": "parser:flow",
+        "confidence": "confirmed",
+        "resolution": "resolved",
+        "file": "force-app/main/default/flows/Invoice_Ledger_Notice.flow-meta.xml",
+        "line": 8,
+        "column": 32
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
       "key": "PermissionSetGroup:billing_team",
       "type": "PermissionSetGroup",
       "name": "Billing_Team",
@@ -2389,6 +2557,13 @@
   "notCovered": {
     "notAnalysed": [
       {
+        "type": "ApexComponent",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
         "type": "ApexPage",
         "listed": 2,
         "retrieved": 2,
@@ -2397,17 +2572,10 @@
       },
       {
         "type": "AuraDefinitionBundle",
-        "listed": 1,
-        "retrieved": 1,
+        "listed": 2,
+        "retrieved": 2,
         "listing": "ok",
         "readInPart": true
-      },
-      {
-        "type": "CustomApplication",
-        "listed": 1,
-        "retrieved": 1,
-        "listing": "ok",
-        "readInPart": false
       },
       {
         "type": "CustomTab",
@@ -2418,6 +2586,13 @@
       },
       {
         "type": "ExternalCredential",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "FlexiPage",
         "listed": 1,
         "retrieved": 1,
         "listing": "ok",
