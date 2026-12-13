@@ -24,6 +24,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
+import { shippedStandardModel, standardObjectsFor } from '../../src/api/standard-model.ts';
 import { buildKey, foldName } from '../../src/core/keys.ts';
 import type { Reference } from '../../src/core/references.ts';
 import { analyseSource, type SourceAnalysis } from '../../src/extraction/analyse.ts';
@@ -65,8 +66,10 @@ export async function analysed(corpus: Corpus): Promise<Analysed> {
   const { tree } = readFolders(join(root, '.corpora', corpus.name), corpus.paths);
   const listed = (await resolveComponents(tree, corpus.paths)).components;
   const apex = await loadApexReader();
+  // As `orglens snapshot` analyses a repository: with the model of the standard objects (decision record 0187).
+  const standard = standardObjectsFor(shippedStandardModel(), undefined);
   const start = performance.now();
-  const analysis = analyseSource(tree, listed, { apex });
+  const analysis = analyseSource(tree, listed, { apex, standard });
   const milliseconds = performance.now() - start;
   // The flows of a codebase that keeps some outside its package folders are read from the folders of the listing, with
   // the package folder that holds the classes they call.
@@ -77,9 +80,9 @@ export async function analysed(corpus: Corpus): Promise<Analysed> {
       : await (async () => {
           const more = readFolders(join(root, '.corpora', corpus.name), flowPaths).tree;
           const all = (await resolveComponents(more, flowPaths)).components;
-          return { tree: more, listed: all, analysis: analyseSource(more, all, { apex }) };
+          return { tree: more, listed: all, analysis: analyseSource(more, all, { apex, standard }) };
         })();
-  const without = analyseSource(ofFlows.tree, ofFlows.listed);
+  const without = analyseSource(ofFlows.tree, ofFlows.listed, { standard });
   const identity = (one: Reference): string =>
     JSON.stringify([one.from, one.kind, one.to, one.toNameRaw, one.location]);
   const before = new Set(

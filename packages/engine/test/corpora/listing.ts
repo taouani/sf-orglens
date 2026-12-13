@@ -20,6 +20,7 @@ import { hash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
+import { shippedStandardModel, standardObjectsFor } from '../../src/api/standard-model.ts';
 import { buildKey } from '../../src/core/keys.ts';
 import type { Reference } from '../../src/core/references.ts';
 import { analyseSource, type SourceAnalysis } from '../../src/extraction/analyse.ts';
@@ -54,6 +55,9 @@ export interface Listing {
   /** The time of `analyseSource` alone: without the reading of the folders and the listing of the components. */
   readonly milliseconds: number;
 }
+
+/** The codebases are analysed as `orglens snapshot` analyses a repository: with the model of the standard objects. */
+const STANDARD = standardObjectsFor(shippedStandardModel(), undefined);
 
 const ENTITY: Readonly<Record<string, string>> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 /** A text of a file with its entities undone, and with the line ends of every system as one. */
@@ -157,7 +161,7 @@ export async function listCodebase(root: string, paths: readonly string[]): Prom
   const { tree } = readFolders(root, paths);
   const listed = (await resolveComponents(tree, paths)).components;
   const start = performance.now();
-  const analysis = analyseSource(tree, listed);
+  const analysis = analyseSource(tree, listed, { standard: STANDARD });
   const milliseconds = performance.now() - start;
   const byFile = new Map(analysis.components.map((one) => [one.definition?.path ?? '', one]));
   const byKey = new Map(analysis.components.map((one) => [String(one.key), one]));
@@ -408,7 +412,7 @@ export async function listFlowsAndConfiguration(root: string, paths: readonly st
   const { tree } = readFolders(root, paths);
   const listed = (await resolveComponents(tree, paths)).components;
   const start = performance.now();
-  const analysis = analyseSource(tree, listed);
+  const analysis = analyseSource(tree, listed, { standard: STANDARD });
   const milliseconds = performance.now() - start;
   const flowOfFile = new Map(
     analysis.components

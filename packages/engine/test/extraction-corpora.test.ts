@@ -12,6 +12,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
+import { shippedStandardModel, standardObjectsFor } from '../src/api/standard-model.ts';
 import type { AnalysedComponent, AnalysisIssue, TextWork } from '../src/extraction/analysed.ts';
 import { analyseSource } from '../src/extraction/analyse.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
@@ -24,6 +25,8 @@ import { secondOpinion, type PlainElement } from './helpers/xml-opinions.ts';
 
 const root = join(import.meta.dirname, '../../..');
 const corpora = join(root, '.corpora');
+/** The codebases are analysed as `orglens snapshot` analyses a repository: with the model of the standard objects. */
+const STANDARD = standardObjectsFor(shippedStandardModel(), undefined);
 const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')) as {
   corpus: { name: string; paths: string[] }[];
 };
@@ -1474,7 +1477,7 @@ describe('the analysis of the public codebases', () => {
       async () => {
         const { tree } = readFolders(join(corpora, name), paths);
         const listed = (await resolveComponents(tree, paths)).components;
-        const analysis = analyseSource(tree, listed, { apex: await loadApexReader() });
+        const analysis = analyseSource(tree, listed, { apex: await loadApexReader(), standard: STANDARD });
         const references = analysis.components.flatMap((one) => one.references);
 
         expect({
@@ -1602,7 +1605,7 @@ describe('the analysis of the public codebases', () => {
         const { tree } = readFolders(join(corpora, name), paths);
         const flowFiles = tree.files.filter((path) => path.endsWith('.flow-meta.xml'));
         const listed = (await resolveComponents(tree, paths)).components;
-        const analysis = analyseSource(tree, listed);
+        const analysis = analyseSource(tree, listed, { standard: STANDARD });
         const ofFlows = analysis.components.filter((one) => one.key.startsWith('Flow:'));
         const flows = ofFlows.filter((one) => !one.key.includes('#'));
         const issues = analysis.issues.filter((issue) => issue.componentKey?.startsWith('Flow:') === true);
@@ -1635,7 +1638,7 @@ describe('the analysis of the public codebases', () => {
         const { tree } = readFolders(join(corpora, name), paths);
         const files = tree.files.filter((path) => path.endsWith('.md-meta.xml'));
         const listed = (await resolveComponents(tree, paths)).components;
-        const analysis = analyseSource(tree, listed);
+        const analysis = analyseSource(tree, listed, { standard: STANDARD });
         const records = analysis.components.filter((one) => one.key.startsWith('CustomMetadata:'));
         const issues = analysis.issues.filter((issue) => issue.componentKey?.startsWith('CustomMetadata:') === true);
 
@@ -1675,7 +1678,7 @@ describe('the analysis of the public codebases', () => {
           const dirs = foldersOf(name, folder, paths);
           const { tree } = readFolders(join(corpora, name), dirs);
           const listed = (await resolveComponents(tree, dirs)).components;
-          const analysis = analyseSource(tree, listed);
+          const analysis = analyseSource(tree, listed, { standard: STANDARD });
           for (const component of analysis.components) {
             const file = component.definition?.path ?? '';
             if (!/^(?:Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet):/.test(component.key)) continue;
@@ -1742,7 +1745,7 @@ describe('the analysis of the public codebases', () => {
       async () => {
         const { tree } = readFolders(join(corpora, name), paths);
         const listed = (await resolveComponents(tree, paths)).components;
-        const analysis = analyseSource(tree, listed, { apex: await loadApexReader() });
+        const analysis = analyseSource(tree, listed, { apex: await loadApexReader(), standard: STANDARD });
         // A class is defined by its file of metadata, its members and inner classes by its file of code.
         const files = new Map<string, { declares: string; keywords: Set<string>; marked: boolean }>();
         const fileOfTop = new Map<string, string>();
