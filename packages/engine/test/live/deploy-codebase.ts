@@ -19,7 +19,8 @@
  *
  * What is printed: what is sent, how the creation, the deploy and the snapshot went, whether every component of the
  * codebase came back, and the cross-check as the step "read" prints it of the fixture project (`crossCheckLines` of
- * `read-org.ts`). A component is named where every word of its name stands in the files of the codebase
+ * `read-org.ts`). Where the reading of the Dependency API is partial, the types and the components whose rows may be
+ * missing follow (`doubtLines`). A component is named where every word of its name stands in the files of the codebase
  * (`codebaseNames`): the codebase is public, and a scratch org holds nothing else than it and what Salesforce gives
  * every org. Of any other component only how its name is built is shown, as for the test org.
  *
@@ -51,10 +52,18 @@ import type { SnapshotProgress } from '../../src/api/org-snapshot.ts';
 import type { CoverageReport } from '../../src/api/snapshot.ts';
 import { openWorkspace } from '../../src/api/workspace.ts';
 import type { OrgSource } from '../../src/core/config/config.ts';
-import { parseKey } from '../../src/core/keys.ts';
+import { buildKey, parseKey } from '../../src/core/keys.ts';
 import { loadCore, loadSourceLibrary } from '../../src/sources/library.ts';
 import { connectToOrg, type OrgSession } from '../../src/sources/org.ts';
-import { readFlowVersionIds } from '../../src/store/dependencies.ts';
+import type { DependencyRow, FlowVersionIds } from '../../src/sources/dependency-api.ts';
+import {
+  readDependencyReading,
+  readDependencyRows,
+  readFlowVersionIds,
+  readListedIds,
+  type ListedId,
+  type StoredDependencyReading,
+} from '../../src/store/dependencies.ts';
 import { openStore } from '../../src/store/open.ts';
 import { manifest, root } from '../corpora/apex-proof.ts';
 import { deploy, failureLinesOf, type Known, type Place } from './deploy-fixture.ts';
@@ -229,6 +238,79 @@ export function codebaseWords(codebase: Codebase): Set<string> {
   };
   for (const path of codebase.paths) walk(join(codebase.folder, path), `${plainPath(path)}/`);
   return words;
+}
+
+/** The most components of the codebase that the lines of what may be missing name. */
+const DOUBTFUL_NAMED = 20;
+
+/**
+ * Where the reading of the Dependency API is partial, what of it may be missing (decision record 0179 keeps it with
+ * the snapshot): the types of the rows read that were not read to their end as a type, with the rows read of each, the
+ * components an answer for them alone left in doubt, by their key where they are of the codebase, and the types whose
+ * rows of a component the org did not list may be missing. A type read to its end can still hold such a component. The
+ * snapshot names no type of which no row was read, so the lines say that such a type can lack rows too. A component is
+ * found by the id the org listed it with, and a flow also by the id of each of its versions, as the reading asks for
+ * those. A whole reading gives nothing.
+ */
+export function doubtLines(
+  log: PublicLog,
+  reading: Pick<StoredDependencyReading, 'state' | 'scope'>,
+  rows: readonly DependencyRow[],
+  listed: readonly ListedId[],
+  flows: readonly FlowVersionIds[],
+  named: Named,
+): string[] {
+  if (reading.state !== 'partial') return [];
+  if (reading.scope === null) return ['The snapshot keeps no account of which rows may be missing.'];
+  const byOrder = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  const whole = new Set(reading.scope.wholeTypes);
+  const rowsOf = new Map<string, number>();
+  for (const { from } of rows) rowsOf.set(from.type, (rowsOf.get(from.type) ?? 0) + 1);
+  const shown = (type: string): string => log.name(type) ?? '(a type that is not shown)';
+  const inDoubt = [...rowsOf].filter(([type]) => !whole.has(type)).sort(([a], [b]) => byOrder(a, b));
+  const unnamed = 'A type of which no row was read is not named here, and can lack rows too.';
+  const lines = [
+    inDoubt.length === 0
+      ? `Every type of which a row was read was read to its end as a type. ${unnamed}`
+      : `Types not read to their end, with the rows read of each: ${inDoubt.map(([type, n]) => `${shown(type)} (${plural(n, 'row', 'rows')})`).join(', ')}. ${unnamed}`,
+  ];
+  // The id of each version of a flow first, so that the id the org listed a component with names it where both do.
+  const byId = new Map<string, { type: string; fullName: string }>();
+  for (const { flow, active, latest, others } of flows) {
+    for (const id of [active, latest, ...others]) {
+      if (id !== null) byId.set(id.slice(0, 15), { type: 'Flow', fullName: flow });
+    }
+  }
+  for (const one of listed) if (one.id !== null) byId.set(one.id.slice(0, 15), one);
+  const ours = new Set<string>();
+  const others = new Set<string>();
+  let notListed = 0;
+  for (const id of reading.scope.doubtful) {
+    const one = byId.get(id.slice(0, 15));
+    if (one === undefined) {
+      notListed += 1;
+      continue;
+    }
+    const key = buildKey({ type: one.type, fullName: one.fullName });
+    (named.has(key) ? ours : others).add(key);
+  }
+  if (reading.scope.doubtful.length > 0) {
+    const keys = [...ours].sort(byOrder);
+    const of =
+      keys.length === 0
+        ? ''
+        : `: ${keys.slice(0, DOUBTFUL_NAMED).join(', ')}${keys.length > DOUBTFUL_NAMED ? ', and more' : ''}`;
+    const all = ours.size + others.size + notListed;
+    lines.push(
+      `Components whose rows may be missing, as an answer for them alone was cut off or failed: ${String(all)}, of which ${String(ours.size)} of ${named.project}${of}, and ${String(others.size + notListed)} not of it or not listed.`,
+    );
+  }
+  if (reading.scope.unproven.length > 0) {
+    lines.push(
+      `Types whose rows of a component the org did not list may be missing: ${reading.scope.unproven.map(shown).join(', ')}.`,
+    );
+  }
+  return lines;
 }
 
 /**
@@ -825,13 +907,26 @@ async function snapshotLines(
   const store = openStore({ path: databaseFile, readOnly: true });
   let compared: ReturnType<typeof crossCheckLines>;
   try {
+    const flows = readFlowVersionIds(store, snapshot.id);
     compared = crossCheckLines(
       log,
       report.crossCheck,
-      readFlowVersionIds(store, snapshot.id),
+      flows,
       (pairs) => missedOutsideLines(log, store, snapshot.id, pairs),
       named,
     );
+    const reading = readDependencyReading(store, snapshot.id);
+    if (reading !== undefined) {
+      const lines = doubtLines(
+        log,
+        reading,
+        readDependencyRows(store, snapshot.id),
+        readListedIds(store, snapshot.id),
+        flows,
+        named,
+      );
+      for (const line of lines) log.say(line);
+    }
   } finally {
     store.close();
   }
