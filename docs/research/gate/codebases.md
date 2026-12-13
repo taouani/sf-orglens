@@ -20,6 +20,7 @@ the public log of the run named.
 | 69 | `codebases` | `e7ec691` | 12 Dec 2026 21:44 | Both scratch orgs were created, both codebases deployed with no error, both orgs were deleted. The cross-check missed 18 pairs of apex-recipes and 8 of nebula-logger. |
 | 70 | `codebases` | `ebfa0cf` | 12 Dec 2026 23:07 | The same, after record [0183](../../adr/0183-five-readings-that-the-two-codebases-showed-missing.md): the cross-check missed no pair of either. |
 | 71 | `codebases` | `cbb5105` | 13 Dec 2026 09:06 | The same as run 70, with every number of the cross-checks as there. The step now names what a partial reading may miss: of the types of the rows of nebula-logger that were read, only the classes were not read to their end. |
+| 72 | `codebases` | `f25eb87` | 13 Dec 2026 11:03 | The same as run 71, with every number of the cross-checks as there. The step now says why each of the 9 queries of nebula-logger was counted (section 5). |
 
 Each scratch org was created through the signup the Salesforce library makes for its own command line
 (`PlatformCLI`), as record 0181 says, and was ready 16 to 27 seconds after the step logged in to the Dev Hub. It was
@@ -58,8 +59,11 @@ component of the two codebases is in its snapshot, as the step counts them.
 | Errors and warnings of the analysis | 14, 68 | 0, 64 | 6, 245 | 0, 247 |
 | The step took | 234.7 s | 254.7 s | 296.1 s | 228.2 s |
 
-Run 71 gave every number of this table as run 70 did, but the times: the steps took 289.5 s and 384.1 s, and the
-deploy of nebula-logger 171 seconds, where it took 100 and 87 before.
+Runs 71 and 72 gave every number of this table as run 70 did, but the times. In run 71 the steps took 289.5 s and
+384.1 s, and the deploy of nebula-logger 171 seconds, where it took 100 and 87 before. In run 72 they took 238.8 s and
+715.3 s: the deploys took 38 and 100 seconds, and for nebula-logger the time from the listing of the org to the
+Dependency API, which holds the retrieves, the descriptions and the list of the objects, was 572.1 s, where it was
+105.6 s in run 70 and 160.5 s in run 71. The log does not say which part took it.
 
 The errors of run 69 are the pairs missed from classes (14 and 6), and 4 and 2 of its warnings those missed from
 Lightning web components, which an answer reads in part. In run 70 those are gone, and the 4 pairs of nebula-logger
@@ -85,21 +89,41 @@ apart where its class leaves any relationship not followed, and the log does not
 
 ## 5. What is not known
 
-- **The reading of nebula-logger is not whole.** In runs 69 to 71, 9 of its queries were cut off: their answers left
-  rows out, or may have, by the rules of record 0069. A pair those rows hold is not compared, and a pair the analysis
-  lacks among them goes unseen. Run 71 printed what the reading keeps of it (record
+- **The reading of nebula-logger is not whole.** In runs 69 to 72, 9 of its queries were counted as cut off, by the
+  rules of record 0069. Run 71 printed what the reading keeps of it (record
   [0179](../../adr/0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md)): the classes are the
   only type of the rows read that was not read to its end, with 2,448 rows read, no component is in doubt alone, and
-  no type is unproven. Why each of the 9 was counted, the snapshot did not keep. From the first run of `codebases` at a
-  commit that holds record [0184](../../adr/0184-a-reading-of-the-dependency-api-keeps-why-it-is-partial.md), the step
-  prints it. Until then, pass mark (2) is met for nebula-logger for the types read to their end and for the 2,448 rows
-  of the classes that were read, but not shown for the rows of the classes that may be missing, nor for a type of which
-  no row was read, which the reading does not name `[my reading]`.
+  no type is unproven. Run 72 printed why, as record
+  [0184](../../adr/0184-a-reading-of-the-dependency-api-keeps-why-it-is-partial.md) keeps it. All 9 are queries for
+  the rows from the classes to one type of target, taken as whole, that another answer showed to lack rows:
+
+  | Type of target | Rows the query gave | Rows it lacks |
+  | --- | --- | --- |
+  | `ApexClass` | 342, said 342 | 8 |
+  | `ApexTrigger` | 0 | 6 |
+  | `CustomPermission` | 0 | 1 |
+  | `PermissionSet` | 0 | 2 |
+  | `Profile` | 0 | 14 |
+  | `Role` | 0 | 7 |
+  | `User` | 0 | 36 |
+  | `UserLicense` | 0 | 11 |
+  | `Queue` | 0 | 5 |
+
+  The rows lacking are rows from classes to objects of the setup that the classes use, and a query that names their
+  type does not give them `[my reading]`: record
+  [0185](../../adr/0185-rows-the-org-filters-by-another-type-of-target.md) has the
+  counts that agree with it. From the first run of `codebases` at a commit that holds that record, a query that names
+  such a type is no longer held against a row that a query leaving the type out gave, and the step counts those rows.
+  Whether the rest of the classes gives them, and so whether the reading is whole, that run shows. Until then, pass
+  mark (2) is met for nebula-logger for the types read to their end and for the 2,448 rows of the classes that were
+  read, but not shown for a row of the classes that no query gave, nor for a type of which no row was read, which the
+  reading does not name `[my reading]`.
 - **The pairs only the analysis has** are the same 3 and 19 in both runs, and are no part of the pass mark. They were
   not read one by one here. At least those from `MetadataTriggerHandler` of apex-recipes and from `LoggerSObjectHandler`
   of nebula-logger are of `Type.forName` with a name that a record of custom metadata holds `[my reading]`, which the
   Dependency API is not known to report.
 - **Run 70 at `ebfa0cf` holds the corrections of record 0183, and no other change since run 69.** Run 71 at `cbb5105`
-  holds this note and the lines of the step, and no change of the engine. The time each step took varies by up to 55
+  holds this note and the lines of the step, and no change of the engine. Run 72 at `f25eb87` holds record 0184, which
+  keeps why a query was counted and changes no answer. The time each step took varies by up to 55
   seconds between the runs for apex-recipes and 156 for nebula-logger, with the same chunks and requests, and the
   deploy of nebula-logger by 84; nothing here says why.

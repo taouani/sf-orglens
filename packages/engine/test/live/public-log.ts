@@ -45,7 +45,9 @@
  * codebase may show why, the names of the metadata types its condition
  * names, how many types and ids it names or leaves out, and the numbers
  * of its answer (`cutLines` in `deploy-codebase.ts`, decision record
- * 0184). Of a version of a flow of the
+ * 0184), and how many rows the org filters by another type of target
+ * than it writes, per name of a type (`notAsWrittenLines`, decision
+ * record 0185). Of a version of a flow of the
  * fixture project, a tool may show its number and its state, which is a
  * word of the Metadata API, where it has the form of a name
  * (`probe-org.ts`), and of a file the org hands out for such a version

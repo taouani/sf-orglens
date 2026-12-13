@@ -20,7 +20,8 @@
  * What is printed: what is sent, how the creation, the deploy and the snapshot went, whether every component of the
  * codebase came back, and the cross-check as the step "read" prints it of the fixture project (`crossCheckLines` of
  * `read-org.ts`). Where the reading of the Dependency API is partial, the types and the components whose rows may be
- * missing follow (`doubtLines`). A component is named where every word of its name stands in the files of the codebase
+ * missing follow (`doubtLines`), and then, whole or partial, how many rows the org filters by another type of target
+ * than it writes (`notAsWrittenLines`, decision record 0185). A component is named where every word of its name stands in the files of the codebase
  * (`codebaseNames`): the codebase is public, and a scratch org holds nothing else than it and what Salesforce gives
  * every org. Of any other component only how its name is built is shown, as for the test org.
  *
@@ -55,7 +56,7 @@ import type { OrgSource } from '../../src/core/config/config.ts';
 import { buildKey, parseKey } from '../../src/core/keys.ts';
 import { loadCore, loadSourceLibrary } from '../../src/sources/library.ts';
 import { connectToOrg, type OrgSession } from '../../src/sources/org.ts';
-import type { DependencyCut, DependencyRow, FlowVersionIds } from '../../src/sources/dependency-api.ts';
+import type { DependencyCut, DependencyRow, FlowVersionIds, NotAsWritten } from '../../src/sources/dependency-api.ts';
 import {
   readDependencyReading,
   readDependencyRows,
@@ -359,6 +360,22 @@ export function cutLines(log: PublicLog, cuts: readonly DependencyCut[] | null):
   }
   if (cuts.length > CUTS_SHOWN) lines.push(`And ${String(cuts.length - CUTS_SHOWN)} more.`);
   return lines;
+}
+
+/**
+ * How many rows the org filters by another type of target than it writes, per type (decision record 0185): a query that
+ * left their type out gave them, so a query that names it is not held against them. Nothing where the reading met none.
+ */
+export function notAsWrittenLines(log: PublicLog, counts: readonly NotAsWritten[] | null): string[] {
+  if (counts === null) {
+    return ['The snapshot keeps no count of the rows the org filters by another type of target than it writes.'];
+  }
+  if (counts.length === 0) return [];
+  const shown = (type: string): string => log.name(type) ?? '(a type that is not shown)';
+  const all = counts.reduce((sum, { rows }) => sum + rows, 0);
+  return [
+    `Rows that a query gave although its condition left the type of their target out, as the org filters them by another type than it writes: ${String(all)} (${counts.map(({ type, rows }) => `${shown(type)} (${String(rows)})`).join(', ')}). A query that names their type is not held against them.`,
+  ];
 }
 
 /**
@@ -974,6 +991,7 @@ async function snapshotLines(
         named,
       );
       for (const line of lines) log.say(line);
+      for (const line of notAsWrittenLines(log, reading.notAsWritten)) log.say(line);
     }
   } finally {
     store.close();

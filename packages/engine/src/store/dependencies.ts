@@ -10,6 +10,7 @@ import type {
   DependencyRow,
   DependencyScope,
   FlowVersionIds,
+  NotAsWritten,
 } from '../sources/dependency-api.ts';
 import type { Store } from './open.ts';
 
@@ -35,6 +36,11 @@ export interface StoredDependencyReading {
    * migration 23, which kept nothing of it.
    */
   readonly cuts: readonly DependencyCut[] | null;
+  /**
+   * The rows the org filters by another type of target than it writes, per type (decision record 0185), or `null` for a
+   * reading stored before migration 24, which kept nothing of it.
+   */
+  readonly notAsWritten: readonly NotAsWritten[] | null;
 }
 
 /**
@@ -45,9 +51,10 @@ export interface StoredDependencyReading {
 export function writeDependencies(
   store: Store,
   snapshotId: number,
-  reading: Omit<DependencyReading, 'disagreed' | 'kept' | 'scope' | 'cuts'> & {
+  reading: Omit<DependencyReading, 'disagreed' | 'kept' | 'scope' | 'cuts' | 'notAsWritten'> & {
     readonly scope?: DependencyScope | undefined;
     readonly cuts?: readonly DependencyCut[] | undefined;
+    readonly notAsWritten?: readonly NotAsWritten[] | undefined;
   },
   readAt: string,
 ): void {
@@ -55,8 +62,8 @@ export function writeDependencies(
   const scope = reading.scope ?? { wholeTypes: [], doubtful: [], unproven: [] };
   store.run(
     `INSERT INTO snapshot_dependency_reading
-       (snapshot_id, state, read_at, requests, cut_off, failed, unproven, code, scope, cuts)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (snapshot_id, state, read_at, requests, cut_off, failed, unproven, code, scope, cuts, not_as_written)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     snapshotId,
     reading.state,
     readAt,
@@ -86,6 +93,9 @@ export function writeDependencies(
             code,
           })),
         ),
+    reading.notAsWritten === undefined
+      ? null
+      : JSON.stringify(reading.notAsWritten.map(({ type, rows }) => ({ type, rows }))),
   );
   reading.rows.forEach(({ from, to }, seq) => {
     store.run(
@@ -109,7 +119,7 @@ export function writeDependencies(
 /** How the Dependency API was read for a snapshot, or `undefined` for a snapshot it was not asked for. */
 export function readDependencyReading(store: Store, snapshotId: number): StoredDependencyReading | undefined {
   const row = store.get(
-    `SELECT state, read_at, requests, cut_off, failed, unproven, code, scope, cuts,
+    `SELECT state, read_at, requests, cut_off, failed, unproven, code, scope, cuts, not_as_written,
             (SELECT COUNT(*) FROM snapshot_dependency held WHERE held.snapshot_id = reading.snapshot_id) AS held
        FROM snapshot_dependency_reading reading WHERE snapshot_id = ?`,
     snapshotId,
@@ -127,6 +137,7 @@ export function readDependencyReading(store: Store, snapshotId: number): StoredD
     rows: Number(row['held']),
     scope: scopeOf(row['scope']),
     cuts: cutsOf(row['cuts']),
+    notAsWritten: notAsWrittenOf(row['not_as_written']),
   };
 }
 
@@ -190,6 +201,25 @@ function cutsOf(stored: unknown): DependencyCut[] | null {
     cuts.push({ why, query: { from, notFrom, to, notTo, components, notComponents }, rows, total, lacking, code });
   }
   return cuts;
+}
+
+/**
+ * The rows of each type that a reading stored as filtered by another type, or `null` where it stored none or ones this
+ * version cannot read.
+ */
+function notAsWrittenOf(stored: unknown): NotAsWritten[] | null {
+  if (typeof stored !== 'string') return null;
+  const parsed = JSON.parse(stored) as unknown;
+  if (!Array.isArray(parsed)) return null;
+  const read: NotAsWritten[] = [];
+  for (const one of parsed as unknown[]) {
+    if (typeof one !== 'object' || one === null) return null;
+    const { type, rows } = one as Record<string, unknown>;
+    if (typeof type !== 'string' || !TYPE_NAME.test(type)) return null;
+    if (typeof rows !== 'number' || !Number.isSafeInteger(rows) || rows < 1) return null;
+    read.push({ type, rows });
+  }
+  return read;
 }
 
 /** The scope a reading stored, or `null` where it stored none or one this version cannot read. */

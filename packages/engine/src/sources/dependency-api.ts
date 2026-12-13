@@ -115,6 +115,14 @@ export interface DependencyReading {
    * record 0184). A whole reading has none.
    */
   readonly cuts: readonly DependencyCut[];
+  /**
+   * Rows that an answer gave although the condition of its query on the type of the target leaves them out as the row
+   * writes that type, per type as the row writes it, sorted by type (decision record 0185). The org filters them by
+   * another type than the one it writes, so a query that names the type they are written with is not held against
+   * them. Only a type built as a name is counted, as only such a type stands in a condition. A reading that met no such
+   * row has none.
+   */
+  readonly notAsWritten: readonly NotAsWritten[];
 }
 
 /**
@@ -173,6 +181,14 @@ export interface DependencyQuery {
   readonly notComponents: number;
 }
 
+/** The rows of one type of target that the org filters by another type than it writes (decision record 0185). */
+export interface NotAsWritten {
+  /** The type of the target, as the rows write it. */
+  readonly type: string;
+  /** How many different rows. */
+  readonly rows: number;
+}
+
 /** What the condition of a query names: the forms the reading writes, each read once (decision record 0184). */
 export function queryOf(where: string): DependencyQuery {
   const one = (field: string): string | null => new RegExp(`(?:^| AND )${field} = '([^']*)'`).exec(where)?.[1] ?? null;
@@ -188,6 +204,19 @@ export function queryOf(where: string): DependencyQuery {
     components: count('MetadataComponentId', false),
     notComponents: count('MetadataComponentId', true),
   };
+}
+
+/**
+ * Whether a type of target fits the condition of a query on the type of the target, as the condition is written, or
+ * `null` for a query without one (decision record 0185).
+ */
+function targetCondition(where: string): ((type: string) => boolean) | null {
+  const one = /(?:^| AND )RefMetadataComponentType = '([^']*)'/.exec(where)?.[1];
+  if (one !== undefined) return (type) => type === one;
+  const list = /(?:^| AND )RefMetadataComponentType NOT IN \(([^)]*)\)/.exec(where)?.[1];
+  if (list === undefined) return null;
+  const out = new Set([...list.matchAll(/'([^']*)'/g)].map(([, type]) => type));
+  return (type) => !out.has(type);
 }
 
 /**
@@ -404,6 +433,13 @@ const identity = ({ from, to }: DependencyRow): string =>
 /** A component by the first 15 characters of its id, which the org writes with 15 or 18. */
 const short = (id: string): string => id.slice(0, 15);
 
+/** How many rows there are of each type of target. */
+function countsOf(of: Iterable<DependencyRow>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const row of of) counts.set(row.to.type, (counts.get(row.to.type) ?? 0) + 1);
+  return counts;
+}
+
 const quoted = (values: Iterable<string>): string => [...values].map((value) => `'${value}'`).join(', ');
 
 /** The stop of a reading: the org cannot be asked any further. */
@@ -487,6 +523,11 @@ export async function readDependencies(
   const furtherOn = new RegExp(`^/services/data/v${apiVersion.replaceAll('.', '\\.')}/tooling/query/[A-Za-z0-9_-]+$`);
   /** The answers that are taken as whole. Each is held against the reading when the reading has ended. */
   const taken: Whole[] = [];
+  /**
+   * Rows an answer gave although the condition of its query on the type of the target leaves them out as they write
+   * that type: the org filters them by another type (decision record 0185).
+   */
+  const notAsWritten = new Set<DependencyRow>();
 
   /** Asks one query, follows its answer over its pages, and keeps the rows. */
   const ask = async (where: string): Promise<Asked> => {
@@ -549,6 +590,11 @@ export async function readDependencies(
       if (known === undefined) rows.set(id, row);
       return known ?? row;
     });
+    // Only a type built as a name can stand in a condition, so only such a row can be held against one.
+    const asWritten = targetCondition(where);
+    if (asWritten !== null) {
+      for (const row of kept) if (TYPE_NAME.test(row.to.type) && !asWritten(row.to.type)) notAsWritten.add(row);
+    }
     options.onProgress?.(requests, rows.size);
     if (failure === null) {
       answered += 1;
@@ -878,7 +924,9 @@ export async function readDependencies(
    * Holds every answer that was taken as whole against the reading. A row of the reading that the query of such an
    * answer asked for, and that the answer lacks, came with another query: the answer was cut off below half the
    * limit, or the org does not read a condition the way it is meant here, or it changed in between. The query is
-   * counted, once.
+   * counted, once. A row that the org gave to a query whose condition on the type of the target leaves it out is not
+   * held against a query with such a condition: the org filters it by another type than it writes, and nothing says
+   * which (decision record 0185). The queries without such a condition still have to give it.
    */
   const holdAgainstTheReading = (): void => {
     const all = [...rows.values()];
@@ -900,7 +948,8 @@ export async function readDependencies(
           : type !== null
             ? (ofType.get(type) ?? [])
             : all;
-      const lacking = among.filter((row) => fits(row) && !came.has(row));
+      const onTarget = asked !== null && targetCondition(asked.where) !== null;
+      const lacking = among.filter((row) => fits(row) && !came.has(row) && !(onTarget && notAsWritten.has(row)));
       if (lacking.length > 0) {
         cutOff += 1;
         disagreed += 1;
@@ -1017,6 +1066,7 @@ export async function readDependencies(
           },
     kept: options.keep === undefined ? 0 : answered === 0 ? null : keptRows.length,
     cuts,
+    notAsWritten: [...countsOf(notAsWritten)].sort(([a], [b]) => compare(a, b)).map(([type, n]) => ({ type, rows: n })),
   };
 }
 

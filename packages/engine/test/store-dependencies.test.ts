@@ -58,6 +58,7 @@ const reading = (more: Partial<DependencyReading> = {}): DependencyReading => ({
   scope: { wholeTypes: ['ApexClass', 'CustomField'], doubtful: [], unproven: [] },
   kept: 0,
   cuts: [],
+  notAsWritten: [],
   ...more,
 });
 
@@ -93,6 +94,12 @@ const CUTS: DependencyCut[] = [
   { why: 'failed', query: query({ notFrom: 3 }), rows: 0, total: 0, lacking: 0, code: 'TIMEOUT' },
   { why: 'not-listed', query: query({ from: 'ApexClass', notTo: 2 }), rows: 1500, total: 0, lacking: 1, code: null },
   { why: 'unproven', query: query({ from: 'Flow', notComponents: 250 }), rows: 900, total: 0, lacking: 0, code: null },
+];
+
+/** Rows the org filters by another type of target than it writes, per type (decision record 0185). */
+const NOT_AS_WRITTEN = [
+  { type: 'Profile', rows: 14 },
+  { type: 'User', rows: 36 },
 ];
 
 describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name', (driver) => {
@@ -133,6 +140,7 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
           code: 'TIMEOUT',
           scope: { wholeTypes: ['CustomField'], doubtful: ['01pxx0000000001'], unproven: ['ApexClass'] },
           cuts: CUTS,
+          notAsWritten: NOT_AS_WRITTEN,
         }),
         T1,
       );
@@ -150,6 +158,8 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
       scope: { wholeTypes: ['CustomField'], doubtful: ['01pxx0000000001'], unproven: ['ApexClass'] },
       // Why each query was not taken as whole, in the order of the reading (decision record 0184).
       cuts: CUTS,
+      // The rows the org filters by another type of target than it writes, per type (decision record 0185).
+      notAsWritten: NOT_AS_WRITTEN,
     });
     expect(readDependencyRows(store, id)).toEqual(ROWS);
     store.close();
@@ -189,6 +199,45 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
     expect(
       codeOf(() => {
         stored({ why: 'lacking' });
+      }),
+    ).toBe('STORE_FAILED');
+    store.close();
+  });
+
+  it('reads no count of rows filtered by another type that it cannot read', () => {
+    const store = open();
+    const id = snapshot(store);
+    store.write(() => {
+      writeDependencies(store, id, reading({ notAsWritten: NOT_AS_WRITTEN }), T1);
+    });
+    const stored = (counts: unknown): unknown => {
+      store.write(() => {
+        store.run(
+          'UPDATE snapshot_dependency_reading SET not_as_written = ? WHERE snapshot_id = ?',
+          JSON.stringify(counts),
+          id,
+        );
+      });
+      return readDependencyReading(store, id)?.notAsWritten;
+    };
+    expect(stored(NOT_AS_WRITTEN)).toEqual(NOT_AS_WRITTEN);
+    expect(stored([])).toEqual([]);
+    // A type that is not built as a name, a count that is no count or of no row: nothing is read, rather than a part.
+    expect(stored([{ type: "User' OR 'x", rows: 1 }])).toBeNull();
+    expect(stored([{ type: 'User', rows: 0 }])).toBeNull();
+    expect(stored([{ type: 'User', rows: 1.5 }])).toBeNull();
+    expect(stored([{ type: 'User' }])).toBeNull();
+    expect(stored(['User'])).toBeNull();
+    // A caller that hands no count leaves none: the reading does not say that it met no such row.
+    store.write(() => {
+      const handed: Parameters<typeof writeDependencies>[2] = { ...reading() };
+      writeDependencies(store, id, { ...handed, notAsWritten: undefined }, T1);
+    });
+    expect(readDependencyReading(store, id)?.notAsWritten).toBeNull();
+    // The table takes only an array.
+    expect(
+      codeOf(() => {
+        stored({ type: 'User', rows: 1 });
       }),
     ).toBe('STORE_FAILED');
     store.close();
@@ -235,6 +284,7 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
       rows: 0,
       scope: { wholeTypes: ['ApexClass', 'CustomField'], doubtful: [], unproven: [] },
       cuts: [],
+      notAsWritten: [],
     });
     // A state the table does not know is refused by it.
     expect(
@@ -450,12 +500,14 @@ describe.each(DRIVERS)('the rows of the Dependency API of a snapshot with $name'
     const store = openStore({ path, driver });
     expect(store.migrated).toEqual({ from: 10, to: MIGRATIONS.length });
     // A reading from before migration 22 says nothing of which rows it read whole (decision record 0179), nor, before
-    // migration 23, why a query was not taken as whole (decision record 0184).
+    // migration 23, why a query was not taken as whole (decision record 0184), nor, before migration 24, which rows the
+    // org filters by another type (decision record 0185).
     expect(readDependencyReading(store, id)).toMatchObject({
       state: 'whole',
       rows: ROWS.length,
       scope: null,
       cuts: null,
+      notAsWritten: null,
     });
     // A snapshot taken before decision record 0078 keeps the active and the latest version, and no other one.
     expect(readFlowVersionIds(store, id)).toEqual([before]);

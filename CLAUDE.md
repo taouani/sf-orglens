@@ -639,10 +639,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   missing, and it keeps which of its types it read to the end and which components and types an answer put in doubt
   (`scope`, `snapshot_dependency_reading.scope`), and each query it counts as cut off, failed or not proven, with why,
   what its condition names and the numbers of its answer, and no id (`cuts`, `snapshot_dependency_reading.cuts`,
-  decision record 0184). A refresh keeps the rows of each component it took over whose type
-  and itself the reading of the snapshot before read whole, where every row of that type there is from a component the
-  org listed with it and every row of the component is to a standard object or to an id the org lists now as then
-  (`keptDependencies` of `api/refresh.ts`), asks for every type as a whole snapshot does, and where the rows of such a
+  decision record 0184). A row that the org gave to a query whose condition on the type of the target leaves it out, as
+  a query leaving out `User` gave rows from classes to `User`, is filtered by another type than it writes: a query that
+  names its type is not held against it, and the reading counts such rows per type (`notAsWritten`,
+  `snapshot_dependency_reading.not_as_written`, decision record 0185). A refresh keeps the rows of each component it
+  took over whose type and itself the reading of the snapshot before read whole, where every row of that type there is
+  from a component the org listed with it and every row of the component is to a standard object or to an id the org
+  lists now as then (`keptDependencies` of `api/refresh.ts`), asks for every type as a whole snapshot does, and where the rows of such a
   type are near the limit, per group of the components it does not keep and the first one it keeps that has rows,
   whose rows have to come again, and then for the components the org does not list. It holds the rows it keeps against
   the answers as one more answer, and keeps nothing where the org answers no query, with an empty scope. The note `CROSS_CHECK_KEPT` says what it kept, or why nothing

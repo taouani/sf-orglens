@@ -32,6 +32,7 @@ import {
   cutLines,
   definitionLine,
   doubtLines,
+  notAsWrittenLines,
   removeScratchOrg,
   signupCode,
   type Codebase,
@@ -456,6 +457,24 @@ describe('the codebases the step deploys', () => {
       'Every type of which a row was read was read to its end as a type. A type of which no row was read is not named here, and can lack rows too.',
       'Queries not taken as whole: 1.',
       '- another answer gave rows it lacks  from ApexClass to CustomField: 412 rows, said 412, lacks 3.',
+    ]);
+  });
+
+  it('says how many rows the org filters by another type of target than it writes, per type', () => {
+    const { log } = collected();
+    expect(
+      notAsWrittenLines(log, [
+        { type: 'Profile', rows: 14 },
+        { type: 'Odd-Type', rows: 2 },
+        { type: 'User', rows: 36 },
+      ]),
+    ).toEqual([
+      'Rows that a query gave although its condition left the type of their target out, as the org filters them by another type than it writes: 52 (Profile (14), (a type that is not shown) (2), User (36)). A query that names their type is not held against them.',
+    ]);
+    // A reading that met none says nothing, and a snapshot from before decision record 0185 keeps no count.
+    expect(notAsWrittenLines(log, [])).toEqual([]);
+    expect(notAsWrittenLines(log, null)).toEqual([
+      'The snapshot keeps no count of the rows the org filters by another type of target than it writes.',
     ]);
   });
 });

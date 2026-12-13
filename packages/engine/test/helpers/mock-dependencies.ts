@@ -44,6 +44,13 @@ export interface MockDependencies {
   /** Set by a test to refuse a query: returns the code the org refuses it with, or `undefined` to answer it. */
   refuse: ((soql: string) => string | undefined) | null;
   /**
+   * Set by a test to filter a row by another type of target than it writes: returns that type, or `undefined` for the
+   * one it writes. Nebula-logger on a scratch org showed rows from Apex classes to `User` and other objects of the setup
+   * that a condition naming that type did not give, and a condition leaving it out did (decision record 0185). What
+   * Salesforce filters them by is not known.
+   */
+  filteredAs: ((row: MockDependencyRow) => string | undefined) | null;
+  /**
    * The rows of `FlowDefinition`, or `null` for those the metadata of the mock org gives
    * (`MockMetadata.flowDefinitionRows`), and none without it.
    */
@@ -127,16 +134,24 @@ const SELECT =
 const STANDARD_AS_TARGET = /\bRefMetadataComponentType (?:= |NOT IN \((?:'[A-Za-z0-9_]+', )*)'StandardEntity'/;
 const quotedList = (list: string): string[] => [...list.matchAll(/'([^']*)'/g)].map(([, value]) => value ?? '');
 
-/** The test one condition of a query stands for, or `null` for a condition the mock does not know. */
-function condition(clause: string): ((row: MockDependencyRow) => boolean) | null {
+/**
+ * The test one condition of a query stands for, or `null` for a condition the mock does not know. `filteredAs`: the type
+ * of target a condition sees for a row, where it is not the one the row writes.
+ */
+function condition(
+  clause: string,
+  filteredAs: MockDependencies['filteredAs'],
+): ((row: MockDependencyRow) => boolean) | null {
+  const field = (row: MockDependencyRow, name: string): string =>
+    (name === 'RefMetadataComponentType' ? filteredAs?.(row) : undefined) ?? row[name] ?? '';
   const equal = /^(MetadataComponentType|RefMetadataComponentType) = '([A-Za-z0-9_]+)'$/.exec(clause);
-  if (equal !== null) return (row) => row[equal[1] ?? ''] === equal[2];
+  if (equal !== null) return (row) => field(row, equal[1] ?? '') === equal[2];
   const notIn = /^(MetadataComponentType|RefMetadataComponentType) NOT IN \(((?:'[A-Za-z0-9_]+'(?:, )?)+)\)$/.exec(
     clause,
   );
   if (notIn !== null) {
     const values = new Set(quotedList(notIn[2] ?? ''));
-    return (row) => !values.has(row[notIn[1] ?? ''] ?? '');
+    return (row) => !values.has(field(row, notIn[1] ?? ''));
   }
   const ids = /^MetadataComponentId (IN|NOT IN) \(((?:'[A-Za-z0-9]{15,18}'(?:, )?)+)\)$/.exec(clause);
   if (ids !== null) {
@@ -154,6 +169,7 @@ export function mockDependencies(rows: readonly MockDependencyRow[] = []): MockD
     countsHidden: false,
     queries: [],
     refuse: null,
+    filteredAs: null,
     flowDefinitions: null,
     flows: null,
     answer: (soql, metadata = null) => {
@@ -174,7 +190,10 @@ export function mockDependencies(rows: readonly MockDependencyRow[] = []): MockD
       if (STANDARD_AS_TARGET.test(parsed[2] ?? '')) {
         return refused('INVALID_TYPE_FOR_OPERATION', 'The mock org does not filter on a standard object.');
       }
-      const tests = (parsed[2] ?? '') === '' ? [] : (parsed[2] ?? '').split(' AND ').map(condition);
+      const tests =
+        (parsed[2] ?? '') === ''
+          ? []
+          : (parsed[2] ?? '').split(' AND ').map((clause) => condition(clause, dependencies.filteredAs));
       if (tests.includes(null)) return refused('MALFORMED_QUERY', 'The mock org does not know this condition.');
       const kept = dependencies.rows
         .filter((row) => tests.every((test) => test?.(row) === true))

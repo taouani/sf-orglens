@@ -179,7 +179,8 @@ function idsOf(org: Org, type: string): string[] {
 
 /**
  * What the account of the queries a reading did not take as whole gets wrong (decision record 0184): it holds one query
- * for each that is counted, with a reason of its count, so that a whole reading holds none.
+ * for each that is counted, with a reason of its count, so that a whole reading holds none. And it names no row that the
+ * org filters by another type of target, as these orgs filter none so.
  */
 function cutsAgree(reading: DependencyReading): string[] {
   const counted = (...whys: DependencyCut['why'][]): number =>
@@ -195,6 +196,8 @@ function cutsAgree(reading: DependencyReading): string[] {
     if (count !== cuts)
       problems.push(`${String(count)} queries are counted as ${what}, and the account has ${String(cuts)}`);
   }
+  // An org made here filters every row by the type it writes (decision record 0185).
+  if (reading.notAsWritten.length > 0) problems.push('the reading names rows that the org filters by another type');
   return problems;
 }
 
