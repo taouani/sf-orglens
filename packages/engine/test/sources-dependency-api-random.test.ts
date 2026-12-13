@@ -18,6 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { OrgSource } from '../src/core/config/config.ts';
 import {
   readDependencies,
+  type DependencyCut,
   type DependencyReading,
   type DependencyRow,
   type KeptDependencies,
@@ -177,6 +178,27 @@ function idsOf(org: Org, type: string): string[] {
 }
 
 /**
+ * What the account of the queries a reading did not take as whole gets wrong (decision record 0184): it holds one query
+ * for each that is counted, with a reason of its count, so that a whole reading holds none.
+ */
+function cutsAgree(reading: DependencyReading): string[] {
+  const counted = (...whys: DependencyCut['why'][]): number =>
+    reading.cuts.filter(({ why }) => whys.includes(why)).length;
+  const problems: string[] = [];
+  const numbers: [string, number, number][] = [
+    ['cut off', reading.cutOff, counted('near-limit', 'not-listed', 'not-again', 'lacking')],
+    ['shown to disagree', reading.disagreed, counted('not-again', 'lacking')],
+    ['failed', reading.failed, counted('failed', 'stopped')],
+    ['not proven', reading.unproven, counted('unproven')],
+  ];
+  for (const [what, count, cuts] of numbers) {
+    if (count !== cuts)
+      problems.push(`${String(count)} queries are counted as ${what}, and the account has ${String(cuts)}`);
+  }
+  return problems;
+}
+
+/**
  * Reads the org, with rows to keep where a refresh would keep them, and says what it answered to each query. `listed`:
  * the org as it was listed, where that is not as it is.
  */
@@ -287,6 +309,7 @@ describe('the Dependency API of orgs made at random', () => {
       const problems: string[] = [];
       if ([...held].some((row) => !all.has(row))) problems.push('the reading holds a row the org does not hold');
       if (reading.disagreed > reading.cutOff) problems.push('more queries disagree than are counted as cut off');
+      problems.push(...cutsAgree(reading));
       // Each answer that lacks a row is counted, once. Only the answers for the groups of components of one part
       // can be counted as one, where a row the part gave did not come again with them. So the reader counts every
       // other answer, and of the answers for groups at least one for each part and at most each of them.
@@ -396,6 +419,7 @@ describe('the Dependency API of orgs made at random', () => {
         problems.push(...lackedByScope(now, second, org).map((row) => `the refresh lacks ${row}`));
         if (second.kept !== rows.length)
           problems.push(`the refresh kept ${String(second.kept)} of ${String(rows.length)}`);
+        problems.push(...cutsAgree(second).map((problem) => `the refresh: ${problem}`));
         const held = new Set(second.rows.map(ofRow));
         if (second.state === 'whole' && now.rows.some((row) => !held.has(ofOrg(row)))) {
           problems.push('the refresh is whole and lacks a row of the org');

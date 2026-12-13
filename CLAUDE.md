@@ -637,7 +637,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   that it was cut off (decision record 0069). A type near the limit is asked for per pair of types only with the types
   of target that rows of that type showed (issue 79). The reading is `whole` only where no answer shows that a row is
   missing, and it keeps which of its types it read to the end and which components and types an answer put in doubt
-  (`scope`, `snapshot_dependency_reading.scope`). A refresh keeps the rows of each component it took over whose type
+  (`scope`, `snapshot_dependency_reading.scope`), and each query it counts as cut off, failed or not proven, with why,
+  what its condition names and the numbers of its answer, and no id (`cuts`, `snapshot_dependency_reading.cuts`,
+  decision record 0184). A refresh keeps the rows of each component it took over whose type
   and itself the reading of the snapshot before read whole, where every row of that type there is from a component the
   org listed with it and every row of the component is to a standard object or to an id the org lists now as then
   (`keptDependencies` of `api/refresh.ts`), asks for every type as a whole snapshot does, and where the rows of such a

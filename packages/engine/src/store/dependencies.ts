@@ -4,7 +4,13 @@
  * They are stored as Salesforce wrote them, beside the snapshot. They are no references: no version of a
  * component holds them, and the graph of a snapshot (`graph.ts`) does not read these tables.
  */
-import type { DependencyReading, DependencyRow, DependencyScope, FlowVersionIds } from '../sources/dependency-api.ts';
+import type {
+  DependencyCut,
+  DependencyReading,
+  DependencyRow,
+  DependencyScope,
+  FlowVersionIds,
+} from '../sources/dependency-api.ts';
 import type { Store } from './open.ts';
 
 /** How the Dependency API was read for a snapshot. */
@@ -24,6 +30,11 @@ export interface StoredDependencyReading {
    * migration 22, which kept nothing of it.
    */
   readonly scope: DependencyScope | null;
+  /**
+   * Each query the reading did not take as whole, with why (decision record 0184), or `null` for a reading stored before
+   * migration 23, which kept nothing of it.
+   */
+  readonly cuts: readonly DependencyCut[] | null;
 }
 
 /**
@@ -34,15 +45,18 @@ export interface StoredDependencyReading {
 export function writeDependencies(
   store: Store,
   snapshotId: number,
-  reading: Omit<DependencyReading, 'disagreed' | 'kept' | 'scope'> & { readonly scope?: DependencyScope | undefined },
+  reading: Omit<DependencyReading, 'disagreed' | 'kept' | 'scope' | 'cuts'> & {
+    readonly scope?: DependencyScope | undefined;
+    readonly cuts?: readonly DependencyCut[] | undefined;
+  },
   readAt: string,
 ): void {
   store.run('DELETE FROM snapshot_dependency_reading WHERE snapshot_id = ?', snapshotId);
   const scope = reading.scope ?? { wholeTypes: [], doubtful: [], unproven: [] };
   store.run(
     `INSERT INTO snapshot_dependency_reading
-       (snapshot_id, state, read_at, requests, cut_off, failed, unproven, code, scope)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (snapshot_id, state, read_at, requests, cut_off, failed, unproven, code, scope, cuts)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     snapshotId,
     reading.state,
     readAt,
@@ -52,6 +66,23 @@ export function writeDependencies(
     reading.unproven,
     reading.code,
     JSON.stringify({ wholeTypes: scope.wholeTypes, doubtful: scope.doubtful, unproven: scope.unproven }),
+    JSON.stringify(
+      (reading.cuts ?? []).map(({ why, query, rows, total, lacking, code }) => ({
+        why,
+        query: {
+          from: query.from,
+          notFrom: query.notFrom,
+          to: query.to,
+          notTo: query.notTo,
+          components: query.components,
+          notComponents: query.notComponents,
+        },
+        rows,
+        total,
+        lacking,
+        code,
+      })),
+    ),
   );
   reading.rows.forEach(({ from, to }, seq) => {
     store.run(
@@ -75,7 +106,7 @@ export function writeDependencies(
 /** How the Dependency API was read for a snapshot, or `undefined` for a snapshot it was not asked for. */
 export function readDependencyReading(store: Store, snapshotId: number): StoredDependencyReading | undefined {
   const row = store.get(
-    `SELECT state, read_at, requests, cut_off, failed, unproven, code, scope,
+    `SELECT state, read_at, requests, cut_off, failed, unproven, code, scope, cuts,
             (SELECT COUNT(*) FROM snapshot_dependency held WHERE held.snapshot_id = reading.snapshot_id) AS held
        FROM snapshot_dependency_reading reading WHERE snapshot_id = ?`,
     snapshotId,
@@ -92,7 +123,65 @@ export function readDependencyReading(store: Store, snapshotId: number): StoredD
     code: typeof row['code'] === 'string' ? row['code'] : null,
     rows: Number(row['held']),
     scope: scopeOf(row['scope']),
+    cuts: cutsOf(row['cuts']),
   };
+}
+
+const WHY: readonly DependencyCut['why'][] = [
+  'near-limit',
+  'not-listed',
+  'not-again',
+  'lacking',
+  'unproven',
+  'failed',
+  'stopped',
+];
+
+/** The queries a reading stored with why, or `null` where it stored none or ones this version cannot read. */
+function cutsOf(stored: unknown): DependencyCut[] | null {
+  if (typeof stored !== 'string') return null;
+  const parsed = JSON.parse(stored) as unknown;
+  if (!Array.isArray(parsed)) return null;
+  const cuts: DependencyCut[] = [];
+  const count = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const name = (value: unknown): string | null | undefined =>
+    value === null ? null : typeof value === 'string' ? value : undefined;
+  for (const one of parsed as unknown[]) {
+    if (typeof one !== 'object' || one === null) return null;
+    const cut = one as Record<string, unknown>;
+    const why = WHY.find((known) => known === cut['why']);
+    const query = cut['query'];
+    if (typeof query !== 'object' || query === null) return null;
+    const of = query as Record<string, unknown>;
+    const from = name(of['from']);
+    const to = name(of['to']);
+    const notFrom = count(of['notFrom']);
+    const notTo = count(of['notTo']);
+    const components = count(of['components']);
+    const notComponents = count(of['notComponents']);
+    const rows = count(cut['rows']);
+    const total = count(cut['total']);
+    const lacking = count(cut['lacking']);
+    const code = name(cut['code']);
+    if (
+      why === undefined ||
+      from === undefined ||
+      to === undefined ||
+      notFrom === null ||
+      notTo === null ||
+      components === null ||
+      notComponents === null ||
+      rows === null ||
+      total === null ||
+      lacking === null ||
+      code === undefined
+    ) {
+      return null;
+    }
+    cuts.push({ why, query: { from, notFrom, to, notTo, components, notComponents }, rows, total, lacking, code });
+  }
+  return cuts;
 }
 
 /** The scope a reading stored, or `null` where it stored none or one this version cannot read. */
