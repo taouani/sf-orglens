@@ -7,14 +7,14 @@ the recommended answers, so its work packages stand as they were drafted, with o
 about the name of a screen action, from the third snapshot of your org. Nothing of it is built yet.
 
 On 13 December 2026 you chose to add work package 9, the standard data model, to the gate, while work package 5 waits
-for your org. Its two questions, Q8 and Q9, are written below Q1 to Q7 and wait for your answer, and nothing of it is
-built before you approve it.
+for your org, and approved it the same day with the answers (a) to Q8 and (c) to Q9, which are written in below those
+two questions. Nothing of work package 9 is built yet.
 
 Date: 2026-12-03, updated 2026-12-09 after your test of Phase 4 on a large org (outcomes 4 and 5, findings 1, 7, 10
 and 11, the scope, Q1, Q6 and Q7, work packages 1, 2 and 5, and sections 7 to 9), and again the same day after the
 second snapshot and script of that test (findings 1, 10 and 11, outcome 5, the scope, Q1, work packages 1, 2 and 5,
 and sections 7 to 9), and after the third snapshot of that test (work package 2), with the answers and the approval
-written in on the same day, and on 2026-12-13 with work package 9
+written in on the same day, and on 2026-12-13 with work package 9 and your answers to it
 Parent document: [OrgLens re-architecture plan](re-architecture-plan.md)
 Before it: [Phase 4 plan](phase-4.md), and the Phase 4 report and test plan, which are written at the close of Phase 4
 
@@ -102,8 +102,8 @@ hand. The gate adds what those proofs lack. At its end:
 
 ## 4. Questions for you
 
-Seven questions, and two more of 13 December 2026 for work package 9 below them. Each has my recommendation, and the
-plan below is written for it.
+Seven questions, and two more of 13 December 2026 for work package 9 below them. Each has my recommendation. The plan
+below is written for your answers: the recommended one to each question but Q9, where you chose (c).
 
 | #   | Question                                                                     | Options                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -150,6 +150,19 @@ Three things I read into the answers, for you to strike:
 | --- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Q8  | **How does the model leave the run?** | (a) As an artifact of the run of "Live org" with the new choice `standard`, kept for 7 days, with its SHA-256 in the log. I download it, or, where my session cannot reach the address of the artifact, you download it from the page of the run, signed in to GitHub, and attach it here. (b) Printed into the log of the run in a fixed form, which I can download, as I do the logs of every run. A public definition of the standard objects, pinned by commit, would need no change of the rules of the data: I found none I could check, and the describe of a scratch org is what you chose. | (a): a file with its hash is easier to check than a long log, and the log stays short.                                                                                                                                                                                                                                                                                                                                           |
 | Q9  | **Which org is described?**           | (a) A scratch org of the edition Enterprise, with no feature and no setting in its definition. (b) The edition Developer, as apex-recipes asks for; nebula-logger asks for Enterprise. (c) The edition Enterprise with common features on, such as person accounts and more currencies, so that their fields are `confirmed` too.                                                                                                                                                                                                                                                                   | (a): the model then holds only what every org of that edition holds. Most orgs of clients are of the edition Enterprise or Unlimited `[unverified]`. With (c), a field of a feature would be `confirmed` in a repository of an org that does not have the feature. Code that names such a field directly does not compile there, so the harm would be small `[my reading]`, but the model would say more than a fresh org holds. |
+
+### Your answers, 13 December 2026
+
+You wrote "Q8 (a) and Q9 (c)", which I took as your approval of work package 9 with those answers.
+
+| #   | Your answer | What it means                                                                                                                                                                                                                                                       | Where it is recorded |
+| --- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Q8  | (a)         | The model leaves the run of "Live org" with the choice `standard` as an artifact, kept for 7 days, with its SHA-256 in the log. The record of part A changes the rule that no file of an org is kept or uploaded for that file alone.                               | The record of part A |
+| Q9  | (c)         | The scratch org is of the edition Enterprise, with features that orgs of clients often have turned on, so that their fields are `confirmed` too. In a repository of an org without such a feature, its fields are `confirmed` all the same, and the record says so. | The record of part A |
+
+One thing I read into the answers, for you to strike: **the features of Q9.** The definition turns on five features of
+Salesforce, `PersonAccounts`, `MultiCurrency`, `StateAndCountryPicklist`, `ContactsToMultipleAccounts` and
+`Communities`, with the settings Salesforce asks for to turn them on. Work package 9 says what they bring.
 
 ## 5. Work packages
 
@@ -319,8 +332,8 @@ The report of the gate, its test plan, and the overall plan with the gate passed
 
 ### WP9 The standard model (Q8, Q9)
 
-You chose on 13 December 2026 to add it to the gate. It is built while work package 5 waits for your org, and before
-work package 8.
+You chose on 13 December 2026 to add it to the gate, and approved it the same day with (a) of Q8 and (c) of Q9. It is
+built while work package 5 waits for your org, and before work package 8.
 
 - **Why.** A repository rarely holds a file of a field of Salesforce, so in Apex a reference to `Account.Name` or
   `Task.Subject` is `probable` in a repository, where the same reference to a custom field is `confirmed` (record
@@ -335,12 +348,20 @@ work package 8.
   repository, and the 13 of `Invoice__c` do not.
 - **The source.** A new choice of "Live org", `standard`, which you start. A tool of the tests,
   `packages/engine/test/live/describe-standard.ts`, creates a scratch org from the Dev Hub of work package 3, with a
-  definition written for it (`fixtures/standard-model/scratch-def.json`, Q9). It asks the org for the list of its
+  definition written for it (`fixtures/standard-model/scratch-def.json`, Q9, below). It asks the org for the list of its
   objects and describes each one, with the code of the engine and the same two requests a snapshot sends (records 0085
   and 0168). It writes the model and deletes the org, also after a failure. Besides creating and deleting the org,
   which send the requests that record 0182 lists, it reads no record and deploys nothing. The model leaves the process
   of the tool only through the channel that `own-output.ts` checks, which also checks the form of the file. The run
   keeps the file as an artifact for 7 days and prints its SHA-256 and its counts in the log (Q8).
+- **The org (Q9).** The definition asks for the edition Enterprise and turns on five features that orgs of clients often
+  have `[my reading]`, with the settings Salesforce asks for: `PersonAccounts`, `MultiCurrency`,
+  `StateAndCountryPicklist`, `ContactsToMultipleAccounts` and `Communities`. By my reading they bring the fields of
+  person accounts on `Account` and its record type, `CurrencyIsoCode`, the codes of states and countries such as
+  `BillingStateCode`, the object `AccountContactRelation`, and the objects and fields of Experience Cloud such as
+  `NetworkId`. The first run shows what they bring. Whether the Dev Hub creates an org with each of them is
+  `[unverified]`: a feature it refuses comes back to you with what Salesforce says, before the definition changes. The
+  log and the file name the edition and the features. The model does not tell a field of a feature from another.
 - **The file.** One JSON file of the engine package, outside `src`, which may hold only the six layer folders:
   `packages/engine/standard/model.json`, listed in `files` of the package and read with the file system where the
   analysis needs it. For each object the org lists that is not custom: its fields that are not custom, with their
@@ -363,14 +384,16 @@ work package 8.
 - **In a snapshot of an org.** The descriptions of the org come first. The model fills in only an object that the org
   lists, where it gave a list, and did not describe. An object that the org said it does not know, or that its list
   lacks, gets nothing of the model.
-- **What stays as it is.** A field of a feature the scratch org does not have, such as the fields of person accounts,
-  `CurrencyIsoCode`, the picklists of states and countries, and `RecordTypeId` of an object that has no record type,
-  and the fields of a package: the scratch org has none of them, so the model does not hold them `[my reading]`, and
-  the first run shows it. The standard fields of a custom object, such as `Name`, `OwnerId` and `CreatedDate`: which
-  of them an object has depends on its file, and the model holds no custom object. The model says what a fresh org of
-  its edition holds at one API version. An org of another edition, or with a feature turned off, can lack a field the
-  model holds: a snapshot of that org says so with its own descriptions, and a repository cannot. A field that
-  Salesforce added in a later API version than a repository asks for is `confirmed` there too. The record says both.
+- **What stays as it is.** A field of a feature the definition does not turn on, `RecordTypeId` of an object that has
+  no record type in a fresh org, and the fields of a package: the scratch org has none of them, so the model does not
+  hold them `[my reading]`, and the first run shows it. The standard fields of a custom object, such as `Name`,
+  `OwnerId` and `CreatedDate`: which of them an object has depends on its file, and the model holds no custom object.
+  The model says what a fresh org of its edition with its features holds at one API version. An org without one of
+  the features, of another edition, or with a feature turned off, can lack a field the model holds: a snapshot of that
+  org says so with its own descriptions, and a repository cannot, so in a repository of such an org a field of a
+  feature is `confirmed`. Code that names such a field directly does not compile in that org, so the harm is small
+  `[my reading]`. A field that Salesforce added in a later API version than a repository asks for is `confirmed`
+  there too. The record says all three.
 - **The rules of the data.** A decision record changes these rules of `CLAUDE.md`, and the records they rest on: that
   no data of a real org is added, since the model is taken from an org; that no file of an org is kept or uploaded,
   since the run keeps the model (record 0033, `own-output.ts`); the list of the requests the tools send, since the
@@ -439,6 +462,7 @@ approval.
 | The test plans of Phases 2 to 4 find the same fault three times.              | You run them on one snapshot where they overlap, and the test plan of the gate says which steps they share.                                                                                                                                                                    |
 | A step of the faster refresh takes over something the org changed.            | Each step is held against a whole snapshot of the test org before the next starts, its note names what it took over, `--full` takes a whole snapshot, and a type whose date fails a measure leaves `DATED_TYPES`.                                                              |
 | Values of a text that remember where they come from cost more than the guess. | Each of the three ways of work package 2 is a pull request of its own, in the order of the warnings it removes on your org. A way that costs more is brought to you, and you choose whether it waits. Until then its warnings stay, and so do its wrong `probable` references. |
+| The Dev Hub refuses a feature of the standard model's org.                    | The step says what Salesforce refused, and the feature comes back to you before the definition changes. Work package 9 can be built with the model of an org without it, and the record says which features the shipped model has.                                             |
 | The standard model makes a reference wrong.                                   | A name the model lacks never moves, the descriptions of an org come first, a lookup to several objects leads where it does today, and each reference whose target changes or that is new is read, as the pass mark of work package 9 asks.                                     |
 
 ## 9. Effort
@@ -475,5 +499,4 @@ most on when your org can be read.
 6. Before `0.1.0`: check the names for trademarks, and set up the environment and the trusted publishers that work
    package 7 names.
 7. At the end, give your word for `0.1.0` and approve its publish, and publish the announcement where you choose.
-8. For work package 9: answer Q8 and Q9, approve it, and start the runs of "Live org" it asks for: `standard`, and
-   later `read` and `codebases`.
+8. For work package 9: start the runs of "Live org" it asks for, `standard`, and later `read` and `codebases`.
