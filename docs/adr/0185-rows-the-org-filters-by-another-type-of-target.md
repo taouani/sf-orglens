@@ -67,6 +67,8 @@ the same kind that no query gave would go unseen.
 - Where the next run with the choice `codebases` shows the 90 rows of Nebula Logger among such rows and its reading
   whole, pass mark (2) holds for every row of Nebula Logger the Dependency API gives. Where the rest of the classes did
   not give them, the reading stays partial, and the same 9 queries are counted.
+  Run 73, at `8069cc8`, showed it: 90 such rows, of the 9 types and in the numbers of the table, and the reading
+  whole, with the same rows and requests as before.
 - An org that filters a type of the component that refers by another type than it writes would still be counted as
   cut off. No org has shown that.
 - The rows to these objects are not compared: their target is no component the org listed `[my reading]`. The analysis
