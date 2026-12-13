@@ -27,18 +27,15 @@ import {
   codebaseOf,
   codebaseProject,
   codebaseWords,
-  createScratchOrg,
   crossCheckCodebase,
   cutLines,
   definitionLine,
   doubtLines,
   notAsWrittenLines,
-  removeScratchOrg,
-  signupCode,
   type Codebase,
-  type ScratchOrgs,
 } from './live/deploy-codebase.ts';
 import { publicLog, type PublicLog } from './live/public-log.ts';
+import { createScratchOrg, removeScratchOrg, signupCode, type ScratchOrgs } from './live/scratch-org.ts';
 
 const HUB_ID = '00Dxx0000000002EAA';
 const SCRATCH_ID = '00Dxx0000000003EAA';

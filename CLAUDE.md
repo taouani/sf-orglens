@@ -40,11 +40,15 @@ These rules come from the maintainer and apply to every phase.
   permissions of Salesforce that an entry of a profile, a permission set or a muting permission set names, and names of
   the fixture project, among them the standard fields and objects the mock org of the tests writes into its descriptions
   of the objects of the project. A step of a public codebase on a scratch org names a component where every word of its
-  name stands in the files and the paths of the codebase (decision record 0182). They hold no name of another
-  component of the org, only how such a name is built. They hold no message that OrgLens, a Salesforce library or
-  Salesforce wrote, unless its whole text has a form the step lists. Of a message in another form, only the words of a
-  short list of everyday words are shown (`packages/engine/test/live/public-log.ts` has the rule, decision record 0033
-  the reasons). No file of the org is kept or uploaded.
+  name stands in the files and the paths of the codebase (decision record 0182), and the step "standard" the edition and
+  the features of its definition and the objects and fields its tool names as signs of the features (decision record
+  0186). They hold no name of another component of the org, only how such a name is built. They hold no message that
+  OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form the step lists. Of a message in
+  another form, only the words of a short list of everyday words are shown (`packages/engine/test/live/public-log.ts`
+  has the rule, decision record 0033 the reasons). No file of the org is kept or uploaded, but one: the model of the
+  standard objects that the step "standard" takes from a scratch org made for it, which holds the names and types of the
+  standard objects and fields and nothing else. The first process of the step checks its form before it writes it, and
+  the run keeps it as an artifact for 7 days (decision record 0186).
 - The assistant publishes nothing to npm and moves no tag there. It has no account on npm and never holds a
   token for it. The packages are published by the workflow "Pre-release", started by hand on `main`, in the
   environment `npm-next` of GitHub, which waits for the maintainer's approval (decision record 0053). A run with
@@ -68,7 +72,10 @@ These rules come from the maintainer and apply to every phase.
   public codebases apex-recipes and nebula-logger are ever deployed to an org: each to a scratch org of its own, at the
   commit and from the folders `fixtures/corpora.toml` names and without a change, by a tool that creates the org from
   the Dev Hub with the definition the codebase holds for a scratch org, as it is, takes a snapshot of it and deletes it,
-  also after a failure (`packages/engine/test/live/deploy-codebase.ts`, decision records 0147 and 0182).
+  also after a failure (`packages/engine/test/live/deploy-codebase.ts`, decision records 0147 and 0182). One more
+  scratch org is created, for the model of the standard objects: with the definition of this repository
+  `fixtures/standard-model/scratch-def.json`, by a tool that sends it nothing but the settings of the definition,
+  describes its objects and deletes it, also after a failure (`packages/engine/test/live/describe-standard.ts`, decision record 0186).
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
   Salesforce library renews an expired login, it asks the org about the org itself. Decision record 0031 names those
   requests, and a test pins them. Through the Tooling API the engine queries three objects:
@@ -87,7 +94,9 @@ These rules come from the maintainer and apply to every phase.
   ready, asks the Dev Hub and the scratch org about the org itself, asks the scratch org whether it is a Dev Hub, deploys
   the settings of the definition to it and sets the counter of each `SourceMember` it holds to 0. To delete it, the tool
   reads the record `ActiveScratchOrg` of its user in the Dev Hub and deletes it. Decision record 0182 names each
-  request. No record of an object of a codebase is read.
+  request. No record of an object of a codebase is read. The tool of the standard model asks its scratch org for the
+  list of its objects and for the description of each one whose name holds no `__`, as a snapshot asks (decision
+  record 0186), and reads no record.
 
 ## Architecture
 

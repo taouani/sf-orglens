@@ -19,6 +19,7 @@ org, and nothing is copied from another project.
 | `flow-negative/`              | Three flows that cannot be deployed, and what is expected of them.                                     |
 | `parser-negative/`            | Apex files that do not compile, for tests of error recovery. Not part of a project.                    |
 | `corpora.toml`                | Public codebases, pinned by commit, that are downloaded on demand.                                     |
+| `standard-model/`             | The definition of the scratch org the model of the standard objects is taken from (record 0186).       |
 
 The decision behind the format is [record 0029](../docs/adr/0029-fixture-and-answer-key.md).
 

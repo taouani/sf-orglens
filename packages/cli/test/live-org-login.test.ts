@@ -418,7 +418,7 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
     expect(run.output).toContain('::error::The login to the Dev Hub was not tried: secrets are missing.');
   });
 
-  it('gives the secrets of the Dev Hub to the step that logs in to it and to the steps of the codebases alone', () => {
+  it('gives the secrets of the Dev Hub to the step that logs in to it, to the steps of the codebases and to the step "standard" alone', () => {
     const workflow = readFileSync(
       fileURLToPath(new URL('../../../.github/workflows/live-org.yml', import.meta.url)),
       'utf8',
@@ -432,6 +432,7 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       'Log in to the Dev Hub',
       'Cross-check apex-recipes on a scratch org',
       'Cross-check nebula-logger on a scratch org',
+      'Describe the standard objects on a scratch org',
     ];
     expect(withSecrets('ORGLENS_DEV_HUB_')).toEqual(ofTheDevHub);
     for (const name of ofTheDevHub) expect(withSecrets('ORGLENS_TEST_ORG_')).not.toContain(name);
@@ -449,6 +450,7 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       'node scripts/live-org-login.mjs dev-hub',
       'node --no-warnings packages/engine/test/live/deploy-codebase.ts apex-recipes',
       'node --no-warnings packages/engine/test/live/deploy-codebase.ts nebula-logger',
+      'node --no-warnings packages/engine/test/live/describe-standard.ts "$RUNNER_TEMP/standard-model/model.json"',
     ]);
     // The steps of the codebases run where the codebases were fetched and the Dev Hub logged in to, also after a
     // failure of the test org or of the first codebase, and not after a cancel.
@@ -456,16 +458,40 @@ describe('the login step of the live-org workflow', { timeout: 90_000 }, () => {
       (/\n {8}if: >-\n((?: {10}.+\n)+)/.exec(steps.find((one) => one.includes(`name: ${name}\n`)) ?? '')?.[1] ?? '')
         .replace(/\s+/g, ' ')
         .trim();
-    for (const name of ofTheDevHub.slice(1)) {
+    for (const name of ofTheDevHub.slice(1, 3)) {
       expect(condition(name)).toBe(
         "${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'codebases') && " +
           "steps.codebases.outcome == 'success' && steps.dev-hub.outcome == 'success' }}",
       );
     }
+    // The step "standard" runs where the Dev Hub was logged in to, also after a failure of the test org or of the
+    // codebases, and not after a cancel. It needs no codebase.
+    expect(condition('Describe the standard objects on a scratch org')).toBe(
+      "${{ !cancelled() && github.event_name == 'workflow_dispatch' && contains(inputs.steps, 'standard') && " +
+        "steps.dev-hub.outcome == 'success' }}",
+    );
     expect(condition('Log in to the Dev Hub')).toBe(
       "${{ !cancelled() && (github.event_name == 'schedule' || contains(inputs.steps, 'dev hub') || " +
-        "contains(inputs.steps, 'codebases')) }}",
+        "contains(inputs.steps, 'codebases') || contains(inputs.steps, 'standard')) }}",
     );
+    // The model leaves the run only as the artifact of the step after it, which gets no secret, keeps the file the tool
+    // was given for 7 days, and runs only where the step succeeded (decision record 0186).
+    const keep = steps.find((one) => one.includes('name: Keep the standard model\n')) ?? '';
+    expect(keep).not.toMatch(/\bsecrets\./);
+    expect(keep).toContain("\n        if: ${{ !cancelled() && steps.standard.outcome == 'success' }}\n");
+    expect(keep).toMatch(/\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v\d/);
+    expect(keep).toContain('\n          path: ${{ runner.temp }}/standard-model/model.json\n');
+    expect(keep).toContain('\n          name: standard-model\n');
+    expect(keep).toContain('\n          retention-days: 7\n');
+    expect(keep).toContain('\n          if-no-files-found: error\n');
+    const describe = steps.findIndex((one) => one.includes('name: Describe the standard objects on a scratch org\n'));
+    expect(describe).toBeGreaterThan(-1);
+    expect(steps[describe]).toContain('\n        id: standard\n');
+    expect(steps[describe]).toContain('\n        timeout-minutes: 60\n');
+    // The artifact is kept by the step right after the one that wrote it.
+    expect(steps.indexOf(keep)).toBe(describe + 1);
+    // No other step uploads anything.
+    expect(steps.filter((one) => one.includes('upload-artifact'))).toEqual([keep]);
     expect(steps.find((one) => one.includes('name: Log in to the Dev Hub\n'))).toContain('\n        id: dev-hub\n');
     // The codebases are fetched before any step gets a secret.
     const fetch = steps.findIndex((one) => one.includes('name: Fetch the two codebases\n'));

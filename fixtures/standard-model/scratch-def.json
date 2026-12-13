@@ -1,0 +1,16 @@
+{
+  "orgName": "OrgLens standard model",
+  "edition": "Enterprise",
+  "features": [
+    "Communities",
+    "ContactsToMultipleAccounts",
+    "MultiCurrency",
+    "PersonAccounts",
+    "StateAndCountryPicklist"
+  ],
+  "settings": {
+    "communitiesSettings": {
+      "enableNetworksEnabled": true
+    }
+  }
+}

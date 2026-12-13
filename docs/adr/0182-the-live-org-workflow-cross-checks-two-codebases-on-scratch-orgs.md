@@ -9,6 +9,7 @@
   to the pull request that creates scratch orgs change here; [0033](0033-the-test-org.md), whose workflow deploys to
   orgs that are not the test org and prints names of their components; and
   [0181](0181-the-live-org-workflow-logs-in-to-the-dev-hub.md), whose secrets of the Dev Hub go to two more steps
+- Changed by: [0186](0186-the-standard-model-is-taken-from-a-scratch-org.md), which moves the creation and the delete of a scratch org to `scratch-org.ts`, for the step "standard" as well, and creates one more scratch org with a definition of this repository
 
 ## Context
 
