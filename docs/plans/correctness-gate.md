@@ -6,6 +6,10 @@ answers are written in below section 4, and five of them have decision records (
 the recommended answers, so its work packages stand as they were drafted, with one sentence added to work package 2
 about the name of a screen action, from the third snapshot of your org. Nothing of it is built yet.
 
+On 13 December 2026 you chose to add work package 9, the standard data model, to the gate, while work package 5 waits
+for your org. Its two questions, Q8 and Q9, are written below Q1 to Q7 and wait for your answer, and nothing of it is
+built before you approve it.
+
 Date: 2026-12-03, updated 2026-12-09 after your test of Phase 4 on a large org (outcomes 4 and 5, findings 1, 7, 10
 and 11, the scope, Q1, Q6 and Q7, work packages 1, 2 and 5, and sections 7 to 9), and again the same day after the
 second snapshot and script of that test (findings 1, 10 and 11, outcome 5, the scope, Q1, work packages 1, 2 and 5,
@@ -35,7 +39,8 @@ hand. The gate adds what those proofs lack. At its end:
 3. **The second half of the gate** (record [0035](../adr/0035-gate-where-salesforce-confirms-nothing.md)). For
    standard fields, names in text, lookups and roll-up summaries, which Salesforce does not confirm, every entry of
    the key is found, the 14 entries now marked as a stretch among them, and a sample from the public codebases is read
-   by hand: no reference in it is wrong, and what is missed is published with its cause (Q4).
+   by hand: no reference in it is wrong, and what is missed is published with its cause (Q4). With work package 9, a
+   field of Salesforce that a fresh org holds is `confirmed` in a repository too, as a custom field is.
 4. **What Phase 4 left.** A comparison of two synthetic orgs of the size of record
    [0037](../adr/0037-performance-targets.md) within 10 seconds, the verdicts of a member of a class that a change set
    removes, the translations and settings that can depend on what else a retrieve asks for `[my reading]`, and the
@@ -77,6 +82,7 @@ hand. The gate adds what those proofs lack. At its end:
 | WP6 The times (Q2)         | The four targets of record 0037 at the size of the record, on the synthetic org and on your org, published as the benchmark of the gate                                                  |
 | WP7 The release (Q5)       | `0.1.0`, the JSON output and the exit codes frozen, the release notes and the text of an announcement for you                                                                            |
 | WP8 Gate close             | The report of the gate, its test plan, and the overall plan                                                                                                                              |
+| WP9 The standard model     | Salesforce's own objects and fields, taken from a fresh scratch org, so that a standard field is `confirmed` in a repository too                                                         |
 
 ### Deliberately not in the gate
 
@@ -135,6 +141,13 @@ Three things I read into the answers, for you to strike:
   of it is changed.
 - **Q4: where the two readers differ** on a reference, the note gives both readings, and we decide the verdict
   together.
+
+### Questions of 13 December 2026, for work package 9
+
+| #   | Question                            | Options                                                                                                                                                                                                                                                                                                                                                                                                        | Recommended                                                                                                                                                                                                                                          |
+| --- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q8  | **Where does the model come from?** | (a) From a run of "Live org" that you start, with the new choice `standard`: the run keeps the model as an artifact, its log holds only counts, and I commit the file in a pull request. Where my session cannot reach the address of the artifact, you download it from the page of the run and attach it here. (b) You run the tool on your machine with your Dev Hub, and commit the file or send it to me. | (a): nothing to install on your machine, and the run that made the file is public.                                                                                                                                                                   |
+| Q9  | **Which org is described?**         | (a) A scratch org of the edition Enterprise, with no feature and no setting in its definition. (b) The edition Developer, as the definitions of the two codebases of work package 3 ask for. (c) The edition Enterprise with the common features on, such as person accounts and more currencies, so that their fields are `confirmed` too.                                                                    | (a): most orgs of clients are of the edition Enterprise or Unlimited, and a field a feature adds stays `probable`. With (c), `CurrencyIsoCode` would be `confirmed` in a repository of an org that has one currency, where the field does not exist. |
 
 ## 5. Work packages
 
@@ -302,6 +315,59 @@ Three things I read into the answers, for you to strike:
 
 The report of the gate, its test plan, and the overall plan with the gate passed or not.
 
+### WP9 The standard model (Q8, Q9)
+
+You chose on 13 December 2026 to add it to the gate. It is built while work package 5 waits for your org, and before
+work package 8.
+
+- **Why.** In a repository no file defines the fields of Salesforce, so a reference to `Account.Name` or `Task.Subject`
+  is `probable`, where the same reference to a custom field is `confirmed` (record 0087). In the eight public codebases
+  24,722 references are of the kind `standard-field`, and 61 of the 64 that the sample of work package 4 drew are
+  `probable`. Of the 30 references you read, 7 are of that kind. With the model, 6 of them would be `confirmed`, by my
+  reading. The seventh, no. 31, is a name in a text, and `RecordTypeId` of an object of the codebase, and stays
+  `probable`.
+- **The source.** A new choice of "Live org", `standard`, which you start. A tool of the tests,
+  `packages/engine/test/live/describe-standard.ts`, creates a scratch org from the Dev Hub of work package 3, with a
+  definition written for it (`fixtures/standard-model/scratch-def.json`, Q9). It asks the org for the list of its
+  objects and describes each, with the code of the engine and the same requests a snapshot sends (records 0085 and
+  0168). It writes the model and deletes the org, also after a failure. It reads no record and deploys nothing. Of the
+  org, the run keeps only the model, as an artifact, and its log holds counts (Q8).
+- **The file.** A file of the engine package, shipped with it. For each object the org lists that is not custom: its
+  fields that are not custom, with their types, the objects a lookup points at and the name of its relationship, and its
+  child relationships. That is what a snapshot of an org keeps of a description (record 0086), and nothing else: no
+  label, value, id or address. The file names the API version and the edition it was taken with. Its size is not known
+  before the first run. Where it is more than a few megabytes, I bring you the size before it is committed.
+- **What it changes.** The engine reads the file once, where an analysis needs it. A name of an object or a field that
+  the model defines, and no file or description of the snapshot does, keeps the tier of its syntax, as a name a
+  description defines does (record 0087). This holds in Apex, formulas, flows and every other reader that checks a name
+  against the model of objects. A lookup the model defines leads where the model says, and a child relationship to the
+  field it names, where no file says it. The short lists of `extraction/model.ts` stay for what the model lacks. A name
+  the model lacks stays as it is: the model never makes a name `unresolved`, since an org can hold fields that a fresh
+  scratch org lacks. In a snapshot of an org, the descriptions of the org come first, and the model adds only to objects
+  the org did not describe. A name in a text stays `probable` at most (record 0090).
+- **What stays `probable`.** A field of a feature the scratch org does not have, such as the fields of person accounts,
+  `CurrencyIsoCode`, the picklists of states and countries, and `RecordTypeId` of an object that has no record type,
+  and the fields of a package. The scratch org has none of these, so the model does not hold them `[my reading]`; the
+  first run shows it. The model says what a fresh org of its edition holds, at one API version. An org of another
+  edition, or with a feature turned off, can lack a field the model holds: a snapshot of that org says so with its own
+  descriptions, and a repository cannot. A field that Salesforce added in a later API version than a repository asks
+  for is `confirmed` there too. The record says both.
+- **The rule of the data.** A decision record changes the data rules of `CLAUDE.md`: the model is the one thing of an
+  org that the repository holds, taken from a fresh scratch org made for it, which holds only what Salesforce gives
+  every such org, and only the names, types and relations of its objects and fields.
+- **Tests, the key and the counts.** The tests read a small model written for the purpose, and need no network and no
+  org. The standard fields of the fixture project become `confirmed` where the model defines them, and the golden files
+  and the counts move with them. Key v5 states the tier of no reference to a field of a standard object: its 2 entries
+  with a tier to a field without a suffix are of `Invoice__c.Name`, an object of the project, and stay `probable` by
+  their syntax. The sample of work package 4 keeps its draw: the note gives the tier each reference has with the model,
+  and says which moved. The step `codebases` of "Live org" is run once more, and must miss nothing.
+- **Pass mark.** Every reference of the fixture project to a standard field that the model defines is `confirmed` where
+  its syntax is, none that the model lacks moves, no reference changes its target, its kind or its place, and the
+  cross-check of the test org and of the two codebases misses nothing more than before.
+- **In three parts.** (A) The record, the tool and the choice `standard`, with a test of the tool against the mock org
+  of the tests. Then your run. (B) The file and the readers, with the tests, the golden files and the counts. (C) The
+  sample, the 30 references and a run of the codebases.
+
 ## 6. How the results are proven
 
 | Proof                               | What it shows                                                          | Its weakness                                             |
@@ -313,6 +379,7 @@ The report of the gate, its test plan, and the overall plan with the gate passed
 | The history of two codebases        | A change set names what it changes, with the verdicts                  | 20 commits each                                          |
 | Your org (Q1)                       | Scale, and everything neither of us wrote                              | Only you see it, and the repository holds no trace of it |
 | The benchmark                       | The times of record 0037 at its size                                   | Synthetic files and one machine                          |
+| The standard model (WP9)            | Which fields Salesforce defines in a fresh org                         | One edition and one API version, with no feature         |
 
 ## 7. Pull requests and review
 
@@ -322,9 +389,9 @@ resolution kept with a snapshot (a migration), the call that names no member, wh
 rule it changes in `CLAUDE.md`, among them the public log of record 0033, the amendment of record 0091 that issue 125
 asks for, the amendment of records 0090 to 0092 for the values of a text that go together, the list of the objects
 of an org with the data rule it changes and its migration, each step of the faster refresh that changes record 0133 or the data rule of `measure-dates.ts`, each known
-gap that adds a type to the analysis or a reason to the cross-check, the workflow that publishes `0.1.0`, and each
-correction that changes a contract. `0.1.0` is published only on your word, by the workflow work package 7 chooses, in
-an environment that waits for your approval.
+gap that adds a type to the analysis or a reason to the cross-check, the workflow that publishes `0.1.0`, the standard
+model with the data rule it changes, and each correction that changes a contract. `0.1.0` is published only on your
+word, by the workflow work package 7 chooses, in an environment that waits for your approval.
 
 ## 8. Risks
 
@@ -355,9 +422,11 @@ depends on your org, whose faults are not known: the reserve of work package 5 a
 | WP6 The times (Q2)         | 2 days                                            |
 | WP7 The release (Q5)       | 2 days                                            |
 | WP8 Gate close             | 1.5 days                                          |
+| WP9 The standard model     | 4 to 6 days                                       |
 | **Total**                  | **about 57.5 days with (b) of Q6, 49.5 with (a)** |
 
-These are developer-days as the overall plan counts them. Elapsed time depends most on when your org can be read.
+Work package 9 adds 4 to 6 days, to about 61.5 to 63.5 days with (b) of Q6. These are developer-days as the overall
+plan counts them. Elapsed time depends most on when your org can be read.
 
 ## 10. What you will be asked to do
 
@@ -369,3 +438,4 @@ These are developer-days as the overall plan counts them. Elapsed time depends m
 6. Before `0.1.0`: check the names for trademarks, and set up the environment and the trusted publishers that work
    package 7 names.
 7. At the end, give your word for `0.1.0` and approve its publish, and publish the announcement where you choose.
+8. For work package 9: answer Q8 and Q9, and start the run of "Live org" with the choice `standard`.
