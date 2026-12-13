@@ -5,6 +5,17 @@
 - Decisions: none (part A of work package 8 of the Phase 4 plan, which builds the refresh of record
   [0106](0106-a-snapshot-of-an-org-can-refresh-the-one-before.md), with the choices the author made in it, which the
   maintainer can strike)
+- Changed by: [0150](0150-the-refresh-is-made-faster-in-four-steps.md), whose steps take over more, each in the pull
+  request that builds it
+- Changed by: [0165](0165-the-chunks-are-planned-by-the-sizes-of-the-snapshot-before.md), in the section "What run 45
+  changed": a refresh plans the chunks of what it does not take over, by the sizes of the snapshot before, since a
+  translation is retrieved again with what it translates
+- Changed by: [0175](0175-a-refresh-takes-over-the-types-whose-dates-moved-in-run-60.md), point 2: a refresh takes over
+  15 types, those whose date moved in run 60 and that a retrieve asks for by their own name
+- Changed by: [0177](0177-a-refresh-takes-over-the-access-components.md), point 2: a refresh takes over the profiles,
+  permission sets, their groups and the muting permission sets where nothing that gives access changed
+- Changed by: [0179](0179-a-refresh-keeps-the-rows-of-the-dependency-api-of-what-it-took-over.md): a refresh keeps the rows of the Dependency API of the components it took over
+  whose rows the snapshot before read whole
 
 ## Context
 

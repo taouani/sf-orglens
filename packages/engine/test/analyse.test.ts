@@ -10,7 +10,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CoverageReport } from '../src/api/snapshot.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
+import type { ObjectDescription } from '../src/sources/describe.ts';
 import { PARTS_NOTE } from '../src/store/analysis.ts';
+import { writeDescriptions } from '../src/store/descriptions.ts';
 import { MIGRATIONS } from '../src/store/migrate.ts';
 import { openStore, type Store } from '../src/store/open.ts';
 import { readLocalSource } from '../src/sources/local.ts';
@@ -117,7 +119,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
     it('analyses the latest snapshot again, or the one that is named, and replaces only the analysis', async () => {
       const { root, database, workspace } = await setUp();
       const taken = await workspace.snapshot('fixture');
-      expect(taken.analysis).toMatchObject({ components: 372, references: 969, complete: true });
+      expect(taken.analysis).toMatchObject({ components: 411, references: 1030, complete: true });
       const stored = analysisOf(database, 1);
       const rows = shared(database);
 
@@ -135,7 +137,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // A second snapshot with one rule less. The latest is analysed, or the one that is named.
       rmSync(join(root, OBJECTS, 'Invoice__c', 'validationRules', 'Void_Needs_Admin.validationRule-meta.xml'));
       const second = await workspace.snapshot('fixture');
-      expect(second).toMatchObject({ snapshot: { id: 2 }, analysis: { components: 371, complete: true } });
+      expect(second).toMatchObject({ snapshot: { id: 2 }, analysis: { components: 410, complete: true } });
       expect(timeless(await workspace.analyse('fixture'))).toEqual(timeless(second));
       expect(timeless(await workspace.analyse('fixture', { snapshot: 1 }))).toEqual(timeless(taken));
       expect(analysisOf(database, 1)).toEqual(stored);
@@ -194,16 +196,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       // `analyse` migrates the database and analyses the snapshot it finds there.
       const analysed = await workspace.analyse('fixture');
-      expect(analysed.snapshot).toMatchObject({ id: 1, status: 'complete', files: 188 });
+      expect(analysed.snapshot).toMatchObject({ id: 1, status: 'complete', files: 216 });
       expect((await workspace.status()).store).toMatchObject({ state: 'ready', schemaVersion: MIGRATIONS.length });
 
       const fresh = await workspace.snapshot('fixture');
-      expect(fresh.snapshot).toMatchObject({ id: 2, status: 'complete', files: 188 });
+      expect(fresh.snapshot).toMatchObject({ id: 2, status: 'complete', files: 216 });
       expect(analysisOf(database, 1)).toEqual(analysisOf(database, 2));
       expect(analysed.analysis).toEqual({ ...fresh.analysis, analysedAt: expect.stringMatching(UTC) as string });
       expect(analysed.types).toEqual(fresh.types);
       expect(analysed.issues).toEqual(fresh.issues);
-      expect(analysed.analysis).toMatchObject({ components: 372, references: 969, complete: true });
+      expect(analysed.analysis).toMatchObject({ components: 411, references: 1030, complete: true });
     });
 
     it('keeps a snapshot whose analysis fails as a whole, says how it is analysed, and keeps an analysis it had', async () => {
@@ -386,7 +388,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       // Everything the source holds was read. What one file says was not understood.
       expect(report.snapshot.status).toBe('complete');
-      expect(report.analysis).toMatchObject({ components: 372, complete: false });
+      expect(report.analysis).toMatchObject({ components: 411, complete: false });
       expect(report.analysis?.origins[0]).toMatchObject({ origin: 'parser:xml', failedFiles: 1 });
       const errors = report.issues.filter((issue) => issue.severity === 'error');
       expect(errors).toHaveLength(1);
@@ -412,7 +414,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       const report = await workspace.analyse('fixture');
       expect(report.snapshot.status).toBe('complete');
-      expect(report.analysis).toMatchObject({ components: 372, references: 969, complete: false });
+      expect(report.analysis).toMatchObject({ components: 411, references: 1030, complete: false });
       expect(besidesKnownGap(report.issues.filter((issue) => issue.stage === 'analysis'))).toEqual([
         {
           stage: 'analysis',
@@ -442,7 +444,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       const report = await workspace.analyse('fixture');
       expect(report.snapshot).toEqual(taken.snapshot);
-      expect(report.analysis).toMatchObject({ components: 372, complete: false });
+      expect(report.analysis).toMatchObject({ components: 411, complete: false });
       expect(besidesKnownGap(report.issues.filter((issue) => issue.stage === 'analysis'))).toEqual([
         {
           stage: 'analysis',
@@ -456,7 +458,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The field is known and nothing of it was read. The others are analysed as before.
       const analysed = (one: CoverageReport): number | undefined =>
         one.types.find((type) => type.type === 'CustomField')?.analysed;
-      expect([analysed(taken), analysed(report)]).toEqual([59, 58]);
+      expect([analysed(taken), analysed(report)]).toEqual([60, 59]);
     });
 
     it('counts the parts it finds inside the file of an object, which the source does not list', async () => {
@@ -513,6 +515,79 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.types).toEqual(types);
       // A second analysis counts them once more, not twice.
       expect((await workspace.analyse('work')).types).toEqual(types);
+    });
+
+    it('walks a relationship by the descriptions a snapshot holds, also where it holds no Apex (record 0141)', async () => {
+      const root = temp.next();
+      const objectFile = (fields: string): string =>
+        `<?xml version="1.0" encoding="UTF-8"?>\n<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">\n${fields}</CustomObject>\n`;
+      mkdirSync(join(root, 'src', 'objects'), { recursive: true });
+      // A formula of an email message reads a field of its case, and the snapshot holds no class or trigger.
+      writeFileSync(
+        join(root, 'src', 'objects', 'EmailMessage.object'),
+        objectFile(
+          '    <fields>\n        <fullName>Probe__c</fullName>\n        <formula>Parent.Escalation_Note__c</formula>\n' +
+            '        <label>Probe</label>\n        <type>Text</type>\n    </fields>\n',
+        ),
+      );
+      writeFileSync(
+        join(root, 'src', 'objects', 'Case.object'),
+        objectFile(
+          '    <fields>\n        <fullName>Escalation_Note__c</fullName>\n        <label>Escalation Note</label>\n' +
+            '        <length>80</length>\n        <type>Text</type>\n    </fields>\n',
+        ),
+      );
+      writeFileSync(
+        join(root, 'sfdx-project.json'),
+        '{ "packageDirectories": [{ "path": "src", "default": true }] }\n',
+      );
+      writeFileSync(join(root, 'orglens.toml'), 'schema_version = 1\n[sources.work]\nkind = "git"\n');
+      const workspace = await openWorkspace({ root, env });
+      await workspace.snapshot('work');
+      const database = join(root, '.orglens', 'orglens.db');
+      const parent = (): unknown =>
+        inStore(database, (store) =>
+          storedReferences(store, 1)
+            .filter((reference) => reference.from === 'CustomField:emailmessage.probe__c')
+            .map((reference) => `${reference.raw} ${reference.to ?? 'null'} ${reference.resolution}`),
+        );
+      // Without a description, as in a repository, the short lists take the parent for the message itself.
+      expect(parent()).toEqual([
+        'Parent CustomField:emailmessage.parentid external',
+        'Escalation_Note__c null unresolved',
+      ]);
+
+      // The descriptions a snapshot of an org holds, written into the store as the snapshot writes them.
+      const lookup = (
+        name: string,
+        referenceTo: string[],
+        relationshipName: string,
+      ): ObjectDescription['fields'][number] => ({
+        name,
+        type: 'reference',
+        referenceTo,
+        relationshipName,
+      });
+      const descriptions: ObjectDescription[] = [
+        { name: 'EmailMessage', fields: [lookup('ParentId', ['Case'], 'Parent')], childRelationships: [] },
+      ];
+      inStore(
+        database,
+        (store) => {
+          writeDescriptions(
+            store,
+            1,
+            { descriptions, state: 'whole', requests: 1, unknown: [], failed: [], code: null },
+            { startedAt: '2026-12-09T08:00:00.000Z', readAt: '2026-12-09T08:00:01.000Z' },
+          );
+        },
+        false,
+      );
+      await workspace.analyse('work');
+      expect(parent()).toEqual([
+        'Parent CustomField:emailmessage.parentid external',
+        'Escalation_Note__c CustomField:case.escalation_note__c resolved',
+      ]);
     });
   },
 );

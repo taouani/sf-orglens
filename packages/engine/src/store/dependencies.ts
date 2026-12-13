@@ -4,7 +4,14 @@
  * They are stored as Salesforce wrote them, beside the snapshot. They are no references: no version of a
  * component holds them, and the graph of a snapshot (`graph.ts`) does not read these tables.
  */
-import type { DependencyReading, DependencyRow, FlowVersionIds } from '../sources/dependency-api.ts';
+import type {
+  DependencyCut,
+  DependencyReading,
+  DependencyRow,
+  DependencyScope,
+  FlowVersionIds,
+  NotAsWritten,
+} from '../sources/dependency-api.ts';
 import type { Store } from './open.ts';
 
 /** How the Dependency API was read for a snapshot. */
@@ -19,6 +26,21 @@ export interface StoredDependencyReading {
   readonly code: string | null;
   /** How many rows the snapshot holds. */
   readonly rows: number;
+  /**
+   * Of which components the rows were read whole (decision record 0179), or `null` for a reading stored before
+   * migration 22, which kept nothing of it.
+   */
+  readonly scope: DependencyScope | null;
+  /**
+   * Each query the reading did not take as whole, with why (decision record 0184), or `null` for a reading stored before
+   * migration 23, which kept nothing of it.
+   */
+  readonly cuts: readonly DependencyCut[] | null;
+  /**
+   * The rows the org filters by another type of target than it writes, per type (decision record 0185), or `null` for a
+   * reading stored before migration 24, which kept nothing of it.
+   */
+  readonly notAsWritten: readonly NotAsWritten[] | null;
 }
 
 /**
@@ -29,13 +51,19 @@ export interface StoredDependencyReading {
 export function writeDependencies(
   store: Store,
   snapshotId: number,
-  reading: Omit<DependencyReading, 'disagreed'>,
+  reading: Omit<DependencyReading, 'disagreed' | 'kept' | 'scope' | 'cuts' | 'notAsWritten'> & {
+    readonly scope?: DependencyScope | undefined;
+    readonly cuts?: readonly DependencyCut[] | undefined;
+    readonly notAsWritten?: readonly NotAsWritten[] | undefined;
+  },
   readAt: string,
 ): void {
   store.run('DELETE FROM snapshot_dependency_reading WHERE snapshot_id = ?', snapshotId);
+  const scope = reading.scope ?? { wholeTypes: [], doubtful: [], unproven: [] };
   store.run(
-    `INSERT INTO snapshot_dependency_reading (snapshot_id, state, read_at, requests, cut_off, failed, unproven, code)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO snapshot_dependency_reading
+       (snapshot_id, state, read_at, requests, cut_off, failed, unproven, code, scope, cuts, not_as_written)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     snapshotId,
     reading.state,
     readAt,
@@ -44,6 +72,30 @@ export function writeDependencies(
     reading.failed,
     reading.unproven,
     reading.code,
+    JSON.stringify({ wholeTypes: scope.wholeTypes, doubtful: scope.doubtful, unproven: scope.unproven }),
+    // A caller that hands no account leaves none, rather than one that says that nothing was cut off.
+    reading.cuts === undefined
+      ? null
+      : JSON.stringify(
+          reading.cuts.map(({ why, query, rows, total, lacking, code }) => ({
+            why,
+            query: {
+              from: query.from,
+              notFrom: query.notFrom,
+              to: query.to,
+              notTo: query.notTo,
+              components: query.components,
+              notComponents: query.notComponents,
+            },
+            rows,
+            total,
+            lacking,
+            code,
+          })),
+        ),
+    reading.notAsWritten === undefined
+      ? null
+      : JSON.stringify(reading.notAsWritten.map(({ type, rows }) => ({ type, rows }))),
   );
   reading.rows.forEach(({ from, to }, seq) => {
     store.run(
@@ -67,7 +119,7 @@ export function writeDependencies(
 /** How the Dependency API was read for a snapshot, or `undefined` for a snapshot it was not asked for. */
 export function readDependencyReading(store: Store, snapshotId: number): StoredDependencyReading | undefined {
   const row = store.get(
-    `SELECT state, read_at, requests, cut_off, failed, unproven, code,
+    `SELECT state, read_at, requests, cut_off, failed, unproven, code, scope, cuts, not_as_written,
             (SELECT COUNT(*) FROM snapshot_dependency held WHERE held.snapshot_id = reading.snapshot_id) AS held
        FROM snapshot_dependency_reading reading WHERE snapshot_id = ?`,
     snapshotId,
@@ -83,7 +135,104 @@ export function readDependencyReading(store: Store, snapshotId: number): StoredD
     unproven: Number(row['unproven']),
     code: typeof row['code'] === 'string' ? row['code'] : null,
     rows: Number(row['held']),
+    scope: scopeOf(row['scope']),
+    cuts: cutsOf(row['cuts']),
+    notAsWritten: notAsWrittenOf(row['not_as_written']),
   };
+}
+
+const WHY: readonly DependencyCut['why'][] = [
+  'near-limit',
+  'not-listed',
+  'not-again',
+  'lacking',
+  'unproven',
+  'failed',
+  'stopped',
+];
+
+/** A type as a condition of the reading names it. A query stored with anything else is not read back. */
+const TYPE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
+
+/** The queries a reading stored with why, or `null` where it stored none or ones this version cannot read. */
+function cutsOf(stored: unknown): DependencyCut[] | null {
+  if (typeof stored !== 'string') return null;
+  const parsed = JSON.parse(stored) as unknown;
+  if (!Array.isArray(parsed)) return null;
+  const cuts: DependencyCut[] = [];
+  const count = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const name = (value: unknown): string | null | undefined =>
+    value === null ? null : typeof value === 'string' ? value : undefined;
+  const type = (value: unknown): string | null | undefined =>
+    value === null ? null : typeof value === 'string' && TYPE_NAME.test(value) ? value : undefined;
+  for (const one of parsed as unknown[]) {
+    if (typeof one !== 'object' || one === null) return null;
+    const cut = one as Record<string, unknown>;
+    const why = WHY.find((known) => known === cut['why']);
+    const query = cut['query'];
+    if (typeof query !== 'object' || query === null) return null;
+    const of = query as Record<string, unknown>;
+    const from = type(of['from']);
+    const to = type(of['to']);
+    const notFrom = count(of['notFrom']);
+    const notTo = count(of['notTo']);
+    const components = count(of['components']);
+    const notComponents = count(of['notComponents']);
+    const rows = count(cut['rows']);
+    const total = count(cut['total']);
+    const lacking = count(cut['lacking']);
+    const code = name(cut['code']);
+    if (
+      why === undefined ||
+      from === undefined ||
+      to === undefined ||
+      notFrom === null ||
+      notTo === null ||
+      components === null ||
+      notComponents === null ||
+      rows === null ||
+      total === null ||
+      lacking === null ||
+      code === undefined
+    ) {
+      return null;
+    }
+    cuts.push({ why, query: { from, notFrom, to, notTo, components, notComponents }, rows, total, lacking, code });
+  }
+  return cuts;
+}
+
+/**
+ * The rows of each type that a reading stored as filtered by another type, or `null` where it stored none or ones this
+ * version cannot read.
+ */
+function notAsWrittenOf(stored: unknown): NotAsWritten[] | null {
+  if (typeof stored !== 'string') return null;
+  const parsed = JSON.parse(stored) as unknown;
+  if (!Array.isArray(parsed)) return null;
+  const read: NotAsWritten[] = [];
+  for (const one of parsed as unknown[]) {
+    if (typeof one !== 'object' || one === null) return null;
+    const { type, rows } = one as Record<string, unknown>;
+    if (typeof type !== 'string' || !TYPE_NAME.test(type)) return null;
+    if (typeof rows !== 'number' || !Number.isSafeInteger(rows) || rows < 1) return null;
+    read.push({ type, rows });
+  }
+  return read;
+}
+
+/** The scope a reading stored, or `null` where it stored none or one this version cannot read. */
+function scopeOf(stored: unknown): DependencyScope | null {
+  if (typeof stored !== 'string') return null;
+  const parsed = JSON.parse(stored) as Record<string, unknown>;
+  const texts = (value: unknown): string[] | null =>
+    Array.isArray(value) && value.every((one) => typeof one === 'string') ? value : null;
+  const wholeTypes = texts(parsed['wholeTypes']);
+  const doubtful = texts(parsed['doubtful']);
+  const unproven = texts(parsed['unproven']);
+  if (wholeTypes === null || doubtful === null || unproven === null) return null;
+  return { wholeTypes, doubtful, unproven };
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
@@ -141,6 +290,17 @@ export function readListedIds(store: Store, snapshotId: number): ListedId[] {
       ...(row['came_back_as'] === null ? {} : { listedAs: String(row['full_name']) }),
       id: text(row['salesforce_id']),
     }));
+}
+
+/** The components the org listed whose files a refresh took over, with their ids (decision record 0179). */
+export function readTakenOverIds(store: Store, snapshotId: number): { readonly type: string; readonly id: string }[] {
+  return store
+    .all(
+      `SELECT type, salesforce_id FROM inventory_item
+        WHERE snapshot_id = ? AND taken_over = 1 AND salesforce_id IS NOT NULL ORDER BY type, salesforce_id`,
+      snapshotId,
+    )
+    .map((row) => ({ type: String(row['type']), id: String(row['salesforce_id']) }));
 }
 
 /**

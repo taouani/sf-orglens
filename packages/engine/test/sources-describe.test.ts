@@ -8,12 +8,16 @@ import {
   describeAddress,
   describeLimits,
   describeObjects,
+  listObjects,
+  objectListAddress,
   type DescribeOptions,
   type DescriptionReading,
+  type ListOptions,
+  type ObjectListReading,
 } from '../src/sources/describe.ts';
 import { connectToOrg } from '../src/sources/org.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
-import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
+import { startMockOrg, type MockAnswer, type MockOrg } from './helpers/mock-org.ts';
 
 const ORG_ID = '00Dxx0000000001EAA';
 const source: OrgSource = {
@@ -355,5 +359,91 @@ describe('reading the descriptions of objects', () => {
     most = 0;
     await read(objects.slice(0, 4), { limits: { parallel: 1 } });
     expect(most).toBe(1);
+  });
+});
+
+/** Asks the mock org for the list of its objects. Its answer is that of `answer`, unless it is `undefined`. */
+async function list(
+  answer?: (path: string) => MockAnswer | undefined,
+  options: ListOptions = {},
+): Promise<ObjectListReading> {
+  await seedCliLogin({ username: 'dev@example.com', orgId: ORG_ID, instanceUrl: mock.url, accessToken: 'the-session' });
+  mock.sessions.add('the-session');
+  const session = await connectToOrg(source, undefined, {});
+  mock.requests.length = 0;
+  if (answer !== undefined) mock.intercept = (request) => (LIST.test(request.path) ? answer(request.path) : undefined);
+  return listObjects(session, { ...options, limits: { ...FAST, ...options.limits } });
+}
+
+const LIST = /^\/services\/data\/v\d+\.\d\/sobjects\/?$/;
+const listAnswer = (sobjects: unknown): MockAnswer => ({
+  status: 200,
+  body: JSON.stringify({ encoding: 'UTF-8', maxBatchSize: 200, sobjects }),
+});
+
+describe('reading the list of the objects of an org', () => {
+  it('asks once, at its address, and keeps the names of the objects, sorted and each once', async () => {
+    const reading = await list(() =>
+      listAnswer([
+        {
+          name: 'Parcel__c',
+          label: 'Parcel',
+          custom: true,
+          urls: { sobject: '/services/data/v66.0/sobjects/Parcel__c' },
+        },
+        { name: 'Lantern', label: 'Lantern', custom: false, queryable: true },
+        { name: 'Parcel__Share', label: 'Parcel Share', custom: true },
+        { name: 'Lantern', label: 'Lantern' },
+      ]),
+    );
+    expect(reading).toEqual({
+      objects: ['Lantern', 'Parcel__Share', 'Parcel__c'],
+      state: 'whole',
+      requests: 1,
+      code: null,
+    });
+    expect(objectListAddress('66.0')).toBe('/services/data/v66.0/sobjects');
+    expect(mock.asked()).toEqual(['GET /services/data/v66.0/sobjects']);
+
+    await list(() => listAnswer([]), { apiVersion: '65.0' });
+    expect(mock.asked()).toEqual(['GET /services/data/v65.0/sobjects']);
+  });
+
+  it('gives no list, without failing, for an answer that is none, a refusal, a lost session and no answer', async () => {
+    expect(await list(() => listAnswer([{ label: 'No name' }]))).toEqual({
+      objects: [],
+      state: 'none',
+      requests: 1,
+      code: 'NOT_AN_OBJECT_LIST',
+    });
+    expect(await list(() => ({ status: 200, body: JSON.stringify([1, 2]) }))).toMatchObject({
+      state: 'none',
+      code: 'NOT_AN_OBJECT_LIST',
+    });
+    expect(
+      await list(() => ({
+        status: 403,
+        body: JSON.stringify([{ errorCode: 'REQUEST_LIMIT_EXCEEDED', message: 'TotalRequests Limit exceeded.' }]),
+      })),
+    ).toEqual({ objects: [], state: 'none', requests: 1, code: 'REQUEST_LIMIT_EXCEEDED' });
+    expect(
+      await list(() => ({ status: 302, body: '', headers: { location: 'http://127.0.0.1:9/elsewhere' } })),
+    ).toMatchObject({ state: 'none', code: 'REDIRECT', requests: 1 });
+
+    // A request that got no answer is sent again, as the limits say.
+    expect(
+      await list(() => ({ status: 200, body: '{"sobjects": [', halfway: 'stall' }), {
+        limits: { requestMs: 200, repeats: 1 },
+      }),
+    ).toEqual({ objects: [], state: 'none', requests: 2, code: 'TIMEOUT' });
+    expect(mock.asked()).toEqual(['GET /services/data/v66.0/sobjects', 'GET /services/data/v66.0/sobjects']);
+
+    // The org no longer accepts the session, which the Salesforce library could not renew.
+    mock.intercept = null;
+    const lost = list(() => {
+      mock.sessions.clear();
+      return undefined;
+    });
+    expect(await lost).toMatchObject({ objects: [], state: 'none', code: 'INVALID_SESSION_ID' });
   });
 });

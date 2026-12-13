@@ -265,6 +265,12 @@ export const PROBES: readonly Probe[] = [
     where: 'file',
     code: "@IsTest private class P { @IsTest static void t() { Test.startTest(); System.assertEquals(1, 1, 'm'); Assert.areEqual(1, 1); Test.stopTest(); } @TestSetup static void s() { } static testMethod void old() { } }",
   },
+  // An entry of the select list can have an alias, which is no field (decision record 0140).
+  {
+    name: 'aliases of the select list',
+    where: 'statement',
+    code: 'List<Account> l = [SELECT toLabel(Rating) RatingLabel, FORMAT(CreatedDate) created, (SELECT Id, toLabel(Status__c) s FROM Contacts) FROM Account a]; List<AggregateResult> r = [SELECT COUNT(Id) total, MAX(Amount__c) top, Account__c FROM Invoice__c GROUP BY Account__c];',
+  },
 ];
 
 /** The file a probe makes. */

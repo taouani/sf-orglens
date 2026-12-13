@@ -11,7 +11,7 @@
  */
 import { EngineError, type JsonValue } from '../core/errors.ts';
 import { engineVersion } from '../core/version.ts';
-import { crossCheck, crossCheckIssues, type CrossCheck } from '../engines/cross-check.ts';
+import { crossCheck, crossCheckIssues, relationshipsNotFollowed, type CrossCheck } from '../engines/cross-check.ts';
 import { analyseSource, readsApex } from '../extraction/analyse.ts';
 import type { AnalysisIssue } from '../extraction/analysed.ts';
 import { loadApexReader } from '../extraction/apex-reader.ts';
@@ -20,7 +20,7 @@ import { resolveComponents } from '../sources/resolve.ts';
 import { pathDetails } from '../sources/tree.ts';
 import { readAnalysis, readOriginCoverage, writeAnalysis } from '../store/analysis.ts';
 import { readDependencyReading, readDependencyRows, readFlowVersionIds, readListedIds } from '../store/dependencies.ts';
-import { readDescriptions } from '../store/descriptions.ts';
+import { readDescriptions, readObjectList } from '../store/descriptions.ts';
 import type { Store } from '../store/open.ts';
 import { readIssuesOf, snapshotTree, type StoredIssue } from '../store/snapshots.ts';
 import { asEngineError } from './boundary.ts';
@@ -103,11 +103,17 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
   // The grammar of Apex is loaded only for a snapshot that holds Apex (decision record 0083).
   const apex = readsApex(resolution.components) ? await loadApexReader() : undefined;
   // A snapshot of an org can hold the descriptions of its objects, which the resolver of Apex checks names against
-  // (decision records 0080 and 0087). They are read from the store, so the analysis needs no org.
-  const descriptions = apex === undefined ? [] : readDescriptions(store, snapshot.id);
+  // and every reader walks a relationship by (decision records 0080, 0087 and 0141). They are read from the store, so
+  // the analysis needs no org.
+  const descriptions = readDescriptions(store, snapshot.id);
+  // And the list of the objects of the org, which makes an object of Salesforce known that the snapshot holds no file
+  // of (decision record 0168).
+  const listed = readObjectList(store, snapshot.id);
+  const objects = listed?.state === 'whole' ? listed.objects : undefined;
   const analysis = analyseSource(tree, resolution.components, {
     ...(apex === undefined ? {} : { apex }),
     ...(descriptions.length === 0 ? {} : { descriptions }),
+    ...(objects === undefined ? {} : { objects }),
   });
 
   const issues: AnalysisIssue[] = [];
@@ -153,6 +159,9 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
       newerVersions: readIssuesOf(store, snapshot.id, 'FLOW_NEWER_VERSION').flatMap((note) =>
         note.componentKey === null ? [] : [note.componentKey],
       ),
+      // A class or a trigger that did not follow a relationship can lack a pair to the object at its end (decision
+      // record 0183). A row names the class, not a member.
+      notFollowed: relationshipsNotFollowed(analysis.issues),
     });
     for (const issue of crossCheckIssues(compared, analysis.types)) issues.push(issue);
   }
@@ -166,6 +175,9 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
     work: analysis.work,
     issues,
     crossCheck: compared === null ? null : (compared as unknown as Readonly<Record<string, JsonValue>>),
+    // A comparison of the snapshot reads the components from here instead of resolving the files again (decision
+    // record 0151).
+    resolution,
   });
 }
 
@@ -270,13 +282,36 @@ const COUNTS = [
 function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): CrossCheck | null {
   if (stored === null) return null;
   if (!COUNTS.every((name) => isCount(stored[name]))) return null;
-  const { missed, notRead, noMetadata, onlyOrgLens, notAnalysed, notReported } = stored;
+  const {
+    missed,
+    notRead,
+    noMetadata,
+    throughLookup,
+    byApplication,
+    ofAggregate,
+    notFollowed,
+    onlyOrgLens,
+    notAnalysed,
+    notReported,
+  } = stored;
   // A comparison stored before a version that compares classes, components and pages has no `notRead`, and did not
   // compare their rows (decision record 0100).
   if (!isPairs(missed) || !isPairs(notRead) || !isPairs(onlyOrgLens)) return null;
   // One stored before the pairs to an object without metadata were counted apart has no `noMetadata`, and counted
   // them in `missed`, as it is shown (decision record 0110).
   if (noMetadata !== undefined && !isPairs(noMetadata)) return null;
+  // One stored before the pairs from a flow to the object a lookup field it names leads to were counted apart has no
+  // `throughLookup`, and counted them in `missed`, as it is shown (decision record 0159).
+  if (throughLookup !== undefined && !isPairs(throughLookup)) return null;
+  // One stored before the pages that an application assigns to an object were counted apart has no `byApplication`,
+  // and counted them in `missed`, as it is shown (decision record 0160).
+  if (byApplication !== undefined && !isPairs(byApplication)) return null;
+  // One stored before the fields of the object of a query with an aggregate function were counted apart has no
+  // `ofAggregate`, and counted them in `missed`, as it is shown (decision record 0172).
+  if (ofAggregate !== undefined && !isPairs(ofAggregate)) return null;
+  // One stored before the objects behind a relationship that was not followed were counted apart has no `notFollowed`,
+  // and counted them in `missed`, as it is shown (decision record 0183).
+  if (notFollowed !== undefined && !isPairs(notFollowed)) return null;
   const isTally = (value: unknown, name: 'type' | 'reason', count: 'rows' | 'pairs'): boolean =>
     Array.isArray(value) &&
     value.every((one: unknown) => {
@@ -302,6 +337,10 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     missed: pairs(missed),
     notRead: pairs(notRead),
     noMetadata: noMetadata === undefined ? [] : pairs(noMetadata),
+    throughLookup: throughLookup === undefined ? [] : pairs(throughLookup),
+    byApplication: byApplication === undefined ? [] : pairs(byApplication),
+    ofAggregate: ofAggregate === undefined ? [] : pairs(ofAggregate),
+    notFollowed: notFollowed === undefined ? [] : pairs(notFollowed),
     onlyOrgLens: pairs(onlyOrgLens),
     notReported: (notReported as unknown as CrossCheck['notReported']).map(({ reason, pairs: n }) => ({
       reason,

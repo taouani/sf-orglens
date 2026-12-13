@@ -166,6 +166,9 @@ const METADATA_VIA: ReadonlySet<string> = new Set([
   // Version 4.
   'permission',
   'group',
+  // Version 5: what an application assigns and the tabs it shows.
+  'action-override',
+  'tab',
 ]);
 
 /** The ways Apex names a target. */
@@ -192,9 +195,16 @@ const MARKUP_VIA: Readonly<Record<string, ReadonlySet<string>>> = {
   page: new Set(['attribute']),
 };
 
+/**
+ * The ways the body of an email template names a target: a merge field, and in the markup of a Visualforce template
+ * the object of a record in an attribute and a component of the project as a tag (decision record 0163).
+ */
+const BODY_VIA: ReadonlySet<string> = new Set(['merge-field', 'object', 'tag']);
+
 /** The ways a file of the project can name a target. */
 function viasOf(file: string): ReadonlySet<string> {
   if (isApex(file)) return APEX_VIA;
+  if (file.endsWith('.email')) return BODY_VIA;
   if (isMarkup(file)) return MARKUP_VIA[markupKind(file)] ?? new Set();
   return new Set([...METADATA_VIA, 'text', 'credential']);
 }
@@ -285,6 +295,9 @@ const PLACE_OF_VIA: Readonly<Record<string, { in: readonly string[]; within?: re
     within: ['Profile', 'PermissionSet', 'MutingPermissionSet'],
   },
   group: { in: ['permissionSets', 'mutingPermissionSets'], within: ['PermissionSetGroup'] },
+  // Version 5: the page an application assigns to an object, and the object, and a tab it shows.
+  'action-override': { in: ['content', 'pageOrSobjectType'], within: ['CustomApplication'] },
+  tab: { in: ['tabs'], within: ['CustomApplication'] },
 };
 
 /**
@@ -328,6 +341,9 @@ const PARENT_OF: Readonly<Record<string, Readonly<Record<string, readonly string
       tab: ['tabSettings', 'tabVisibilities'],
     }),
   ),
+  // Version 5: an override of an application, and a tab it shows.
+  'action-override': { content: ['actionOverrides'], pageOrSobjectType: ['actionOverrides'] },
+  tab: { tabs: ['CustomApplication'] },
 };
 
 /** What each record element of a flow does to the records of its object. A choice set and a schedule read them. */
@@ -526,6 +542,19 @@ function placeProblems(reference: Placed, all: readonly Placed[]): string[] {
   const placed = (one: Placed): string => `${one.file}:${String(one.line)}:${String(one.column)}:${one.to}`;
   const lines = readProjectFile(reference.file).split('\n');
   const isBody = reference.file.endsWith('.email');
+  // The markup of the body of a Visualforce template names the objects of its records in two attributes of its first
+  // element, and a component of the project as a tag (decision record 0163). Both are referred to.
+  if (isBody && reference.via !== 'merge-field') {
+    const before = lineBefore(reference);
+    const fits =
+      reference.via === 'object'
+        ? ['recipientType', 'relatedToType'].includes(attributeAt(reference)) &&
+          before.startsWith('<messaging:emailTemplate ')
+        : reference.via === 'tag' && before.endsWith('<c:');
+    return fits && reference.kind === 'references'
+      ? []
+      : [`${reference.id} (${reference.via}): stands in ${attributeAt(reference) || 'the body'}`];
+  }
   const { elements, region } = isBody
     ? { elements: [], region: 'code' }
     : metadataPlace(reference.file, reference.line, reference.column);
@@ -668,21 +697,42 @@ const STANDARD_CHILD_RELATIONSHIPS: ReadonlyMap<string, ComponentKey> = new Map(
   ['contacts', buildKey({ type: 'CustomField', fullName: 'Contact.AccountId' })],
 ]);
 
+/** The names that only the language of formulas has for a standard field, in lower case, with the field. */
+const FORMULA_NAMES: ReadonlyMap<string, ComponentKey> = new Map([
+  ['queuename', buildKey({ type: 'CustomField', fullName: 'Group.Name' })],
+]);
+
+/**
+ * Whether an Apex file sets a variable, by its name in lower case, to `String.join` of a constant list of the project
+ * whose items hold a whole word (decision record 0180).
+ */
+function joinedList(file: string, variable: string, word: string): boolean {
+  const pattern = new RegExp(`\\b${variable}\\s*=\\s*string\\.join\\(\\s*(?:\\w+\\.)?(\\w+)`, 'i');
+  const list = pattern.exec(readProjectFile(file))?.[1]?.toLowerCase();
+  const value = list === undefined ? undefined : constants.get(list);
+  return value !== undefined && /^\s*new (?:list|set)</.test(value) && columnOf(value, word, 1) !== undefined;
+}
+
 /** Whether a method of an Apex file, by its name in lower case, holds a whole word in its lines. */
-function methodHolds(file: string, method: string, word: string): boolean {
+function methodHolds(file: string, method: string, word: string, seen = new Set<string>()): boolean {
+  if (seen.has(method)) return false;
+  seen.add(method);
   const lines = readProjectFile(file).split('\n');
+  const methods = outline(file).members.flatMap(({ subs }) => {
+    const last = subs.at(-1);
+    return last?.kind === 'method' ? [last.name.toLowerCase().replace(/\(.*$/, '')] : [];
+  });
   return outline(file).members.some(({ subs, from, to }) => {
     const last = subs.at(-1);
     if (last?.kind !== 'method' || last.name.toLowerCase().replace(/\(.*$/, '') !== method) return false;
+    const body = lines
+      .slice(from - 1, to)
+      .join(' ')
+      .toLowerCase();
+    // Also through a method of the class that the method calls, which gives the text on (decision record 0170).
     return (
-      columnOf(
-        lines
-          .slice(from - 1, to)
-          .join(' ')
-          .toLowerCase(),
-        word,
-        1,
-      ) !== undefined
+      columnOf(body, word, 1) !== undefined ||
+      methods.some((other) => columnOf(body, other, 1) !== undefined && methodHolds(file, other, word, seen))
     );
   });
 }
@@ -728,6 +778,10 @@ function fieldSetFields(name: string, within: 'displayedFields' | 'availableFiel
  * - `method`: a call of a method of the same class whose text holds the name, as the query `paidQuery()` gives back;
  * - `record-field`: a field of a custom metadata type that a record of the project sets to the name;
  * - `field-set`: a field set, named by a literal, that has the target among its fields;
+ * - `list`: a variable that the file sets to `String.join` of a constant list of the project that holds the name
+ *   (decision record 0180);
+ * - `formula-name`: a name that only the language of formulas has for a standard field, `QueueName` for the name of a
+ *   group;
  * - `stretch`: an entry that is marked as hard to find. It is not checked, apart from a read of an object, which
  *   is a `variable` as any other.
  */
@@ -759,6 +813,7 @@ function namedBy(reference: (typeof key.references)[number]): string | undefined
     return reference.stretch ? 'stretch' : undefined;
   }
   if (word === last || word.replace(/__r$/, '__c') === last || `${word}id` === last) return 'name';
+  if (reference.via === 'formula' && FORMULA_NAMES.get(word) === reference.to) return 'formula-name';
   if (reference.via === 'tag' && word.replaceAll('-', '') === last) return 'name';
   if (reference.via === 'dml' && reference.op === word) return 'keyword';
   const lookup = childRelationships.get(word) ?? STANDARD_CHILD_RELATIONSHIPS.get(word);
@@ -770,6 +825,7 @@ function namedBy(reference: (typeof key.references)[number]): string | undefined
     if (methodHolds(reference.file, word, last)) return 'method';
     if (recordGives(word, last)) return 'record-field';
     if (fieldSetFields(word, 'displayedFields').includes(last)) return 'field-set';
+    if (joinedList(reference.file, word, last)) return 'list';
   }
   if (target.type === 'CustomObject' && isApex(reference.file)) {
     const { code } = outline(reference.file);
@@ -875,6 +931,14 @@ const REFERENCED_FROM: Readonly<Record<string, readonly string[]>> = {
   // Version 4: a group holds permission sets and muting permission sets.
   PermissionSet: ['metadata group'],
   MutingPermissionSet: ['metadata group'],
+  // Version 5: an application assigns a Lightning page to an object, and shows tabs.
+  FlexiPage: ['metadata action-override'],
+  CustomTab: ['metadata tab'],
+  // A Visualforce email template holds a component of the project as a tag (decision record 0163).
+  ApexComponent: ['metadata tag'],
+  // Version 5: a flow runs a quick action, and an Aura component as a local action (record 0164).
+  QuickAction: ['metadata action'],
+  AuraDefinitionBundle: ['metadata action'],
 };
 
 /**
@@ -1107,17 +1171,28 @@ describe('the answer key', () => {
 
   it('follows its own rules about tiers and operations', () => {
     const wrong: string[] = [];
+    /**
+     * Whether DML can write an object as a text reads it: the member reads the object through a text, so the records a
+     * statement writes can be of that text (decision record 0157). The key does not say which records a statement
+     * writes, so such a write can be `confirmed` or `probable`.
+     */
+    const mayWriteOfText = (reference: (typeof key.references)[number]): boolean =>
+      reference.via === 'dml' &&
+      key.references.some((one) => one.from === reference.from && one.to === reference.to && one.via === 'text');
     for (const reference of key.references) {
       const target = parseKey(reference.to);
       // A name that stands in text is never as certain as a name the compiler checks. Nor is the name of a named
       // credential in the text of a callout, a name in an attribute of a base component, a field that
-      // force:recordData loads, or a method that overrides the one a call names.
+      // force:recordData loads, or a method that overrides the one a call names. An object that DML writes of records
+      // that only a text names the object of is `probable` too, and the key does not say which records those are.
       const lessCertain =
         reference.via === 'text' ||
         (reference.via === 'credential' && isApex(reference.file)) ||
         (reference.via === 'attribute' && attributeTier(reference) === 'probable') ||
         (reference.via === 'call' && overridesAt(reference));
-      if (lessCertain === (reference.tier === 'confirmed')) wrong.push(`${reference.id}: ${reference.tier}`);
+      if (mayWriteOfText(reference)) {
+        if (reference.tier === 'possible') wrong.push(`${reference.id}: possible, expected confirmed or probable`);
+      } else if (lessCertain === (reference.tier === 'confirmed')) wrong.push(`${reference.id}: ${reference.tier}`);
       if (lessCertain && reference.via !== 'text' && reference.tier !== 'probable') {
         wrong.push(`${reference.id}: ${reference.tier}, expected probable`);
       }
@@ -1408,20 +1483,20 @@ describe('the answer key', () => {
       commits: key.changes.length,
       verdicts: key.changes.flatMap((change) => change.verdicts).length,
     }).toEqual({
-      version: 4,
-      components: 157,
+      version: 5,
+      components: 174,
       phase1: 112,
-      phase2: 222,
-      phase3: 600,
+      phase2: 244,
+      phase3: 636,
       phase4: 40,
       grants: 37,
-      stretch: 14,
-      negatives: 122,
+      stretch: 2,
+      negatives: 127,
       unknowns: 9,
-      sharing: 34,
+      sharing: 40,
       modes: 13,
-      commits: 8,
-      verdicts: 119,
+      commits: 13,
+      verdicts: 131,
     });
   });
 });
@@ -1880,13 +1955,14 @@ describe('the flows that cannot be deployed', () => {
 });
 
 describe('the older versions of the answer key', () => {
-  // The Apex trial of Phase 0 was scored with version 0, Phase 1 with version 1, Phase 2 with version 2 and Phase 3
-  // with version 3, and their reports quote the numbers of those keys. An old version lists the project as it was
-  // then, so it is not checked against the components of the project of today.
+  // The Apex trial of Phase 0 was scored with version 0, Phase 1 with version 1, Phase 2 with version 2, Phase 3 with
+  // version 3 and Phase 4 with version 4, and their reports quote the numbers of those keys. An old version lists the
+  // project as it was then, so it is not checked against the components of the project of today.
   const old = loadAnswerKey(0);
   const first = loadAnswerKey(1);
   const second = loadAnswerKey(2);
   const third = loadAnswerKey(3);
+  const fourth = loadAnswerKey(4);
   const idOf = (place: { file: string; line: number; column: number }, target: string): string =>
     `${place.file}:${String(place.line)}:${String(place.column)}:${target}`;
   const numbers = (of: typeof key): Record<string, number> => {
@@ -1944,7 +2020,23 @@ describe('the older versions of the answer key', () => {
       negatives: 98,
       unknowns: 9,
     });
-    // Sharing, the modes of statements and the history are parts of version 4 only.
+    expect({
+      ...numbers(fourth),
+      commits: fourth.changes.length,
+      verdicts: fourth.changes.flatMap((change) => change.verdicts).length,
+    }).toEqual({
+      version: 4,
+      components: 157,
+      phase1: 112,
+      phase2: 222,
+      phase3: 600,
+      stretch: 14,
+      negatives: 122,
+      unknowns: 9,
+      commits: 8,
+      verdicts: 119,
+    });
+    // Sharing, the modes of statements and the history are parts of version 4 and later only.
     for (const older of [old, first, second, third])
       expect([older.sharing, older.modes, older.changes]).toEqual([[], [], []]);
   });
@@ -1960,14 +2052,17 @@ describe('the older versions of the answer key', () => {
     }
   });
 
-  it('have nothing that version 4 has not', () => {
-    const whole = (reference: (typeof key.references)[number]): string =>
-      `${reference.id}:${reference.from}:${reference.via}:${reference.tier}:${String(reference.stretch)}:${String(reference.phase)}`;
-    const now = new Set(key.references.map(whole));
+  it('have nothing that version 5 has not', () => {
+    const whole = (reference: (typeof key.references)[number], stretch = reference.stretch): string =>
+      `${reference.id}:${reference.from}:${reference.via}:${reference.tier}:${String(stretch)}:${String(reference.phase)}`;
+    const now = new Set(key.references.map((reference) => whole(reference)));
     const forbidden = new Set(key.negatives.map((negative) => idOf(negative, negative.not)));
     const unknown = new Set(key.unknowns.map((one) => idOf(one, one.from)));
-    for (const older of [old, first, second, third]) {
-      expect(older.references.filter((reference) => !now.has(whole(reference)))).toEqual([]);
+    // Version 5 takes the stretch mark off an entry the analysis finds since the gate (decision record 0180).
+    const kept = (reference: (typeof key.references)[number]): boolean =>
+      now.has(whole(reference)) || (reference.stretch && now.has(whole(reference, false)));
+    for (const older of [old, first, second, third, fourth]) {
+      expect(older.references.filter((reference) => !kept(reference))).toEqual([]);
       expect(older.negatives.filter((negative) => !forbidden.has(idOf(negative, negative.not)))).toEqual([]);
       expect(older.unknowns.filter((one) => !unknown.has(idOf(one, one.from)))).toEqual([]);
       expect(older.components.filter((component) => !inProject.has(component.key))).toEqual([]);
@@ -1975,12 +2070,13 @@ describe('the older versions of the answer key', () => {
     }
   });
 
-  it('say the same about a field or a rule in versions 1 to 4, and nothing else about its files', () => {
+  it('say the same about a field or a rule in versions 1 to 5, and nothing else about its files', () => {
     const files = new Set(first.references.filter((reference) => reference.phase === 1).map((one) => one.file));
     const about = (of: typeof key): string[] =>
       of.references.filter((reference) => files.has(reference.file)).map((reference) => reference.id);
     expect(about(second)).toEqual(about(first));
     expect(about(third)).toEqual(about(first));
+    expect(about(fourth)).toEqual(about(first));
     expect(about(key)).toEqual(about(first));
   });
 
@@ -1993,8 +2089,22 @@ describe('the older versions of the answer key', () => {
         .filter((reference) => files.has(reference.file) && reference.phase === 2)
         .map((reference) => reference.id);
     expect(ofPhase2(third)).toEqual(ofPhase2(second));
+    expect(ofPhase2(fourth)).toEqual(ofPhase2(second));
     expect(ofPhase2(key)).toEqual(ofPhase2(second));
   });
+
+  /**
+   * The entries of version 5 with the stretch mark that an older version gives the entry at the same place in its list,
+   * where version 5 took it off because the analysis finds it since the gate (decision record 0180). Nothing else of
+   * an entry may differ.
+   */
+  const withMarksOf = (now: readonly unknown[], older: readonly unknown[]): unknown[] =>
+    now.map((one, index) => {
+      const before = older[index];
+      const marked = (entry: unknown, stretch: boolean): boolean =>
+        typeof entry === 'object' && entry !== null && 'stretch' in entry && entry.stretch === stretch;
+      return marked(one, false) && marked(before, true) ? { ...(one as object), stretch: true } : one;
+    });
 
   it('say in version 4 what version 3 says about each of its files, entry for entry', () => {
     // No file that version 3 keys changed in version 4: its references, negatives and unknowns are the same, in the
@@ -2002,7 +2112,45 @@ describe('the older versions of the answer key', () => {
     const files = new Set([...third.references, ...third.negatives, ...third.unknowns].map((one) => one.file));
     const of = (from: typeof key): unknown[] =>
       [...from.references, ...from.negatives, ...from.unknowns].filter((one) => files.has(one.file));
-    expect(of(key)).toEqual(of(third));
+    expect(of(fourth)).toEqual(of(third));
+    expect(withMarksOf(of(key), of(third))).toEqual(of(third));
+  });
+
+  it('say in version 5 what version 4 says, entry for entry, and of each commit of version 4 what it says', () => {
+    // No file that version 4 keys changed in version 5. Version 5 keys one more commit of the history, and says of
+    // the commits of version 4 what version 4 says. Of the classes it adds, it says their sharing too.
+    const files = new Set([...fourth.references, ...fourth.negatives, ...fourth.unknowns].map((one) => one.file));
+    const of = (from: typeof key): unknown[] =>
+      [...from.references, ...from.negatives, ...from.unknowns].filter((one) => files.has(one.file));
+    expect(withMarksOf(of(key), of(fourth))).toEqual(of(fourth));
+    const classes = new Set(fourth.sharing.map((one) => one.file));
+    expect(key.sharing.filter((one) => classes.has(one.file))).toEqual(fourth.sharing);
+    expect(key.modes).toEqual(fourth.modes);
+    // A component that version 5 adds can refer to what a commit of version 4 takes away, such as the two flows that
+    // run a quick action and send an outbound message (decision record 0164), and the class that reads the amount of
+    // an invoice in a query that a flag chooses (decision record 0173). Of the components of version 4, a commit says
+    // what version 4 says.
+    const ofFourth = new Set(fourth.components.map((component) => component.key));
+    const topOf = (from: ComponentKey): ComponentKey => {
+      const { type, name } = parseKey(from);
+      return buildKey({ type, fullName: name });
+    };
+    const added = key.changes
+      .slice(0, fourth.changes.length)
+      .flatMap((change) => change.verdicts)
+      .filter((verdict) => !ofFourth.has(topOf(verdict.from)));
+    expect(added.map((verdict) => `${verdict.of} from ${verdict.from}`)).toEqual([
+      'CustomField:invoice__c.amount__c from ApexClass:invoicecolumns#method:invoiceswithamounts()',
+      'QuickAction:invoice__c.new_line from Flow:invoice_desk_actions#element:add_a_line',
+      'WorkflowOutboundMessage:invoice__c.notify_ledger from Flow:invoice_ledger_notice#element:tell_the_ledger',
+    ]);
+    const without = key.changes.slice(0, fourth.changes.length).map((change) => ({
+      ...change,
+      verdicts: change.verdicts.filter((verdict) => ofFourth.has(topOf(verdict.from))),
+    }));
+    expect(without).toEqual(fourth.changes);
+    expect(fourth.changes.flatMap((change) => change.changed).filter((one) => one.removed.length > 0)).toEqual([]);
+    expect(fourth.changes.flatMap((change) => change.verdicts).filter((one) => one.alone !== undefined)).toEqual([]);
   });
 });
 
@@ -2092,6 +2240,7 @@ function partsOf(file: string, bytes: Buffer, component: ComponentKey): Map<Comp
  * key has none. "What is keyed in the history" in `fixtures/README.md` gives the reason of each line.
  */
 const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdicts'][number]['verdict']>> = {
+  'delete Apex call': 'refused',
   'delete Apex field': 'refused',
   'delete Apex soql': 'refused',
   'delete Apex token': 'refused',
@@ -2110,6 +2259,7 @@ const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdi
   'delete FieldSet listed-field': 'refused',
   'delete Flow': 'refused',
   'delete Flow text': 'breaks',
+  'delete Flow action WorkflowOutboundMessage': 'breaks',
   'delete LightningComponentBundle import': 'refused',
   'delete LightningComponentBundle tag': 'refused',
   'delete NamedCredential credential': 'refused',
@@ -2138,10 +2288,25 @@ const VERDICT_RULES: Readonly<Record<string, (typeof key.changes)[number]['verdi
   'type WorkflowRule time': 'refused',
   'type WorkflowTask time': 'refused',
 };
+
+/** The kind and the name of a member of a class, the name folded and without parameters, `null` for a constructor. */
+function memberOfKey(key: ComponentKey): { readonly kind: string; readonly name: string | null } {
+  const last = parseKey(key).subs.at(-1);
+  if (last === undefined) return { kind: '', name: null };
+  if (last.kind === 'ctor') return { kind: last.kind, name: null };
+  return { kind: last.kind, name: last.kind === 'method' ? last.name.slice(0, last.name.indexOf('(')) : last.name };
+}
+
+/** Whether two members are of one kind and name, a variable and a property being of one kind. */
+const sameMember = (one: ReturnType<typeof memberOfKey>, other: ReturnType<typeof memberOfKey>): boolean => {
+  const family = (kind: string): string => (kind === 'prop' ? 'var' : kind);
+  return family(one.kind) === family(other.kind) && one.name === other.name;
+};
+
 const STRENGTH = ['reached', 'breaks', 'refused'] as const;
 
 describe('the history of the project', () => {
-  // Answer key v4 says under `changes` what each commit of `fixtures/history/history.yaml` changes. The files of each
+  // Answer key v5 says under `changes` what each commit of `fixtures/history/history.yaml` changes. The files of each
   // commit and of its parent are written to a folder of their own, and read as the fixture project is read.
   // Read when the tests run, so that a history that cannot be read fails them, and no other test of this file.
   let commits: readonly HistoryCommit[] = [];
@@ -2249,7 +2414,7 @@ describe('the history of the project', () => {
     for (const commit of commits) {
       const was = contentsOf(commit.parent);
       const is = contentsOf(commit.name);
-      for (const { component, parts } of changeOf(commit.name)?.changed ?? []) {
+      for (const { component, parts, removed } of changeOf(commit.name)?.changed ?? []) {
         const { type } = parseKey(component);
         const file = is.get(component)?.files.find((one) => isApex(one) || one.endsWith('.flow-meta.xml'));
         if (file === undefined) {
@@ -2263,6 +2428,10 @@ describe('the history of the project', () => {
           (part) => before.get(part) !== after.get(part),
         );
         expect([...parts].sort(), `${commit.name}: ${type} ${component}`).toEqual(differ.sort());
+        // The parts the commit takes away (version 5).
+        expect([...removed].sort(), `${commit.name}: ${type} ${component}`).toEqual(
+          differ.filter((part) => !after.has(part)).sort(),
+        );
       }
     }
   });
@@ -2294,7 +2463,9 @@ describe('the history of the project', () => {
   it('gives a verdict for every component that refers to what a delete or a change of type takes away, and no other', () => {
     for (const commit of commits) {
       const change = changeOf(commit.name);
-      const removed = new Set(change?.removed);
+      // A part that a changed component loses is taken away as a removed component is (version 5).
+      const lost = new Set((change?.changed ?? []).flatMap((one) => one.removed));
+      const removed = new Set([...(change?.removed ?? []), ...lost]);
       const judged = new Set([
         ...removed,
         ...(change?.changed ?? []).filter((one) => one.type !== undefined).map((one) => one.component),
@@ -2317,13 +2488,18 @@ describe('the history of the project', () => {
       }
       const keyed = (change?.verdicts ?? []).map((verdict) => `${verdict.of} from ${verdict.from}`);
       expect([...keyed].sort(), commit.name).toEqual([...expected].sort());
-      // What refers is not itself changed by the commit, so it refers as the key says.
+      // What refers is not itself changed by the commit, so it refers as the key says. Only a verdict of a part that a
+      // changed component loses reads the second commit, where what refers can change too.
       const touched = new Set([
         ...(change?.same ?? []).map((one) => one.component),
         ...(change?.changed ?? []).flatMap((one) => (one.parts.length > 0 ? one.parts : [one.component])),
       ]);
-      for (const { from } of change?.verdicts ?? [])
-        expect([touched.has(from), touched.has(componentOf(from))], `${commit.name}: ${from}`).toEqual([false, false]);
+      for (const { of, from } of change?.verdicts ?? [])
+        if (!lost.has(of))
+          expect([touched.has(from), touched.has(componentOf(from))], `${commit.name}: ${from}`).toEqual([
+            false,
+            false,
+          ]);
     }
   });
 
@@ -2331,8 +2507,9 @@ describe('the history of the project', () => {
     const wrong: string[] = [];
     const used = new Set<string>();
     for (const change of key.changes) {
+      const lost = new Set(change.changed.flatMap((one) => one.removed));
       for (const verdict of change.verdicts) {
-        const kind = change.removed.includes(verdict.of) ? 'delete' : 'type';
+        const kind = change.removed.includes(verdict.of) || lost.has(verdict.of) ? 'delete' : 'type';
         const { type } = parseKey(componentOf(verdict.from));
         const group = type === 'ApexClass' || type === 'ApexTrigger' ? 'Apex' : type;
         const ruled = key.references
@@ -2354,8 +2531,28 @@ describe('the history of the project', () => {
             return rule === undefined ? 'unknown' : VERDICT_RULES[rule];
           });
         const strongest = STRENGTH[Math.max(...ruled.map((one) => STRENGTH.indexOf(one as (typeof STRENGTH)[number])))];
-        if (strongest !== verdict.verdict)
+        // The rules give the verdict of the change alone. Where the second commit no longer names what the change
+        // takes away, or names a member of the same name in its place, the verdict is reached (version 5).
+        if (strongest !== (verdict.alone ?? verdict.verdict))
           wrong.push(`${change.commit}: ${verdict.from} on ${verdict.of} is ${String(strongest)}`);
+        if (verdict.alone !== undefined && verdict.verdict !== 'reached')
+          wrong.push(`${change.commit}: ${verdict.from} on ${verdict.of} reads the second commit, and is not reached`);
+        // And it is reached only where the commit puts a member of the same kind and name in the place of the part, or
+        // changes the result, and the part is a method or a constructor, which a call of leaves a reference where it
+        // remains (decision record 0153). The key cannot say whether a changed result still names a variable.
+        if (verdict.alone !== undefined) {
+          const holder = change.changed.find((one) => one.removed.includes(verdict.of));
+          const member = memberOfKey(verdict.of);
+          const byName = holder?.parts.some(
+            (part) => !holder.removed.includes(part) && sameMember(memberOfKey(part), member),
+          );
+          const changes = change.changed.some(
+            (one) => one.component === verdict.from || one.parts.includes(verdict.from),
+          );
+          const noMore = changes && (member.kind === 'method' || member.kind === 'ctor');
+          if (byName !== true && !noMore)
+            wrong.push(`${change.commit}: ${verdict.from} on ${verdict.of} is reached, and the commit gives no reason`);
+        }
       }
     }
     expect(wrong).toEqual([]);

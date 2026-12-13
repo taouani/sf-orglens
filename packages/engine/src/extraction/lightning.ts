@@ -16,7 +16,7 @@ import { readMarkup, type MarkupElement } from './markup.ts';
 import type { ObjectModel } from './model.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference } from './raw-references.ts';
 import type { NameAt } from './values.ts';
-import type { TextDocument } from './xml.ts';
+import { attributeOf, childOf, childrenOf, sourceOf, type TextDocument, type XmlDocument } from './xml.ts';
 
 /** An Apex method a module imports, by the name of its class and its own, each with its place. */
 export interface ApexImport {
@@ -46,7 +46,6 @@ const NAMING_NOTHING: ReadonlySet<string> = new Set([
   '@salesforce/contentAssetUrl',
   '@salesforce/i18n',
   '@salesforce/messageChannel',
-  '@salesforce/resourceUrl',
   '@salesforce/site',
   '@salesforce/user',
   '@salesforce/userPermission',
@@ -57,6 +56,7 @@ const APEX = ['@salesforce/apex/', '@salesforce/apexContinuation/'];
 const SCHEMA = '@salesforce/schema/';
 const LABEL = '@salesforce/label/';
 const PERMISSION = '@salesforce/customPermission/';
+const RESOURCE = '@salesforce/resourceUrl/';
 
 /** The parts of a name between dots, each with its index in the text. */
 export function partsOf(text: string, start: number): { name: string; start: number }[] {
@@ -93,11 +93,11 @@ export function notRead(key: ComponentKey, file: string, at: NameAt, message: st
 
 /**
  * Reads the imports of a module of a Lightning web component. An import of a module of Salesforce that names a
- * component refers to it: an Apex method, an object, a field, also across relationships, a label and a custom
- * permission. An import of another component of the project (`c/name`) refers to that component. An import of a
- * module that names no component, of `lwc`, of a base module (`lightning/...`) or of a module of the same bundle
- * gives nothing. Any other module, a name that is not built like one and an import while the code runs are not read,
- * and a warning says so.
+ * component refers to it: an Apex method, an object, a field, also across relationships, a label, a custom
+ * permission and a static resource (decision record 0183). An import of another component of the project (`c/name`)
+ * refers to that component. An import of a module that names no component, of `lwc`, of a base module
+ * (`lightning/...`) or of a module of the same bundle gives nothing. Any other module, a name that is not built like
+ * one and an import while the code runs are not read, and a warning says so.
  */
 export function readLightningScript(key: ComponentKey, file: string, document: TextDocument): BundleFileReading {
   const { text } = document;
@@ -196,6 +196,20 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
           via: 'import',
         });
       }
+    } else if (specifier.startsWith(RESOURCE)) {
+      // The address of a static resource: Salesforce checks the name when it saves the component (decision record
+      // 0183). A file inside the resource is named after the address, in the code, which is not read.
+      const name = specifier.slice(RESOURCE.length);
+      if (!ONE_NAME.test(name)) {
+        issues.push(notRead(key, file, at, `${shown} names no static resource in a form that is known here.`));
+      } else {
+        references.push({
+          form: 'component',
+          type: 'StaticResource',
+          at: nameAt(name, start + RESOURCE.length),
+          via: 'import',
+        });
+      }
     } else if (specifier.startsWith('c/')) {
       const name = specifier.slice(2);
       if (!ONE_NAME.test(name)) {
@@ -221,6 +235,45 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
   }
   if (reading.stop !== null) issues.push(stopped(key, file, document, reading.stop.at, NOT_CLOSED[reading.stop.what]));
   return { references, apex, issues, whole: reading.stop === null };
+}
+
+/** The start of the `datasource` of a property that names an Apex class. */
+const APEX_SOURCE = 'apex://';
+
+/**
+ * Reads the file of metadata of a Lightning web component (decision record 0183). Of it only the `datasource` of each
+ * property of a target is read: `apex://Name` names the Apex class that gives the values the property can take in the
+ * Lightning App Builder, and refers to it (`via` `datasource`). A list of values names nothing. A class that is not
+ * built like a name is not read, and a warning says so. Nothing else of the file is read, such as the objects of a
+ * target or the type of a property.
+ */
+export function readLightningMeta(key: ComponentKey, file: string, document: XmlDocument): BundleFileReading {
+  const references: RawReference[] = [];
+  const issues: AnalysisIssue[] = [];
+  const configs = childOf(document.root, 'targetConfigs');
+  for (const config of configs === null ? [] : childrenOf(configs, 'targetConfig')) {
+    for (const property of childrenOf(config, 'property')) {
+      const source = attributeOf(property, 'datasource')?.value;
+      if (source === undefined) continue;
+      const { value } = source;
+      const from = value.length - value.trimStart().length;
+      if (!value.slice(from).toLowerCase().startsWith(APEX_SOURCE)) continue;
+      const name = value.slice(from + APEX_SOURCE.length).trimEnd();
+      const index = from + APEX_SOURCE.length;
+      // An empty name stands just after `apex://`, at the end of the value.
+      const offset = index < value.length ? sourceOf(source, index).start : sourceOf(source, index - 1, index).end;
+      const at = { name, ...placeOf(document, offset) };
+      if (ONE_NAME.test(name)) {
+        references.push({ form: 'component', type: 'ApexClass', at, via: 'datasource' });
+      } else {
+        const shown = `"${cut(value.trim(), LONGEST_TEXT_SHOWN)}"`;
+        issues.push(
+          notRead(key, file, at, `the data source ${shown} names no Apex class in a form that is known here.`),
+        );
+      }
+    }
+  }
+  return { references, apex: [], issues, whole: true };
 }
 
 /** How the markup of a kind of component writes the base components that name an object or a field. */

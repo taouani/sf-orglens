@@ -20,7 +20,9 @@ import {
   type ReferenceOrigin,
 } from '../core/references.ts';
 import type { AnalysedComponent, OriginWork, TextWork } from '../extraction/analysed.ts';
+import type { Resolution } from '../sources/resolve.ts';
 import type { Store } from './open.ts';
+import { writeResolution } from './resolution.ts';
 import type { SnapshotIssue } from './snapshots.ts';
 
 /**
@@ -107,6 +109,11 @@ export interface Analysis {
    * rows (`dependencies.ts`). The store keeps it as it is and does not read it.
    */
   readonly crossCheck?: Readonly<Record<string, JsonValue>> | null | undefined;
+  /**
+   * What the analysis resolved the files of the snapshot into, which a comparison reads instead of resolving them
+   * again (`resolution.ts`, decision record 0151). None where it is left out: a comparison resolves the files then.
+   */
+  readonly resolution?: Resolution | undefined;
 }
 
 export interface AnalysisWritten {
@@ -243,6 +250,7 @@ export function writeAnalysis(store: Store, snapshotId: number, analysis: Analys
       store.run('DELETE FROM snapshot_component WHERE snapshot_id = ?', snapshotId);
       store.run('DELETE FROM snapshot_origin_coverage WHERE snapshot_id = ?', snapshotId);
       store.run("DELETE FROM snapshot_issue WHERE snapshot_id = ? AND stage = 'analysis'", snapshotId);
+      store.run('DELETE FROM snapshot_resolution WHERE snapshot_id = ?', snapshotId);
       store.run('DELETE FROM snapshot_analysis WHERE snapshot_id = ?', snapshotId);
     }
 
@@ -444,6 +452,7 @@ export function writeAnalysis(store: Store, snapshotId: number, analysis: Analys
       JSON.stringify([...new Set(analysis.readInPart ?? [])].sort()),
       analysis.crossCheck === undefined || analysis.crossCheck === null ? null : JSON.stringify(analysis.crossCheck),
     );
+    if (analysis.resolution !== undefined) writeResolution(store, snapshotId, analysis.resolution);
 
     // Only an analysis that replaced another can leave a version that no snapshot holds.
     const versionsRemoved = replaced

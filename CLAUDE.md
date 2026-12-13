@@ -32,34 +32,43 @@ These rules come from the maintainer and apply to every phase.
   data is written for the purpose, or fetched from public repositories pinned by commit.
 - Never copy fixtures, recordings or code from the earlier private OrgLens prototypes into this repository.
 - No credentials anywhere: not in code, tests, fixtures, logs, workflow files or pull request text. Credentials for the
-  test org exist only as GitHub Actions secrets and are used only by the live-org workflow, which a maintainer starts
-  and which logs in once a week by itself. Its log is public: a step of it prints sentences of its own. They hold
-  numbers, codes, the kinds and resolutions of references, names of metadata types and of their elements, the names
-  of the user permissions of Salesforce that an entry of a profile, a permission set or a muting permission set names,
-  and names of the fixture project, among them the standard fields and objects the mock org of the tests writes into its
-  descriptions of the objects of the project. They hold no name of another component of the org, only how such a name is
-  built. They hold no message that OrgLens, a Salesforce library or Salesforce wrote, unless its whole text has a form
-  the step lists. Of a message in another form, only the words of a short list of everyday words are shown
-  (`packages/engine/test/live/public-log.ts` has the rule, decision record 0033 the reasons). No file of the org is kept
-  or uploaded.
+  test org, and for the Dev Hub that scratch orgs are created from (decision record 0147), exist only as GitHub Actions
+  secrets and are used only by the live-org workflow, which a maintainer starts and which logs in to both once a week by
+  itself. A step that logs in to one gets the secrets of that one only, and a step that creates a scratch org those of
+  the Dev Hub. The log of the workflow is public: a step of it prints sentences of its own. They hold numbers, codes,
+  the kinds and resolutions of references, names of metadata types and of their elements, the names of the user
+  permissions of Salesforce that an entry of a profile, a permission set or a muting permission set names, and names of
+  the fixture project, among them the standard fields and objects the mock org of the tests writes into its descriptions
+  of the objects of the project. A step of a public codebase on a scratch org names a component where every word of its
+  name stands in the files and the paths of the codebase (decision record 0182). They hold no name of another
+  component of the org, only how such a name is built. They hold no message that OrgLens, a Salesforce library or
+  Salesforce wrote, unless its whole text has a form the step lists. Of a message in another form, only the words of a
+  short list of everyday words are shown (`packages/engine/test/live/public-log.ts` has the rule, decision record 0033
+  the reasons). No file of the org is kept or uploaded.
 - The assistant publishes nothing to npm and moves no tag there. It has no account on npm and never holds a
   token for it. The packages are published by the workflow "Pre-release", started by hand on `main`, in the
   environment `npm-next` of GitHub, which waits for the maintainer's approval (decision record 0053). A run with
   "publish" on cannot be undone and is started only after the maintainer has said so for that version. The
   assistant never approves a job in that environment, never reviews a deployment that waits there and never
   changes the environment, also where the access it works with would let it.
-- The fixture project is the only thing that is ever deployed to an org, and only to the test org, by a tool of
-  the tests (`packages/engine/test/live/deploy-fixture.ts`). The tool changes one thing on the way: the made-up
-  user of the outbound message becomes the user it logs in as. In a step of its own it sends one more thing, and
-  nothing else: one flow of the project as a draft, so that the org holds an active version of it and a newer
-  one. A second tool sends five components of the project changed, and then the same five as the project holds
-  them, so that the org holds the project as before (`packages/engine/test/live/measure-dates.ts`, decision record
-  0106). It sends the other files of the class and of the bundle as they are, and of an object only the changed
-  parts. A third tool sends the same two deploys around a refresh of a snapshot of the test org, and only where the
-  org holds the five as the project does (`packages/engine/test/live/refresh-org.ts`, decision record 0133). A fourth
-  tool asks the test org to validate the deletes and the changes of type of the history of the project
-  (`fixtures/history`) without making them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision
-  record 0107): Salesforce checks such a deploy as it would one that is made, and makes nothing of it.
+- The fixture project is the only thing that is ever deployed to the test org, by a tool of the tests
+  (`packages/engine/test/live/deploy-fixture.ts`). The tool changes one thing on the way: the made-up user of
+  the outbound message becomes the user it logs in as. In a step of its own it sends one more thing, and nothing else:
+  one flow of the project as a draft, so that the org holds an active version of it and a newer one. A second tool
+  sends 26 components of the project changed, one of each type of the project that a refresh could take over or that
+  gives access, and two fields, and then the same as the project holds them, so that the org holds the project as
+  before (`packages/engine/test/live/measure-dates.ts`, decision records 0106, 0174 and 0176). It sends the other
+  files of each as they are, of an object only the changed parts, and the files of the labels and of the workflow
+  rules of one object whole. A third tool sends 23 of them, all but the permission sets and their group, in the same
+  two deploys around two refreshes and two whole snapshots of the test org, and only where the org holds those 23 as
+  the project does (`packages/engine/test/live/refresh-org.ts`, decision records 0133, 0176 and 0177). A fourth tool
+  asks the test org to validate the deletes and the changes of type of the history of the project (`fixtures/history`)
+  without making them (`checkOnly`, `packages/engine/test/live/validate-changes.ts`, decision record 0107): Salesforce
+  checks such a deploy as it would one that is made, and makes nothing of it. Besides the fixture project, only the
+  public codebases apex-recipes and nebula-logger are ever deployed to an org: each to a scratch org of its own, at the
+  commit and from the folders `fixtures/corpora.toml` names and without a change, by a tool that creates the org from
+  the Dev Hub with the definition the codebase holds for a scratch org, as it is, takes a snapshot of it and deletes it,
+  also after a failure (`packages/engine/test/live/deploy-codebase.ts`, decision records 0147 and 0182).
 - OrgLens reads metadata only. Nothing here may query record data. One thing is outside the code of OrgLens: when the
   Salesforce library renews an expired login, it asks the org about the org itself. Decision record 0031 names those
   requests, and a test pins them. Through the Tooling API the engine queries three objects:
@@ -67,12 +76,18 @@ These rules come from the maintainer and apply to every phase.
   and the latest version of each flow, and `Flow`, which names every version of a flow (`sources/dependency-api.ts`,
   decision records 0067 and 0078). A test holds every query against them. Through the REST API the engine asks for the
   description of each object a snapshot holds a file of (`sources/describe.ts`, decision record 0085), which says what
-  the object holds and no value of a record. A test holds every address the engine asks for. A tool of the tests asks
+  the object holds and no value of a record, and once for the list of the objects of the org (decision record 0168),
+  which names them and holds no record. A test holds every address the engine asks for. A tool of the tests asks
   the test org for more of the same kind (`packages/engine/test/live/probe-org.ts`). The objects it reads describe
   metadata. The same tool asks the Metadata API for one flow of the fixture project by the numbers of its versions,
   and keeps no file. Another tool retrieves the profiles, permission sets, their groups and the muting permission
   sets of the test org, alone and with every component they can give access to
-  (`packages/engine/test/live/measure-access.ts`, decision record 0105), and keeps no file either.
+  (`packages/engine/test/live/measure-access.ts`, decision record 0105), and keeps no file either. To create a scratch
+  org, the Salesforce library writes a record `ScratchOrgInfo` in the Dev Hub and reads it by its id until the org is
+  ready, asks the Dev Hub and the scratch org about the org itself, asks the scratch org whether it is a Dev Hub, deploys
+  the settings of the definition to it and sets the counter of each `SourceMember` it holds to 0. To delete it, the tool
+  reads the record `ActiveScratchOrg` of its user in the Dev Hub and deletes it. Decision record 0182 names each
+  request. No record of an object of a codebase is read.
 
 ## Architecture
 
@@ -120,13 +135,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   knows nothing of a parser, and frees the tree. Its grammar is loaded once in a process, by the analysis of a
   snapshot that holds a class or a trigger, and by nothing else. A class or a trigger that does not parse, or whose
   file holds more than the one it declares, is the error `APEX_MALFORMED` of its component, at the first place the
-  parser cannot read. Before that, three forms of Apex the grammar does not read are repaired where the parser fails,
+  parser cannot read. Before that, four forms of Apex the grammar does not read are repaired where the parser fails,
   `boolean.` in small letters, `WITH USER_MODE` or `SYSTEM_MODE` in a search, which the search keeps as its `mode`,
-  and brackets around the target of an assignment, without moving a character, and the text is parsed again; the
-  text of a node is read as written (`repaired` and `textOf`, decision record 0139). A fault of the reader is
-  `ANALYSIS_FAILED`. The tests hold the reader against a second parser, `@apexdevtools/apex-parser`, ported to the
-  same model (`test/helpers/apex-parser-adapter.ts`). No code of the engine imports it, and the tools of the layer
-  rules refuse it there.
+  brackets around the target of an assignment, and `Trigger.` at the start of a statement, without moving a
+  character, and the text is parsed again; the text of a node is read as written (`repaired` and `textOf`, decision
+  records 0139 and 0155). A fault of the reader is `ANALYSIS_FAILED`. The tests hold the reader against a second
+  parser, `@apexdevtools/apex-parser`, ported to the same model (`test/helpers/apex-parser-adapter.ts`). No code of
+  the engine imports it, and the tools of the layer rules refuse it there.
 - A class or a trigger is a component, and each of its members is a component below it: a method, a constructor, a
   property, a member variable, the static and the instance initialisers, and an inner class with its own members
   (`extraction/apex.ts`, decision record 0084). The key of a method holds its signature, with each type as written,
@@ -141,10 +156,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the variables and properties of classes, the tokens of objects and fields, and the objects DML writes, with `op`.
   A name is a local or a parameter, then a member of its class, of a class it extends or around it, then a class,
   then an object. Each name of an object or a field is checked against the files and the descriptions of the snapshot
-  (`extraction/apex-schema.ts`): one that a file or a description defines, or an object every org has, keeps the tier
-  of its syntax, and any other is `probable`, also a field of the short lists of the model. A field that an object the
-  org described lacks is `unresolved`, with `FIELD_NOT_DESCRIBED`. A `__r` name nothing defines is guessed as its
-  lookup, with `RELATIONSHIP_GUESSED`, and a name the code uses as a list is a child relationship that is not
+  (`extraction/apex-schema.ts`): one that a file or a description defines, or an object every org has or the org lists
+  by a custom name, keeps the tier of its syntax, and any other is `probable`, also a field of the short lists of the
+  model and an object only the list knows by a name without a suffix. A field that an object the org described lacks is
+  `unresolved`, with `FIELD_NOT_DESCRIBED`. A `__r` name nothing defines is guessed as its lookup, with
+  `RELATIONSHIP_GUESSED`, and a name the code uses as a list is a child relationship that is not
   followed. A relationship of no known end and DML on records of no known object leave `PATH_NOT_FOLLOWED`. A query
   in brackets reads its object and every field it names, also in a subquery through a child relationship, which refers
   to the lookup field behind it, and a search reads the objects it returns and their fields (decision record 0088),
@@ -154,30 +170,72 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and is `probable` to each override that the class of the value can reach and wherever the types do not tell the
   methods apart. A `new` of a class calls the constructor its arguments choose, or the class where it declares none,
   a call into a class whose code is not read refers to the class with `attrs.method`, and a value of an enum that the
-  code names reads the enum (decision record 0089). A variable or a constant that code reads or sets through a class
-  whose code is not read reads or writes the class, `Label.Name`, `Label.ns.Name` and `Page.Name` refer to the custom
-  label and the Visualforce page, with the `via` `token`, unless code of the name `Label` or `Page` hides the namespace,
-  and the file of a lookup field says where it leads only where it names the object or is a hierarchy field: otherwise
-  the description of the org does, and the short lists only where it does not name the relationship (decision record
-  0136). A text that a query or a search of `Database` or `Search` runs,
+  code names reads the enum (decision record 0089). A call by the name of a class of the snapshot of a method it does
+  not declare with that name and number of arguments refers to the class with `attrs.method` too, where the code can
+  name it so and is not of it (decision record 0143). Such a call of the class's own code, one on a value of a class of
+  the snapshot or with nothing in front, and a `new`, `this(...)` or `super(...)` that no constructor the class declares
+  fits by the number of arguments, is an `unresolved` reference, `probable`, with the class, the method and the number
+  of arguments in `attrs.class`, `attrs.method` and `attrs.arguments`, where no method every value, every exception or
+  an enum has can run for it (`missing`) and the class is of the namespace of the code. A type written with `System.` is
+  never a class of the snapshot (decision record 0152). Where something the snapshot does not hold can give the class
+  the method, a class that the class or one it extends extends, but `Exception`, or for an abstract class or an
+  interface an interface too, the reference has `attrs.outside`, and a `new` or a `super(...)` of a class that declares
+  no constructor, with more arguments than such a class takes, none or two for what may be an exception, is kept too
+  (decision record 0153). A variable or a constant that code reads or sets through a class whose
+  code is not read reads or writes the class, `Label.Name`, `Label.ns.Name` and `Page.Name` refer to the custom label
+  and the Visualforce page, with the `via` `token`, unless code of the name `Label` or `Page` hides the namespace, and
+  the file of a lookup field says where it leads only where it names the object or is a hierarchy field: otherwise the
+  description of the org does, and the short lists only where it does not name the relationship (decision record 0136).
+  A `new` of `DataWeaveScriptResource.Name` refers to the DataWeave resource, with the `via` `new`, and
+  `Object__Share.RowCause.Reason__c` to the sharing reason `Object__c.Reason__c`, with the `via` `token` (decision record
+  0183).
+  A text that a query or a search of `Database` or `Search` runs,
   that `get`, `put` or `getSObject` of a record, the map of fields of a describe, `Schema.getGlobalDescribe()` or
   `Type.forName` is given, names what it holds, with the `via` `text`, at `probable` at most (decision record 0090).
+  DML on records whose object only such a text names, as those of `Database.query` or of `getSObject` with a text,
+  writes the object `probable` at most too, unless the code names the object in the declared type of what holds them,
+  in a cast or in the other way of a condition (decision record 0157).
   The resolver follows how a member builds the text, with its constants and the texts that methods of the snapshot
-  give back, and puts each name where its characters stand in the code. A part that is not known is a `possible`
+  give back, and puts each name where its characters stand in the code. `String.join` reads the items of a list or a
+  set of texts that the code writes out at the call, of a constant of a class that no code of the snapshot changes or
+  hands on, and of one that a member declares with a value and only fills in with `add` and `addAll` or gives another
+  with `=` (`listsLetGo`); the names of an item that the member does not write as a literal stand where the joined text
+  enters another (`loosened` and `placed`, decision record 0180). A part that is not known is a `possible`
   reference to its object, or a `PATH_NOT_FOLLOWED` that says what is not known. What a method of the snapshot does
   with a text it is handed as a `String` is read again at each call of it, with the text the call gives, and the
-  call reports the names its own characters make (decision record 0091). A method that only calls of the snapshot
-  reach, and no call on a value of no known class can reach, says nothing of such a parameter, but still of what it
-  does not know itself; a method that calls itself, also through others, keeps what it says. `get` of a map that a
-  variable of a class keeps, where its value or code of the snapshot that assigns to it is
+  call reports the names its own characters make (decision record 0091). A method that only calls of the snapshot reach,
+  and no call on a value of no known class can reach, says nothing of such a parameter, but still of what it does not
+  know itself; a method that calls itself, also through others, keeps what it says. A call on a value reaches no static
+  method, a call of no known class reaches a private one only from code of the same outermost class, unless it is
+  `@TestVisible`, and a value of a type the resolver does not find is of a class of the snapshot only where one extends
+  or implements a type of that name or has that name (decision record 0156). A text that a method makes or gives back
+  in a way of a condition on a `String` parameter it never assigns, `==` or `!=` with a literal text or a constant of
+  literal texts, `equals`, `equalsIgnoreCase` or a `when` of a `switch`, remembers the condition, a text is not built of
+  values whose conditions rule each other out, and a call reads such a text unless an argument that is every text it
+  can be, a literal text, `null` or such a constant, rules the conditions out. A variable never does, since it can be
+  `null` or a text a loop builds, and a `catch` runs under the conditions around its `try` (decision record 0170). A
+  `Boolean` parameter the method never assigns is such a parameter too: a condition of it alone, or of `==` or `!=` with
+  `true`, `false` or a constant of one, says whether it is `true`, and a call that gives `true`, `false`, `null` or such
+  a constant chooses the ways of what the method gives back and, where the method has a `String` parameter, of what it
+  does with it, in whose text the flag stands as a part that is not known. A call into a method of a group that calls
+  each other rules out no way of it (decision record 0173).
+  `get` of a map that a variable of a class keeps, where its value or code of the snapshot that assigns to it is
   `Schema.getGlobalDescribe()`, names an object that is not followed: a `PATH_NOT_FOLLOWED` with `details.endsAt`
   `object` and `details.keptIn`, the key of the variable, stands where the text stands (decision record 0112). A
   constant that holds the map is the map itself. A field of a record of a custom metadata type that holds a text by
   its file gives the texts the records of the snapshot hold, of the records the code names with `getInstance` or
   `getAll().get` or of every one, at the place where the code reads the field, and a field set the code names, by a
-  text or a token, reads the fields it shows there (decision record 0092). Each name in a text says in `attrs.step`
+  text or a token, reads the fields it shows there (decision record 0092). Where the code reads the field on a local
+  variable, a parameter or the variable of a loop that it never assigns again and whose fields it does not set, each
+  text is made under the condition that the variable holds a record that holds it, so the texts of two fields read on
+  one variable go together only as one record holds them. A call drops such a condition on a variable of the method it
+  calls and keeps one on the caller's, and a variable declared before a loop drops those on the variables of the loop
+  (decision record 0171). Each name in a text says in `attrs.step`
   which step of decision record 0012 found it, `written`, `metadata` or `built`, a `PATH_NOT_FOLLOWED` that a text
   leads to has `details.via` `text`, and the coverage of `parser:apex` counts both (`texts`, decision record 0093).
+  A name that `get` of a record reads is no field where it is an alias of the select list of a query in brackets that
+  gives records of the object, in the code of the snapshot, and no file, description or short list knows a field of
+  that name: it gives nothing (`isAlias`, decision record 0140).
   `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check misses from them is an error
   (decision record 0101).
 - A class keeps the keyword of sharing it declares, or `none`, as `attrs.sharing`, also an inner class, which does not
@@ -195,8 +253,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   engine that are no parsers: `extraction/javascript.ts` reads what a module imports, stepping over comments, strings,
   templates and regular expressions, and `extraction/markup.ts` the elements of a template with their attributes. An
   import of an Apex method calls it, the `@AuraEnabled` one of its name where some are, an import of an object, a field,
-  also across relationships, a label, a custom permission and a component of the project (`c/name`) refers to it, with
-  the origin `parser:javascript` and the `via` `import`. A tag `<c-name>` refers to the component (`tag`), and the
+  also across relationships, a label, a custom permission, a static resource and a component of the project (`c/name`)
+  refers to it, with the origin `parser:javascript` and the `via` `import`. Of the file of metadata only the attribute
+  `datasource` of a property is read: `apex://Name` refers to the class, with the origin `parser:xml` and the `via`
+  `datasource` (`readLightningMeta`, decision record 0183). A tag `<c-name>` refers to the component (`tag`), and the
   literal `object-api-name` of a base component and `field-name` of an input or an output field in a form refer to the
   object and the field, `probable` (`attribute`), with the origin `parser:markup`. A module or a tag of a form not known
   is `NAME_NOT_READ`, a file a reader cannot read to its end `FILE_NOT_READ`, and the files below `__tests__` are not
@@ -275,8 +335,24 @@ packages/cli   the `orglens` binary                            imports only `@sf
   Where the retrieve holds a flow without its definition, `FLOW_ACCESS_UNKNOWN` names the profiles that came back and
   the flows, and counts for an answer as `ACCESS_INCOMPLETE` does, for what refers to a component only where it holds
   a flow the warning names (decision record 0129).
-  The note `ACCESS_RETRIEVED` says what was asked for and how long it took, and is written last: a snapshot that
-  holds it does not make the retrieve again, and one that is continued without it does.
+  After it, every translation the org lists, of the types of `RETRIEVE_DEPENDENT_TYPES` that are no part of another,
+  is retrieved again in retrieves of its own, with what a translation can translate that the chunks brought
+  (`TRANSLATED_TYPES`) and the definitions of flows, in halves and with a count of failures of their own, since an org
+  hands out a translation with only the entries of what else its retrieve asks for (decision record 0161). What comes
+  back of a translation replaces what its chunk gave, also the file of the translation of a field its chunk gave and
+  the retrieve did not, unless the component a translation of one component (`Name-language`) translates did not come
+  back with it or a file of it could not be read. `TRANSLATIONS_INCOMPLETE` names each translation the snapshot holds
+  that did not come back so, with its type in `details.types`. It counts for no answer.
+  After them, where the snapshot holds a profile, every setting of a profile the org lists (`ProfilePasswordPolicy` and
+  `ProfileSessionSetting`, `PROFILE_SETTING_TYPES`) is retrieved again in retrieves of its own with every profile the
+  snapshot holds then, and nothing else, in halves and with a count of failures of their own, since an org hands out such a
+  setting otherwise from a chunk that holds no profile, as runs 45 and 65 of "Live org" showed (decision record 0178).
+  What comes back of a setting replaces what its chunk gave, and `PROFILE_SETTINGS_INCOMPLETE` names each one that did
+  not come back. It counts for no answer.
+  The note `ACCESS_RETRIEVED` says what was asked for, how many translations and settings came back, and how long it
+  took, and is written last: a snapshot that holds it does not make the retrieves again, and one that is continued
+  without it does. A refresh that took the four types over asks only for the translations and the settings of the
+  profiles, keeps the `FLOW_ACCESS_UNKNOWN` of the snapshot before, and its note says so (decision record 0177).
 - `orglens access <component>` answers who is given access to a component in one snapshot (`api/access.ts`,
   `engines/access.ts`, decision record 0131), from the store: the profiles and the permission sets whose references
   `grants` name it, each permission set group that holds such a set, and what the muting permission sets of the group
@@ -312,12 +388,22 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `resourcesOf` says what each resource holds: a record of an object, something that holds no record, or something of
   which that is not known, and then a path from it is not followed and a warning says so, unless only `Id` stands after
   it, which gives no reference anyway (decision record 0082). An element of a kind the reader does not know is kept,
-  with a warning and its names as `probable`. The analysis has a row of its own for flows (`parser:flow`). A row of the
+  with a warning and its names as `probable`. A text that a condition compares `RecordType.DeveloperName` of a record
+  with names the record type, also behind a relationship that says the kind of record it is taken as, such as
+  `What:Account` (decision record 0158). The analysis has a row of its own for flows (`parser:flow`). A row of the
   Dependency API from a flow is compared where it is from the version the snapshot holds, and counted otherwise
   (decision records 0067 and 0078). An Apex action calls the invocable method of its class beside the class, a parameter
   of it writes or reads the invocable variable of its name (`parameter`), and a name after a result the action stores is
   followed from the object the result holds, where the analysis of Apex knows the class (`extraction/invocable.ts`,
-  decision record 0102).
+  decision record 0102). An action of the type `outboundMessage`, `quickAction`, `component`, `lwcComponent` or
+  `generatePromptResponse` refers to what it runs, as an email alert does: an outbound message and a quick action of an
+  object by `Object.Name`, a global quick action and a prompt template by their names, an Aura or a Lightning web
+  component by `c:name`, and one of another namespace, or of none, is `NAME_NOT_READ` (`STARTS`, decision record
+  0164). The name of a screen action is a resource of its flow, which holds what the flow it runs gives back, of no
+  known object, and so are its first 60 characters where it is longer, as other elements of a flow of a large org held
+  it (decision record 0166). A flow whose file holds no element and no status, only settings, as Salesforce hands
+  out a flow of a managed package that does not show its content, is not analysed, with the warning `FLOW_NO_CONTENT`
+  (`holdsNoContent`, decision record 0144).
 - A file of workflow rules is read by `extraction/workflows.ts` (decision record 0063). The file is a component
   with the name of its object, and so is each rule, field update, email alert, outbound message and task in it,
   under the name Salesforce gives it (`WorkflowRule:Invoice__c.Mark_Overdue`). The file contains them, as an object
@@ -333,27 +419,45 @@ packages/cli   the `orglens` binary                            imports only `@sf
   measured, so a pair to one of them without a row is counted with a reason, and not listed. An impact answer
   follows the reference as any other: an answer about such a page holds the object and, behind it, what refers to
   the object.
+- An application is read by `extraction/applications.ts` (decision record 0160). It refers, `confirmed`, with the
+  origin `parser:xml`, to the page or component each override of an action assigns, of every user or of a profile, as
+  an object does, and to the object and the record type the override is for (`action-override`), to its utility bar
+  (`utility-bar`), to its logo, an asset or a document (`logo`), to each tab it shows, opens first or opens records in
+  (`tab`), and to the field by which a console opens a record of a tab under another (`console-field`). An override of
+  the home page names no object, one that assigns no page gives nothing, and a standard tab gives nothing. The profile
+  of an override is no reference, so that a walk does not go through it: its references keep it in `attrs.profile`.
+  The settings of a console of the older kind are not read, with a warning. `CustomApplication` is in `analysis.types`
+  and of the logic tier. An answer about a page an application assigns holds the application. A pair the Dependency API
+  reports from an object to a page that an application assigns to it is counted apart (`byApplication`).
 - A record type and a field set are read by `extraction/objects.ts`, and a record of a custom metadata type by
   `extraction/custom-metadata.ts` (decision record 0065). A record refers to its type, to each field it gives a
   value, and to what the value of a relationship names: an object, a field, whose object is the value of the field
   that controls the relationship, or a record of another type. A text is a field only where it is exactly
   `Object.Field`, or the name of a field of an object the same record names in a relationship, and a file defines
   that field: then it is `probable`. A field without a value gives nothing, though Salesforce writes one for every
-  field a record leaves out. Of these, the Dependency API reports the type of a record and the custom fields of a
-  field set.
+  field a record leaves out. A value that can be a name, of a field that no file the snapshot read defines, is the
+  warning `NAME_NOT_READ`, and a value the file gives a type that is no text, such as `xsd:boolean`, names nothing
+  (decision record 0158). Of these,
+  the Dependency API reports the type of a record and the custom fields of a field set.
 - An email template, a report type and a quick action are read by `extraction/email-templates.ts`,
   `extraction/report-types.ts` and `extraction/quick-actions.ts` (decision record 0077). The body of a template is
   a file of its own and no XML, and is read as text (`readText`). Its merge fields are written in the form of its
   kind, classic `{!Object.Field}`, Lightning `{{{Name.Field}}}` (and `{!Name.Field}`) or Visualforce
-  `{!relatedTo.Field}`, and the kind says what their first name is. A merge field `{!...}` that holds more than a
-  name is read as a formula. A report type refers to its object, to the lookup field behind each child relationship
+  `{!relatedTo.Field}`, and the kind says what their first name is. A field alone after the recipient of a Lightning
+  template is read on each of a contact, a lead and a user that a file or a description defines it on, `possible`,
+  and stays `PATH_NOT_FOLLOWED` where none does or one may have it unseen (`fieldOn` of the model, decision record
+  0167). A merge field `{!...}` that holds more than a name is read as a formula. A report type refers to its object, to the lookup field behind each child relationship
   it joins (`childRelationship` of the model) and to each field it lists. A quick action refers to the object and
   the record type it creates records of, writes the fields it sets and those its layout lets the user type in,
   reads the names in the formula of a value, which start with the object the action runs on, and the fields its
-  layout shows, and names the template it starts with and what it opens. The Dependency API of the test org reports
+  layout shows, and names the template it starts with, what it opens and the static resource of its icon (`icon`,
+  decision record 0166). The Dependency API of the test org reports
   the custom fields of a template and the object they are of, of a quick action the object it creates records of
   and the field `targetParentField`, and of a report type nothing: a pair of a report type or a quick action that no
-  row reports is counted with a reason, and not listed. `EmailFolder` is outside the logic tier.
+  row reports is counted with a reason, and not listed. `EmailFolder` is outside the logic tier. The body of a
+  Visualforce template is read as markup too: a tag `<c:Name>` refers to the Visualforce component `Name`
+  (`ApexComponent`, `tag`), a tag of a namespace of Salesforce gives nothing, and one of another namespace is
+  `NAME_NOT_READ` (decision record 0163). A Visualforce component itself is not read.
 - A name alone that fits an object and more, such as `Invoice__c`, which the file of its workflow rules has too,
   means the object in an impact question, and the answer names the others (`sameName`, decision record 0064). A
   name that fits a flow and the definition an org lists under its name, and nothing else, means the flow (decision
@@ -365,7 +469,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   A Git source is read, and its snapshot analysed, with the layout of files its own project file asks for, which
   the snapshot keeps. The project of the folder a command runs in plays no part. A Git source is read at another
   commit with `orglens snapshot <source> --ref <commit>`, as a snapshot like any other (decision record 0118), and a
-  test holds each commit of `fixtures/history` against `changes` of key v4 (`compare-history.test.ts`).
+  test holds each commit of `fixtures/history` against `changes` of key v5 (`compare-history.test.ts`).
   An analysis that fails as a whole never loses the snapshot.
 - An impact question is answered by `engines/impact.ts` through the interface `SnapshotGraph` of the store
   (`api/impact.ts`, decision record 0044). The walk goes level by level, with one question to the store per
@@ -395,15 +499,25 @@ packages/cli   the `orglens` binary                            imports only `@sf
   (`judgeChain`), the strongest of every way its level found it by (`ways` of the walk), and a class, a flow or a
   constructor also the strongest of the part it is listed with and of what it holds of its depth or nearer. What the
   start holds besides the component, the flow of an element or the constructors of an initialiser, still works. Each
-  line has a test, and a test holds every verdict of key v4 against the references of the key. A change of type is of
-  a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`. Between two commits, a
-  removed component is judged on its delete, and a field whose type changed on that change, with the type of the first
-  commit (`api/changes.ts`, decision record 0123), and `counts.verdicts` adds up the verdicts of the answers. A result
-  that the second commit removes as well is `reached`, and so is one it changes so that nothing of it names a removed
-  field or object any more (`SecondCommit` of `engines/rules.ts`). Any other is judged as the rules say.
+  line has a test, and a test holds every verdict of key v5, or its `alone`, against the references of the key. A change
+  of type is of a field, to a type of `FIELD_TYPES` it does not have, or the error is `CHANGE_INVALID`. Between two
+  commits, a removed component is judged on its delete, and a field whose type changed on that change, with the type of
+  the first commit (`api/changes.ts`, decision record 0123), and `counts.verdicts` adds up the verdicts of the answers.
+  A result that the second commit removes as well is `reached`, and so is one it changes so that nothing of it names a
+  removed field or object any more (`SecondCommit` of `engines/rules.ts`). Of a method, a constructor, a variable or a
+  property that the second commit takes away from a class it keeps, a result is judged by the rules where the second
+  commit still calls it by the class or as a call the class does not declare (decision records 0143 and 0152), `reached`
+  where it names a member of the class of the same kind and name in its place, or is of Apex and changes so that no
+  reference shows a call of the method, and `unknown` where the class can have the method from what the snapshot does
+  not hold (`attrs.outside` of the call). A changed result of Apex of a removed variable or property is `reached` where
+  no file of it in the second snapshot holds the name as a word, and `unknown` where one does (`memberNaming` of
+  `api/changes.ts`, decision record 0153). Any other is judged as the rules say.
   `--fail-on refused|breaks|unknown` ends the command with `3` where a result has that verdict or a stronger one,
   before any `5`, and the JSON stays as it is. A test holds the rules against what the test org said of the validations
-  of the history in run 39 of "Live org" (`rules-validations.test.ts`, decision record 0124): no line contradicts it.
+  of the history in runs 39, 51 and 55 of "Live org" (`rules-validations.test.ts`, decision records 0124 and 0162 to
+  0164): no line contradicts it. An application refuses the delete of the Lightning page it assigns, and lets a tab it
+  shows go. A Visualforce email template refuses the delete of the component it holds, and a flow that sends an
+  outbound message breaks when the message is deleted.
 - A flow runs its elements, so an impact answer takes the two together (decision record 0066). An element that is
   found brings its flow, a result of the same depth with the reference of that element, unless the flow was found
   nearer, and the walk goes on from the flow. An element that is asked about brings its flow into the start of what
@@ -453,18 +567,29 @@ packages/cli   the `orglens` binary                            imports only `@sf
   ends, their kind and `op`, read only for versions that differ, and compared only where both sides were analysed by
   one version of the engine. A reference on one side only is listed, and does not make a component changed.
   `orglens compare <first> [second]` (`api/compare.ts`, decision record 0115) holds the second snapshot against the
-  first. A side named alone is held against the source it `tracks` or is a sandbox of, which the command line finds. A
-  component that one side defines and the other may lack only because it did not read it (listed and not handed out,
-  under the listed name or a name it comes back with, of a type not listed or read, of a type errors of that side's
-  reading name, or anything where that side has errors of its reading that name no type) is `notRead`, not `added`
-  or `removed`. It ends with `5` where a snapshot is partial, files or components of it cannot be placed, or a
-  compared analysis had errors other than `REFERENCE_MISSED`, and with `0` otherwise, whether or not the two differ.
+  first. The components of a side are those its analysis resolved its files into, which the analysis keeps
+  (`store/resolution.ts`, decision record 0151), where this version of OrgLens made it, and its files are resolved
+  again otherwise. A side named alone is held against the source it `tracks` or is a sandbox of, which the command
+  line finds. A component that one side defines and the other may lack only because it did not read it (listed and
+  not handed out, under the listed name or a name it comes back with, of a type not listed or read, of a type errors
+  of that side's reading name, or anything where that side has errors of its reading that name no type) is `notRead`,
+  not `added` or `removed`. It ends with `5` where a snapshot is partial, files or components of it cannot be placed,
+  or a compared analysis had errors other than `REFERENCE_MISSED`, and with `0` otherwise, whether or not the two
+  differ. Where a side is a snapshot of an org, `retrieveDependent` counts the components of each type of
+  `RETRIEVE_DEPENDENT_TYPES` (`sources/chunks.ts`), the translations, that are changed, and of
+  `RETRIEVE_DEPENDENT_PARTS`, the translation of a field, also added or removed: as far as is known, an org hands out a
+  translation with only the entries of what else its retrieve asks for, so such a difference may come from the chunks
+  alone, and the text says so (decision record 0154). It counts only the types of which a side may hold a translation
+  as its chunk gave it: every type for a snapshot of an org that holds a translation and whose note `ACCESS_RETRIEVED`
+  does not count the translations, as an earlier version wrote it, or that has no such note, and the types
+  `TRANSLATIONS_INCOMPLETE` names, with the translation of a field where it names that of an object (decision record
+  0161).
   `orglens impact --base <commit> --head <commit>` (`api/changes.ts`, decision record 0120) takes a snapshot of a Git
   source at each commit, the base commit first, compares them, and asks what refers to each change as `impact` asks it
   for one component: each component added, removed or changed that differs itself, whole, and each member or element
   in its `parts`, but not a component that differs only through its parts. A removed one is asked in the first
   snapshot, any other in the second, or with `--in` in the latest snapshot of another source where that holds it. The
-  test of the history holds the changes of each commit against `changes` of key v4. `--markdown` writes the answer
+  test of the history holds the changes of each commit against `changes` of key v5. `--markdown` writes the answer
   also into a file, as a comment for a pull request of at most 60,000 characters (decision record 0121), and
   `docs/ci.md` has a workflow of GitHub Actions that posts it. It is not a workflow of this repository:
   `ci-workflow.test.ts` reads its block, and the package smoke test runs its steps with the packed build.
@@ -487,15 +612,45 @@ packages/cli   the `orglens` binary                            imports only `@sf
   warning, which bears on an answer that holds its target, or for `--outgoing` its component (`missedTo`,
   `engines/warnings.ts`). A pair from a page to a field or an object, or from an Aura component to a field, that the
   analysis lacks is what an expression names, which is not read: it is counted in `notRead` and is no issue. A pair to
-  the object `AggregateResult`, the type of the rows of a query with an aggregate function, which holds no metadata, is
-  counted in `noMetadata` and is no issue either (decision record 0110).
+  the object `AggregateResult`, the type of the rows of a query with an aggregate function, or to the object `Name`, of
+  the record that a relationship of several objects such as `Owner` leads to, which hold no metadata, is counted in
+  `noMetadata` and is no issue either (decision records 0110 and 0166). A pair from a flow to an object that the
+  analysis lacks, where the flow refers to a lookup or master-detail field whose file says that it leads to the object,
+  is counted in `throughLookup` and is no issue: an answer about the object holds the flow behind the field (decision
+  record 0159). A pair from an object to a page or a component that the analysis lacks, where an application of the
+  snapshot refers to both in its overrides of actions, is counted in `byApplication` and is no issue: an answer about
+  the page holds the application (decision record 0160). A pair from a class or a trigger to a field of an object that
+  the analysis lacks, where Salesforce reports a pair from it to `AggregateResult` and the analysis has from it a query
+  of the object, of a lookup field of it that leads to another object and of a field of the same name of that object, is
+  counted in `ofAggregate` and is no issue: Salesforce reports such a field of the object of a query with an aggregate
+  function that reads a field of that name through the lookup, as run 58 showed (decision record 0172). A pair from a
+  class or a trigger to an object that the analysis lacks, where the analysis of it left a `PATH_NOT_FOLLOWED` that names
+  a relationship and not a text, is counted in `notFollowed` and is a warning `REFERENCE_MISSED`, not an error: the
+  object can be the one at the end of the relationship, as run 69 showed (`relationshipsNotFollowed`, decision record
+  0183). A pair from an application to a tab has the reason
+  `application-tab`, as the test org reported none in run 48.
   A pair the API does not report, as the test org showed, gets a reason and is not listed (`notReported`). An
   answer that Salesforce cut off can hold fewer rows than the limit, so the query for every row never stands for the
   org: the rows are always asked for per type, then whatever is of another type, and each type that shows there by name.
   An answer that holds half the limit or more is asked for in parts. An answer of fewer rows, of which every page came,
   is held against every row the reading holds in the end: a row of its query that another query gave and it lacks shows
-  that it was cut off (decision record 0069). The reading is `whole` only where no answer shows that a row is missing.
-  It never fails a snapshot and never makes it partial: an org that does not answer leaves a warning.
+  that it was cut off (decision record 0069). A type near the limit is asked for per pair of types only with the types
+  of target that rows of that type showed (issue 79). The reading is `whole` only where no answer shows that a row is
+  missing, and it keeps which of its types it read to the end and which components and types an answer put in doubt
+  (`scope`, `snapshot_dependency_reading.scope`), and each query it counts as cut off, failed or not proven, with why,
+  what its condition names and the numbers of its answer, and no id (`cuts`, `snapshot_dependency_reading.cuts`,
+  decision record 0184). A row that the org gave to a query whose condition on the type of the target leaves it out is
+  filtered by another type than it writes, as rows from classes to `User` and other objects of the setup appear to be:
+  the query that names the type the row writes is not held against it, every other query is, and the reading counts
+  such rows per type (`notAsWritten`, `snapshot_dependency_reading.not_as_written`, decision record 0185). A refresh
+  keeps the rows of each component it took over whose type and itself the reading of the snapshot before read whole,
+  where every row of that type there is from a component the org listed with it and every row of the component is to a
+  standard object or to an id the org lists now as then (`keptDependencies` of `api/refresh.ts`), asks for every type
+  as a whole snapshot does, and where the rows of such a type are near the limit, per group of the components it does not keep and the first one it keeps that has rows,
+  whose rows have to come again, and then for the components the org does not list. It holds the rows it keeps against
+  the answers as one more answer, and keeps nothing where the org answers no query, with an empty scope. The note `CROSS_CHECK_KEPT` says what it kept, or why nothing
+  (decision record 0179). The reading never fails a snapshot and never makes it partial: an org that does not answer
+  leaves a warning.
 - A snapshot of an org asks the org to describe each object it holds a file of, after the cross-check and also without
   it (decision records 0080, 0085 and 0086). The objects are the components of the type `CustomObject` that came back,
   by the name the org listed them with, or the one they came back with where the org did not list them. A refusal that
@@ -504,7 +659,16 @@ packages/cli   the `orglens` binary                            imports only `@sf
   snapshot (`store/descriptions.ts`), so that an analysis can check a name against the org without the org. An object
   the org does not know, or does not describe, leaves the warning `DESCRIPTIONS_PARTIAL`, and never fails the snapshot
   or makes it partial. The resolver of Apex reads the descriptions (decision record 0087). An object the org did not
-  describe is checked as in a repository.
+  describe is checked as in a repository. The other readers walk a relationship that the description of its object
+  names with one object to that object, where no file says where it leads, and by the files and the short lists
+  otherwise (`describedModel`, decision record 0141). After the descriptions the snapshot asks the org once for the
+  list of its objects and keeps their names (`listObjects`, `snapshot_object_list`, decision records 0168 and 0169):
+  every reader takes a name on it for an object the org has, also where the snapshot holds no file of it
+  (`ModelInput.listed`), but `AggregateResult` and `Name`, which hold no metadata (`NO_METADATA_OBJECTS`, decision
+  record 0172). Salesforce has classes of some names an org lists, such as `Site`, so in Apex a name without a
+  suffix that only the list knows is `probable`, and a call of a method on it gives nothing (`listedOnly`). A name the
+  list lacks is as it was, and the list names no relationship. An org that gives no list leaves the warning
+  `OBJECT_LIST_NOT_READ`.
 - A snapshot of an org reads every type and is judged over the logic tier (decision records 0038, 0046 and 0068).
   The tier is a list of names of the Metadata API in `core/tiers.ts`, and a type is of it by its own name. Every
   type an analyser reads is on it: a type joins in the pull request that analyses it, and a test fails until it
@@ -526,12 +690,17 @@ packages/cli   the `orglens` binary                            imports only `@sf
   components the org lists that come back under one name, of two packages or of a package and the org's own, are
   never in one chunk (`planChunks`, the org's own one last), and one of a package that comes back so is held under its
   listed name, with its files, where it came back without parts and is no flow and its name holds no dot or slash
-  (`heldUnderListedName`, decision record 0138). A
-  part comes with its parent and is not named in a retrieve, with one exception (decision record 0049): when
-  Salesforce cannot find a parent the org does not list, its listed parts are asked for by their own names in one
-  more retrieve. That is done only for a parent the Salesforce library keeps with a file
-  for every part, such as an object. An answer of the org is read only up to the most characters a text of Node.js can
-  hold, counted after it is unpacked, and one that is longer is the refusal `ANSWER_TOO_LARGE` (`sources/org-http.ts`).
+  (`heldUnderListedName`, decision record 0138). Where it can be held so, names are compared without case, as
+  Salesforce compares them (decision record 0142), but two of the org's own whose names differ only in case are in one
+  chunk, and in one half of a chunk that is split, as their keys are one (`groupOf`, decision record 0145). A member of
+  a chunk weighs the files it and its parts came back with in their chunk of the latest snapshot of the source, where
+  that was read from the same org (`inventory_item.files` and `bytes`), or what its type is estimated at, a static
+  resource no more than that, and a chunk holds at most about 200 MB of measured files (`membersOf`, decision record
+  0165). A part comes with its parent and is not named in a retrieve, with one exception (decision record 0049): when
+  Salesforce cannot find a parent the org does not list, its listed parts are asked for by their own names in one more
+  retrieve. That is done only for a parent the Salesforce library keeps with a file for every part, such as an object.
+  An answer of the org is read only up to the most characters a text of Node.js can hold, counted after it is unpacked,
+  and one that is longer is the refusal `ANSWER_TOO_LARGE` (`sources/org-http.ts`).
   A retrieve whose zip file it is, is tried in two halves as one that Salesforce fails: a chunk, the retrieve of the
   active versions of flows, and that of the four types that give access, which is given up after three such zip files
   in a row (decision record 0137).
@@ -544,17 +713,27 @@ packages/cli   the `orglens` binary                            imports only `@sf
   snapshots (decision record 0048): the org is not asked for them, and the coverage keeps each with the listing
   `excluded`, so that a report and an answer can say that it was not read.
 - A snapshot of an org refreshes the latest snapshot of its source that ended, complete or partial, where both were
-  read from the same org, by the same version of OrgLens and with the same version of the Metadata API (`api/refresh.ts`,
-  decision records 0106 and 0133); otherwise the note `SNAPSHOT_NOT_REFRESHED` says why. A class or a Lightning web
-  component (`DATED_TYPES`, the types whose date of change run 39 of "Live org" showed to move, and that are retrieved
-  on their own) that the org lists with the id and the date it listed it with then, a date that is one, that the
-  snapshot before retrieved under that name and that is of no installed package, is taken over with the files the
-  snapshot before holds of it and not retrieved (`inventory_item.taken_over`, `snapshot.refreshed_from`). Every other
-  component is retrieved, the permissions too, and the analysis runs over the whole snapshot. The chunks are those a
-  whole snapshot plans, less what is taken over, since what the org hands out of a translation can depend on what else
-  its retrieve asks for (run 45). The take-over is written with the plan of the chunks, with the note
-  `SNAPSHOT_REFRESHED`, so a snapshot that is continued keeps it. `--full` takes a whole snapshot, and gives up a
-  refresh that was interrupted.
+  read from the same org, by the same version of OrgLens and with the same version of the Metadata API
+  (`api/refresh.ts`, decision records 0106 and 0133); otherwise the note `SNAPSHOT_NOT_REFRESHED` says why. A
+  component of one of the 15 types of `DATED_TYPES` (classes, triggers, Visualforce pages and components, Aura and
+  Lightning web components, applications, custom permissions, email templates and their folders, external and named
+  credentials, Lightning pages, quick actions and report types: the types whose date of change runs 39 and 60 of "Live
+  org" showed to move, and that a retrieve asks for on their own, not as a part of the file of another component, but
+  the profile, decision record 0175) that the org lists with the id and the date it listed it with then, a date that
+  is one, that the snapshot before retrieved under that name and that is of no installed package, is taken over with
+  the files the snapshot before holds of it and not retrieved (`inventory_item.taken_over`,
+  `snapshot.refreshed_from`). The profiles, permission sets, their groups and the muting permission sets are taken
+  over all together and not retrieved again, where the snapshot before holds `ACCESS_RETRIEVED` and no
+  `ACCESS_INCOMPLETE`, the org lists each of them with the id and the date it listed it with then, and lists what they
+  can give access to, the fields, the definitions of flows and the installed packages as it did then, by name and id,
+  and a package also by its date (`takenOverSince`, decision record 0177). A refresh whose chunks then retrieved other
+  components they can give access to than the snapshot before retrieves them after all (`retrievedApart`). Otherwise
+  all are retrieved again, and `SNAPSHOT_REFRESHED` says why (`details.access`). The translations and the settings of
+  the profiles are retrieved every time, and the cross-check keeps the rows of the Dependency API of what was taken over
+  where the snapshot before read them whole (decision record 0179). Every other component is retrieved, the objects
+  with their parts, the labels and the workflow rules too, and the analysis runs over the whole snapshot. The chunks are planned of what is not taken over (decision record 0165).
+  The take-over is written with the plan of the chunks, with the note `SNAPSHOT_REFRESHED`, so a snapshot that is
+  continued keeps it. `--full` takes a whole snapshot, and gives up a refresh that was interrupted.
 - Component keys never contain the org, the source or the snapshot.
 - Every reference carries its origin, a confidence tier (`confirmed`, `probable`, `possible`) and a source location.
 
@@ -583,6 +762,7 @@ pnpm run bench:compare      # the time and memory of `orglens compare` on two sy
 pnpm run corpora:fetch      # downloads the public test codebases of fixtures/corpora.toml into .corpora
 pnpm run corpora:listing    # their formulas, rules, flows and configuration, with what the analysis reports
 pnpm run corpora:proof      # the proof of Phase 3 on them: counts, the sample, missed names, calls against apex-ls
+pnpm run corpora:gate       # the sample of the correctness gate on them: counts, the draw, show, the second reader
 pnpm run corpora:history    # the change sets of their last commits against the files Git names
 ```
 
@@ -597,18 +777,22 @@ Run `pnpm run check` before every push.
 - Expected outputs larger than a few lines are golden files in `test/golden/`, compared byte for byte with
   `toMatchFileSnapshot`. Review a changed golden file like code. Never regenerate one just to make a test pass.
 - All text is LF on every platform. Fixtures record line and column positions.
-- `fixtures/billing-sfdx` and its answer key `fixtures/expected/answer-key.v4.yaml` belong together
+- `fixtures/billing-sfdx` and its answer key `fixtures/expected/answer-key.v5.yaml` belong together
   (`fixtures/README.md`). The key is written by hand and is never changed to make an analyser pass. Change a fixture
   file and its entries in the key in the same pull request. `fixture-key.test.ts` says which entries moved.
   `answer-key.v0.yaml` is the key of Phase 0, which the Apex trial is scored with, `answer-key.v1.yaml` the key of
-  Phase 1, `answer-key.v2.yaml` the key of Phase 2 and `answer-key.v3.yaml` the key of Phase 3. Every entry of an
-  older version is in the newer ones as it is there: the Apex part of versions 0 to 2 is the same, every later
-  version says about a file of fields or rules what version 1 says, versions 3 and 4 say about the files of Phase 2
-  what version 2 says, and version 4 says about every file of version 3 what version 3 says. The test fails when
-  they differ: change such an entry in every file that has it.
-- The history of commits over the project, `fixtures/history/`, belongs to key v4 as well: its `changes` say what
-  each commit changes, and the verdicts of a commit follow from the references of the key. A change of the project, of
-  the history or of a reference can move them, and `fixture-key.test.ts` says which.
+  Phase 1, `answer-key.v2.yaml` the key of Phase 2, `answer-key.v3.yaml` the key of Phase 3 and `answer-key.v4.yaml`
+  the key of Phase 4. Every entry of an older version is in the newer ones as it is there: the Apex part of versions 0
+  to 2 is the same, every later version says about a file of fields or rules what version 1 says, versions 3 to 5 say
+  about the files of Phase 2 what version 2 says, versions 4 and 5 say about every file of version 3 what version 3
+  says, and version 5 says about every file and every commit of version 4 what version 4 says, but that it takes the
+  mark `stretch` off an entry the analysis finds (decision record 0180). The test fails when they differ: change such
+  an entry in every file that has it.
+- The history of commits over the project, `fixtures/history/`, belongs to key v5 as well: its `changes` say what
+  each commit changes, with the members a changed class loses (`removed`), and the verdicts of a commit follow from
+  the references of the key, and for such a member from the second commit too, with the verdict of the change alone
+  as `alone` where it differs. A change of the project, of the history or of a reference can move them, and
+  `fixture-key.test.ts` says which.
 - A test of how a retrieve is split, repeated or continued uses the part of the project that `org-snapshot.test.ts`
   names, so that its numbers do not move when the project grows. A new file in a folder of that part is added to
   the list of what is left out of it.

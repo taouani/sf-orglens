@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ApexComponent xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>65.0</apiVersion>
+    <description>The lines of an invoice, for a Visualforce email template. Fixture component of the OrgLens tests.</description>
+    <label>Invoice Lines Table</label>
+</ApexComponent>

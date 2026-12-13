@@ -135,6 +135,13 @@
         "notCovered": {
           "notAnalysed": [
             {
+              "type": "ApexComponent",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
               "type": "ApexPage",
               "listed": 2,
               "retrieved": 2,
@@ -143,17 +150,10 @@
             },
             {
               "type": "AuraDefinitionBundle",
-              "listed": 1,
-              "retrieved": 1,
+              "listed": 2,
+              "retrieved": 2,
               "listing": "ok",
               "readInPart": true
-            },
-            {
-              "type": "CustomApplication",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
             },
             {
               "type": "CustomTab",
@@ -164,6 +164,13 @@
             },
             {
               "type": "ExternalCredential",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "FlexiPage",
               "listed": 1,
               "retrieved": 1,
               "listing": "ok",
@@ -647,6 +654,13 @@
         "notCovered": {
           "notAnalysed": [
             {
+              "type": "ApexComponent",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
               "type": "ApexPage",
               "listed": 2,
               "retrieved": 2,
@@ -655,17 +669,10 @@
             },
             {
               "type": "AuraDefinitionBundle",
-              "listed": 1,
-              "retrieved": 1,
+              "listed": 2,
+              "retrieved": 2,
               "listing": "ok",
               "readInPart": true
-            },
-            {
-              "type": "CustomApplication",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
             },
             {
               "type": "CustomTab",
@@ -676,6 +683,13 @@
             },
             {
               "type": "ExternalCredential",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "FlexiPage",
               "listed": 1,
               "retrieved": 1,
               "listing": "ok",
@@ -750,6 +764,13 @@
         "notCovered": {
           "notAnalysed": [
             {
+              "type": "ApexComponent",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
               "type": "ApexPage",
               "listed": 2,
               "retrieved": 2,
@@ -758,17 +779,10 @@
             },
             {
               "type": "AuraDefinitionBundle",
-              "listed": 1,
-              "retrieved": 1,
+              "listed": 2,
+              "retrieved": 2,
               "listing": "ok",
               "readInPart": true
-            },
-            {
-              "type": "CustomApplication",
-              "listed": 1,
-              "retrieved": 1,
-              "listing": "ok",
-              "readInPart": false
             },
             {
               "type": "CustomTab",
@@ -779,6 +793,13 @@
             },
             {
               "type": "ExternalCredential",
+              "listed": 1,
+              "retrieved": 1,
+              "listing": "ok",
+              "readInPart": false
+            },
+            {
+              "type": "FlexiPage",
               "listed": 1,
               "retrieved": 1,
               "listing": "ok",

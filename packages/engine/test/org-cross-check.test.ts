@@ -47,13 +47,18 @@ const FLOW = 'Flow:invoice_before_save';
 const FLOW_FILE = 'main/default/flows/Invoice_Before_Save.flow-meta.xml';
 const TAKEN_FROM_FLOW = 'CustomField:invoice__c.legacy_code__c';
 /**
- * The two pairs of the analysis that the mock org does not report, as the test org did not, though they are of a kind
- * it reports: a field whose token another class holds and a describe names, and an object that is only the type of a
- * `when` (decision record 0100).
+ * The pairs of the analysis that the mock org does not report, though they are of a kind the test org reports: two the
+ * test org did not report either, a field whose token another class holds and a describe names, and an object that is
+ * only the type of a `when` (decision record 0100), the object that DML writes of records that only a text names,
+ * which the test org did not report in run 48 either (decision record 0157), and the page the application assigns,
+ * which the mock org does not report, as what the test org reports of an application was not measured (decision
+ * record 0160).
  */
 const ONLY_ORGLENS = [
   { from: 'ApexClass:dynamicaccess', to: 'CustomField:invoice__c.amount__c' },
+  { from: 'ApexClass:invoiceresaver', to: 'CustomObject:invoice__c' },
   { from: 'ApexClass:parsertorture', to: 'CustomObject:invoice_line__c' },
+  { from: 'CustomApplication:billing', to: 'FlexiPage:invoice_record_page' },
 ];
 /** The class whose file another org of these tests hands out without one of its fields, and that field. */
 const HANDLER = 'ApexClass:invoicetriggerhandler';
@@ -211,9 +216,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await workspace.snapshot('prod');
       const pairs = keyedPairs();
       const ofPhase3 = pairs.filter((pair) => pair.phase === 3);
-      // The three rows to an object that the key has no entry for, and the eight of Phase 3.
+      // The three rows to an object that the key has no entry for, the eight of Phase 3 and the three of the class of
+      // the gate whose aggregate query groups lines by the status of their invoice, which run 58 showed.
       const rows = pairs.length + BESIDES_THE_KEY;
-      expect(BESIDES_THE_KEY).toBe(11);
+      expect(BESIDES_THE_KEY).toBe(14);
 
       expect(report.snapshot.status).toBe('complete');
       expect(besidesKnownGap(besidesAccess(report.issues))).toEqual([]);
@@ -252,9 +258,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           pairs: rows,
           agreed: pairs.length,
           // The two rows from a rule to an object, where the analysis has the field and the record of it, the row
-          // from the email template to the object whose fields it names, and the three rows from Apex to an object
+          // from the email template to the object whose fields it names, and the four rows from Apex to an object
           // that a path passes, where the analysis has a field of it.
-          coveredByPart: 6,
+          coveredByPart: 7,
           missed: [],
           // What a merge field of a page and an expression of an Aura component name, which is not read.
           notRead: [
@@ -263,11 +269,24 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             { from: 'AuraDefinitionBundle:invoicepanel', to: 'CustomField:invoice__c.status__c' },
           ],
           // The type of the rows of a query with an aggregate function, which holds no metadata, as the test org
-          // reports it from the two classes that name it (decision record 0110). They are no issue.
+          // reports it from the three classes that name it (decision record 0110). They are no issue. The mock org
+          // lists it among its objects, as the test org does, and the analysis takes it for no object all the same
+          // (decision record 0172).
           noMetadata: [
+            { from: 'ApexClass:invoicelinetally', to: 'CustomObject:aggregateresult' },
             { from: 'ApexClass:invoicetriggerhandler', to: 'CustomObject:aggregateresult' },
             { from: 'ApexClass:parsertorture', to: 'CustomObject:aggregateresult' },
           ],
+          // The mock org does not report the object a lookup of a flow leads to: whether the test org reports it is
+          // measured by "Live org" first (decision record 0159).
+          throughLookup: [],
+          // Nor does it report the page the application assigns to the invoice (decision record 0160).
+          byApplication: [],
+          // The status of the line, which the aggregate query does not read and whose name it reads through the
+          // lookup of the line, as the test org reported it in run 58 (decision record 0172).
+          ofAggregate: [{ from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' }],
+          // The fixture project goes through no relationship whose end is not known (decision record 0183).
+          notFollowed: [],
           onlyOrgLens: ONLY_ORGLENS,
           notReported: expect.any(Array) as unknown[],
         },
@@ -275,7 +294,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // The fixture project is made to have something of every kind. The pairs of Phase 3 are those the test org
       // reported in run 31 of "Live org" (`docs/research/phase-3/real-org.md`, section 3), and 14 from the two
       // classes of Phase 4, which the rules of `fixture-dependencies.ts` give and no run has measured yet, 2 of them to
-      // the custom label and the page a class names (decision record 0136).
+      // the custom label and the page a class names (decision record 0136), 2 from the trigger of the gate whose
+      // statement starts with `Trigger.`, which the same rules give (decision record 0155), 3 from the class of the
+      // gate whose aggregate query groups lines by the status of their invoice, which run 58 measured, and 3 from the
+      // class of the gate whose loop over records of custom metadata reads two of their fields (decision record 0171),
+      // which the same rules give and no run has measured yet.
       const from = (type: string): number => ofPhase3.filter((pair) => pair.from[0] === type).length;
       expect([
         from('ApexClass'),
@@ -283,7 +306,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         from('LightningComponentBundle'),
         from('AuraDefinitionBundle'),
         from('ApexPage'),
-      ]).toEqual([175, 6, 8, 4, 4]);
+      ]).toEqual([181, 8, 8, 4, 4]);
       expect(pairs.length - ofPhase3.length).toBeGreaterThan(40);
       expect(pairs.filter((pair) => pair.from[0] === 'Flow').length).toBeGreaterThan(40);
       // What the analysis has and the API never reports is counted by its reason, and is no issue. The mock org
@@ -294,9 +317,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // of a custom setting or a custom permission that only a formula names. Of an email template, its custom
       // fields and their object. Of a report type and a quick action, nothing: that was not measured. Of a named
       // credential, nothing, as the test org (decision record 0097). Of Apex, the components and the pages, what the
-      // test org reports (decision record 0100).
+      // test org reports (decision record 0100). Of an application, nothing: the object of its override and its tab
+      // have their reasons, and the page is listed (decision record 0160).
       const reasons = report.crossCheck?.comparison?.notReported.map((one) => one.reason);
       expect(reasons).toEqual([
+        'action-override',
+        'application-tab',
         'controlling-field',
         'credential',
         'custom-metadata',
@@ -774,83 +800,94 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(named).toMatch(/^The org did not name the versions of all of its flows \(QUERY_TIMEOUT\)\. /);
     });
 
-    it('counts the rows of a version a deploy left behind as of another version, also when it asks in parts', async () => {
-      // The flow is active in its latest version, and the org keeps the version before it, with its rows: a deploy
-      // makes a new version and leaves the old one (run 29 of "Live org", decision record 0078).
-      metadata = await metadataFromSource(WHOLE);
-      const file = readFileSync(join(WHOLE, DRAFTED_FILE), 'utf8');
-      metadata.flowVersions.set(FLOW_WITH_DRAFT, {
-        latest: 2,
-        older: new Map([[1, file.replace('<status>Active</status>', '<status>Obsolete</status>')]]),
-      });
-      mock.metadata = metadata;
-      const oldId = metadata.versionIdOf(FLOW_WITH_DRAFT, 1) ?? '';
-      const ofOld = rowsOf(metadata)
-        .filter((row) => row['MetadataComponentType'] === 'Flow' && row['MetadataComponentName'] === FLOW_WITH_DRAFT)
-        .map((row) => ({ ...row, MetadataComponentId: oldId }));
-      expect(ofOld.length).toBeGreaterThan(5);
-      // The rows of the old version come first, so that an answer that is cut off holds them.
-      const withOld = (): void => {
-        dependencies = mockDependencies([...ofOld, ...rowsOf(metadata)]);
-        mock.dependencies = dependencies;
-      };
-      withOld();
-      const dir = workspaceDir();
-      const report = await snap(dir);
-      expect(ofReading(report)).toEqual([]);
-      expect(report.crossCheck).toMatchObject({
-        state: 'whole',
-        requests: QUERIES_FOR_VERSIONS + QUERIES_FOR_ROWS,
-        comparison: { rowsNotMatched: 0, rowsOtherVersion: ofOld.length, missed: [], onlyOrgLens: ONLY_ORGLENS },
-      });
-      // The id is kept with the snapshot, so that an analysis compares again without the org.
-      expect(count(dir, 'SELECT count(*) AS n FROM snapshot_flow_other_version')).toBe(1);
-      const again = await (await openWorkspace({ root: dir, env })).analyse('prod');
-      expect(again.crossCheck).toEqual(report.crossCheck);
+    /**
+     * The limit of the test below, which takes four snapshots and an analysis: 5 to 10 seconds on the Linux and macOS
+     * runners of CI and up to 17.5 on a Windows runner, and 20.5 on a macOS runner of pull request 243, where the limit
+     * of 20 seconds of every test stopped it.
+     */
+    const VERSIONS_LIMIT_MS = 60_000;
 
-      // Asked in parts, the rows of the old version are asked for by its id, and the reading is whole.
-      const parts = { tuning: { dependencies: { rowsPerQuery: 40 } } };
-      dependencies.limit = 20;
-      const inParts = await snap(workspaceDir(), parts);
-      expect(inParts.crossCheck).toMatchObject({ state: 'whole', queriesCutOff: 0, rows: report.crossCheck?.rows });
-      expect(inParts.crossCheck?.comparison).toEqual(report.crossCheck?.comparison);
-      expect(
-        dependencies.queries.some((soql) => soql.includes('MetadataComponentId IN (') && soql.includes(oldId)),
-      ).toBe(true);
+    it(
+      'counts the rows of a version a deploy left behind as of another version, also when it asks in parts',
+      async () => {
+        // The flow is active in its latest version, and the org keeps the version before it, with its rows: a deploy
+        // makes a new version and leaves the old one (run 29 of "Live org", decision record 0078).
+        metadata = await metadataFromSource(WHOLE);
+        const file = readFileSync(join(WHOLE, DRAFTED_FILE), 'utf8');
+        metadata.flowVersions.set(FLOW_WITH_DRAFT, {
+          latest: 2,
+          older: new Map([[1, file.replace('<status>Active</status>', '<status>Obsolete</status>')]]),
+        });
+        mock.metadata = metadata;
+        const oldId = metadata.versionIdOf(FLOW_WITH_DRAFT, 1) ?? '';
+        const ofOld = rowsOf(metadata)
+          .filter((row) => row['MetadataComponentType'] === 'Flow' && row['MetadataComponentName'] === FLOW_WITH_DRAFT)
+          .map((row) => ({ ...row, MetadataComponentId: oldId }));
+        expect(ofOld.length).toBeGreaterThan(5);
+        // The rows of the old version come first, so that an answer that is cut off holds them.
+        const withOld = (): void => {
+          dependencies = mockDependencies([...ofOld, ...rowsOf(metadata)]);
+          mock.dependencies = dependencies;
+        };
+        withOld();
+        const dir = workspaceDir();
+        const report = await snap(dir);
+        expect(ofReading(report)).toEqual([]);
+        expect(report.crossCheck).toMatchObject({
+          state: 'whole',
+          requests: QUERIES_FOR_VERSIONS + QUERIES_FOR_ROWS,
+          comparison: { rowsNotMatched: 0, rowsOtherVersion: ofOld.length, missed: [], onlyOrgLens: ONLY_ORGLENS },
+        });
+        // The id is kept with the snapshot, so that an analysis compares again without the org.
+        expect(count(dir, 'SELECT count(*) AS n FROM snapshot_flow_other_version')).toBe(1);
+        const again = await (await openWorkspace({ root: dir, env })).analyse('prod');
+        expect(again.crossCheck).toEqual(report.crossCheck);
 
-      // An org that refuses the query of every version: the rows of the old version name a component it did not
-      // list, and a part that is near the limit and holds them is taken as cut off, as in run 29.
-      withOld();
-      dependencies.refuse = (soql) => (soql.endsWith(` FROM ${EVERY_VERSION_OBJECT}`) ? 'INVALID_TYPE' : undefined);
-      const refused = await snap(workspaceDir());
-      expect(refused.issues.filter((issue) => issue.code === 'FLOW_VERSIONS_NOT_READ')).toEqual([
-        {
-          stage: 'read',
-          severity: 'warning',
-          code: 'FLOW_VERSIONS_NOT_READ',
-          message:
-            'The org did not name the other versions of its flows (INVALID_TYPE). A row of the Dependency API from a version that is neither active nor the latest names a component the org did not list, and a query of the rows of flows that is near the limit of rows can be taken as cut off.',
-          component: null,
-          details: {
-            code: null,
-            state: 'whole',
-            flows: metadata.flowDefinitionRows().length,
-            notNamed: 0,
-            versionsCode: 'INVALID_TYPE',
-            versionsState: 'none',
-            requests: 2,
+        // Asked in parts, the rows of the old version are asked for by its id, and the reading is whole.
+        const parts = { tuning: { dependencies: { rowsPerQuery: 40 } } };
+        dependencies.limit = 20;
+        const inParts = await snap(workspaceDir(), parts);
+        expect(inParts.crossCheck).toMatchObject({ state: 'whole', queriesCutOff: 0, rows: report.crossCheck?.rows });
+        expect(inParts.crossCheck?.comparison).toEqual(report.crossCheck?.comparison);
+        expect(
+          dependencies.queries.some((soql) => soql.includes('MetadataComponentId IN (') && soql.includes(oldId)),
+        ).toBe(true);
+
+        // An org that refuses the query of every version: the rows of the old version name a component it did not
+        // list, and a part that is near the limit and holds them is taken as cut off, as in run 29.
+        withOld();
+        dependencies.refuse = (soql) => (soql.endsWith(` FROM ${EVERY_VERSION_OBJECT}`) ? 'INVALID_TYPE' : undefined);
+        const refused = await snap(workspaceDir());
+        expect(refused.issues.filter((issue) => issue.code === 'FLOW_VERSIONS_NOT_READ')).toEqual([
+          {
+            stage: 'read',
+            severity: 'warning',
+            code: 'FLOW_VERSIONS_NOT_READ',
+            message:
+              'The org did not name the other versions of its flows (INVALID_TYPE). A row of the Dependency API from a version that is neither active nor the latest names a component the org did not list, and a query of the rows of flows that is near the limit of rows can be taken as cut off.',
+            component: null,
+            details: {
+              code: null,
+              state: 'whole',
+              flows: metadata.flowDefinitionRows().length,
+              notNamed: 0,
+              versionsCode: 'INVALID_TYPE',
+              versionsState: 'none',
+              requests: 2,
+            },
           },
-        },
-      ]);
-      expect(refused.crossCheck).toMatchObject({
-        state: 'whole',
-        comparison: { rowsNotMatched: ofOld.length, rowsOtherVersion: 0, missed: [] },
-      });
-      dependencies.limit = 20;
-      const refusedInParts = await snap(workspaceDir(), parts);
-      expect(refusedInParts.crossCheck?.state).toBe('partial');
-      expect(refusedInParts.crossCheck?.queriesCutOff).toBeGreaterThan(0);
-    });
+        ]);
+        expect(refused.crossCheck).toMatchObject({
+          state: 'whole',
+          comparison: { rowsNotMatched: ofOld.length, rowsOtherVersion: 0, missed: [] },
+        });
+        dependencies.limit = 20;
+        const refusedInParts = await snap(workspaceDir(), parts);
+        expect(refusedInParts.crossCheck?.state).toBe('partial');
+        expect(refusedInParts.crossCheck?.queriesCutOff).toBeGreaterThan(0);
+      },
+      VERSIONS_LIMIT_MS,
+    );
 
     it('takes a flow under the name the org listed it with, where FlowDefinition writes it with a prefix', async () => {
       await orgWithDraft();
@@ -892,7 +929,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const report = await snap(dir);
       const comparison = report.crossCheck?.comparison;
       if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
-      expect(comparison.noMetadata).toHaveLength(2);
+      expect(comparison.noMetadata).toHaveLength(3);
       const earlier = [...comparison.missed, ...comparison.noMetadata].sort((a, b) =>
         a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0,
       );
@@ -916,6 +953,156 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const broken = openStore({ path: databaseOf(dir), driver });
       try {
         broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.noMetadata', 1)`);
+      } finally {
+        broken.close();
+      }
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
+    });
+
+    // A version before decision record 0159 counted a pair from a flow to the object of a lookup field it names in
+    // `missed`, and stored no `throughLookup`. Its comparison is shown as it was, with that list empty, until `analyse`
+    // compares again.
+    it('shows a comparison an earlier version stored without the pairs through a lookup field, with none', async () => {
+      // The flow of the gate names the lookup field of the line to its invoice, and no field of the invoice. The mock
+      // org reports the pair here, as the large org did for such flows.
+      dependencies.rows.push(dependencyRow(metadata, ['Flow', 'Invoice_Line_Orphan'], ['CustomObject', 'Invoice__c']));
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.throughLookup).toEqual([{ from: 'Flow:invoice_line_orphan', to: 'CustomObject:invoice__c' }]);
+      expect(comparison.missed).toEqual([]);
+      const earlier = [...comparison.missed, ...comparison.throughLookup];
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(
+          `UPDATE snapshot_analysis SET cross_check = json_set(json_remove(cross_check, '$.throughLookup'), '$.missed', json(?))`,
+          JSON.stringify(earlier),
+        );
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({
+        ...report.crossCheck,
+        comparison: { ...comparison, missed: earlier, throughLookup: [] },
+      });
+      // `analyse` compares again, and the pair is counted apart.
+      expect((await workspace.analyse('prod')).crossCheck).toEqual(report.crossCheck);
+      // A list that is not one is not shown.
+      const broken = openStore({ path: databaseOf(dir), driver });
+      try {
+        broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.throughLookup', 1)`);
+      } finally {
+        broken.close();
+      }
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
+    });
+
+    // A version before decision record 0160 did not read applications, counted a pair from an object to the page an
+    // application assigns to it in `missed`, and stored no `byApplication`. Its comparison is shown as it was, with that
+    // list empty, until `analyse` compares again.
+    it('shows a comparison an earlier version stored without the pages an application assigns, with none', async () => {
+      // The application of the fixture project assigns the page of invoices to them, and the object does not name it.
+      dependencies.rows.push(
+        dependencyRow(metadata, ['CustomObject', 'Invoice__c'], ['FlexiPage', 'Invoice_Record_Page']),
+      );
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.byApplication).toEqual([
+        { from: 'CustomObject:invoice__c', to: 'FlexiPage:invoice_record_page' },
+      ]);
+      expect(comparison.missed).toEqual([]);
+      const earlier = [...comparison.missed, ...comparison.byApplication];
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(
+          `UPDATE snapshot_analysis SET cross_check = json_set(json_remove(cross_check, '$.byApplication'), '$.missed', json(?))`,
+          JSON.stringify(earlier),
+        );
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({
+        ...report.crossCheck,
+        comparison: { ...comparison, missed: earlier, byApplication: [] },
+      });
+      // `analyse` compares again, and the pair is counted apart.
+      expect((await workspace.analyse('prod')).crossCheck).toEqual(report.crossCheck);
+      // A list that is not one is not shown.
+      const broken = openStore({ path: databaseOf(dir), driver });
+      try {
+        broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.byApplication', 1)`);
+      } finally {
+        broken.close();
+      }
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
+    });
+
+    // A version before decision record 0172 counted a pair to a field of the object of an aggregate query, whose name the
+    // query reads through a relationship, in `missed`, and stored no `ofAggregate`. Its comparison is shown as it was,
+    // with that list empty, until `analyse` compares again.
+    it('shows a comparison an earlier version stored without the fields of the object of an aggregate query, with none', async () => {
+      // The mock org reports the status of the line for `InvoiceLineTally`, as the test org did in run 58.
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.ofAggregate).toEqual([
+        { from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' },
+      ]);
+      expect(comparison.missed).toEqual([]);
+      const earlier = [...comparison.missed, ...comparison.ofAggregate];
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(
+          `UPDATE snapshot_analysis SET cross_check = json_set(json_remove(cross_check, '$.ofAggregate'), '$.missed', json(?))`,
+          JSON.stringify(earlier),
+        );
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({
+        ...report.crossCheck,
+        comparison: { ...comparison, missed: earlier, ofAggregate: [] },
+      });
+      // `analyse` compares again, and the pair is counted apart.
+      expect((await workspace.analyse('prod')).crossCheck).toEqual(report.crossCheck);
+      // A list that is not one is not shown.
+      const broken = openStore({ path: databaseOf(dir), driver });
+      try {
+        broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.ofAggregate', 1)`);
+      } finally {
+        broken.close();
+      }
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
+    });
+
+    // A version before decision record 0183 counted a pair to an object behind a relationship that was not followed in
+    // `missed`, and stored no `notFollowed`. Its comparison is shown with that list empty.
+    it('shows a comparison an earlier version stored without the objects behind a relationship not followed, with none', async () => {
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      // The fixture project goes through no relationship whose end is not known.
+      expect(comparison.notFollowed).toEqual([]);
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(`UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.notFollowed')`);
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual(report.crossCheck);
+      // A list that is not one is not shown.
+      const broken = openStore({ path: databaseOf(dir), driver });
+      try {
+        broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.notFollowed', 1)`);
       } finally {
         broken.close();
       }

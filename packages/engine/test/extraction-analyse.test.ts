@@ -73,12 +73,12 @@ describe('the analysis of the fixture project', () => {
     analysis = analyseSource(tree, listed);
     // What the objects, fields and rules say. What the flows, the workflow rules, the record types, the field sets,
     // the records of custom metadata, the email templates, the report types, the quick actions, the Lightning web
-    // components, the Aura component, the Visualforce pages, the named credential and the profile, the permission
-    // sets, their group and the muting permission set say is measured in their files.
+    // components, the Aura component, the Visualforce pages, the named credential, the profile, the permission sets,
+    // their group, the muting permission set and the application say is measured in their files.
     references = analysis.components
       .filter(
         (one) =>
-          !/^(?:Flow|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet):/.test(
+          !/^(?:Flow|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet|CustomApplication):/.test(
             one.key,
           ),
       )
@@ -93,9 +93,9 @@ describe('the analysis of the fixture project', () => {
     expect(analysis.components.filter((one) => !elements.includes(one)).map((one) => one.key)).toEqual(
       [...answers.components.map((one) => one.key), account, user].sort(),
     );
-    expect(elements).toHaveLength(57);
+    expect(elements).toHaveLength(66);
     expect(elements.every((one) => one.key.startsWith('Flow:'))).toBe(true);
-    expect(analysis.components).toHaveLength(216);
+    expect(analysis.components).toHaveLength(242);
     // Only those two are not defined: the project holds fields of them and no file of the object.
     expect(analysis.components.filter((one) => one.definition === null)).toEqual([
       { key: account, name: 'Account', definition: null, attrs: null, references: [] },
@@ -112,8 +112,8 @@ describe('the analysis of the fixture project', () => {
     expect(keyed.filter((one) => XML_VIAS.includes(one.via))).toHaveLength(30);
     expect(keyed.filter((one) => one.via === 'formula')).toHaveLength(82);
     expect(keyed).toHaveLength(112);
-    // The key calls four of them a stretch: a miss would not count. All four are found, so the lists are equal.
-    expect(keyed.filter((one) => one.stretch)).toHaveLength(4);
+    // Version 4 of the key called four of them a stretch. All four are found, and version 5 calls none so.
+    expect(keyed.filter((one) => one.stretch)).toHaveLength(0);
     expect(references.map(idOf).sort()).toEqual(keyed.map((one) => `${one.id} ${one.via}`).sort());
   });
 
@@ -202,19 +202,19 @@ describe('the analysis of the fixture project', () => {
     ]);
     // 6 objects, 59 fields and 11 rules, 2 files of workflow rules with 4 rules and 6 actions, 2 record types, a
     // field set, 5 records of custom metadata, an email template, a report type, a quick action, a named credential,
-    // a profile, 2 permission sets, their group and a muting permission set. The two objects without a file were not
-    // looked at. 35 of the fields and rules hold a formula or a
-    // default value, and so do 7 elements of flows, 2 workflow rules, 2 field updates and the quick action. The 7
-    // flows have 57 elements. Both
+    // a profile, 2 permission sets, their group, a muting permission set and an application. The two objects without
+    // a file were not looked at. 35 of the fields and rules hold a formula or a
+    // default value, and so do 7 elements of flows, 2 workflow rules, 2 field updates and the quick action. The 8
+    // flows have 60 elements. Both
     // Lightning web components have JavaScript and a template, the Aura component has JavaScript and markup, and
     // each of the two Visualforce pages is a file of markup.
     expect(analysis.work).toEqual([
-      { origin: 'parser:xml', components: 105, failedFiles: 0 },
+      { origin: 'parser:xml', components: 110, failedFiles: 0 },
       { origin: 'parser:formula', components: 47, failedFiles: 0 },
-      { origin: 'parser:flow', components: 64, failedFiles: 0 },
+      { origin: 'parser:flow', components: 76, failedFiles: 0 },
       NO_APEX,
-      { origin: 'parser:javascript', components: 3, failedFiles: 0 },
-      { origin: 'parser:markup', components: 5, failedFiles: 0 },
+      { origin: 'parser:javascript', components: 4, failedFiles: 0 },
+      { origin: 'parser:markup', components: 6, failedFiles: 0 },
     ]);
     const withFormula = analysis.components.filter((one) =>
       one.references.some((reference) => reference.origin === 'parser:formula'),
@@ -264,11 +264,11 @@ describe('the analysis of the fixture project', () => {
   it('leaves the components of every other type without attributes and without references', () => {
     const others = analysis.components.filter(
       (one) =>
-        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet):/.test(
+        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet|CustomApplication):/.test(
           one.key,
         ),
     );
-    expect(others).toHaveLength(40);
+    expect(others).toHaveLength(48);
     for (const one of others) expect(one).toMatchObject({ attrs: null, references: [] });
   });
 
@@ -334,12 +334,12 @@ describe('the analysis of the fixture project', () => {
         work: analysis.work,
         issues: analysis.issues,
       });
-      // 112 references of fields and rules, 129 of flows, 33 of workflow rules, 33 of record types, a field set
+      // 112 references of fields and rules, 136 of flows, 33 of workflow rules, 33 of record types, a field set
       // and records of custom metadata, 27 of an email template, a report type and a quick action, 12 of a
-      // Lightning web component, 9 of the Aura component: without the reader of Apex, no method of its controller
-      // is known, 4 of the two Visualforce pages, 1 of the named credential and 40 of the profile, the permission
-      // sets, their group and the muting permission set.
-      expect(written).toMatchObject({ components: 216, references: 400 });
+      // Lightning web component, 9 of the Aura components: without the reader of Apex, no method of a controller
+      // is known, 4 of the two Visualforce pages, 1 of the named credential, 40 of the profile, the permission
+      // sets, their group and the muting permission set, and 3 of the application.
+      expect(written).toMatchObject({ components: 242, references: 422 });
 
       const graph = sqlGraph(store, snapshot);
       const status = graph.find(key('CustomField', 'Invoice__c.Status__c'));
@@ -512,7 +512,11 @@ describe('the overrides of the actions of an object', () => {
   ];
   /** A component of a type that is not analysed. Its file is not read, so it can be empty. */
   const defined = (source: Source, type: string, fullName: string, path: string): void => {
-    source.listed.push({ type, fullName, files: [source.file(path, '')] });
+    // The file of metadata of a Lightning web component is read for its data sources (decision record 0183).
+    const text = path.endsWith('.js-meta.xml')
+      ? '<LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata"/>\n'
+      : '';
+    source.listed.push({ type, fullName, files: [source.file(path, text)] });
   };
   const issuesOf = (analysis: SourceAnalysis): string[] =>
     analysis.issues.map((issue) => `${issue.severity} ${issue.code} ${String(issue.componentKey)} ${issue.message}`);

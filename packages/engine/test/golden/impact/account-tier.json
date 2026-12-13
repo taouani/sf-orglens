@@ -229,15 +229,39 @@
       "confidence": "probable",
       "viaCalls": false,
       "reference": {
-        "from": "ApexClass:invoicequeries#method:summaries()",
+        "from": "ApexClass:invoicequeries#method:matching(string,string)",
         "to": "CustomField:account.tier__c",
         "kind": "reads",
         "origin": "parser:apex",
         "confidence": "probable",
         "resolution": "resolved",
         "file": "force-app/main/default/classes/InvoiceQueries.cls",
-        "line": 55,
-        "column": 89
+        "line": 18,
+        "column": 37
+      },
+      "package": null,
+      "verdict": null,
+      "why": null
+    },
+    {
+      "key": "ApexClass:invoicequeries#method:matching(string,string)",
+      "type": "ApexClass",
+      "name": "InvoiceQueries.matching(String, String)",
+      "file": "force-app/main/default/classes/InvoiceQueries.cls",
+      "test": false,
+      "depth": 1,
+      "confidence": "probable",
+      "viaCalls": false,
+      "reference": {
+        "from": "ApexClass:invoicequeries#method:matching(string,string)",
+        "to": "CustomField:account.tier__c",
+        "kind": "reads",
+        "origin": "parser:apex",
+        "confidence": "probable",
+        "resolution": "resolved",
+        "file": "force-app/main/default/classes/InvoiceQueries.cls",
+        "line": 18,
+        "column": 37
       },
       "package": null,
       "verdict": null,
@@ -925,6 +949,13 @@
   "notCovered": {
     "notAnalysed": [
       {
+        "type": "ApexComponent",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
         "type": "ApexPage",
         "listed": 2,
         "retrieved": 2,
@@ -933,17 +964,10 @@
       },
       {
         "type": "AuraDefinitionBundle",
-        "listed": 1,
-        "retrieved": 1,
+        "listed": 2,
+        "retrieved": 2,
         "listing": "ok",
         "readInPart": true
-      },
-      {
-        "type": "CustomApplication",
-        "listed": 1,
-        "retrieved": 1,
-        "listing": "ok",
-        "readInPart": false
       },
       {
         "type": "CustomTab",
@@ -954,6 +978,13 @@
       },
       {
         "type": "ExternalCredential",
+        "listed": 1,
+        "retrieved": 1,
+        "listing": "ok",
+        "readInPart": false
+      },
+      {
+        "type": "FlexiPage",
         "listed": 1,
         "retrieved": 1,
         "listing": "ok",

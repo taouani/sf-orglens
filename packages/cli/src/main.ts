@@ -233,8 +233,9 @@ export function buildProgram(io: Io, finish: (exitCode: ExitCode) => void, json 
         'minutes. If that is interrupted, the next run continues the same snapshot. ' +
         'A snapshot of an org refreshes the one before, where that was read from the same org by the same versions ' +
         'of OrgLens and of the Metadata API: ' +
-        'a class or a Lightning web component that the org lists with the id and the date of change it had then ' +
-        'is taken over from it, and everything else is retrieved again. --full retrieves everything. ' +
+        'a component of one of 15 types, such as a class, a trigger or a Lightning web component, that the org ' +
+        'lists with the id and the date of change it had then is taken over from it, and everything else is ' +
+        'retrieved again. --full retrieves everything. ' +
         'An org or a sandbox is also asked, through its Dependency API, which references Salesforce knows. ' +
         'The analysis is held against the answer: a reference that Salesforce reports and the analysis lacks ' +
         'is an error of the analysis. --no-cross-check leaves that out. ' +

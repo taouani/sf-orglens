@@ -374,8 +374,9 @@ describe('small flows with Apex actions', () => {
       '5:21 calls ApexClass:bill#method:bill(list<billrequest>) [bill] action confirmed',
       '8:19 writes ApexClass:billrequest#var:amount [AMOUNT] parameter confirmed',
     ]);
-    // A parameter of an action of another type is no variable of a class.
-    expect(from(analysis, 'Quick')).toEqual([]);
+    // A parameter of an action of another type is no variable of a class. The action refers to the quick action,
+    // which no file of the source defines (decision record 0164).
+    expect(from(analysis, 'Quick')).toEqual(['15:32 references unresolved [Pay] action confirmed']);
     // A result in a merge field of a text.
     expect(from(analysis, 'Body')).toEqual([
       '24:30 reads ApexClass:bill#inner:result/var:invoice [Invoice] merge-field confirmed',

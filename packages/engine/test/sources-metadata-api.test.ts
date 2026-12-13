@@ -72,6 +72,7 @@ describe('the requests to the Metadata API', () => {
     const types = await metadata.describe();
     expect(types.map((type) => type.name).sort()).toEqual([
       'ApexClass',
+      'ApexComponent',
       'ApexPage',
       'ApexTrigger',
       'AuraDefinitionBundle',
@@ -83,6 +84,7 @@ describe('the requests to the Metadata API', () => {
       'CustomTab',
       'EmailTemplate',
       'ExternalCredential',
+      'FlexiPage',
       'Flow',
       'FlowDefinition',
       'GlobalValueSet',
@@ -113,7 +115,11 @@ describe('the requests to the Metadata API', () => {
     mock.metadata = await metadataFromSource(FIXTURE);
     const metadata = await api();
     const triggers = await metadata.list('ApexTrigger');
-    expect(triggers.map((one) => one.fullName).sort()).toEqual(['InvoiceLineTrigger', 'InvoiceTrigger']);
+    expect(triggers.map((one) => one.fullName).sort()).toEqual([
+      'InvoiceLineLimit',
+      'InvoiceLineTrigger',
+      'InvoiceTrigger',
+    ]);
     const trigger = triggers.find((one) => one.fullName === 'InvoiceTrigger');
     expect(trigger).toMatchObject({
       type: 'ApexTrigger',
@@ -273,7 +279,7 @@ describe('the requests to the Metadata API', () => {
 
     // The next request is answered: nothing of the cut one is left behind.
     mock.intercept = null;
-    expect(await metadata.list('ApexTrigger')).toHaveLength(2);
+    expect(await metadata.list('ApexTrigger')).toHaveLength(3);
   });
 
   it('takes the answer of a gateway for an org that is not there, and asks again', async () => {
@@ -288,7 +294,7 @@ describe('the requests to the Metadata API', () => {
         ? { status: 503, type: 'text/html', body: '<html><body>Service Unavailable</body></html>' }
         : undefined;
     };
-    expect(await metadata.list('ApexTrigger')).toHaveLength(2);
+    expect(await metadata.list('ApexTrigger')).toHaveLength(3);
     expect(mock.requests.slice(before)).toHaveLength(2);
 
     mock.intercept = (request) =>

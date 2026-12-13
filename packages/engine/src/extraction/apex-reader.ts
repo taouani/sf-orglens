@@ -276,6 +276,7 @@ function path(node: Node | undefined): FieldPath {
 
 interface QueryParts {
   fields: FieldPath[];
+  aliases: Name[];
   children: Query[];
   nested: Query[];
   typeOfs: TypeOf[];
@@ -285,6 +286,7 @@ interface QueryParts {
 
 const emptyParts = (): QueryParts => ({
   fields: [],
+  aliases: [],
   children: [],
   nested: [],
   typeOfs: [],
@@ -320,6 +322,13 @@ function collect(node: Node, into: QueryParts, inSelect: boolean): void {
       case 'field_identifier':
         into.fields.push(path(kid));
         break;
+      case 'alias_expression': {
+        // An entry of the select list with its alias: the alias is no field, and the entry is read as any.
+        const alias = kids(kid).at(-1);
+        if (inSelect && alias?.type === 'identifier') into.aliases.push(nameOf(alias));
+        collect(kid, into, inSelect);
+        break;
+      }
       case 'identifier':
         // An alias, the name of a function, of a scope or of a list view. Not a field.
         break;
@@ -875,6 +884,9 @@ function bracketsAroundTargets(text: string): { open: number; close: number; end
  * - `WITH USER_MODE` and `WITH SYSTEM_MODE` in a search: the grammar reads them in a query only. The clause is made
  *   white space, and the mode is kept apart (`TakenMode`), for the search to take.
  * - A target of an assignment in brackets, as in `(x) = 5;`: the brackets are made white space.
+ * - `Trigger` in front of a dot at the start of a statement, as in `Trigger.new[0].addError('x');`, is a keyword of the
+ *   grammar for a trigger there, and is read as a name only inside an expression (decision record 0155). Its first
+ *   letter is made `_`, which makes it a name of the same length; the text of the name is read as written.
  */
 function repaired(root: Node, text: string): Repair | undefined {
   const spans = errorSpans(root);
@@ -892,6 +904,11 @@ function repaired(root: Node, text: string): Repair | undefined {
     if (text.slice(type.startIndex, type.endIndex) !== 'boolean') continue;
     if (text[skipBlank(text, type.endIndex)] !== '.' || !near(type.startIndex, type.endIndex)) continue;
     chars[type.startIndex] = 'B';
+    changed = true;
+  }
+  for (const keyword of root.descendantsOfType('trigger')) {
+    if (keyword.parent?.isError !== true || text[skipBlank(text, keyword.endIndex)] !== '.') continue;
+    chars[keyword.startIndex] = '_';
     changed = true;
   }
   const modes: TakenMode[] = [];

@@ -3,11 +3,12 @@
  * type of the history of the fixture project (decision records 0107 and 0124, pass mark 7 of the Phase 4 plan).
  *
  * Run 39 of "Live org" asked the test org to validate each of them without making it (`live/validate-changes.ts`,
- * section 5 of `docs/research/phase-4/real-org.md`). `RUN_39` holds what Salesforce answered, as the public log of the
- * run says it: whether it would take the change, and which components of the fixture project that refer to what the
- * validation takes away its problems named. The test judges each reference of key v4 to what a validation takes away,
- * from a component the org still holds while the validation is made, by the rules, and holds the verdicts against the
- * answer:
+ * section 5 of `docs/research/phase-4/real-org.md`), and run 51 those of the commits that came after it (section 4 of
+ * `docs/research/gate/test-org.md`). Run 55 made every validation again, while the org held every component of the
+ * fixture project (section 6 of that note). `SAID` holds what Salesforce answered, as the public log of the run says it:
+ * whether it would take the change, and which components of the fixture project that refer to what the validation takes
+ * away its problems named. The test judges each reference of the key to what a validation takes away, from a component
+ * the org still holds while the validation is made, by the rules, and holds the verdicts against the answer:
  *
  * - Salesforce would take the change: no reference is `refused`, and each line that judged one is held.
  * - Salesforce would refuse it, and its problems name components: each is `refused`. The line that judged its
@@ -54,12 +55,15 @@ const INVOICE_PANEL = component('AuraDefinitionBundle', 'invoicePanel');
 const OVERDUE_ALERT = component('WorkflowAlert', 'Invoice__c.Invoice_Overdue_Alert');
 
 /**
- * What run 39 said, in the order of the validations, as section 5 of the note lists it. Its log names some more
- * components, which are not listed here: what the validation takes away, the type of the record of custom metadata,
- * the value set of validation 4 with its two fields by one label, and two components that share the name of the email
- * folder.
+ * What run 55 said, in the order of the validations. It answered as runs 39 and 51 did, but for validation 14, which the
+ * flow of decision record 0164 now refuses, and the two validations of the commit that came later, and its problems
+ * named the same components, but for validation 3, of which they named none (section 6 of the note of the gate). The
+ * component that run 39 named there is kept. The logs name some more components, which are not listed here: what the
+ * validation takes away, the type of the record of custom metadata, the value set of validation 4 with its two fields by
+ * one label, the components that share the name of the email folder, and in run 55 the template of the lines, which
+ * the folder holds and which refers to no part of it.
  */
-const RUN_39: readonly Said[] = [
+const SAID: readonly Said[] = [
   // "Cannot … type … to existing …": the words do not say why.
   { title: 'the change of CustomField Invoice__c.Due_Date__c from Date to Text', answer: 'refused' },
   // "This custom field is referenced … in …", twice, without a name.
@@ -91,7 +95,12 @@ const RUN_39: readonly Said[] = [
     named: [component('ValidationRule', 'Invoice__c.Large_Amount_Needs_Permission')],
   },
   { title: 'the delete of FieldSet Invoice__c.Invoice_Summary', answer: 'took' },
-  { title: 'the delete of QuickAction Invoice__c.New_Line', answer: 'took' },
+  // Runs 39 and 51 took it: the org did not hold the flow then.
+  {
+    title: 'the delete of QuickAction Invoice__c.New_Line',
+    answer: 'refused',
+    named: [component('Flow', 'Invoice_Desk_Actions')],
+  },
   // "Cannot … record type … API": the Metadata API does not delete a record type, whatever refers to it.
   { title: 'the delete of RecordType Invoice__c.Credit_Note', answer: 'itself' },
   { title: 'the delete of ReportType Invoices_with_Lines', answer: 'took' },
@@ -125,6 +134,18 @@ const RUN_39: readonly Said[] = [
   { title: 'the delete of ExternalCredential Billing_Gateway_Auth', answer: 'refused' },
   { title: 'the delete of CustomTab Invoice__c', answer: 'took' },
   { title: 'the delete of CustomApplication Billing', answer: 'took' },
+  // Run 51, of the commit `delete-page` (decision records 0160 and 0162). "You … an … the … in … and … to … it. … in
+  // …", which names the page and nothing that refers to it. The application that assigns the page is in the org.
+  { title: 'the delete of FlexiPage Invoice_Record_Page', answer: 'refused' },
+  { title: 'the delete of CustomApplication Billing', answer: 'took' },
+  // Run 55, of the commit `delete-component` (decision record 0163). The first problem, "A … access … must be set to …
+  // when it is being used by a …", names nothing. The template that holds the component is in the org.
+  {
+    title: 'the delete of ApexComponent InvoiceLinesTable',
+    answer: 'refused',
+    named: [component('EmailTemplate', 'Billing/Invoice_Lines_Summary')],
+  },
+  { title: 'the delete of EmailTemplate Billing/Invoice_Lines_Summary', answer: 'took' },
 ];
 
 const key = loadAnswerKey();
@@ -147,7 +168,7 @@ interface Judged {
 }
 
 /**
- * The references of key v4 to what a validation takes away, or to a part of it, from components outside it, judged by
+ * The references of key v5 to what a validation takes away, or to a part of it, from components outside it, judged by
  * the rules on its change, by the component that refers. These components are in the org while the validation is
  * made, also one that the commit takes away as well.
  */
@@ -186,9 +207,9 @@ function holdRules(): { holding: Map<string, Holding>; wrong: string[] } {
   const wrong: string[] = [];
   for (const [index, validation] of validations.entries()) {
     const number = index + 1;
-    const said = RUN_39[index];
+    const said = SAID[index];
     if (said?.title !== validationTitle(validation))
-      throw new Error(`Run 39 says nothing of validation ${String(number)}, ${validationTitle(validation)}.`);
+      throw new Error(`No run says anything of validation ${String(number)}, ${validationTitle(validation)}.`);
     const byComponent = judgedReferences(validation);
     const refusedBy = (list: readonly Judged[]): Judged[] => list.filter((one) => one.judgement.verdict === 'refused');
     const refusing = [...byComponent].filter(([, list]) => refusedBy(list).length > 0);
@@ -223,10 +244,10 @@ function holdRules(): { holding: Map<string, Holding>; wrong: string[] } {
 }
 
 describe('the rules against the validations of the test org', () => {
-  it('has what run 39 said of each validation of the history, in their order', () => {
-    expect(RUN_39.map((said) => said.title)).toEqual(validations.map(validationTitle));
-    expect(RUN_39.filter((said) => said.answer === 'took')).toHaveLength(18);
-    expect(RUN_39.filter((said) => said.answer === 'refused')).toHaveLength(14);
+  it('has what the runs said of each validation of the history, in their order', () => {
+    expect(SAID.map((said) => said.title)).toEqual(validations.map(validationTitle));
+    expect(SAID.filter((said) => said.answer === 'took')).toHaveLength(19);
+    expect(SAID.filter((said) => said.answer === 'refused')).toHaveLength(17);
   });
 
   it('agrees with every line the validations hold (pass mark 7)', () => {
@@ -252,17 +273,21 @@ describe('the rules against the validations of the test org', () => {
       'delete Apex token (any type) in part by 2',
       'delete AuraDefinitionBundle attribute ApexClass held by 5',
       'delete AuraDefinitionBundle tag (any type) held by 8',
+      'delete CustomApplication action-override FlexiPage in part by 34',
+      'delete CustomApplication tab (any type) held by 32',
       'delete CustomField formula (any type) in part by 2',
       'delete CustomField value-set (any type) in part by 4',
       'delete CustomMetadata value (any type) in part by 2',
+      'delete EmailTemplate tag (any type) held by 36',
       'delete FieldSet listed-field (any type) in part by 2',
-      'delete Flow (any way) (any type) held by 29, in part by 2, 10',
+      'delete Flow (any way) (any type) held by 14, 29, in part by 2, 10',
+      'delete Flow action WorkflowOutboundMessage held by 20',
       'delete LightningComponentBundle import (any type) held by 5, 23, 27, in part by 2',
       'delete LightningComponentBundle tag (any type) held by 8',
       'delete NamedCredential credential (any type) in part by 31',
-      'delete PermissionSet permission (any type) held by 7, 32, 33',
+      'delete PermissionSet permission (any type) held by 7, 32, 33, 35',
       'delete PermissionSetGroup group (any type) held by 24, 25',
-      'delete Profile permission (any type) held by 32, 33',
+      'delete Profile permission (any type) held by 32, 33, 35',
       'delete QuickAction formula (any type) in part by 2',
       'delete ValidationRule display-field (any type) in part by 2',
       'delete ValidationRule formula (any type) held by 3, 12, in part by 2',

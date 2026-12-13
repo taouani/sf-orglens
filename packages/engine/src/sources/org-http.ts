@@ -11,7 +11,7 @@
  *
  * The Metadata API (`metadata-api.ts`), the Dependency API
  * (`dependency-api.ts`) and the descriptions of objects of the REST API
- * (`describe.ts`) are asked through this.
+ * (`describe.ts`), with the list of the objects of an org, are asked through this.
  */
 import { constants } from 'node:buffer';
 import { PassThrough } from 'node:stream';
