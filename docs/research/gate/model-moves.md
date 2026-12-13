@@ -1,0 +1,157 @@
+# model-moves
+
+What the model of the standard objects moves in the analysis of the fixture project and of the eight public codebases,
+recorded on 13 December 2026 for part C of work package 9 of the [plan of the correctness gate](../../plans/correctness-gate.md)
+and pass mark 7: "no reference to a field the model lacks moves; each reference whose target changes, or that is new,
+because the model says where a lookup or a child relationship leads, is listed and read, in the fixture project all of
+them and in the codebases a sample of 50 drawn with a fixed seed, and none is wrong". Decision records
+[0187](../../adr/0187-the-engine-ships-a-model-of-the-standard-objects.md) and
+[0188](../../adr/0188-what-the-standard-model-moves-is-read.md) hold the model and what this note led to. Claims are
+marked `[run]` where a command gave them, `[read]` where the author read the source, and `[my reading]` or
+`[unverified]` where neither says it alone.
+
+## In short
+
+- **In the fixture project the model moves the 16 entries of key v5 on standard objects, and nothing else.** Each goes
+  from `probable` to `confirmed` with the same target: `Account.Name`, `Contact.AccountId`, `Contact.Email`,
+  `Contact.LastName`, `Event.WhatId`, `Task.OwnerId`, `Task.Subject` and `Task.WhatId` at 16 places `[run]`. All 16 were
+  read and are right `[read]`. No target changes and nothing is added.
+- **In the codebases it moves only references of Apex** `[run]`: 19,329 tiers, all from `probable` to `confirmed`; 14
+  targets; 1,489 references added; none taken away. No reference of a formula, a flow or another reader moves, and the
+  digests of the formulas and flows of the codebases stay.
+- **No reference that the analysis with the model gives to a field the model lacks moved** `[run]`. Three added
+  references name such a field, all `probable`.
+- **All 14 changed targets were read, and are right with the fix of record 0188** `[read]`. One of them, and one added
+  reference, were wrong before the fix: the short lists took `LastModifiedBy` of a flow definition view, a text, for the
+  lookup of a user.
+- **The 50 changed and added references drawn with the seed 6 are all right** `[read]`.
+- **The two samples read by hand keep their draws.** With the model, 20 of the 400 references of Phase 3 and 39 of the
+  300 of the gate go from `probable` to `confirmed`, and nothing else of them moves `[run]`. Of the 30 for the second
+  reader, numbers 5, 19, 151, 154 and 250 do.
+- **The model lacks some standard fields** that orgs have, such as `Account.AccountNumber`, so a reference to one stays
+  `probable`. Why the scratch org did not describe them is `[unverified]`.
+
+## Conditions
+
+- The eight codebases of `fixtures/corpora.toml`, each at its pinned commit, from the package folders the manifest
+  names, analysed in one process with `analyseSource` and every reader, as `apex-proof.ts` of Phase 3 analyses them. The
+  folders outside the package that the listing of Phase 2 reads for flows (`FLOW_FOLDERS`) are left out, as in the sample
+  of the gate. The fixture project from its package folder, `force-app`.
+- Each is analysed twice, without the model and with every object of it (`standardObjectsFor` without an org), as a
+  snapshot of a repository is.
+- The code of the pull request that holds this note, on `main` at `8c2449b` (record 0187), with the fix of record 0188.
+- `pnpm run corpora:model` (`packages/engine/test/corpora/model-moves.ts`) holds the commands this note rests on:
+  `counts`, `fixture`, `draw` and `show`. A reference is held against those of the other analysis at the same place,
+  from the same component, of the same kind, reader and way, with the same name as written. A move is `tier` where only
+  the tier moved, `target` where a target or a resolution did, `new` where only the analysis with the model reports the
+  reference, and `gone` where only the one without it does.
+- `extraction-corpora-model-moves.test.ts` holds the moves of the fixture project in CI, and the numbers of each
+  codebase, the draw and the verdicts where the codebases were downloaded. CI does not download them.
+- Nothing of the codebases is in this repository. The file of the draw, [model-moves.tsv](model-moves.tsv), holds for
+  each move the codebase, the path, the line and the column, the key of the component it is from, its kind, reader,
+  way and name, its ends without and with the model, and the verdict. What `show` prints holds the source and is not
+  kept.
+
+## By codebase
+
+`[run]` `pnpm run corpora:model counts`. "Warnings" are the `PATH_NOT_FOLLOWED` of the analysis without and with the
+model.
+
+| Codebase                  |   Tier | Target |   New | Warnings      |
+| ------------------------- | -----: | -----: | ----: | ------------- |
+| apex-recipes              |    579 |      0 |   148 | 49 to 41      |
+| nebula-logger             |    806 |      6 |   399 | 127 to 86     |
+| npsp                      | 12,108 |      8 |   508 | 1,938 to 1,865 |
+| pmm                       |    225 |      0 |    32 | 80 to 73      |
+| volunteers-for-salesforce |    784 |      0 |   113 | 207 to 205    |
+| outbound-funds            |     83 |      0 |   142 | 13 to 9       |
+| coral-cloud               |     69 |      0 |    28 | 0 to 0        |
+| eda                       |  4,675 |      0 |   119 | 466 to 444    |
+| **All**                   | 19,329 |     14 | 1,489 | 2,880 to 2,723 |
+
+The tiers that move are of standard fields of standard objects that no file of a codebase defines and the model holds.
+The added references are of three sorts `[run]`: an object only the model knows, by a name without a suffix, such as
+`AsyncApexJob`, `PermissionSet`, `CronTrigger` or `ContentVersion`, which is `probable` in Apex (record 0187, point 3;
+667 uses of a type, 81 tokens); a field of such an object, which the model checks; and a field behind a relationship the
+model says where it leads, such as `CreatedBy` of a job or `ContentDocument` of a link. Of the 1,489, 699 are
+`confirmed`, 789 `probable` and one `possible`. They name 57 objects, most of them objects of the setup, of jobs, of
+files and of Chatter.
+
+## The changed targets
+
+`[read]` All 14. Each is of Apex.
+
+| Codebase      | Where                                         | Without the model                                                  | With it                                     | Reading |
+| ------------- | --------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------- | ------- |
+| nebula-logger | `LogEntryMetadataViewerController_Tests.cls`, lines 19, 38, 57, 77 and 93 | a call `probable` to both overloads of a method of the test class, of `Schema.ApexClass` and of `Schema.ApexTrigger` | `confirmed` to the one the type of the argument chooses | Right: the model makes `ApexClass` and `ApexTrigger` objects, so the type of a variable tells the overloads apart. |
+| nebula-logger | `LogManagementDataSelector.cls:197:9`         | `FlowDefinitionView.LastModifiedById`, `probable`                  | `FlowDefinitionView.LastModifiedBy`, `confirmed` | Right with the fix of record 0188: the query reads the text `LastModifiedBy`, which the short lists took for a relationship. |
+| npsp          | `CON_ContactMerge_CTRL.cls`, lines 1351, 1356 and 1391; `TEST_SObjectGateway.cls`, lines 413 and 430 | a call `probable` to both overloads of `withFrom` of `UTIL_Query`, of `Schema.SObjectType` and of `String` | `confirmed` to the one of `Schema.SObjectType` | Right: `DuplicateRecordItem.sObjectType` and `AsyncApexJob.SObjectType` are tokens of objects the model knows. |
+| npsp          | `HH_Container_TEST.cls`, lines 689 and 736; `RD2_EntryFormController_TEST.cls:216` | `FieldPermissions.ProfileId`, `probable`                           | `PermissionSet.ProfileId`, `confirmed`      | Right: `Parent.ProfileId` of a field permission; the short lists took `Parent` for the object itself, the model leads it to a permission set. |
+
+Before the fix of record 0188, the model also added a reference at `LogEntryHandler.cls:167:59` of Nebula Logger to
+`FlowDefinitionView.LastModifiedById`, where the code reads the text `LastModifiedBy` of a flow definition view: the
+reading of the draw of a first run found it. With the fix the reference is to `FlowDefinitionView.LastModifiedBy`,
+`confirmed`, and the four that moved from a field the model lacks to one it holds are the query above and the three
+field permissions.
+
+## The draw
+
+`[run]` `pnpm run corpora:model draw`: the 50 of the 1,503 moves of the kinds `target` and `new` whose SHA-256 of the
+seed 6 and their identity is the lowest, as the sample of the gate is drawn, so that a later analysis keeps the draw but
+for what it adds or drops. The seed drew no `target`, as they are few, and all 14 were read above. By codebase: Nebula
+Logger 15, NPSP 12, EDA 7, Outbound Funds 6, Apex Recipes 4, V4S 3, PMM 2 and Coral Cloud 1. By sort: 18 reads of a
+field `confirmed`, 13 types and 5 `new` of an object only the model knows, `probable`, 4 tokens of such an object and
+one of a field, 4 names in texts, `probable`, 3 fields of queries and 2 writes. 13 of them stand behind a relationship
+the model says where it leads.
+
+`[read]` `pnpm run corpora:model show`: each of the 50 was read against the code at its place. All 50 are right. A
+reference is right where the code does there what the reference says, to the object or the field it names, at the tier
+the records give it: a field the model holds keeps the tier of its syntax, an object only the model knows is
+`probable`, and a name in a text is `probable` at most. The verdicts and short notes are in
+[model-moves.tsv](model-moves.tsv). Nobody else has read them.
+
+## The samples with the model
+
+The sample of Phase 3 and the sample of the gate were drawn without the model, and the model adds references and moves
+tiers, which both draws depend on (record 0188). So each draw is held against the analysis without the model, as it was
+drawn, and what the analysis reports with the model by place, with the tier the model gives where it moved one. The files
+of the samples keep the tier each was drawn with.
+
+- **Phase 3** `[run]`: 20 of the 400 go from `probable` to `confirmed`, numbers 16, 18, 20 to 23, 26, 46, 199, 202, 216,
+  229, 260, 265, 317, 326, 364, 366, 367 and 373: fields of contacts, accounts, campaigns, opportunities, contact roles
+  of opportunities and stages of opportunities, read, written or queried in Apex.
+- **The gate** `[run]`: 39 of the 300 go from `probable` to `confirmed`, all of the kind `standard-field`, 15 of them
+  tokens of fields: numbers 5, 19, 21, 28, 29, 32, 33, 35, 63, 91, 98, 113, 114, 125, 130, 133, 142, 151, 154, 157,
+  164, 166, 170, 173, 177, 178, 214 to 216, 222, 223, 238 to 241, 250, 261, 268 and 269. Of the 30 for the second
+  reader, 5, 19, 151, 154 and 250 are among them.
+- The plan expected 41 of the 61 references of the gate of the kind `standard-field` that are of Apex and `probable` to
+  move, those on standard objects outside texts, and 6 of the 7 of that kind among the 30. 39 and 5 did. The two that
+  did not are number 225, a token of `Account.AccountNumber`, which the model lacks (below), and number 272, a token of
+  `Campaign.RecordTypeId`: a campaign has no record type in a fresh org, so the model has no such field, as the plan
+  said of `RecordTypeId`. The other 20 are names in texts, which stay `probable` at most (17), and standard fields of
+  custom objects, which the model does not hold (3).
+
+## What the model lacks
+
+`[run]` Of the fields the author looked for on the objects most code names, the model of run 74 lacks, of an account,
+`AccountNumber`, `Site`, `Rating`, `Sic`, `TickerSymbol` and `Ownership`, and of an opportunity `ExpectedRevenue` and
+`TotalOpportunityQuantity`, which orgs of the edition have as far as the author knows `[my reading]`. It also lacks
+fields of features the definition does not turn on, such as `CleanStatus`, `DunsNumber`, `Tradestyle`, `NaicsCode`,
+`NaicsDesc` and `YearStarted` of an account, of the data services of Salesforce, and `OperatingHoursId`, of field
+service `[my reading]`. A contact, a lead, a case and a campaign lack none of the standard fields looked for. The
+describe of the scratch org did not give them. Why is `[unverified]`: the field-level security of the user of the
+scratch org is the author's guess. Two more the tool of record 0186 left out on purpose, as each can lead to an object
+whose name holds `__`: `FirstPublishLocationId` of a content version and `LinkedEntityId` of a link of a content
+document. A reference to any of them stays as it was without the model, `probable`, and the three added references to
+the last two are `probable` `[run]`.
+
+## Not done
+
+- The runs `read` and `codebases` of "Live org" with the model, which pass mark 7 asks to miss nothing more than before.
+  The maintainer starts them.
+- Of the 1,489 added references, 50 were read, and of the 19,329 moved tiers, none was read one by one beyond the 16 of
+  the fixture project and the 59 of the two samples: the tests of the readers and the key hold each case.
+- No second reader read the 50.
+- A snapshot of an org gets the model only for the objects the org was not asked to describe; how much it moves there
+  was not measured on the codebases, whose snapshots on scratch orgs the run `codebases` takes.
+- Why the scratch org did not describe the fields above, and whether a run of the step "standard" could take them in.

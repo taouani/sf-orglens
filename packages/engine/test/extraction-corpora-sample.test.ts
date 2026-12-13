@@ -17,11 +17,18 @@
  * which `ADDED_SINCE_THE_DRAW` lists and which must each be reported, and those of a form that later work added, which
  * `FORMS_SINCE_THE_DRAW` names and of which some must be reported. When the analysis moves a reference of the
  * sample, check it by hand again, and change its line in the file and in the note. CI does not download the codebases.
+ *
+ * Since 13 December 2026 a repository is analysed with the model of the standard objects (decision record 0187). The
+ * sample was drawn without it, and the model adds references and moves tiers, which the draw shuffles and takes by: so
+ * the draw is held against the analysis without the model, as it was drawn, and what the analysis reports against the
+ * analysis with it, by the place, the ends, the kind, the reader and the way of each reference, with the tier that
+ * `TIERS_WITH_THE_MODEL` gives it where the model moved it, and the tier of the file otherwise (decision record 0188).
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
+import type { ConfidenceTier } from '../src/core/references.ts';
 import {
   analysed,
   type Drawn,
@@ -30,6 +37,7 @@ import {
   identityOf,
   LEAST,
   ofPhase3,
+  placeOf,
   readSample,
   SIZE,
 } from './corpora/apex-proof.ts';
@@ -237,8 +245,23 @@ const FORMS_SINCE_THE_DRAW: readonly {
   },
 ];
 
+/**
+ * The references of the sample whose tier the model of the standard objects moved, by their number, with their tier
+ * with the model (decision record 0188). Each is a standard field of a standard object that the model holds, read in
+ * Apex outside a text, and was `probable` because no file of the codebase defines it.
+ */
+const TIERS_WITH_THE_MODEL: Readonly<Record<number, ConfidenceTier>> = Object.fromEntries(
+  [16, 18, 20, 21, 22, 23, 26, 46, 199, 202, 216, 229, 260, 265, 317, 326, 364, 366, 367, 373].map((n) => [
+    n,
+    'confirmed',
+  ]),
+);
+
 /** A reference as the file holds it, without its number and its verdict. */
 const lineOf = (one: Drawn): string => `${identityOf(one)}\t${one.resolution}`;
+
+/** A reference as the analysis with the model reports it: without its tier, which `tierOf` holds. */
+const reportedAs = (one: Drawn, tier: string): string => `${placeOf(one)}\t${tier}\t${one.resolution}`;
 
 /** What the analysis reports of each codebase, as the sample is drawn from it, for the check of the draw. */
 const population: Drawn[] = [];
@@ -259,6 +282,12 @@ describe('the sample of references of Phase 3', () => {
     }
     // The reading found none wrong. A later reading that finds one changes this line and the note.
     expect(counted(sample.map((one) => one.verdict))).toEqual({ right: 400 });
+    // Each tier the model moved is of a reference of the sample, and another than the one it was drawn with.
+    expect(
+      Object.entries(TIERS_WITH_THE_MODEL)
+        .filter(([n, tier]) => sample[Number(n) - 1]?.tier === tier || sample[Number(n) - 1] === undefined)
+        .map(([n]) => n),
+    ).toEqual([]);
   });
 
   for (const corpus of manifest.corpus) {
@@ -266,17 +295,22 @@ describe('the sample of references of Phase 3', () => {
     it.skipIf(!existsSync(join(corpora, corpus.name)))(
       `is reported for ${corpus.name} as it was read`,
       async () => {
+        // The draw is held against the analysis without the model, as the sample was drawn.
+        const drawnFrom = await analysed(corpus, { model: false });
+        // One by one: NPSP alone reports more references than a call takes arguments.
+        for (const one of ofPhase3(drawnFrom).map((reference) => drawnOf(corpus.name, reference))) population.push(one);
         const of = await analysed(corpus);
         const drawn = ofPhase3(of).map((one) => drawnOf(corpus.name, one));
-        // One by one: NPSP alone reports more references than a call takes arguments.
-        for (const one of drawn) population.push(one);
-        const reported = new Map(drawn.map((one) => [identityOf(one), one]));
+        const reported = new Set(drawn.map((one) => reportedAs(one, one.tier)));
+        const places = new Set(drawn.map(placeOf));
         const right = ofCorpus.filter((one) => one.verdict === 'right');
         expect(
-          right.filter((one) => reported.get(identityOf(one))?.resolution !== one.resolution).map((one) => one.n),
+          right
+            .filter((one) => !reported.has(reportedAs(one, TIERS_WITH_THE_MODEL[one.n] ?? one.tier)))
+            .map((one) => one.n),
         ).toEqual([]);
         const wrong = ofCorpus.filter((one) => one.verdict === 'wrong');
-        expect(wrong.filter((one) => reported.has(identityOf(one))).map((one) => one.n)).toEqual([]);
+        expect(wrong.filter((one) => places.has(placeOf(one))).map((one) => one.n)).toEqual([]);
       },
       300_000,
     );

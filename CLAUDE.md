@@ -177,6 +177,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   where the short lists say, where the model names that object, and what is read of such a record is `probable` at
   most (`guessed`), and a child relationship it names refers to its lookup field, which it checks where it holds the
   child object. Its objects count as ones the org lists. It never denies: a name it lacks is as it would be without it.
+  A name it holds as a field of an object, and not as a relationship, is no relationship there, whatever the short lists
+  say, as `LastModifiedBy` of a `FlowDefinitionView`, a text (decision record 0188).
   A Git source gets every object of it, and a snapshot of an org only those the org was not asked to describe and, where
   it gave its list, lists, never `AggregateResult` and `Name`. A `__r` name nothing defines is guessed as its lookup, with
   `RELATIONSHIP_GUESSED`, and a name the code uses as a list is a child relationship that is not
@@ -783,6 +785,7 @@ pnpm run corpora:fetch      # downloads the public test codebases of fixtures/co
 pnpm run corpora:listing    # their formulas, rules, flows and configuration, with what the analysis reports
 pnpm run corpora:proof      # the proof of Phase 3 on them: counts, the sample, missed names, calls against apex-ls
 pnpm run corpora:gate       # the sample of the correctness gate on them: counts, the draw, show, the second reader
+pnpm run corpora:model      # what the model of the standard objects moves in them and in the fixture project, the draw of 50
 pnpm run corpora:history    # the change sets of their last commits against the files Git names
 ```
 

@@ -61,13 +61,16 @@ export interface Analysed {
   readonly flowsWithApex: ReadonlySet<Reference>;
 }
 
-/** Analyses a codebase that was downloaded, from the package folders the manifest names. */
-export async function analysed(corpus: Corpus): Promise<Analysed> {
+/**
+ * Analyses a codebase that was downloaded, from the package folders the manifest names, with the model of the standard
+ * objects, as `orglens snapshot` analyses a repository, or without it (`model: false`), as the analysis did before
+ * decision record 0187 and as the samples of Phase 3 and of work package 4 of the gate were drawn.
+ */
+export async function analysed(corpus: Corpus, { model = true }: { readonly model?: boolean } = {}): Promise<Analysed> {
   const { tree } = readFolders(join(root, '.corpora', corpus.name), corpus.paths);
   const listed = (await resolveComponents(tree, corpus.paths)).components;
   const apex = await loadApexReader();
-  // As `orglens snapshot` analyses a repository: with the model of the standard objects (decision record 0187).
-  const standard = standardObjectsFor(shippedStandardModel(), undefined);
+  const standard = model ? standardObjectsFor(shippedStandardModel(), undefined) : [];
   const start = performance.now();
   const analysis = analyseSource(tree, listed, { apex, standard });
   const milliseconds = performance.now() - start;
@@ -253,6 +256,15 @@ export const identityOf = (one: Drawn): string =>
     one.origin,
     one.via,
   ].join('\t');
+
+/**
+ * What tells a reference of a sample from every other but its tier, which the model of the standard objects can move
+ * (decision record 0188): its identity without the tier.
+ */
+export const placeOf = (one: Drawn): string =>
+  [one.codebase, one.file, one.line, one.column, one.from, one.kind, one.to, one.toType, one.origin, one.via].join(
+    '\t',
+  );
 
 /** Orders texts by their code units, as on every machine. */
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

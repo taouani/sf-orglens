@@ -30,6 +30,7 @@
     "corpora:listing": "node --no-warnings packages/engine/test/corpora/listing.ts",
     "corpora:proof": "node --no-warnings packages/engine/test/corpora/apex-proof.ts",
     "corpora:gate": "node --no-warnings packages/engine/test/corpora/gate-sample.ts",
+    "corpora:model": "node --no-warnings packages/engine/test/corpora/model-moves.ts",
     "corpora:history": "node --no-warnings packages/engine/test/corpora/history.ts",
     "publint": "pnpm -r --filter \"./packages/*\" exec publint --strict",
     "smoke:pack": "node scripts/pack-smoke.mjs",

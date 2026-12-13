@@ -329,10 +329,14 @@ export function buildApexSchema(
 
   const isRelationship = (objectName: string, name: string): boolean => {
     const described = describedOf(objectName);
-    // The model of the standard objects adds the relationships it holds to the short lists, and takes none away.
-    return described === undefined
-      ? standardLookupField(name) !== undefined || (standardOf(objectName)?.relationships.has(foldName(name)) ?? false)
-      : described.relationships.has(foldName(name));
+    if (described !== undefined) return described.relationships.has(foldName(name));
+    // The model of the standard objects adds the relationships it holds to the short lists. It takes one away only
+    // where it holds a field of that name and no relationship of it, as `LastModifiedBy` of a `FlowDefinitionView`, a
+    // text: no org adds a relationship of a name without a suffix to a standard object.
+    const ofModel = standardOf(objectName);
+    if (ofModel?.relationships.has(foldName(name)) === true) return true;
+    if (ofModel?.fields.has(foldName(name)) === true) return false;
+    return standardLookupField(name) !== undefined;
   };
 
   const child = (objectName: string, name: string): ChildRelationship | null => {

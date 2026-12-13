@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
 import { shippedStandardModel, standardObjectsFor } from '../src/api/standard-model.ts';
+import { buildKey } from '../src/core/keys.ts';
 import type { AnalysedComponent, AnalysisIssue, TextWork } from '../src/extraction/analysed.ts';
 import { analyseSource } from '../src/extraction/analyse.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
@@ -27,6 +28,12 @@ const root = join(import.meta.dirname, '../../..');
 const corpora = join(root, '.corpora');
 /** The codebases are analysed as `orglens snapshot` analyses a repository: with the model of the standard objects. */
 const STANDARD = standardObjectsFor(shippedStandardModel(), undefined);
+/** The keys of the fields of the model of the standard objects. */
+const OF_THE_MODEL = new Set<string>(
+  STANDARD.flatMap((object) =>
+    object.fields.map((field) => buildKey({ type: 'CustomField', fullName: `${object.name}.${field.name}` })),
+  ),
+);
 const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')) as {
   corpus: { name: string; paths: string[] }[];
 };
@@ -281,6 +288,16 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * issues of every codebase one by one with those of commit `f809a0b` (#217): the 90 were added, the applications are
  * marked as read, and nothing else changed. The overrides of PMM and Outbound Funds, the tabs of NPSP and V4S, the
  * fields of the console and the logos were read by hand against the files.
+ *
+ * Since 13 December 2026 the codebases are analysed with the model of the standard objects, as a snapshot of a
+ * repository is (decision record 0187). `pnpm run corpora:model counts` compared the references of every codebase one by
+ * one with those of the analysis without it: of Apex alone, 19,329 went from `probable` to `confirmed` with the same
+ * target, 14 changed their targets, 1,489 were added, none was taken away, and no other reader moved (decision record
+ * 0188, `docs/research/gate/model-moves.md`). The added ones are of objects only the model knows, such as `AsyncApexJob`
+ * and `PermissionSet`, of their fields, and of the fields behind relationships the model says where they lead, such as
+ * `ApexClass` of a job; 157 `PATH_NOT_FOLLOWED` went with them. `call` lost 10, as the types of the objects tell
+ * overloads apart: 5 calls of Nebula Logger and 5 of NPSP that were `probable` to two methods are `confirmed` to one.
+ * The 14 were read by hand, and 50 of the changed and added ones, drawn with a fixed seed.
  */
 interface Expected {
   readonly components: number;
@@ -299,25 +316,25 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'controlling-field': 1,
       declaration: 14,
       dml: 142,
-      field: 1139,
+      field: 1197,
       // Each static resource a module imports, and the DataWeave resource of each `new` (decision record 0183).
       import: 8,
       'listed-field': 19,
       lookup: 8,
-      new: 388,
+      new: 408,
       object: 1,
       permission: 148,
       'record-of': 11,
-      soql: 414,
+      soql: 420,
       sosl: 16,
       tab: 1,
       tag: 7,
-      text: 49,
+      text: 55,
       token: 20,
-      type: 1011,
+      type: 1069,
       value: 12,
     },
-    issues: { PATH_NOT_FOLLOWED: 49 },
+    issues: { PATH_NOT_FOLLOWED: 41 },
   },
   'nebula-logger': {
     components: 3979,
@@ -327,7 +344,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       action: 1,
       'action-override': 11,
       attribute: 2,
-      call: 13_771,
+      call: 13_766,
       'console-field': 2,
       'controlling-field': 3,
       // The class that gives the values of a property of `relatedLogEntries` (decision record 0183).
@@ -335,28 +352,28 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       declaration: 45,
       'display-field': 4,
       dml: 146,
-      field: 11_484,
+      field: 11_664,
       filter: 7,
       formula: 387,
       import: 40,
       'listed-field': 153,
       lookup: 17,
-      new: 1278,
+      new: 1302,
       permission: 364,
       'record-of': 55,
-      soql: 1417,
+      soql: 1444,
       summary: 16,
       tab: 10,
       tag: 10,
-      text: 106,
+      text: 108,
       // Three of them name the sharing reason `Log__c.LoggedByUser__c` (decision record 0183).
-      token: 1012,
-      type: 4022,
+      token: 1051,
+      type: 4149,
       'utility-bar': 1,
       value: 6,
       'value-set': 2,
     },
-    issues: { PATH_NOT_FOLLOWED: 127 },
+    issues: { PATH_NOT_FOLLOWED: 86 },
   },
   npsp: {
     components: 29_761,
@@ -367,34 +384,34 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'action-override': 12,
       assignment: 19,
       attribute: 162,
-      call: 35_618,
+      call: 35_613,
       'controlling-field': 5,
       declaration: 407,
       'display-field': 2,
       dml: 3356,
-      field: 59_928,
+      field: 60_084,
       filter: 11,
       formula: 70,
       import: 1672,
       'listed-field': 2241,
       lookup: 77,
       'merge-field': 248,
-      new: 9014,
+      new: 9043,
       object: 16,
       'record-of': 193,
-      soql: 10_188,
+      soql: 10_241,
       sosl: 2,
       summary: 4,
       tab: 7,
       tag: 222,
       template: 2,
-      text: 1938,
-      token: 6347,
-      type: 26_036,
+      text: 1958,
+      token: 6368,
+      type: 26_265,
       value: 318,
       'value-set': 2,
     },
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 1938, RELATIONSHIP_GUESSED: 290 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 1865, RELATIONSHIP_GUESSED: 290 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -411,7 +428,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       datasource: 1,
       declaration: 19,
       dml: 85,
-      field: 4187,
+      field: 4192,
       filter: 4,
       formula: 133,
       import: 321,
@@ -420,20 +437,20 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       logo: 1,
       lookup: 26,
       'merge-field': 1,
-      new: 719,
+      new: 720,
       object: 14,
       permission: 338,
       'record-of': 27,
-      soql: 752,
+      soql: 759,
       sosl: 4,
       tab: 7,
       tag: 66,
       text: 52,
-      token: 935,
-      type: 1816,
+      token: 946,
+      type: 1824,
       value: 25,
     },
-    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 80 },
+    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 73 },
   },
   // Added on 25 November 2026, with the codebases.
   'volunteers-for-salesforce': {
@@ -449,7 +466,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       declaration: 9,
       'display-field': 7,
       dml: 306,
-      field: 3621,
+      field: 3669,
       filter: 11,
       formula: 43,
       join: 6,
@@ -457,17 +474,17 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       logo: 1,
       lookup: 10,
       'merge-field': 404,
-      new: 384,
+      new: 396,
       object: 4,
-      soql: 1217,
+      soql: 1219,
       summary: 24,
       tab: 6,
       template: 13,
       text: 197,
-      token: 320,
-      type: 973,
+      token: 322,
+      type: 1022,
     },
-    issues: { PATH_NOT_FOLLOWED: 207 },
+    issues: { PATH_NOT_FOLLOWED: 205 },
   },
   'outbound-funds': {
     components: 841,
@@ -481,7 +498,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       call: 304,
       declaration: 3,
       dml: 15,
-      field: 268,
+      field: 302,
       filter: 3,
       formula: 3,
       join: 4,
@@ -489,18 +506,18 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       logo: 1,
       lookup: 15,
       'merge-field': 12,
-      new: 69,
+      new: 74,
       object: 6,
-      soql: 62,
+      soql: 90,
       summary: 6,
       tab: 4,
       tag: 1,
       text: 4,
-      token: 129,
-      type: 239,
+      token: 161,
+      type: 282,
       'utility-bar': 1,
     },
-    issues: { PATH_NOT_FOLLOWED: 13 },
+    issues: { PATH_NOT_FOLLOWED: 9 },
   },
   // Added on 25 November 2026, for the check by hand of Phase 2.
   'coral-cloud': {
@@ -516,13 +533,13 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       call: 39,
       credential: 1,
       dml: 27,
-      field: 228,
+      field: 234,
       filter: 11,
       formula: 42,
       import: 18,
       logo: 1,
       lookup: 6,
-      new: 43,
+      new: 45,
       object: 12,
       output: 12,
       override: 1,
@@ -536,8 +553,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       // `Type__c` of the filter of `ExperienceController.getExperiences` is read by two queries, one of them
       // `WITH USER_MODE`: each keeps its reference (decision record 0130).
       text: 9,
-      token: 11,
-      type: 161,
+      token: 17,
+      type: 175,
       'utility-bar': 2,
     },
     issues: {},
@@ -553,22 +570,22 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       declaration: 380,
       'display-field': 2,
       dml: 2285,
-      field: 20_517,
+      field: 20_566,
       formula: 76,
       import: 401,
       'listed-field': 32,
       lookup: 69,
       'merge-field': 187,
-      new: 4081,
+      new: 4088,
       'record-of': 2,
-      soql: 5678,
+      soql: 5692,
       tab: 6,
       tag: 145,
-      text: 659,
-      token: 1755,
-      type: 12_910,
+      text: 667,
+      token: 1757,
+      type: 12_949,
     },
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 466 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 444 },
   },
 };
 
@@ -1017,15 +1034,17 @@ const APEX_FILES: Readonly<Record<string, { readonly classes: number; readonly t
  * object: a script grouped every warning by its message. PMM, Outbound Funds and Coral Cloud write no name of a text as
  * one literal. EDA holds no field set in the folders this test reads, and none of its code reads a name that its
  * records of custom metadata hold. These counts were not checked by hand: the fixture project and its key hold each
- * case.
+ * case. Since 13 December 2026 the model of the standard objects knows objects such as `CurrencyType` and says where
+ * relationships such as `ContentDocument` of a link lead (decision record 0188): Apex Recipes has 6 names more and 6
+ * warnings fewer, Nebula Logger 2 and 2, NPSP 20 (one of them `possible`) and 19, and EDA 8 and 8.
  */
 const TEXTS: Readonly<Record<string, TextWork>> = {
-  'apex-recipes': { written: 11, metadata: 2, built: 35, possible: 1, pathsNotFollowed: 33 },
+  'apex-recipes': { written: 12, metadata: 2, built: 40, possible: 1, pathsNotFollowed: 27 },
   // A name two queries read counts once for each (decision record 0130).
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
-  eda: { written: 175, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 431 },
-  'nebula-logger': { written: 39, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 60 },
-  npsp: { written: 488, metadata: 74, built: 944, possible: 269, pathsNotFollowed: 1479 },
+  eda: { written: 183, metadata: 0, built: 305, possible: 60, pathsNotFollowed: 423 },
+  'nebula-logger': { written: 41, metadata: 12, built: 45, possible: 10, pathsNotFollowed: 58 },
+  npsp: { written: 507, metadata: 74, built: 944, possible: 270, pathsNotFollowed: 1460 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 2, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 16, possible: 0, pathsNotFollowed: 71 },
   'volunteers-for-salesforce': { written: 11, metadata: 56, built: 85, possible: 45, pathsNotFollowed: 196 },
@@ -1392,7 +1411,9 @@ const EXPECTED_SHARING: Readonly<Record<string, ExpectedSharing>> = {
     checks: { inCode: 22, marked: 17 },
     statements: {
       'system system-mode': 40,
-      'user access-level': 33,
+      // The texts of five queries that read fields of the document of a link run with `AccessLevel.USER_MODE`: the model
+      // of the standard objects says where the relationship `ContentDocument` leads (decision record 0187).
+      'user access-level': 38,
       'user as-user': 10,
       'user strip-inaccessible': 1,
       'user user-mode': 93,
@@ -1548,11 +1569,16 @@ describe('the analysis of the public codebases', () => {
           inFormulas.length === 0 ? {} : { confirmed: inFormulas.length },
         );
         expect(inFormulas.filter((one) => one.resolution === 'unresolved')).toEqual([]);
-        // No reference of Apex at `confirmed` names a field that no file defines, or a name that nothing knows. The
-        // one name at `confirmed` that has no key can be an object that a file names, as the target of a lookup,
-        // and that the codebase holds no file of (decision record 0087). None of the codebases has one.
+        // No reference of Apex at `confirmed` names a field that neither a file nor the model of the standard objects
+        // defines (decision record 0187), or a name that nothing knows. The one name at `confirmed` that has no key can
+        // be an object that a file names, as the target of a lookup, and that the codebase holds no file of (decision
+        // record 0087). None of the codebases has one.
         const inApex = references.filter((one) => one.origin === 'parser:apex' && one.confidence === 'confirmed');
-        expect(inApex.filter((one) => one.toType === 'CustomField' && one.resolution !== 'resolved')).toEqual([]);
+        expect(
+          inApex.filter(
+            (one) => one.toType === 'CustomField' && one.resolution !== 'resolved' && !OF_THE_MODEL.has(one.to ?? ''),
+          ),
+        ).toEqual([]);
         expect(inApex.filter((one) => one.resolution === 'unresolved')).toEqual([]);
         // Every override of an action names a page or a component that the codebase defines. An application names the
         // object of its override too, which is a standard object of which the codebase holds no file only once: the
