@@ -4,11 +4,11 @@ Status: **approved** on 9 December 2026. You took the recommended answer to each
 and approved the plan, with the request for the list of the objects of an org that work package 2 asks you for. The
 answers are written in below section 4, and five of them have decision records (0146 to 0150). The plan was written for
 the recommended answers, so its work packages stand as they were drafted, with one sentence added to work package 2
-about the name of a screen action, from the third snapshot of your org. Nothing of it is built yet.
+about the name of a screen action, from the third snapshot of your org. Nothing of it was built then.
 
 On 13 December 2026 you chose to add work package 9, the standard data model, to the gate, while work package 5 waits
 for your org, and approved it the same day with the answers (a) to Q8 and (c) to Q9, which are written in below those
-two questions. Nothing of work package 9 is built yet.
+two questions. Parts A and B of work package 9 are built (decision records 0186 and 0187); part C is not.
 
 Date: 2026-12-03, updated 2026-12-09 after your test of Phase 4 on a large org (outcomes 4 and 5, findings 1, 7, 10
 and 11, the scope, Q1, Q6 and Q7, work packages 1, 2 and 5, and sections 7 to 9), and again the same day after the

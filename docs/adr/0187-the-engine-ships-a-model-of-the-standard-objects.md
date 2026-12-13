@@ -40,8 +40,9 @@ any of them.
    it holds a file of, also where it said that it does not know one or gave no description of it; and where it gave
    its whole list of objects, none the list lacks. The plan gives the model to an object the org was asked about and
    did not describe; the author leaves such an object as the org left it, since its silence can be the word that the
-   user who took the snapshot does not see it. `AggregateResult` and `Name`, which the model holds as the list of an
-   org does, are no objects here either (record 0172).
+   user who took the snapshot does not see it. The kind of the source says which: a snapshot of a Git source is one of a
+   repository, whatever layout its files have. `AggregateResult` and `Name`, which the model holds as the list of an
+   org does, are given to no analysis (`standardObjectsFor`), and are no objects here either (record 0172).
 3. **An object of the model counts as one the org lists** (record 0168). An object whose name has no suffix and only the
    model knows, such as `Site` or `EmailMessage`, is `probable` in Apex, and a call of a method on it gives nothing.
 4. **A field the model holds is checked,** as a field a description defines: in Apex it keeps the tier of its syntax.
@@ -49,14 +50,22 @@ any of them.
    gives `FIELD_NOT_DESCRIBED` and never says that a field is absent from an object (`fieldOn`, record 0167).
 5. **Relationships.** A relationship the model holds with one object leads to that object, where no file says where it
    leads. One to several objects, such as `Owner` of a case, leads where the short lists say, as before, so that no path
-   is lost. The model adds the relationships it holds to those the short lists know (`isRelationship`), and takes none
-   away.
+   is lost, but only where the model names that object among its objects: the short lists take an attachment for the
+   parent of an attachment, which is one of some forty other objects, and there the path is not followed. In Apex what
+   is read of a record reached so, and of what is reached through it, is `probable` at most, since the record can be of
+   another of the objects (`Relationship.guessed`): the owner of a case can be a queue. The model adds the relationships
+   it holds to those the short lists know (`isRelationship`), and takes none away.
 6. **Child relationships.** A child relationship the model or a description of the org names refers to the lookup field
    it names, for every reader: the readers other than Apex, such as the joins of a report type, follow the child
    relationships the descriptions and the model name, as Apex does (`describedModel`). A field a description of the
    child object lacks is not taken there, as these readers check no name against the descriptions. The plan named only
    the model; the author takes the descriptions too, which point 4 of record 0141 left for a later change, so that an
-   object an org described is not read with less than one it did not.
+   object an org described is not read with less than one it did not. The description of the parent checks the lookup
+   field as before, also where the org did not describe the child object; the model checks it only where it holds the
+   child object for the analysis, as point 2 says. A name of which a description or the model names two child
+   relationships, each with another lookup field, is the last of them, and its field is not checked: the model of run 74
+   holds three such names, of objects of approvals. A name that is a field and a child relationship of one object, as
+   `Notes` of a social post in the model, is read as the child relationship, as it is with a description.
 7. **A name in a text** stays `probable` at most (record 0090), whatever the model says.
 
 ## Consequences
@@ -64,8 +73,11 @@ any of them.
 - Record 0080, points 4 and 5: in a repository a field of Salesforce that the model holds is checked; one it lacks is
   `external` at `probable`, as before. The model is the one description of Salesforce the engine ships, and it is taken
   from an org, not written by hand.
-- Record 0087, point 4: a name is checked also where the model holds it. Point 5: in a snapshot of an org, an object
-  the org did not describe and was not asked about is checked against the model where the org lists it. Point 8: the
+- Record 0087, point 4: a name is checked also where the model holds it, and what is read behind a relationship to
+  several objects is `probable` at most where the model names them. Point 5: in a snapshot of an org, an object the org
+  did not describe and was not asked about is checked against the model where the org lists it. The model never makes a
+  name `unresolved`, but through a relationship or a child relationship it adds, the code can now reach an object the
+  org described, whose description can then say that it lacks a field (`FIELD_NOT_DESCRIBED`). Point 8: the
   test of the fixture lowers an entry of the key to `probable` only where the model lacks its field
   (`tierInRepository`): of the 29 entries of Apex at `confirmed` to a field of the list of standard fields of the key,
   the 16 on standard objects stay `confirmed` in a repository, and the 13 of `Invoice__c` do not.
@@ -85,6 +97,7 @@ any of them.
   folder of the project. The tests of the public codebases, which run only where the codebases were downloaded, still
   analyse without the model: with it their counts, the two samples and the digests of their formulas and flows move,
   which part C reads and writes down.
+- `docs/cli.md` says what the analysis of each kind of snapshot reads of the model.
 - The package grows by the file: about 3 MB unpacked.
 - Not done here: the tests of the public codebases with the model, with the samples of Phase 3 and of work package 4,
   whose identity of a reference leaves the tier out so that the draws stay; the 30 references the maintainer reads; the

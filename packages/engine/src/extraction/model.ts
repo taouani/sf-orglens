@@ -108,8 +108,9 @@ export interface ModelInput {
   /** What is known of each field that a file defines. */
   readonly fields: ReadonlyMap<ComponentKey, FieldFacts>;
   /**
-   * The objects the org lists, for a snapshot of an org that holds the list (decision record 0168). Each is an object
-   * the org has, whether or not the snapshot holds a file of it. A name the list lacks is not said to be none.
+   * The objects the org lists, for a snapshot of an org that holds the list (decision record 0168), and the objects of
+   * the model of the standard objects the analysis is given, also of a repository (decision record 0187). Each is an
+   * object the org has, whether or not the snapshot holds a file of it. A name the list lacks is not said to be none.
    */
   readonly listed?: Iterable<string> | undefined;
 }

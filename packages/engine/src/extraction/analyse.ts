@@ -66,7 +66,7 @@ import {
   resolveApexImports,
   type BundleFileReading,
 } from './lightning.ts';
-import { buildModel, NO_METADATA_OBJECTS, type FieldFacts } from './model.ts';
+import { buildModel, type FieldFacts } from './model.ts';
 import { readField, readFieldSet, readObject, readRecordType, readRule, type ElementReading } from './objects.ts';
 import { readNamedCredential } from './named-credentials.ts';
 import { readGroup, readPermissions } from './permissions.ts';
@@ -116,8 +116,10 @@ export interface AnalysisOptions {
   readonly objects?: readonly string[];
   /**
    * The objects of the model of the standard objects that the engine ships which the analysis is given (decision record
-   * 0187, `api/standard-model.ts`): each counts as an object the org lists, and its fields and relationships are checked
-   * where no file and no description of the org describes it. A name the model lacks is as it would be without it.
+   * 0187, `api/standard-model.ts`, which leaves out `AggregateResult` and `Name`): each counts as an object the org
+   * lists, and of an object no description of the org describes, a field the model holds is checked where no file
+   * defines it, and its relationships and child relationships are those the model names where no file says otherwise.
+   * A name the model lacks is as it would be without it.
    */
   readonly standard?: readonly ObjectDescription[];
 }
@@ -959,10 +961,8 @@ export function analyseSource(
     entries.push({ key: parent, type: 'CustomObject', name, definition: null, readings: [] });
   }
 
-  // The objects of the model of the standard objects, but those that hold no metadata, which the list of an org does not
-  // make objects either (decision records 0172 and 0187).
-  const noMetadata = new Set(NO_METADATA_OBJECTS.map(foldName));
-  const standard = (options.standard ?? []).filter((one) => !noMetadata.has(foldName(one.name)));
+  // The objects of the model of the standard objects that the analysis is given (decision record 0187).
+  const standard = options.standard ?? [];
   const fields = new Map<ComponentKey, FieldFacts>();
   const namedObjects = new Set<string>();
   for (const { key, readings } of entries) {

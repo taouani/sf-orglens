@@ -7,7 +7,7 @@
  */
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { shippedStandardModel } from '../src/api/standard-model.ts';
+import { shippedStandardModel, standardObjectsFor } from '../src/api/standard-model.ts';
 import type { Reference } from '../src/core/references.ts';
 import type { AnalysisIssue } from '../src/extraction/analysed.ts';
 import { analyseSource, type SourceAnalysis } from '../src/extraction/analyse.ts';
@@ -53,12 +53,40 @@ describe('the code of the Apex of the fixture project', () => {
     // record 0187).
     analysis = analyseSource(tree, (await resolveComponents(tree, ['force-app'])).components, {
       apex: reader,
-      standard: shippedStandardModel().objects,
+      standard: standardObjectsFor(shippedStandardModel(), undefined),
     });
     references = analysis.components
       .filter((one) => isApex(one.key))
       .flatMap((one) => one.references)
       .filter((one) => VIAS.has(viaOf(one)));
+  });
+
+  it('takes the 16 references of the key to a standard field the model holds as confirmed, and the 13 of the invoice as probable', () => {
+    // The pass mark of work package 9 of the plan of the gate: the key says `confirmed`, and a repository checks a
+    // field of Salesforce against the model of the standard objects alone (decision record 0187).
+    const standard = new Set<string>(answers.standard);
+    const ofSalesforce = answers.references.filter(
+      (one) =>
+        isApexFile(one.file) && one.tier === 'confirmed' && one.to.startsWith('CustomField:') && standard.has(one.to),
+    );
+    const kept = ofSalesforce.filter((one) => tierInRepository(one) === 'confirmed');
+    expect([ofSalesforce.length, kept.length]).toEqual([29, 16]);
+    expect([...new Set(kept.map((one) => one.to))].sort()).toEqual([
+      'CustomField:account.name',
+      'CustomField:contact.accountid',
+      'CustomField:contact.email',
+      'CustomField:contact.lastname',
+      'CustomField:event.whatid',
+      'CustomField:task.ownerid',
+      'CustomField:task.subject',
+      'CustomField:task.whatid',
+    ]);
+    // The invoice is no standard object: its standard fields stay `probable` in a repository.
+    expect([...new Set(ofSalesforce.filter((one) => !kept.includes(one)).map((one) => one.to))].sort()).toEqual([
+      'CustomField:invoice__c.createddate',
+      'CustomField:invoice__c.name',
+      'CustomField:invoice__c.ownerid',
+    ]);
   });
 
   it('gives every reference of the key of a field, a variable, a token, DML, a query and a call, at its place, and no other', () => {

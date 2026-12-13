@@ -10,6 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { foldName } from '../core/keys.ts';
+import { NO_METADATA_OBJECTS } from '../extraction/model.ts';
 import type { DescribedChild, DescribedField, ObjectDescription } from '../sources/describe.ts';
 
 /** The form of the file this version of the engine reads. */
@@ -35,22 +36,28 @@ interface StandardModel extends StandardModelFacts {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === 'string';
+// `where` names a value of the file, such as `the value "name" of field 2 of object 1`, counted from 1.
 const texts = (value: unknown, where: string): string[] => {
-  if (!Array.isArray(value) || !value.every(isText)) throw fault(`${where} is no list of texts`);
+  if (!Array.isArray(value) || !value.every(isText)) throw fault(`${capital(where)} is no list of texts.`);
   return value;
 };
 const list = (value: unknown, where: string): unknown[] => {
-  if (!Array.isArray(value)) throw fault(`${where} is no list`);
+  if (!Array.isArray(value)) throw fault(`${capital(where)} is no list.`);
   return value;
 };
 const text = (value: unknown, where: string): string => {
-  if (!isText(value)) throw fault(`${where} is no text`);
+  if (!isText(value)) throw fault(`${capital(where)} is no text.`);
   return value;
 };
+const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+const valueOf = (key: string, of?: string): string => `the value "${key}"${of === undefined ? '' : ` of ${of}`}`;
 
-/** The file is part of the engine: one that cannot be read is a fault of the engine, not of a snapshot. */
+/**
+ * The file is part of the engine: one that cannot be read is a fault of the engine, not of a snapshot, which analysing
+ * the snapshot again does not mend. `why` is one or more sentences.
+ */
 const fault = (why: string): Error =>
-  new Error(`The model of the standard objects that this version of OrgLens ships cannot be read: ${why}.`);
+  new Error(`The model of the standard objects that this version of OrgLens ships cannot be read. ${why}`);
 
 /**
  * Reads a model from the text of its file. The tests of the file hold its whole form; this reads what the engine
@@ -61,42 +68,44 @@ export function parseStandardModel(content: string): StandardModel {
   try {
     parsed = JSON.parse(content);
   } catch {
-    throw fault('it is not JSON');
+    throw fault('It is not JSON.');
   }
-  if (!isRecord(parsed)) throw fault('it is not an object');
-  if (parsed['form'] !== MODEL_FORM) throw fault(`its form is not ${String(MODEL_FORM)}`);
+  if (!isRecord(parsed)) throw fault('It is no JSON object.');
+  if (parsed['form'] !== MODEL_FORM) throw fault(`Its form is not ${String(MODEL_FORM)}.`);
   const run = parsed['run'];
-  if (run !== null && !Number.isInteger(run)) throw fault('its run is no number');
-  const objects = list(parsed['objects'], 'objects').map((one, at): ObjectDescription => {
-    const where = `object ${String(at)}`;
-    if (!isRecord(one)) throw fault(`${where} is not an object`);
-    const fields = list(one['fields'], `${where}, fields`).map((field, index): DescribedField => {
-      const of = `${where}, field ${String(index)}`;
-      if (!isRecord(field)) throw fault(`${of} is not an object`);
-      const name = text(field['name'], `${of}, name`);
-      const type = text(field['type'], `${of}, type`);
-      const referenceTo = texts(field['referenceTo'], `${of}, referenceTo`);
+  if (run !== null && !Number.isInteger(run)) throw fault('Its run is no whole number.');
+  const objects = list(parsed['objects'], valueOf('objects')).map((one, at): ObjectDescription => {
+    const where = `object ${String(at + 1)}`;
+    if (!isRecord(one)) throw fault(`${capital(where)} is no JSON object.`);
+    const fields = list(one['fields'], valueOf('fields', where)).map((field, index): DescribedField => {
+      const of = `field ${String(index + 1)} of ${where}`;
+      if (!isRecord(field)) throw fault(`${capital(of)} is no JSON object.`);
+      const name = text(field['name'], valueOf('name', of));
+      const type = text(field['type'], valueOf('type', of));
+      const referenceTo = texts(field['referenceTo'], valueOf('referenceTo', of));
       const relationshipName = field['relationshipName'];
-      if (relationshipName !== null && !isText(relationshipName)) throw fault(`${of} has no name of a relationship`);
+      if (relationshipName !== null && !isText(relationshipName)) {
+        throw fault(`${capital(valueOf('relationshipName', of))} is neither a text nor null.`);
+      }
       return { name, type, referenceTo, relationshipName };
     });
-    const childRelationships = list(one['childRelationships'], `${where}, childRelationships`).map(
+    const childRelationships = list(one['childRelationships'], valueOf('childRelationships', where)).map(
       (child, index): DescribedChild => {
-        const of = `${where}, child relationship ${String(index)}`;
-        if (!isRecord(child)) throw fault(`${of} is not an object`);
+        const of = `child relationship ${String(index + 1)} of ${where}`;
+        if (!isRecord(child)) throw fault(`${capital(of)} is no JSON object.`);
         return {
-          relationshipName: text(child['relationshipName'], `${of}, relationshipName`),
-          childSObject: text(child['childSObject'], `${of}, childSObject`),
-          field: text(child['field'], `${of}, field`),
+          relationshipName: text(child['relationshipName'], valueOf('relationshipName', of)),
+          childSObject: text(child['childSObject'], valueOf('childSObject', of)),
+          field: text(child['field'], valueOf('field', of)),
         };
       },
     );
-    return { name: text(one['name'], `${where}, name`), fields, childRelationships };
+    return { name: text(one['name'], valueOf('name', where)), fields, childRelationships };
   });
   return {
-    apiVersion: text(parsed['apiVersion'], 'apiVersion'),
-    edition: text(parsed['edition'], 'edition'),
-    features: texts(parsed['features'], 'features'),
+    apiVersion: text(parsed['apiVersion'], valueOf('apiVersion')),
+    edition: text(parsed['edition'], valueOf('edition')),
+    features: texts(parsed['features'], valueOf('features')),
     run: run as number | null,
     objects,
   };
@@ -104,9 +113,22 @@ export function parseStandardModel(content: string): StandardModel {
 
 let shipped: StandardModel | undefined;
 
+/** The text of the file the engine ships. A file that is missing or cannot be read is a broken installation. */
+function shippedFile(): string {
+  try {
+    return readFileSync(new URL('../../standard/model.json', import.meta.url), 'utf8');
+  } catch (error) {
+    // The message of the system names the file by its path on this machine, so only its code is kept.
+    const code = (error as { readonly code?: unknown }).code;
+    throw fault(
+      `Its file is missing from the package of the engine or cannot be read${typeof code === 'string' ? ` (${code})` : ''}. Install OrgLens again.`,
+    );
+  }
+}
+
 /** The model the engine ships, read once in a process. */
 export function shippedStandardModel(): StandardModel {
-  shipped ??= parseStandardModel(readFileSync(new URL('../../standard/model.json', import.meta.url), 'utf8'));
+  shipped ??= parseStandardModel(shippedFile());
   return shipped;
 }
 
@@ -124,17 +146,19 @@ export interface OrgObjects {
  * The objects of a model that an analysis is given: every one for a snapshot of a repository (`org` is `undefined`).
  * For a snapshot of an org, none that the org described or was asked to describe, since the word of the org comes
  * first, also where it said that it does not know an object or gave no description of it, and, where the org gave its
- * list, none the list lacks.
+ * list, none the list lacks. Never `AggregateResult` and `Name`, which hold no metadata and which the list of an org
+ * does not make objects either (decision records 0172 and 0187).
  */
 export function standardObjectsFor(
   model: Pick<StandardModel, 'objects'>,
   org: OrgObjects | undefined,
 ): readonly ObjectDescription[] {
-  if (org === undefined) return model.objects;
-  const asked = new Set([...org.described.map((one) => one.name), ...org.withFiles].map(foldName));
-  const listed = org.listed === undefined ? undefined : new Set(org.listed.map(foldName));
+  const left = new Set(NO_METADATA_OBJECTS.map(foldName));
+  if (org !== undefined)
+    for (const name of [...org.described.map((one) => one.name), ...org.withFiles]) left.add(foldName(name));
+  const listed = org?.listed === undefined ? undefined : new Set(org.listed.map(foldName));
   return model.objects.filter((one) => {
     const folded = foldName(one.name);
-    return !asked.has(folded) && (listed === undefined || listed.has(folded));
+    return !left.has(folded) && (listed === undefined || listed.has(folded));
   });
 }

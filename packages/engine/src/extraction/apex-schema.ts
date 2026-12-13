@@ -16,10 +16,11 @@
  * described lacks, and that no file defines, is `unresolved`: the org does not know it, or the user who took the
  * snapshot cannot see it.
  *
- * The model of the standard objects that the engine ships comes last (decision record 0187): of an object no file and
- * no description of the org describes, a field the model holds is checked, its relationships lead where the model says
- * they lead with one object, and its child relationships are those the model names. The model never denies: a name it
- * lacks is as it would be without it, and its objects are as those an org lists (`ObjectModel.listedOnly`).
+ * The model of the standard objects that the engine ships comes last (decision record 0187): of an object no
+ * description of the org describes, a field the model holds is checked where no file defines it, its relationships lead
+ * where the model says they lead with one object, and to the one the short lists take where the model names it among
+ * several (`Relationship.guessed`), and its child relationships are those the model names. The model never denies: a
+ * name it lacks is as it would be without it, and its objects are as those an org lists (`ObjectModel.listedOnly`).
  *
  * The schema also holds what records of custom metadata types and field sets of the snapshot say (decision record
  * 0092): the texts of each record, and the fields of each field set, which the code can read as names.
@@ -39,7 +40,10 @@ import {
 /** A name as the check found it. */
 export interface Checked {
   readonly target: Target;
-  /** A file or a description defines it, or it is an object every org has: it keeps the tier of its syntax. */
+  /**
+   * A file, a description or the model of the standard objects defines it, or it is an object every org has: it keeps
+   * the tier of its syntax.
+   */
   readonly checked: boolean;
   /** It is what it is named as: it is checked, or the short lists name it as a field. */
   readonly known: boolean;
@@ -54,6 +58,11 @@ interface Relationship {
   readonly field: Checked;
   /** `null` where that is not known, also where the lookup can point at several objects. */
   readonly leadsTo: string | null;
+  /**
+   * The model of the standard objects says that the lookup can point at several objects, and `leadsTo` is the one of
+   * them the short lists take: what is read of the record is `probable` at most (decision record 0187).
+   */
+  readonly guessed?: true;
 }
 
 /** A child relationship: the lookup field of the child object that defines it, and that object. */
@@ -109,7 +118,8 @@ export interface ApexSchema {
   relationship(object: string, name: string): Relationship;
   /**
    * Whether a name without `__r` is a relationship of `object`: the description says so, or without one, it is a
-   * relationship that every org has (`Owner`, `Account`, `What`).
+   * relationship that every org has (`Owner`, `Account`, `What`) or that the model of the standard objects holds of the
+   * object, such as `PersonContact` of an account.
    */
   isRelationship(object: string, name: string): boolean;
   /** A child relationship of the object `object`, or `null` where nothing defines one of that name. */
@@ -151,6 +161,8 @@ interface Described {
   readonly relationships: ReadonlyMap<string, ObjectDescription['fields'][number]>;
   /** By the folded name of the relationship. */
   readonly children: ReadonlyMap<string, ObjectDescription['childRelationships'][number]>;
+  /** The folded names of the child relationships it names more than once, each with another lookup field. */
+  readonly twice: ReadonlySet<string>;
 }
 
 /** The key of a component, or `null` for a name that cannot be one. */
@@ -182,8 +194,20 @@ function byName(descriptions: readonly ObjectDescription[]): Map<string, Describ
       if (field.relationshipName !== null) relationships.set(foldName(field.relationshipName), field);
     }
     const children = new Map<string, ObjectDescription['childRelationships'][number]>();
-    for (const child of description.childRelationships) children.set(foldName(child.relationshipName), child);
-    byObject.set(foldName(description.name), { name: description.name, fields, relationships, children });
+    const twice = new Set<string>();
+    for (const child of description.childRelationships) {
+      const folded = foldName(child.relationshipName);
+      const before = children.get(folded);
+      if (
+        before !== undefined &&
+        `${foldName(before.childSObject)}.${foldName(before.field)}` !==
+          `${foldName(child.childSObject)}.${foldName(child.field)}`
+      ) {
+        twice.add(folded);
+      }
+      children.set(folded, child);
+    }
+    byObject.set(foldName(description.name), { name: description.name, fields, relationships, children, twice });
   }
   return byObject;
 }
@@ -282,16 +306,18 @@ export function buildApexSchema(
       return { field: field(objectName, fieldNameOf(name)), leadsTo: fromFiles.leadsTo };
     }
     if (described === undefined) {
-      // The model of the standard objects says where a relationship it holds leads where that is one object, and the
-      // files and the short lists say it otherwise, also of a relationship to several objects, such as `Owner` of a
-      // case (decision record 0187).
+      // The model of the standard objects says where a relationship it holds leads where that is one object (decision
+      // record 0187). Of a relationship to several objects, such as `Owner` of a case, the short lists take one, where
+      // the model names it among them: what is read of the record is `probable` at most, since it can be of another.
       const ofModel = standardOf(objectName)?.relationships.get(foldName(name));
       if (ofModel === undefined) return { field: field(objectName, fieldNameOf(name)), leadsTo: fromFiles.leadsTo };
+      const behind = field(objectName, ofModel.name);
       const [only, ...others] = ofModel.referenceTo;
-      return {
-        field: field(objectName, ofModel.name),
-        leadsTo: only !== undefined && others.length === 0 ? only : fromFiles.leadsTo,
-      };
+      if (only !== undefined && others.length === 0) return { field: behind, leadsTo: only };
+      const guess = fromFiles.leadsTo;
+      return guess !== null && ofModel.referenceTo.some((one) => foldName(one) === foldName(guess))
+        ? { field: behind, leadsTo: guess, guessed: true }
+        : { field: behind, leadsTo: null };
     }
     const one = described.relationships.get(foldName(name));
     if (one === undefined) {
@@ -319,12 +345,26 @@ export function buildApexSchema(
       };
     }
     // The description of the org, or else the model of the standard objects (decision record 0187).
-    const one = (describedOf(objectName) ?? standardOf(objectName))?.children.get(foldName(name));
-    if (one !== undefined) {
-      // The description of the parent names the field behind the relationship, so it checks the field also where
-      // the org did not describe the child object. A description of the child object that lacks the field wins.
+    const folded = foldName(name);
+    const fromOrg = describedOf(objectName);
+    const parent = fromOrg ?? standardOf(objectName);
+    const one = parent?.children.get(folded);
+    if (parent !== undefined && one !== undefined) {
       const behind = field(one.childSObject, one.field);
+      // A name the parent gives two child relationships of, each with another lookup field, says not which field it
+      // is: the last is taken, and not checked.
+      if (parent.twice.has(folded)) {
+        return {
+          field: behind.notDescribed ? behind : { ...behind, checked: false, known: true },
+          object: one.childSObject,
+        };
+      }
+      // The description of the parent names the field behind the relationship, so it checks the field also where
+      // the org did not describe the child object. A description of the child object that lacks the field wins. The
+      // model of the standard objects checks it only where it holds the child object for the analysis, as `field` does:
+      // an object the org was asked to describe, or does not list, it does not hold.
       if (behind.checked || behind.notDescribed) return { field: behind, object: one.childSObject };
+      if (fromOrg === undefined) return { field: { ...behind, known: true }, object: one.childSObject };
       const to = behind.target.to ?? keyOf('CustomField', `${one.childSObject}.${one.field}`);
       if (to === null) return { field: { ...behind, known: true }, object: one.childSObject };
       return {

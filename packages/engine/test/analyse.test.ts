@@ -530,13 +530,16 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             '        <label>Probe</label>\n        <type>Text</type>\n    </fields>\n',
         ),
       );
-      writeFileSync(
-        join(root, 'src', 'objects', 'Case.object'),
-        objectFile(
-          '    <fields>\n        <fullName>Escalation_Note__c</fullName>\n        <label>Escalation Note</label>\n' +
-            '        <length>80</length>\n        <type>Text</type>\n    </fields>\n',
-        ),
-      );
+      // The case and the account both have the field, so the answer says which object the parent was taken for.
+      for (const object of ['Case', 'Account']) {
+        writeFileSync(
+          join(root, 'src', 'objects', `${object}.object`),
+          objectFile(
+            '    <fields>\n        <fullName>Escalation_Note__c</fullName>\n        <label>Escalation Note</label>\n' +
+              '        <length>80</length>\n        <type>Text</type>\n    </fields>\n',
+          ),
+        );
+      }
       writeFileSync(
         join(root, 'sfdx-project.json'),
         '{ "packageDirectories": [{ "path": "src", "default": true }] }\n',
@@ -559,7 +562,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'Escalation_Note__c CustomField:case.escalation_note__c resolved',
       ]);
 
-      // The descriptions a snapshot of an org holds, written into the store as the snapshot writes them.
+      // The descriptions a snapshot of an org holds, written into the store as the snapshot writes them. This one says
+      // something the model does not: that the parent is an account.
       const lookup = (
         name: string,
         referenceTo: string[],
@@ -571,7 +575,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         relationshipName,
       });
       const descriptions: ObjectDescription[] = [
-        { name: 'EmailMessage', fields: [lookup('ParentId', ['Case'], 'Parent')], childRelationships: [] },
+        { name: 'EmailMessage', fields: [lookup('ParentId', ['Account'], 'Parent')], childRelationships: [] },
       ];
       inStore(
         database,
@@ -586,11 +590,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         false,
       );
       await workspace.analyse('work');
-      // The description comes before the model, and says the same here (`extraction-standard-model.test.ts` holds a
-      // description that says otherwise).
+      // The description comes before the model.
       expect(parent()).toEqual([
         'Parent CustomField:emailmessage.parentid external',
-        'Escalation_Note__c CustomField:case.escalation_note__c resolved',
+        'Escalation_Note__c CustomField:account.escalation_note__c resolved',
       ]);
     });
   },

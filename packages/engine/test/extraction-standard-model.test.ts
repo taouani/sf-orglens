@@ -44,6 +44,8 @@ const MODEL: readonly ObjectDescription[] = [
       field('Name'),
       field('OwnerId', 'reference', ['User'], 'Owner'),
       field('ParentId', 'reference', ['Account'], 'Parent'),
+      // No short list knows this relationship.
+      field('PersonContactId', 'reference', ['Contact'], 'PersonContact'),
     ],
     childRelationships: [
       child('AccountContactRelations', 'AccountContactRelation', 'AccountId'),
@@ -62,6 +64,21 @@ const MODEL: readonly ObjectDescription[] = [
   // An object that holds no metadata, which the list of an org holds too: it is no object to an analysis.
   { name: 'AggregateResult', fields: [field('Id', 'id')], childRelationships: [] },
   {
+    name: 'ApprovalSubmission',
+    fields: [
+      field('Id', 'id'),
+      field('RelatedRecordId', 'reference', ['User'], 'RelatedRecord'),
+      field('SubmittedById', 'reference', ['User'], 'SubmittedBy'),
+    ],
+    childRelationships: [],
+  },
+  // The parent of an attachment is of one of several objects, and never an attachment, which the short lists take.
+  {
+    name: 'Attachment',
+    fields: [field('Id', 'id'), field('Name'), field('ParentId', 'reference', ['Account', 'Case'], 'Parent')],
+    childRelationships: [],
+  },
+  {
     name: 'Case',
     fields: [field('Id', 'id'), field('OwnerId', 'reference', ['Group', 'User'], 'Owner'), field('Subject')],
     childRelationships: [],
@@ -77,7 +94,15 @@ const MODEL: readonly ObjectDescription[] = [
     childRelationships: [],
   },
   { name: 'Site', fields: [field('Id', 'id'), field('Name')], childRelationships: [] },
-  { name: 'User', fields: [field('Email', 'email'), field('Id', 'id')], childRelationships: [] },
+  {
+    name: 'User',
+    fields: [field('Email', 'email'), field('Id', 'id')],
+    // Two child relationships of one name, each with another lookup field, as the model that the engine ships holds.
+    childRelationships: [
+      child('ApprovalSubmissions', 'ApprovalSubmission', 'RelatedRecordId'),
+      child('ApprovalSubmissions', 'ApprovalSubmission', 'SubmittedById'),
+    ],
+  },
 ];
 
 const code = (...lines: string[]): string => [...lines, ''].join('\n');
@@ -130,9 +155,10 @@ describe('the code of Apex against the model of the standard objects', () => {
       // A relationship the model holds with one object leads there: the parent of an email message is a case.
       '5:24 reads CustomField:emailmessage.parentid [Parent] confirmed external',
       '5:31 reads CustomField:case.subject [Subject] confirmed external',
-      // A relationship to several objects leads where the short lists say: the owner is a user.
+      // A relationship to several objects leads where the short lists say, the owner to a user, and what is read of
+      // the record is `probable`: the owner can be a queue.
       '6:22 reads CustomField:case.ownerid [Owner] confirmed external',
-      '6:28 reads CustomField:user.email [Email] confirmed external',
+      '6:28 reads CustomField:user.email [Email] probable external',
       // A child relationship the model names refers to the lookup field behind it.
       '7:45 references CustomField:accountcontactrelation.accountid [AccountContactRelations] confirmed external',
       '7:85 reads CustomField:accountcontactrelation.roles [Roles] confirmed external',
@@ -178,6 +204,60 @@ describe('the code of Apex against the model of the standard objects', () => {
     expect(analysis.issues.map((one) => one.code)).toContain('FIELD_NOT_DESCRIBED');
     // The email message is not: the model says.
     expect(lines).toContain('5:31 reads CustomField:case.subject [Subject] confirmed external');
+    // The description of the account lacks the child relationship, so it is a name the org does not know, and the
+    // model does not give it back. The variable of the loop is declared of the object the model holds.
+    expect(lines.filter((line) => line.startsWith('7:'))).toEqual([
+      '7:45 reads null [AccountContactRelations] probable unresolved',
+      '7:85 reads CustomField:accountcontactrelation.roles [Roles] confirmed external',
+    ]);
+  });
+
+  /** What the model makes of a class whose method holds `body`. */
+  const of = (...body: string[]): SourceAnalysis => {
+    const written = new ApexSource();
+    written.apexClass('Pewter', code('public class Pewter {', ...body, '}'));
+    return analyseSource(written.tree, written.listed, { apex: reader, standard: MODEL });
+  };
+
+  it('follows a relationship to several objects only to one the model names, and reads it as probable', () => {
+    const analysis = of(
+      '    void m(Case c, Attachment att) {',
+      '        String e = c.Owner.Email;',
+      '        String n = att.Parent.Name;',
+      '        String q = [SELECT Owner.Email FROM Case LIMIT 1].Owner.Email;',
+      '    }',
+    );
+    expect(said(analysis)).toEqual([
+      '3:22 reads CustomField:case.ownerid [Owner] confirmed external',
+      '3:28 reads CustomField:user.email [Email] probable external',
+      // The short lists take the attachment for its parent, which the model does not name: it is not followed.
+      '4:24 reads CustomField:attachment.parentid [Parent] confirmed external',
+      '5:28 reads CustomField:case.ownerid [Owner] confirmed external',
+      '5:34 reads CustomField:user.email [Email] probable external',
+      '5:45 reads CustomObject:case [Case] confirmed external',
+      '5:59 reads CustomField:case.ownerid [Owner] confirmed external',
+      '5:65 reads CustomField:user.email [Email] probable external',
+    ]);
+    expect(analysis.issues.map((one) => one.code)).toEqual(['PATH_NOT_FOLLOWED']);
+  });
+
+  it('takes a relationship the model holds that no short list knows, also where nothing follows it', () => {
+    const analysis = of('    void m(Account acc) {', '        Contact pc = acc.PersonContact;', '    }');
+    expect(said(analysis)).toEqual([
+      '3:26 reads CustomField:account.personcontactid [PersonContact] confirmed external',
+    ]);
+  });
+
+  it('checks no field behind a child relationship the model names twice, each with another field', () => {
+    const analysis = of(
+      '    void m(User u) {',
+      '        for (ApprovalSubmission s : u.ApprovalSubmissions) { Id i = s.SubmittedById; }',
+      '    }',
+    );
+    expect(said(analysis)).toEqual([
+      '3:39 references CustomField:approvalsubmission.submittedbyid [ApprovalSubmissions] probable external',
+      '3:71 reads CustomField:approvalsubmission.submittedbyid [SubmittedById] confirmed external',
+    ]);
   });
 });
 
@@ -274,8 +354,10 @@ describe('the other readers against the model of the standard objects', () => {
 describe('the objects of the model that an analysis is given', () => {
   const names = (objects: readonly ObjectDescription[]): string[] => objects.map((one) => one.name);
 
-  it('are every one for a snapshot of a repository', () => {
-    expect(names(standardObjectsFor({ objects: MODEL }, undefined))).toEqual(names(MODEL));
+  it('are every one for a snapshot of a repository, but those that hold no metadata', () => {
+    expect(names(standardObjectsFor({ objects: MODEL }, undefined))).toEqual(
+      names(MODEL).filter((name) => name !== 'AggregateResult'),
+    );
   });
 
   it('are, for a snapshot of an org, none it described or was asked to describe, and none its list lacks', () => {
@@ -288,12 +370,33 @@ describe('the objects of the model that an analysis is given', () => {
     // Where the org gave no list, every one it was not asked about.
     expect(names(standardObjectsFor({ objects: MODEL }, { ...org, listed: undefined }))).toEqual([
       'AccountContactRelation',
-      'AggregateResult',
+      'ApprovalSubmission',
+      'Attachment',
       'Contact',
       'EmailMessage',
       'Site',
       'User',
     ]);
+  });
+});
+
+describe('the lookup field behind a child relationship of the model', () => {
+  it('is checked only where the analysis is given the child object', () => {
+    const files = buildModel({
+      defined: new Set(),
+      objects: [],
+      namedObjects: [],
+      fields: new Map(),
+      listed: MODEL.map((one) => one.name),
+    });
+    // The org was asked to describe the contact and gave nothing: the model does not hold it for the analysis.
+    const given = standardObjectsFor({ objects: MODEL }, { described: [], withFiles: ['Contact'], listed: undefined });
+    const schema = buildApexSchema(files, [], undefined, given);
+    expect(schema.child('Account', 'Contacts')).toMatchObject({ object: 'Contact', field: { checked: false } });
+    expect(schema.child('Account', 'AccountContactRelations')).toMatchObject({
+      object: 'AccountContactRelation',
+      field: { checked: true },
+    });
   });
 });
 
@@ -322,6 +425,7 @@ describe('the file of the model', () => {
       objects: 886,
     });
     expect(model.objects.reduce((sum, one) => sum + one.fields.length, 0)).toBe(16228);
+    expect(model.objects.reduce((sum, one) => sum + one.childRelationships.length, 0)).toBe(2104);
   });
 
   it('is refused where its form is not the one this version reads', () => {
@@ -330,17 +434,17 @@ describe('the file of the model', () => {
         parseStandardModel(text);
         return 'read';
       } catch (error) {
-        return (error as Error).message.replace(/^.*cannot be read: /, '');
+        return (error as Error).message.replace(/^.*cannot be read\. /, '');
       }
     };
     const good = { form: 1, apiVersion: '68.0', edition: 'Enterprise', features: [], run: null, objects: [] };
     expect(refused(JSON.stringify(good))).toBe('read');
-    expect(refused('{')).toBe('it is not JSON.');
-    expect(refused('[]')).toBe('it is not an object.');
-    expect(refused(JSON.stringify({ ...good, form: 2 }))).toBe('its form is not 1.');
-    expect(refused(JSON.stringify({ ...good, run: 'one' }))).toBe('its run is no number.');
+    expect(refused('{')).toBe('It is not JSON.');
+    expect(refused('[]')).toBe('It is no JSON object.');
+    expect(refused(JSON.stringify({ ...good, form: 2 }))).toBe('Its form is not 1.');
+    expect(refused(JSON.stringify({ ...good, run: 'one' }))).toBe('Its run is no whole number.');
     expect(
       refused(JSON.stringify({ ...good, objects: [{ name: 'Account', fields: [{}], childRelationships: [] }] })),
-    ).toBe('object 0, field 0, name is no text.');
+    ).toBe('The value "name" of field 1 of object 1 is no text.');
   });
 });

@@ -83,10 +83,12 @@ export interface AnalysisReport {
 
 const now = (): string => new Date().toISOString();
 
-/** A snapshot as the analysis needs it: its number, and the layout its files were read with. */
+/** A snapshot as the analysis needs it: its number, the kind of its source, and the layout its files were read with. */
 interface Analysable {
   readonly id: number;
-  /** `null` for a snapshot of an org, whose files are stored as Salesforce lays them out. */
+  /** A snapshot of an org or a sandbox, or of a Git repository (`git`). */
+  readonly kind: 'org' | 'sandbox' | 'git';
+  /** `null` for the standard layout, which a snapshot of an org always has. */
   readonly layout: ProjectLayout | null;
 }
 
@@ -115,9 +117,9 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
   // for a snapshot of an org only those the org was not asked to describe and lists (decision record 0187).
   const standard = standardObjectsFor(
     shippedStandardModel(),
-    snapshot.layout === null
-      ? { described: descriptions, withFiles: objectsWithFiles(store, snapshot.id), listed: objects }
-      : undefined,
+    snapshot.kind === 'git'
+      ? undefined
+      : { described: descriptions, withFiles: objectsWithFiles(store, snapshot.id), listed: objects },
   );
   const analysis = analyseSource(tree, resolution.components, {
     ...(apex === undefined ? {} : { apex }),

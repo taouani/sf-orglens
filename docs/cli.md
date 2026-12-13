@@ -581,11 +581,12 @@ of the page or component that overrides one of its actions, such as the Lightnin
 is not read. It reads the merge fields of an email template, in its subject and in its body, which is a file of its own
 and no XML, in the forms of a classic, a Lightning and a Visualforce template, also where a merge field holds a formula.
 A merge field of a record is read where the template says which object the record is of, and a field alone after the
-recipient of a Lightning template, who is a contact, a lead or a user, on each of the three that a file or the
-description of the org defines it on, `possible` (decision record
-[0167](adr/0167-a-field-of-the-recipient-of-a-lightning-template.md)): where none does, where one may have it and
-nothing says whether, as a standard field of an object the org did not describe, and through a relationship of the
-recipient, it is not followed. It also reads the object a template is written for, its letterhead and the documents it
+recipient of a Lightning template, who is a contact, a lead or a user, on each of the three that a file, the
+description of the org or the model of the standard objects that the engine ships defines it on, `possible` (decision
+records [0167](adr/0167-a-field-of-the-recipient-of-a-lightning-template.md) and
+[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)): where none does, where one may have it and
+nothing says whether, as a field the model lacks of an object the org did not describe, and through a relationship of
+the recipient, it is not followed. It also reads the object a template is written for, its letterhead and the documents it
 attaches, and each Visualforce component the markup of a Visualforce template holds as a tag `<c:Name>`, in any case. A
 tag of a namespace that is neither `c` nor one of Salesforce, a tag `<c:...>` whose name is not built like the name of a
 component, and a comment, a tag or a section of CDATA of the markup that is not closed, after which no tag is read, are
@@ -795,10 +796,14 @@ and reports how they were read, and the analysis of what the code of a class or 
 them (decision record [0087](adr/0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md)): a name that a
 description defines keeps the tier of its syntax, and a field that a described object lacks and no file defines is
 `unresolved`, with the warning `FIELD_NOT_DESCRIBED`. An object the org did not describe, such as one the snapshot
-holds no file of, is checked as in a repository, where a name that no file defines is `probable`. The other readers,
-of formulas, flows and the other files, walk a relationship that the description of its object names with one object
-to that object, where no file says where it leads, such as `Parent` of an email message to its case (decision record
-[0141](adr/0141-every-reader-walks-a-relationship-the-description-names.md)).
+holds no file of, is checked as in a repository: against the files and, where the org was not asked to describe the
+object and lists it or gave no list, against the model of the standard objects that the engine ships (decision record
+[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). A name that neither defines is `probable`, and
+the model never makes a name `unresolved`. The other readers, of formulas, flows and the other files, walk a
+relationship that the description of its object, or the model, names with one object to that object, where no file says
+where it leads, such as `Parent` of an email message to its case (decision record
+[0141](adr/0141-every-reader-walks-a-relationship-the-description-names.md)), and follow the child relationships that a
+description or the model names.
 
 - `orglens snapshot` of an org or a sandbox asks after the cross-check and before the snapshot ends, also with
   `--no-cross-check`. A source of the kind `git` is not described.
@@ -847,7 +852,10 @@ Salesforce has classes of some such names, such as `Site` and `Location`, and a 
 the permissions of the user who logs in and says what is, not what is not. An org that gives no list leaves the warning
 `OBJECT_LIST_NOT_READ`, and the snapshot goes on, neither partial nor with an incomplete analysis. A snapshot that is
 continued asks again. A snapshot of a repository, and one that an earlier version took, holds no list, and its
-analysis reads as before. The test org answered the request in run 58 of "Live org": 1,752 objects in one request, in
+analysis reads as before, but that the objects of the model of the standard objects that the engine ships count as
+listed ones, `AggregateResult` and `Name` excepted (decision record
+[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)): a repository gets every one of them, and a
+snapshot of an org those it was not asked to describe and, where it gave its list, lists. The test org answered the request in run 58 of "Live org": 1,752 objects in one request, in
 0.6 seconds. Not verified: how large the answer of a large org is.
 
 #### The report of a snapshot
@@ -942,8 +950,11 @@ stands where the text stands, with `details.keptIn`, the key of the variable (de
 map of fields that its class keeps is not read. A field of a record of a custom metadata type that holds a text gives
 the texts that the records of the snapshot hold, and a field set that the code names reads the fields it shows
 (decision record 0092). Such a name is `probable` at most, and a part of a text that is not known is a `possible`
-reference to its object. A name that no file of the snapshot and no description of the org defines, and an object that
-not every org has, are `probable`. An answer takes classes and triggers in like every analysed type (decision record
+reference to its object. A name that no file of the snapshot, no description of the org and no object of the model of
+the standard objects defines, and an object that not every org has, are `probable`. So is what the code reads of a
+record behind a relationship that can lead to several objects, such as `Owner` of a case, which is taken for the one
+the short lists name where the model names it among them, and is not followed otherwise (decision record
+[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). An answer takes classes and triggers in like every analysed type (decision record
 [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). An Apex action of a flow calls the
 invocable method of its class, and a parameter of the action writes or reads the invocable variable of its name, with
 the `via` `parameter` (decision record [0102](adr/0102-an-apex-action-of-a-flow-calls-its-invocable-method.md)). Where

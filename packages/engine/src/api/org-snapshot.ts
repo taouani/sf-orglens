@@ -1013,7 +1013,7 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
     // A snapshot is a large write. The log is moved into the database file now, not by a later reader.
     store.checkpoint();
     progress({ step: 'analysing', snapshot: snapshotId });
-    await analyseStored(store, source.name, { id: snapshotId, layout: null });
+    await analyseStored(store, source.name, { id: snapshotId, kind: source.kind, layout: null });
     store.checkpoint();
     const taken = snapshotReport(store, source.name, snapshotId);
     if (taken === undefined) throw new EngineError('INTERNAL', 'The snapshot was stored and cannot be found.');

@@ -172,11 +172,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   by a custom name, keeps the tier of its syntax, and any other is `probable`, also a field of the short lists of the
   model and an object only the list knows by a name without a suffix. A field that an object the org described lacks is
   `unresolved`, with `FIELD_NOT_DESCRIBED`. After them comes the model of the standard objects that the engine ships
-  (`api/standard-model.ts`, decision record 0187): of an object no file and no description describes, a field the model
-  holds is checked, a relationship it holds with one object leads there, one to several leads where the short lists say,
-  and a child relationship it names refers to its lookup field. Its objects count as ones the org lists. It never
-  denies: a name it lacks is as it would be without it. A repository gets every object of it, and a snapshot of an org
-  only those the org was not asked to describe and, where it gave its list, lists. A `__r` name nothing defines is guessed as its lookup, with
+  (`api/standard-model.ts`, decision record 0187): of an object no description of the org describes, a field the model
+  holds is checked where no file defines it, a relationship it holds with one object leads there, one to several leads
+  where the short lists say, where the model names that object, and what is read of such a record is `probable` at
+  most (`guessed`), and a child relationship it names refers to its lookup field, which it checks where it holds the
+  child object. Its objects count as ones the org lists. It never denies: a name it lacks is as it would be without it.
+  A Git source gets every object of it, and a snapshot of an org only those the org was not asked to describe and, where
+  it gave its list, lists, never `AggregateResult` and `Name`. A `__r` name nothing defines is guessed as its lookup, with
   `RELATIONSHIP_GUESSED`, and a name the code uses as a list is a child relationship that is not
   followed. A relationship of no known end and DML on records of no known object leave `PATH_NOT_FOLLOWED`. A query
   in brackets reads its object and every field it names, also in a subquery through a child relationship, which refers
@@ -678,8 +680,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   or makes it partial. The resolver of Apex reads the descriptions (decision record 0087). An object the org did not
   describe is checked as in a repository. The other readers walk a relationship that the description of its object
   names with one object to that object, where no file says where it leads, and by the files and the short lists
-  otherwise (`describedModel`, decision record 0141), and follow the child relationships a description or the model of
-  the standard objects names (decision record 0187). After the descriptions the snapshot asks the org once for the
+  otherwise (`describedModel`, decision record 0141), and a relationship the model of the standard objects holds with one
+  object likewise, and follow the child relationships a description or the model names (decision record 0187). After the descriptions the snapshot asks the org once for the
   list of its objects and keeps their names (`listObjects`, `snapshot_object_list`, decision records 0168 and 0169):
   every reader takes a name on it for an object the org has, also where the snapshot holds no file of it
   (`ModelInput.listed`), but `AggregateResult` and `Name`, which hold no metadata (`NO_METADATA_OBJECTS`, decision
