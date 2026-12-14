@@ -60,6 +60,11 @@ interface ScriptString {
 export interface StringsReading {
   /** Every string, in its order. A template is none. */
   readonly strings: readonly ScriptString[];
+  /**
+   * Every comment the reader stepped over, `//` up to the end of its line and `/*` up to its end, by the index of its
+   * first character and of the character after it, in their order. A comment in the code of a template is one too.
+   */
+  readonly comments: readonly { readonly start: number; readonly end: number }[];
   /** Where the reader stopped before the end of the file, and at what. `null`: it read the whole file. */
   readonly stop: ModuleReading['stop'];
 }
@@ -121,8 +126,12 @@ class Stop extends Error {
   }
 }
 
-/** The tokens of a text, one at a time. A template stands for its text up to the next `${` or its end. */
-function tokens(text: string): () => Token | null {
+/**
+ * The tokens of a text, one at a time. A template stands for its text up to the next `${` or its end. Each comment
+ * that is closed goes into `comments`, where it is given, with the index of its first character and of the character
+ * after it.
+ */
+function tokens(text: string, comments?: { start: number; end: number }[]): () => Token | null {
   let index = 0;
   /**
    * For each brace that is open: the index of the template whose code it opens (`${`), or `null` for a block or an
@@ -228,10 +237,12 @@ function tokens(text: string): () => Token | null {
         index += 1;
       } else if (code === 0x2f && after === 0x2f) {
         while (index < text.length && !isLineEnd(text.charCodeAt(index))) index += 1;
+        comments?.push({ start, end: index });
       } else if (code === 0x2f && after === 0x2a) {
         const end = text.indexOf('*/', index + 2);
         if (end === -1) throw new Stop(start, 'comment');
         index = end + 2;
+        comments?.push({ start, end: index });
       } else if (start === 0 && code === 0x23 && after === 0x21) {
         // A line that names the program to run the file with.
         while (index < text.length && !isLineEnd(text.charCodeAt(index))) index += 1;
@@ -416,7 +427,8 @@ export function readModule(text: string): ModuleReading {
 /** Reads the strings of a file of JavaScript, each with what it is the first argument of and whether it is joined. */
 export function readStrings(text: string): StringsReading {
   const strings: { -readonly [Key in keyof ScriptString]: ScriptString[Key] }[] = [];
-  const next = tokens(text);
+  const comments: { start: number; end: number }[] = [];
+  const next = tokens(text, comments);
   let previous: Token | null = null;
   let before: Token | null = null;
   try {
@@ -436,9 +448,9 @@ export function readStrings(text: string): StringsReading {
         joined: previous?.kind === 'punctuator' && previous.text === '+',
       });
     }
-    return { strings, stop: null };
+    return { strings, comments, stop: null };
   } catch (thrown) {
     if (!(thrown instanceof Stop)) throw thrown;
-    return { strings, stop: { at: thrown.at, what: thrown.what } };
+    return { strings, comments, stop: { at: thrown.at, what: thrown.what } };
   }
 }

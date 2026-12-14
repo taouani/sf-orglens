@@ -298,13 +298,17 @@ packages/cli   the `orglens` binary                            imports only `@sf
   component of the project it holds as `<c:name>` (`tag`) or needs with `aura:dependency`, which is a Lightning web
   component where the snapshot defines only that, to the object of the type of an attribute, to the fields
   `force:recordData` lists, of the object of the attribute it fills, `probable`, to what base components name, as in a
-  template, and to each label of an expression, `{!$Label.c.Name}` (`merge-field`). Nothing else of an expression is
-  read. In the JavaScript, a string `c.name` calls the `@AuraEnabled` method of that name of the controller of the
-  component, or of the nearest component it extends that has one, and any other such string gives nothing. A string
-  `$Label.c.Name` refers to the label, a string `c:name` to the component and a string `e.c:name` to the event. All are
-  `probable` with the `via` `text`, and a label or a component named while the code runs is `NAME_NOT_READ`. A tag, an
-  interface or an event of a namespace of Salesforce gives nothing, and one of another namespace is `NAME_NOT_READ`. The
-  type is in `analysis.readInPart`, and its rows are compared.
+  template, and to each label and static resource of an expression, `{!$Label.c.Name}` and `{!$Resource.Name}`
+  (`merge-field`). Nothing else of an expression is read. The design refers to the class of a data source,
+  `datasource="apex://Name"` (`datasource`), and to each object of `sfdc:objects` (`target`), as the file of metadata of
+  a Lightning web component does (decision record 0195). In the JavaScript, a string `c.name` calls the `@AuraEnabled`
+  method of that name of the controller of the component, or of the nearest component it extends that has one, and any
+  other such string gives nothing. A string `$Label.c.Name` refers to the label, a string `$Resource.Name` to the static
+  resource, a string `c:name` to the component and a string `e.c:name` to the event. All are `probable` with the `via`
+  `text`, and a label, a static resource or a component named while the code runs is `NAME_NOT_READ`. A label that a
+  comment names, as Salesforce documents for a label whose name the code builds, refers to the label, `probable`, with
+  the `via` `comment`. A tag, an interface or an event of a namespace of Salesforce gives nothing, and one of another
+  namespace is `NAME_NOT_READ`. The type is in `analysis.readInPart`, and its rows are compared.
 - A Visualforce page is read by `extraction/visualforce.ts` (decision record 0096), with the reader of markup and the
   origin `parser:markup`: of its first element, `apex:page`, the class of `controller`, each class of the list in
   `extensions` and the object of `standardController`, `confirmed`, with the `via` `attribute`. The name of a class is

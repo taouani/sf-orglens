@@ -6,6 +6,9 @@
   the maintainer can strike)
 - Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 6: the rows of the Dependency API from a component are compared, a pair to a field that an expression names is counted apart, a pair it misses is a warning while an answer does not read the type, and a component that was read has an empty set of attributes
 - Changed by: [0101](0101-the-answers-read-apex-and-components-and-pages-in-part.md), in point 6: the analysis lists `AuraDefinitionBundle` among the types it reads in part, and an answer names the type where what is not read of it can name what the answer is about
+- Changed by: [0195](0195-an-aura-component-names-static-resources-and-what-its-design-names.md), in points 2,
+  3 and 7, as a choice of its author: an expression and a string name static resources, the design names the class of a
+  data source and objects, and a label that a comment names is read
 
 ## Context
 

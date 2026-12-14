@@ -219,12 +219,16 @@ describe('the reader of JavaScript', () => {
       'c.fifteen null',
       '$Label.c.Greeting get',
     ]);
+    // The comments it stepped over, each from its first character to the one after it (decision record 0195).
+    expect(reading.comments.map((one) => text.slice(one.start, one.end))).toEqual(['/* why */', "// 'c.inAComment'"]);
   });
 
   it('keeps the strings before the place where it stops', () => {
     const reading = readStrings("var one = 'c.one' + /* open\nvar two = 'c.two';");
     expect(reading.strings.map((one) => `${one.value} ${String(one.joined)}`)).toEqual(['c.one true']);
     expect(reading.stop).toEqual({ at: 20, what: 'comment' });
+    // A comment that is not closed is none.
+    expect(reading.comments).toEqual([]);
     expect(readStrings("var one = 'c.one'; var two = 'open\n").stop).toEqual({ at: 29, what: 'string' });
     expect(readStrings('').strings).toEqual([]);
   });
