@@ -650,11 +650,17 @@ packages/cli   the `orglens` binary                            imports only `@sf
   of the object, of a lookup field of it that leads to another object and of a field of the same name of that object, is
   counted in `ofAggregate` and is no issue: Salesforce reports such a field of the object of a query with an aggregate
   function that reads a field of that name through the lookup, as run 58 showed (decision record 0172). A pair from a
-  class or a trigger to an object that the analysis lacks, where the analysis of it left a `PATH_NOT_FOLLOWED` that names
-  a relationship and not a text, is counted in `notFollowed` and is a warning `REFERENCE_MISSED`, not an error: the
-  object can be the one at the end of the relationship, as run 69 showed (`relationshipsNotFollowed`, decision record
-  0183). A pair from an application to a tab has the reason
-  `application-tab`, as the test org reported none in run 48.
+  flow to an object that the analysis lacks, where the flow refers to an object, or a field of one, of which the
+  description of the org gives a lookup field of more than one object, the object among them, and no file of the flow
+  holds the name of the object as a word, is counted in `polymorphic` and is no issue: Salesforce reports one of the
+  objects such a field, as `WhatId` of `Task`, can lead to, as the org of work package 5 showed, and an answer about the
+  object does not hold the flow. A pair from a knowledge article type (`__kav`) to a Lightning page whose file says that
+  it is its record page is counted in `recordPage` and is no issue: no file of the snapshot assigns the page (`several`,
+  `names` and `recordPageOf` of the input, decision record 0193). A pair from a class or a trigger to an object that the
+  analysis lacks, where the analysis of it left a `PATH_NOT_FOLLOWED` that names a relationship and not a text, is
+  counted in `notFollowed` and is a warning `REFERENCE_MISSED`, not an error: the object can be the one at the end of
+  the relationship, as run 69 showed (`relationshipsNotFollowed`, decision record 0183). A pair from an application to a
+  tab has the reason `application-tab`, as the test org reported none in run 48.
   A pair the API does not report, as the test org showed, gets a reason and is not listed (`notReported`). An
   answer that Salesforce cut off can hold fewer rows than the limit, so the query for every row never stands for the
   org: the rows are always asked for per type, then whatever is of another type, and each type that shows there by name.

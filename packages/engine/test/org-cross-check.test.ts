@@ -286,6 +286,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           // The status of the line, which the aggregate query does not read and whose name it reads through the
           // lookup of the line, as the test org reported it in run 58 (decision record 0172).
           ofAggregate: [{ from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' }],
+          // The fixture project has no flow that names a lookup of several objects and no knowledge article type, and
+          // the mock org reports no pair of either kind (decision record 0193).
+          polymorphic: [],
+          recordPage: [],
           // The fixture project goes through no relationship whose end is not known (decision record 0183).
           notFollowed: [],
           onlyOrgLens: ONLY_ORGLENS,
@@ -1113,6 +1117,39 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         broken.close();
       }
       expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
+    });
+
+    // A version before decision record 0193 counted a pair to an object a lookup of several objects leads to, and one to
+    // the record page of a knowledge article type, in `missed`, and stored neither list. Its comparison is shown with
+    // them empty.
+    it('shows a comparison an earlier version stored without the pairs no file names, with none', async () => {
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.polymorphic).toEqual([]);
+      expect(comparison.recordPage).toEqual([]);
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(
+          `UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.polymorphic', '$.recordPage')`,
+        );
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual(report.crossCheck);
+      // A list that is not one is not shown, of either.
+      for (const field of ['polymorphic', 'recordPage']) {
+        const broken = openStore({ path: databaseOf(dir), driver });
+        try {
+          broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.${field}', 1)`);
+        } finally {
+          broken.close();
+        }
+        expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
+        await workspace.analyse('prod');
+      }
     });
 
     it('takes the snapshot of an org without the Dependency API all the same, and says that nothing was compared', async () => {
