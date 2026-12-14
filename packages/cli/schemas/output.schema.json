@@ -212,7 +212,10 @@
       "type": "object",
       "required": ["code", "message"],
       "additionalProperties": false,
-      "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "description": "For a person. The wording can change.", "type": "string" }
+      }
     },
     "error": {
       "type": "object",
@@ -254,9 +257,15 @@
             "INTERNAL"
           ]
         },
-        "message": { "description": "What went wrong, for a person.", "type": "string" },
-        "hint": { "description": "What the user can do about it.", "type": ["string", "null"] },
-        "details": { "description": "Facts about the failure. The fields depend on the code.", "type": "object" }
+        "message": { "description": "What went wrong, for a person. The wording can change.", "type": "string" },
+        "hint": {
+          "description": "What the user can do about it, for a person. The wording can change.",
+          "type": ["string", "null"]
+        },
+        "details": {
+          "description": "Facts about the failure for a program. The fields depend on the code: those that docs/cli.md names are part of the contract, and others can change.",
+          "type": "object"
+        }
       }
     },
     "init": {
@@ -371,7 +380,7 @@
               "additionalProperties": false,
               "properties": {
                 "id": { "type": "integer" },
-                "status": { "enum": ["running", "complete", "partial", "failed"] },
+                "status": { "enum": ["complete", "partial"] },
                 "startedAt": { "type": "string" },
                 "finishedAt": { "type": ["string", "null"] },
                 "analysis": {
@@ -609,7 +618,10 @@
                 "description": "`ok`: the source said which components of the type it has. `failed`: an org refused to say, so `listed` is not the true number. `unlistable`: Salesforce never lists components of this type, and they are not read yet. `excluded`: `exclude_types` of the source leaves the type out, so the org was not asked for its components and `listed` is 0.",
                 "enum": ["ok", "failed", "unlistable", "excluded"]
               },
-              "note": { "type": ["string", "null"] },
+              "note": {
+                "description": "How the type was listed, in a sentence for a person, where `listing` is not `ok`: what the org said when it refused, or why the type is not listed or is left out. Null where `listing` is `ok`. The wording can change.",
+                "type": ["string", "null"]
+              },
               "packaged": {
                 "description": "How many of the components the org listed of the type are of a managed package installed in the org, as the org says with the prefix of the package and the state of an installed one. Always 0 for a snapshot of a repository.",
                 "type": "integer",
@@ -852,7 +864,7 @@
                 "enum": ["refused", "breaks", "unknown", "reached", null]
               },
               "why": {
-                "description": "With --change: why the component has its verdict, in a sentence. Null without --change.",
+                "description": "With --change: why the component has its verdict, in a sentence for a person, whose wording can change. Null without --change.",
                 "type": ["string", "null"]
               },
               "reference": {
@@ -931,9 +943,7 @@
                   "parser:flow",
                   "parser:apex",
                   "parser:javascript",
-                  "parser:markup",
-                  "symboltable",
-                  "dependency-api"
+                  "parser:markup"
                 ]
               },
               "confidence": {
@@ -941,11 +951,11 @@
                 "enum": ["confirmed", "probable", "possible"]
               },
               "resolution": {
-                "description": "`resolved`: the target is a component of the snapshot. `external`: it lies outside the snapshot, such as a standard field. `dynamic`: it is decided at run time and known in part. `unresolved`: it was named and not found.",
-                "enum": ["resolved", "unresolved", "external", "dynamic"]
+                "description": "`unresolved`: it was named and not found. `external`: it lies outside the snapshot, such as a standard field.",
+                "enum": ["unresolved", "external"]
               },
               "file": {
-                "description": "The file of the reference, inside the source. Null for a reference that Salesforce reported without a place.",
+                "description": "The file of the reference, inside the source. Every reference this version finds has a place, so null is kept for a reader that may give none.",
                 "type": ["string", "null"]
               },
               "line": {
@@ -1227,27 +1237,18 @@
         },
         "origin": {
           "description": "Where the reference was learned from.",
-          "enum": [
-            "parser:xml",
-            "parser:formula",
-            "parser:flow",
-            "parser:apex",
-            "parser:javascript",
-            "parser:markup",
-            "symboltable",
-            "dependency-api"
-          ]
+          "enum": ["parser:xml", "parser:formula", "parser:flow", "parser:apex", "parser:javascript", "parser:markup"]
         },
         "confidence": {
           "description": "How certain the reference is, strongest first: confirmed, probable, possible.",
           "enum": ["confirmed", "probable", "possible"]
         },
         "resolution": {
-          "description": "`resolved`: the target is a component of the snapshot. `external`: it lies outside the snapshot, such as a standard field. `dynamic`: it is decided at run time and known in part. `unresolved`: it was named and not found.",
-          "enum": ["resolved", "unresolved", "external", "dynamic"]
+          "description": "`resolved`: the target is a component of the snapshot. `external`: it lies outside the snapshot, such as a standard field. `unresolved`: it was named and not found.",
+          "enum": ["resolved", "unresolved", "external"]
         },
         "file": {
-          "description": "The file of the reference, inside the source. Null for a reference that Salesforce reported without a place.",
+          "description": "The file of the reference, inside the source. Every reference this version finds has a place, so null is kept for a reader that may give none.",
           "type": ["string", "null"]
         },
         "line": {
@@ -2096,12 +2097,15 @@
         },
         "severity": { "enum": ["error", "warning", "info"] },
         "code": { "description": "A stable code in upper case. Codes can be added.", "type": "string" },
-        "message": { "type": "string" },
+        "message": { "description": "For a person. The wording can change.", "type": "string" },
         "component": {
           "description": "The key of the component an issue of the analysis is about, such as `CustomField:invoice__c.total__c`. Null for an issue that is about no single component, and for every issue of the reading but `FLOW_NEWER_VERSION`, `ACTIVE_FLOW_NOT_RETRIEVED` and `FLOW_VERSION_UNKNOWN`, which hold the key of the flow they are about.",
           "type": ["string", "null"]
         },
-        "details": { "description": "Facts about the issue. The fields depend on the code.", "type": "object" }
+        "details": {
+          "description": "Facts about the issue for a program. The fields depend on the code: those that docs/cli.md names are part of the contract, and others can change.",
+          "type": "object"
+        }
       }
     },
     "sourceLink": {
@@ -2740,9 +2744,12 @@
             "required": ["id", "status", "summary", "details"],
             "additionalProperties": false,
             "properties": {
-              "id": { "description": "A stable name of the check.", "type": "string" },
+              "id": {
+                "description": "A stable name of the check, in this order: `node`, `sqlite`, `sqlite-fallback`, `git`, `workspace`, `config`, `store` and `logins`. Checks can be added.",
+                "type": "string"
+              },
               "status": { "enum": ["ok", "warning", "failed", "skipped"] },
-              "summary": { "type": "string" },
+              "summary": { "description": "For a person. The wording can change.", "type": "string" },
               "details": { "type": "object" }
             }
           }

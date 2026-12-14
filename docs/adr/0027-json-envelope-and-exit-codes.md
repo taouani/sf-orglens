@@ -3,6 +3,9 @@
 - Status: Accepted
 - Date: 2026-11-12
 - Decisions: none (made during the build)
+- Changed by: [0190](0190-the-output-is-read-once-more-before-0-1-0.md), in its rule of compatibility: values of
+  a field named `kind`, `origin`, `resolution`, `via` or `reason` can be added, a text for a person can change its
+  wording, and a field of `details` is part of the contract only where `docs/cli.md` names it
 
 ## Context
 
