@@ -7,6 +7,9 @@
 - Changes: none
 - Changed by: [0189](0189-a-hidden-file-of-a-lightning-component-is-not-read.md), in point 2, as a choice of its
   author: a file of metadata that holds only `(hidden)` is not read, with the warning `CODE_HIDDEN`, and is no error
+- Changed by: [0191](0191-a-lightning-web-component-names-channels-assets-and-objects.md), in points 1 and 2, as
+  choices of its author: an import of an asset file refers to it, and the objects of the targets of the file of
+  metadata are read
 
 ## Context
 

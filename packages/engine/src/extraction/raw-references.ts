@@ -94,7 +94,7 @@ export type Via =
   | 'override'
   /**
    * What the JavaScript of a Lightning component imports: an Apex method, an object, a field, a label, a component, a
-   * static resource.
+   * static resource, a message channel, an asset file.
    */
   | 'import'
   /** A component that the markup of another holds, by its tag. */
@@ -136,7 +136,12 @@ export type Via =
    * The Apex class that gives the values a property of a Lightning web component can take, as the file of metadata of
    * the component names it (decision record 0183).
    */
-  | 'datasource';
+  | 'datasource'
+  /**
+   * An object on whose pages or actions a Lightning web component can stand, as a target of its file of metadata
+   * names it (decision record 0191).
+   */
+  | 'target';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';

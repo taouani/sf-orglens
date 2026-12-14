@@ -203,6 +203,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0188](0188-what-the-standard-model-moves-is-read.md)                               | What the model of the standard objects moves is read, and the samples keep their draws                                   | Accepted                                                               |            |
 | [0189](0189-a-hidden-file-of-a-lightning-component-is-not-read.md)                  | A hidden file of a Lightning component is not read                                                                       | Accepted                                                               |            |
 | [0190](0190-the-output-is-read-once-more-before-0-1-0.md)                           | The output is read once more before 0.1.0                                                                                | Accepted                                                               |            |
+| [0191](0191-a-lightning-web-component-names-channels-assets-and-objects.md)         | A Lightning web component names channels, assets and objects                                                             | Accepted                                                               |            |
 
 ## Writing a record
 

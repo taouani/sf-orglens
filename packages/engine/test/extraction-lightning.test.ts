@@ -209,7 +209,7 @@ describe('the analysis of a Lightning web component', () => {
     ]);
   });
 
-  it('refers to the objects, fields, labels, permissions and components it imports, also across relationships', () => {
+  it('refers to the objects, fields, labels, permissions, channels and components it imports, also across relationships', () => {
     const source = project();
     source.bundle('other', { 'other.js': 'export default 1;\n' });
     source.bundle('card', {
@@ -239,6 +239,8 @@ describe('the analysis of a Lightning web component', () => {
         "import ALLOWED from '@salesforce/userPermission/ViewSetup';",
         "import { refreshApex } from '@salesforce/apex';",
         "import ICONS from '@salesforce/resourceUrl/ns__icons';",
+        "import CHIME from '@salesforce/messageChannel/ns__Chime__c';",
+        "import LANTERN from '@salesforce/contentAssetUrl/Lantern';",
         '',
       ].join('\n'),
       'local.js': "export const local = 1; // import X from '@salesforce/schema/Invoice__c.Status__c';\n",
@@ -248,6 +250,20 @@ describe('the analysis of a Lightning web component', () => {
       xml('StaticResource', '<cacheControl>Private</cacheControl>', '<contentType>image/png</contentType>'),
     );
     source.listed.push({ type: 'StaticResource', fullName: 'logo', files: [logo] });
+    const channel = source.file(
+      'messageChannels/Invoices.messageChannel-meta.xml',
+      xml('LightningMessageChannel', '<isExposed>true</isExposed>', '<masterLabel>Invoices</masterLabel>'),
+    );
+    source.listed.push({ type: 'LightningMessageChannel', fullName: 'Invoices', files: [channel] });
+    const lantern = source.file(
+      'contentassets/Lantern.asset-meta.xml',
+      xml(
+        'ContentAsset',
+        '<isVisibleByExternalUsers>false</isVisibleByExternalUsers>',
+        '<masterLabel>Lantern</masterLabel>',
+      ),
+    );
+    source.listed.push({ type: 'ContentAsset', fullName: 'Lantern', files: [lantern] });
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expect(said(analysis, 'LightningComponentBundle:card')).toEqual([
       '1:41 references CustomObject:invoice__c [Invoice__c] confirmed resolved import',
@@ -263,9 +279,15 @@ describe('the analysis of a Lightning web component', () => {
       '9:27 references LightningComponentBundle:other [other] confirmed resolved import',
       // A static resource, by the name its address ends with (decision record 0183).
       '14:43 references StaticResource:logo [logo] confirmed resolved import',
+      // A message channel, by its name without the `__c` the import writes after it (decision record 0191).
+      '15:49 references LightningMessageChannel:invoices [Invoices__c] confirmed resolved import',
       // The field `Id` is no component, and its import names the object.
       '17:36 references CustomObject:invoice__c [Invoice__c] confirmed resolved import',
+      // An asset file, by the name its address ends with, which the snapshot does not hold.
+      '19:48 references null [logo] confirmed unresolved import',
       '25:44 references StaticResource:ns__icons [ns__icons] confirmed external import',
+      '26:47 references LightningMessageChannel:ns__chime [ns__Chime__c] confirmed external import',
+      '27:50 references ContentAsset:lantern [Lantern] confirmed resolved import',
     ]);
     expect(analysis.issues).toEqual([]);
   });
@@ -286,6 +308,9 @@ describe('the analysis of a Lightning web component', () => {
         "import NONE from '@salesforce/customPermission/';",
         "import DASHED from 'c/my-thing';",
         "import FILE from '@salesforce/resourceUrl/logo/logo.png';",
+        "import BARE from '@salesforce/messageChannel/Invoices';",
+        "import SUFFIX from '@salesforce/messageChannel/__c';",
+        "import PATH from '@salesforce/contentAssetUrl/Lantern/x';",
         '',
       ].join('\n'),
     });
@@ -306,6 +331,9 @@ describe('the analysis of a Lightning web component', () => {
       `NAME_NOT_READ ${file}:10:19`,
       `NAME_NOT_READ ${file}:11:21`,
       `NAME_NOT_READ ${file}:12:19`,
+      `NAME_NOT_READ ${file}:13:19`,
+      `NAME_NOT_READ ${file}:14:21`,
+      `NAME_NOT_READ ${file}:15:19`,
     ]);
     expect(analysis.issues.map((one) => one.message)).toEqual([
       `${file}, line 6: a module is imported while the code runs, which is not read, so what it names is not known.`,
@@ -319,6 +347,9 @@ describe('the analysis of a Lightning web component', () => {
       `${file}, line 10: "@salesforce/customPermission/" names no custom permission in a form that is known here.`,
       `${file}, line 11: "c/my-thing" names no component in a form that is known here.`,
       `${file}, line 12: "@salesforce/resourceUrl/logo/logo.png" names no static resource in a form that is known here.`,
+      `${file}, line 13: "@salesforce/messageChannel/Invoices" names no message channel in a form that is known here.`,
+      `${file}, line 14: "@salesforce/messageChannel/__c" names no message channel in a form that is known here.`,
+      `${file}, line 15: "@salesforce/contentAssetUrl/Lantern/x" names no asset file in a form that is known here.`,
     ]);
     expect(analysis.issues.every((one) => one.severity === 'warning')).toBe(true);
     expect(analysis.work.slice(4)).toEqual([
@@ -327,7 +358,7 @@ describe('the analysis of a Lightning web component', () => {
     ]);
   });
 
-  it('refers to the Apex class that gives the values of a property, as its file of metadata names it', () => {
+  it('refers to the Apex class that gives the values of a property and to the objects of a target', () => {
     const source = project();
     const folder = source.bundle('card', {
       'card.js': 'export default 1;\n',
@@ -347,23 +378,39 @@ describe('the analysis of a Lightning web component', () => {
         '        <property name="empty" type="String" datasource="apex://" />',
         '        <property name="plain" type="String" />',
         '    </targetConfig>',
+        '    <targetConfig targets="lightning__RecordAction">',
+        '        <objects>',
+        '            <object> Account </object>',
+        '            <object>Missing__c</object>',
+        '            <object>a.b</object>',
+        '            <object />',
+        '        </objects>',
+        '    </targetConfig>',
         '</targetConfigs>',
       ),
     });
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
-    // Only the data sources are read: not the object of the target (decision record 0183).
+    // The objects of the targets and the data sources are read (decision records 0183 and 0191).
     expect(said(analysis)).toEqual([
+      '9:30 references CustomObject:invoice__c [Invoice__c] confirmed resolved target',
       '10:67 references ApexClass:ctrl [Ctrl] confirmed resolved datasource',
       '12:70 references null [Missing] confirmed unresolved datasource',
+      '19:26 references CustomObject:account [Account] confirmed external target',
+      '20:25 references null [Missing__c] confirmed unresolved target',
     ]);
     const file = `${folder}/card.js-meta.xml`;
-    expect(placed(analysis)).toEqual([`NAME_NOT_READ ${file}:13:67`, `NAME_NOT_READ ${file}:14:69`]);
+    expect(placed(analysis)).toEqual([
+      `NAME_NOT_READ ${file}:13:67`,
+      `NAME_NOT_READ ${file}:14:69`,
+      `NAME_NOT_READ ${file}:21:25`,
+    ]);
     expect(analysis.issues.map((one) => one.message)).toEqual([
       `${file}, line 13: the data source "apex://a.b" names no Apex class in a form that is known here.`,
       `${file}, line 14: the data source "apex://" names no Apex class in a form that is known here.`,
+      `${file}, line 21: the object "a.b" of a target is not built like a name, and is not read.`,
     ]);
     const card = analysis.components.find((one) => one.key === key('LightningComponentBundle', 'card'));
-    expect(card?.references.map((one) => one.origin)).toEqual(['parser:xml', 'parser:xml']);
+    expect(card?.references.map((one) => one.origin)).toEqual(Array.from({ length: 5 }, () => 'parser:xml'));
     // The bundle counts for its JavaScript, as before, and not for the file of metadata.
     expect(analysis.work.slice(4)).toEqual([
       { origin: 'parser:javascript', components: 1, failedFiles: 0 },

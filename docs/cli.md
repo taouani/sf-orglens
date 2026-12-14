@@ -985,11 +985,14 @@ them, with the version of the API that the file of each class and trigger is sav
 Of a Lightning web component, this version reads what its JavaScript imports and what its templates hold (decision
 record [0094](adr/0094-lightning-web-components.md)), with the origins `parser:javascript` and `parser:markup`. An
 import of an Apex method calls the method, an import of an object, of a field, also across relationships, of a label,
-of a custom permission and of a static resource refers to it, and an import of another component of the project
-(`c/name`) refers to that component, each with the `via` `import`. Of its file of metadata, only the data source of a
-property is read: `datasource="apex://Name"` refers to the Apex class that gives the values of the property, with the
-origin `parser:xml` and the `via` `datasource` (decision record
-[0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md)). A tag of a component of the project (`<c-name>`) refers to it, with the `via`
+of a custom permission, of a static resource, of a message channel and of an asset file refers to it, and an import of
+another component of the project (`c/name`) refers to that component, each with the `via` `import`. The import of a
+message channel writes `__c` after its name, as `@salesforce/messageChannel/Name__c`, and refers to the channel `Name`
+(decision record [0191](adr/0191-a-lightning-web-component-names-channels-assets-and-objects.md)). Of its file of
+metadata, only the data source of a property and the objects of the targets are read: `datasource="apex://Name"` refers
+to the Apex class that gives the values of the property, with the origin `parser:xml` and the `via` `datasource`
+(decision record [0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md)), and an object that a target
+names in `objects` refers to the object, with the origin `parser:xml` and the `via` `target`. A tag of a component of the project (`<c-name>`) refers to it, with the `via`
 `tag`. The literal object of a base component (`object-api-name`) and the literal field of an input or an output
 field (`field-name`) refer to the object and to the field of the object of the form around it, `probable`, with the
 `via` `attribute`. An expression in braces is not read. A file below a folder `__tests__` of the bundle is not read. A module or a

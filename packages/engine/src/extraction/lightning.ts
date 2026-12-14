@@ -15,7 +15,7 @@ import { readModule } from './javascript.ts';
 import { readMarkup, type MarkupElement } from './markup.ts';
 import type { ObjectModel } from './model.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference } from './raw-references.ts';
-import type { NameAt } from './values.ts';
+import { placesIn, valueOf, type NameAt } from './values.ts';
 import { attributeOf, childOf, childrenOf, sourceOf, type TextDocument, type XmlDocument } from './xml.ts';
 
 /** An Apex method a module imports, by the name of its class and its own, each with its place. */
@@ -39,13 +39,11 @@ export interface BundleFileReading {
 /** The name of an object, a field, a class, a method, a label, a permission or a component, as Salesforce allows it. */
 export const ONE_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 
-/** The modules of Salesforce that name no component of the logic tier: an import of them gives nothing. */
+/** The modules of Salesforce that name no component: an import of them gives nothing. */
 const NAMING_NOTHING: ReadonlySet<string> = new Set([
   '@salesforce/client',
   '@salesforce/community',
-  '@salesforce/contentAssetUrl',
   '@salesforce/i18n',
-  '@salesforce/messageChannel',
   '@salesforce/site',
   '@salesforce/user',
   '@salesforce/userPermission',
@@ -57,6 +55,10 @@ const SCHEMA = '@salesforce/schema/';
 const LABEL = '@salesforce/label/';
 const PERMISSION = '@salesforce/customPermission/';
 const RESOURCE = '@salesforce/resourceUrl/';
+const CHANNEL = '@salesforce/messageChannel/';
+const ASSET = '@salesforce/contentAssetUrl/';
+/** The suffix that an import gives the name of a message channel, which the channel itself does not have. */
+const CHANNEL_SUFFIX = '__c';
 
 /** The parts of a name between dots, each with its index in the text. */
 export function partsOf(text: string, start: number): { name: string; start: number }[] {
@@ -94,7 +96,8 @@ export function notRead(key: ComponentKey, file: string, at: NameAt, message: st
 /**
  * Reads the imports of a module of a Lightning web component. An import of a module of Salesforce that names a
  * component refers to it: an Apex method, an object, a field, also across relationships, a label, a custom
- * permission and a static resource (decision record 0183). An import of another component of the project (`c/name`)
+ * permission, a static resource (decision record 0183), a message channel, by its name without the `__c` the import
+ * writes after it, and an asset file (decision record 0191). An import of another component of the project (`c/name`)
  * refers to that component. An import of a module that names no component, of `lwc`, of a base module
  * (`lightning/...`) or of a module of the same bundle gives nothing. Any other module, a name that is not built like
  * one and an import while the code runs are not read, and a warning says so.
@@ -210,6 +213,34 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
           via: 'import',
         });
       }
+    } else if (specifier.startsWith(CHANNEL)) {
+      // `Name__c` of the import is the channel `Name`, and `ns__Name__c` the channel `ns__Name` of a package.
+      const name = specifier.slice(CHANNEL.length);
+      const bare = name.slice(0, -CHANNEL_SUFFIX.length);
+      if (!ONE_NAME.test(name) || !name.toLowerCase().endsWith(CHANNEL_SUFFIX) || !ONE_NAME.test(bare)) {
+        issues.push(notRead(key, file, at, `${shown} names no message channel in a form that is known here.`));
+      } else {
+        references.push({
+          form: 'component',
+          type: 'LightningMessageChannel',
+          at: nameAt(name, start + CHANNEL.length),
+          fullName: bare,
+          via: 'import',
+        });
+      }
+    } else if (specifier.startsWith(ASSET)) {
+      // The address of an asset file, which Salesforce checks as that of a static resource.
+      const name = specifier.slice(ASSET.length);
+      if (!ONE_NAME.test(name)) {
+        issues.push(notRead(key, file, at, `${shown} names no asset file in a form that is known here.`));
+      } else {
+        references.push({
+          form: 'component',
+          type: 'ContentAsset',
+          at: nameAt(name, start + ASSET.length),
+          via: 'import',
+        });
+      }
     } else if (specifier.startsWith('c/')) {
       const name = specifier.slice(2);
       if (!ONE_NAME.test(name)) {
@@ -241,17 +272,32 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
 const APEX_SOURCE = 'apex://';
 
 /**
- * Reads the file of metadata of a Lightning web component (decision record 0183). Of it only the `datasource` of each
- * property of a target is read: `apex://Name` names the Apex class that gives the values the property can take in the
- * Lightning App Builder, and refers to it (`via` `datasource`). A list of values names nothing. A class that is not
- * built like a name is not read, and a warning says so. Nothing else of the file is read, such as the objects of a
- * target or the type of a property.
+ * Reads the file of metadata of a Lightning web component (decision records 0183 and 0191). Of it the `datasource` of
+ * each property of a target is read: `apex://Name` names the Apex class that gives the values the property can take in
+ * the Lightning App Builder, and refers to it (`via` `datasource`). A list of values names nothing. And each object of
+ * a target (`objects`), on whose pages or actions the component can stand, is referred to (`via` `target`). A class
+ * or an object that is not built like a name is not read, and a warning says so. Nothing else of the file is read,
+ * such as the type of a property.
  */
 export function readLightningMeta(key: ComponentKey, file: string, document: XmlDocument): BundleFileReading {
   const references: RawReference[] = [];
   const issues: AnalysisIssue[] = [];
   const configs = childOf(document.root, 'targetConfigs');
   for (const config of configs === null ? [] : childrenOf(configs, 'targetConfig')) {
+    const objects = childOf(config, 'objects');
+    for (const object of objects === null ? [] : childrenOf(objects, 'object')) {
+      const value = valueOf(object);
+      if (value === null) continue;
+      const at = placesIn(document, value)(0, value.value.length);
+      if (ONE_NAME.test(at.name)) {
+        references.push({ form: 'object', at, via: 'target' });
+      } else {
+        const shown = `"${cut(at.name, LONGEST_TEXT_SHOWN)}"`;
+        issues.push(
+          notRead(key, file, at, `the object ${shown} of a target is not built like a name, and is not read.`),
+        );
+      }
+    }
     for (const property of childrenOf(config, 'property')) {
       const source = attributeOf(property, 'datasource')?.value;
       if (source === undefined) continue;
