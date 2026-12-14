@@ -17,6 +17,10 @@
  *   pnpm run corpora:proof calls <summaries of apex-ls>
  *       holds the calls of the analysis of Apex Recipes against the method edges of apex-ls
  *
+ * The commands analyse each codebase without the model of the standard objects (`AS_DRAWN`), as the proof of Phase 3 was
+ * made and its sample drawn, so that what they print is what its note records. The test of the sample holds it with the
+ * model too (decision record 0188).
+ *
  * The codebases are not part of this repository (`pnpm run corpora:fetch`). What the commands print holds the text of
  * the codebases and is not kept. The sample is kept, with the verdicts, in `docs/research/phase-3/reference-sample.tsv`:
  * it holds paths, places, the keys of components and the commit of each codebase, and no code of them.
@@ -24,6 +28,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
+import { shippedStandardModel, standardObjectsFor } from '../../src/api/standard-model.ts';
 import { buildKey, foldName } from '../../src/core/keys.ts';
 import type { Reference } from '../../src/core/references.ts';
 import { analyseSource, type SourceAnalysis } from '../../src/extraction/analyse.ts';
@@ -60,13 +65,25 @@ export interface Analysed {
   readonly flowsWithApex: ReadonlySet<Reference>;
 }
 
-/** Analyses a codebase that was downloaded, from the package folders the manifest names. */
-export async function analysed(corpus: Corpus): Promise<Analysed> {
+/**
+ * How the commands of this tool and of `gate-sample.ts` analyse a codebase: without the model of the standard objects,
+ * as the samples of Phase 3 and of the gate were drawn and as their notes record what the commands gave (decision record
+ * 0188).
+ */
+export const AS_DRAWN = { model: false } as const;
+
+/**
+ * Analyses a codebase that was downloaded, from the package folders the manifest names, with the model of the standard
+ * objects, as `orglens snapshot` analyses a repository, or without it (`model: false`), as the analysis did before
+ * decision record 0187 and as the samples of Phase 3 and of work package 4 of the gate were drawn.
+ */
+export async function analysed(corpus: Corpus, { model = true }: { readonly model?: boolean } = {}): Promise<Analysed> {
   const { tree } = readFolders(join(root, '.corpora', corpus.name), corpus.paths);
   const listed = (await resolveComponents(tree, corpus.paths)).components;
   const apex = await loadApexReader();
+  const standard = model ? standardObjectsFor(shippedStandardModel(), undefined) : [];
   const start = performance.now();
-  const analysis = analyseSource(tree, listed, { apex });
+  const analysis = analyseSource(tree, listed, { apex, standard });
   const milliseconds = performance.now() - start;
   // The flows of a codebase that keeps some outside its package folders are read from the folders of the listing, with
   // the package folder that holds the classes they call.
@@ -77,9 +94,9 @@ export async function analysed(corpus: Corpus): Promise<Analysed> {
       : await (async () => {
           const more = readFolders(join(root, '.corpora', corpus.name), flowPaths).tree;
           const all = (await resolveComponents(more, flowPaths)).components;
-          return { tree: more, listed: all, analysis: analyseSource(more, all, { apex }) };
+          return { tree: more, listed: all, analysis: analyseSource(more, all, { apex, standard }) };
         })();
-  const without = analyseSource(ofFlows.tree, ofFlows.listed);
+  const without = analyseSource(ofFlows.tree, ofFlows.listed, { standard });
   const identity = (one: Reference): string =>
     JSON.stringify([one.from, one.kind, one.to, one.toNameRaw, one.location]);
   const before = new Set(
@@ -141,7 +158,7 @@ const linesOf = (text: string): number => (text === '' ? 0 : text.split('\n').le
 
 async function counts(names: readonly string[]): Promise<void> {
   for (const corpus of corporaOf(names)) {
-    const of = await analysed(corpus);
+    const of = await analysed(corpus, AS_DRAWN);
     const units = of.analysis.components.filter((one) => /^Apex(?:Class|Trigger):[^#]*$/.test(one.key));
     const lines = of.tree.files
       .filter((file) => /\.(?:cls|trigger)$/.test(file))
@@ -251,6 +268,15 @@ export const identityOf = (one: Drawn): string =>
     one.via,
   ].join('\t');
 
+/**
+ * What tells a reference of a sample from every other but its tier, which the model of the standard objects can move
+ * (decision record 0188): its identity without the tier.
+ */
+export const placeOf = (one: Drawn): string =>
+  [one.codebase, one.file, one.line, one.column, one.from, one.kind, one.to, one.toType, one.origin, one.via].join(
+    '\t',
+  );
+
 /** Orders texts by their code units, as on every machine. */
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -335,7 +361,7 @@ async function draw(out: string): Promise<void> {
   const commits: string[] = [];
   for (const corpus of manifest) {
     if (!existsSync(join(root, '.corpora', corpus.name))) throw new Error(`${corpus.name} is not downloaded.`);
-    const of = await analysed(corpus);
+    const of = await analysed(corpus, AS_DRAWN);
     for (const one of ofPhase3(of)) population.push(drawnOf(corpus.name, one));
     commits.push(`# ${corpus.name} ${corpus.commit}`);
   }
@@ -422,7 +448,7 @@ export async function show(
     if (known === undefined) {
       const corpus = manifest.find((one) => one.name === row.codebase);
       if (corpus === undefined) throw new Error(`No codebase ${row.codebase}.`);
-      const of = await analysed(corpus);
+      const of = await analysed(corpus, AS_DRAWN);
       known = {
         of,
         places: await declarations(of),
@@ -530,7 +556,7 @@ function quotesAround(line: string, column: number): { readonly first: number; r
  */
 async function missed(names: readonly string[], all: boolean): Promise<void> {
   for (const corpus of corporaOf(names)) {
-    const of = await analysed(corpus);
+    const of = await analysed(corpus, AS_DRAWN);
     const covered = new Set<string>();
     const notFollowed = new Set<string>();
     for (const one of of.analysis.components.flatMap((component) => component.references)) {
@@ -850,7 +876,7 @@ async function calls(file: string): Promise<void> {
       // A type apex-ls wrote no summary for is left out, as the trial left it out.
     }
   }
-  const of = await analysed(corpus);
+  const of = await analysed(corpus, AS_DRAWN);
   const ours = new Set<string>();
   /**
    * The edges of which a call is `confirmed`. Every call of any other edge is `probable`: a call that can reach an

@@ -8,7 +8,9 @@ about the name of a screen action, from the third snapshot of your org. Nothing 
 
 On 13 December 2026 you chose to add work package 9, the standard data model, to the gate, while work package 5 waits
 for your org, and approved it the same day with the answers (a) to Q8 and (c) to Q9, which are written in below those
-two questions. Parts A and B of work package 9 are built (decision records 0186 and 0187); part C is not.
+two questions. Work package 9 is built in its three parts (decision records 0186 to 0188), but for the runs `read` and
+`codebases` of "Live org" that pass mark 7 asks for. Part C keeps the draws of the two samples instead of leaving the
+tier out of their identity, which would have drawn them again (record 0188).
 
 Date: 2026-12-03, updated 2026-12-09 after your test of Phase 4 on a large org (outcomes 4 and 5, findings 1, 7, 10
 and 11, the scope, Q1, Q6 and Q7, work packages 1, 2 and 5, and sections 7 to 9), and again the same day after the
@@ -411,7 +413,8 @@ built while work package 5 waits for your org, and before work package 8.
   (`extraction-corpora.test.ts`) changes to fields neither a file nor the model defines. The samples of Phase 3 and of
   work package 4 know a reference by an identity that holds its tier, and both draws hash it: the identity leaves the
   tier out, so that the draws and the 30 stay as they are, and the notes give the tier each reference has with the
-  model, and say which moved. The walks of formulas and flows through relationships can change, and with them the
+  model, and say which moved. (Built otherwise, record 0188: leaving the tier out would draw both samples again, so each
+  draw is held against the analysis without the model, and what is reported against the analysis with it by place.) The walks of formulas and flows through relationships can change, and with them the
   digests of `extraction-corpora-checked.test.ts`.
 - **Pass mark** (it adds a seventh to the six of Q7). With the shipped model: the 16 entries of key v5 on standard
   objects are `confirmed` in a repository and the 13 of `Invoice__c` are not; no reference to a field the model lacks

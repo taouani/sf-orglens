@@ -1,0 +1,156 @@
+/**
+ * Holds what the model of the standard objects moves in the analysis of the fixture project and of the public codebases
+ * to what was read by hand (decision records 0187 and 0188, pass mark 7 of the plan of the correctness gate).
+ *
+ * `pnpm run corpora:model` (`packages/engine/test/corpora/model-moves.ts`) analyses a project without the model and with
+ * it, and holds each reference against those at its place: a move is `tier` where only the tier moved, `target` where a
+ * target or a resolution did, `new` and `gone`. In the fixture project the model moves the tiers of the 16 entries of
+ * key v5 that name a field of a standard object, and nothing else: the test runs without the codebases. In the
+ * codebases it moves many more, and `docs/research/gate/model-moves.tsv` holds 50 of the kinds `target` and `new`, drawn
+ * with a fixed seed from the codebases at the commits the file pins, each read by hand on 13 December 2026, with its
+ * verdict (`docs/research/gate/model-moves.md`).
+ *
+ * Without the codebases, the test checks the file: its commits are those the manifest pins, its moves are numbered, of
+ * the two kinds, and each has a verdict. For each codebase that was downloaded (`pnpm run corpora:fetch`), it checks the
+ * numbers of its moves, that none is `gone`, that each tier moves from `probable` to `confirmed`, that no reference the
+ * analysis with the model gives to a field the model lacks moved, that a new one to such a field is `probable`, and that
+ * each move of the file that was found right is still a move with the same ends, and none that was found wrong. When all
+ * of them were downloaded, it checks that the file is the draw of the seed. Where later work moves the numbers or the
+ * draw, read the moves that came in by hand, and change their lines in the file and in the note. CI does not download
+ * the codebases.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { counted, manifest, root } from './corpora/apex-proof.ts';
+import {
+  drawMoves,
+  fieldsOfTheModel,
+  fixtureMoves,
+  identityOfMove,
+  type Move,
+  movedALackingField,
+  MOVES_SIZE,
+  movesOf,
+  newToALackingField,
+  readMoves,
+  tierChanges,
+  tiersOf,
+} from './corpora/model-moves.ts';
+
+const corpora = join(root, '.corpora');
+const text = readFileSync(join(root, 'docs/research/gate/model-moves.tsv'), 'utf8');
+const drawn = readMoves(text);
+const downloaded = manifest.filter((one) => existsSync(join(corpora, one.name)));
+
+/** A move as the file holds it, without its number, its verdict and the note. */
+const lineOf = (one: Move): string => `${identityOfMove(one)}\t${one.before}\t${one.after}`;
+
+/**
+ * The moves of each codebase by kind. The `target` moves were each read by hand: the overloads of a call that the type
+ * of an object now tells apart (Nebula Logger 5, NPSP 5), the parent of a field permission, which the model leads to a
+ * permission set (NPSP 3), and a text of a flow definition view that the short lists took for a relationship (Nebula
+ * Logger 1).
+ */
+const MOVES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  'apex-recipes': { new: 148, tier: 579 },
+  'coral-cloud': { new: 28, tier: 69 },
+  eda: { new: 119, tier: 4675 },
+  'nebula-logger': { new: 399, target: 6, tier: 806 },
+  npsp: { new: 508, target: 8, tier: 12_108 },
+  'outbound-funds': { new: 142, tier: 83 },
+  pmm: { new: 32, tier: 225 },
+  'volunteers-for-salesforce': { new: 113, tier: 784 },
+};
+
+/** The moves of every codebase, for the check of the draw. */
+const population: Move[] = [];
+
+describe('what the model of the standard objects moves', () => {
+  it('is in the fixture project the tiers of the 16 entries of key v5 on standard objects, and nothing else', async () => {
+    const { moves, issues } = await fixtureMoves();
+    expect(issues).toEqual({});
+    expect(
+      moves.map(
+        (one) =>
+          `${one.move} ${one.file.slice(one.file.lastIndexOf('/') + 1)}:${String(one.line)}:${String(one.column)} ${one.kind} ${one.before} -> ${one.after}`,
+      ),
+    ).toEqual(
+      [
+        ['AccountInvoices.cls:14:44', 'references', 'contact.accountid'],
+        ['AccountInvoices.cls:34:40', 'references', 'contact.accountid'],
+        ['AccountInvoices.cls:35:31', 'reads', 'contact.accountid'],
+        ['AccountInvoices.cls:35:39', 'reads', 'account.name'],
+        ['AccountInvoices.cls:35:61', 'reads', 'contact.lastname'],
+        ['AccountInvoices.cls:38:29', 'reads', 'account.name'],
+        ['AccountInvoices.cls:9:33', 'references', 'contact.accountid'],
+        ['InvoiceBatch.cls:20:47', 'reads', 'contact.email'],
+        ['InvoicePricingTest.cls:4:39', 'writes', 'account.name'],
+        ['InvoiceServiceTest.cls:5:39', 'writes', 'account.name'],
+        ['ParserTorture.cls:59:27', 'reads', 'event.whatid'],
+        ['ParserTorture.cls:88:39', 'writes', 'contact.lastname'],
+        ['ParserTorture.cls:89:24', 'reads', 'contact.lastname'],
+        ['TaskNotifier.cls:6:25', 'writes', 'task.whatid'],
+        ['TaskNotifier.cls:6:46', 'writes', 'task.ownerid'],
+        ['TaskNotifier.cls:6:73', 'writes', 'task.subject'],
+      ].map(
+        ([place, kind, field]) =>
+          `tier ${String(place)} ${String(kind)} CustomField:${String(field)} probable external -> CustomField:${String(field)} confirmed external`,
+      ),
+    );
+  }, 60_000);
+
+  it('was drawn in the codebases at the commits that the manifest pins, and each move drawn has a verdict', () => {
+    const commits = [...text.matchAll(/^# (\S+) ([0-9a-f]{40})$/gm)].map(
+      (match) => `${match[1] ?? ''} ${match[2] ?? ''}`,
+    );
+    expect(commits.sort()).toEqual(manifest.map((one) => `${one.name} ${one.commit}`).sort());
+    expect(drawn.map((one) => one.n)).toEqual(Array.from({ length: MOVES_SIZE }, (_, at) => at + 1));
+    expect(drawn.filter((one) => one.move !== 'target' && one.move !== 'new').map((one) => one.n)).toEqual([]);
+    expect(drawn.filter((one) => one.verdict !== 'right' && one.verdict !== 'wrong')).toEqual([]);
+    // A wrong move says why.
+    expect(drawn.filter((one) => one.verdict === 'wrong' && one.note === '')).toEqual([]);
+    // The reading found none wrong. A later reading that finds one changes this line and the note.
+    expect(counted(drawn.map((one) => one.verdict))).toEqual({ right: MOVES_SIZE });
+  });
+
+  const ofModel = fieldsOfTheModel();
+  for (const corpus of manifest) {
+    const ofCorpus = drawn.filter((one) => one.codebase === corpus.name);
+    it.skipIf(!existsSync(join(corpora, corpus.name)))(
+      `is in ${corpus.name} as it was counted and read`,
+      async () => {
+        const { moves } = await movesOf(corpus);
+        // One by one: NPSP alone moves more references than a call takes arguments.
+        for (const one of moves) population.push(one);
+        expect(counted(moves.map((one) => one.move))).toEqual(MOVES[corpus.name]);
+        const tiers = moves.filter((one) => one.move === 'tier').flatMap(tierChanges);
+        expect(Object.keys(counted(tiers))).toEqual(tiers.length === 0 ? [] : ['probable -> confirmed']);
+        expect(moves.filter((one) => movedALackingField(one, ofModel)).map(lineOf)).toEqual([]);
+        expect(
+          moves
+            .filter((one) => newToALackingField(one, ofModel))
+            .filter((one) => tiersOf(one.after).some((tier) => tier !== 'probable'))
+            .map(lineOf),
+        ).toEqual([]);
+        const reported = new Set(moves.map(lineOf));
+        expect(
+          ofCorpus.filter((one) => one.verdict === 'right' && !reported.has(lineOf(one))).map((one) => one.n),
+        ).toEqual([]);
+        expect(
+          ofCorpus.filter((one) => one.verdict === 'wrong' && reported.has(lineOf(one))).map((one) => one.n),
+        ).toEqual([]);
+      },
+      300_000,
+    );
+  }
+
+  it.skipIf(downloaded.length < manifest.length)(
+    'is drawn by the seed from what the model moves in the codebases',
+    () => {
+      expect(new Set(population.map((one) => one.codebase)).size).toBe(manifest.length);
+      expect(drawMoves(population).map(lineOf)).toEqual(drawn.map(lineOf));
+    },
+    300_000,
+  );
+});

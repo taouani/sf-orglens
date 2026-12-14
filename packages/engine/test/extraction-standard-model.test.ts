@@ -93,6 +93,12 @@ const MODEL: readonly ObjectDescription[] = [
     fields: [field('Id', 'id'), field('ParentId', 'reference', ['Case'], 'Parent'), field('Subject')],
     childRelationships: [],
   },
+  // A text of the name of a relationship of the short lists.
+  {
+    name: 'FlowDefinitionView',
+    fields: [field('Id', 'id'), field('LastModifiedBy'), field('LastModifiedDate', 'datetime')],
+    childRelationships: [],
+  },
   { name: 'Site', fields: [field('Id', 'id'), field('Name')], childRelationships: [] },
   {
     name: 'User',
@@ -248,6 +254,43 @@ describe('the code of Apex against the model of the standard objects', () => {
     ]);
   });
 
+  it('takes a name the model holds as a field and not as a relationship for a field, whatever the short lists say', () => {
+    const analysis = of(
+      '    void m(FlowDefinitionView v) {',
+      '        String who = v.LastModifiedBy;',
+      '        SObject one = v.CreatedBy;',
+      '    }',
+    );
+    expect(said(analysis)).toEqual([
+      '3:24 reads CustomField:flowdefinitionview.lastmodifiedby [LastModifiedBy] confirmed external',
+      // A name the model holds neither as a field nor as a relationship is what the short lists say: the lookup.
+      '4:25 reads CustomField:flowdefinitionview.createdbyid [CreatedBy] probable external',
+    ]);
+    // A description of the org comes first: where it names the relationship, the name is the relationship.
+    const written = new ApexSource();
+    written.apexClass(
+      'Pewter',
+      code(
+        'public class Pewter {',
+        '    void m(FlowDefinitionView v) {',
+        '        SObject who = v.LastModifiedBy;',
+        '    }',
+        '}',
+      ),
+    );
+    const descriptions: ObjectDescription[] = [
+      {
+        name: 'FlowDefinitionView',
+        fields: [field('Id', 'id'), field('LastModifiedById', 'reference', ['User'], 'LastModifiedBy')],
+        childRelationships: [],
+      },
+    ];
+    const described = analyseSource(written.tree, written.listed, { apex: reader, descriptions, standard: MODEL });
+    expect(said(described)).toEqual([
+      '3:25 reads CustomField:flowdefinitionview.lastmodifiedbyid [LastModifiedBy] confirmed external',
+    ]);
+  });
+
   it('checks no field behind a child relationship the model names twice, each with another field', () => {
     const analysis = of(
       '    void m(User u) {',
@@ -374,6 +417,7 @@ describe('the objects of the model that an analysis is given', () => {
       'Attachment',
       'Contact',
       'EmailMessage',
+      'FlowDefinitionView',
       'Site',
       'User',
     ]);

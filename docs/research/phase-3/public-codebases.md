@@ -148,6 +148,19 @@ gives a share to each kind, tier and reader, and none to a way or a resolution: 
 way `sosl` (22 of the 272,306) or `credential` (1), none that is `unresolved` (92), 4 of `action` and 3 of
 `attribute`. A reference the analysis does not report cannot be drawn: the search below is for those.
 
+**With the model of the standard objects** (added on 13 December 2026, records 0187 and 0188). A repository is analysed
+with the model of the standard objects that the engine ships since then, and the sample was drawn without it. The
+model adds references, which move every reference after them in the shuffle, so the sample is not drawn again:
+`extraction-corpora-sample.test.ts` holds the draw against the analysis without the model, and what the analysis
+reports against the analysis with it, each reference by its place, its ends, its kind, reader and way, with its
+resolution and the tier the model gives it. `[run]` 20 of the 400 go from `probable` to `confirmed`, numbers 16, 18, 20
+to 23, 26, 46, 199, 202, 216, 229, 260, 265, 317, 326, 364, 366, 367 and 373: fields of contacts, accounts, campaigns,
+opportunities, contact roles of opportunities and stages of opportunities, which no file of the codebase defines and
+the model holds, read, written or queried in Apex. Nothing else of the sample moves, and each stays right. The file of
+the sample keeps the tier each was drawn with, and the commands of `pnpm run corpora:proof` analyse without the model,
+as the proof was made, so that they print what this note records. [model-moves.md](../gate/model-moves.md) has what the
+model moves in the codebases.
+
 ## The search for missed names
 
 `[run]` `pnpm run corpora:proof missed npsp eda`, as the trial searched

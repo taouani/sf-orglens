@@ -14,3 +14,6 @@ objects such as `EmailMessage` and to their fields where it found nothing before
 as one only the list of an org knows, and its fields are checked. What the code reads behind a relationship that can
 lead to several objects, such as `Owner` of a case, is `probable`, and a relationship whose objects the model names
 without the one the short lists take, such as `Parent` of an attachment, is not followed.
+
+A name the model holds as a field of an object, and not as a relationship, is read as that field, whatever the short
+lists say, as `LastModifiedBy` of a `FlowDefinitionView`, a text (decision record 0188).
