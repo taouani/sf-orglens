@@ -259,8 +259,8 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'FROM                        TO',
       'ApexClass:invoicelinetally  CustomField:invoice_line__c.status__c',
       '',
-      // A flow uses an object with a lookup of several objects, and Salesforce reports one of them (decision record 0193).
-      'Salesforce reports this reference from a flow to an object. The flow uses an object with a lookup field that can lead to records of several objects, this one among them, and no file of the flow names the object. Salesforce reports one of those objects, and it is no error:',
+      // A flow uses a lookup field of several objects, and Salesforce reports one of them (decision record 0193).
+      'Salesforce reports this reference from a flow to an object. The flow uses a lookup field that can lead to records of several objects, this one among them, and no file of the flow names the object. Salesforce reports one of those objects, and it is no error:',
       'FROM                  TO',
       'Flow:ledger_reminder  CustomObject:invoice__c',
       '',

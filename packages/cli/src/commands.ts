@@ -839,8 +839,8 @@ function crossCheckLines(report: CoverageReport): string[] {
     ...pairLines(
       comparison.polymorphic,
       polymorphic === 1
-        ? 'Salesforce reports this reference from a flow to an object. The flow uses an object with a lookup field that can lead to records of several objects, this one among them, and no file of the flow names the object. Salesforce reports one of those objects, and it is no error:'
-        : 'Salesforce reports these references from flows to objects. Each flow uses an object with a lookup field that can lead to records of several objects, this one among them, and no file of the flow names the object. Salesforce reports one of those objects, and they are no error:',
+        ? 'Salesforce reports this reference from a flow to an object. The flow uses a lookup field that can lead to records of several objects, this one among them, and no file of the flow names the object. Salesforce reports one of those objects, and it is no error:'
+        : 'Salesforce reports these references from flows to objects. Each flow uses a lookup field that can lead to records of several objects, this one among them, and no file of the flow names the object. Salesforce reports one of those objects, and they are no error:',
     ),
     ...pairLines(
       comparison.recordPage,

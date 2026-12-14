@@ -132,9 +132,9 @@ export interface CrossCheck {
   readonly ofAggregate: readonly CrossCheckPair[];
   /**
    * Pairs Salesforce reports and the analysis lacks, from a flow to an object, where the analysis has from the flow a
-   * reference to an object, or to a field of an object, of which the description of the org gives a lookup field that
-   * leads to more than one object, the object of the pair among them, and no file of the flow holds the name of the
-   * object as a word, sorted: `WhatId` of `Task`, which can hold the id of a record of many objects. Salesforce reports
+   * reference to a lookup field that the description of the org gives more than one object, the object of the pair
+   * among them, and no file of the flow holds the name of the object as a word, sorted: `WhatId` of `Task`, which can
+   * hold the id of a record of many objects. Salesforce reports
    * one of the objects such a field can lead to. An answer about the object does not hold the flow, which names no field
    * that leads to it alone. They are no issue of the analysis (decision record 0193).
    */
@@ -195,8 +195,8 @@ export interface CrossCheckInput {
    */
   readonly notFollowed?: readonly string[];
   /**
-   * For each object the org described, by its key, the keys of the objects that a lookup field of it leads to where
-   * the description gives the field more than one object (decision record 0193). None where it is left out.
+   * For each lookup field that the org described with more than one object, by its key, the keys of the objects it can
+   * lead to (decision record 0193). None where it is left out.
    */
   readonly several?: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   /**
@@ -731,19 +731,15 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     });
   };
   /**
-   * True where the flow of the pair refers to an object, or to a field of an object, a lookup field of which leads to
-   * the object of the pair among others, by the description of the org, and no file of the flow holds the name of the
-   * object of the pair as a word (decision record 0193). A flow that names the object in a way no reader reads yet keeps
-   * its pair an error.
+   * True where the flow of the pair refers to a lookup field that can lead to the object of the pair among others, by
+   * the description of the org, and no file of the flow holds the name of the object of the pair as a word (decision
+   * record 0193). A flow that names the object in a way no reader reads yet keeps its pair an error.
    */
   const polymorphicOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean => {
     const several = input.several;
     if (typeOf(from) !== 'Flow' || typeOf(to) !== 'CustomObject' || several === undefined || input.names === undefined)
       return false;
-    const leads = [...(targets?.keys() ?? [])].some((target) => {
-      const object = typeOf(target) === 'CustomField' ? parentKey(target as ComponentKey) : target;
-      return object !== undefined && several.get(object)?.has(to) === true;
-    });
+    const leads = [...(targets?.keys() ?? [])].some((target) => several.get(target)?.has(to) === true);
     return leads && !input.names(from, to.slice(to.indexOf(':') + 1));
   };
   /**

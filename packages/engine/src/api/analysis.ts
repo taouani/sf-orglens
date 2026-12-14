@@ -202,19 +202,19 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
 }
 
 /**
- * For each object an org described, by its key, the keys of the objects that a lookup field of it leads to where the
- * description gives the field more than one object, such as `WhatId` of `Task` (decision record 0193).
+ * For each lookup field that an org described with more than one object, such as `WhatId` of `Task`, by its key, the
+ * keys of the objects it can lead to (decision record 0193).
  */
 export function severalOf(descriptions: readonly ObjectDescription[]): Map<string, Set<string>> {
   const several = new Map<string, Set<string>>();
   for (const description of descriptions) {
-    const object = keyOrNull('CustomObject', description.name);
-    if (object === null) continue;
     for (const field of description.fields) {
       if (field.referenceTo.length < 2) continue;
+      const lookup = keyOrNull('CustomField', `${description.name}.${field.name}`);
+      if (lookup === null) continue;
       for (const to of field.referenceTo) {
         const target = keyOrNull('CustomObject', to);
-        if (target !== null) several.set(object, (several.get(object) ?? new Set<string>()).add(target));
+        if (target !== null) several.set(lookup, (several.get(lookup) ?? new Set<string>()).add(target));
       }
     }
   }
@@ -232,22 +232,24 @@ const keyOrNull = (type: string, fullName: string): string | null => {
 /**
  * What the cross-check reads of the files of a component, for the two reasons of decision record 0193: whether a file
  * of a component holds a name as a word, and which object a Lightning page is the record page of. A file is read when
- * a pair asks for it, once, and one that cannot be read as text holds every name and is the record page of nothing.
+ * a pair asks for it, once. A file that cannot be read as text holds every name and is the record page of nothing, and so
+ * is a component of which no file is known.
  */
 export function filesForTheCrossCheck(
   tree: SourceTree,
   components: readonly ResolvedComponent[],
 ): { names: (key: string, name: string) => boolean; recordPageOf: (key: string) => string | null } {
   let byKey: Map<string, readonly string[]> | null = null;
-  const filesOf = (key: string): readonly string[] => {
+  const filesOf = (key: string): readonly string[] | undefined => {
     if (byKey === null) {
       byKey = new Map();
+      // Two components whose names differ only in case have one key (decision record 0145): the files of both count.
       for (const component of components) {
         const own = keyOrNull(component.type, component.fullName);
-        if (own !== null) byKey.set(own, component.files);
+        if (own !== null) byKey.set(own, [...(byKey.get(own) ?? []), ...component.files]);
       }
     }
-    return byKey.get(key) ?? [];
+    return byKey.get(key);
   };
   const texts = new Map<string, string | null>();
   const textOfFile = (path: string): string | null => {
@@ -265,13 +267,16 @@ export function filesForTheCrossCheck(
       // Only the characters of the syntax of a pattern are escaped: in a pattern of Unicode, any other escape is an
       // error.
       const word = new RegExp(`(?<![A-Za-z0-9_])${name.replace(/[$()*+.?[\\\]^{|}]/gu, '\\$&')}(?![A-Za-z0-9_])`, 'iu');
-      return filesOf(key).some((path) => {
+      const files = filesOf(key);
+      // A component of which no file is known holds every name, as one whose file cannot be read does.
+      if (files === undefined || files.length === 0) return true;
+      return files.some((path) => {
         const text = textOfFile(path);
         return text === null || word.test(text);
       });
     },
     recordPageOf: (key) => {
-      const file = filesOf(key).find((path) => path.endsWith('.flexipage-meta.xml'));
+      const file = filesOf(key)?.find((path) => path.endsWith('.flexipage-meta.xml'));
       if (file === undefined) return null;
       let bytes: Uint8Array;
       try {

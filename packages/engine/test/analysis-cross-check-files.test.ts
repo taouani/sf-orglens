@@ -21,7 +21,7 @@ const described = (name: string, fields: readonly DescribedField[]): ObjectDescr
 });
 
 describe('what the cross-check reads beside the analysis', () => {
-  it('keeps of the descriptions the objects of each lookup that leads to more than one', () => {
+  it('keeps of the descriptions the objects of each lookup field that leads to more than one, by the field', () => {
     const several = severalOf([
       described('Task', [
         field('WhatId', ['Account', 'Invoice__c']),
@@ -32,14 +32,12 @@ describe('what the cross-check reads beside the analysis', () => {
       ]),
       described('Invoice__c', [field('Account__c', ['Account'])]),
     ]);
-    expect([...several.keys()]).toEqual([key('CustomObject', 'Task')]);
-    expect([...(several.get(key('CustomObject', 'Task')) ?? [])].sort()).toEqual(
-      [
-        key('CustomObject', 'Account'),
-        key('CustomObject', 'Contact'),
-        key('CustomObject', 'Invoice__c'),
-        key('CustomObject', 'Lead'),
-      ].sort(),
+    expect([...several.keys()].sort()).toEqual([key('CustomField', 'Task.WhatId'), key('CustomField', 'Task.WhoId')]);
+    expect([...(several.get(key('CustomField', 'Task.WhatId')) ?? [])].sort()).toEqual(
+      [key('CustomObject', 'Account'), key('CustomObject', 'Invoice__c')].sort(),
+    );
+    expect([...(several.get(key('CustomField', 'Task.WhoId')) ?? [])].sort()).toEqual(
+      [key('CustomObject', 'Contact'), key('CustomObject', 'Lead')].sort(),
     );
   });
 
@@ -54,12 +52,25 @@ describe('what the cross-check reads beside the analysis', () => {
     const reminder = key('Flow', 'Ledger_Reminder');
     expect(names(reminder, 'task')).toBe(true);
     expect(names(reminder, 'invoice__c')).toBe(false);
-    // A part of a longer name is no word of it.
+    // A part of a longer name is no word of it, at either end.
     expect(names(reminder, 'tas')).toBe(false);
+    expect(names(reminder, 'ask')).toBe(false);
     expect(names(reminder, 'status')).toBe(true);
-    // A component the snapshot holds no file of names nothing.
-    expect(names(key('Flow', 'Elsewhere'), 'task')).toBe(false);
+    // A name is matched as it is written: a dot is no character of a pattern.
+    expect(names(reminder, 't.sk')).toBe(false);
+    // A component the snapshot holds no file of names every name, as one whose file cannot be read does.
+    expect(names(key('Flow', 'Elsewhere'), 'task')).toBe(true);
+    // Two components whose names differ only in case have one key: the files of both are read.
+    const other = source.file(
+      'flows/LEDGER_REMINDER.flow-meta.xml',
+      xml('Flow', '<recordCreates>', '    <object>Invoice__c</object>', '</recordCreates>', '<status>Active</status>'),
+    );
+    source.listed.push({ type: 'Flow', fullName: 'LEDGER_REMINDER', files: [other] });
+    const both = filesForTheCrossCheck(source.tree, source.listed);
+    expect(both.names(reminder, 'task')).toBe(true);
+    expect(both.names(reminder, 'invoice__c')).toBe(true);
     // A file that cannot be read as text names every name, so that no reason counts a pair through it.
+    source.listed.pop();
     source.file('flows/Ledger_Reminder.flow-meta.xml', new Uint8Array([0xff, 0xfe, 0x00]));
     expect(filesForTheCrossCheck(source.tree, source.listed).names(reminder, 'invoice__c')).toBe(true);
   });

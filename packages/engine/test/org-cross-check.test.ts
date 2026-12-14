@@ -1119,6 +1119,29 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
     });
 
+    // Decision record 0193: Salesforce reports, from a flow that refers to a lookup field of several objects, one of
+    // those objects, which no file of the flow names.
+    it('counts apart a pair from a flow to an object that a lookup field of several objects it refers to can lead to', async () => {
+      // The flow of the gate names the lookup field of the line to its invoice. Here the org describes the field with a
+      // second object, which no file of the flow names, and reports the pair to it.
+      const line = metadata.descriptions.get('Invoice_Line__c');
+      if (line === undefined) throw new Error('The mock org describes no line.');
+      const fields = line['fields'] as Record<string, unknown>[];
+      metadata.descriptions.set('Invoice_Line__c', {
+        ...line,
+        fields: fields.map((field) =>
+          field['name'] === 'Invoice__c' ? { ...field, referenceTo: ['Invoice__c', 'Tax_Code__c'] } : field,
+        ),
+      });
+      dependencies.rows.push(dependencyRow(metadata, ['Flow', 'Invoice_Line_Orphan'], ['CustomObject', 'Tax_Code__c']));
+      const report = await snap(workspaceDir());
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.polymorphic).toEqual([{ from: 'Flow:invoice_line_orphan', to: 'CustomObject:tax_code__c' }]);
+      expect(comparison.missed).toEqual([]);
+      expect(report.analysis?.complete).toBe(true);
+    });
+
     // A version before decision record 0193 counted a pair to an object a lookup of several objects leads to, and one to
     // the record page of a knowledge article type, in `missed`, and stored neither list. Its comparison is shown with
     // them empty.

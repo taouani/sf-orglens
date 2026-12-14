@@ -49,13 +49,17 @@ The statements below are choices of the author of this record. The maintainer ca
 
 1. **`polymorphic` holds a pair from a flow to an object where three things hold** (`polymorphicOf` of
    `engines/cross-check.ts`):
-   - the analysis has from the flow, or from an element or a resource of it, a reference to an object, or to a field of
-     an object, of which the description of the org gives a lookup field with more than one object;
+   - the analysis has from the flow, or from an element or a resource of it, a reference to a lookup field that the
+     description of the org gives more than one object;
    - the object of the pair is among the objects of that field, as the description gives them;
    - and no file of the flow holds the name of the object of the pair as a word, without regard to case.
-     The third keeps a pair an error where the flow names the object in a way no reader reads yet, as the thirteenth pair
-     does. The second needs the description of the org: an object it did not describe gives no field, and a pair through
-     it stays an error. The model of the standard objects (record [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md)) does
+     The first asks for the field, not its object. A flow that refers only to the object, as the four others do as far
+     as the script showed, does not count: nearly every object has the owner field `OwnerId`, which leads to a user and
+     a group, so that any pair to `User` or `Group` from a flow that refers to an object would be counted where no file of
+     the flow names it. The third
+     keeps a pair an error where the flow names the object in a way no reader reads yet, as the thirteenth pair does.
+     The second needs the description of the org: an object it did not describe gives no field, and a pair through it
+     stays an error. The model of the standard objects (record [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md)) does
      not count, as it holds no object of the org.
 2. **`recordPage` holds a pair from an object to a Lightning page where three things hold** (`recordPageOf`):
    - the name of the object ends with `__kav`, the suffix of a knowledge article type, as the evidence is of one;
@@ -73,17 +77,19 @@ The statements below are choices of the author of this record. The maintainer ca
    one about the object does not hold the page: where Salesforce assigns the page to the object, the snapshot does not
    show it, so an impact answer about the page can miss that it is assigned. The record says so; the answer does not.
 5. **The analysis of the cross-check reads files only for these two reasons.** `api/analysis.ts` hands the cross-check
-   the lookups of the descriptions that lead to more than one object, a function that says whether the files of a
+   the lookup fields of the descriptions that lead to more than one object, a function that says whether the files of a
    component hold a name as a word, and one that reads the object of a record page from its file with the reader of the
-   engine (`extraction/xml.ts`). Both functions read a file only for a pair that no other reason counts, and a file that
-   cannot be read gives no reason.
+   engine (`extraction/xml.ts`). Both functions read a file only for a pair that no other reason counts. A file that
+   cannot be read, and a component of which no file is known, give no reason. The files of two components whose names
+   differ only in case, which have one key (record [0145](0145-own-components-whose-names-differ-only-in-case-share-a-retrieve.md)),
+   are read together.
 6. **`pairs` is the sum of `agreed`, `coveredByPart` and the lengths of the lists**, the two new ones among them. In
    `--json` both fields are always there, as lists of pairs with `from` and `to`, sorted as the others are. A comparison
    stored by an earlier version has neither: it is read with them empty, and such a pair stays in its `missed` until
    `orglens analyse` compares again, as record [0110](0110-a-pair-to-a-type-that-holds-no-metadata-is-counted-apart.md)
    says of `noMetadata`.
-7. **The text output** adds to the sentence of the counts that the analysis "counts apart N from a flow to an object a
-   lookup of several objects can lead to" and "N from a knowledge article type to its record page", and lists the pairs
+7. **The text output** adds to the sentence of the counts that the analysis "counts apart N from a flow to an object that
+   a lookup of several objects can lead to" and "N from a knowledge article type to its record page", and lists the pairs
    below it with a sentence that says why they are no error. **The read step of "Live org"** prints each such pair on a
    line of its own, as it prints the other lists.
 
@@ -91,12 +97,23 @@ The statements below are choices of the author of this record. The maintainer ca
 
 - In the next snapshot of the org of work package 5, the eight pairs of flows that name such a field and the pair of
   the knowledge article type move out of `missed`, `[my reading]` as far as the files of the snapshot are as the script
-  showed them. The four pairs of flows that name only `ProcessInstance` or `ContentDocumentLink` move only where the org
-  described that object: whether it did is not known, and the snapshot shows it.
-- A pair of a flow that refers to an object with such a field is counted apart, though the flow may name the object of
-  the pair in another way the analysis does not read, where no file of the flow holds its name: by an id or in a text
-  that is built. Such a flow was not seen.
+  showed them. The four pairs of flows that name only `ProcessInstance` or `ContentDocumentLink` stay errors. They move
+  only where the org described that object and the analysis has from the flow a reference to its lookup field of
+  several objects (`TargetObjectId`, `LinkedEntityId`), which the script did not show. The snapshot shows it.
+- A pair of a flow that refers to such a field is counted apart, though the flow may name the object of the pair in
+  another way the analysis does not read, where no file of the flow holds its name: by an id or in a text that is
+  built. Such a flow was not seen. A flow that refers to an owner field (`OwnerId`) has a pair to `User` or `Group`
+  counted apart so, where no file of the flow names the object.
+- A flow whose analysis left a `PATH_NOT_FOLLOWED` keeps that warning, and it bears on an answer as before. A pair
+  counted apart from such a flow can be one through the relationship that was not followed, not through the field.
+  The warning still says that the analysis may miss it.
+- The descriptions name an object by the name the org listed it with. An object of a package that came back without
+  the prefix of its package (record [0047](0047-what-the-org-says-where-the-library-falls-short.md)) has
+  another key in the snapshot, and a pair to it stays an error `[my reading]`.
 - Whether the test org reports either kind is not measured: the fixture project holds no flow that names a field of more
   than one object and no knowledge article type. The test org missed no pair in run 78 of "Live org".
-- `engines-cross-check.test.ts` holds both reasons with every condition and its negative, `org-cross-check.test.ts` a
-  stored comparison without the fields, and `packages/cli/test/cross-check.test.ts` the text and the JSON.
+- `engines-cross-check.test.ts` holds both reasons with every condition and its negative, and that `throughLookup`
+  and `byApplication` count a pair first. `analysis-cross-check-files.test.ts` holds the lookups by field, the match of
+  a word and the record page. `org-cross-check.test.ts` holds a snapshot of the mock org that describes a field the
+  flow refers to with a second object and reports the pair to it, and a stored comparison without the fields.
+  `packages/cli/test/cross-check.test.ts` holds the text and the JSON.
