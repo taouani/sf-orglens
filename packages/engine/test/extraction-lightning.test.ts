@@ -358,6 +358,136 @@ describe('the analysis of a Lightning web component', () => {
     ]);
   });
 
+  it('refers to the component whose style sheet a style sheet imports, and warns about a form it does not know (decision record 0194)', () => {
+    const source = project();
+    // A component that holds only a style sheet, which others import.
+    source.bundle('lanternStyles', { 'lanternStyles.css': ':host { --glow: amber; }\n' });
+    const folder = source.bundle('card', {
+      'card.js': 'export default 1;\n',
+      'card.css': [
+        "@import 'c/lanternStyles';",
+        '@import "c/wickStyles";',
+        "@import './cardExtra.css';",
+        "/* @import 'c/inComment'; */",
+        "@import 'ns/taperStyles';",
+        '@import url(c/lanternStyles);',
+        "@import 'c/\\6c anternStyles';",
+        "@import 'c/my-thing';",
+        ':host { display: block; }',
+        '',
+      ].join('\n'),
+      'cardExtra.css': '.shade { color: grey; }\n',
+      '__tests__/card.test.css': "@import 'c/inTests';\n",
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis, 'LightningComponentBundle:card')).toEqual([
+      '1:12 references LightningComponentBundle:lanternstyles [lanternStyles] confirmed resolved import',
+      // A component the snapshot does not hold.
+      '2:12 references null [wickStyles] confirmed unresolved import',
+    ]);
+    // With the origin of the reader of modules, as an import of a module.
+    const card = analysis.components.find((one) => one.key === key('LightningComponentBundle', 'card'));
+    expect(card?.references.map((one) => one.origin)).toEqual(['parser:javascript', 'parser:javascript']);
+    const file = `${folder}/card.css`;
+    expect(placed(analysis)).toEqual([
+      `NAME_NOT_READ ${file}:6:1`,
+      `NAME_NOT_READ ${file}:5:10`,
+      `NAME_NOT_READ ${file}:7:10`,
+      `NAME_NOT_READ ${file}:8:10`,
+    ]);
+    expect(analysis.issues.map((one) => one.message)).toEqual([
+      `${file}, line 6: an import names no style sheet by a string, so what it imports is not known.`,
+      `${file}, line 5: "ns/taperStyles" is no style sheet of the project that is known here, so nothing is read of its import.`,
+      `${file}, line 7: the name of the style sheet "c/\\6c anternStyles" is written with an escape, and is not read.`,
+      `${file}, line 8: "c/my-thing" names no component in a form that is known here.`,
+    ]);
+    // A component of which only a style sheet is read is read, and counts for the reader of modules.
+    const styles = analysis.components.find((one) => one.key === key('LightningComponentBundle', 'lanternStyles'));
+    expect(styles?.attrs).toEqual({});
+    expect(analysis.work.slice(4)).toEqual([
+      { origin: 'parser:javascript', components: 2, failedFiles: 0 },
+      { origin: 'parser:markup', components: 0, failedFiles: 0 },
+    ]);
+  });
+
+  it('counts a style sheet it cannot read to the end for the reader of modules, and keeps what it read before', () => {
+    const source = project();
+    source.bundle('lanternStyles', { 'lanternStyles.css': ':host { --glow: amber; }\n' });
+    const folder = source.bundle('card', {
+      'card.css': "@import 'c/lanternStyles';\n/* not closed\n@import 'c/wickStyles';\n",
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis, 'LightningComponentBundle:card')).toEqual([
+      '1:12 references LightningComponentBundle:lanternstyles [lanternStyles] confirmed resolved import',
+    ]);
+    expect(placed(analysis)).toEqual([`FILE_NOT_READ ${folder}/card.css:2:1`]);
+    expect(analysis.work.slice(4)).toEqual([
+      { origin: 'parser:javascript', components: 2, failedFiles: 1 },
+      { origin: 'parser:markup', components: 0, failedFiles: 0 },
+    ]);
+  });
+
+  it('reads a scoped style sheet, and refuses a style sheet that is not UTF-8 as it refuses a module', () => {
+    const source = project();
+    source.bundle('lanternStyles', { 'lanternStyles.css': ':host { --glow: amber; }\n' });
+    const folder = source.bundle('card', {
+      'card.js': 'export default 1;\n',
+      'card.scoped.css': "@import 'c/lanternStyles';\n",
+      'other.css': new Uint8Array([0x61, 0xc3, 0x28, 0x0a]),
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis, 'LightningComponentBundle:card')).toEqual([
+      '1:12 references LightningComponentBundle:lanternstyles [lanternStyles] confirmed resolved import',
+    ]);
+    expect(codes(analysis.issues)).toEqual(['error XML_NOT_UTF8']);
+    expect(analysis.issues.map(pathOf)).toEqual([`${folder}/other.css`]);
+    expect(analysis.work.slice(4)).toEqual([
+      { origin: 'parser:javascript', components: 2, failedFiles: 1 },
+      { origin: 'parser:markup', components: 0, failedFiles: 0 },
+    ]);
+  });
+
+  it('keeps what a style sheet imports, and does not take the component as read, where its JavaScript holds (hidden)', () => {
+    const source = project();
+    source.bundle('lanternStyles', { 'lanternStyles.css': ':host { --glow: amber; }\n' });
+    const folder = source.bundle('card', {
+      'card.js': '(hidden)',
+      'card.css': "@import 'c/lanternStyles';\n",
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis, 'LightningComponentBundle:card')).toEqual([
+      '1:12 references LightningComponentBundle:lanternstyles [lanternStyles] confirmed resolved import',
+    ]);
+    expect(analysis.issues.map((one) => one.message)).toEqual([
+      `${folder}/card.js holds "(hidden)" in the place of its text, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Lightning web component is not analysed: only the data sources of its file of metadata and the imports of its style sheets are read, so what it refers to is known only in part.`,
+    ]);
+    // The cross-check does not compare its rows, and the coverage counts only the component of the style sheet it
+    // imports.
+    expect(analysis.components.find((one) => one.key === key('LightningComponentBundle', 'card'))?.attrs).toBeNull();
+    expect(analysis.work.slice(4)).toEqual([
+      { origin: 'parser:javascript', components: 1, failedFiles: 0 },
+      { origin: 'parser:markup', components: 0, failedFiles: 0 },
+    ]);
+  });
+
+  it('takes a component of style sheets as read where only its file of metadata holds (hidden), as one of modules', () => {
+    const source = project();
+    source.bundle('lanternStyles', {
+      'lanternStyles.css': "@import 'c/wickStyles';\n",
+      'lanternStyles.js-meta.xml': '(hidden)',
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis)).toEqual(['1:12 references null [wickStyles] confirmed unresolved import']);
+    expect(analysis.issues.map((one) => `${one.severity} ${one.code}`)).toEqual(['warning CODE_HIDDEN']);
+    expect(
+      analysis.components.find((one) => one.key === key('LightningComponentBundle', 'lanternStyles'))?.attrs,
+    ).toEqual({});
+    expect(analysis.work.slice(4)).toEqual([
+      { origin: 'parser:javascript', components: 1, failedFiles: 0 },
+      { origin: 'parser:markup', components: 0, failedFiles: 0 },
+    ]);
+  });
+
   it('refers to the Apex class that gives the values of a property and to the objects of a target', () => {
     const source = project();
     const folder = source.bundle('card', {
@@ -447,17 +577,18 @@ describe('the analysis of a Lightning web component', () => {
     });
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expect(said(analysis)).toEqual([]);
-    // The file of style and the file of the tests are not read in any case, so they are not counted.
+    // The style sheet is read for its imports (decision record 0194), so it is counted. The file of the tests is not
+    // read in any case, so it is not.
     expect(analysis.issues.map((one) => `${one.severity} ${one.code}`)).toEqual(['warning CODE_HIDDEN']);
     const [issue] = analysis.issues;
     expect(issue?.componentKey).toBe(key('LightningComponentBundle', 'card'));
     expect(issue?.details).toEqual({
-      path: `${folder}/card.html`,
-      count: 3,
-      paths: [`${folder}/card.html`, `${folder}/card.js`, `${folder}/card.js-meta.xml`],
+      path: `${folder}/card.css`,
+      count: 4,
+      paths: [`${folder}/card.css`, `${folder}/card.html`, `${folder}/card.js`, `${folder}/card.js-meta.xml`],
     });
     expect(issue?.message).toBe(
-      `${folder}/card.html and 2 files more hold "(hidden)" in the place of their texts, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Lightning web component is not analysed, so what it refers to is not known.`,
+      `${folder}/card.css and 3 files more hold "(hidden)" in the place of their texts, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Lightning web component is not analysed, so what it refers to is not known.`,
     );
     // The component keeps its row, and has no attributes: the cross-check does not compare its rows.
     const card = analysis.components.find((one) => one.key === key('LightningComponentBundle', 'card'));
@@ -627,8 +758,10 @@ describe('the analysis of a Lightning web component', () => {
       `${file}, line 10: nothing says which object "Status__c" is a field of, so it was not followed.`,
       `${file}, line 14: nothing says which object "Status__c" is a field of, so it was not followed.`,
     ]);
+    // The style sheet of the card is read for its imports, with the origin of the reader of modules, and names nothing
+    // (decision record 0194).
     expect(analysis.work.slice(4)).toEqual([
-      { origin: 'parser:javascript', components: 0, failedFiles: 0 },
+      { origin: 'parser:javascript', components: 1, failedFiles: 0 },
       { origin: 'parser:markup', components: 2, failedFiles: 0 },
     ]);
   });

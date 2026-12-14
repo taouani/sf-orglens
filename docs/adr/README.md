@@ -206,6 +206,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0191](0191-a-lightning-web-component-names-channels-assets-and-objects.md)         | A Lightning web component names channels, assets and objects                                                             | Accepted                                                               |            |
 | [0192](0192-a-type-whose-query-fails-is-asked-for-per-group-of-components.md)       | A type whose query fails is asked for per group of components                                                            | Accepted                                                               |            |
 | [0193](0193-two-kinds-of-pair-that-no-file-names-are-counted-with-a-reason.md)      | Two kinds of pair that no file of the snapshot names are counted with a reason                                           | Accepted                                                               |            |
+| [0194](0194-a-style-sheet-of-a-lightning-web-component-imports-another.md)          | A style sheet of a Lightning web component imports another                                                               | Accepted                                                               |            |
 
 ## Writing a record
 

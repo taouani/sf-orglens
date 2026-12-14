@@ -6,6 +6,9 @@
   the maintainer can strike)
 - Changes: [0183](0183-five-readings-that-the-two-codebases-showed-missing.md), point 2: a file of metadata of a
   Lightning web component that holds only `(hidden)` is no longer the error of a file that is no XML
+- Changed by: [0194](0194-a-style-sheet-of-a-lightning-web-component-imports-another.md), in point 2, as a choice of
+  its author: a style sheet of a Lightning web component is read, so one that holds only `(hidden)` is counted, and a
+  style sheet does not make a bundle read whose JavaScript or markup holds only `(hidden)`
 
 ## Context
 

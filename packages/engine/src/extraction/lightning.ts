@@ -1,8 +1,9 @@
 /**
  * What a Lightning web component refers to (decision record 0094): the JavaScript of its bundle for what it imports,
- * and its templates for the components they hold and the objects and fields that the attributes of base components
- * name. The JavaScript is read for its imports and for nothing else, and of a template only the names of elements and
- * a few attributes are read: no expression in braces.
+ * its style sheets for the style sheets they import (decision record 0194), and its templates for the components they
+ * hold and the objects and fields that the attributes of base components name. The JavaScript is read for its imports
+ * and for nothing else, a style sheet for its `@import` and for nothing else, and of a template only the names of
+ * elements and a few attributes are read: no expression in braces.
  *
  * A reader here takes the names with their places out of one file. The names of objects, fields, labels, permissions
  * and components are resolved as every other reader's are (`raw-references.ts`). An Apex method is resolved against
@@ -15,6 +16,7 @@ import { readModule } from './javascript.ts';
 import { readMarkup, type MarkupElement } from './markup.ts';
 import type { ObjectModel } from './model.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference } from './raw-references.ts';
+import { readStyle } from './styles.ts';
 import { placesIn, valueOf, type NameAt } from './values.ts';
 import { attributeOf, childOf, childrenOf, sourceOf, type TextDocument, type XmlDocument } from './xml.ts';
 
@@ -266,6 +268,64 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
   }
   if (reading.stop !== null) issues.push(stopped(key, file, document, reading.stop.at, NOT_CLOSED[reading.stop.what]));
   return { references, apex, issues, whole: reading.stop === null };
+}
+
+/**
+ * Reads the imports of a style sheet of a Lightning web component (decision record 0194), at the start of the file. An
+ * import of the style sheet of another component of the project (`@import 'c/name'`) refers to that component, as an
+ * import of its module does, with the origin of the reader of modules and the `via` `import`: the compiler of Lightning
+ * web components makes such an import an import of a module `[my reading]`. An import of a style sheet of the same
+ * bundle (`./name.css`) gives nothing. Any other style sheet, a name that is not built like one or is written with an
+ * escape, an import that names no style sheet by a string and one not written in small letters are not read, and a
+ * warning says so.
+ */
+export function readLightningStyle(key: ComponentKey, file: string, document: TextDocument): BundleFileReading {
+  const { text } = document;
+  const reading = readStyle(text);
+  const references: RawReference[] = [];
+  const issues: AnalysisIssue[] = [];
+  const nameAt = (name: string, index: number): NameAt => ({ name, ...placeOf(document, index) });
+  for (const { what, start } of reading.unread) {
+    const said =
+      what === 'case'
+        ? 'an import is not written in small letters, which the compiler may not take for one, so it is not read.'
+        : 'an import names no style sheet by a string, so what it imports is not known.';
+    issues.push(notRead(key, file, nameAt('', start), said));
+  }
+  for (const { specifier, start, end, escaped } of reading.imports) {
+    const at = nameAt(specifier, start);
+    if (escaped) {
+      const written = `"${cut(text.slice(start, end), LONGEST_TEXT_SHOWN)}"`;
+      issues.push(
+        notRead(key, file, at, `the name of the style sheet ${written} is written with an escape, and is not read.`),
+      );
+      continue;
+    }
+    if (specifier.startsWith('.')) continue;
+    const shown = `"${cut(specifier, LONGEST_TEXT_SHOWN)}"`;
+    const name = specifier.startsWith('c/') ? specifier.slice(2) : null;
+    if (name !== null && ONE_NAME.test(name)) {
+      references.push({
+        form: 'component',
+        type: 'LightningComponentBundle',
+        at: nameAt(name, start + 2),
+        via: 'import',
+      });
+    } else if (name !== null) {
+      issues.push(notRead(key, file, at, `${shown} names no component in a form that is known here.`));
+    } else {
+      issues.push(
+        notRead(
+          key,
+          file,
+          at,
+          `${shown} is no style sheet of the project that is known here, so nothing is read of its import.`,
+        ),
+      );
+    }
+  }
+  if (reading.stop !== null) issues.push(stopped(key, file, document, reading.stop.at, NOT_CLOSED[reading.stop.what]));
+  return { references, apex: [], issues, whole: reading.stop === null };
 }
 
 /** The start of the `datasource` of a property that names an Apex class. */

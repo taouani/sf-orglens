@@ -8,6 +8,8 @@
 - Changed by: [0101](0101-the-answers-read-apex-and-components-and-pages-in-part.md), in point 5: the analysis lists `LightningComponentBundle` among the types it reads in part, and an answer names the type where what is not read of it can name what the answer is about
 - Changed by: [0191](0191-a-lightning-web-component-names-channels-assets-and-objects.md), in point 2, as a choice of
   its author: an import of a message channel or an asset file refers to it
+- Changed by: [0194](0194-a-style-sheet-of-a-lightning-web-component-imports-another.md), in point 6, as a choice of
+  its author: a style sheet of a bundle is read for the style sheets it imports
 
 ## Context
 
