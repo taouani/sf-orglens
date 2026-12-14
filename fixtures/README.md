@@ -350,7 +350,7 @@ a query built as a string, or `get` and `put` by name) and `declaration` in Apex
 
 | `via`          | Where the name stands                                                                                                                                                                                |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `object`       | The object of a record element, of a start block or of a choice set, and the object of the record or the recipient of a Visualforce email template.                                                  |
+| `object`       | The object of a record element, of a start block, of a choice set or of a record variable, and the object of the record or the recipient of a Visualforce email template.                            |
 | `record`       | The resource a record element writes or deletes (`inputReference`): the reference is to its object.                                                                                                  |
 | `path`         | A reference of a flow that is no merge field: `$Record.Account__r.Tier__c` in a condition, or the field an assignment element writes. Also the relationship a field update on a parent goes through. |
 | `merge-field`  | `{!...}` in a text: a message, a display text, a text template, the body of an email template.                                                                                                       |
@@ -449,10 +449,10 @@ what a reference is: `'... FROM Invoice__c ORDER BY ' + fieldName` holds a `prob
 - The hierarchy field of the user names no object in its file, so it has no entry of its own. A formula that goes
   through it reads it.
 - The global variables that name nothing that can change: `$Api`, `$System`, `$Flow`.
-- In a flow: the object a variable is declared with, the name of an action beside the name that is keyed, the
-  object in the name of an alert, an outbound message or a quick action (`Invoice__c.Invoice_Overdue_Alert` is a
-  reference to the alert), the namespace `c` of a local action (`c:invoiceNudge` is a reference to the component),
-  and the parameters of a quick action, which name fields of the object it creates records of.
+- In a flow: the name of an action beside the name that is keyed, the object in the name of an alert, an outbound
+  message or a quick action (`Invoice__c.Invoice_Overdue_Alert` is a reference to the alert), the namespace `c` of a
+  local action (`c:invoiceNudge` is a reference to the component), and the parameters of a quick action, which name
+  fields of the object it creates records of.
 - In a file of workflow rules: a recipient or an assignee that is the owner of the record, which names no field
   in its file. In the name of an email template, the folder (`Billing/Invoice_Overdue` is a reference to the
   template).
@@ -485,7 +485,8 @@ check_amount`. The start block with its scheduled paths is `#element:flow-start`
   stands in, each of which is a component of its own.
 - The object of a record-triggered flow or of a process is `triggers-on`. The object of an element that reads,
   creates, updates or deletes records is `references` with the `op` of the element. So is the object of a flow
-  that runs on a schedule, with `op: lookup`: it reads the records it runs for.
+  that runs on a schedule, with `op: lookup`: it reads the records it runs for. The object a record variable declares
+  (`objectType`) is `references` without `op`, in version 5 only (decision record 0196).
 - A subflow and an Apex action are `calls`, from the element to the flow or to the class. An email alert, an outbound
   message, a quick action, a local action and a prompt template a flow runs are a `references` to it. The actions of a
   workflow rule and of its time triggers are `references` from the rule: to a field update, an alert, an outbound
@@ -863,9 +864,9 @@ analyser. It checks that:
   than version 1 does, versions 3 to 5 say the same as version 2 about the entries of Phase 2 in the files that
   version 2 has, versions 4 and 5 say about every file of version 3 what version 3 says, entry for entry, and version
   5 says about every file of version 4 and about each of its 8 commits what version 4 says, but for the verdicts of
-  components that version 5 adds, which a commit of version 4 can take away from (decision record 0164), and for the
-  five references to the object of a record variable that version 5 adds to files of Phase 2, which no older version
-  holds, since no reader of an older phase read them (decision record 0196);
+  components that version 5 adds, which a commit of version 4 can take away from (decision record 0164). Each
+  comparison with version 5 leaves out the five references to the object of a record variable that version 5 adds to
+  files of Phase 2, which no older version holds, since no reader of an older phase read them (decision record 0196);
 - the three flows of `flow-negative/` are what their `expected.yaml` says, as far as text can tell: the places
   exist, the XML reader of the engine reads two of them and refuses the third, every reference starts from the
   element its line stands in and follows the rules above for its element, its kind and its operation, and the

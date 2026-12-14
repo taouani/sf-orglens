@@ -22,6 +22,7 @@ the same for formulas, rules and lookups. Its digests did not move, so its check
   [0061](../../adr/0061-the-elements-of-a-flow.md) and
   [0065](../../adr/0065-record-types-field-sets-and-records-of-custom-metadata.md), such as the component of a
   screen and the object a variable declares. They are listed below, so that the maintainer can strike the rules.
+  Since 14 December 2026 the object a record variable declares is read (decision record 0196), as said below.
 - **The two processes of PMM give 102 warnings and no reference.** They write the token `%%%NAMESPACE%%%` before
   every name of the package, and the analysis reads no name with a token in it. So they were checked for their
   warnings, not for their references.

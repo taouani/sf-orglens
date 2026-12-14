@@ -262,8 +262,10 @@ Flows 3 and 5 each have an action that hands records to a generic Apex action an
 no warning: two of the seven missed names of the [note](../research/phase-2/public-codebases.md). Since 26 November
 2026 the analysis reads them (decision record 0082): a clone of `main` from that day lists a reference of the kind
 `references` to the object at each, which is no finding. If you find another missed name, it is a finding. The note
-also names the rules by which a name gives no reference, such as the component of a screen and the object a variable
-declares.
+also names the rules by which a name gives no reference, such as the component of a screen. The object a record
+variable declares was one of them: since 14 December 2026 the analysis reads it (decision record 0196), and a clone of
+`main` from that day lists a reference of the kind `references` to the object at each such variable, which is no
+finding.
 
 [public-codebases.md](../research/phase-2/public-codebases.md) has the numbers of the check and what it does not
 show. F4 matters more than its five flows suggest: no person has read an entry yet. A flow is where I am most likely

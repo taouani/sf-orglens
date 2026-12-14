@@ -4,14 +4,16 @@
 - Date: 2026-12-14
 - Decisions: none (a correction of work package 5 of the correctness gate, with the choices the author made in it,
   which the maintainer can strike)
-- Changes: [0061](0061-the-elements-of-a-flow.md), its point 10 and its consequences: the object a variable declares
-  (`objectType`) is read
+- Changes: [0061](0061-the-elements-of-a-flow.md), its points 10 and 12 and its consequences: the object a variable
+  declares (`objectType`) is read, and is `references` without `op`
 
 ## Context
 
 Work package 5 of the correctness gate (`docs/plans/correctness-gate.md`) holds the analysis against the org of the
 maintainer, a large org that no test can hold. Its latest snapshot left an error `REFERENCE_MISSED` from a flow to an
-object, where a script of the maintainer showed that only a record variable of the flow names the object:
+object, where a script of the maintainer showed that only a record variable of the flow names the object. Record
+[0193](0193-two-kinds-of-pair-that-no-file-names-are-counted-with-a-reason.md) kept it an error, as a fault the gate
+corrects in a pull request of its own. The variable was of this form (the names here are made up):
 
 ```xml
 <variables>
@@ -48,8 +50,9 @@ The statements below are choices of the author of this record. The maintainer ca
    record variable keep their files, and key v5 adds a reference for each of their five variables, each with a note
    that names this record. The files are of Phase 2. The older versions stay as their phases were scored with them,
    and the tests of the older versions hold key v5 without these five (`ADDED_TO_OLDER_FILES` of
-   `fixture-key.test.ts`). This is the first record that adds to a file that an older version keys, since the
-   correction is in what the analysis reads and not in the project.
+   `fixture-key.test.ts`). Version 3 added entries of Phase 3 to files of Phase 2, but no record before this one
+   added an entry of the phase of a file to it after that phase closed: the correction is in what the analysis reads,
+   and not in the project.
 
 ## Consequences
 

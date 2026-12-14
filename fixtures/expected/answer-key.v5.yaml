@@ -32,7 +32,9 @@
 # field of a record only with the object of the same record (decision record 0171). It keys one more class,
 # `InvoiceColumns`, whose helper `columnsOf` gives back the list of the fields of an invoice, or a whole query of them,
 # as a flag of its call chooses, so that a query that puts the list into a text of its own never reads the whole query
-# as a list of fields (decision record 0173).
+# as a list of fields (decision record 0173). In four flows of Phase 2 it keys the object each of their five record
+# variables declares, which no reader of an older phase read (decision record 0196): no older version holds these five,
+# and the tests of the older versions hold version 5 without them.
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
 # changed. The commit `delete-configuration` of version 4 has two verdicts more here, of the two flows of decision
 # record 0164, which version 5 adds. Of the 14 entries that version 4 marks as a stretch, version 5 takes the mark off
