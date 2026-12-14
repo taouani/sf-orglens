@@ -158,6 +158,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       missed: [{ from: TOTAL, to: STATUS }],
       notRead: [],
       throughComponent: [],
+      throughBundle: [],
       noMetadata: [],
       throughLookup: [],
       byApplication: [],
@@ -1634,6 +1635,71 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         analysedTypes: [...TYPES, 'ApexClass', 'ApexComponent', 'EmailTemplate'],
       });
       expect(unknown).toMatchObject({ notRead: [], missed: [{ from: TEMPLATE, to: AMOUNT }] });
+    });
+
+    it('counts apart what an Aura component reaches through the components it holds, extends or names (decision record 0199)', () => {
+      const LAMP = key('AuraDefinitionBundle', 'lamp');
+      const WICK = key('AuraDefinitionBundle', 'wick');
+      const TAPER = key('AuraDefinitionBundle', 'taper');
+      const GLOW = key('AuraDefinitionBundle', 'glow');
+      const BEACON = key('LightningComponentBundle', 'beacon');
+      const ids: Record<string, string> = { lamp: '0Abxx0000000011AAA', wick: '0Abxx0000000012AAA' };
+      const listed: ListedId[] = [
+        ...LISTED,
+        { type: 'AuraDefinitionBundle', fullName: 'lamp', id: '0Abxx0000000011AAA' },
+        { type: 'AuraDefinitionBundle', fullName: 'wick', id: '0Abxx0000000012AAA' },
+        { type: 'AuraDefinitionBundle', fullName: 'taper', id: '0Abxx0000000013AAA' },
+        { type: 'AuraDefinitionBundle', fullName: 'glow', id: '0Abxx0000000014AAA' },
+        { type: 'LightningComponentBundle', fullName: 'beacon', id: '0Rbxx0000000011AAA' },
+      ];
+      const bundle = (type: string, name: string): DependencyEnd =>
+        end(type, name, { id: listed.find((one) => one.fullName === name)?.id ?? ids[name] ?? '' });
+      const lamp = bundle('AuraDefinitionBundle', 'lamp');
+      const result = crossCheck({
+        ...input(
+          [
+            // The component the component holds, and what that one extends, and holds there: two steps and three.
+            row(lamp, bundle('AuraDefinitionBundle', 'wick')),
+            row(lamp, bundle('AuraDefinitionBundle', 'taper')),
+            row(lamp, bundle('LightningComponentBundle', 'beacon')),
+            // A class is no component: what the class names is not reached through it.
+            row(lamp, end('ApexClass', 'InvoiceService')),
+            row(lamp, bundle('AuraDefinitionBundle', 'glow')),
+            // Only an Aura component is counted so.
+            row(bundle('LightningComponentBundle', 'beacon'), bundle('AuraDefinitionBundle', 'wick')),
+          ],
+          [
+            component(LAMP, {}, [markup(LAMP, WICK, 'tag')]),
+            component(WICK, {}, [markup(WICK, TAPER, 'attribute')]),
+            component(TAPER, {}, [markup(TAPER, BEACON, 'tag'), markup(TAPER, SERVICE, 'attribute')]),
+            component(BEACON, {}, [markup(BEACON, TAPER, 'tag')]),
+            component(SERVICE, {}, [code(SERVICE, GLOW, 'text')]),
+            component(GLOW, {}),
+          ],
+        ),
+        listed,
+        analysedTypes: [...TYPES, 'ApexClass', 'AuraDefinitionBundle', 'LightningComponentBundle'],
+      });
+      expect(result).toMatchObject({
+        rowsCompared: 6,
+        pairs: 6,
+        agreed: 1,
+        throughBundle: [
+          { from: LAMP, to: TAPER },
+          { from: LAMP, to: BEACON },
+        ],
+        missed: [
+          { from: LAMP, to: SERVICE },
+          { from: LAMP, to: GLOW },
+          { from: BEACON, to: WICK },
+        ],
+      });
+      // The pairs counted apart are no issue, and those missed from a type read in part are warnings.
+      expect(crossCheckIssues(result, [...TYPES, 'ApexClass']).map(({ severity }) => severity)).toEqual([
+        'warning',
+        'warning',
+        'warning',
+      ]);
     });
 
     it('counts a pair to AggregateResult or Name apart, as no issue, and still misses one to another standard object', () => {

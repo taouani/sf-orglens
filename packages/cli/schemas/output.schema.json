@@ -1965,7 +1965,7 @@
       }
     },
     "crossCheckComparison": {
-      "description": "A row names two components. It is matched to two components of the snapshot by the ids the org listed them with. A name is taken only where there is no id: for a standard object, which the API names in the place of an id, and for a component the org listed without one. A row from a flow carries the id of a version of the flow: it is matched by the ids the org named for the versions of each flow, the active, the latest and every other one, and else by the id it listed the flow with, which is that of its latest version. A row names a class, not a member of it, and the references of a member are compared as references of its class. `rows` is the sum of `rowsNotAnalysed`, `rowsNotMatched`, `rowsNotHeld`, `rowsOtherVersion` and `rowsCompared`. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead`, `throughComponent`, `noMetadata`, `throughLookup`, `byApplication`, `ofAggregate`, `polymorphic`, `recordPage` and `notFollowed`.",
+      "description": "A row names two components. It is matched to two components of the snapshot by the ids the org listed them with. A name is taken only where there is no id: for a standard object, which the API names in the place of an id, and for a component the org listed without one. A row from a flow carries the id of a version of the flow: it is matched by the ids the org named for the versions of each flow, the active, the latest and every other one, and else by the id it listed the flow with, which is that of its latest version. A row names a class, not a member of it, and the references of a member are compared as references of its class. `rows` is the sum of `rowsNotAnalysed`, `rowsNotMatched`, `rowsNotHeld`, `rowsOtherVersion` and `rowsCompared`. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead`, `throughComponent`, `throughBundle`, `noMetadata`, `throughLookup`, `byApplication`, `ofAggregate`, `polymorphic`, `recordPage` and `notFollowed`.",
       "type": "object",
       "required": [
         "rows",
@@ -1981,6 +1981,7 @@
         "missed",
         "notRead",
         "throughComponent",
+        "throughBundle",
         "noMetadata",
         "throughLookup",
         "byApplication",
@@ -2048,6 +2049,11 @@
         },
         "throughComponent": {
           "description": "The pairs Salesforce reports and the analysis lacks, from an email template to what a Visualforce component of the snapshot that the template holds as a tag refers to, or what a class that the component names refers to, its controller or one of its extensions, also to an object of which such a reference names a part, sorted. Salesforce reports for a template what its components name. The analysis has the reference from the template to the component and from the component on, so an answer about the target holds the template behind the component. They are no issues (decision record 0198). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/crossCheckPair" }
+        },
+        "throughBundle": {
+          "description": "The pairs Salesforce reports and the analysis lacks, from an Aura component to an Aura component or a Lightning web component that the analysis reaches from it through references between such components, in two steps or more, at any confidence, sorted. As far as is known, Salesforce reports for an Aura component what the components it holds, extends or names refer to. The analysis has every step, so an answer about the target holds the component behind them. They are no issues (decision record 0199). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
           "type": "array",
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },

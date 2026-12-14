@@ -147,7 +147,12 @@ export type Via =
    * A label that a comment of the JavaScript of an Aura component names, which the code may use by a name it builds,
    * or not at all (decision record 0195).
    */
-  | 'comment';
+  | 'comment'
+  /**
+   * The bundle of the tokens of a namespace, `defaultTokens`, that a style sheet of an Aura component of it takes a
+   * token from (decision record 0199).
+   */
+  | 'style';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';

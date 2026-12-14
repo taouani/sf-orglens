@@ -764,13 +764,14 @@ describe('the analysis of an Aura component', () => {
     ]);
   });
 
-  it('reads the markup of an application and of a design, and no other file of the bundle', () => {
+  it('reads the markup of an application and of a design, and of the other files of the bundle only the tokens of a style sheet', () => {
     const source = project();
     source.aura('shell', {
       'shell.app':
         '<aura:application controller="Ctrl" extends="force:slds">\n    {!$Label.c.Greeting}\n</aura:application>\n',
       'shell.design':
         '<design:component label="{!$Label.c.Greeting}" controller="Base">\n    <sfdc:objects><sfdc:object>Invoice__c</sfdc:object></sfdc:objects>\n</design:component>\n',
+      // A style sheet is read for the tokens it uses alone, and this one uses none (decision record 0199).
       'shell.css': '.THIS { content: "{!$Label.c.Greeting}"; }\n',
       'shell.svg': '<svg><c:other title="{!$Label.c.Greeting}"/></svg>\n',
       'shell.auradoc': '<aura:documentation><c:other/></aura:documentation>\n',
@@ -807,6 +808,68 @@ describe('the analysis of an Aura component', () => {
     ]);
   });
 
+  it('refers to the default tokens of its namespace where a style sheet uses a token (decision record 0199)', () => {
+    const source = project();
+    source.aura('defaultTokens', {
+      'defaultTokens.tokens':
+        '<aura:tokens extends="force:base">\n    <aura:token name="wickColor" value="#fff"/>\n</aura:tokens>\n',
+    });
+    // One reference, at the first use, in the long or the short form.
+    source.aura('lamp', {
+      'lamp.cmp': '<aura:component/>\n',
+      'lamp.css': '.THIS {\n    background: token(wickColor);\n    color: t(wickColor);\n}\n',
+    });
+    source.aura('wick', { 'wick.cmp': '<aura:component/>\n', 'wick.css': '.THIS { color: t(wickColor); }\n' });
+    // A token in a comment or in a string is none, and a style sheet without a token names nothing.
+    source.aura('taper', {
+      'taper.cmp': '<aura:component/>\n',
+      'taper.css': '/* t(wickColor) */\n.THIS { content: "token(wickColor)"; }\n',
+    });
+    // A style sheet that is not closed keeps the use before, and warns.
+    source.aura('glow', {
+      'glow.cmp': '<aura:component/>\n',
+      'glow.css': '.THIS { color: t(wickColor); }\n/* open\n',
+    });
+    // A component of a package names the bundle of its package, which the snapshot does not hold: it is external.
+    source.aura('pkg__beacon', {
+      'beacon.cmp': '<aura:component/>\n',
+      'beacon.css': '.THIS { color: t(wickColor); }\n',
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    expect(said(analysis)).toEqual([
+      'glow.css:1:16 references AuraDefinitionBundle:defaulttokens [t] confirmed resolved style',
+      'lamp.css:2:17 references AuraDefinitionBundle:defaulttokens [token] confirmed resolved style',
+      'beacon.css:1:16 references AuraDefinitionBundle:pkg__defaulttokens [t] confirmed external style',
+      'wick.css:1:16 references AuraDefinitionBundle:defaulttokens [t] confirmed resolved style',
+    ]);
+    expect(warned(analysis)).toEqual([
+      'FILE_NOT_READ glow.css:2:1 a comment is not closed, so the file was not read beyond it. What it names after that is not known.',
+    ]);
+    // A style sheet is read for its tokens alone: it does not make a component read, and the reader of the JavaScript
+    // counts the file it could not read to its end. The markup makes each component read.
+    expect(analysis.work.slice(4)).toEqual([
+      { origin: 'parser:javascript', components: 0, failedFiles: 1 },
+      { origin: 'parser:markup', components: 5, failedFiles: 0 },
+    ]);
+    expect(analysis.components.find((one) => one.key === key('AuraDefinitionBundle', 'defaultTokens'))).toMatchObject({
+      attrs: null,
+      references: [],
+    });
+    // Where the markup is hidden, only the tokens are known.
+    const hidden = project();
+    hidden.aura('defaultTokens', { 'defaultTokens.tokens': '<aura:tokens/>\n' });
+    hidden.aura('shade', { 'shade.cmp': '(hidden)', 'shade.css': '.THIS { color: t(wickColor); }\n' });
+    const shaded = analyseSource(hidden.tree, hidden.listed, { apex: reader });
+    expect(said(shaded)).toEqual([
+      'shade.css:1:16 references AuraDefinitionBundle:defaulttokens [t] confirmed resolved style',
+    ]);
+    expect(shaded.issues.map((one) => one.message)).toEqual([
+      'aura/shade/shade.cmp holds "(hidden)" in the place of its text, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Aura component is not analysed: only the tokens its style sheets use are read, so what it refers to is known only in part.',
+    ]);
+    expect(shaded.components.find((one) => one.key === key('AuraDefinitionBundle', 'shade'))?.attrs).toBeNull();
+  });
+
   it('keeps what it read of a file it cannot read to its end, and counts the file for its reader', () => {
     const source = project();
     const folder = source.aura('panel', {
@@ -837,7 +900,7 @@ describe('the analysis of an Aura component', () => {
       `${folder}/panel.design`,
       `${folder}/panelHelper.js`,
     ]);
-    // One component is read by each reader, and the bundle without a file of either by none.
+    // One component is read by each reader, and the bundle with only a style sheet by none (decision record 0199).
     expect(analysis.work.slice(4)).toEqual([
       { origin: 'parser:javascript', components: 1, failedFiles: 2 },
       { origin: 'parser:markup', components: 1, failedFiles: 2 },

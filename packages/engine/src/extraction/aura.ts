@@ -32,6 +32,7 @@ import {
   type MarkupContext,
 } from './lightning.ts';
 import { readMarkup, type MarkupElement } from './markup.ts';
+import { readTokens } from './styles.ts';
 import type { ObjectModel } from './model.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference } from './raw-references.ts';
 import type { NameAt } from './values.ts';
@@ -692,6 +693,47 @@ export function readAuraScript(key: ComponentKey, file: string, document: TextDo
     issues,
     whole: reading.stop === null,
     aura: { types: [], loaded: [], actions, root: null },
+  };
+}
+
+/** The bundle of the tokens of a namespace, which the framework takes the tokens of its style sheets from. */
+const DEFAULT_TOKENS = 'defaultTokens';
+
+/**
+ * Reads a style sheet of an Aura component (decision record 0199). Where it uses a token, `token(name)` or `t(name)`,
+ * the component refers to the bundle of the tokens of its namespace, `defaultTokens`, `confirmed`, with the `via`
+ * `style`, at the first use: as Salesforce documents it, the style sheets of a namespace take their tokens from that
+ * bundle, also the standard ones, which it makes available by extending them. The name of the bundle does not stand in
+ * the file: the reference stands at the name of the function. A component of a package names the bundle of its
+ * package. Nothing else of a style sheet is read.
+ */
+export function readAuraStyle(key: ComponentKey, file: string, document: TextDocument): AuraFileReading {
+  const reading = readTokens(document.text);
+  const references: RawReference[] = [];
+  const [first] = reading.uses;
+  if (first !== undefined) {
+    // The name of a component of a package holds the prefix of its package, as `ns__name`, and a name of the project
+    // holds no two underscores in a row.
+    const name = key.slice(key.indexOf(':') + 1);
+    const prefix = name.includes('__') ? name.slice(0, name.indexOf('__') + 2) : '';
+    // The reference stands at the name of the function, `token` or `t`, and is to the bundle of that name.
+    const written = document.text.startsWith('token(', first) ? 'token' : 't';
+    references.push({
+      form: 'component',
+      type: 'AuraDefinitionBundle',
+      at: { name: written, ...placeOf(document, first) },
+      fullName: `${prefix}${DEFAULT_TOKENS}`,
+      via: 'style',
+    });
+  }
+  const issues =
+    reading.stop === null ? [] : [stopped(key, file, document, reading.stop.at, NOT_CLOSED[reading.stop.what])];
+  return {
+    references,
+    apex: [],
+    issues,
+    whole: reading.stop === null,
+    aura: { types: [], loaded: [], actions: [], root: null },
   };
 }
 

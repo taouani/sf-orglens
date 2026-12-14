@@ -405,6 +405,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'record-of': 193,
       soql: 10_241,
       sosl: 2,
+      // The bundle of the tokens that a style sheet of an Aura component uses (decision record 0199).
+      style: 1,
       summary: 4,
       tab: 7,
       tag: 222,
@@ -906,6 +908,11 @@ const LIGHTNING: Readonly<Record<string, ExpectedLightning>> = {
  * resources of one expression of `HH_Canvas` and the object of the design of `GE_GiftEntryForm`, which were read by
  * hand and are defined by the codebase. A search of every file of the Aura components of the codebases for
  * `$Resource`, `sfdc:object`, `datasource` and a label in a comment found no other.
+ *
+ * Since 14 December 2026 a style sheet is read for the tokens it uses (decision record 0199). Of the style sheets of the
+ * Aura components of the codebases, one of NPSP alone uses a token, that of `HH_AddressMgr`, which refers to the bundle
+ * `defaultTokens` of NPSP. A search of every style sheet of the Aura components of the codebases for `token(` and `t(`
+ * found no other.
  */
 interface ExpectedAura {
   readonly bundles: number;
@@ -938,6 +945,8 @@ const AURA: Readonly<Record<string, ExpectedAura>> = {
     markup: 53,
     references: {
       'parser:javascript calls ApexClass resolved probable': 54,
+      // One is the bundle of the tokens a style sheet uses (decision record 0199).
+      'parser:javascript references AuraDefinitionBundle resolved confirmed': 1,
       'parser:javascript references AuraDefinitionBundle resolved probable': 19,
       'parser:javascript references CustomLabel external probable': 1,
       'parser:javascript references CustomLabel resolved probable': 87,
