@@ -1557,42 +1557,131 @@ describe('reading the Dependency API', () => {
     dependencies.refuse = (soql) =>
       !soql.includes(' WHERE ') || soql.endsWith(whole) ? 'UNKNOWN_EXCEPTION' : undefined;
     const ids = idsIn(rows, 'ApexPage');
-    const reading = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 8 }, idsOfType: () => ids });
+    // Only the pages are listed with ids, so that no other type is asked for per component.
+    const idsOfType = (type: string): string[] => (type === 'ApexPage' ? ids : []);
+    const where = (): string[] => dependencies.queries.map((soql) => soql.split(' WHERE ')[1] ?? '');
+    const inGroups = (): string[] => where().filter((one) => one.startsWith(`${whole} AND MetadataComponentId IN (`));
+    const notListed = (): string[] =>
+      where().filter((one) => one.startsWith(`${whole} AND MetadataComponentId NOT IN (`));
+    const reading = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 8 }, idsOfType });
     // One query asks for the pages the org did not list, and the reading is whole.
     expect(reading).toMatchObject({ state: 'whole', cutOff: 0, failed: 0, unproven: 0, code: null });
     expect(pairs(reading)).toEqual(pairsOf(rows));
-    const where = (): string[] => dependencies.queries.map((soql) => soql.split(' WHERE ')[1] ?? '');
     expect(where().filter((one) => one === whole)).toHaveLength(1);
-    expect(where().filter((one) => one.startsWith(`${whole} AND MetadataComponentId IN (`))).toHaveLength(1);
-    expect(where().filter((one) => one.startsWith(`${whole} AND MetadataComponentId NOT IN (`))).toHaveLength(1);
+    expect(inGroups()).toHaveLength(1);
+    expect(notListed()).toHaveLength(1);
+    expect(reading.scope.wholeTypes).toContain('ApexPage');
+    expect(reading.scope.unproven).toEqual([]);
 
     // More pages than one query can name: each group is answered, and nothing shows that a page the org did not list
-    // has no rows, which the reading says.
+    // has no rows, which the reading says. No query asks for them.
     dependencies.queries.length = 0;
-    const groups = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 2 }, idsOfType: () => ids });
+    const groups = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 2 }, idsOfType });
     expect(groups).toMatchObject({ state: 'partial', cutOff: 0, failed: 0, unproven: 1 });
     expect(pairs(groups)).toEqual(pairsOf(rows));
-    expect(where().filter((one) => one.startsWith(`${whole} AND MetadataComponentId IN (`))).toHaveLength(3);
+    expect(inGroups()).toHaveLength(3);
+    expect(notListed()).toEqual([]);
     expect(groups.cuts.map((one) => [one.why, one.query.from])).toEqual([['unproven', 'ApexPage']]);
+    expect(groups.scope.wholeTypes).toContain('ApexPage');
+    expect(groups.scope.unproven).toEqual(['ApexPage']);
 
     // The org fails the groups as well: the first group that fails ends the asking, and one query counts as failed.
     dependencies.queries.length = 0;
     dependencies.refuse = (soql) =>
       !soql.includes(' WHERE ') || soql.includes(whole) ? 'UNKNOWN_EXCEPTION' : undefined;
-    const refused = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 8 }, idsOfType: () => ids });
+    const refused = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 2 }, idsOfType });
     expect(refused).toMatchObject({ state: 'partial', cutOff: 0, failed: 1, code: 'UNKNOWN_EXCEPTION' });
     expect(refused.rows.filter((row) => row.from.type === 'ApexPage')).toEqual([]);
     expect(refused.rows.filter((row) => row.from.type === 'ApexClass')).toHaveLength(3);
-    expect(dependencies.queries.filter((soql) => soql.includes(whole))).toHaveLength(2);
+    expect(inGroups()).toHaveLength(1);
     expect(refused.cuts.map((one) => [one.why, one.query.from, one.code])).toEqual([
       ['failed', 'ApexPage', 'UNKNOWN_EXCEPTION'],
     ]);
+    expect(refused.scope.wholeTypes).not.toContain('ApexPage');
 
     // Without the ids of the pages there is no other way to ask, and the query that failed counts as before.
     dependencies.queries.length = 0;
     const blind = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 8 } });
     expect(blind).toMatchObject({ state: 'partial', cutOff: 0, failed: 1, code: 'UNKNOWN_EXCEPTION' });
     expect(dependencies.queries.filter((soql) => soql.includes(whole))).toHaveLength(1);
+    expect(blind.scope.wholeTypes).not.toContain('ApexPage');
+  });
+
+  it('asks for a failed type per group only once the org answered a query', async () => {
+    // The org refuses the query for every row and every query of the classes, the first type the reading asks
+    // for. Their groups would be the third refusal in a row from the start, which ends the reading: so none is
+    // asked, the classes count as failed, and the reading goes on to the pages, which the org answers.
+    const classes = rowsOf('ApexClass', 'CustomField', 3);
+    const rows = [...classes, ...rowsOf('ApexPage', 'ApexClass', 2)];
+    const dependencies = mockDependencies(rows);
+    mock.dependencies = dependencies;
+    const ofClasses = "MetadataComponentType = 'ApexClass'";
+    dependencies.refuse = (soql) =>
+      !soql.includes(' WHERE ') || soql.includes(ofClasses) ? 'UNKNOWN_EXCEPTION' : undefined;
+    const ids = idsIn(classes, 'ApexClass');
+    const reading = await read({
+      limits: { rowsPerQuery: 50, idsPerQuery: 8 },
+      idsOfType: (type) => (type === 'ApexClass' ? ids : []),
+    });
+    expect(reading).toMatchObject({ state: 'partial', cutOff: 0, failed: 1, code: 'UNKNOWN_EXCEPTION' });
+    expect(rowsFrom(reading, 'ApexPage')).toBe(2);
+    expect(rowsFrom(reading, 'ApexClass')).toBe(0);
+    expect(dependencies.queries.filter((soql) => soql.includes(`${ofClasses} AND MetadataComponentId`))).toEqual([]);
+    expect(reading.cuts.map((one) => [one.why, one.query.from])).toEqual([['failed', 'ApexClass']]);
+  });
+
+  it('asks for a failed type per group where the org refuses each type of target its rows show by name', async () => {
+    // The query for every row gives the rows of the pages, which show one type of target. The org refuses the
+    // query of the pages and that of the pair of types as it is written, so the rest would be the query of the
+    // pages again: their groups are asked for, and the rows known of the pages have to come again with them.
+    const rows = [...rowsOf('ApexPage', 'ApexClass', 4), ...rowsOf('ApexClass', 'CustomField', 2)];
+    const dependencies = mockDependencies(rows);
+    mock.dependencies = dependencies;
+    const whole = "MetadataComponentType = 'ApexPage'";
+    dependencies.refuse = (soql) =>
+      soql.endsWith(whole) || soql.endsWith(`${whole} AND RefMetadataComponentType = 'ApexClass'`)
+        ? 'INVALID_TYPE_FOR_OPERATION'
+        : undefined;
+    const ids = idsIn(rows, 'ApexPage');
+    const idsOfType = (type: string): string[] => (type === 'ApexPage' ? ids : []);
+    const groupsOf = (org: MockDependencies): string[] =>
+      org.queries.filter((soql) => soql.includes(`${whole} AND MetadataComponentId IN (`));
+    const reading = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 8 }, idsOfType });
+    expect(reading).toMatchObject({ state: 'whole', cutOff: 0, disagreed: 0, failed: 0, unproven: 0 });
+    expect(pairs(reading)).toEqual(pairsOf(rows));
+    expect(groupsOf(dependencies)).toHaveLength(1);
+    expect(reading.scope.wholeTypes).toContain('ApexPage');
+
+    // The groups do not give a known row of the pages again: the org does not read the condition of the ids as it
+    // is meant, and the pages are in doubt.
+    const lacking = dropping(mockDependencies(rows), (soql) => soql.includes('MetadataComponentId IN ('), 'ApexPage_0');
+    lacking.refuse = dependencies.refuse;
+    mock.dependencies = lacking;
+    const doubted = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 8 }, idsOfType });
+    expect(doubted).toMatchObject({ state: 'partial', disagreed: 1 });
+    expect(doubted.cuts.map((one) => [one.why, one.query.from])).toEqual([['not-again', 'ApexPage']]);
+    expect(doubted.scope.wholeTypes).not.toContain('ApexPage');
+  });
+
+  it('holds a failed type in doubt where its groups give no row and none of it is known', async () => {
+    // The org lists more pages than one query names, fails the query of the pages, and answers each group with no
+    // row. Nothing shows that the ids are those the API uses, so no refresh may take the pages as whole.
+    const rows = rowsOf('ApexClass', 'CustomField', 3);
+    const dependencies = mockDependencies(rows);
+    mock.dependencies = dependencies;
+    const whole = "MetadataComponentType = 'ApexPage'";
+    dependencies.refuse = (soql) =>
+      !soql.includes(' WHERE ') || soql.endsWith(whole) ? 'UNKNOWN_EXCEPTION' : undefined;
+    const ids = idsIn(rowsOf('ApexPage', 'ApexClass', 5), 'ApexPage');
+    const reading = await read({
+      limits: { rowsPerQuery: 50, idsPerQuery: 2 },
+      idsOfType: (type) => (type === 'ApexPage' ? ids : []),
+    });
+    expect(reading).toMatchObject({ state: 'partial', cutOff: 0, failed: 0, unproven: 1 });
+    expect(rowsFrom(reading, 'ApexPage')).toBe(0);
+    expect(reading.scope.unproven).toEqual(['ApexPage']);
+    expect(reading.scope.wholeTypes).not.toContain('ApexPage');
+    expect(reading.scope.wholeTypes).toContain('ApexClass');
   });
 
   it('counts answers that do not agree also where a query failed, and where the reading stopped', async () => {

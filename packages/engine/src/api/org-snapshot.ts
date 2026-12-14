@@ -2460,7 +2460,7 @@ async function readCrossCheck(
       }
       if (reading.unproven > 0) {
         said.push(
-          `${plural(reading.unproven, 'query', 'queries')} near the limit of rows ${reading.unproven === 1 ? 'was' : 'were'} asked again component by component. The rows of a component the org did not list may be missing.`,
+          `${plural(reading.unproven, 'query', 'queries')} near the limit of rows, or that failed, ${reading.unproven === 1 ? 'was' : 'were'} asked again component by component. The rows of a component the org did not list may be missing.`,
         );
       }
       issue(

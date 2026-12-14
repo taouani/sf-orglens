@@ -700,7 +700,7 @@ function crossCheckLines(report: CoverageReport): string[] {
   }
   if (crossCheck.queriesNotProven > 0) {
     lacks.push(
-      `Rows of a component the org did not list may be missing: ${count(crossCheck.queriesNotProven, 'query', 'queries')} near the limit of the API ${crossCheck.queriesNotProven === 1 ? 'was' : 'were'} asked again component by component.`,
+      `Rows of a component the org did not list may be missing: ${count(crossCheck.queriesNotProven, 'query', 'queries')} near the limit of the API, or that failed, ${crossCheck.queriesNotProven === 1 ? 'was' : 'were'} asked again component by component.`,
     );
   }
   const read = crossCheck.state === 'whole' ? 'No answer shows that a row is missing.' : lacks.join(' ');

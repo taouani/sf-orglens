@@ -1852,7 +1852,7 @@
           "minimum": 0
         },
         "queriesNotProven": {
-          "description": "The queries near the limit of rows whose rows were asked for component by component, for more components than one query can name. Every row of a component the org listed was read. A row of a component it did not list would be missing, and nothing shows whether there is one.",
+          "description": "The queries near the limit of rows, or that failed, whose rows were asked for component by component, for more components than one query can name. Every row of a component the org listed was read. A row of a component it did not list would be missing, and nothing shows whether there is one.",
           "type": "integer",
           "minimum": 0
         },

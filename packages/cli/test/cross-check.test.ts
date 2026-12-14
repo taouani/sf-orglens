@@ -312,7 +312,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       comparison: { ...NOTHING, onlyOrgLens: [{ from: 'CustomField:a__c.b__c', to: 'CustomField:a__c.c__c' }] },
     };
     expect(await crossCheckLines(dir)).toEqual([
-      'Cross-check: the Dependency API of Salesforce reports 40 rows. Rows of a component the org did not list may be missing: 2 queries near the limit of the API were asked again component by component.',
+      'Cross-check: the Dependency API of Salesforce reports 40 rows. Rows of a component the org did not list may be missing: 2 queries near the limit of the API, or that failed, were asked again component by component.',
       '40 rows were compared. They are 38 pairs of components: the analysis has 38 of them, has 0 as a reference to a part of the object Salesforce names, and missed 0.',
       '',
       'The analysis has 1 reference of a kind Salesforce reports, without a row that was compared. Either the analysis is wrong there, or the API left it out, or its row is among those that are missing or not compared:',
@@ -330,7 +330,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       comparison: NOTHING,
     };
     expect((await crossCheckLines(dir))[0]).toBe(
-      'Cross-check: the Dependency API of Salesforce reports 40 rows. Rows are missing, or may be: 1 query was cut off or failed. Rows of a component the org did not list may be missing: 1 query near the limit of the API was asked again component by component.',
+      'Cross-check: the Dependency API of Salesforce reports 40 rows. Rows are missing, or may be: 1 query was cut off or failed. Rows of a component the org did not list may be missing: 1 query near the limit of the API, or that failed, was asked again component by component.',
     );
   });
 
