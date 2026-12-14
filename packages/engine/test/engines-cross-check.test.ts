@@ -482,6 +482,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.coveredByPart +
           result.missed.length +
           result.notRead.length +
+          result.throughComponent.length +
+          result.throughBundle.length +
           result.noMetadata.length +
           result.throughLookup.length +
           result.byApplication.length +
@@ -551,6 +553,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.coveredByPart +
           result.missed.length +
           result.notRead.length +
+          result.throughComponent.length +
+          result.throughBundle.length +
           result.noMetadata.length +
           result.throughLookup.length +
           result.byApplication.length +
@@ -1140,6 +1144,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.coveredByPart +
           result.missed.length +
           result.notRead.length +
+          result.throughComponent.length +
+          result.throughBundle.length +
           result.noMetadata.length +
           result.throughLookup.length +
           result.byApplication.length +
@@ -1694,6 +1700,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           { from: BEACON, to: WICK },
         ],
       });
+      expect(result.agreed + result.throughBundle.length + result.missed.length).toBe(result.pairs);
       // The pairs counted apart are no issue, and those missed from a type read in part are warnings.
       expect(crossCheckIssues(result, [...TYPES, 'ApexClass']).map(({ severity }) => severity)).toEqual([
         'warning',
@@ -1736,6 +1743,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         result.agreed +
           result.coveredByPart +
           result.missed.length +
+          result.notRead.length +
+          result.throughComponent.length +
+          result.throughBundle.length +
           result.noMetadata.length +
           result.throughLookup.length +
           result.byApplication.length +
@@ -1975,6 +1985,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         result.coveredByPart +
         result.missed.length +
         result.notRead.length +
+        result.throughComponent.length +
+        result.throughBundle.length +
         result.noMetadata.length +
         result.throughLookup.length +
         result.byApplication.length +

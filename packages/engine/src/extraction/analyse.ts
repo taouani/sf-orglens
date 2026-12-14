@@ -908,7 +908,8 @@ export function analyseSource(
         others === 0 ? `${first} holds` : `${first} and ${String(others)} file${others === 1 ? '' : 's'} more hold`;
       // The component is analysed where a file of its JavaScript or its markup was read, as the coverage counts it. Of
       // one whose file of metadata or style sheets alone are read, only the data sources of its properties and the
-      // imports of the style sheets are known.
+      // imports of the style sheets are known, or of an Aura component the tokens its style sheets use (decision record
+      // 0199).
       const read = [
         ...(kept.some(({ origin }) => origin === 'parser:xml') ? ['the data sources of its file of metadata'] : []),
         ...(kept.some(({ counted }) => counted === false)

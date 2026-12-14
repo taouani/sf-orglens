@@ -868,6 +868,18 @@ describe('the analysis of an Aura component', () => {
       'aura/shade/shade.cmp holds "(hidden)" in the place of its text, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Aura component is not analysed: only the tokens its style sheets use are read, so what it refers to is known only in part.',
     ]);
     expect(shaded.components.find((one) => one.key === key('AuraDefinitionBundle', 'shade'))?.attrs).toBeNull();
+    // A style sheet is read as any file of a bundle is: one that is not UTF-8 is an error, and one that holds only
+    // `(hidden)` is not read.
+    const odd = project();
+    odd.aura('glimmer', {
+      'glimmer.cmp': '<aura:component/>\n',
+      'glimmer.css': new Uint8Array([0x61, 0xc3, 0x28, 0x0a]),
+    });
+    odd.aura('wick', { 'wick.cmp': '<aura:component/>\n', 'wick.css': '(hidden)' });
+    const read = analyseSource(odd.tree, odd.listed, { apex: reader });
+    expect(said(read)).toEqual([]);
+    expect(codes(read.issues)).toEqual(['error XML_NOT_UTF8', 'warning CODE_HIDDEN']);
+    expect(read.issues.map((one) => one.details?.['path'])).toEqual(['aura/glimmer/glimmer.css', 'aura/wick/wick.css']);
   });
 
   it('keeps what it read of a file it cannot read to its end, and counts the file for its reader', () => {

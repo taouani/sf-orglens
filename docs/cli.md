@@ -747,7 +747,7 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   analysis), it has the severity `warning`, and its message says so. It leaves the analysis complete, and an impact
   answer counts it among its warnings where the answer holds the component the pair is to, or a part of it, and for
   `--outgoing` where it holds the component the pair is from, or a part of it (decision record
-  [0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). Three kinds of such pairs are no issue: what
+  [0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). Some kinds of such pairs are no issue: what
   an expression of a Visualforce page, a Visualforce component or an Aura component names, and a field or an object of
   an email template that holds a Visualforce component of the snapshot, whose name no file of the template holds as a
   word and which an expression of the component can name (`notRead`, decision record
@@ -1032,23 +1032,23 @@ form around it, `probable`, with the `via` `attribute`. An expression in braces 
 `NAME_NOT_READ`. An answer names `LightningComponentBundle` among the types read in part, where what it does not read of
 them can name what the answer is about.
 
-Of an Aura component, this version reads the markup, and the strings and the comments of the JavaScript (decision
-records [0095](adr/0095-aura-components.md) and
-[0195](adr/0195-an-aura-component-names-static-resources-and-what-its-design-names.md)), with the same two origins. The
-markup refers to the Apex controller it names (`controller`), to the component it extends, the interfaces it implements
-and the events it handles and registers, with the `via` `attribute`, and to each component of the project it holds as a
-tag (`<c:name>`) or needs (`aura:dependency`), which is an Aura component, or a Lightning web component where the
-snapshot defines only that. The type of an attribute that is an object refers to the object. `force:recordData` refers
-to the fields it lists, of the object of the attribute it fills, `probable`, and the literal object and fields of base
-components are read as in a Lightning web component. A label in an expression, as `{!$Label.c.Name}`, and a static
-resource, as `{!$Resource.Name}`, refer to the label and to the static resource, with the `via` `merge-field`, and
-nothing else of an expression is read. Of the design, the Apex class of a data source (`datasource="apex://Name"`) and
-each object of `sfdc:objects` are referred to, with the `via` `datasource` and `target`, as in the file of metadata of a
-Lightning web component (decision record
-[0195](adr/0195-an-aura-component-names-static-resources-and-what-its-design-names.md)). Of a style sheet, only whether
-it uses a token is read: the first `token(...)` or `t(...)` refers to the bundle of the tokens of the namespace of the
-component, `defaultTokens`, from which, as Salesforce documents it, the style sheets of a namespace take their tokens,
-`confirmed`, with the origin `parser:javascript` and the `via` `style` (decision record
+Of an Aura component, this version reads the markup, the strings and the comments of the JavaScript, and whether a style
+sheet uses a token (decision records [0095](adr/0095-aura-components.md),
+[0195](adr/0195-an-aura-component-names-static-resources-and-what-its-design-names.md) and
+[0199](adr/0199-an-aura-component-uses-the-default-tokens.md)), with the same two origins. The markup refers to the Apex
+controller it names (`controller`), to the component it extends, the interfaces it implements and the events it handles
+and registers, with the `via` `attribute`, and to each component of the project it holds as a tag (`<c:name>`) or needs
+(`aura:dependency`), which is an Aura component, or a Lightning web component where the snapshot defines only that. The
+type of an attribute that is an object refers to the object. `force:recordData` refers to the fields it lists, of the
+object of the attribute it fills, `probable`, and the literal object and fields of base components are read as in a
+Lightning web component. A label in an expression, as `{!$Label.c.Name}`, and a static resource, as `{!$Resource.Name}`,
+refer to the label and to the static resource, with the `via` `merge-field`, and nothing else of an expression is read.
+Of the design, the Apex class of a data source (`datasource="apex://Name"`) and each object of `sfdc:objects` are
+referred to, with the `via` `datasource` and `target`, as in the file of metadata of a Lightning web component (decision
+record [0195](adr/0195-an-aura-component-names-static-resources-and-what-its-design-names.md)). Of a style sheet, only
+whether it uses a token is read: the first `token(...)` or `t(...)` refers to the bundle of the tokens of the namespace
+of the component, `defaultTokens`, from which, as Salesforce documents it, the style sheets of a namespace take their
+tokens, `confirmed`, with the origin `parser:javascript` and the `via` `style` (decision record
 [0199](adr/0199-an-aura-component-uses-the-default-tokens.md)). In the JavaScript, a string `c.name` calls the
 `@AuraEnabled` method of that name of the controller of the component, or of that of a component it extends, and a
 string `$Label.c.Name` refers to the label, a string `$Resource.Name` to the static resource, a string `c:name` to the

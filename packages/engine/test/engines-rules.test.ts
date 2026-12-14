@@ -221,6 +221,14 @@ describe('the verdict of a reference', () => {
     ]);
   });
 
+  it('judges nothing of the bundle of the tokens an Aura component uses (decision record 0199)', () => {
+    const bundle = component('AuraDefinitionBundle', 'lantern');
+    expect(judgeReference(DELETE, ref(bundle, 'AuraDefinitionBundle', 'style'))).toEqual({
+      verdict: 'unknown',
+      why: 'No rule covers how AuraDefinitionBundle names AuraDefinitionBundle ("style").',
+    });
+  });
+
   it('takes a class, a trigger and every part of one as Apex', () => {
     expect(judgeReference(DELETE, ref(component('ApexClass', 'Shipper'), 'ApexClass', 'declaration')).verdict).toBe(
       'refused',

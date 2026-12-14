@@ -1,11 +1,12 @@
 /**
- * What an Aura component refers to (decision records 0095 and 0195): its markup for its Apex controller, the
+ * What an Aura component refers to (decision records 0095, 0195 and 0199): its markup for its Apex controller, the
  * components it holds, extends and implements, the events it handles and fires, the objects of its attributes, the
  * fields that `force:recordData` loads, the objects and fields that base components name and the labels and the static
- * resources of its expressions, its design for the class of a data source and the objects it can stand on, and its
+ * resources of its expressions, its design for the class of a data source and the objects it can stand on, its
  * JavaScript for the methods of its controller and for the labels, the static resources, the components and the events
- * it names. Of an expression only the names of labels and static resources are read, and of the JavaScript only its
- * strings and the labels its comments name.
+ * it names, and its style sheets for whether they use a token, which the bundle of the tokens of the namespace holds
+ * (decision record 0199). Of an expression only the names of labels and static resources are read, of the JavaScript
+ * only its strings and the labels its comments name, and of a style sheet only its first use of a token.
  *
  * A reader here takes the names with their places out of one file. What a name is depends in part on what the
  * snapshot holds beyond the file: whether the type of an attribute is an object (`auraReferences`), and which method
@@ -32,8 +33,9 @@ import {
   type MarkupContext,
 } from './lightning.ts';
 import { readMarkup, type MarkupElement } from './markup.ts';
-import { readTokens } from './styles.ts';
 import type { ObjectModel } from './model.ts';
+import { plainNamespaceOf } from './names.ts';
+import { readTokens } from './styles.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference } from './raw-references.ts';
 import type { NameAt } from './values.ts';
 import type { TextDocument } from './xml.ts';
@@ -713,9 +715,10 @@ export function readAuraStyle(key: ComponentKey, file: string, document: TextDoc
   const [first] = reading.uses;
   if (first !== undefined) {
     // The name of a component of a package holds the prefix of its package, as `ns__name`, and a name of the project
-    // holds no two underscores in a row.
-    const name = key.slice(key.indexOf(':') + 1);
-    const prefix = name.includes('__') ? name.slice(0, name.indexOf('__') + 2) : '';
+    // holds no two underscores in a row. A component of a package that a snapshot holds without its prefix names the
+    // bundle of the project.
+    const namespace = plainNamespaceOf(key.slice(key.indexOf(':') + 1));
+    const prefix = namespace === null ? '' : `${namespace}__`;
     // The reference stands at the name of the function, `token` or `t`, and is to the bundle of that name.
     const written = document.text.startsWith('token(', first) ? 'token' : 't';
     references.push({
