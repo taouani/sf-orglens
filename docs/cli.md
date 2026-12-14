@@ -914,8 +914,10 @@ flows and their elements, for `parser:apex`, the classes and triggers and their 
 `parser:javascript` and `parser:markup`, the Lightning web components and the Aura components whose JavaScript or
 markup was read, and for `parser:markup` also the Visualforce pages. A
 formula of a flow is counted for `parser:formula`. The file of metadata of a Lightning web component is read for the
-data sources of its properties (decision record [0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md)):
-their references count for `parser:xml`, and so does such a file that cannot be read, among the files not read, but
+data sources of its properties (decision record [0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md))
+and the objects of its targets (decision record
+[0191](adr/0191-a-lightning-web-component-names-channels-assets-and-objects.md)): their references count for
+`parser:xml`, and so does such a file that cannot be read, among the files not read, but
 the bundle is not among its components. `NOT RESOLVED` are the
 references that are `unresolved`: a custom name that no file of the snapshot defines and that is not of a
 package, and a call of a method or a constructor that a class of the snapshot does not declare (decision record 0152). A

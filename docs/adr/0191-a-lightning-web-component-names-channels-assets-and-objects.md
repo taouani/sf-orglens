@@ -30,7 +30,7 @@ record, as the files of the components showed them:
    on the pages or the actions of which objects the component can stand.
 
 Record [0094](0094-lightning-web-components.md) put both modules among those that name nothing of the logic tier, which
-holds neither type. That they are of no tier does not make them no dependency: an answer about a message channel or an
+holds neither type. That they are outside the logic tier does not make them no dependency: an answer about a message channel or an
 asset file had no component that imports it. Record
 [0183](0183-five-readings-that-the-two-codebases-showed-missing.md) read the file of metadata for the data sources of
 its properties only, and its table of what is not read named the objects of the targets.
@@ -50,8 +50,11 @@ own.
 The statements below are choices of the author of this record. The maintainer can strike any of them.
 
 1. **The name of a channel drops the suffix of the import.** `Name__c` is the channel `Name` of the project, and
-   `ns__Name__c` the channel `ns__Name` of a package, which the key folds as every other. The reference keeps the name as
-   the import writes it in `toNameRaw`, as an import of a label of a package does. An import whose name does not end
+   `ns__Name__c` the channel `ns__Name` of a package, which the key folds as every other. That a channel of a package is
+   imported so is `[my reading]` of the documentation: no codebase and no org of the runs showed one. The reference keeps
+   the name as the import writes it in `toNameRaw` and is looked for under the name without the suffix (`fullName`), as
+   an import of a label of a package is looked for under another name than the one at its place. An import whose name
+   does not end
    with `__c` (in any case of letters), or is no more than that, or is not built like a name, is the warning
    `NAME_NOT_READ`, as any other import of a form that is not known.
 2. **An asset file is named as a static resource is**: the name after `@salesforce/contentAssetUrl/` must be built like
@@ -68,14 +71,20 @@ The statements below are choices of the author of this record. The maintainer ca
    delete of a message channel or an asset file that a module imports is `refused`, as the delete of a static resource
    is. No line covers the `via` `target`, so the delete of an object that a target names is `unknown`
    (record [0122](0122-the-verdicts-of-a-change.md)). Neither was asked of the test org.
-6. **The table of what is not read of a Lightning web component changes** (`WHAT_IS_NOT_READ_CAN_NAME` of
-   `engines/can-name.ts`, record [0073](0073-an-answer-leaves-out-a-type-that-can-name-nothing-of-it.md)): a message channel is
-   named only by an import, which is read, so `LightningMessageChannel` leaves the line. `ContentAsset` stays, as a text
-   of the JavaScript can hold the address of an asset file, and so does `CustomObject`. The line now says that the
+6. **The table of what is not read of a Lightning web component keeps its types** (`WHAT_IS_NOT_READ_CAN_NAME` of
+   `engines/can-name.ts`, record [0073](0073-an-answer-leaves-out-a-type-that-can-name-nothing-of-it.md)). A message
+   channel is named only by an import, which is read now, but the table is that of the version that answers, and an
+   analysis keeps which types it read and not which forms. A snapshot analysed by OrgLens 0.1.0-next.4 or earlier did
+   not read the import, and an answer about a channel from it would leave its Lightning web components out of what it
+   does not cover. So `LightningMessageChannel` stays in the line, and its text says why. `ContentAsset` stays, as a
+   text of the JavaScript can hold the address of an asset file, and so does `CustomObject`. The text now says that the
    objects of the targets are read.
 7. **No fixture change.** The fixture project holds no message channel and no asset file, and the test org would have to
-   be given both. `extraction-lightning.test.ts` holds the three readings with components written for them, also the
-   forms that are not read.
+   be given both. Its component `invoiceSummary` has a target of record pages without an object, and was not given one:
+   an object there would add a reference to every answer about that object of key v5 and its golden files, for a pair
+   the org of work package 5 already showed the Dependency API to report. `extraction-lightning.test.ts` holds the three
+   readings with components written for them, also the forms that are not read, and `engines-can-name.test.ts` holds
+   that the line keeps `LightningMessageChannel`.
 
 ## Consequences
 
