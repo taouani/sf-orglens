@@ -98,6 +98,8 @@ const NOTHING: Engine.CrossCheck = {
   throughLookup: [],
   byApplication: [],
   ofAggregate: [],
+  polymorphic: [],
+  recordPage: [],
   notFollowed: [],
   onlyOrgLens: [],
   notReported: [],
@@ -141,9 +143,9 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     }));
     engineState.crossCheck = {
       ...READ,
-      rows: 137,
+      rows: 139,
       comparison: {
-        rows: 137,
+        rows: 139,
         rowsNotAnalysed: 61,
         notAnalysed: [
           { type: 'CustomMetadata', rows: 1 },
@@ -152,8 +154,8 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         rowsNotMatched: 1,
         rowsNotHeld: 2,
         rowsOtherVersion: 16,
-        rowsCompared: 57,
-        pairs: 56,
+        rowsCompared: 59,
+        pairs: 58,
         agreed: 43,
         coveredByPart: 2,
         missed: [
@@ -172,6 +174,8 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         throughLookup: [{ from: 'Flow:invoice_line_orphan', to: 'CustomObject:invoice__c' }],
         byApplication: [{ from: 'CustomObject:invoice__c', to: 'FlexiPage:invoice_record_page' }],
         ofAggregate: [{ from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' }],
+        polymorphic: [{ from: 'Flow:ledger_reminder', to: 'CustomObject:invoice__c' }],
+        recordPage: [{ from: 'CustomObject:almanac__kav', to: 'FlexiPage:almanac_record_page' }],
         notFollowed: [{ from: 'ApexClass:invoiceselector', to: 'CustomObject:loginhistory' }],
         onlyOrgLens: only,
         notReported: [
@@ -211,12 +215,12 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       },
     ];
     expect(await crossCheckLines(dir)).toEqual([
-      'Cross-check: the Dependency API of Salesforce reports 137 rows. No answer shows that a row is missing.',
+      'Cross-check: the Dependency API of Salesforce reports 139 rows. No answer shows that a row is missing.',
       '61 rows are from a component of a type whose rows this version does not compare: CustomMetadata 1, Layout 60.',
       '1 row names a component the org did not list, and is not compared.',
       '2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.',
       '16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.',
-      '57 rows were compared. They are 56 pairs of components: the analysis has 43 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 1 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, and counts apart 1 to an object behind a relationship that it did not follow.',
+      '59 rows were compared. They are 58 pairs of components: the analysis has 43 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 1 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 1 from a flow to an object that a lookup of several objects can lead to, counts apart 1 from a knowledge article type to its record page, and counts apart 1 to an object behind a relationship that it did not follow.',
       '',
       'Salesforce reports these references, and the analysis has none. Each is an error of the analysis:',
       'FROM                                       TO',
@@ -255,6 +259,16 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'FROM                        TO',
       'ApexClass:invoicelinetally  CustomField:invoice_line__c.status__c',
       '',
+      // A flow uses a lookup field of several objects, and Salesforce reports one of them (decision record 0193).
+      'Salesforce reports this reference from a flow to an object. The flow uses a lookup field that can lead to records of several objects, this one among them, and no file of the flow names the object. Salesforce reports one of those objects, and it is no error:',
+      'FROM                  TO',
+      'Flow:ledger_reminder  CustomObject:invoice__c',
+      '',
+      // The record page of a knowledge article type, which no file assigns (decision record 0193).
+      'Salesforce reports this reference from a knowledge article type to a Lightning page whose file says that it is the record page of the object. No file of the snapshot assigns the page, and it is no error:',
+      'FROM                       TO',
+      'CustomObject:almanac__kav  FlexiPage:almanac_record_page',
+      '',
       // The code goes through a relationship whose end the analysis does not know (decision record 0183).
       'Salesforce reports this reference from a class or a trigger to an object. The code goes through a relationship that the analysis did not follow, since it does not know which object the relationship leads to, and a warning says so. The object can be the one at its end, so it is a warning of the analysis and no error:',
       'FROM                       TO',
@@ -276,6 +290,8 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         comparison: {
           onlyOrgLens: only,
           ofAggregate: [{ from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' }],
+          polymorphic: [{ from: 'Flow:ledger_reminder', to: 'CustomObject:invoice__c' }],
+          recordPage: [{ from: 'CustomObject:almanac__kav', to: 'FlexiPage:almanac_record_page' }],
           notFollowed: [{ from: 'ApexClass:invoiceselector', to: 'CustomObject:loginhistory' }],
         },
       },

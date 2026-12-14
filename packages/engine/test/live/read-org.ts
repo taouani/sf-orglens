@@ -2222,6 +2222,8 @@ export function crossCheckLines(
       `has ${String(comparison.throughLookup.length)} from a flow through a lookup field that leads to the object, ` +
       `has ${String(comparison.byApplication.length)} from an object to a page through an application that assigns it, ` +
       `counts apart ${String(comparison.ofAggregate.length)} to a field of the object of an aggregate query, which the code does not read, ` +
+      `counts apart ${String(comparison.polymorphic.length)} from a flow to an object that a lookup of several objects can lead to, ` +
+      `counts apart ${String(comparison.recordPage.length)} from a knowledge article type to its record page, ` +
       `counts apart ${String(comparison.notFollowed.length)} to an object behind a relationship that it did not follow, and missed ${String(comparison.missed.length)}.`,
   );
 
@@ -2263,6 +2265,10 @@ export function crossCheckLines(
   // A pair to a field of the object of a query with an aggregate function, whose name the query reads through a
   // relationship (decision record 0172).
   list(comparison.ofAggregate, 'of an aggregate query');
+  // A pair from a flow to one of the objects a lookup of several objects leads to, and one from a knowledge article type
+  // to its record page, which no file names (decision record 0193).
+  list(comparison.polymorphic, 'of several objects');
+  list(comparison.recordPage, 'a record page');
   // A pair from a class or a trigger to an object, behind a relationship whose end the analysis does not know (decision
   // record 0183).
   list(comparison.notFollowed, 'not followed');

@@ -743,6 +743,8 @@ function crossCheckLines(report: CoverageReport): string[] {
   const throughLookup = comparison.throughLookup.length;
   const byApplication = comparison.byApplication.length;
   const ofAggregate = comparison.ofAggregate.length;
+  const polymorphic = comparison.polymorphic.length;
+  const recordPage = comparison.recordPage.length;
   const notFollowed = comparison.notFollowed.length;
   // A pair missed from a type an answer reads only in part is a warning of the analysis, and not an error (decision
   // records 0100 and 0101). The issue says which.
@@ -777,6 +779,10 @@ function crossCheckLines(report: CoverageReport): string[] {
           `counts apart ${String(ofAggregate)} to a field of the object of an aggregate query, which the code does not read`,
         ]
       : []),
+    ...(polymorphic > 0
+      ? [`counts apart ${String(polymorphic)} from a flow to an object that a lookup of several objects can lead to`]
+      : []),
+    ...(recordPage > 0 ? [`counts apart ${String(recordPage)} from a knowledge article type to its record page`] : []),
     ...(notFollowed > 0
       ? [`counts apart ${String(notFollowed)} to an object behind a relationship that it did not follow`]
       : []),
@@ -829,6 +835,18 @@ function crossCheckLines(report: CoverageReport): string[] {
       ofAggregate === 1
         ? 'Salesforce reports this reference to a field of the object of a query with an aggregate function. The code reads a field of the same name through a lookup of that object in a query, and not this field, and it is no error:'
         : 'Salesforce reports these references to fields of the objects of queries with an aggregate function. The code reads a field of the same name through a lookup of that object in a query, and not the field, and they are no error:',
+    ),
+    ...pairLines(
+      comparison.polymorphic,
+      polymorphic === 1
+        ? 'Salesforce reports this reference from a flow to an object. The flow uses a lookup field that can lead to records of several objects, this one among them, and no file of the flow names the object. Salesforce reports one of those objects, and it is no error:'
+        : 'Salesforce reports these references from flows to objects. Each flow uses a lookup field that can lead to records of several objects, this one among them, and no file of the flow names the object. Salesforce reports one of those objects, and they are no error:',
+    ),
+    ...pairLines(
+      comparison.recordPage,
+      recordPage === 1
+        ? 'Salesforce reports this reference from a knowledge article type to a Lightning page whose file says that it is the record page of the object. No file of the snapshot assigns the page, and it is no error:'
+        : 'Salesforce reports these references from knowledge article types to Lightning pages whose files say that they are the record pages of the objects. No file of the snapshot assigns the pages, and they are no error:',
     ),
     ...pairLines(
       comparison.notFollowed,

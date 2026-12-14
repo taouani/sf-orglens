@@ -161,6 +161,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       throughLookup: [],
       byApplication: [],
       ofAggregate: [],
+      polymorphic: [],
+      recordPage: [],
       notFollowed: [],
       onlyOrgLens: [],
       notReported: [],
@@ -482,6 +484,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.throughLookup.length +
           result.byApplication.length +
           result.ofAggregate.length +
+          result.polymorphic.length +
+          result.recordPage.length +
           result.notFollowed.length,
       ).toBe(result.pairs);
       expect(crossCheckIssues(result, [...TYPES, 'Flow']).map(({ details }) => details)).toEqual([
@@ -497,6 +501,118 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         ),
       );
       expect(unknown).toMatchObject({ throughLookup: [], missed: [{ from: REMIND, to: ACCOUNT }] });
+    });
+
+    it('counts apart a pair to an object a lookup of several objects leads to, where no file of the flow names it (decision record 0193)', () => {
+      const TASK = key('CustomObject', 'Task');
+      const WHAT = key('CustomField', 'Task.WhatId');
+      // The description of the task gives `WhatId` the account and the invoice, and no other lookup more than one object.
+      const several = new Map([[WHAT, new Set<string>([ACCOUNT, INVOICE])]]);
+      /** The file of the flow names the task, and the invoice where `naming` says so. */
+      const namesOf =
+        (naming: readonly string[] = []) =>
+        (component: string, name: string): boolean =>
+          component === REMIND && ['task', ...naming].includes(name.toLowerCase());
+      const rows = [
+        row(version(ACTIVE_ID), end('CustomObject', 'Invoice__c')),
+        // `WhatId` does not lead to the payment.
+        row(version(ACTIVE_ID), end('CustomObject', 'Payment__c')),
+        // A rule that refers to the field: only a flow is known to be reported so.
+        row(end('ValidationRule', 'Invoice__c.Amount_Positive'), end('CustomObject', 'Account')),
+      ];
+      const ofTheFlow = (references: readonly Reference[], more: Partial<CrossCheckInput> = {}): CrossCheckInput =>
+        flowInput(
+          rows,
+          [
+            component(REMIND, { status: 'Active' }),
+            component(DECIDE, {}, references),
+            component(POSITIVE, { active: true }, [reference(POSITIVE, WHAT)]),
+            // The lookup field of the invoice says in its file that it leads to the account.
+            component(LOOKUP, { type: 'Lookup' }, [defined(LOOKUP, ACCOUNT, 'lookup')]),
+          ],
+          { flowVersions: VERSIONS, newerVersions: [REMIND], several, names: namesOf(), ...more },
+        );
+      // The flow sets the field of the task, and refers to nothing else.
+      const result = crossCheck(ofTheFlow([ofFlow(WHAT, 'path', { kind: 'writes' })]));
+      expect(result).toMatchObject({
+        rowsCompared: 3,
+        pairs: 3,
+        agreed: 0,
+        polymorphic: [{ from: REMIND, to: INVOICE }],
+        missed: [
+          { from: REMIND, to: PAYMENT },
+          { from: POSITIVE, to: ACCOUNT },
+        ],
+      });
+      expect(
+        result.agreed +
+          result.coveredByPart +
+          result.missed.length +
+          result.notRead.length +
+          result.noMetadata.length +
+          result.throughLookup.length +
+          result.byApplication.length +
+          result.ofAggregate.length +
+          result.polymorphic.length +
+          result.recordPage.length +
+          result.notFollowed.length,
+      ).toBe(result.pairs);
+      expect(crossCheckIssues(result, [...TYPES, 'Flow']).map(({ details }) => details)).toEqual([
+        { from: REMIND, to: PAYMENT, origin: 'dependency-api' },
+        { from: POSITIVE, to: ACCOUNT, origin: 'dependency-api' },
+      ]);
+      // The flow names the task alone, as a flow that gets records of it does: no field of it leads to the invoice.
+      expect(crossCheck(ofTheFlow([ofFlow(TASK, 'object')]))).toMatchObject({
+        polymorphic: [],
+        missed: [
+          { from: REMIND, to: INVOICE },
+          { from: REMIND, to: PAYMENT },
+          { from: POSITIVE, to: ACCOUNT },
+        ],
+      });
+      // A file of the flow names the invoice, in a way no reader reads: the pair stays an error.
+      const named = crossCheck(ofTheFlow([ofFlow(WHAT, 'path')], { names: namesOf(['invoice__c']) }));
+      expect(named).toMatchObject({
+        polymorphic: [],
+        missed: [
+          { from: REMIND, to: INVOICE },
+          { from: REMIND, to: PAYMENT },
+          { from: POSITIVE, to: ACCOUNT },
+        ],
+      });
+      // Without the descriptions, or without the files, nothing shows it.
+      for (const without of [{ several: undefined }, { names: undefined }]) {
+        expect(crossCheck(ofTheFlow([ofFlow(WHAT, 'path')], without))).toMatchObject({
+          polymorphic: [],
+          missed: [
+            { from: REMIND, to: INVOICE },
+            { from: REMIND, to: PAYMENT },
+            { from: POSITIVE, to: ACCOUNT },
+          ],
+        });
+      }
+      // A flow that refers to a field of an object of no pair, which leads to no object.
+      expect(crossCheck(ofTheFlow([ofFlow(ACCOUNT_NAME, 'path')]))).toMatchObject({
+        polymorphic: [],
+        missed: [
+          { from: REMIND, to: INVOICE },
+          { from: REMIND, to: PAYMENT },
+          { from: POSITIVE, to: ACCOUNT },
+        ],
+      });
+      // A pair that a lookup field whose file says where it leads explains is counted by that reason first.
+      const both = crossCheck(
+        flowInput(
+          [row(version(ACTIVE_ID), end('CustomObject', 'Account'))],
+          [
+            component(REMIND, { status: 'Active' }),
+            component(DECIDE, {}, [ofFlow(WHAT, 'path'), ofFlow(LOOKUP, 'path')]),
+            component(LOOKUP, { type: 'Lookup' }, [defined(LOOKUP, ACCOUNT, 'lookup')]),
+          ],
+          { flowVersions: VERSIONS, newerVersions: [REMIND], several, names: namesOf() },
+        ),
+      );
+      expect(both).toMatchObject({ throughLookup: [{ from: REMIND, to: ACCOUNT }], polymorphic: [], missed: [] });
     });
 
     it('takes the id the org listed a flow with for its latest version where the org named no version', () => {
@@ -1026,6 +1142,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.throughLookup.length +
           result.byApplication.length +
           result.ofAggregate.length +
+          result.polymorphic.length +
+          result.recordPage.length +
           result.notFollowed.length,
       ).toBe(result.pairs);
       // Only the pair of the page and the object the application does not join is an issue.
@@ -1057,6 +1175,85 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         ],
         notReported: [{ reason: 'action-override', pairs: 1 }],
       });
+    });
+
+    it('counts apart a pair from a knowledge article type to the record page of it that no file assigns (decision record 0193)', () => {
+      const ALMANAC = key('CustomObject', 'Almanac__kav');
+      const ALMANAC_PAGE = key('FlexiPage', 'Almanac_Record_Page');
+      const listed: ListedId[] = [
+        ...LISTED,
+        { type: 'CustomObject', fullName: 'Almanac__kav', id: '01Ixx0000000009AAA' },
+        { type: 'FlexiPage', fullName: 'Almanac_Record_Page', id: '0M0xx0000000009AAA' },
+      ];
+      const pages = new Map<string, string>([
+        [ALMANAC_PAGE, ALMANAC],
+        [PAGE, INVOICE],
+      ]);
+      const rows = [
+        row(
+          { type: 'CustomObject', id: '01Ixx0000000009AAA', name: 'Almanac', namespace: null },
+          {
+            type: 'FlexiPage',
+            id: '0M0xx0000000009AAA',
+            name: 'Almanac_Record_Page',
+            namespace: null,
+          },
+        ),
+        // The record page of the invoice, which nothing assigns: only a knowledge article type is known to be reported so.
+        row(end('CustomObject', 'Invoice__c'), end('FlexiPage', 'Invoice_Record_Page')),
+        // A page that is the record page of another object.
+        row(
+          { type: 'CustomObject', id: '01Ixx0000000009AAA', name: 'Almanac', namespace: null },
+          end('FlexiPage', 'Invoice_Record_Page'),
+        ),
+      ];
+      const of = (more: Partial<CrossCheckInput> = {}): CrossCheckInput => ({
+        ...input(rows, [component(INVOICE, {}), component(ALMANAC, {})]),
+        listed,
+        recordPageOf: (page) => pages.get(page) ?? null,
+        ...more,
+      });
+      const result = crossCheck(of());
+      expect(result).toMatchObject({
+        rowsCompared: 3,
+        pairs: 3,
+        recordPage: [{ from: ALMANAC, to: ALMANAC_PAGE }],
+        missed: [
+          { from: ALMANAC, to: PAGE },
+          { from: INVOICE, to: PAGE },
+        ],
+      });
+      expect(crossCheckIssues(result, TYPES).map(({ details }) => details)).toEqual([
+        { from: ALMANAC, to: PAGE, origin: 'dependency-api' },
+        { from: INVOICE, to: PAGE, origin: 'dependency-api' },
+      ]);
+      // Without the files of the pages, nothing shows it.
+      expect(crossCheck(of({ recordPageOf: undefined }))).toMatchObject({ recordPage: [] });
+      // Only a Lightning page is a record page, whatever is said of another component.
+      const tab = crossCheck({
+        ...of({ recordPageOf: () => ALMANAC }),
+        rows: [
+          row(
+            { type: 'CustomObject', id: '01Ixx0000000009AAA', name: 'Almanac', namespace: null },
+            end('CustomTab', 'Invoice__c'),
+          ),
+        ],
+      });
+      expect(tab).toMatchObject({ recordPage: [], missed: [{ from: ALMANAC, to: TAB }] });
+      // A page that an application assigns to the object in an override is counted by that reason first.
+      const assigned = crossCheck({
+        ...of(),
+        components: [
+          component(INVOICE, {}),
+          component(ALMANAC, {}),
+          component(BILLING, {}, [
+            defined(BILLING, ALMANAC, 'action-override'),
+            defined(BILLING, ALMANAC_PAGE, 'action-override'),
+          ]),
+        ],
+        analysedTypes: WITH_APPLICATIONS,
+      });
+      expect(assigned).toMatchObject({ byApplication: [{ from: ALMANAC, to: ALMANAC_PAGE }], recordPage: [] });
     });
 
     it('counts apart a Visualforce page an override assigns, as of an object, and compares the field of a console', () => {
@@ -1343,6 +1540,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           result.throughLookup.length +
           result.byApplication.length +
           result.ofAggregate.length +
+          result.polymorphic.length +
+          result.recordPage.length +
           result.notFollowed.length,
       ).toBe(result.pairs);
       // Only the pair to another standard object is an issue.
@@ -1580,6 +1779,8 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         result.throughLookup.length +
         result.byApplication.length +
         result.ofAggregate.length +
+        result.polymorphic.length +
+        result.recordPage.length +
         result.notFollowed.length,
     ).toBe(result.pairs);
     expect(result).toMatchObject({ pairs: 3, agreed: 1, coveredByPart: 1, missed: [{ from: POSITIVE, to: STATUS }] });

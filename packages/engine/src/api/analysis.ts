@@ -10,14 +10,18 @@
  * `partial` says what was read. Whether its analysis is complete is said by the analysis.
  */
 import { EngineError, type JsonValue } from '../core/errors.ts';
+import { buildKey } from '../core/keys.ts';
 import { engineVersion } from '../core/version.ts';
 import { crossCheck, crossCheckIssues, relationshipsNotFollowed, type CrossCheck } from '../engines/cross-check.ts';
 import { analyseSource, readsApex } from '../extraction/analyse.ts';
 import type { AnalysisIssue } from '../extraction/analysed.ts';
 import { loadApexReader } from '../extraction/apex-reader.ts';
+import { textOf } from '../extraction/values.ts';
+import { childOf, readXml } from '../extraction/xml.ts';
+import type { ObjectDescription } from '../sources/describe.ts';
 import type { ProjectLayout } from '../sources/project.ts';
-import { resolveComponents } from '../sources/resolve.ts';
-import { pathDetails } from '../sources/tree.ts';
+import { resolveComponents, type ResolvedComponent } from '../sources/resolve.ts';
+import { pathDetails, type SourceTree } from '../sources/tree.ts';
 import { readAnalysis, readOriginCoverage, writeAnalysis } from '../store/analysis.ts';
 import { readDependencyReading, readDependencyRows, readFlowVersionIds, readListedIds } from '../store/dependencies.ts';
 import { objectsWithFiles, readDescriptions, readObjectList } from '../store/descriptions.ts';
@@ -174,6 +178,10 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
       // A class or a trigger that did not follow a relationship can lack a pair to the object at its end (decision
       // record 0183). A row names the class, not a member.
       notFollowed: relationshipsNotFollowed(analysis.issues),
+      // A flow can lack a pair to one of the objects a lookup of several objects leads to, and a knowledge article type
+      // one to its record page, where no file names them (decision record 0193). The files are read only for such a pair.
+      several: severalOf(descriptions),
+      ...filesForTheCrossCheck(tree, resolution.components),
     });
     for (const issue of crossCheckIssues(compared, analysis.types)) issues.push(issue);
   }
@@ -191,6 +199,98 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
     // record 0151).
     resolution,
   });
+}
+
+/**
+ * For each lookup field that an org described with more than one object, such as `WhatId` of `Task`, by its key, the
+ * keys of the objects it can lead to (decision record 0193).
+ */
+export function severalOf(descriptions: readonly ObjectDescription[]): Map<string, Set<string>> {
+  const several = new Map<string, Set<string>>();
+  for (const description of descriptions) {
+    for (const field of description.fields) {
+      if (field.referenceTo.length < 2) continue;
+      const lookup = keyOrNull('CustomField', `${description.name}.${field.name}`);
+      if (lookup === null) continue;
+      for (const to of field.referenceTo) {
+        const target = keyOrNull('CustomObject', to);
+        if (target !== null) several.set(lookup, (several.get(lookup) ?? new Set<string>()).add(target));
+      }
+    }
+  }
+  return several;
+}
+
+const keyOrNull = (type: string, fullName: string): string | null => {
+  try {
+    return buildKey({ type, fullName });
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * What the cross-check reads of the files of a component, for the two reasons of decision record 0193: whether a file
+ * of a component holds a name as a word, and which object a Lightning page is the record page of. A file is read when
+ * a pair asks for it, once. A file that cannot be read as text holds every name and is the record page of nothing, and so
+ * is a component of which no file is known.
+ */
+export function filesForTheCrossCheck(
+  tree: SourceTree,
+  components: readonly ResolvedComponent[],
+): { names: (key: string, name: string) => boolean; recordPageOf: (key: string) => string | null } {
+  let byKey: Map<string, readonly string[]> | null = null;
+  const filesOf = (key: string): readonly string[] | undefined => {
+    if (byKey === null) {
+      byKey = new Map();
+      // Two components whose names differ only in case have one key (decision record 0145): the files of both count.
+      for (const component of components) {
+        const own = keyOrNull(component.type, component.fullName);
+        if (own !== null) byKey.set(own, [...(byKey.get(own) ?? []), ...component.files]);
+      }
+    }
+    return byKey.get(key);
+  };
+  const texts = new Map<string, string | null>();
+  const textOfFile = (path: string): string | null => {
+    if (!texts.has(path)) {
+      try {
+        texts.set(path, new TextDecoder('utf-8', { fatal: true }).decode(tree.read(path)));
+      } catch {
+        texts.set(path, null);
+      }
+    }
+    return texts.get(path) ?? null;
+  };
+  return {
+    names: (key, name) => {
+      // Only the characters of the syntax of a pattern are escaped: in a pattern of Unicode, any other escape is an
+      // error.
+      const word = new RegExp(`(?<![A-Za-z0-9_])${name.replace(/[$()*+.?[\\\]^{|}]/gu, '\\$&')}(?![A-Za-z0-9_])`, 'iu');
+      const files = filesOf(key);
+      // A component of which no file is known holds every name, as one whose file cannot be read does.
+      if (files === undefined || files.length === 0) return true;
+      return files.some((path) => {
+        const text = textOfFile(path);
+        return text === null || word.test(text);
+      });
+    },
+    recordPageOf: (key) => {
+      const file = filesOf(key)?.find((path) => path.endsWith('.flexipage-meta.xml'));
+      if (file === undefined) return null;
+      let bytes: Uint8Array;
+      try {
+        bytes = tree.read(file);
+      } catch {
+        return null;
+      }
+      const { document } = readXml(bytes);
+      if (document?.root.local !== 'FlexiPage') return null;
+      if (textOf(childOf(document.root, 'type'))?.trim() !== 'RecordPage') return null;
+      const object = textOf(childOf(document.root, 'sobjectType'))?.trim();
+      return object === undefined || object === '' ? null : keyOrNull('CustomObject', object);
+    },
+  };
 }
 
 /** The errors that say that the analysis of a stored snapshot failed as a whole. */
@@ -302,6 +402,8 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     throughLookup,
     byApplication,
     ofAggregate,
+    polymorphic,
+    recordPage,
     notFollowed,
     onlyOrgLens,
     notAnalysed,
@@ -325,6 +427,11 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
   // One stored before the objects behind a relationship that was not followed were counted apart has no `notFollowed`,
   // and counted them in `missed`, as it is shown (decision record 0183).
   if (notFollowed !== undefined && !isPairs(notFollowed)) return null;
+  // One stored before the pairs of a flow to an object of a lookup of several objects, and of a knowledge article type
+  // to its record page, were counted apart has neither, and counted them in `missed`, as it is shown (decision record
+  // 0193).
+  if (polymorphic !== undefined && !isPairs(polymorphic)) return null;
+  if (recordPage !== undefined && !isPairs(recordPage)) return null;
   const isTally = (value: unknown, name: 'type' | 'reason', count: 'rows' | 'pairs'): boolean =>
     Array.isArray(value) &&
     value.every((one: unknown) => {
@@ -353,6 +460,8 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     throughLookup: throughLookup === undefined ? [] : pairs(throughLookup),
     byApplication: byApplication === undefined ? [] : pairs(byApplication),
     ofAggregate: ofAggregate === undefined ? [] : pairs(ofAggregate),
+    polymorphic: polymorphic === undefined ? [] : pairs(polymorphic),
+    recordPage: recordPage === undefined ? [] : pairs(recordPage),
     notFollowed: notFollowed === undefined ? [] : pairs(notFollowed),
     onlyOrgLens: pairs(onlyOrgLens),
     notReported: (notReported as unknown as CrossCheck['notReported']).map(({ reason, pairs: n }) => ({

@@ -131,6 +131,22 @@ export interface CrossCheck {
    */
   readonly ofAggregate: readonly CrossCheckPair[];
   /**
+   * Pairs Salesforce reports and the analysis lacks, from a flow to an object, where the analysis has from the flow a
+   * reference to a lookup field that the description of the org gives more than one object, the object of the pair
+   * among them, and no file of the flow holds the name of the object as a word, sorted: `WhatId` of `Task`, which can
+   * hold the id of a record of many objects. Salesforce reports
+   * one of the objects such a field can lead to. An answer about the object does not hold the flow, which names no field
+   * that leads to it alone. They are no issue of the analysis (decision record 0193).
+   */
+  readonly polymorphic: readonly CrossCheckPair[];
+  /**
+   * Pairs Salesforce reports and the analysis lacks, from a knowledge article type, whose name ends with `__kav`, to a
+   * Lightning page whose file says that it is a record page of that object, sorted. No file of the snapshot assigns the
+   * page to the object, so an answer about the page does not hold the object. They are no issue of the analysis
+   * (decision record 0193).
+   */
+  readonly recordPage: readonly CrossCheckPair[];
+  /**
    * Pairs Salesforce reports and the analysis lacks, from a class or a trigger to an object, where the analysis of the
    * class or the trigger did not follow a relationship because it does not know which object the relationship leads to
    * (a `PATH_NOT_FOLLOWED` of a relationship), sorted: `AuthSession.LoginHistory.Application` of a query, where no file
@@ -178,6 +194,21 @@ export interface CrossCheckInput {
    * of a text, as whole components (`relationshipsNotFollowed`, decision record 0183). None where it is left out.
    */
   readonly notFollowed?: readonly string[];
+  /**
+   * For each lookup field that the org described with more than one object, by its key, the keys of the objects it can
+   * lead to (decision record 0193). None where it is left out.
+   */
+  readonly several?: ReadonlyMap<string, ReadonlySet<string>> | undefined;
+  /**
+   * Whether a file of a component of the snapshot, by its key, holds a name as a word, without regard to case: `true`
+   * also where a file of it cannot be read as text. Without it, no pair is counted in `polymorphic`.
+   */
+  readonly names?: ((key: string, name: string) => boolean) | undefined;
+  /**
+   * The key of the object a Lightning page, by its key, is the record page of, as its file says, or `null`. Without
+   * it, no pair is counted in `recordPage`.
+   */
+  readonly recordPageOf?: ((key: string) => string | null) | undefined;
 }
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -648,6 +679,8 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   const throughLookup: CrossCheckPair[] = [];
   const byApplication: CrossCheckPair[] = [];
   const ofAggregate: CrossCheckPair[] = [];
+  const polymorphic: CrossCheckPair[] = [];
+  const recordPage: CrossCheckPair[] = [];
   const notFollowed: CrossCheckPair[] = [];
   const relationshipsNotFollowed = new Set(input.notFollowed ?? []);
   /**
@@ -697,6 +730,27 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       return of !== undefined && of !== object && across.has(of) && fieldOf(target) === field;
     });
   };
+  /**
+   * True where the flow of the pair refers to a lookup field that can lead to the object of the pair among others, by
+   * the description of the org, and no file of the flow holds the name of the object of the pair as a word (decision
+   * record 0193). A flow that names the object in a way no reader reads yet keeps its pair an error.
+   */
+  const polymorphicOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean => {
+    const several = input.several;
+    if (typeOf(from) !== 'Flow' || typeOf(to) !== 'CustomObject' || several === undefined || input.names === undefined)
+      return false;
+    const leads = [...(targets?.keys() ?? [])].some((target) => several.get(target)?.has(to) === true);
+    return leads && !input.names(from, to.slice(to.indexOf(':') + 1));
+  };
+  /**
+   * True where the pair is from a knowledge article type to a Lightning page whose file says that it is the record page
+   * of that object (decision record 0193).
+   */
+  const recordPageOfPair = ({ from, to }: CrossCheckPair): boolean =>
+    typeOf(from) === 'CustomObject' &&
+    from.endsWith('__kav') &&
+    typeOf(to) === 'FlexiPage' &&
+    input.recordPageOf?.(to) === from;
   for (const pair of reported.values()) {
     const targets = found.get(pair.from);
     if (targets?.has(pair.to) === true) {
@@ -716,6 +770,10 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       byApplication.push(pair);
     } else if (aggregateOf(pair, targets)) {
       ofAggregate.push(pair);
+    } else if (polymorphicOf(pair, targets)) {
+      polymorphic.push(pair);
+    } else if (recordPageOfPair(pair)) {
+      recordPage.push(pair);
     } else if (
       APEX_TYPES.has(typeOf(pair.from)) &&
       typeOf(pair.to) === 'CustomObject' &&
@@ -758,6 +816,8 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     throughLookup: throughLookup.sort(byPair),
     byApplication: byApplication.sort(byPair),
     ofAggregate: ofAggregate.sort(byPair),
+    polymorphic: polymorphic.sort(byPair),
+    recordPage: recordPage.sort(byPair),
     notFollowed: notFollowed.sort(byPair),
     onlyOrgLens: onlyOrgLens.sort(byPair),
     notReported: [...reasons].sort(([a], [b]) => compare(a, b)).map(([reason, pairs]) => ({ reason, pairs })),
