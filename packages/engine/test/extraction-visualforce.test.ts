@@ -353,11 +353,9 @@ describe('the analysis of a Visualforce page', () => {
     source.page('One', '(hidden)\n');
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expect(said(analysis)).toEqual([]);
-    expect(warned(analysis)).toEqual([
-      'CODE_HIDDEN One.page:undefined:undefined Salesforce hides the code of a Visualforce page of a managed package. The Visualforce page is not analysed, so what it refers to is not known.',
-    ]);
+    expect(codes(analysis.issues)).toEqual(['warning CODE_HIDDEN']);
     expect(analysis.issues[0]?.message).toBe(
-      'pages/One.page holds "(hidden)" in the place of its text: Salesforce hides the code of a Visualforce page of a managed package. The Visualforce page is not analysed, so what it refers to is not known.',
+      'pages/One.page holds "(hidden)" in the place of its text, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Visualforce page is not analysed, so what it refers to is not known.',
     );
     expect(analysis.issues[0]?.severity).toBe('warning');
     expect(analysis.components.find((one) => one.key === key('ApexPage', 'One'))?.attrs).toBeNull();

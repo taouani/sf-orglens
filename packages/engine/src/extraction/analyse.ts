@@ -31,7 +31,7 @@ import {
 import type { Reference, ReferenceOrigin } from '../core/references.ts';
 import type { ObjectDescription } from '../sources/describe.ts';
 import type { ResolvedComponent } from '../sources/resolve.ts';
-import { byCodeUnit, type SourceTree } from '../sources/tree.ts';
+import { byCodeUnit, pathDetails, type SourceTree } from '../sources/tree.ts';
 import { cut, type AnalysedComponent, type AnalysisIssue, type OriginWork, type TextWork } from './analysed.ts';
 import {
   buildApexTypes,
@@ -866,17 +866,20 @@ export function analyseSource(
       const others = hidden.length - 1;
       const which =
         others === 0 ? `${first} holds` : `${first} and ${String(others)} file${others === 1 ? '' : 's'} more hold`;
-      // The component is analysed where a file of its JavaScript or its markup was read, as the coverage counts it.
+      // The component is analysed where a file of its JavaScript or its markup was read, as the coverage counts it. Of
+      // one whose file of metadata alone is read, only the data sources of its properties are known.
       const known = readings.some(({ origin }) => origin !== 'parser:xml')
         ? `What ${others === 0 ? 'it names' : 'they name'} is not known, so what the ${what} refers to is known only in part.`
-        : `The ${what} is not analysed, so what it refers to is not known.`;
+        : readings.length > 0
+          ? `The ${what} is not analysed: only the data sources of its file of metadata are read, so what it refers to is known only in part.`
+          : `The ${what} is not analysed, so what it refers to is not known.`;
       issues.push({
         severity: 'warning',
         code: 'CODE_HIDDEN',
-        message: `${which} "${HIDDEN}" in the place of ${others === 0 ? 'its text' : 'their texts'}: Salesforce hides the code of ${what.startsWith('A') ? 'an' : 'a'} ${what} of a managed package. ${known}`,
+        message: `${which} "${HIDDEN}" in the place of ${others === 0 ? 'its text' : 'their texts'}, as Salesforce hands out a file of a component of a managed package whose content it does not show. ${known}`,
         componentKey: key,
-        // The first file, as an issue of one file names it, and all of them, as an issue of several files names them.
-        details: { path: first, count: hidden.length, paths: hidden.slice(0, 50) },
+        // The first file, as an issue of one file names it, and the files, as an issue of several files names them.
+        details: { path: first, ...pathDetails(hidden) },
       });
     }
     return readings;

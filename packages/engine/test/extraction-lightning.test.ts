@@ -410,7 +410,7 @@ describe('the analysis of a Lightning web component', () => {
       paths: [`${folder}/card.html`, `${folder}/card.js`, `${folder}/card.js-meta.xml`],
     });
     expect(issue?.message).toBe(
-      `${folder}/card.html and 2 files more hold "(hidden)" in the place of their texts: Salesforce hides the code of a Lightning web component of a managed package. The Lightning web component is not analysed, so what it refers to is not known.`,
+      `${folder}/card.html and 2 files more hold "(hidden)" in the place of their texts, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Lightning web component is not analysed, so what it refers to is not known.`,
     );
     // The component keeps its row, and has no attributes: the cross-check does not compare its rows.
     const card = analysis.components.find((one) => one.key === key('LightningComponentBundle', 'card'));
@@ -439,10 +439,48 @@ describe('the analysis of a Lightning web component', () => {
       `warning CODE_HIDDEN ${folder}/card.js-meta.xml`,
     ]);
     expect(analysis.issues[0]?.message).toBe(
-      `${folder}/card.js-meta.xml holds "(hidden)" in the place of its text: Salesforce hides the code of a Lightning web component of a managed package. What it names is not known, so what the Lightning web component refers to is known only in part.`,
+      `${folder}/card.js-meta.xml holds "(hidden)" in the place of its text, as Salesforce hands out a file of a component of a managed package whose content it does not show. What it names is not known, so what the Lightning web component refers to is known only in part.`,
     );
     expect(analysis.components.find((one) => one.key === key('LightningComponentBundle', 'card'))?.attrs).toEqual({});
     expect(analysis.work.find((one) => one.origin === 'parser:xml')?.failedFiles).toBe(0);
+  });
+
+  it('keeps the data sources of a file of metadata it reads where every other file holds (hidden)', () => {
+    const source = project();
+    const folder = source.bundle('card', {
+      'card.js': '(hidden)',
+      'card.js-meta.xml': xml(
+        'LightningComponentBundle',
+        '<targetConfigs>',
+        '    <targetConfig targets="lightning__RecordPage">',
+        '        <property name="one" type="String" datasource="apex://Ctrl" />',
+        '    </targetConfig>',
+        '</targetConfigs>',
+      ),
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis)).toEqual(['5:67 references ApexClass:ctrl [Ctrl] confirmed resolved datasource']);
+    expect(analysis.issues.map((one) => one.message)).toEqual([
+      `${folder}/card.js holds "(hidden)" in the place of its text, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Lightning web component is not analysed: only the data sources of its file of metadata are read, so what it refers to is known only in part.`,
+    ]);
+    // The file of metadata alone does not make the component analysed, as before (decision record 0183).
+    expect(analysis.components.find((one) => one.key === key('LightningComponentBundle', 'card'))?.attrs).toBeNull();
+  });
+
+  it('counts every file that holds (hidden) and names the first 50, as an issue about several files does', () => {
+    const source = project();
+    const files: Record<string, string> = {};
+    for (let index = 0; index < 51; index += 1) files[`part${String(index).padStart(2, '0')}.js`] = '(hidden)';
+    const folder = source.bundle('card', files);
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    const [issue] = analysis.issues;
+    expect(analysis.issues).toHaveLength(1);
+    expect(issue?.details?.['path']).toBe(`${folder}/part00.js`);
+    expect(issue?.details?.['count']).toBe(51);
+    const paths = issue?.details?.['paths'];
+    expect(Array.isArray(paths) ? paths.length : null).toBe(50);
+    expect(Array.isArray(paths) ? paths[49] : null).toBe(`${folder}/part49.js`);
+    expect(issue?.message.startsWith(`${folder}/part00.js and 50 files more hold "(hidden)"`)).toBe(true);
   });
 
   it('reads a file that holds more than (hidden) as before', () => {

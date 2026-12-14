@@ -5,6 +5,8 @@
 - Decisions: none (work package 3 of the plan of the correctness gate says that what the two codebases miss is read or
   named by a reason, and the choices below are the author's, which the maintainer can strike)
 - Changes: none
+- Changed by: [0189](0189-a-hidden-file-of-a-lightning-component-is-not-read.md), in point 2, as a choice of its
+  author: a file of metadata that holds only `(hidden)` is not read, with the warning `CODE_HIDDEN`, and is no error
 
 ## Context
 

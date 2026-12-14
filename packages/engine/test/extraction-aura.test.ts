@@ -697,18 +697,29 @@ describe('the analysis of an Aura component', () => {
     const source = project();
     const folder = source.aura('panel', {
       'panel.cmp': '<aura:component controller="Ctrl"/>\n',
-      'panelController.js': '(hidden)',
+      // After a byte order mark, and with white space around it, as a file can be written.
+      'panelController.js': '\uFEFF(hidden)\r\n',
       'panelHelper.js': '  (hidden)  \n',
     });
     source.aura('other', { 'other.cmp': '(hidden)', 'otherController.js': '(hidden)' });
+    // Where the markup is hidden, the controller it names is not known, so a string of the JavaScript calls nothing.
+    source.aura('alone', {
+      'alone.cmp': '(hidden)',
+      'aloneController.js': "({ a: function (c) { c.get('c.one'); } })\n",
+    });
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expect(said(analysis)).toEqual(['panel.cmp:1:29 references ApexClass:ctrl [Ctrl] confirmed resolved attribute']);
-    expect(codes(analysis.issues)).toEqual(['warning CODE_HIDDEN', 'warning CODE_HIDDEN']);
+    expect(codes(analysis.issues)).toEqual(['warning CODE_HIDDEN', 'warning CODE_HIDDEN', 'warning CODE_HIDDEN']);
     expect(analysis.issues.map((one) => [one.componentKey, one.details, one.message])).toEqual([
+      [
+        key('AuraDefinitionBundle', 'alone'),
+        { path: 'aura/alone/alone.cmp', count: 1, paths: ['aura/alone/alone.cmp'] },
+        'aura/alone/alone.cmp holds "(hidden)" in the place of its text, as Salesforce hands out a file of a component of a managed package whose content it does not show. What it names is not known, so what the Aura component refers to is known only in part.',
+      ],
       [
         key('AuraDefinitionBundle', 'other'),
         { path: 'aura/other/other.cmp', count: 2, paths: ['aura/other/other.cmp', 'aura/other/otherController.js'] },
-        'aura/other/other.cmp and 1 file more hold "(hidden)" in the place of their texts: Salesforce hides the code of an Aura component of a managed package. The Aura component is not analysed, so what it refers to is not known.',
+        'aura/other/other.cmp and 1 file more hold "(hidden)" in the place of their texts, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Aura component is not analysed, so what it refers to is not known.',
       ],
       [
         key('AuraDefinitionBundle', 'panel'),
@@ -717,12 +728,13 @@ describe('the analysis of an Aura component', () => {
           count: 2,
           paths: [`${folder}/panelController.js`, `${folder}/panelHelper.js`],
         },
-        `${folder}/panelController.js and 1 file more hold "(hidden)" in the place of their texts: Salesforce hides the code of an Aura component of a managed package. What they name is not known, so what the Aura component refers to is known only in part.`,
+        `${folder}/panelController.js and 1 file more hold "(hidden)" in the place of their texts, as Salesforce hands out a file of a component of a managed package whose content it does not show. What they name is not known, so what the Aura component refers to is known only in part.`,
       ],
     ]);
     expect(analysis.components.find((one) => one.key === key('AuraDefinitionBundle', 'other'))?.attrs).toBeNull();
+    expect(analysis.components.find((one) => one.key === key('AuraDefinitionBundle', 'alone'))?.attrs).toEqual({});
     expect(analysis.work.slice(4)).toEqual([
-      { origin: 'parser:javascript', components: 0, failedFiles: 0 },
+      { origin: 'parser:javascript', components: 1, failedFiles: 0 },
       { origin: 'parser:markup', components: 1, failedFiles: 0 },
     ]);
   });

@@ -284,9 +284,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   read. The type is in `analysis.readInPart`, not in `analysis.types`, and its rows of the Dependency API are compared.
   A bundle or a page of which a reader read a file has the attributes `{}`, which tells the cross-check that it was read
   (decision record 0100). A file of a Lightning web component, an Aura component or a page that a reader would read, the
-  file of metadata too, and that holds only `(hidden)`, as Salesforce hands out the file of metadata of a Lightning web
-  component of a managed package, is not read, with one warning `CODE_HIDDEN` of the component (`holdsOnlyHidden`,
-  decision record 0189).
+  file of metadata too, and that holds only `(hidden)`, as the test org handed out the files of metadata of Lightning
+  web components that are most likely of a managed package, is not read, with one warning `CODE_HIDDEN` of the
+  component (`holdsOnlyHidden`, decision record 0189).
 - An Aura component is read by `extraction/aura.ts` (decision record 0095), with the same two readers and origins:
   `markup.ts` also gives the texts between the tags, and `javascript.ts` the strings of a file (`readStrings`). The
   markup (`.cmp`, `.app`, `.evt`, `.intf`, `.design`) refers to the Apex class of `controller`, to the component it

@@ -88,15 +88,16 @@ behind a relationship are 4 new warnings. The log prints only totals, and they a
 that is not built like one, which could offset each other `[unverified]`.
 
 Run 76, at `a7c3755`, is the first with the model of the standard objects. Between run 73 and it the engine gained
-records 0186 to 0188, which add the model, and newer Salesforce libraries (pull request 254). Every number of the
-table above is as in run 73, with the reading of nebula-logger whole, but the times and three more `[run 76]`. The 4 pairs of nebula-logger that run 73 counted apart behind a
-relationship that was not followed, from classes to `EntityDefinition` and `LoginHistory`, are now references to a part
-of the object Salesforce names, 14 where run 73 had 10, and none is counted apart. The analyses have 44 and 90 warnings,
-where they had 64 and 247, and still no error. The log prints only totals: that the model follows the relationships it
-holds where the warnings said that nothing did is `[my reading]`. So with the model the cross-checks of the two
-codebases miss nothing more than before, as pass mark 7 of the plan asks of the step `codebases`. The deploy of
-nebula-logger took 436 seconds, where it took 87 to 171 before, with the same components and the same numbers. Salesforce
-made the deploy, and the log does not say why it took longer.
+records 0186 to 0188, which add the model, and newer Salesforce libraries (pull request 254). Every number of the table
+above is as in run 73, with the reading of nebula-logger whole, but the times and three numbers `[run 76]`: the
+references to a part of the object of nebula-logger, the pairs counted apart behind a relationship that was not
+followed, and the warnings. The 4 pairs of nebula-logger that run 73 counted apart, from classes to `EntityDefinition`
+and `LoginHistory`, are now references to a part of the object Salesforce names, 14 where run 73 had 10, and none is
+counted apart. The analyses have 44 and 90 warnings, where they had 64 and 247, and still no error. The log prints only
+totals: that the model follows the relationships it holds where the warnings said that nothing did is `[my reading]`. So
+with the model the cross-checks of the two codebases miss nothing more than before, as pass mark 7 of the plan asks of
+the step `codebases`. The deploy of nebula-logger took 436 seconds, where it took 87 to 171 before, with the same
+components and the same numbers. Salesforce made the deploy, and the log does not say why it took longer.
 
 ## 4. What run 69 missed
 

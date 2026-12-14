@@ -49,16 +49,21 @@ The statements below are choices of the author of this record. The maintainer ca
    component. A file that is not read in any case, such as a style sheet, a file below `__tests__` or the file
    `-meta.xml` of an Aura component or a page, is not looked at and not counted.
 3. **One warning for each component, of a code of its own**: `CODE_HIDDEN`, with the component, the first such file in
-   `details.path`, as an issue of one file names it, and the number and the paths of all of them in `details.count` and
-   `details.paths`, as an issue of several files names them. It is not `APEX_NO_CODE`, whose text says a class or a
-   trigger, and which a reader of the JSON output may take to mean Apex. It is not `FILE_NOT_READ` either, which says
-   that a reader read a file up to something that is not closed.
+   `details.path`, as an issue of one file names it, and their number in `details.count` and at most the first 50 of
+   them in `details.paths`, as an issue of several files names them (`pathDetails` of `sources/tree.ts`). It is not
+   `APEX_NO_CODE`, whose text says a class or a trigger, and which a reader of the JSON output may take to mean Apex. It
+   is not `FILE_NOT_READ` either, which says that a reader read a file up to something that is not closed. Its message
+   says that Salesforce hands out so a file of a component of a managed package whose content it does not show, and
+   does not say that the component is of one: that is known of a class, and of these types only as far as run 77 shows.
 4. **A component of which no file of its JavaScript or its markup is read is not analysed**, as a class without code: it
    has no attributes, the coverage of `parser:javascript` and `parser:markup` does not count it, and the cross-check
    counts each row from it in `rowsNotHeld` without comparing it (record
-   [0100](0100-the-cross-check-compares-apex-components-and-pages.md)). A component of which some are read is analysed from them
-   as before, and the warning says that what the others name is not known. That was already so for a bundle whose file
-   of metadata alone is read.
+   [0100](0100-the-cross-check-compares-apex-components-and-pages.md)). That was already so for a bundle whose file of
+   metadata alone is read: the data sources of that file are kept as references all the same, and the warning says that
+   only they are read. A component of which some files of its JavaScript or its markup are read is analysed from them as
+   before, and the warning says that what the others name is not known. Where the markup of an Aura component is
+   hidden, the controller it names is not known, so a string `c.name` of its JavaScript calls nothing, and a pair the
+   Dependency API reports from it is missed, which for a type read in part is a warning.
 5. **A hidden file is no file that failed**: it is not counted in `failedFiles`, and it does not set `mayMiss`, which
    exit code `5` follows, as a class without code does not. A warning makes no analysis incomplete.
 6. **The warning bears on an answer as `APEX_NO_CODE` does** (record
@@ -66,9 +71,9 @@ The statements below are choices of the author of this record. The maintainer ca
    where the component is not of the start, and on an answer about what a component refers to where the walk holds it.
    The three types stay among the types an answer reads in part (record
    [0101](0101-the-answers-read-apex-and-components-and-pages-in-part.md)).
-7. **The step "read" counts the files.** It shows `details.count` of an issue as the number of files of its line, so
-   that the next run shows how many files of the 7 components hold `(hidden)`: 7 for the files of metadata alone, more
-   where their JavaScript or their templates hold it too. It names none of them.
+7. **The step "read" counts the files.** It already shows `details.count` of the issues of a code as a number of
+   components, files or remarks, so the next run shows how many files of the 7 components hold `(hidden)`: 7 for the
+   files of metadata alone, more where their JavaScript or their templates hold it too. It names none of them.
 
 ## Consequences
 
@@ -81,6 +86,7 @@ The statements below are choices of the author of this record. The maintainer ca
 - Not done: what such a component refers to is not read from anything else. The rows of the Dependency API from it, if
   the org gives any, stay no references (record [0034](0034-dependency-api-is-the-cross-check.md)).
 - `extraction-lightning.test.ts`, `extraction-aura.test.ts` and `extraction-visualforce.test.ts` hold the warning, its
-  details and what is counted. The end-to-end test of the step "read" in `live-org-tools.test.ts` now writes a file of
-  metadata that is not closed for the lines of what the analysis could not read as XML, and one that holds `(hidden)`
-  for the warning.
+  details, the first 50 paths, a byte order mark and white space around the text, the data sources of a file of metadata
+  that is read, the markup of an Aura component that is hidden, and what is counted. The end-to-end test of the step
+  "read" in `live-org-tools.test.ts` now writes a file of metadata that is not closed for the lines of what the analysis
+  could not read as XML, and one that holds `(hidden)` for the warning.
