@@ -920,7 +920,9 @@ There is one line for each origin of references that this version analyses. `COM
 the analyser looked at: for `parser:formula`, those with a formula or a default value, for `parser:flow`, the
 flows and their elements, for `parser:apex`, the classes and triggers and their members, and for
 `parser:javascript` and `parser:markup`, the Lightning web components and the Aura components whose JavaScript or
-markup was read, and for `parser:markup` also the Visualforce pages. A
+markup was read, for `parser:javascript` also the Lightning web components of which a style sheet was read (decision
+record [0194](adr/0194-a-style-sheet-of-a-lightning-web-component-imports-another.md)), and for `parser:markup` also
+the Visualforce pages. A
 formula of a flow is counted for `parser:formula`. The file of metadata of a Lightning web component is read for the
 data sources of its properties (decision record [0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md))
 and the objects of its targets (decision record
@@ -934,7 +936,8 @@ counted. `PATHS NOT FOLLOWED` are the paths of names that could not be walked to
 are the files the analyser tried to read and could not: for `parser:formula`, the files with a formula that
 was not read as a whole, whose names are recorded as `probable`, for `parser:flow`, the files of flows, for
 `parser:apex`, the files of classes and triggers that do not parse or could not be read, and for `parser:javascript`
-and `parser:markup`, the files of JavaScript and of markup that were not read as a whole or could not be read.
+and `parser:markup`, the files of JavaScript, of style sheets of Lightning web components and of markup that were not
+read as a whole or could not be read.
 The number of components includes the parts found inside files, and the objects that are only named.
 
 Of a class or a trigger, this version reads its members and the types they use: a class it extends, an interface it
@@ -992,22 +995,26 @@ them, with the version of the API that the file of each class and trigger is sav
 `apiVersion` of the class or the trigger (decision record
 [0131](adr/0131-the-answer-about-access.md)).
 
-Of a Lightning web component, this version reads what its JavaScript imports and what its templates hold (decision
-record [0094](adr/0094-lightning-web-components.md)), with the origins `parser:javascript` and `parser:markup`. An
-import of an Apex method calls the method, an import of an object, of a field, also across relationships, of a label,
-of a custom permission, of a static resource, of a message channel and of an asset file refers to it, and an import of
-another component of the project (`c/name`) refers to that component, each with the `via` `import`. The import of a
-message channel writes `__c` after its name, as `@salesforce/messageChannel/Name__c`, and refers to the channel `Name`
-(decision record [0191](adr/0191-a-lightning-web-component-names-channels-assets-and-objects.md)). Of its file of
-metadata, only the data source of a property and the objects of the targets are read: `datasource="apex://Name"` refers
-to the Apex class that gives the values of the property, with the origin `parser:xml` and the `via` `datasource`
-(decision record [0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md)), and an object that a target
-names in `objects` refers to the object, with the origin `parser:xml` and the `via` `target`. A tag of a component of the project (`<c-name>`) refers to it, with the `via`
-`tag`. The literal object of a base component (`object-api-name`) and the literal field of an input or an output
-field (`field-name`) refer to the object and to the field of the object of the form around it, `probable`, with the
-`via` `attribute`. An expression in braces is not read. A file below a folder `__tests__` of the bundle is not read. A module or a
-tag of a form that is not known here is the warning `NAME_NOT_READ`. An answer names `LightningComponentBundle` among
-the types read in part, where what it does not read of them can name what the answer is about.
+Of a Lightning web component, this version reads what its JavaScript and its style sheets import and what its templates
+hold (decision record [0094](adr/0094-lightning-web-components.md)), with the origins `parser:javascript` and
+`parser:markup`. An import of an Apex method calls the method, an import of an object, of a field, also across
+relationships, of a label, of a custom permission, of a static resource, of a message channel and of an asset file
+refers to it, and an import of another component of the project (`c/name`) refers to that component, each with the `via`
+`import`. Of a style sheet, only what it imports is read: `@import 'c/name'` refers to the component `name`, with the
+origin `parser:javascript` and the `via` `import`, as an import of its module does (decision record
+[0194](adr/0194-a-style-sheet-of-a-lightning-web-component-imports-another.md)). The import of a message channel writes
+`__c` after its name, as `@salesforce/messageChannel/Name__c`, and refers to the channel `Name` (decision record
+[0191](adr/0191-a-lightning-web-component-names-channels-assets-and-objects.md)). Of its file of metadata, only the data
+source of a property and the objects of the targets are read: `datasource="apex://Name"` refers to the Apex class that
+gives the values of the property, with the origin `parser:xml` and the `via` `datasource` (decision record
+[0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md)), and an object that a target names in `objects`
+refers to the object, with the origin `parser:xml` and the `via` `target`. A tag of a component of the project
+(`<c-name>`) refers to it, with the `via` `tag`. The literal object of a base component (`object-api-name`) and the
+literal field of an input or an output field (`field-name`) refer to the object and to the field of the object of the
+form around it, `probable`, with the `via` `attribute`. An expression in braces is not read. A file below a folder
+`__tests__` of the bundle is not read. A module or a tag of a form that is not known here is the warning
+`NAME_NOT_READ`. An answer names `LightningComponentBundle` among the types read in part, where what it does not read of
+them can name what the answer is about.
 
 Of an Aura component, this version reads the markup and the strings of the JavaScript (decision record
 [0095](adr/0095-aura-components.md)), with the same two origins. The markup refers to the Apex controller it names

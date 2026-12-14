@@ -62,6 +62,7 @@ import {
   apexMethodsOf,
   readLightningMeta,
   readLightningScript,
+  readLightningStyle,
   readLightningTemplate,
   resolveApexImports,
   type BundleFileReading,
@@ -148,6 +149,7 @@ const MARKUP_READERS = {
     files: /\.html$/,
     read: readLightningTemplate,
     script: readLightningScript,
+    style: readLightningStyle,
     meta: readLightningMeta,
   },
   AuraDefinitionBundle: {
@@ -155,9 +157,10 @@ const MARKUP_READERS = {
     files: /\.(?:cmp|app|evt|intf|design)$/,
     read: readAuraMarkup,
     script: readAuraScript,
+    style: null,
     meta: null,
   },
-  ApexPage: { what: 'Visualforce page', files: /\.page$/, read: readPage, script: null, meta: null },
+  ApexPage: { what: 'Visualforce page', files: /\.page$/, read: readPage, script: null, style: null, meta: null },
 } as const;
 
 /** Whether a type is one whose files are markup and JavaScript. */
@@ -816,7 +819,14 @@ export function analyseSource(
     type: keyof typeof MARKUP_READERS,
     contents: readonly { readonly file: string; readonly bytes: Uint8Array | null }[],
   ): NonNullable<Entry['bundle']> => {
-    const { what, files, read: readMarkupOf, script: readScriptOf, meta: readMetaOf } = MARKUP_READERS[type];
+    const {
+      what,
+      files,
+      read: readMarkupOf,
+      script: readScriptOf,
+      style: readStyleOf,
+      meta: readMetaOf,
+    } = MARKUP_READERS[type];
     // The folder of a Lightning web component is that of its file of metadata. No other type holds a folder.
     const meta = contents.find(({ file }) => file.endsWith('.js-meta.xml'))?.file ?? '';
     const folder = meta.slice(0, meta.lastIndexOf('/') + 1);
@@ -838,8 +848,10 @@ export function analyseSource(
           return [];
         }
       }
-      const script = file.endsWith('.js');
-      const read = script ? readScriptOf : files.test(file) ? readMarkupOf : null;
+      // A style sheet is read with the origin of the JavaScript, and counts as a module does (decision record 0194).
+      const style = readStyleOf !== null && file.endsWith('.css');
+      const script = style || file.endsWith('.js');
+      const read = style ? readStyleOf : script ? readScriptOf : files.test(file) ? readMarkupOf : null;
       const within = file.startsWith(folder) ? file.slice(folder.length) : file;
       const ofTests = type === 'LightningComponentBundle' && within.split('/').includes('__tests__');
       if (read === null || ofTests) return [];
