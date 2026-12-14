@@ -1336,6 +1336,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
     const member = (of: ComponentKey, name: string): ComponentKey => `${of}#method:${name}()` as ComponentKey;
     const code = (from: ComponentKey, to: ComponentKey, via: string, kind: Reference['kind'] = 'reads'): Reference =>
       reference(from, to, { kind, origin: 'parser:apex', attrs: { via } });
+    /** A read of a query in brackets that gives rows of `AggregateResult`, whose object stands at `query`. */
+    const aggregated = (from: ComponentKey, to: ComponentKey, query = '3:20'): Reference =>
+      reference(from, to, { kind: 'reads', origin: 'parser:apex', attrs: { via: 'soql', aggregate: query } });
     const markup = (from: ComponentKey, to: ComponentKey, via: string): Reference =>
       reference(from, to, { kind: 'references', origin: 'parser:markup', attrs: { via } });
     const compare = (rows: readonly DependencyRow[], components: readonly AnalysedComponent[]) =>
@@ -1791,9 +1794,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       const PAYMENT_TOTAL = key('CustomField', 'Payment__c.Total__c');
       // `SELECT Invoice__r.Amount__c, COUNT(Id) FROM Payment__c GROUP BY Invoice__r.Amount__c`: Salesforce reports the
       // amount of the payment too, which the query does not name, as run 58 of "Live org" showed of the fixture class
-      // `InvoiceLineTally`.
+      // `InvoiceLineTally`. Each name of the query holds the place of its object (decision record 0201).
       const sums = member(SERVICE, 'sums');
-      const query = [code(sums, PAYMENT, 'soql'), code(sums, PAYMENT_INVOICE, 'soql'), code(sums, AMOUNT, 'soql')];
+      const query = [aggregated(sums, PAYMENT), aggregated(sums, PAYMENT_INVOICE), aggregated(sums, AMOUNT)];
       // The file of the lookup of the payment says that it leads to the invoice.
       const lookup = (to: ComponentKey = INVOICE): AnalysedComponent =>
         component(PAYMENT_INVOICE, { type: 'Lookup' }, [defined(PAYMENT_INVOICE, to, 'lookup')]);
@@ -1825,9 +1828,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         ],
         [
           component(TRIGGER, {}, [
-            code(TRIGGER, PAYMENT, 'soql'),
-            code(TRIGGER, PAYMENT_INVOICE, 'soql'),
-            code(TRIGGER, AMOUNT, 'soql'),
+            aggregated(TRIGGER, PAYMENT),
+            aggregated(TRIGGER, PAYMENT_INVOICE),
+            aggregated(TRIGGER, AMOUNT),
           ]),
           lookup(),
         ],
@@ -1840,18 +1843,19 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         field: AnalysedComponent = lookup(),
       ): readonly object[] => compare(rowsOf, [component(SERVICE, {}), component(sums, {}, references), field]).missed;
       const amountOfPayment = [{ from: SERVICE, to: PAYMENT_AMOUNT }];
-      // Where Salesforce reports no pair to `AggregateResult`, the code does not name the type of the rows of a query
-      // with an aggregate function.
-      expect(missed(rows.slice(1), query)).toEqual(amountOfPayment);
+      // The pair to `AggregateResult` is not enough: a query of records reads no field of the kind (decision record
+      // 0201).
+      const records = [code(sums, PAYMENT, 'soql'), code(sums, PAYMENT_INVOICE, 'soql'), code(sums, AMOUNT, 'soql')];
+      expect(missed(rows, records)).toEqual(amountOfPayment);
       // Where the analysis does not read the object in a query, or the field of the same name not in a query.
       expect(missed(rows, [code(sums, PAYMENT, 'declaration', 'uses-type'), ...query.slice(1)])).toEqual(
         amountOfPayment,
       );
       expect(missed(rows, [...query.slice(0, 2), code(sums, AMOUNT, 'field')])).toEqual(amountOfPayment);
-      // Where the code reads the field of the same name in a query of its own object, and no lookup of the payment,
-      // as `SELECT COUNT(Id) FROM Payment__c` beside `SELECT Amount__c FROM Invoice__c`.
+      // Where the query reads the field of the same name through no lookup field of the payment that the analysis has,
+      // as through a standard relationship (point 3).
       const withoutLookup = rows.filter(({ to }) => to.type !== 'CustomField' || to.name !== 'Invoice');
-      expect(missed(withoutLookup, [code(sums, PAYMENT, 'soql'), code(sums, AMOUNT, 'soql')])).toEqual(amountOfPayment);
+      expect(missed(withoutLookup, [aggregated(sums, PAYMENT), aggregated(sums, AMOUNT)])).toEqual(amountOfPayment);
       // Where the lookup it reads leads to another object than that of the field of the same name.
       expect(missed(rows, query, lookup(ACCOUNT))).toEqual(amountOfPayment);
       // A field of the object of another name than any field the query reads.
@@ -1866,9 +1870,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         ],
         [
           component(SUMMARY, {}, [
-            code(SUMMARY, PAYMENT, 'soql'),
-            code(SUMMARY, PAYMENT_INVOICE, 'soql'),
-            code(SUMMARY, AMOUNT, 'soql'),
+            aggregated(SUMMARY, PAYMENT),
+            aggregated(SUMMARY, PAYMENT_INVOICE),
+            aggregated(SUMMARY, AMOUNT),
           ]),
           lookup(),
         ],
@@ -1876,19 +1880,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       expect(bundle).toMatchObject({ ofAggregate: [], missed: [{ from: SUMMARY, to: PAYMENT_AMOUNT }] });
     });
 
-    it('counts apart such a field without a pair to AggregateResult where a query of the object gives its rows (decision record 0201)', () => {
+    it('counts apart such a field where one query in brackets that gives rows of AggregateResult reads all three (decision record 0201)', () => {
       const PAYMENT_INVOICE = key('CustomField', 'Payment__c.Invoice__c');
       const sums = member(SERVICE, 'sums');
-      /** `SELECT Invoice__r.Amount__c, COUNT(Id) FROM Payment__c GROUP BY Invoice__r.Amount__c`, or a query of records. */
-      const query = (aggregate: boolean, via = 'soql'): Reference[] => [
-        reference(sums, PAYMENT, {
-          kind: 'reads',
-          origin: 'parser:apex',
-          attrs: { via, ...(aggregate ? { aggregate } : {}) },
-        }),
-        code(sums, PAYMENT_INVOICE, 'soql'),
-        code(sums, AMOUNT, 'soql'),
-      ];
       const lookup = component(PAYMENT_INVOICE, { type: 'Lookup' }, [defined(PAYMENT_INVOICE, INVOICE, 'lookup')]);
       // Salesforce reports no pair to `AggregateResult`, as the org of work package 5 did for a class that names it.
       const rows = [
@@ -1897,28 +1891,44 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         end('CustomField', 'Invoice__c.Amount__c'),
         end('CustomField', 'Payment__c.Amount__c'),
       ].map((one) => row(end('ApexClass', 'InvoiceService'), one));
-      const compared = (references: readonly Reference[]) =>
-        compare(rows, [component(SERVICE, {}), component(sums, {}, references), lookup]);
-      expect(compared(query(true))).toMatchObject({
+      const compared = (references: readonly Reference[], rowsOf = rows) =>
+        compare(rowsOf, [component(SERVICE, {}), component(sums, {}, references), lookup]);
+      /** `SELECT Invoice__r.Amount__c, COUNT(Id) FROM Payment__c GROUP BY Invoice__r.Amount__c` at each place. */
+      const query = (object = '3:20', invoice = object, amount = object): Reference[] => [
+        aggregated(sums, PAYMENT, object),
+        aggregated(sums, PAYMENT_INVOICE, invoice),
+        aggregated(sums, AMOUNT, amount),
+      ];
+      expect(compared(query())).toMatchObject({
         pairs: 4,
         agreed: 3,
         noMetadata: [],
         ofAggregate: [{ from: SERVICE, to: PAYMENT_AMOUNT }],
         missed: [],
       });
-      expect(crossCheckIssues(compared(query(true)), TYPES)).toEqual([]);
+      expect(crossCheckIssues(compared(query()), TYPES)).toEqual([]);
+      // One query of the three among others: the object is read in two queries of aggregates.
+      expect(compared([...query('5:20'), aggregated(sums, PAYMENT)]).ofAggregate).toEqual([
+        { from: SERVICE, to: PAYMENT_AMOUNT },
+      ]);
       const amountOfPayment = [{ from: SERVICE, to: PAYMENT_AMOUNT }];
-      // A query of records says nothing of the kind.
-      expect(compared(query(false)).missed).toEqual(amountOfPayment);
-      // Nor does a query of a text of aggregates, where the object is read in no query in brackets.
-      expect(compared(query(true, 'text')).missed).toEqual(amountOfPayment);
-      // A query of aggregates of another object than that of the field does not say it either.
-      expect(
-        compared([
-          ...query(false),
-          reference(sums, INVOICE, { kind: 'reads', origin: 'parser:apex', attrs: { via: 'soql', aggregate: true } }),
-        ]).missed,
-      ).toEqual(amountOfPayment);
+      // Not where the three are of two queries, as `SELECT Invoice__c, COUNT(Id) FROM Payment__c GROUP BY Invoice__c`
+      // beside `SELECT Invoice__r.Amount__c FROM Payment__c GROUP BY Invoice__r.Amount__c`, or beside a query of
+      // records, also where Salesforce reports a pair to `AggregateResult`.
+      expect(compared(query('3:20', '3:20', '5:20')).missed).toEqual(amountOfPayment);
+      expect(compared(query('3:20', '5:20', '5:20')).missed).toEqual(amountOfPayment);
+      const records = [...query().slice(0, 2), code(sums, AMOUNT, 'soql')];
+      expect(compared(records).missed).toEqual(amountOfPayment);
+      const withAggregate = [...rows, row(end('ApexClass', 'InvoiceService'), end('CustomObject', 'AggregateResult'))];
+      expect(compared(records, withAggregate).missed).toEqual(amountOfPayment);
+      // Not where a query of records of the object stands beside a query of aggregates of another object.
+      const ofInvoice = [code(sums, PAYMENT, 'soql'), ...query().slice(1), aggregated(sums, INVOICE)];
+      expect(compared(ofInvoice).missed).toEqual(amountOfPayment);
+      // A mark counts only on a reference of a query in brackets, which the resolver gives no query of a text.
+      const text = (to: ComponentKey): Reference =>
+        reference(sums, to, { kind: 'reads', origin: 'parser:apex', attrs: { via: 'text', aggregate: '3:20' } });
+      expect(compared([text(PAYMENT), ...query().slice(1)]).missed).toEqual(amountOfPayment);
+      expect(compared([text(PAYMENT), text(PAYMENT_INVOICE), text(AMOUNT)]).missed).toEqual(amountOfPayment);
     });
 
     it('counts apart an object behind a relationship that a class or a trigger did not follow (decision record 0183)', () => {
