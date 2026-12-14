@@ -1157,6 +1157,157 @@ describe('small flows that are written here', () => {
     ]);
   });
 
+  it('read the rows a data table gives back in every place a flow names a resource, in any case of its names', () => {
+    const compared = (left: string, name: string): string[] =>
+      condition(
+        left,
+        '<operator>EqualTo</operator>',
+        '<rightValue>',
+        `    <stringValue>${name}</stringValue>`,
+        '</rightValue>',
+      );
+    const analysis = analysed(
+      [
+        ACTIVE,
+        ...ON_INVOICE,
+        ...group(
+          'screens',
+          'Hatch',
+          // A table in a column of a section, its component and its outputs written in other cases.
+          '<fields>',
+          '    <name>Latch</name>',
+          '    <fieldType>RegionContainer</fieldType>',
+          '    <fields>',
+          '        <name>Wicket</name>',
+          '        <fieldType>Region</fieldType>',
+          '        <fields>',
+          '            <name>Lamp</name>',
+          '            <dataTypeMappings>',
+          '                <typeName>T</typeName>',
+          '                <typeValue>Invoice__c</typeValue>',
+          '            </dataTypeMappings>',
+          '            <dataTypeMappings>',
+          '                <typeName>T</typeName>',
+          '                <typeValue>Invoice_Line__c</typeValue>',
+          '            </dataTypeMappings>',
+          '            <extensionName>flowRuntime:dataTable</extensionName>',
+          '            <fieldType>ComponentInstance</fieldType>',
+          '        </fields>',
+          '    </fields>',
+          '</fields>',
+          // A table whose type is no name, and one that gives an object to another type than `T`.
+          '<fields>',
+          '    <name>Shade</name>',
+          '    <dataTypeMappings>',
+          '        <typeName>T</typeName>',
+          '        <typeValue>%%%NAMESPACE%%%Thing__c</typeValue>',
+          '    </dataTypeMappings>',
+          '    <extensionName>flowruntime:datatable</extensionName>',
+          '</fields>',
+          '<fields>',
+          '    <name>Pewter</name>',
+          '    <dataTypeMappings>',
+          '        <typeName>U</typeName>',
+          '        <typeValue>Invoice__c</typeValue>',
+          '    </dataTypeMappings>',
+          '    <extensionName>flowruntime:datatable</extensionName>',
+          '</fields>',
+        ),
+        ...group(
+          'formulas',
+          'Glimmer',
+          '<dataType>Number</dataType>',
+          '<expression>{!LAMP.FirstSelectedRow.Amount__c} * 2</expression>',
+        ),
+        ...group(
+          'assignments',
+          'Shut',
+          '<assignmentItems>',
+          '    <assignToReference>Lamp.firstSelectedRow.Status__c</assignToReference>',
+          '    <operator>Assign</operator>',
+          '</assignmentItems>',
+        ),
+        ...group(
+          'collectionProcessors',
+          'Ajar',
+          '<collectionProcessorType>SortCollectionProcessor</collectionProcessorType>',
+          '<collectionReference>Lamp.selectedRows</collectionReference>',
+          '<sortOptions>',
+          '    <sortField>Amount__c</sortField>',
+          '    <sortOrder>Asc</sortOrder>',
+          '</sortOptions>',
+        ),
+        ...group(
+          'collectionProcessors',
+          'Sealed',
+          '<assignNextValueToReference>Hinged</assignNextValueToReference>',
+          '<collectionProcessorType>FilterCollectionProcessor</collectionProcessorType>',
+          '<collectionReference>lamp.SELECTEDROWS</collectionReference>',
+          ...condition('Hinged.Status__c'),
+        ),
+        ...group('recordDeletes', 'Bramble', '<inputReference>Lamp.selectedRows</inputReference>'),
+        ...group(
+          'decisions',
+          'Thicket',
+          '<rules>',
+          '    <name>Marrow</name>',
+          ...compared('Lamp.firstSelectedRow.RecordType.DeveloperName', 'Tender'),
+          ...condition('Lamp.firstSelectedRow.Owner:Queue.DeveloperName'),
+          ...condition('Shade.firstSelectedRow.Amount__c'),
+          ...condition('Pewter.firstSelectedRow.Amount__c'),
+          '</rules>',
+        ),
+        // A list of three names is no output of the table.
+        ...group('loops', 'Candle', '<collectionReference>Lamp.firstSelectedRow.Lines</collectionReference>'),
+        ...group(
+          'decisions',
+          'Lantern',
+          '<rules>',
+          '    <name>Taper</name>',
+          ...condition('Candle.Quantity__c'),
+          '</rules>',
+        ),
+      ],
+      (source) => {
+        const type = source.file('objects/Invoice__c/recordTypes/Tender.recordType-meta.xml', xml('RecordType'));
+        source.listed.push({ type: 'RecordType', fullName: 'Invoice__c.Tender', files: [type] });
+      },
+    );
+    expect(from(analysis, 'hatch')).toEqual([
+      '20:36 references CustomObject:invoice__c [Invoice__c] object confirmed',
+      '24:36 references CustomObject:invoice_line__c [Invoice_Line__c] object confirmed',
+      '43:28 references CustomObject:invoice__c [Invoice__c] object confirmed',
+    ]);
+    expect(from(analysis, 'glimmer')).toEqual([
+      '51:45 reads CustomField:invoice__c.amount__c [Amount__c] formula confirmed',
+    ]);
+    expect(from(analysis, 'shut')).toEqual([
+      '56:54 writes CustomField:invoice__c.status__c [Status__c] path confirmed',
+    ]);
+    expect(from(analysis, 'ajar')).toEqual(['65:24 reads CustomField:invoice__c.amount__c [Amount__c] sort confirmed']);
+    expect(from(analysis, 'sealed')).toEqual([
+      '75:40 reads CustomField:invoice__c.status__c [Status__c] path confirmed',
+    ]);
+    expect(from(analysis, 'bramble')).toEqual([
+      '80:30 references CustomObject:invoice__c [selectedRows] record delete confirmed',
+    ]);
+    expect(from(analysis, 'thicket')).toEqual([
+      '87:55 reads CustomField:invoice__c.recordtypeid [RecordType] path confirmed',
+      '87:66 reads CustomField:recordtype.developername [DeveloperName] path confirmed',
+      '90:30 references RecordType:invoice__c.tender [Tender] text probable',
+      '94:55 reads CustomField:invoice__c.ownerid [Owner] path confirmed',
+      '94:67 reads CustomField:group.developername [DeveloperName] path confirmed',
+    ]);
+    // A table whose type is no name, or that gives `T` no object, gives back records of no known object, and so does a
+    // list of three names.
+    expect(messages(analysis)).toEqual([
+      `${FILE}, line 35: the element "typeValue" holds "%%%NAMESPACE%%%Thing__c", which is not read as a name.`,
+      `${FILE}, line 97: it is not known which object "Shade" holds, so "firstSelectedRow.Amount__c" after it was not followed.`,
+      `${FILE}, line 100: it is not known which object "Pewter" holds, so "firstSelectedRow.Amount__c" after it was not followed.`,
+      `${FILE}, line 113: it is not known which object "Candle" holds, so "Quantity__c" after it was not followed.`,
+    ]);
+  });
+
   it('leave alone what names no field: an outcome, the next element, and a value that is no name', () => {
     const analysis = analysed([
       ACTIVE,

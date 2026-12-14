@@ -254,9 +254,15 @@ export function usesOfMergeField(
   if (start !== undefined) {
     if (rest.length === 0) return [];
     if (start.object !== null) return plain(start.object, rest);
+    const [variable, ...after] = rest;
+    // A record that a component of a screen gives back is read as any record of a known object.
+    const held =
+      variable !== undefined && PLAIN_NAME.test(variable.text)
+        ? start.holds?.get(variable.text.toLowerCase())
+        : undefined;
+    if (held !== undefined) return after.length === 0 ? [] : plain(held, after);
     // What stands after a name that holds no record gives no reference, as long as it is built like names.
     if (!rest.every((segment) => PLAIN_NAME.test(segment.text))) return null;
-    const [variable, ...after] = rest;
     if (start.action !== undefined && variable !== undefined) {
       const part = (segment: { text: string; from: number }): NamePart => ({ name: segment.text, from: segment.from });
       return [
@@ -269,8 +275,6 @@ export function usesOfMergeField(
         },
       ];
     }
-    const held = variable === undefined ? undefined : start.holds?.get(variable.text.toLowerCase());
-    if (held !== undefined) return after.length === 0 ? [] : plain(held, after);
     if (start.notKnown === undefined || (start.notKnown === 'outputs' && rest.length === 1)) return [];
     const parts = rest.map((segment): NamePart => ({ name: segment.text, from: segment.from }));
     const oneOf = start.oneOf === undefined ? {} : { oneOf: start.oneOf };
