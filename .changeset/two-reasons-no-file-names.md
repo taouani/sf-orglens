@@ -1,6 +1,6 @@
 ---
-'@sf-orglens/engine': minor
-'sf-orglens': minor
+'@sf-orglens/engine': patch
+'sf-orglens': patch
 ---
 
 The cross-check of a snapshot of an org counts two more kinds of pair apart, as no issue (decision record 0193). A pair
