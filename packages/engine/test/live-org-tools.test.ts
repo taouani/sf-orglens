@@ -68,11 +68,13 @@ import {
   namePlaces,
   objectKind,
   phaseLines,
+  notXmlLines,
   placeForm,
   readOrg,
   remarkForm,
   rowsByTypes,
   standardObjectLines,
+  textForm,
 } from './live/read-org.ts';
 import type { DependencyRow } from '../src/sources/dependency-api.ts';
 import { fixtureComponents, fixtureFiles } from './live/test-org.ts';
@@ -897,6 +899,69 @@ describe('the place of something that could not be read as metadata', () => {
     expect(placeForm(log, 'Takeover Plans/Budget.txt')).toBe(
       'a component of the type (not shown), with a name of the form a/a.a',
     );
+  });
+});
+
+describe('what the analysis could not read as XML', () => {
+  const bytes = (written: string): Uint8Array => new TextEncoder().encode(written);
+
+  it('says the form of a text, and nothing it holds', () => {
+    expect(textForm(null)).toBe('the snapshot holds no file at that path');
+    expect(textForm(bytes(''))).toBe('the file is empty');
+    expect(textForm(bytes(' \n'))).toBe('the file holds only white space (2 bytes, 2 lines)');
+    expect(textForm(bytes('(hidden)'))).toBe('the file holds only "(hidden)" (8 bytes, 1 line)');
+    expect(textForm(bytes('\uFEFF(hidden)\n'))).toBe(
+      'the file holds only "(hidden)", after a byte order mark (12 bytes, 2 lines)',
+    );
+    expect(textForm(bytes('<?xml version="1.0"?>\n<Hamper__c>'))).toBe(
+      'the file starts with the declaration of XML (33 bytes, 2 lines)',
+    );
+    expect(textForm(bytes('<Hamper__c>'))).toBe('the file starts with "<" (11 bytes, 1 line)');
+    expect(textForm(bytes('Hamper__c <b>'))).toBe(
+      'the file starts with a character that is not "<", and holds a "<" (13 bytes, 1 line)',
+    );
+    expect(textForm(bytes('export default Hamper__c;'))).toBe(
+      'the file starts with a character that is not "<", and holds no "<" (25 bytes, 1 line)',
+    );
+  });
+
+  it('counts each file by where it lies, where the reader stopped, why in everyday words and its form', () => {
+    const { log, text } = collected();
+    const files = new Map([
+      ['lwc/satchelCard/satchelCard.js-meta.xml', bytes('(hidden)')],
+      ['lwc/satchelCase/satchelCase.js-meta.xml', bytes('(hidden)')],
+      ['objects/Hamper__c/Hamper__c.object-meta.xml', bytes('<?xml version="1.0"?>\n<CustomObject>')],
+    ]);
+    const refusal = (path: string, said: string, line: number | null, column: number | null) => ({
+      code: 'XML_MALFORMED',
+      message: `${path}: ${said}`,
+      details: { path, line, column },
+    });
+    const lines = notXmlLines(
+      log,
+      [
+        refusal('lwc/satchelCard/satchelCard.js-meta.xml', 'Text stands before the first element.', 1, 1),
+        refusal('lwc/satchelCase/satchelCase.js-meta.xml', 'Text stands before the first element.', 1, 1),
+        refusal(
+          'objects/Hamper__c/Hamper__c.object-meta.xml',
+          'The file ends before the element "CustomObject" is closed.',
+          2,
+          15,
+        ),
+        refusal('lwc/satchelGone/satchelGone.js-meta.xml', 'The file has no element.', null, null),
+      ],
+      (path) => files.get(path) ?? null,
+      new Set(['CustomObject']),
+    );
+    expect(lines).toEqual([
+      'What the analysis could not read as XML:',
+      '- 2 times: XML_MALFORMED in lwc, 2 levels deep, a name that ends in .js-meta.xml, line 1, column 1. In everyday words: … before the … element. Its text: the file holds only "(hidden)" (8 bytes, 1 line).',
+      '- 1 time: XML_MALFORMED in lwc, 2 levels deep, a name that ends in .js-meta.xml, no line. In everyday words: The file has no element. Its text: the snapshot holds no file at that path.',
+      '- 1 time: XML_MALFORMED in objects, 2 levels deep, a name that ends in .object-meta.xml, line 2, column 15. In everyday words: The file … before the element … is …. Its text: the file starts with the declaration of XML (36 bytes, 2 lines).',
+    ]);
+    for (const line of lines) log.say(line);
+    expect(text()).not.toMatch(/satchel|Hamper/i);
+    expect(notXmlLines(log, [], () => null, new Set())).toEqual([]);
   });
 });
 

@@ -10,7 +10,9 @@
  * printed is counted from the database of that workspace:
  *
  * - per metadata type: how many components the org listed and handed out,
- * - what was observed, by code,
+ * - what was observed, by code, and of each file the analysis could not read as XML, where it lies, where the reader
+ *   stopped and in everyday words why, and the form of its text: empty, `(hidden)`, what it starts with, how large
+ *   it is, and nothing of what it holds,
  * - the retrieves: how many, how large, how long,
  * - the components the org listed and did not hand out, and the other way
  *   round: how many, and how their names are built, without a name,
@@ -975,6 +977,73 @@ const STANDARD_OBJECTS: readonly string[] = ['Account', 'Contact', 'PersonAccoun
  */
 const CHILD_RELATIONSHIP = 'Contacts';
 
+/** The codes the reader of XML of the engine refuses a file with (`extraction/xml.ts`). */
+const XML_CODES: ReadonlySet<string> = new Set(['XML_MALFORMED', 'XML_NOT_UTF8', 'XML_UNSUPPORTED']);
+
+/** A refusal of the reader of XML, as the store keeps it: its code, its message and its details. */
+export interface XmlRefusal {
+  readonly code: string;
+  readonly message: string;
+  readonly details: Record<string, unknown>;
+}
+
+/**
+ * The form of the text of a file, in words of the step: whether it is empty, only white space or `(hidden)`, which
+ * Salesforce hands out for the code of a class of a managed package, what it starts with, whether a `<` stands in it,
+ * and how many bytes and lines it has. Nothing of what it holds is shown.
+ */
+export function textForm(bytes: Uint8Array | null): string {
+  if (bytes === null) return 'the snapshot holds no file at that path';
+  if (bytes.length === 0) return 'the file is empty';
+  const written = Buffer.from(bytes).toString('utf8');
+  const lines = written.split(/\r\n|\r|\n/).length;
+  const size = `${String(bytes.length)} ${bytes.length === 1 ? 'byte' : 'bytes'}, ${String(lines)} ${lines === 1 ? 'line' : 'lines'}`;
+  const trimmed = written.replace(/^\uFEFF/, '').trim();
+  const mark = written.startsWith('\uFEFF') ? ', after a byte order mark' : '';
+  if (trimmed === '') return `the file holds only white space (${size})`;
+  if (trimmed === '(hidden)') return `the file holds only "(hidden)"${mark} (${size})`;
+  const start = trimmed.startsWith('<?xml')
+    ? 'starts with the declaration of XML'
+    : trimmed.startsWith('<')
+      ? 'starts with "<"'
+      : `starts with a character that is not "<", and holds ${trimmed.includes('<') ? 'a' : 'no'} "<"`;
+  return `the file ${start}${mark} (${size})`;
+}
+
+/**
+ * Each file the analysis could not read as XML, counted by its code, its place, where the reader stopped, the words of
+ * the reader that are everyday words, and the form of its text (`textForm`). Run 75 of "Live org" showed 7 such errors
+ * that the log could not place.
+ *
+ * `bytesOf`: the bytes of a file of the snapshot. `names`: the names of metadata types, which `everydayWords` keeps
+ * after the word "type".
+ */
+export function notXmlLines(
+  log: PublicLog,
+  refusals: readonly XmlRefusal[],
+  bytesOf: (path: string) => Uint8Array | null,
+  names: ReadonlySet<string>,
+): string[] {
+  const forms = new Map<string, number>();
+  for (const { code, message, details } of refusals) {
+    const path = text(details['path']);
+    const at =
+      typeof details['line'] === 'number' && typeof details['column'] === 'number'
+        ? `line ${String(details['line'])}, column ${String(details['column'])}`
+        : 'no line';
+    const said = message.startsWith(`${path}: `) ? message.slice(path.length + 2) : '';
+    const form = `${log.code(code) ?? 'UNKNOWN'} ${placeForm(log, path)}, ${at}. In everyday words: ${everydayWords(said, names).replace(/\.$/, '')}. Its text: ${textForm(bytesOf(path))}.`;
+    forms.set(form, (forms.get(form) ?? 0) + 1);
+  }
+  if (forms.size === 0) return [];
+  return [
+    'What the analysis could not read as XML:',
+    ...[...forms]
+      .sort(([a, timesA], [b, timesB]) => timesB - timesA || a.localeCompare(b))
+      .map(([form, times]) => `- ${plural(times, 'time', 'times')}: ${form}`),
+  ];
+}
+
 /**
  * What a snapshot holds of the standard objects above, in numbers: the file of each object, its fields, standard
  * and custom, those that name a relationship, and its other files. Then where the child relationship above stands:
@@ -1173,6 +1242,7 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
   const unread = new Map<string, number>();
   const versionReadings: string[] = [];
   const accessReadings: string[] = [];
+  const notXml: XmlRefusal[] = [];
   const typeNames = new Set(types.map((type) => log.name(type['type'])).filter((name) => name !== null));
   let remarksInAll = 0;
   for (const issue of issues) {
@@ -1210,6 +1280,7 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
     }
     if (code === 'FLOW_VERSIONS_NOT_READ') versionReadings.push(flowVersionsNotReadLine(log, details));
     if (code === 'ACCESS_RETRIEVED') accessReadings.push(accessRetrievedLine(details));
+    if (XML_CODES.has(code)) notXml.push({ code, message: text(issue['message']), details });
     if (code === 'RESOLVE_FAILED') {
       const place = `${placeForm(log, text(details['at']))}. In everyday words: ${everydayWords(text(issue['message']).split(' could not be read as metadata: ')[1] ?? '', typeNames)}`;
       unread.set(place, (unread.get(place) ?? 0) + 1);
@@ -1274,6 +1345,13 @@ function describe(log: PublicLog, store: Store, snapshotId: number): boolean {
     log.say(`Files by folder: ${[...folders].map(([folder, files]) => `${folder} ${String(files)}`).join(', ')}`);
   }
   const inSnapshot = new Map(paths.map((row) => [text(row['path']), count(row['blob_id'])]));
+  const bytesOf = (path: string): Uint8Array | null => {
+    const blob = inSnapshot.get(path);
+    return blob === undefined ? null : getBlob(store, blob);
+  };
+  const notXmlSaid = notXmlLines(log, notXml, bytesOf, typeNames);
+  if (notXmlSaid.length > 0) log.say('');
+  for (const line of notXmlSaid) log.say(line);
   const fileText = (path: string): string => {
     const blob = inSnapshot.get(path);
     return blob === undefined ? '' : Buffer.from(getBlob(store, blob)).toString('utf8');
