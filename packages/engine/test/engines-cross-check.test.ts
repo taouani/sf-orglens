@@ -1876,6 +1876,51 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       expect(bundle).toMatchObject({ ofAggregate: [], missed: [{ from: SUMMARY, to: PAYMENT_AMOUNT }] });
     });
 
+    it('counts apart such a field without a pair to AggregateResult where a query of the object gives its rows (decision record 0201)', () => {
+      const PAYMENT_INVOICE = key('CustomField', 'Payment__c.Invoice__c');
+      const sums = member(SERVICE, 'sums');
+      /** `SELECT Invoice__r.Amount__c, COUNT(Id) FROM Payment__c GROUP BY Invoice__r.Amount__c`, or a query of records. */
+      const query = (aggregate: boolean, via = 'soql'): Reference[] => [
+        reference(sums, PAYMENT, {
+          kind: 'reads',
+          origin: 'parser:apex',
+          attrs: { via, ...(aggregate ? { aggregate } : {}) },
+        }),
+        code(sums, PAYMENT_INVOICE, 'soql'),
+        code(sums, AMOUNT, 'soql'),
+      ];
+      const lookup = component(PAYMENT_INVOICE, { type: 'Lookup' }, [defined(PAYMENT_INVOICE, INVOICE, 'lookup')]);
+      // Salesforce reports no pair to `AggregateResult`, as the org of work package 5 did for a class that names it.
+      const rows = [
+        end('CustomObject', 'Payment__c'),
+        end('CustomField', 'Payment__c.Invoice__c'),
+        end('CustomField', 'Invoice__c.Amount__c'),
+        end('CustomField', 'Payment__c.Amount__c'),
+      ].map((one) => row(end('ApexClass', 'InvoiceService'), one));
+      const compared = (references: readonly Reference[]) =>
+        compare(rows, [component(SERVICE, {}), component(sums, {}, references), lookup]);
+      expect(compared(query(true))).toMatchObject({
+        pairs: 4,
+        agreed: 3,
+        noMetadata: [],
+        ofAggregate: [{ from: SERVICE, to: PAYMENT_AMOUNT }],
+        missed: [],
+      });
+      expect(crossCheckIssues(compared(query(true)), TYPES)).toEqual([]);
+      const amountOfPayment = [{ from: SERVICE, to: PAYMENT_AMOUNT }];
+      // A query of records says nothing of the kind.
+      expect(compared(query(false)).missed).toEqual(amountOfPayment);
+      // Nor does a query of a text of aggregates, where the object is read in no query in brackets.
+      expect(compared(query(true, 'text')).missed).toEqual(amountOfPayment);
+      // A query of aggregates of another object than that of the field does not say it either.
+      expect(
+        compared([
+          ...query(false),
+          reference(sums, INVOICE, { kind: 'reads', origin: 'parser:apex', attrs: { via: 'soql', aggregate: true } }),
+        ]).missed,
+      ).toEqual(amountOfPayment);
+    });
+
     it('counts apart an object behind a relationship that a class or a trigger did not follow (decision record 0183)', () => {
       const HISTORY = key('CustomObject', 'LoginHistory');
       // `AuthSession.LoginHistory.Application` of a query: nothing says where `LoginHistory` leads, and the analysis

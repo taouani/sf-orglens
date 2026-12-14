@@ -2063,6 +2063,11 @@ class Resolver implements ApexResolver {
       readonly raw?: string;
       /** The method a call names in a class whose code is not read, or that the class does not declare. */
       readonly method?: string;
+      /**
+       * That the read of an object is of a query that gives rows of `AggregateResult`, which the cross-check reads
+       * (decision record 0201).
+       */
+      readonly aggregate?: true;
       /** What a call of a method or a constructor that a class of the snapshot does not declare names of it. */
       readonly missing?: {
         readonly class: ComponentKey;
@@ -2108,6 +2113,7 @@ class Resolver implements ApexResolver {
           ...(more.op === undefined ? {} : { op: more.op }),
           ...(target.to === null && more.object !== undefined ? { object: more.object } : {}),
           ...(more.method === undefined ? {} : { method: more.method }),
+          ...(more.aggregate === undefined ? {} : { aggregate: true }),
           ...(more.missing === undefined ? {} : { ...more.missing }),
           ...mode,
         },
@@ -5614,7 +5620,12 @@ class Resolver implements ApexResolver {
       return { k: 'list', of: { k: 'record', object: undefined } };
     }
     const object = more.length === 0 ? from : undefined;
-    if (object !== undefined) this.add(object, 'reads', this.schema.object(object.text), this.named);
+    // A query with an aggregate function, or that groups its rows, says so where it reads its object (decision record
+    // 0201): Salesforce reports a field of the object of such a query that the code does not read.
+    if (object !== undefined) {
+      const aggregate = query.gives === 'aggregates' ? ({ aggregate: true } as const) : {};
+      this.add(object, 'reads', this.schema.object(object.text), this.named, aggregate);
+    }
     this.queried(query, object?.text);
     if (query.gives === 'count') return OTHER;
     if (query.gives === 'aggregates') return { k: 'list', of: { k: 'named', name: 'AggregateResult' } };

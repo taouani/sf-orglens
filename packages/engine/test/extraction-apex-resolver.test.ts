@@ -2640,6 +2640,45 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('marks the read of the object of a query that gives rows of AggregateResult (decision record 0201)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Abacus',
+        code(
+          'public class Abacus {',
+          '    void x() {',
+          '        List<AggregateResult> a = [SELECT Status__c, COUNT(Id) FROM Invoice__c GROUP BY Status__c];',
+          '        List<AggregateResult> b = [SELECT Status__c FROM Invoice__c GROUP BY Status__c];',
+          '        List<AggregateResult> c = [SELECT MAX(Amount__c) FROM Invoice__c];',
+          '        List<Invoice__c> d = [SELECT Status__c FROM Invoice__c];',
+          '        Integer e = [SELECT COUNT() FROM Invoice__c];',
+          "        List<AggregateResult> f = Database.query('SELECT COUNT(Id) FROM Invoice__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(
+      analysis.components
+        .flatMap((one) => one.references)
+        .filter((one) => one.kind === 'reads' && one.to === 'CustomObject:invoice__c')
+        .map(
+          (one) =>
+            `${String(one.location?.line)}:${String(one.location?.column)} ${viaOf(one)} ${one.attrs?.['aggregate'] === true ? 'aggregate' : '-'}`,
+        ),
+    ).toEqual([
+      // An aggregate function, a group of rows, or both.
+      '3:69 soql aggregate',
+      '4:58 soql aggregate',
+      '5:63 soql aggregate',
+      // Records, and the number of `COUNT()`, which is no row of `AggregateResult`.
+      '6:53 soql -',
+      '7:42 soql -',
+      // A query of a text says so too, though the cross-check reads only a query in brackets.
+      '8:73 text aggregate',
+    ]);
+  });
+
   it('reads an enum where code names a value of it, also in a switch on it', () => {
     const analysis = analysed((source) => {
       source.apexClass('Color', code('public enum Color {', '    RED, GREEN', '}'));

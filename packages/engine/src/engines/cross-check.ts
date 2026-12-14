@@ -399,6 +399,8 @@ export function flowsNotNamed(listed: readonly ListedId[], versions: readonly Fl
 interface Found {
   readonly vias: Set<string>;
   readonly origins: Set<string>;
+  /** Whether a read of the component with the `via` `soql` is of a query of aggregates (decision record 0201). */
+  aggregate: boolean;
 }
 
 /** What the analysis knows of the classes of a snapshot, as far as a reason needs it. */
@@ -627,9 +629,10 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
         parents.set(from, (parents.get(from) ?? new Set<string>()).add(to));
       }
       const targets = found.get(from) ?? new Map<string, Found>();
-      const one = targets.get(to) ?? { vias: new Set<string>(), origins: new Set<string>() };
+      const one = targets.get(to) ?? { vias: new Set<string>(), origins: new Set<string>(), aggregate: false };
       const via = reference.attrs?.['via'];
       if (typeof via === 'string') one.vias.add(via);
+      if (via === 'soql' && reference.attrs?.['aggregate'] === true) one.aggregate = true;
       one.origins.add(reference.origin);
       targets.set(to, one);
       found.set(from, targets);
@@ -797,19 +800,21 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       (target) => typeOf(target) === 'CustomField' && found.get(target)?.get(to)?.vias.has('lookup') === true,
     );
   /**
-   * True where Salesforce reports a pair from the class or the trigger of the pair to `AggregateResult`, which it does
-   * where the code names the type of the rows of a query with an aggregate function (decision record 0110), and the
-   * analysis has from it references of a query (`via` `soql`) to the object of the field of the pair, to a lookup or
-   * master-detail field of that object whose file says that it leads to another object, and to a field of that other
-   * object of the name of the field of the pair: `Invoice__r.Status__c` of a line (decision record 0172). Rows name a
-   * class, not a member, so the references need not be of one query.
+   * True where the analysis has from the class or the trigger of the pair references of a query (`via` `soql`) to the
+   * object of the field of the pair, to a lookup or master-detail field of that object whose file says that it leads
+   * to another object, and to a field of that other object of the name of the field of the pair: `Invoice__r.Status__c`
+   * of a line (decision record 0172), and a query of the object gives rows of `AggregateResult`, or Salesforce reports a
+   * pair from the class or the trigger to `AggregateResult`, which it does where the code names the type of the rows of
+   * a query with an aggregate function (decision records 0110 and 0201). Rows name a class, not a member, so the
+   * references need not be of one query.
    */
   const aggregateOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean => {
     const type = typeOf(from);
     if ((type !== 'ApexClass' && type !== 'ApexTrigger') || typeOf(to) !== 'CustomField') return false;
-    if (targets === undefined || !reported.has(pairId(from, AGGREGATE))) return false;
     const object = parentKey(to as ComponentKey);
-    if (object === undefined || targets.get(object)?.vias.has('soql') !== true) return false;
+    const read = object === undefined ? undefined : targets?.get(object);
+    if (targets === undefined || read?.vias.has('soql') !== true) return false;
+    if (!read.aggregate && !reported.has(pairId(from, AGGREGATE))) return false;
     const field = fieldOf(to);
     const queried = [...targets].filter(([target, one]) => typeOf(target) === 'CustomField' && one.vias.has('soql'));
     // The objects the lookup fields of the object that the code reads in a query lead to.

@@ -213,6 +213,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0198](0198-a-visualforce-component-is-read-as-a-page.md)                           | A Visualforce component is read as a page, and an email template is counted through the component it holds               | Accepted                                                               |            |
 | [0199](0199-an-aura-component-uses-the-default-tokens.md)                           | An Aura component uses the default tokens, and is counted through the components it holds                                | Accepted                                                               |            |
 | [0200](0200-a-variable-a-class-does-not-declare-refers-to-the-class.md)             | A variable a class does not declare refers to the class                                                                  | Accepted                                                               |            |
+| [0201](0201-a-field-of-an-aggregate-query-is-counted-by-the-query.md)               | A field of an aggregate query is counted by the query                                                                    | Accepted                                                               |            |
 
 ## Writing a record
 
