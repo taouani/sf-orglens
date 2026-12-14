@@ -1016,8 +1016,9 @@ form around it, `probable`, with the `via` `attribute`. An expression in braces 
 `NAME_NOT_READ`. An answer names `LightningComponentBundle` among the types read in part, where what it does not read of
 them can name what the answer is about.
 
-Of an Aura component, this version reads the markup and the strings of the JavaScript (decision record
-[0095](adr/0095-aura-components.md)), with the same two origins. The markup refers to the Apex controller it names
+Of an Aura component, this version reads the markup, and the strings and the comments of the JavaScript (decision
+records [0095](adr/0095-aura-components.md) and
+[0195](adr/0195-an-aura-component-names-static-resources-and-what-its-design-names.md)), with the same two origins. The markup refers to the Apex controller it names
 (`controller`), to the component it extends, the interfaces it implements and the events it handles and registers,
 with the `via` `attribute`, and to each component of the project it holds as a tag (`<c:name>`) or needs
 (`aura:dependency`), which is an Aura component, or a Lightning web component where the snapshot defines only that.

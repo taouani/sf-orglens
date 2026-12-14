@@ -4,7 +4,7 @@
 - Date: 2026-12-14
 - Decisions: none (a correction of work package 5 of the correctness gate, with the choices the author made in it,
   which the maintainer can strike)
-- Changes: [0095](0095-aura-components.md), points 2, 3 and 7: what an expression, a string and a comment of the
+- Changes: [0095](0095-aura-components.md), points 2, 3, 4 and 7: what an expression, a string and a comment of the
   JavaScript and the design are read for
 
 ## Context
@@ -41,19 +41,22 @@ The statements below are choices of the author of this record. The maintainer ca
    path after it is no part of the name. A static resource of a package is named with the prefix of its package,
    `$Resource.ns__Name`, which is its full name. In a string of the JavaScript, as `$A.get('$Resource.Name')` takes
    it, it refers to the resource `probable` with the `via` `text`, as a label does. A form with more after the name,
-   as `$Resource.Name.css`, `$Resource[v.name]` or `$Resource` alone, and a string joined with another or written
-   with an escape are the warning `NAME_NOT_READ`.
+   as `$Resource.Name.css`, `$Resource[v.name]` or `$Resource` alone, in an expression or as a string that `get`
+   takes, and a string joined with another or written with an escape are the warning `NAME_NOT_READ`.
 2. **The design is read as the file of metadata of a Lightning web component is.** `datasource="apex://Name"` of a
    `design:attribute` refers to the Apex class, `confirmed`, with the `via` `datasource`, and a list of values names
-   nothing. The text of an element `sfdc:object` refers to the object, `confirmed`, with the `via` `target`, where the
-   end tag of the element follows the text. A class or an object that is not built like a name is `NAME_NOT_READ`. The
-   origin stays `parser:markup`, as for every file of the markup of an Aura component.
+   nothing. The text of an element `sfdc:object` refers to the object, `confirmed`, with the `via` `target`, and a
+   comment beside it is no part of it. An element without its end tag gives nothing. A class or an object that is not
+   built like a name, and an element that holds more than one text, a section of `CDATA` or another element, are
+   `NAME_NOT_READ`. Only a file `.design` is read so. The origin stays `parser:markup`, as for every file of the markup
+   of an Aura component.
 3. **A label that a comment of the JavaScript names refers to it, `probable`, with the `via` `comment`.** Salesforce
    documents a label that a comment names as the way to make known to a component a label whose name its code builds
    (record 0095, point 7), and reported such a pair. The code may use the label by a name it builds, or not at all,
    so the reference is `probable`, as a string of the JavaScript is. It is not `possible`, which needs a target the
-   snapshot holds. Only `$Label.ns.Name` is read in a comment, and nothing in a comment is a warning.
-   The reader of JavaScript gives the places of the comments it steps over (`comments` of `readStrings`).
+   snapshot holds. Only `$Label.ns.Name` is read in a comment, where a point that ends a sentence can follow it, and
+   nothing in a comment is a warning. The reader of JavaScript gives the places of the comments it steps over
+   (`comments` of `readStrings`), and a `//` or a `/*` in a string, a template or a regular expression starts none.
 4. **Verdicts.** A static resource of an expression is judged by the line of `RULES` for what the markup of an Aura
    component names in an expression: `refused`. That Salesforce refuses the delete of a static resource the markup
    names was not asked of the test org `[my reading]`. One of a string is judged by the line for a string of the
@@ -70,5 +73,9 @@ The statements below are choices of the author of this record. The maintainer ca
   Salesforce reports them through a component that the first holds or extends is not known yet, and a later correction
   answers it.
 - Neither the fixture project nor the test org holds such a form, so the Dependency API of the test org was not asked
-  about such a pair. `extraction-aura.test.ts` holds what the analysis makes of each form, with its places, and
-  `extraction-javascript.test.ts` the comments the reader gives.
+  about such a pair. `extraction-aura.test.ts` holds what the analysis makes of each form, with its places,
+  `extraction-javascript.test.ts` the comments the reader gives, and `engines-rules.test.ts` the verdicts.
+- Of the public codebases, NPSP alone holds such forms: two static resources in one expression of a component and one
+  object of a design, all three defined by the codebase. No codebase names a static resource in a string of the
+  JavaScript, a data source in a design or a label in a comment. `extraction-corpora.test.ts` counts the three, and
+  the sample of Phase 3 counts them as a form added since its draw, which none of the sample is.

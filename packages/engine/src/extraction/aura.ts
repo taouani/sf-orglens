@@ -1,9 +1,11 @@
 /**
- * What an Aura component refers to (decision record 0095): its markup for its Apex controller, the components it
- * holds, extends and implements, the events it handles and fires, the objects of its attributes, the fields that
- * `force:recordData` loads, the objects and fields that base components name and the labels of its expressions, and
- * its JavaScript for the methods of its controller and for the labels, the components and the events it names. Of an
- * expression only the names of labels are read, and of the JavaScript only its strings.
+ * What an Aura component refers to (decision records 0095 and 0195): its markup for its Apex controller, the
+ * components it holds, extends and implements, the events it handles and fires, the objects of its attributes, the
+ * fields that `force:recordData` loads, the objects and fields that base components name and the labels and the static
+ * resources of its expressions, its design for the class of a data source and the objects it can stand on, and its
+ * JavaScript for the methods of its controller and for the labels, the static resources, the components and the events
+ * it names. Of an expression only the names of labels and static resources are read, and of the JavaScript only its
+ * strings and the labels its comments name.
  *
  * A reader here takes the names with their places out of one file. What a name is depends in part on what the
  * snapshot holds beyond the file: whether the type of an attribute is an object (`auraReferences`), and which method
@@ -15,6 +17,7 @@ import { validateReference, type Reference } from '../core/references.ts';
 import { cut, type AnalysisIssue } from './analysed.ts';
 import { readStrings } from './javascript.ts';
 import {
+  APEX_SOURCE,
   listed,
   NOT_CLOSED,
   notRead,
@@ -129,6 +132,9 @@ const TYPE =
 /** A label in an expression or in a string of the JavaScript: `$Label.namespace.Name`. */
 const LABEL = /\$Label\.([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)(?![A-Za-z0-9_.[])/y;
 
+/** A label in a comment, which a point can follow where it ends a sentence: `// Uses $Label.c.Name.` */
+const COMMENTED_LABEL = /\$Label\.([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)(?![A-Za-z0-9_[]|\.[A-Za-z0-9_[])/y;
+
 /**
  * A static resource in an expression or in a string of the JavaScript: `$Resource.Name`, where the name of one of a
  * package holds its prefix, `ns__Name` (decision record 0195). A path after it, as `+ '/css/all.css'`, is no part of
@@ -165,7 +171,7 @@ const labelName = (namespace: string, name: string): string =>
 
 /**
  * Reads the markup of an Aura component: the file of a component, an application, an event or an interface, and the
- * file of its design, of which the labels matter.
+ * file of its design.
  *
  * - The first element of a component, an application, an event or an interface names the Apex controller
  *   (`controller`), which it refers to, the component it extends and the interfaces it implements.
@@ -264,13 +270,7 @@ export function readAuraMarkup(key: ComponentKey, file: string, document: TextDo
       }
     }
     if (design && tag === 'design:attribute') designSource(context, element);
-    if (design && tag === 'sfdc:object') {
-      const [inside] = texts;
-      const next = reading.elements[index + 1];
-      if (inside !== undefined && (next === undefined || inside.start < next.start)) {
-        designObject(context, text, inside);
-      }
-    }
+    if (design && tag === 'sfdc:object') designObject(context, text, element, texts, reading.elements[index + 1]);
     const outer = element.parent === -1 ? undefined : objects[element.parent];
     objects[index] = tag.startsWith(OF_AURA.prefix) ? readBaseComponent(context, element, outer, OF_AURA) : outer;
   });
@@ -285,9 +285,6 @@ function valueOf(element: MarkupElement, name: string): { value: string; valueSt
   const { value = null, valueStart = 0 } = attribute ?? {};
   return value === null ? null : { value, valueStart };
 }
-
-/** The start of the `datasource` of an attribute of a design that names an Apex class. */
-const APEX_SOURCE = 'apex://';
 
 /**
  * The Apex class that gives the values of an attribute of a design, `datasource="apex://Name"`, as in the file of
@@ -316,20 +313,40 @@ function designSource(context: MarkupContext, element: MarkupElement): void {
   }
 }
 
+/** The end tag of an element `sfdc:object`. */
+const END_OF_OBJECT = /<\/\s*sfdc:object\s*>/gi;
+
 /**
  * The object an element `sfdc:object` of a design names, as its text between its tags, which refers to it with the
- * `via` `target`, as an object of a target of a Lightning web component does (decision record 0195). A text that is
- * not followed by the end tag of the element is not its text, and gives nothing.
+ * `via` `target`, as an object of a target of a Lightning web component does (decision record 0195). A comment beside
+ * the name is no part of it. An element without its end tag gives nothing, and one that holds more than one text, a
+ * section of `CDATA` or another element is not read, with a warning.
  */
-function designObject(context: MarkupContext, text: string, inside: { start: number; text: string }): void {
-  const end = inside.start + inside.text.length;
-  if (!/^<\/\s*sfdc:object\s*>/i.test(text.slice(end, end + 40))) return;
-  const name = inside.text.trim();
-  if (name === '') return;
-  const at = context.nameAt(name, inside.start + inside.text.indexOf(name));
-  if (ONE_NAME.test(name)) {
-    context.references.push({ form: 'object', at, via: 'target' });
-  } else {
+function designObject(
+  context: MarkupContext,
+  text: string,
+  element: MarkupElement,
+  texts: readonly { start: number; text: string }[],
+  next: MarkupElement | undefined,
+): void {
+  // The start tag ends at the first `>` after its last attribute. One that ends with `/>` holds nothing.
+  const last = element.attributes.at(-1);
+  const close = text.indexOf('>', last === undefined ? element.start : last.valueStart + (last.value?.length ?? 0));
+  if (close === -1 || text.charCodeAt(close - 1) === 0x2f) return;
+  END_OF_OBJECT.lastIndex = close;
+  const end = END_OF_OBJECT.exec(text)?.index;
+  if (end === undefined) return;
+  const held = text.slice(close + 1, end);
+  const inside = texts.filter((one) => one.start > close && one.start < end && one.text.trim() !== '');
+  const [only] = inside;
+  const whole = !held.includes('<![CDATA[') && (next === undefined || next.start > end);
+  if (only !== undefined && inside.length === 1 && whole) {
+    const name = only.text.trim();
+    const at = context.nameAt(name, only.start + only.text.indexOf(name));
+    if (ONE_NAME.test(name)) {
+      context.references.push({ form: 'object', at, via: 'target' });
+      return;
+    }
     const shown = `"${cut(name, LONGEST_TEXT_SHOWN)}"`;
     context.issues.push(
       notRead(
@@ -337,6 +354,16 @@ function designObject(context: MarkupContext, text: string, inside: { start: num
         context.file,
         at,
         `the object ${shown} of the design is not built like a name, and is not read.`,
+      ),
+    );
+  } else if (inside.length > 0 || !whole) {
+    const shown = `"${cut(held.trim(), LONGEST_TEXT_SHOWN)}"`;
+    context.issues.push(
+      notRead(
+        context.key,
+        context.file,
+        context.nameAt('', close + 1),
+        `the object ${shown} of the design is not written as one text between its tags, and is not read.`,
       ),
     );
   }
@@ -534,8 +561,9 @@ function namesIn(context: MarkupContext, value: string, start: number): void {
  * (`resolveAuraActions`), unless it is the action of the JavaScript that `getReference` takes. A string
  * `$Label.c.Name`, as `$A.get` takes it, refers to the label, a string `$Resource.Name` to the static resource
  * (decision record 0195), a string `c:name`, as `$A.createComponent` takes it, to the component of the project, and a
- * string `e.c:name`, as `$A.get` takes it, to the event, all `probable`: the code is not followed. A string of the labels or of a component of another form, or joined with what stands before or
- * after it, is not read, with a warning.
+ * string `e.c:name`, as `$A.get` takes it, to the event, all `probable`: the code is not followed. A string of the
+ * labels, of the static resources or of a component of another form, or joined with what stands before or after it, is
+ * not read, with a warning. A label that a comment names refers to the label as well (decision record 0195).
  */
 export function readAuraScript(key: ComponentKey, file: string, document: TextDocument): AuraFileReading {
   const { text } = document;
@@ -574,7 +602,8 @@ export function readAuraScript(key: ComponentKey, file: string, document: TextDo
           tier: 'probable',
         });
       }
-    } else if (value.startsWith('$Resource.')) {
+    } else if ((value === '$Resource' && argumentOf === 'get') || value.startsWith('$Resource.')) {
+      // `$Resource` alone where `get` takes it is read as `$Label` alone is: the code builds the name after it.
       RESOURCE.lastIndex = 0;
       const resource = RESOURCE.exec(value);
       const name = resource?.[1];
@@ -635,14 +664,17 @@ export function readAuraScript(key: ComponentKey, file: string, document: TextDo
   }
   // A label that a comment names refers to it too, `probable`, with the `via` `comment`: Salesforce documents such a
   // comment as the way to make known a label whose name the code builds, and reported such a pair (decision record
-  // 0195). No line of the verdicts covers it. A label of another form in a comment gives nothing.
+  // 0195). No line of the verdicts covers it. A label of another form in a comment gives nothing, and the point that
+  // ends a sentence is no part of the name.
   for (const { start: from, end } of reading.comments) {
-    for (let at = text.indexOf('$Label.', from); at !== -1 && at < end; at = text.indexOf('$Label.', at + 1)) {
-      if (isNamePart(text.charCodeAt(at - 1))) continue;
-      LABEL.lastIndex = at;
-      const label = LABEL.exec(text);
+    const comment = text.slice(from, end);
+    for (let index = comment.indexOf('$Label.'); index !== -1; index = comment.indexOf('$Label.', index + 1)) {
+      if (isNamePart(comment.charCodeAt(index - 1))) continue;
+      COMMENTED_LABEL.lastIndex = index;
+      const label = COMMENTED_LABEL.exec(comment);
       const [namespace, name] = [label?.[1], label?.[2]];
-      if (label === null || namespace === undefined || name === undefined || at + label[0].length > end) continue;
+      if (namespace === undefined || name === undefined) continue;
+      const at = from + index;
       references.push({
         form: 'component',
         type: 'CustomLabel',

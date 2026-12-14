@@ -200,6 +200,27 @@ describe('the verdict of a reference', () => {
     expect(judgeReference(DELETE, ref(flow, 'CustomField')).verdict).toBe('refused');
   });
 
+  it('judges the static resources, the data source, the objects and the comments of an Aura component (decision record 0195)', () => {
+    const bundle = component('AuraDefinitionBundle', 'lantern');
+    // As every name of an expression and of a string of the JavaScript.
+    expect(judgeReference(DELETE, ref(bundle, 'StaticResource', 'merge-field')).verdict).toBe('refused');
+    expect(judgeReference(DELETE, ref(bundle, 'StaticResource', 'text')).verdict).toBe('breaks');
+    // No line covers the design and the comments.
+    expect(
+      (
+        [
+          ['ApexClass', 'datasource'],
+          ['CustomObject', 'target'],
+          ['CustomLabel', 'comment'],
+        ] as const
+      ).map(([to, via]) => judgeReference(DELETE, ref(bundle, to, via))),
+    ).toEqual([
+      { verdict: 'unknown', why: 'No rule covers how AuraDefinitionBundle names ApexClass ("datasource").' },
+      { verdict: 'unknown', why: 'No rule covers how AuraDefinitionBundle names CustomObject ("target").' },
+      { verdict: 'unknown', why: 'No rule covers how AuraDefinitionBundle names CustomLabel ("comment").' },
+    ]);
+  });
+
   it('takes a class, a trigger and every part of one as Apex', () => {
     expect(judgeReference(DELETE, ref(component('ApexClass', 'Shipper'), 'ApexClass', 'declaration')).verdict).toBe(
       'refused',

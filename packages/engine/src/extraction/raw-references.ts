@@ -143,7 +143,10 @@ export type Via =
    * names it (decision record 0191), or an Aura component, as its design names it (decision record 0195).
    */
   | 'target'
-  /** A label that a comment of the JavaScript of an Aura component names, which the code does not use (decision record 0195). */
+  /**
+   * A label that a comment of the JavaScript of an Aura component names, which the code may use by a name it builds,
+   * or not at all (decision record 0195).
+   */
   | 'comment';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */

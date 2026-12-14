@@ -226,7 +226,9 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * Since 1 December 2026 it reads the markup and the JavaScript of Aura components too (decision record 0095). Theirs
  * are 531 references of NPSP, 426 of EDA, 16 of Outbound Funds and 6 of PMM, with the `via` `tag`, `attribute`,
  * `merge-field` (a label in an expression) and `text` (a label, a method of the controller, a component or an event
- * in a string), and the `NAME_NOT_READ` of NPSP and EDA, where the code asks for `$Label` alone. `AURA` below counts them by origin.
+ * in a string), and the `NAME_NOT_READ` of NPSP and EDA, where the code asks for `$Label` alone. `AURA` below counts
+ * them by origin. Since 14 December 2026 an expression names static resources too, and a design an object, with the
+ * `via` `target` (decision record 0195): 3 more references of NPSP.
  *
  * Since 1 December 2026 it also reads the first element of Visualforce pages (decision record 0096). Theirs are 101
  * references of NPSP, 21 of Volunteers for Salesforce, 2 of Nebula Logger and 1 each of Coral Cloud and EDA, with the
@@ -396,7 +398,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       import: 1672,
       'listed-field': 2241,
       lookup: 77,
-      'merge-field': 248,
+      // Two name a static resource in an expression of an Aura component (decision record 0195).
+      'merge-field': 250,
       new: 9043,
       object: 16,
       'record-of': 193,
@@ -405,7 +408,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       summary: 4,
       tab: 7,
       tag: 222,
-      target: 5,
+      // One is an object of the design of an Aura component (decision record 0195).
+      target: 6,
       template: 2,
       text: 1958,
       token: 6368,
@@ -892,6 +896,12 @@ const LIGHTNING: Readonly<Record<string, ExpectedLightning>> = {
  * attribute, outside comments, found as many as there are references of the markup, in each file.
  * Apex Recipes, Nebula Logger, Volunteers for Salesforce and Coral Cloud hold no Aura component in the folders this
  * test reads. These references were not checked by hand one by one.
+ *
+ * Since 14 December 2026 the static resources of expressions, the class of a data source and the objects of a design
+ * and the labels of comments are read too (decision record 0195). Of them NPSP alone holds any: the two static
+ * resources of one expression of `HH_Canvas` and the object of the design of `GE_GiftEntryForm`, which were read by
+ * hand and are defined by the codebase. A search of every file of the Aura components of the codebases for
+ * `$Resource`, `sfdc:object`, `datasource` and a label in a comment found no other.
  */
 interface ExpectedAura {
   readonly bundles: number;
@@ -932,8 +942,10 @@ const AURA: Readonly<Record<string, ExpectedAura>> = {
       'parser:markup references AuraDefinitionBundle resolved confirmed': 77,
       'parser:markup references CustomLabel external confirmed': 18,
       'parser:markup references CustomLabel resolved confirmed': 222,
-      'parser:markup references CustomObject resolved confirmed': 1,
+      // One is the object of a design (decision record 0195).
+      'parser:markup references CustomObject resolved confirmed': 2,
       'parser:markup references LightningComponentBundle resolved confirmed': 37,
+      'parser:markup references StaticResource resolved confirmed': 2,
     },
     issues: { NAME_NOT_READ: 1 },
   },

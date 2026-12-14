@@ -328,8 +328,8 @@ export function readLightningStyle(key: ComponentKey, file: string, document: Te
   return { references, apex: [], issues, whole: reading.stop === null };
 }
 
-/** The start of the `datasource` of a property that names an Apex class. */
-const APEX_SOURCE = 'apex://';
+/** The start of the `datasource` of a property, or of an attribute of a design, that names an Apex class. */
+export const APEX_SOURCE = 'apex://';
 
 /**
  * Reads the file of metadata of a Lightning web component (decision records 0183 and 0191). Of it the `datasource` of

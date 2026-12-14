@@ -292,8 +292,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   managed package, is not read, with one warning `CODE_HIDDEN` of the component (`holdsOnlyHidden`, decision record
   0189), and a style sheet does not make a component read whose JavaScript or markup holds it (decision record 0194).
 - An Aura component is read by `extraction/aura.ts` (decision record 0095), with the readers of JavaScript and markup
-  and their origins: `markup.ts` also gives the texts between the tags, and `javascript.ts` the strings of a file
-  (`readStrings`). The markup (`.cmp`, `.app`, `.evt`, `.intf`, `.design`) refers to the Apex class of `controller`, to
+  and their origins: `markup.ts` also gives the texts between the tags, and `javascript.ts` the strings and the
+  comments of a file (`readStrings`). The markup (`.cmp`, `.app`, `.evt`, `.intf`, `.design`) refers to the Apex class of `controller`, to
   the component it extends, the interfaces it implements and the events it handles and registers (`attribute`), to a
   component of the project it holds as `<c:name>` (`tag`) or needs with `aura:dependency`, which is a Lightning web
   component where the snapshot defines only that, to the object of the type of an attribute, to the fields

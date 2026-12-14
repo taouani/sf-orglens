@@ -223,6 +223,19 @@ describe('the reader of JavaScript', () => {
     expect(reading.comments.map((one) => text.slice(one.start, one.end))).toEqual(['/* why */', "// 'c.inAComment'"]);
   });
 
+  it('takes no comment out of a string, a template or a regular expression (decision record 0195)', () => {
+    const text = [
+      "var url = 'http://x/* no */';",
+      'var path = "a//b";',
+      'var shown = `//${one /* in */}//`;',
+      'var pattern = /a\\/\\/b/g; // after',
+      '',
+    ].join('\n');
+    const reading = readStrings(text);
+    expect(reading.comments.map((one) => text.slice(one.start, one.end))).toEqual(['/* in */', '// after']);
+    expect(reading.stop).toBeNull();
+  });
+
   it('keeps the strings before the place where it stops', () => {
     const reading = readStrings("var one = 'c.one' + /* open\nvar two = 'c.two';");
     expect(reading.strings.map((one) => `${one.value} ${String(one.joined)}`)).toEqual(['c.one true']);
