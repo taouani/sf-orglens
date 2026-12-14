@@ -190,6 +190,11 @@ describe('the types an answer about what refers to a component does not cover', 
       );
     }
     expect(namingTypes(inPart('LightningComponentBundle'), ['CustomLabel'], ANALYSED)).toEqual([]);
+    // A component names a message channel by an import too, which an analysis of an earlier version did not read, and
+    // the table is that of the version that answers (decision record 0191).
+    expect(namingTypes(inPart('LightningComponentBundle'), ['LightningMessageChannel'], ANALYSED)).toEqual(
+      inPart('LightningComponentBundle'),
+    );
     expect(namingTypes(inPart('LightningComponentBundle'), ['ApexTrigger'], ANALYSED)).toEqual([]);
     // A merge field of a page can name a method, a label, a permission and a field set.
     for (const named of ['ApexClass', 'CustomLabel', 'CustomPermission', 'FieldSet']) {

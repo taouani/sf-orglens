@@ -274,10 +274,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   engine that are no parsers: `extraction/javascript.ts` reads what a module imports, stepping over comments, strings,
   templates and regular expressions, and `extraction/markup.ts` the elements of a template with their attributes. An
   import of an Apex method calls it, the `@AuraEnabled` one of its name where some are, an import of an object, a field,
-  also across relationships, a label, a custom permission, a static resource and a component of the project (`c/name`)
-  refers to it, with the origin `parser:javascript` and the `via` `import`. Of the file of metadata only the attribute
-  `datasource` of a property is read: `apex://Name` refers to the class, with the origin `parser:xml` and the `via`
-  `datasource` (`readLightningMeta`, decision record 0183). A tag `<c-name>` refers to the component (`tag`), and the
+  also across relationships, a label, a custom permission, a static resource, a message channel, by its name without
+  the `__c` of the import, an asset file and a component of the project (`c/name`) refers to it, with the origin
+  `parser:javascript` and the `via` `import` (decision record 0191). Of the file of metadata only the attribute
+  `datasource` of a property and the objects of the targets are read: `apex://Name` refers to the class, with the
+  origin `parser:xml` and the `via` `datasource`, and an object of a target to the object, with the `via` `target`
+  (`readLightningMeta`, decision records 0183 and 0191). A tag `<c-name>` refers to the component (`tag`), and the
   literal `object-api-name` of a base component and `field-name` of an input or an output field in a form refer to the
   object and the field, `probable` (`attribute`), with the origin `parser:markup`. A module or a tag of a form not known
   is `NAME_NOT_READ`, a file a reader cannot read to its end `FILE_NOT_READ`, and the files below `__tests__` are not
