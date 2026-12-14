@@ -278,6 +278,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             { from: 'ApexClass:invoicetriggerhandler', to: 'CustomObject:aggregateresult' },
             { from: 'ApexClass:parsertorture', to: 'CustomObject:aggregateresult' },
           ],
+          // The Visualforce component of the fixture project names no controller, and the template that holds it names
+          // what the mock org reports of it (decision record 0198).
+          throughComponent: [],
           // The mock org does not report the object a lookup of a flow leads to: whether the test org reports it is
           // measured by "Live org" first (decision record 0159).
           throughLookup: [],

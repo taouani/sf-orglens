@@ -90,10 +90,11 @@ describe('the Lightning web components of the fixture project', () => {
 
   it('reads both components with each reader, and has the type among those an answer counts as read in part', () => {
     // The two Lightning web components, and the two Aura components of the project (`extraction-aura.test.ts`). The
-    // markup of the two Visualforce pages is counted with theirs (`extraction-visualforce.test.ts`).
+    // markup of the two Visualforce pages and of the Visualforce component is counted with theirs
+    // (`extraction-visualforce.test.ts`).
     expect(analysis.work.slice(4)).toEqual([
       { origin: 'parser:javascript', components: 4, failedFiles: 0 },
-      { origin: 'parser:markup', components: 6, failedFiles: 0 },
+      { origin: 'parser:markup', components: 7, failedFiles: 0 },
     ]);
     expect(analysis.types).not.toContain('LightningComponentBundle');
     expect(analysis.readInPart).toContain('LightningComponentBundle');

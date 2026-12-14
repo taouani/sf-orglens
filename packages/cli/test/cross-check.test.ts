@@ -94,6 +94,7 @@ const NOTHING: Engine.CrossCheck = {
   coveredByPart: 0,
   missed: [],
   notRead: [],
+  throughComponent: [],
   noMetadata: [],
   throughLookup: [],
   byApplication: [],
@@ -156,7 +157,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         rowsOtherVersion: 16,
         rowsCompared: 59,
         pairs: 58,
-        agreed: 43,
+        agreed: 41,
         coveredByPart: 2,
         missed: [
           { from: 'CustomField:invoice__c.total__c', to: 'CustomField:invoice__c.status__c' },
@@ -166,6 +167,10 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
         notRead: [
           { from: 'ApexPage:invoicelist', to: 'CustomField:invoice__c.amount__c' },
           { from: 'AuraDefinitionBundle:invoicepanel', to: 'CustomField:invoice__c.status__c' },
+        ],
+        throughComponent: [
+          { from: 'EmailTemplate:billing/invoice_lines_summary', to: 'ApexClass:keeper' },
+          { from: 'EmailTemplate:billing/invoice_lines_summary', to: 'CustomField:invoice__c.amount__c' },
         ],
         noMetadata: [
           { from: 'ApexClass:invoicetriggerhandler', to: 'CustomObject:aggregateresult' },
@@ -220,7 +225,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       '1 row names a component the org did not list, and is not compared.',
       '2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.',
       '16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.',
-      '59 rows were compared. They are 58 pairs of components: the analysis has 43 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 1 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 1 from a flow to an object that a lookup of several objects can lead to, counts apart 1 from a knowledge article type to its record page, and counts apart 1 to an object behind a relationship that it did not follow.',
+      '59 rows were compared. They are 58 pairs of components: the analysis has 41 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, has 2 from an email template through a Visualforce component it holds, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 1 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 1 from a flow to an object that a lookup of several objects can lead to, counts apart 1 from a knowledge article type to its record page, and counts apart 1 to an object behind a relationship that it did not follow.',
       '',
       'Salesforce reports these references, and the analysis has none. Each is an error of the analysis:',
       'FROM                                       TO',
@@ -232,10 +237,16 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'LightningComponentBundle:invoicesummary  CustomField:invoice__c.status__c',
       '',
       // What an expression names is no error.
-      'Salesforce reports these references, which expressions of Visualforce pages or Aura components name. This version does not read such expressions, and they are no error:',
+      'Salesforce reports these references, which expressions of Visualforce pages or components or of Aura components name, also of Visualforce components that email templates hold. This version does not read such expressions, and they are no error:',
       'FROM                               TO',
       'ApexPage:invoicelist               CustomField:invoice__c.amount__c',
       'AuraDefinitionBundle:invoicepanel  CustomField:invoice__c.status__c',
+      '',
+      // An email template holds a Visualforce component, which refers to the class (decision record 0198).
+      'Salesforce reports these references from email templates to what Visualforce components they hold refer to, or the controllers of the components. The analysis has the references from the templates to the components and from the components on, and they are no error:',
+      'FROM                                         TO',
+      'EmailTemplate:billing/invoice_lines_summary  ApexClass:keeper',
+      'EmailTemplate:billing/invoice_lines_summary  CustomField:invoice__c.amount__c',
       '',
       // A type of Apex that holds no metadata is no error either (decision record 0110).
       'Salesforce reports these references to a type of Apex that it names as an object and that holds no metadata, such as the rows of a query with an aggregate function. The analysis gives nothing for such a type on purpose, and they are no error:',
@@ -289,6 +300,10 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       crossCheck: {
         comparison: {
           onlyOrgLens: only,
+          throughComponent: [
+            { from: 'EmailTemplate:billing/invoice_lines_summary', to: 'ApexClass:keeper' },
+            { from: 'EmailTemplate:billing/invoice_lines_summary', to: 'CustomField:invoice__c.amount__c' },
+          ],
           ofAggregate: [{ from: 'ApexClass:invoicelinetally', to: 'CustomField:invoice_line__c.status__c' }],
           polymorphic: [{ from: 'Flow:ledger_reminder', to: 'CustomObject:invoice__c' }],
           recordPage: [{ from: 'CustomObject:almanac__kav', to: 'FlexiPage:almanac_record_page' }],
@@ -419,7 +434,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       '1 row is from a version of a flow that the snapshot does not hold, such as a draft, and is not compared.',
       '3 rows were compared. They are 3 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, does not read 1, and gives nothing on purpose for 1 to an object that holds no metadata.',
       '',
-      'Salesforce reports this reference, which an expression of a Visualforce page or an Aura component names. This version does not read such an expression, and it is no error:',
+      'Salesforce reports this reference, which an expression of a Visualforce page or component or of an Aura component names, also of a Visualforce component that an email template holds. This version does not read such an expression, and it is no error:',
       'FROM                  TO',
       'ApexPage:invoicelist  CustomObject:invoice__c',
       '',
@@ -435,7 +450,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       '',
     ]);
 
-    // Each of the two kinds of pairs that are no error is named alone where the other is not there.
+    // Each kind of pair that is no error is named alone where the others are not there.
     const { comparison } = engineState.crossCheck;
     if (comparison === null) throw new Error('The comparison is set above.');
     const sentence = async (): Promise<string | undefined> => (await crossCheckLines(dir))[4];
@@ -447,5 +462,23 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     expect(await sentence()).toBe(
       '3 rows were compared. They are 2 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, and gives nothing on purpose for 1 to an object that holds no metadata.',
     );
+    // A pair from an email template through a Visualforce component it holds (decision record 0198).
+    engineState.crossCheck = {
+      ...engineState.crossCheck,
+      comparison: {
+        ...comparison,
+        pairs: 2,
+        notRead: [],
+        noMetadata: [],
+        throughComponent: [{ from: 'EmailTemplate:billing/invoice_lines_summary', to: 'ApexClass:keeper' }],
+      },
+    };
+    expect((await crossCheckLines(dir)).slice(4, 9)).toEqual([
+      '3 rows were compared. They are 2 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, and has 1 from an email template through a Visualforce component it holds.',
+      '',
+      'Salesforce reports this reference from an email template to what a Visualforce component it holds refers to, or the controller of the component. The analysis has the references from the template to the component and from the component on, and it is no error:',
+      'FROM                                         TO',
+      'EmailTemplate:billing/invoice_lines_summary  ApexClass:keeper',
+    ]);
   });
 });

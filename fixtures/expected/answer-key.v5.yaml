@@ -35,6 +35,8 @@
 # as a list of fields (decision record 0173). In four flows of Phase 2 it keys the object each of their five record
 # variables declares, which no reader of an older phase read (decision record 0196): no older version holds these five,
 # and the tests of the older versions hold version 5 without them.
+# Since decision record 0198, a Visualforce component is read, and the key holds `InvoiceLinesTable` with what the gate
+# reads: its first element, `apex:component`, names no controller, so it refers to nothing.
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
 # changed. The commit `delete-configuration` of version 4 has two verdicts more here, of the two flows of decision
 # record 0164, which version 5 adds. Of the 14 entries that version 4 marks as a stretch, version 5 takes the mark off
@@ -274,11 +276,11 @@ components:
   Profile:
     - Billing_Clerk
   # What the correctness gate reads.
+  ApexComponent:
+    - InvoiceLinesTable
   CustomApplication:
     - Billing
   # The components below are targets. Nothing in them is analysed.
-  ApexComponent:
-    - InvoiceLinesTable
   CustomLabels:
     - CustomLabels
   CustomLabel:

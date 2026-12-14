@@ -75,7 +75,7 @@ import { readQuickAction } from './quick-actions.ts';
 import { resolveReferences, type Unread } from './raw-references.ts';
 import { readReportType } from './report-types.ts';
 import { textOf } from './values.ts';
-import { readPage, resolvePage, type PageFileReading } from './visualforce.ts';
+import { readComponent, readPage, resolvePage, type PageFileReading } from './visualforce.ts';
 import { readWorkflow, readWorkflowPart, WORKFLOW_PARTS } from './workflows.ts';
 import {
   childOf,
@@ -141,7 +141,7 @@ const APEX_KINDS: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
  * The types whose files are markup and JavaScript, each with what a message calls a component of it, its files of markup
  * and the readers of the two, and the reader of the file of metadata of a Lightning web component. The markup of an Aura
  * component is the file of a component, an application, an event or an interface, and the file of its design. A
- * Visualforce page is one file of markup, and holds no file of JavaScript.
+ * Visualforce page and a Visualforce component are one file of markup each, and hold no file of JavaScript.
  */
 const MARKUP_READERS = {
   LightningComponentBundle: {
@@ -161,6 +161,15 @@ const MARKUP_READERS = {
     meta: null,
   },
   ApexPage: { what: 'Visualforce page', files: /\.page$/, read: readPage, script: null, style: null, meta: null },
+  // A Visualforce component is read as a page is, from its first element (decision record 0198).
+  ApexComponent: {
+    what: 'Visualforce component',
+    files: /\.component$/,
+    read: readComponent,
+    script: null,
+    style: null,
+    meta: null,
+  },
 } as const;
 
 /** Whether a type is one whose files are markup and JavaScript. */

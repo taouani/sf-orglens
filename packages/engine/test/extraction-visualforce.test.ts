@@ -1,6 +1,7 @@
 /**
  * What a Visualforce page refers to (decision record 0096): the classes and the object that its first element names.
- * The reader of markup is held by `extraction-markup.test.ts`.
+ * A Visualforce component is read the same way (decision record 0198). The reader of markup is held by
+ * `extraction-markup.test.ts`.
  *
  * The first part runs on the fixture project and is measured with its answer key. The second runs on small pages
  * that are written here, for what the fixture does not have.
@@ -17,16 +18,20 @@ import { FIXTURES_DIR, loadAnswerKey } from './helpers/answer-key.ts';
 import { ApexSource, codes, key, viaOf } from './helpers/written-source.ts';
 
 const isPage = (key: string): boolean => key.startsWith('ApexPage:');
+const isComponent = (key: string): boolean => key.startsWith('ApexComponent:');
 
 const idOf = (reference: Reference): string => {
   const { file, line, column } = reference.location ?? { file: '', line: 0, column: 0 };
   return `${reference.from} ${file}:${String(line)}:${String(column)}:${reference.kind}:${String(reference.to)} ${viaOf(reference)} ${reference.confidence}`;
 };
 
-/** The references of the pages of a source as `file:line:column kind target [name] tier resolution via`. */
-const said = (analysis: SourceAnalysis): string[] =>
+/**
+ * The references of the pages of a source, or of what `of` takes, as `file:line:column kind target [name] tier
+ * resolution via`.
+ */
+const said = (analysis: SourceAnalysis, of = isPage): string[] =>
   analysis.components
-    .filter((one) => isPage(one.key))
+    .filter((one) => of(one.key))
     .flatMap((one) => one.references)
     .map((one) => {
       const { file = '', line = 0, column = 0 } = one.location ?? {};
@@ -42,9 +47,9 @@ const warned = (analysis: SourceAnalysis): string[] =>
     return `${one.code} ${path.slice(path.lastIndexOf('/') + 1)}:${String(line)}:${String(column)} ${message}`;
   });
 
-/** Holds every reference of the pages of a source against its file: at its place stands its name. */
-function expectNamesAtTheirPlaces(source: ApexSource, analysis: SourceAnalysis): void {
-  for (const component of analysis.components.filter((one) => isPage(one.key))) {
+/** Holds every reference of the pages of a source, or of what `of` takes, against its file: at its place stands its name. */
+function expectNamesAtTheirPlaces(source: ApexSource, analysis: SourceAnalysis, of = isPage): void {
+  for (const component of analysis.components.filter((one) => of(one.key))) {
     for (const reference of component.references) {
       const { file = '', line = 0, column = 0 } = reference.location ?? {};
       const lines = new TextDecoder().decode(source.tree.read(file)).split('\n');
@@ -96,13 +101,19 @@ describe('the Visualforce pages of the fixture project', () => {
   });
 
   it('counts the pages for the reader of markup, and has the type among those an answer counts as read in part', () => {
-    // Two Lightning web components and the two Aura components, and for the markup the two pages.
+    // Two Lightning web components and the two Aura components, and for the markup the two pages and the Visualforce
+    // component (decision record 0198).
     expect(analysis.work.slice(4)).toEqual([
       { origin: 'parser:javascript', components: 4, failedFiles: 0 },
-      { origin: 'parser:markup', components: 6, failedFiles: 0 },
+      { origin: 'parser:markup', components: 7, failedFiles: 0 },
     ]);
     expect(analysis.types).not.toContain('ApexPage');
-    expect(analysis.readInPart).toEqual(['ApexPage', 'AuraDefinitionBundle', 'LightningComponentBundle']);
+    expect(analysis.readInPart).toEqual([
+      'ApexComponent',
+      'ApexPage',
+      'AuraDefinitionBundle',
+      'LightningComponentBundle',
+    ]);
     // A page that was read has an empty set of attributes (decision record 0100).
     expect(analysis.components.find((one) => one.key === key('ApexPage', 'InvoiceList'))?.attrs).toEqual({});
   });
@@ -325,14 +336,8 @@ describe('the analysis of a Visualforce page', () => {
     );
     source.page('Two', '');
     source.page('Three', '\n  <!-- nothing -->\n');
-    // A Visualforce component is not read, and neither is a page without its file of markup.
+    // A page without its file of markup is not read.
     source.page('Four', null);
-    const component = source.file('components/Panel.component', '<apex:component controller="Ctrl"/>\n');
-    source.listed.push({
-      type: 'ApexComponent',
-      fullName: 'Panel',
-      files: [component, source.file(`${component}-meta.xml`, '')],
-    });
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expect(said(analysis)).toEqual([]);
     expect(warned(analysis)).toEqual([
@@ -340,7 +345,7 @@ describe('the analysis of a Visualforce page', () => {
       'NAME_NOT_READ Three.page:1:1 the page holds no element, so the controllers it names are not known. Nothing is read of it.',
       'NAME_NOT_READ Two.page:1:1 the page holds no element, so the controllers it names are not known. Nothing is read of it.',
     ]);
-    expect(analysis.components.find((one) => one.key === key('ApexComponent', 'Panel'))).toMatchObject({
+    expect(analysis.components.find((one) => one.key === key('ApexPage', 'Four'))).toMatchObject({
       attrs: null,
       references: [],
     });
@@ -399,5 +404,71 @@ describe('the analysis of a Visualforce page', () => {
     // Four pages were read, two of them in part, and two files could not be read at all.
     expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 4, failedFiles: 4 });
     expect(analysis.work[0]?.failedFiles).toBe(0);
+  });
+});
+
+// The classes of the tests of a component, of other names than those of a page.
+function componentProject(): ApexSource {
+  const source = new ApexSource();
+  source.object('Invoice__c', '<label>Invoice</label>');
+  source.apexClass('Keeper', 'public class Keeper {\n    public class Latch {}\n    public String glow { get; set; }\n}\n');
+  source.apexClass('Hinged', 'public class Hinged {\n    public Hinged(Keeper controller) {}\n}\n');
+  source.apexClass('pkg__Tender', 'global class Tender {}\n');
+  return source;
+}
+
+describe('the analysis of a Visualforce component', () => {
+  it('refers to its controller and its extensions, as a page does, and to no standard controller', () => {
+    const source = componentProject();
+    source.component(
+      'Lamp',
+      '<apex:component controller="Keeper" extensions="Hinged, pkg.Tender" access="global">\n    <apex:attribute name="invoice" type="Id" description="{!Keeper.glow}"/>\n</apex:component>\n',
+    );
+    // A component has no standard controller, so the attribute names nothing.
+    source.component('Wick', '<apex:component standardController="Invoice__c" controller="Keeper.Latch"/>\n');
+    // The names are read in any case of letters, and those of a component of a package in its namespace.
+    source.component('Taper', '<Apex:Component\n    CONTROLLER=" keeper ">\n</Apex:Component>\n');
+    source.component('pkg__Beacon', '<apex:component controller="Tender"/>\n');
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis, isComponent);
+    expect(said(analysis, isComponent)).toEqual([
+      'Lamp.component:1:29 references ApexClass:keeper [Keeper] confirmed resolved attribute',
+      'Lamp.component:1:49 references ApexClass:hinged [Hinged] confirmed resolved attribute',
+      'Lamp.component:1:57 references ApexClass:pkg__tender [pkg.Tender] confirmed resolved attribute',
+      'pkg__Beacon.component:1:29 references ApexClass:pkg__tender [Tender] confirmed resolved attribute',
+      'Taper.component:2:18 references ApexClass:keeper [keeper] confirmed resolved attribute',
+      'Wick.component:1:61 references ApexClass:keeper#inner:latch [Keeper.Latch] confirmed resolved attribute',
+    ]);
+    expect(analysis.issues).toEqual([]);
+    // A component that was read has an empty set of attributes, the reader of markup counts it, and the type is one an
+    // answer reads in part.
+    for (const name of ['Lamp', 'Wick', 'Taper', 'pkg__Beacon']) {
+      expect(analysis.components.find((one) => one.key === key('ApexComponent', name))?.attrs).toEqual({});
+    }
+    expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 4, failedFiles: 0 });
+    expect(analysis.types).not.toContain('ApexComponent');
+    expect(analysis.readInPart).toContain('ApexComponent');
+  });
+
+  it('warns about a component that does not start with apex:component or names no class, and about one hidden', () => {
+    const source = componentProject();
+    source.component('Lamp', '<apex:page controller="Keeper"/>\n');
+    source.component('Wick', '');
+    source.component('Taper', '<apex:component controller="{!keeper}" extensions="Wick Taper"/>\n');
+    source.component('Beacon', '(hidden)\n');
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis, isComponent)).toEqual([]);
+    expect(codes(analysis.issues)).toEqual(['warning CODE_HIDDEN', ...Array<string>(4).fill('warning NAME_NOT_READ')]);
+    expect(analysis.issues[0]?.message).toBe(
+      'components/Beacon.component holds "(hidden)" in the place of its text, as Salesforce hands out a file of a component of a managed package whose content it does not show. The Visualforce component is not analysed, so what it refers to is not known.',
+    );
+    expect(warned(analysis).slice(1)).toEqual([
+      'NAME_NOT_READ Lamp.component:1:2 the first element of the component is "apex:page" and not "apex:component", so the controllers it names are not known. Nothing is read of it.',
+      'NAME_NOT_READ Taper.component:1:29 "{!keeper}" names no Apex class in a form that is known here.',
+      'NAME_NOT_READ Taper.component:1:52 "Wick Taper" names no Apex class in a form that is known here.',
+      'NAME_NOT_READ Wick.component:1:1 the component holds no element, so the controllers it names are not known. Nothing is read of it.',
+    ]);
+    expect(analysis.components.find((one) => one.key === key('ApexComponent', 'Beacon'))?.attrs).toBeNull();
+    expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 3, failedFiles: 0 });
   });
 });

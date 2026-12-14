@@ -207,14 +207,14 @@ describe('the analysis of the fixture project', () => {
     // default value, and so do 7 elements of flows, 2 workflow rules, 2 field updates and the quick action. The 8
     // flows have 60 elements. Both
     // Lightning web components have JavaScript and a template, the Aura component has JavaScript and markup, and
-    // each of the two Visualforce pages is a file of markup.
+    // each of the two Visualforce pages and the Visualforce component is a file of markup.
     expect(analysis.work).toEqual([
       { origin: 'parser:xml', components: 110, failedFiles: 0 },
       { origin: 'parser:formula', components: 47, failedFiles: 0 },
       { origin: 'parser:flow', components: 76, failedFiles: 0 },
       NO_APEX,
       { origin: 'parser:javascript', components: 4, failedFiles: 0 },
-      { origin: 'parser:markup', components: 6, failedFiles: 0 },
+      { origin: 'parser:markup', components: 7, failedFiles: 0 },
     ]);
     const withFormula = analysis.components.filter((one) =>
       one.references.some((reference) => reference.origin === 'parser:formula'),
@@ -264,11 +264,11 @@ describe('the analysis of the fixture project', () => {
   it('leaves the components of every other type without attributes and without references', () => {
     const others = analysis.components.filter(
       (one) =>
-        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet|CustomApplication):/.test(
+        !/^(?:CustomObject|CustomField|Flow|ValidationRule|Workflow[A-Za-z]*|RecordType|FieldSet|CustomMetadata|EmailTemplate|ReportType|QuickAction|LightningComponentBundle|AuraDefinitionBundle|ApexPage|ApexComponent|NamedCredential|Profile|PermissionSet|PermissionSetGroup|MutingPermissionSet|CustomApplication):/.test(
           one.key,
         ),
     );
-    expect(others).toHaveLength(48);
+    expect(others).toHaveLength(47);
     for (const one of others) expect(one).toMatchObject({ attrs: null, references: [] });
   });
 

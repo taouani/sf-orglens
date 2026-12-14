@@ -327,6 +327,29 @@ export interface NotReadLine {
  */
 export const WHAT_IS_NOT_READ_CAN_NAME: ReadonlyMap<string, NotReadLine> = new Map<string, NotReadLine>([
   [
+    'ApexComponent',
+    {
+      names: [
+        'ApexClass',
+        'ApexComponent',
+        'ApexPage',
+        'AuraDefinitionBundle',
+        'ContentAsset',
+        'CustomField',
+        'CustomLabel',
+        'CustomMetadata',
+        'CustomObject',
+        'CustomPermission',
+        'FieldSet',
+        'Flow',
+        'LightningComponentBundle',
+        'LightningMessageChannel',
+        'StaticResource',
+      ],
+      why: 'Of a Visualforce component only its first element is read, as of a page (decision record 0198). Its merge fields name fields and objects, also through `$ObjectType`, `$Setup`, `$Action` and `$CustomMetadata`, the field sets of an object through `$ObjectType`, the properties and the methods of its controller and its extensions, the attributes it is given, labels, custom permissions, pages, static resources, assets and message channels. Its other elements name pages (`apex:include`), Visualforce components (`c:name`), flows (`flow:interview`) and the Lightning components that `$Lightning.use` and `$Lightning.createComponent` start.',
+    },
+  ],
+  [
     'ApexPage',
     {
       names: [

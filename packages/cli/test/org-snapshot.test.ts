@@ -56,14 +56,14 @@ function setUp(): { dir: string; env: Record<string, string> } {
     Greeter: "public class Greeter {\n    public String greet() { return 'Hello'; }\n}\n",
     GreeterTest: '@IsTest\nprivate class GreeterTest {}\n',
   };
-  // A Visualforce component, which the org does not list here, has the class as its controller. The id of the class
-  // is the one the org lists it with.
+  // An email service, which the org does not list here, runs the class. The id of the class is the one the org lists it
+  // with.
   mock.dependencies = [
     {
-      MetadataComponentId: '099xx0000000001AAA',
+      MetadataComponentId: '091xx0000000001AAA',
       MetadataComponentName: 'GreeterBadge',
       MetadataComponentNamespace: null,
-      MetadataComponentType: 'ApexComponent',
+      MetadataComponentType: 'EmailServicesFunction',
       RefMetadataComponentId: '01pxx0000000000AAA',
       RefMetadataComponentName: 'Greeter',
       RefMetadataComponentNamespace: null,
@@ -103,12 +103,12 @@ const classesAnalysed = (components: number): string[] => [
 ];
 
 /**
- * What the cross-check says: the one row is from a Visualforce component, which is not analysed, so it is counted
- * and not compared.
+ * What the cross-check says: the one row is from an email service, which is not analysed, so it is counted and not
+ * compared.
  */
 const CROSS_CHECKED = [
   'Cross-check: the Dependency API of Salesforce reports 1 row. No answer shows that a row is missing.',
-  '1 row is from a component of a type whose rows this version does not compare: ApexComponent 1.',
+  '1 row is from a component of a type whose rows this version does not compare: EmailServicesFunction 1.',
   'No row was compared.',
   '',
 ];
@@ -152,8 +152,9 @@ describe('orglens snapshot of an org', () => {
       ].join('\n'),
     });
     // The Dependency API is asked for the one object that holds its rows, and for nothing else: the query for every
-    // row, one for each of the 17 types that are known to refer, and one for the rest (decision record 0069).
-    expect(mock.queries).toHaveLength(19);
+    // row, one for each of the 17 types that are known to refer and for the type of the email service, which the first
+    // answer shows, and one for the rest (decision record 0069).
+    expect(mock.queries).toHaveLength(20);
     expect(mock.queries[0]).toMatch(/^SELECT [A-Za-z, ]+ FROM MetadataComponentDependency$/);
     for (const query of mock.queries.slice(1)) {
       expect(query).toMatch(/^SELECT [A-Za-z, ]+ FROM MetadataComponentDependency WHERE MetadataComponentType /);
@@ -201,7 +202,7 @@ describe('orglens snapshot of an org', () => {
         analysis: { engineVersion: engineVersion(), components: 3, references: 0, complete: true },
         crossCheck: {
           state: 'whole',
-          requests: 19,
+          requests: 20,
           rows: 1,
           queriesCutOff: 0,
           queriesFailed: 0,
@@ -209,7 +210,7 @@ describe('orglens snapshot of an org', () => {
           comparison: {
             rows: 1,
             rowsNotAnalysed: 1,
-            notAnalysed: [{ type: 'ApexComponent', rows: 1 }],
+            notAnalysed: [{ type: 'EmailServicesFunction', rows: 1 }],
             rowsNotMatched: 0,
             rowsNotHeld: 0,
             rowsCompared: 0,

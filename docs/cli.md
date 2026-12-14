@@ -227,21 +227,21 @@ they have below a package directory, such as `classes/Foo.cls`.
 
   The types of the logic tier are:
 
-  `ApexClass`, `ApexPage`, `ApexTrigger`, `AuraDefinitionBundle`, `CustomApplication`, `CustomField`, `CustomLabel`,
-  `CustomLabels`, `CustomMetadata`, `CustomObject`, `CustomPermission`, `EmailTemplate`, `FieldSet`, `Flow`,
-  `GlobalValueSet`, `LightningComponentBundle`, `MutingPermissionSet`, `NamedCredential`, `PermissionSet`,
+  `ApexClass`, `ApexComponent`, `ApexPage`, `ApexTrigger`, `AuraDefinitionBundle`, `CustomApplication`, `CustomField`,
+  `CustomLabel`, `CustomLabels`, `CustomMetadata`, `CustomObject`, `CustomPermission`, `EmailTemplate`, `FieldSet`,
+  `Flow`, `GlobalValueSet`, `LightningComponentBundle`, `MutingPermissionSet`, `NamedCredential`, `PermissionSet`,
   `PermissionSetGroup`, `Profile`, `QuickAction`, `RecordType`, `ReportType`, `ValidationRule`, `Workflow`,
   `WorkflowAlert`, `WorkflowFieldUpdate`, `WorkflowOutboundMessage`, `WorkflowRule`, `WorkflowTask`.
 
-  Every type an analyser reads is in the list, among them the email alerts, field updates, outbound messages and
-  tasks of a workflow rule, and a type joins it with the version that analyses it. The other actions of a
-  workflow rule, such as `WorkflowFlowAutomation`, are not analysed and are outside the tier. A folder of email
-  templates, `EmailFolder`, is outside the tier too, although its templates are in it (decision record 0077).
-  A Visualforce page, `ApexPage`, is in the tier since the version that reads pages, and a Visualforce component,
-  `ApexComponent`, is not read and is outside it (decision records 0079 and 0096). A muting permission set,
+  Every type an analyser reads is in the list, among them the email alerts, field updates, outbound messages and tasks
+  of a workflow rule, and a type joins it with the version that analyses it. The other actions of a workflow rule, such
+  as `WorkflowFlowAutomation`, are not analysed and are outside the tier. A folder of email templates, `EmailFolder`, is
+  outside the tier too, although its templates are in it (decision record 0077). A Visualforce page, `ApexPage`, is in
+  the tier since the version that reads pages (decision records 0079 and 0096), and a Visualforce component,
+  `ApexComponent`, since the version that reads it as a page (decision record 0198). A muting permission set,
   `MutingPermissionSet`, is in the tier since the version that reads profiles, permission sets and their groups
-  (decision record 0125). An application, `CustomApplication`, is in the tier since the version that reads the pages
-  it assigns (decision record 0160).
+  (decision record 0125). An application, `CustomApplication`, is in the tier since the version that reads the pages it
+  assigns (decision record 0160).
 
   A type is of the tier by its own name. A part of an object that is not in the list, such as a list view, is
   outside it although the object is in it. Four cases need a rule. A retrieve that fails counts against the
@@ -708,11 +708,11 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
 - The rows are compared with every analysis of the snapshot. `orglens analyse` compares again from the rows the
   snapshot holds, without asking the org: an update of OrgLens that analyses more is measured against the same
   rows.
-- Only rows from a component of a type that is analysed are compared, and those from classes, triggers, Lightning
-  web components, Aura components and Visualforce pages, which the answers do not take in yet. A row names a class
-  and not a member of it, so a reference of a member is compared as one of its class
-  ([record 0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). A row from a type that is not
-  read, such as a Visualforce component or a layout, is counted and not compared.
+- Only rows from a component of a type that is analysed are compared, and those from classes, triggers, Lightning web
+  components, Aura components, Visualforce pages and Visualforce components, which the answers do not take in yet. A row
+  names a class and not a member of it, so a reference of a member is compared as one of its class ([record
+  0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). A row from a type that is not read, such as a
+  layout, is counted and not compared.
 - A row from a flow carries the id of a version of the flow, and the org lists a flow with the id of its latest
   version. So a snapshot of an org that lists a flow asks the Tooling API once more, before the rows, for the object
   `FlowDefinition`, which names the active and the latest version of each flow
@@ -738,25 +738,28 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   name the org lists it with, the pair is `REFERENCE_MISSED`. A snapshot taken before that record keeps no such
   name, and a row from such a component is counted as one from a component the snapshot does not hold.
 - **A pair that Salesforce reports and the analysis lacks** is the issue `REFERENCE_MISSED` of the analysis. From a
-  component of a type that an answer reads (`types` of the analysis), it has the severity `error`. It makes the
-  analysis incomplete: `snapshot` and `analyse` end with the exit code `5`, and an impact answer from the snapshot
-  says that it may miss something. A class and a trigger are of such a type (decision record
-  [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). From a Lightning web component,
-  an Aura component or a page, which an answer reads only in part (`readInPart` of the analysis), it has the severity
-  `warning`, and its message says so. It leaves the analysis complete, and an impact answer counts it among its
-  warnings where the answer holds the component the pair is to, or a part of it, and for `--outgoing` where it holds
-  the component the pair is from, or a part of it (decision record
+  component of a type that an answer reads (`types` of the analysis), it has the severity `error`. It makes the analysis
+  incomplete: `snapshot` and `analyse` end with the exit code `5`, and an impact answer from the snapshot says that it
+  may miss something. A class and a trigger are of such a type (decision record
+  [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). From a Lightning web component, an Aura
+  component, a Visualforce page or a Visualforce component, which an answer reads only in part (`readInPart` of the
+  analysis), it has the severity `warning`, and its message says so. It leaves the analysis complete, and an impact
+  answer counts it among its warnings where the answer holds the component the pair is to, or a part of it, and for
+  `--outgoing` where it holds the component the pair is from, or a part of it (decision record
   [0100](adr/0100-the-cross-check-compares-apex-components-and-pages.md)). Three kinds of such pairs are no issue: what
-  an expression of a page or an Aura component names (`notRead`), a pair to `AggregateResult`, the type of the rows of
-  a query with an aggregate function, or to `Name`, the object of the record that a relationship of several objects
-  such as `Owner` leads to, which hold no metadata and which the analysis gives nothing for on purpose (`noMetadata`,
-  decision records [0110](adr/0110-a-pair-to-a-type-that-holds-no-metadata-is-counted-apart.md) and
-  [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)), and a pair from a flow to an object
-  where the flow refers to a lookup field whose file says that it leads to the object, and to no field or other part of
-  the object (`throughLookup`, decision record [0159](adr/0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md)): the
-  analysis has the reference to the field, which refers to the object. A pair from an object to a page or a component,
-  where an application refers to that page and to that object in its overrides of actions, as it does where it assigns
-  the Lightning page of the records of the object, is no issue either (`byApplication`, decision record
+  an expression of a Visualforce page or component or of an Aura component names, and a field or an object of an email
+  template that holds a Visualforce component of the snapshot, which an expression of the component can name (`notRead`,
+  decision record [0198](adr/0198-a-visualforce-component-is-read-as-a-page.md)), a pair to `AggregateResult`, the type
+  of the rows of a query with an aggregate function, or to `Name`, the object of the record that a relationship of
+  several objects such as `Owner` leads to, which hold no metadata and which the analysis gives nothing for on purpose
+  (`noMetadata`, decision records [0110](adr/0110-a-pair-to-a-type-that-holds-no-metadata-is-counted-apart.md) and
+  [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)), and a pair from a flow to an
+  object where the flow refers to a lookup field whose file says that it leads to the object, and to no field or other
+  part of the object (`throughLookup`, decision record
+  [0159](adr/0159-a-flow-reaches-the-object-of-a-lookup-through-the-field.md)): the analysis has the reference to the
+  field, which refers to the object. A pair from an object to a page or a component, where an application refers to that
+  page and to that object in its overrides of actions, as it does where it assigns the Lightning page of the records of
+  the object, is no issue either (`byApplication`, decision record
   [0160](adr/0160-the-pages-an-application-assigns-are-read.md)): the analysis has the references from the application
   to both. A pair from a class or a trigger to a field of an object is no issue either where Salesforce also reports a
   pair from it to `AggregateResult`, and the analysis has from it references of a query to that object, to a lookup
@@ -770,12 +773,16 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   (`polymorphic`, decision record [0193](adr/0193-two-kinds-of-pair-that-no-file-names-are-counted-with-a-reason.md)):
   Salesforce reports one of the objects such a field can lead to, and an answer about the object does not hold the flow.
   Nor is a pair from a knowledge article type, whose name ends with `__kav`, to a Lightning page whose file says that it
-  is the record page of that object (`recordPage`, the same record): no file of the snapshot assigns the page. A pair
-  from a class or a trigger to an object is no error either where the analysis of the class or the trigger left the
-  warning `PATH_NOT_FOLLOWED` with the name of a relationship whose end it does not know, and not of a text
-  (`notFollowed`, decision record [0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md)): the object
-  can be the one at the end of it. Such a pair is a warning `REFERENCE_MISSED`, which an answer counts where it holds an
-  end of the pair. A pair to a field, and one from a type whose code is not Apex, stays in `missed`.
+  is the record page of that object (`recordPage`, the same record): no file of the snapshot assigns the page. Nor is a
+  pair from an email template to what a Visualforce component of the snapshot that it holds as a tag refers to, or what
+  the controller of the component or one of its extensions refers to (`throughComponent`, decision record
+  [0198](adr/0198-a-visualforce-component-is-read-as-a-page.md)): Salesforce reports for a template what its components
+  name, and an answer about the target holds the template behind the component. A pair from a class or a trigger to an
+  object is no error either where the analysis of the class or the trigger left the warning `PATH_NOT_FOLLOWED` with the
+  name of a relationship whose end it does not know, and not of a text (`notFollowed`, decision record
+  [0183](adr/0183-five-readings-that-the-two-codebases-showed-missing.md)): the object can be the one at the end of it.
+  Such a pair is a warning `REFERENCE_MISSED`, which an answer counts where it holds an end of the pair. A pair to a
+  field, and one from a type whose code is not Apex, stays in `missed`.
 - A pair to an object counts as found when the analysis has a reference from the same component to a field or
   another part of that object.
 - **A pair that only the analysis has** is no error. It is listed where the API is known to report that kind of
@@ -1054,9 +1061,12 @@ class `ns__Name` and `Thing__c` the object `ns__Thing__c`, and a name with a pre
 are taken as written. A value that is not built like a name, and a page whose first element is not `apex:page`, are
 the warning `NAME_NOT_READ`. The file is read up to the end of its first start tag, and one that ends before that is
 the warning `FILE_NOT_READ`. Nothing else of a page is read: no expression in braces, so no field, no label and no method of the controller, and no other
-element, so no Visualforce component and no page it includes. A Visualforce component (`ApexComponent`) is not read.
-An answer finds a page by its controllers and its object, and names `ApexPage` among the types read in part, since it
-can miss what the expressions of a page name.
+element, so no Visualforce component and no page it includes. A Visualforce component (`ApexComponent`) is read the
+same way, from its first element, `apex:component`: it refers to the class of `controller` and to each class of
+`extensions`, and has no standard controller (decision record
+[0198](adr/0198-a-visualforce-component-is-read-as-a-page.md)). An answer finds a page or a component by its
+controllers and a page by its object, and names `ApexPage` and `ApexComponent` among the types read in part, since it
+can miss what their expressions name.
 
 A file of a Lightning web component, an Aura component or a Visualforce page that one of these readers would read, also
 the file of metadata of a Lightning web component, and that holds `(hidden)` and nothing else but white space, is not
@@ -1158,7 +1168,7 @@ The cross-check of a snapshot of an org comes next:
 
 ```
 Cross-check: the Dependency API of Salesforce reports 413 rows. No answer shows that a row is missing.
-12 rows are from a component of a type whose rows this version does not compare: ApexComponent 3, Layout 9.
+12 rows are from a component of a type whose rows this version does not compare: Layout 9, WebLink 3.
 1 row names a component the org did not list, and is not compared.
 2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.
 16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.
@@ -1232,11 +1242,12 @@ In `--json`, `crossCheck` is `null` when the API was not asked. Otherwise it hol
 | `rowsNotMatched`                 | Rows with an end that is no component the org listed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `rowsNotHeld`                    | Rows from a component of an analysed type that the snapshot does not hold, or that was not analysed: whose analysis failed, a class without code or a flow without content.                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `rowsOtherVersion`               | Rows from a version of a flow that is not the one the snapshot holds: a draft beside the active version, or a version that is neither active nor the latest, such as one a deploy left behind (decision record 0078).                                                                                                                                                                                                                                                                                                                                                                  |
-| `rowsCompared`, `pairs`          | The rows that were compared, and the different pairs of components they are. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead`, `noMetadata`, `throughLookup`, `byApplication`, `ofAggregate`, `polymorphic`, `recordPage` and `notFollowed`.                                                                                                                                                                                                                                                                                                     |
+| `rowsCompared`, `pairs`          | The rows that were compared, and the different pairs of components they are. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead`, `throughComponent`, `noMetadata`, `throughLookup`, `byApplication`, `ofAggregate`, `polymorphic`, `recordPage` and `notFollowed`.                                                                                                                                                                                                                                                                                 |
 | `agreed`                         | Pairs the analysis has as well.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `coveredByPart`                  | Pairs to an object for which the analysis has a reference from the same component to a part of the object, and none to the object.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `missed`                         | Pairs Salesforce reports and the analysis lacks, each with the keys `from` and `to`. Each is also an issue `REFERENCE_MISSED`: an error from a type an answer reads, and a warning from one it reads only in part.                                                                                                                                                                                                                                                                                                                                                                     |
-| `notRead`                        | Pairs Salesforce reports and the analysis lacks, from a Visualforce page to a field or an object or from an Aura component to a field, which an expression names and this version does not read. They are no issue.                                                                                                                                                                                                                                                                                                                                                                    |
+| `notRead`                        | Pairs Salesforce reports and the analysis lacks, from a Visualforce page or a Visualforce component to a field or an object or from an Aura component to a field, which an expression names and this version does not read, and from an email template that holds a Visualforce component of the snapshot to a field or an object, which an expression of the component can name (decision record 0198). They are no issue.                                                                                                                                                            |
+| `throughComponent`               | Pairs Salesforce reports and the analysis lacks, from an email template to what a Visualforce component of the snapshot that the template holds as a tag refers to, or what the controller of the component or one of its extensions refers to. Salesforce reports for a template what its components name. They are no issue (decision record 0198). An earlier version counted them in `missed`.                                                                                                                                                                                     |
 | `noMetadata`                     | Pairs Salesforce reports and the analysis lacks, to `AggregateResult`, the type of the rows of a query with an aggregate function, or to `Name`, the object of the record that a relationship of several objects leads to, which hold no metadata. They are no issue (decision records 0110 and 0166). An earlier version counted them in `missed`.                                                                                                                                                                                                                                    |
 | `throughLookup`                  | Pairs Salesforce reports and the analysis lacks, from a flow to an object, where the flow refers to a lookup or master-detail field whose file says that it leads to the object, in any way and at any confidence, and to no field or other part of the object. The analysis has the reference to the field, which refers to the object. They are no issue (decision record 0159). An earlier version counted them in `missed`.                                                                                                                                                        |
 | `byApplication`                  | Pairs Salesforce reports and the analysis lacks, from an object to a page or a component, where an application refers to that page or component and to that object in its overrides of actions. The analysis has the references from the application to both. They are no issue (decision record 0160). An earlier version counted them in `missed`.                                                                                                                                                                                                                                   |
@@ -1653,14 +1664,16 @@ the answer says whether it is complete, and if not, why. Below the results it na
   refer to the component and not be in the answer. In this pre-release, that is every type except objects, fields,
   validation rules, flows, workflow rules with their field updates, email alerts, outbound messages and tasks, record
   types, field sets, records of custom metadata types, email templates, report types, quick actions, named
-  credentials, classes and triggers. Lightning web components, Aura components and Visualforce pages are read in
-  part: what they import, their tags and their controllers are read, and what an expression or a text of them names
-  is not, which the line below the table says. Such a type is listed where what is not read of it can name what the
-  answer is about: for each of the three a field, an object, a flow, a class, a Lightning web or Aura component, a
-  message channel, a static resource or an asset, for a page and an Aura component also a label, for a page also a
-  page, a Visualforce component, a custom permission, a field set or a record of custom metadata, and for an Aura
-  component also a quick action (decision record [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). A type that
-  `exclude_types` leaves out of a snapshot of an org is among them, with `left out` for its number. So is a type
+  credentials, classes and triggers. Lightning web components, Aura components, Visualforce pages and Visualforce
+  components are read in part: what they import, their tags and their controllers are read, and what an expression or
+  a text of them names is not, which the line below the table says. Such a type is listed where what is not read of it
+  can name what the answer is about: for each of the four a field, an object, a flow, a class, a Lightning web or Aura
+  component, a message channel, a static resource or an asset, for a page, a Visualforce component and an Aura
+  component also a label, for a page and a Visualforce component also a page, a Visualforce component, a custom
+  permission, a field set or a record of custom metadata, and for an Aura component also a quick action (decision
+  records [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md) and
+  [0198](adr/0198-a-visualforce-component-is-read-as-a-page.md)). A type that `exclude_types` leaves out of a
+  snapshot of an org is among them, with `left out` for its number. So is a type
   of which the snapshot holds only components that the source did not list, with `0` for both numbers, which
   count what the source listed;
 - the analysed types, and those read in part, of which the snapshot holds less than the source has, also when it

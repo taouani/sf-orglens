@@ -1,7 +1,9 @@
 /**
  * What a Visualforce page refers to (decision record 0096): the Apex classes that its first element, `apex:page`,
  * names as its controller and its extensions, and the object of its standard controller. Nothing else of a page is
- * read: no other element, and no expression in braces. The file is read up to the end of its first start tag.
+ * read: no other element, and no expression in braces. The file is read up to the end of its first start tag. A
+ * Visualforce component is read the same way, from its first element, `apex:component`, which names a controller and
+ * extensions and no standard controller (decision record 0198).
  *
  * The reader takes the names with their places out of the file. They are resolved once the classes of the snapshot
  * are read (`resolvePage`): the name of a class as Apex reads the name of a type, and each name in the namespace of
@@ -28,7 +30,7 @@ import { LONGEST_TEXT_SHOWN } from './raw-references.ts';
 import type { NameAt } from './values.ts';
 import type { TextDocument } from './xml.ts';
 
-/** What the file of a page names, before the names are resolved. */
+/** What the file of a page or a Visualforce component names, before the names are resolved. */
 export interface PageFileReading extends BundleFileReading {
   readonly page: {
     /** The classes of `controller` and `extensions`, each as the page writes it: `Name`, or two names with a dot. */
@@ -38,8 +40,11 @@ export interface PageFileReading extends BundleFileReading {
   };
 }
 
-/** The first element of a page, by folded name. */
-const PAGE = 'apex:page';
+/** The first element of a page and of a Visualforce component, by folded name, with what a message calls them. */
+const FIRST = {
+  page: { element: 'apex:page', what: 'page' },
+  component: { element: 'apex:component', what: 'component' },
+} as const;
 
 /**
  * Reads the file of a Visualforce page.
@@ -53,6 +58,24 @@ const PAGE = 'apex:page';
  * - A file that ends before the end of its first start tag, or in a comment before it, was not read to its end.
  */
 export function readPage(key: ComponentKey, file: string, document: TextDocument): PageFileReading {
+  return readFirstElement('page', key, file, document);
+}
+
+/**
+ * Reads the file of a Visualforce component as a page is read (decision record 0198): `controller` and `extensions` of
+ * its first element, `apex:component`. A component has no standard controller, and the attribute is not read.
+ */
+export function readComponent(key: ComponentKey, file: string, document: TextDocument): PageFileReading {
+  return readFirstElement('component', key, file, document);
+}
+
+function readFirstElement(
+  kind: keyof typeof FIRST,
+  key: ComponentKey,
+  file: string,
+  document: TextDocument,
+): PageFileReading {
+  const { element: opening, what } = FIRST[kind];
   // Nothing after the first start tag is read, so what is broken further down stops nothing.
   const reading = readMarkup(document.text, 'first-element');
   const issues: AnalysisIssue[] = [];
@@ -70,13 +93,13 @@ export function readPage(key: ComponentKey, file: string, document: TextDocument
     else classes.push(nameAt(name, start));
   };
   const [first] = reading.elements;
-  const page = first?.name.toLowerCase() === PAGE ? first : null;
+  const page = first?.name.toLowerCase() === opening ? first : null;
   // Where the reader stopped before the end of the first start tag, its own warning says that the file was not read.
   if (page === null && reading.stop === null) {
     const said =
       first === undefined
-        ? 'the page holds no element'
-        : `the first element of the page is "${cut(first.name, LONGEST_TEXT_SHOWN)}" and not "${PAGE}"`;
+        ? `the ${what} holds no element`
+        : `the first element of the ${what} is "${cut(first.name, LONGEST_TEXT_SHOWN)}" and not "${opening}"`;
     issues.push(
       notRead(
         key,
@@ -95,7 +118,7 @@ export function readPage(key: ComponentKey, file: string, document: TextDocument
     if (attribute === 'controller') named(written, start);
     // A list is only what `extensions` holds.
     else if (attribute === 'extensions') for (const one of listed(value, valueStart)) named(one.name, one.start);
-    else if (attribute === 'standardcontroller') {
+    else if (attribute === 'standardcontroller' && kind === 'page') {
       if (ONE_NAME.test(written)) objects.push(nameAt(written, start));
       else unread(written, start, 'object');
     }

@@ -313,20 +313,21 @@ packages/cli   the `orglens` binary                            imports only `@sf
   origin `parser:markup`: of its first element, `apex:page`, the class of `controller`, each class of the list in
   `extensions` and the object of `standardController`, `confirmed`, with the `via` `attribute`. The name of a class is
   read as Apex reads the name of a type, so `Outer.Inner` is the inner class where the snapshot holds a class `Outer`
-  and the class `Outer__Inner` of a package otherwise, and the class `Outer` where no `Inner` is known in it. A page
-  of a package (`ns__Page`) names what is of its package without the prefix (`resolvePage`). A value that is not
-  built like a name and a page that does not start with `apex:page` are `NAME_NOT_READ`. The reader of markup ends
-  after the first start tag (`readMarkup` with `first-element`). Nothing else of a page is read: no expression in
-  braces and no other element. A Visualforce component (`ApexComponent`) is not read. `ApexPage` is of the logic
-  tier, is in `analysis.readInPart`, and its rows are compared.
-- The types a reader reads in part, `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`, are the list
-  `analysis.readInPart`, stored as `snapshot_analysis.read_in_part` (decision record 0101). The cross-check compares
-  the types of `types` and `readInPart`, and a pair it misses from one read in part is a warning. An impact answer
-  lists such a type in `notCovered.notAnalysed` with `readInPart: true`, and in `partial` where the snapshot holds
-  less of it. For what refers to a component, it stays only where `WHAT_IS_NOT_READ_CAN_NAME` of
+  and the class `Outer__Inner` of a package otherwise, and the class `Outer` where no `Inner` is known in it. A page of
+  a package (`ns__Page`) names what is of its package without the prefix (`resolvePage`). A value that is not built like
+  a name and a page that does not start with `apex:page` are `NAME_NOT_READ`. The reader of markup ends after the first
+  start tag (`readMarkup` with `first-element`). Nothing else of a page is read: no expression in braces and no other
+  element. A Visualforce component (`ApexComponent`) is read the same way from its first element, `apex:component`,
+  which names a controller and extensions and no standard controller (`readComponent`, decision record 0198). `ApexPage`
+  and `ApexComponent` are of the logic tier, are in `analysis.readInPart`, and their rows are compared.
+- The types a reader reads in part, `ApexComponent`, `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`,
+  are the list `analysis.readInPart`, stored as `snapshot_analysis.read_in_part` (decision record 0101). The cross-check
+  compares the types of `types` and `readInPart`, and a pair it misses from one read in part is a warning. An impact
+  answer lists such a type in `notCovered.notAnalysed` with `readInPart: true`, and in `partial` where the snapshot
+  holds less of it. For what refers to a component, it stays only where `WHAT_IS_NOT_READ_CAN_NAME` of
   `engines/can-name.ts` says that what is not read of it can name a type of the answer, and once one type stays, the
-  types read in part count with those the analysis reads (`namingTypes`). `KNOWN_TYPES` of `core/keys.ts`, the types
-  a key takes in any case, is the logic tier and five types of the presentation tier.
+  types read in part count with those the analysis reads (`namingTypes`). `KNOWN_TYPES` of `core/keys.ts`, the types a
+  key takes in any case, is the logic tier and five types of the presentation tier.
 - A callout is read by the resolver of Apex, and a named credential by `extraction/named-credentials.ts` (decision
   record 0097). The text that `setEndpoint` of an `HttpRequest` is given is an address. Where it begins with
   `callout:`, the member refers to the named credential whose name follows, `probable`, with the `via` `credential`
@@ -492,7 +493,7 @@ packages/cli   the `orglens` binary                            imports only `@sf
   row reports is counted with a reason, and not listed. `EmailFolder` is outside the logic tier. The body of a
   Visualforce template is read as markup too: a tag `<c:Name>` refers to the Visualforce component `Name`
   (`ApexComponent`, `tag`), a tag of a namespace of Salesforce gives nothing, and one of another namespace is
-  `NAME_NOT_READ` (decision record 0163). A Visualforce component itself is not read.
+  `NAME_NOT_READ` (decision record 0163). A Visualforce component is read as a page (decision record 0198).
 - A name alone that fits an object and more, such as `Invoice__c`, which the file of its workflow rules has too,
   means the object in an impact question, and the answer names the others (`sameName`, decision record 0064). A
   name that fits a flow and the definition an org lists under its name, and nothing else, means the flow (decision
@@ -642,43 +643,46 @@ packages/cli   the `orglens` binary                            imports only `@sf
   where there is no id: for a standard object, and for a component the org listed without one. A pair Salesforce reports
   and the analysis lacks is the error `REFERENCE_MISSED` of the analysis. A pair only the analysis has is no error.
   The types whose rows are compared are those of `analysis.types` and `analysis.readInPart`, classes, triggers,
-  Lightning web components, Aura components and pages at the level of the class or the component, since a row never
-  names a member (decision records 0100 and 0101). A pair missed from a type that is not in `analysis.types` is a
-  warning, which bears on an answer that holds its target, or for `--outgoing` its component (`missedTo`,
-  `engines/warnings.ts`). A pair from a page to a field or an object, or from an Aura component to a field, that the
-  analysis lacks is what an expression names, which is not read: it is counted in `notRead` and is no issue. A pair to
-  the object `AggregateResult`, the type of the rows of a query with an aggregate function, or to the object `Name`, of
-  the record that a relationship of several objects such as `Owner` leads to, which hold no metadata, is counted in
-  `noMetadata` and is no issue either (decision records 0110 and 0166). A pair from a flow to an object that the
-  analysis lacks, where the flow refers to a lookup or master-detail field whose file says that it leads to the object,
-  is counted in `throughLookup` and is no issue: an answer about the object holds the flow behind the field (decision
-  record 0159). A pair from an object to a page or a component that the analysis lacks, where an application of the
-  snapshot refers to both in its overrides of actions, is counted in `byApplication` and is no issue: an answer about
-  the page holds the application (decision record 0160). A pair from a class or a trigger to a field of an object that
-  the analysis lacks, where Salesforce reports a pair from it to `AggregateResult` and the analysis has from it a query
-  of the object, of a lookup field of it that leads to another object and of a field of the same name of that object, is
-  counted in `ofAggregate` and is no issue: Salesforce reports such a field of the object of a query with an aggregate
-  function that reads a field of that name through the lookup, as run 58 showed (decision record 0172). A pair from a
-  flow to an object that the analysis lacks, where the flow refers to a lookup field that the description of the org
-  gives more than one object, the object among them, and no file of the flow holds the name of the object as a word, is
-  counted in `polymorphic` and is no issue: Salesforce reports one of the objects such a field, as `WhatId` of `Task`,
-  can lead to, as the org of work package 5 showed, and an answer about the object does not hold the flow. A pair from a
-  knowledge article type (`__kav`) to a Lightning page whose file says that it is its record page is counted in
-  `recordPage` and is no issue: no file of the snapshot assigns the page (`several`, `names` and `recordPageOf` of the
-  input, decision record 0193). A pair from a class or a trigger to an object that the analysis lacks, where the
-  analysis of it left a `PATH_NOT_FOLLOWED` that names a relationship and not a text, is counted in `notFollowed` and is
-  a warning `REFERENCE_MISSED`, not an error: the object can be the one at the end of the relationship, as run 69 showed
-  (`relationshipsNotFollowed`, decision record 0183). A pair from an application to a tab has the reason
-  `application-tab`, as the test org reported none in run 48. A pair the API does not report, as the test org showed,
-  gets a reason and is not listed (`notReported`). An answer that Salesforce cut off can hold fewer rows than the limit,
-  so the query for every row never stands for the org: the rows are always asked for per type, then whatever is of
-  another type, and each type that shows there by name. An answer that holds half the limit or more is asked for in
-  parts, and so is a query for a type that fails, also per group of the components the org listed where no pair of types
-  splits it (decision record 0192). An answer of fewer rows, of which every page came, is held against every row the
-  reading holds in the end: a row of its query that another query gave and it lacks shows that it was cut off (decision
-  record 0069). A type near the limit is asked for per pair of types only with the types of target that rows of that
-  type showed (issue 79). The reading is `whole` only where no answer shows that a row is missing, and it keeps which of
-  its types it read to the end and which components and types an answer put in doubt (`scope`,
+  Lightning web components, Aura components, pages and Visualforce components at the level of the class or the
+  component, since a row never names a member (decision records 0100 and 0101). A pair missed from a type that is not
+  in `analysis.types` is a warning, which bears on an answer that holds its target, or for `--outgoing` its component
+  (`missedTo`, `engines/warnings.ts`). A pair from a page or a Visualforce component to a field or an object, or from an
+  Aura component to a field, that the analysis lacks is what an expression names, which is not read: it is counted in
+  `notRead` and is no issue. A pair from an email template that holds a Visualforce component of the snapshot as a tag,
+  to what the component or a class it names refers to, is counted in `throughComponent`, and one to another field or
+  object in `notRead`, and neither is an issue: Salesforce reports for a template what its components name (decision
+  record 0198). A pair to the object `AggregateResult`, the type of the rows of a query with an aggregate function, or
+  to the object `Name`, of the record that a relationship of several objects such as `Owner` leads to, which hold no
+  metadata, is counted in `noMetadata` and is no issue either (decision records 0110 and 0166). A pair from a flow to an
+  object that the analysis lacks, where the flow refers to a lookup or master-detail field whose file says that it leads
+  to the object, is counted in `throughLookup` and is no issue: an answer about the object holds the flow behind the
+  field (decision record 0159). A pair from an object to a page or a component that the analysis lacks, where an
+  application of the snapshot refers to both in its overrides of actions, is counted in `byApplication` and is no issue:
+  an answer about the page holds the application (decision record 0160). A pair from a class or a trigger to a field of
+  an object that the analysis lacks, where Salesforce reports a pair from it to `AggregateResult` and the analysis has
+  from it a query of the object, of a lookup field of it that leads to another object and of a field of the same name of
+  that object, is counted in `ofAggregate` and is no issue: Salesforce reports such a field of the object of a query
+  with an aggregate function that reads a field of that name through the lookup, as run 58 showed (decision record
+  0172). A pair from a flow to an object that the analysis lacks, where the flow refers to a lookup field that the
+  description of the org gives more than one object, the object among them, and no file of the flow holds the name of
+  the object as a word, is counted in `polymorphic` and is no issue: Salesforce reports one of the objects such a field,
+  as `WhatId` of `Task`, can lead to, as the org of work package 5 showed, and an answer about the object does not hold
+  the flow. A pair from a knowledge article type (`__kav`) to a Lightning page whose file says that it is its record
+  page is counted in `recordPage` and is no issue: no file of the snapshot assigns the page (`several`, `names` and
+  `recordPageOf` of the input, decision record 0193). A pair from a class or a trigger to an object that the analysis
+  lacks, where the analysis of it left a `PATH_NOT_FOLLOWED` that names a relationship and not a text, is counted in
+  `notFollowed` and is a warning `REFERENCE_MISSED`, not an error: the object can be the one at the end of the
+  relationship, as run 69 showed (`relationshipsNotFollowed`, decision record 0183). A pair from an application to a tab
+  has the reason `application-tab`, as the test org reported none in run 48. A pair the API does not report, as the test
+  org showed, gets a reason and is not listed (`notReported`). An answer that Salesforce cut off can hold fewer rows
+  than the limit, so the query for every row never stands for the org: the rows are always asked for per type, then
+  whatever is of another type, and each type that shows there by name. An answer that holds half the limit or more is
+  asked for in parts, and so is a query for a type that fails, also per group of the components the org listed where no
+  pair of types splits it (decision record 0192). An answer of fewer rows, of which every page came, is held against
+  every row the reading holds in the end: a row of its query that another query gave and it lacks shows that it was cut
+  off (decision record 0069). A type near the limit is asked for per pair of types only with the types of target that
+  rows of that type showed (issue 79). The reading is `whole` only where no answer shows that a row is missing, and it
+  keeps which of its types it read to the end and which components and types an answer put in doubt (`scope`,
   `snapshot_dependency_reading.scope`), and each query it counts as cut off, failed or not proven, with why, what its
   condition names and the numbers of its answer, and no id (`cuts`, `snapshot_dependency_reading.cuts`, decision record
   0184). A row that the org gave to a query whose condition on the type of the target leaves it out is filtered by

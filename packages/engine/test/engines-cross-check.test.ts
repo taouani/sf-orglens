@@ -157,6 +157,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
       coveredByPart: 0,
       missed: [{ from: TOTAL, to: STATUS }],
       notRead: [],
+      throughComponent: [],
       noMetadata: [],
       throughLookup: [],
       byApplication: [],
@@ -1500,6 +1501,113 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         ['warning', { from: PANEL, to: PAYMENT, origin: 'dependency-api' }],
         ['warning', { from: SUMMARY, to: TOTAL, origin: 'dependency-api' }],
       ]);
+    });
+
+    it('counts apart what a Visualforce component an email template holds names, and does not read a field or an object of such a template (decision record 0198)', () => {
+      const LAMP = key('ApexComponent', 'Lamp');
+      const TAPER = key('ApexComponent', 'Taper');
+      const TEMPLATE = key('EmailTemplate', 'Billing/Overdue');
+      const GLIMMER = key('EmailTemplate', 'Billing/Glimmer');
+      const total = member(SERVICE, 'total');
+      const listed: ListedId[] = [
+        ...LISTED,
+        { type: 'ApexComponent', fullName: 'Lamp', id: '099xx0000000001AAA' },
+        { type: 'EmailTemplate', fullName: 'Billing/Overdue', id: '00Xxx0000000001AAA' },
+        { type: 'EmailTemplate', fullName: 'Billing/Glimmer', id: '00Xxx0000000002AAA' },
+      ];
+      const lamp = end('ApexComponent', 'Lamp', { id: '099xx0000000001AAA' });
+      const template = end('EmailTemplate', 'Billing/Overdue', { id: '00Xxx0000000001AAA' });
+      const glimmer = end('EmailTemplate', 'Billing/Glimmer', { id: '00Xxx0000000002AAA' });
+      const mergeField = { origin: 'parser:xml', attrs: { via: 'merge-field' } } as const;
+      const result = crossCheck({
+        ...input(
+          [
+            row(template, lamp),
+            // The controller of the component, a field and an object its code reads, which the template does not name.
+            row(template, end('ApexClass', 'InvoiceService')),
+            row(template, end('CustomField', 'Invoice__c.Total__c')),
+            row(template, end('CustomObject', 'Payment__c')),
+            // A field that only an expression of the component can name, which is not read.
+            row(template, end('CustomField', 'Invoice__c.Amount__c')),
+            // A class that nothing the template holds names.
+            row(template, end('ApexClass', 'Handler')),
+            // A template that holds only a component the snapshot does not hold.
+            row(glimmer, end('CustomField', 'Invoice__c.Amount__c')),
+            // A page that holds the component: only a template is reported for what its components name.
+            row(end('ApexPage', 'InvoiceList'), end('ApexClass', 'InvoiceService')),
+            // The rows of the component are compared, as those of a page.
+            row(lamp, end('ApexClass', 'InvoiceService')),
+            row(lamp, end('CustomField', 'Invoice__c.Status__c')),
+            row(lamp, end('ApexClass', 'Handler')),
+          ],
+          [
+            component(TEMPLATE, {}, [markup(TEMPLATE, LAMP, 'tag'), reference(TEMPLATE, STATUS, mergeField)]),
+            component(GLIMMER, {}, [markup(GLIMMER, TAPER, 'tag'), reference(GLIMMER, STATUS, mergeField)]),
+            component(LAMP, {}, [markup(LAMP, SERVICE, 'attribute')]),
+            component(SERVICE, {}),
+            component(total, {}, [code(total, TOTAL, 'field'), code(total, PAYMENT_AMOUNT, 'soql')]),
+            component(PAGE, {}, [markup(PAGE, LAMP, 'tag')]),
+          ],
+        ),
+        listed,
+        analysedTypes: [...TYPES, 'ApexClass', 'ApexComponent', 'ApexPage', 'EmailTemplate'],
+      });
+      expect(result).toMatchObject({
+        rowsCompared: 11,
+        pairs: 11,
+        agreed: 2,
+        throughComponent: [
+          { from: TEMPLATE, to: SERVICE },
+          { from: TEMPLATE, to: TOTAL },
+          { from: TEMPLATE, to: PAYMENT },
+        ],
+        notRead: [
+          { from: LAMP, to: STATUS },
+          { from: TEMPLATE, to: AMOUNT },
+        ],
+        missed: [
+          { from: LAMP, to: HANDLER },
+          { from: PAGE, to: SERVICE },
+          { from: GLIMMER, to: AMOUNT },
+          { from: TEMPLATE, to: HANDLER },
+        ],
+      });
+      // A pair missed from a template is an error, and one from the component or the page a warning.
+      expect(
+        crossCheckIssues(result, [...TYPES, 'ApexClass', 'EmailTemplate']).map(({ severity, details }) => [
+          severity,
+          details?.['from'],
+          details?.['to'],
+        ]),
+      ).toEqual([
+        ['warning', LAMP, HANDLER],
+        ['warning', PAGE, SERVICE],
+        ['error', GLIMMER, AMOUNT],
+        ['error', TEMPLATE, HANDLER],
+      ]);
+      // A component held other than as a tag is not held.
+      const attribute = crossCheck({
+        ...input(
+          [
+            row(template, end('ApexClass', 'InvoiceService')),
+            row(template, end('CustomField', 'Invoice__c.Amount__c')),
+          ],
+          [
+            component(TEMPLATE, {}, [markup(TEMPLATE, LAMP, 'attribute')]),
+            component(LAMP, {}, [markup(LAMP, SERVICE, 'attribute')]),
+          ],
+        ),
+        listed,
+        analysedTypes: [...TYPES, 'ApexClass', 'ApexComponent', 'EmailTemplate'],
+      });
+      expect(attribute).toMatchObject({
+        throughComponent: [],
+        notRead: [],
+        missed: [
+          { from: TEMPLATE, to: SERVICE },
+          { from: TEMPLATE, to: AMOUNT },
+        ],
+      });
     });
 
     it('counts a pair to AggregateResult or Name apart, as no issue, and still misses one to another standard object', () => {

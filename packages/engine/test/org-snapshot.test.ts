@@ -506,7 +506,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.types.filter((type) => type.listed > 0)).toEqual([
         // A class and a trigger are counted with their members: 169 of the 39 files.
         { type: 'ApexClass', listed: 36, retrieved: 36, analysed: 202, listing: 'ok', note: null, packaged: 0 },
-        { type: 'ApexComponent', listed: 1, retrieved: 1, analysed: 0, listing: 'ok', note: null, packaged: 0 },
+        { type: 'ApexComponent', listed: 1, retrieved: 1, analysed: 1, listing: 'ok', note: null, packaged: 0 },
         { type: 'ApexPage', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
         { type: 'ApexTrigger', listed: 3, retrieved: 3, analysed: 6, listing: 'ok', note: null, packaged: 0 },
         { type: 'AuraDefinitionBundle', listed: 2, retrieved: 2, analysed: 2, listing: 'ok', note: null, packaged: 0 },
@@ -822,10 +822,10 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // Of the two Lightning web components, 8 references of the imports of their JavaScript and 4 of their templates.
       // Of the Aura component of Phase 3, 3 references of the strings of its JavaScript and 8 of its markup, and of the
       // one a flow runs as a local action, none (decision record 0164). Of the two Visualforce pages, 4 references of
-      // their markup.
+      // their markup, and of the Visualforce component, which names no controller, none (decision record 0198).
       const lightning = { components: 4, failedFiles: 0, unresolved: 0, pathsNotFollowed: 0, texts: null };
       const script = { origin: 'parser:javascript', references: 11, ...lightning };
-      const markup = { origin: 'parser:markup', references: 16, ...lightning, components: 6 };
+      const markup = { origin: 'parser:markup', references: 16, ...lightning, components: 7 };
       // The reading says only that the access components were retrieved again.
       expect(ofReading(fromOrg).map((one) => one.code)).toEqual(['ACCESS_RETRIEVED']);
       expect(fromOrg.analysis).toEqual({
@@ -876,8 +876,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       };
       const ofPhase3 = { ApexPage: 2, AuraDefinitionBundle: 2, LightningComponentBundle: 2 };
       const ofPhase4 = { MutingPermissionSet: 1, PermissionSet: 2, PermissionSetGroup: 1, Profile: 1 };
-      // The application, which the gate reads (decision record 0160).
-      const ofGate = { CustomApplication: 1 };
+      // The application and the Visualforce component, which the gate reads (decision records 0160 and 0198).
+      const ofGate = { ApexComponent: 1, CustomApplication: 1 };
       expect(analysed(fromOrg)).toEqual({
         ApexClass: 202,
         ApexTrigger: 6,

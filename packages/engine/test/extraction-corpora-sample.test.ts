@@ -262,6 +262,18 @@ const FORMS_SINCE_THE_DRAW: readonly {
       'npsp StaticResource confirmed resolved': 2,
     },
   },
+  // The controller of a Visualforce component, which is read from its first element as a page is since the org of work
+  // package 5 showed the pairs of an email template through the component it holds. NPSP and Volunteers for Salesforce
+  // alone hold components, and none of them names extensions.
+  {
+    record: '0198',
+    form: 'a class that a Visualforce component names as its controller',
+    is: (one) => one.origin === 'parser:markup' && one.from.startsWith('ApexComponent:'),
+    counts: {
+      'npsp ApexClass confirmed resolved': 10,
+      'volunteers-for-salesforce ApexClass confirmed resolved': 4,
+    },
+  },
 ];
 
 /**

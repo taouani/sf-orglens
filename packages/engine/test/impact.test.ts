@@ -68,7 +68,7 @@ const outline = (report: ImpactReport): (readonly [string, number, string])[] =>
  * 0101), with the number of components of each and whether it is read in part.
  */
 const NOT_ANALYSED: readonly (readonly [string, number, boolean])[] = [
-  ['ApexComponent', 1, false],
+  ['ApexComponent', 1, true],
   ['ApexPage', 2, true],
   ['AuraDefinitionBundle', 2, true],
   ['CustomLabel', 1, false],

@@ -14,9 +14,10 @@ import { resolveComponents } from '../src/sources/resolve.ts';
 import { FIXTURES_DIR, loadAnswerKey } from './helpers/answer-key.ts';
 
 describe('the logic tier', () => {
-  it('is the list of record 0004 with the types records 0038, 0068, 0077, 0096, 0125 and 0160 add', () => {
+  it('is the list of record 0004 with the types records 0038, 0068, 0077, 0096, 0125, 0160 and 0198 add', () => {
     expect(logicTierTypes()).toEqual([
       'ApexClass',
+      'ApexComponent',
       'ApexPage',
       'ApexTrigger',
       'AuraDefinitionBundle',
@@ -62,7 +63,7 @@ describe('the logic tier', () => {
     const { types, readInPart } = analyseSource(nothing, []);
     const read = [...types, ...readInPart];
     expect(read).toContain('WorkflowTask');
-    expect(readInPart).toEqual(['ApexPage', 'AuraDefinitionBundle', 'LightningComponentBundle']);
+    expect(readInPart).toEqual(['ApexComponent', 'ApexPage', 'AuraDefinitionBundle', 'LightningComponentBundle']);
     expect(read.filter((type) => tierOf(type) !== 'logic')).toEqual([]);
   });
 
@@ -99,9 +100,10 @@ describe('the logic tier', () => {
     // The maintainer chose that a missing folder of email templates stays a warning (decision record 0077).
     expect(tierOf('EmailTemplate')).toBe('logic');
     expect(tierOf('EmailFolder')).toBe('other');
-    // A Visualforce page is read, and a Visualforce component is not (decision records 0079 and 0096).
+    // A Visualforce page is read, and a Visualforce component as a page since decision record 0198 (decision records
+    // 0079 and 0096).
     expect(tierOf('ApexPage')).toBe('logic');
-    expect(tierOf('ApexComponent')).toBe('other');
+    expect(tierOf('ApexComponent')).toBe('logic');
   });
 
   it('counts what can be of a type of the tier, and what nothing tells the type of, against the tier', () => {

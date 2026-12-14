@@ -52,9 +52,10 @@ const LOGIC_TIER: ReadonlySet<string> = new Set([
   'EmailTemplate',
   'ReportType',
   'QuickAction',
-  // Added by record 0096, with the version that reads Visualforce pages, as record 0079 decided. Visualforce
-  // components are not.
+  // Added by record 0096, with the version that reads Visualforce pages, as record 0079 decided.
   'ApexPage',
+  // Added by record 0198, with the version that reads the first element of a Visualforce component.
+  'ApexComponent',
   // Added by record 0160, with the version that reads the Lightning pages an application assigns.
   'CustomApplication',
 ]);
