@@ -348,6 +348,22 @@ describe('the analysis of a Visualforce page', () => {
     expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 3, failedFiles: 0 });
   });
 
+  it('reads nothing of a page whose file holds only (hidden), and says so', () => {
+    const source = project();
+    source.page('One', '(hidden)\n');
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis)).toEqual([]);
+    expect(warned(analysis)).toEqual([
+      'CODE_HIDDEN One.page:undefined:undefined Salesforce hides the code of a Visualforce page of a managed package. The Visualforce page is not analysed, so what it refers to is not known.',
+    ]);
+    expect(analysis.issues[0]?.message).toBe(
+      'pages/One.page holds "(hidden)" in the place of its text: Salesforce hides the code of a Visualforce page of a managed package. The Visualforce page is not analysed, so what it refers to is not known.',
+    );
+    expect(analysis.issues[0]?.severity).toBe('warning');
+    expect(analysis.components.find((one) => one.key === key('ApexPage', 'One'))?.attrs).toBeNull();
+    expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 0, failedFiles: 0 });
+  });
+
   it('reads a file up to the end of its first start tag, and says where it could not', () => {
     const source = project();
     // What is not closed after the first start tag is not read, and stops nothing.

@@ -76,7 +76,16 @@ import { readReportType } from './report-types.ts';
 import { textOf } from './values.ts';
 import { readPage, resolvePage, type PageFileReading } from './visualforce.ts';
 import { readWorkflow, readWorkflowPart, WORKFLOW_PARTS } from './workflows.ts';
-import { childOf, childrenOf, readText, readXml, type XmlDocument, type XmlElement, type XmlReading } from './xml.ts';
+import {
+  childOf,
+  childrenOf,
+  readText,
+  readXml,
+  type TextDocument,
+  type XmlDocument,
+  type XmlElement,
+  type XmlReading,
+} from './xml.ts';
 
 export interface SourceAnalysis {
   /**
@@ -128,25 +137,27 @@ export interface AnalysisOptions {
 const APEX_KINDS: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
 
 /**
- * The types whose files are markup and JavaScript, each with its files of markup and the readers of the two, and the
- * reader of the file of metadata of a Lightning web component. The markup of an Aura component is the file of a
- * component, an application, an event or an interface, and the file of its design. A Visualforce page is one file of
- * markup, and holds no file of JavaScript.
+ * The types whose files are markup and JavaScript, each with what a message calls a component of it, its files of markup
+ * and the readers of the two, and the reader of the file of metadata of a Lightning web component. The markup of an Aura
+ * component is the file of a component, an application, an event or an interface, and the file of its design. A
+ * Visualforce page is one file of markup, and holds no file of JavaScript.
  */
 const MARKUP_READERS = {
   LightningComponentBundle: {
+    what: 'Lightning web component',
     files: /\.html$/,
     read: readLightningTemplate,
     script: readLightningScript,
     meta: readLightningMeta,
   },
   AuraDefinitionBundle: {
+    what: 'Aura component',
     files: /\.(?:cmp|app|evt|intf|design)$/,
     read: readAuraMarkup,
     script: readAuraScript,
     meta: null,
   },
-  ApexPage: { files: /\.page$/, read: readPage, script: null, meta: null },
+  ApexPage: { what: 'Visualforce page', files: /\.page$/, read: readPage, script: null, meta: null },
 } as const;
 
 /** Whether a type is one whose files are markup and JavaScript. */
@@ -156,8 +167,13 @@ const isMarkupType = (type: string): type is keyof typeof MARKUP_READERS => Obje
 export const readsApex = (listed: readonly ResolvedComponent[]): boolean =>
   listed.some((component) => APEX_KINDS.has(component.type));
 
-/** The text that Salesforce hands out for a class whose code it hides, as it does for a class of a managed package. */
+/**
+ * The text that Salesforce hands out for a class whose code it hides, as it does for a class of a managed package, and
+ * for a file of a Lightning web component of a managed package (decision record 0189).
+ */
 const HIDDEN = '(hidden)';
+/** True for a text that holds `(hidden)` and nothing else but white space around it, and a byte order mark before. */
+const holdsOnlyHidden = (document: TextDocument | null): boolean => document?.text.trim() === HIDDEN;
 /** It drops a byte order mark, which is no Apex, so that the places of the text are those the reader gives. */
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
@@ -791,21 +807,28 @@ export function analyseSource(
    * What the JavaScript and the markup of a Lightning component name, and the markup of a Visualforce page: the
    * modules and the templates of a Lightning web component, the markup and the JavaScript of an Aura component, and
    * the file of a page. A file of the tests of a Lightning web component, below a folder `__tests__` of the bundle,
-   * is not part of the component in the org, and is not read.
+   * is not part of the component in the org, and is not read. A file it would read that holds only `(hidden)`, as
+   * Salesforce hands out the files of a Lightning web component of a managed package, is not read either, and one
+   * warning of the component says so (decision record 0189).
    */
   const bundleReadings = (
     key: ComponentKey,
     type: keyof typeof MARKUP_READERS,
     contents: readonly { readonly file: string; readonly bytes: Uint8Array | null }[],
   ): NonNullable<Entry['bundle']> => {
-    const { files, read: readMarkupOf, script: readScriptOf, meta: readMetaOf } = MARKUP_READERS[type];
+    const { what, files, read: readMarkupOf, script: readScriptOf, meta: readMetaOf } = MARKUP_READERS[type];
     // The folder of a Lightning web component is that of its file of metadata. No other type holds a folder.
     const meta = contents.find(({ file }) => file.endsWith('.js-meta.xml'))?.file ?? '';
     const folder = meta.slice(0, meta.lastIndexOf('/') + 1);
-    return contents.flatMap(({ file, bytes }): NonNullable<Entry['bundle']> => {
+    const hidden: string[] = [];
+    const readings = contents.flatMap(({ file, bytes }): NonNullable<Entry['bundle']> => {
       if (file === meta && readMetaOf !== null) {
         // Of the file of metadata only the data sources of properties are read (decision record 0183). It is XML, and
         // the coverage counts a bundle by its JavaScript and its markup, as before.
+        if (bytes !== null && holdsOnlyHidden(readText(bytes).document)) {
+          hidden.push(file);
+          return [];
+        }
         const document = bytes === null ? null : parse(file, bytes);
         if (document === null || !rootIs(key, type, file, document)) return [];
         try {
@@ -825,6 +848,10 @@ export function analyseSource(
       const { document, issue } = readText(bytes);
       if (issue !== null) refuse(file, issue);
       if (document === null) return [];
+      if (holdsOnlyHidden(document)) {
+        hidden.push(file);
+        return [];
+      }
       try {
         const reading = read(key, file, document);
         if (!reading.whole) notWhole.add(file);
@@ -834,6 +861,25 @@ export function analyseSource(
         return [];
       }
     });
+    const [first] = hidden;
+    if (first !== undefined) {
+      const others = hidden.length - 1;
+      const which =
+        others === 0 ? `${first} holds` : `${first} and ${String(others)} file${others === 1 ? '' : 's'} more hold`;
+      // The component is analysed where a file of its JavaScript or its markup was read, as the coverage counts it.
+      const known = readings.some(({ origin }) => origin !== 'parser:xml')
+        ? `What ${others === 0 ? 'it names' : 'they name'} is not known, so what the ${what} refers to is known only in part.`
+        : `The ${what} is not analysed, so what it refers to is not known.`;
+      issues.push({
+        severity: 'warning',
+        code: 'CODE_HIDDEN',
+        message: `${which} "${HIDDEN}" in the place of ${others === 0 ? 'its text' : 'their texts'}: Salesforce hides the code of ${what.startsWith('A') ? 'an' : 'a'} ${what} of a managed package. ${known}`,
+        componentKey: key,
+        // The first file, as an issue of one file names it, and all of them, as an issue of several files names them.
+        details: { path: first, count: hidden.length, paths: hidden.slice(0, 50) },
+      });
+    }
+    return readings;
   };
 
   const add = (component: ResolvedComponent, key: ComponentKey): void => {

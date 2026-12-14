@@ -725,3 +725,48 @@ that unmeasured. Every type was asked for again, so the rows kept were held agai
 near the limit, where only the rows of one component kept are asked for again and a changed row may go unseen, the run
 shows nothing. Where step 4 spares time is a large org, whose types near the limit a refresh asks for per group of the
 components it does not keep, and that is not measured.
+
+## 18. Runs 75 and 77: the model of the standard objects, and 7 files that hold only `(hidden)` (records 0187 to 0189)
+
+Run 75 ran the step `read` on 14 December 2026 at 06:34 UTC, at the commit of pull request 258 (`a7c3755`), the first
+with the model of the standard objects (records [0187](../../adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)
+and [0188](../../adr/0188-what-the-standard-model-moves-is-read.md)). The step `read` before it was run 61, at
+`6e50caa`. Between the two the engine gained records 0177 to 0188 and newer Salesforce libraries (pull request 254).
+Run 77 ran the same step at 08:13 UTC the same day, at the commit of pull request 259 (`1d61148`), which changes only
+what the step prints.
+
+**The snapshot** `[runs 61, 75 and 77]`. Each was `partial`, as every snapshot of the test org is (section 1), and took
+273.2, 318.5 and 380.5 seconds. Each time the org listed 1,818 components, of which 1,593 came back, with 3,525 parts it
+does not list and 78 components of a package with a namespace. The fixture project was whole in each, its 174
+components and 216 files compared as in run 61: 86 the same, 85 the same but for defaults, 2 changed only by the user
+of the outbound message and 1 otherwise.
+
+**The cross-check** `[runs 61, 75 and 77]`. The Dependency API gave 1,062 rows in 26 requests each time, and no answer
+showed that a row was missing. 374 rows were compared, which are 372 pairs: the analysis has 356, has 7 as a reference
+to a part of the object, does not read 3 that an expression names, gives nothing on purpose for 3, has 1 through a lookup
+field, 1 through an application and 1 to a field of the object of an aggregate query, and missed 0. So with the model
+the analysis of the test org misses nothing more than before, as pass mark 7 of the
+[plan of the gate](../../plans/correctness-gate.md) asks of the step `read`.
+
+**What moved** `[runs 61 and 75]`. Of the references of kinds the Dependency API does not report, `standard-field` went
+from 359 to 377 and `name-in-text` from 34 to 36, and no other kind moved. The warnings `PATH_NOT_FOLLOWED` went from 28
+to 11. The log counts them and names none, so which record moved which is not shown. The model reaches a snapshot of an
+org only for an object the org was not asked to describe. The org describes the 8 objects the fixture project holds a
+file of, and the code of the project also reads standard objects it holds no file of, such as a contact, a task and an
+event. That the model brought the 18 references to standard fields and most of the 17 fewer warnings, through those
+objects, is `[my reading]`. The 2 names in texts are more likely of record
+[0180](../../adr/0180-the-resolver-follows-the-items-of-a-joined-list.md), which reads the items of a list that a query
+joins `[my reading]`. The tiers the model moves are not counted by the log.
+
+**Seven errors** `[runs 75 and 77]`. Run 75 had 7 errors `XML_MALFORMED` in the analysis, which run 61 did not have, and
+the step said that its comparison was not complete for them too. The log of run 75 could not place them. Pull request
+259 made the step print where each lies and the form of its text, and run 77 printed one line for all 7: in `lwc`, 2
+levels deep, a name that ends in `.js-meta.xml`, line 1, column 1, a text that holds only `(hidden)`, 8 bytes on 1 line.
+So they are files of metadata of Lightning web components, which record
+[0183](../../adr/0183-five-readings-that-the-two-codebases-showed-missing.md) began to read for their data sources, and
+which Salesforce hands out as it hands out the code of a class of a managed package. The test org holds 7 Lightning web
+components only the org holds, and the note `RETRIEVED_WITHOUT_PREFIX` says that 7 of an installed package came back
+without its prefix: that the 7 files are theirs is `[my reading]`. Record
+[0189](../../adr/0189-a-hidden-file-of-a-lightning-component-is-not-read.md) reads no file of such a component that
+holds only `(hidden)`, with the warning `CODE_HIDDEN`, and the step counts the files of that warning. The next run of
+the step `read` shows whether the 7 errors are gone, and how many files of the 7 components hold `(hidden)`.

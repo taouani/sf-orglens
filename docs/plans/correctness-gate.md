@@ -8,9 +8,13 @@ about the name of a screen action, from the third snapshot of your org. Nothing 
 
 On 13 December 2026 you chose to add work package 9, the standard data model, to the gate, while work package 5 waits
 for your org, and approved it the same day with the answers (a) to Q8 and (c) to Q9, which are written in below those
-two questions. Work package 9 is built in its three parts (decision records 0186 to 0188), but for the runs `read` and
-`codebases` of "Live org" that pass mark 7 asks for. Part C keeps the draws of the two samples instead of leaving the
-tier out of their identity, which would have drawn them again (record 0188).
+two questions. Work package 9 is built in its three parts (decision records 0186 to 0188). Part C keeps the draws of
+the two samples instead of leaving the tier out of their identity, which would have drawn them again (record 0188). On
+14 December 2026 runs 75 (`read`) and 76 (`codebases`) of "Live org" missed no pair on the test org or on either
+codebase, which meets pass mark 7 as the steps measure it `[my reading]`; you decide at the close of the gate. Run 75
+also showed 7 errors in the analysis of the test org: files of metadata of Lightning web components of a managed package
+that hold only `(hidden)`, which record 0183 began to read. Record 0189 makes them a warning
+([test-org.md](../research/gate/test-org.md), section 18, and [codebases.md](../research/gate/codebases.md), section 3).
 
 Date: 2026-12-03, updated 2026-12-09 after your test of Phase 4 on a large org (outcomes 4 and 5, findings 1, 7, 10
 and 11, the scope, Q1, Q6 and Q7, work packages 1, 2 and 5, and sections 7 to 9), and again the same day after the

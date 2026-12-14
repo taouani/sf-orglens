@@ -693,6 +693,40 @@ describe('the analysis of an Aura component', () => {
     });
   });
 
+  it('reads no file that holds only (hidden), and keeps what the others name', () => {
+    const source = project();
+    const folder = source.aura('panel', {
+      'panel.cmp': '<aura:component controller="Ctrl"/>\n',
+      'panelController.js': '(hidden)',
+      'panelHelper.js': '  (hidden)  \n',
+    });
+    source.aura('other', { 'other.cmp': '(hidden)', 'otherController.js': '(hidden)' });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis)).toEqual(['panel.cmp:1:29 references ApexClass:ctrl [Ctrl] confirmed resolved attribute']);
+    expect(codes(analysis.issues)).toEqual(['warning CODE_HIDDEN', 'warning CODE_HIDDEN']);
+    expect(analysis.issues.map((one) => [one.componentKey, one.details, one.message])).toEqual([
+      [
+        key('AuraDefinitionBundle', 'other'),
+        { path: 'aura/other/other.cmp', count: 2, paths: ['aura/other/other.cmp', 'aura/other/otherController.js'] },
+        'aura/other/other.cmp and 1 file more hold "(hidden)" in the place of their texts: Salesforce hides the code of an Aura component of a managed package. The Aura component is not analysed, so what it refers to is not known.',
+      ],
+      [
+        key('AuraDefinitionBundle', 'panel'),
+        {
+          path: `${folder}/panelController.js`,
+          count: 2,
+          paths: [`${folder}/panelController.js`, `${folder}/panelHelper.js`],
+        },
+        `${folder}/panelController.js and 1 file more hold "(hidden)" in the place of their texts: Salesforce hides the code of an Aura component of a managed package. What they name is not known, so what the Aura component refers to is known only in part.`,
+      ],
+    ]);
+    expect(analysis.components.find((one) => one.key === key('AuraDefinitionBundle', 'other'))?.attrs).toBeNull();
+    expect(analysis.work.slice(4)).toEqual([
+      { origin: 'parser:javascript', components: 0, failedFiles: 0 },
+      { origin: 'parser:markup', components: 1, failedFiles: 0 },
+    ]);
+  });
+
   it('warns about a controller of a form it does not know', () => {
     const source = project();
     source.aura('panel', {

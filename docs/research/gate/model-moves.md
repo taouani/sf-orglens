@@ -148,8 +148,9 @@ the last two are `probable` `[run]`.
 
 ## Not done
 
-- The runs `read` and `codebases` of "Live org" with the model, which pass mark 7 asks to miss nothing more than before.
-  The maintainer starts them.
+- The runs `read` and `codebases` of "Live org" with the model, which pass mark 7 asks to miss nothing more than before,
+  were not part of this note. Runs 75 and 76 of 14 December 2026 missed no pair, on the test org and on both codebases
+  ([test-org.md](test-org.md), section 18, and [codebases.md](codebases.md), section 3).
 - Of the 1,489 added references, 50 were read, and of the 19,329 moved tiers, none was read one by one beyond the 16 of
   the fixture project and the 59 of the two samples: the tests of the readers and the key hold each case.
 - No second reader read the 50.

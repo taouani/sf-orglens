@@ -3843,14 +3843,19 @@ describe('reading the test org', { timeout: 60_000 }, () => {
   };
 
   it('says of a file the analysis could not read as XML where it lies and the form of its text, and no name', async () => {
-    // The file of metadata of a Lightning web component that holds only `(hidden)`, which the analysis cannot read.
+    // The file of metadata of a Lightning web component that is not closed, which the analysis cannot read, and one that
+    // holds only `(hidden)`, as Salesforce hands it out for a component of a managed package, which is not read and is
+    // a warning (decision record 0189).
+    metadata.extraFiles.set('lwc/satchelCase/satchelCase.js-meta.xml', '<LightningComponentBundle>\n');
     metadata.extraFiles.set('lwc/satchelCard/satchelCard.js-meta.xml', '(hidden)');
     const { log, text } = collected();
     await readOrg(log, { env: environment() });
     const output = text();
     expect(output).toContain('- error XML_MALFORMED: 1 observation\n');
+    // The step counts the files that hold it, as it counts the files of any issue about several of them.
+    expect(output).toContain('- warning CODE_HIDDEN: 1 observation, about 1 components, files or remarks\n');
     expect(output).toContain(
-      '\nWhat the analysis could not read as XML:\n- 1 time: XML_MALFORMED in lwc, 2 levels deep, a name that ends in .js-meta.xml, line 1, column 1. In everyday words: … before the … element. Its text: the file holds only "(hidden)" (8 bytes, 1 line).\n',
+      '\nWhat the analysis could not read as XML:\n- 1 time: XML_MALFORMED in lwc, 2 levels deep, a name that ends in .js-meta.xml, line 2, column 1. In everyday words: The file … before the element … is …. Its text: the file starts with "<" (27 bytes, 2 lines).\n',
     );
     expect(output).not.toMatch(/satchel/i);
     expectNoSecret(output);
