@@ -1,9 +1,11 @@
 /**
- * What an Aura component refers to (decision record 0095): its markup for its Apex controller, the components it
- * holds, extends and implements, the events it handles and fires, the objects of its attributes, the fields that
- * `force:recordData` loads, the objects and fields that base components name and the labels of its expressions, and
- * its JavaScript for the methods of its controller and for the labels, the components and the events it names. Of an
- * expression only the names of labels are read, and of the JavaScript only its strings.
+ * What an Aura component refers to (decision records 0095 and 0195): its markup for its Apex controller, the
+ * components it holds, extends and implements, the events it handles and fires, the objects of its attributes, the
+ * fields that `force:recordData` loads, the objects and fields that base components name and the labels and the static
+ * resources of its expressions, its design for the class of a data source and the objects it can stand on, and its
+ * JavaScript for the methods of its controller and for the labels, the static resources, the components and the events
+ * it names. Of an expression only the names of labels and static resources are read, and of the JavaScript only its
+ * strings and the labels its comments name.
  *
  * A reader here takes the names with their places out of one file. What a name is depends in part on what the
  * snapshot holds beyond the file: whether the type of an attribute is an object (`auraReferences`), and which method
@@ -15,6 +17,7 @@ import { validateReference, type Reference } from '../core/references.ts';
 import { cut, type AnalysisIssue } from './analysed.ts';
 import { readStrings } from './javascript.ts';
 import {
+  APEX_SOURCE,
   listed,
   NOT_CLOSED,
   notRead,
@@ -129,6 +132,16 @@ const TYPE =
 /** A label in an expression or in a string of the JavaScript: `$Label.namespace.Name`. */
 const LABEL = /\$Label\.([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)(?![A-Za-z0-9_.[])/y;
 
+/** A label in a comment, which a point can follow where it ends a sentence: `// Uses $Label.c.Name.` */
+const COMMENTED_LABEL = /\$Label\.([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)(?![A-Za-z0-9_[]|\.[A-Za-z0-9_[])/y;
+
+/**
+ * A static resource in an expression or in a string of the JavaScript: `$Resource.Name`, where the name of one of a
+ * package holds its prefix, `ns__Name` (decision record 0195). A path after it, as `+ '/css/all.css'`, is no part of
+ * the name.
+ */
+const RESOURCE = /\$Resource\.([A-Za-z][A-Za-z0-9_]*)(?![A-Za-z0-9_.[])/y;
+
 /** The name of a method of the controller in a string of the JavaScript: `c.name`. */
 const ACTION = /^c\.[A-Za-z][A-Za-z0-9_]*$/;
 
@@ -158,7 +171,7 @@ const labelName = (namespace: string, name: string): string =>
 
 /**
  * Reads the markup of an Aura component: the file of a component, an application, an event or an interface, and the
- * file of its design, of which the labels matter.
+ * file of its design.
  *
  * - The first element of a component, an application, an event or an interface names the Apex controller
  *   (`controller`), which it refers to, the component it extends and the interfaces it implements.
@@ -169,8 +182,10 @@ const labelName = (namespace: string, name: string): string =>
  * - The type of an attribute refers to the object where it is one, and `force:recordData` refers to the fields it
  *   loads, of the object of the attribute it fills, `probable`.
  * - The names of base components are read as those of a template of a Lightning web component are.
- * - A label in an expression, as `{!$Label.c.Name}`, in the value of an attribute or in a text, refers to the label.
- *   Nothing else of an expression is read.
+ * - A label in an expression, as `{!$Label.c.Name}`, in the value of an attribute or in a text, refers to the label,
+ *   and a static resource, as `{!$Resource.Name}`, to the static resource. Nothing else of an expression is read.
+ * - Of the file of the design, the Apex class that gives the values of an attribute (`datasource="apex://Name"`) and
+ *   each object of `sfdc:objects`, on whose pages the component can stand, are referred to (decision record 0195).
  */
 export function readAuraMarkup(key: ComponentKey, file: string, document: TextDocument): AuraFileReading {
   const { text } = document;
@@ -182,6 +197,7 @@ export function readAuraMarkup(key: ComponentKey, file: string, document: TextDo
   const types: NameAt[] = [];
   const loaded: { type: string | null; names: NameAt[] }[] = [];
   let root: { controller: string | null; extends: string | null } | null = null;
+  const design = file.endsWith('.design');
 
   /**
    * The type of each attribute of the component, by the folded name of the attribute, where it is one name. An
@@ -204,7 +220,7 @@ export function readAuraMarkup(key: ComponentKey, file: string, document: TextDo
   reading.elements.forEach((element, index) => {
     while (texts.length > 0 && (texts[0]?.start ?? 0) < element.start) {
       const one = texts.shift();
-      if (one !== undefined) labelsIn(context, one.text, one.start);
+      if (one !== undefined) namesIn(context, one.text, one.start);
     }
     const tag = element.name.toLowerCase();
     const first = index === 0 && DEFINITIONS.has(tag);
@@ -218,7 +234,7 @@ export function readAuraMarkup(key: ComponentKey, file: string, document: TextDo
       const name = attribute.name.toLowerCase();
       const { value } = attribute;
       if (value === null) continue;
-      labelsIn(context, value, attribute.valueStart);
+      namesIn(context, value, attribute.valueStart);
       if (value.trimStart().startsWith('{')) continue;
       const naming = NAMING_COMPONENTS.get(first ? '*' : tag) ?? [];
       if (naming.includes(name)) {
@@ -253,10 +269,12 @@ export function readAuraMarkup(key: ComponentKey, file: string, document: TextDo
         }
       }
     }
+    if (design && tag === 'design:attribute') designSource(context, element);
+    if (design && tag === 'sfdc:object') designObject(context, text, element, texts, reading.elements[index + 1]);
     const outer = element.parent === -1 ? undefined : objects[element.parent];
     objects[index] = tag.startsWith(OF_AURA.prefix) ? readBaseComponent(context, element, outer, OF_AURA) : outer;
   });
-  for (const one of texts) labelsIn(context, one.text, one.start);
+  for (const one of texts) namesIn(context, one.text, one.start);
   if (reading.stop !== null) issues.push(stopped(key, file, document, reading.stop.at, NOT_CLOSED[reading.stop.what]));
   return { references, apex: [], issues, whole: reading.stop === null, aura: { types, loaded, actions: [], root } };
 }
@@ -266,6 +284,89 @@ function valueOf(element: MarkupElement, name: string): { value: string; valueSt
   const attribute = element.attributes.find((one) => one.name.toLowerCase() === name);
   const { value = null, valueStart = 0 } = attribute ?? {};
   return value === null ? null : { value, valueStart };
+}
+
+/**
+ * The Apex class that gives the values of an attribute of a design, `datasource="apex://Name"`, as in the file of
+ * metadata of a Lightning web component (decision record 0195). A list of values names nothing.
+ */
+function designSource(context: MarkupContext, element: MarkupElement): void {
+  const source = valueOf(element, 'datasource');
+  if (source === null) return;
+  const { value, valueStart } = source;
+  const from = value.length - value.trimStart().length;
+  if (!value.slice(from).toLowerCase().startsWith(APEX_SOURCE)) return;
+  const name = value.slice(from + APEX_SOURCE.length).trimEnd();
+  const at = context.nameAt(name, valueStart + from + APEX_SOURCE.length);
+  if (ONE_NAME.test(name)) {
+    context.references.push({ form: 'component', type: 'ApexClass', at, via: 'datasource' });
+  } else {
+    const shown = `"${cut(value.trim(), LONGEST_TEXT_SHOWN)}"`;
+    context.issues.push(
+      notRead(
+        context.key,
+        context.file,
+        at,
+        `the data source ${shown} names no Apex class in a form that is known here.`,
+      ),
+    );
+  }
+}
+
+/** The end tag of an element `sfdc:object`. */
+const END_OF_OBJECT = /<\/\s*sfdc:object\s*>/gi;
+
+/**
+ * The object an element `sfdc:object` of a design names, as its text between its tags, which refers to it with the
+ * `via` `target`, as an object of a target of a Lightning web component does (decision record 0195). A comment beside
+ * the name is no part of it. An element without its end tag gives nothing, and one that holds more than one text, a
+ * section of `CDATA` or another element is not read, with a warning.
+ */
+function designObject(
+  context: MarkupContext,
+  text: string,
+  element: MarkupElement,
+  texts: readonly { start: number; text: string }[],
+  next: MarkupElement | undefined,
+): void {
+  // The start tag ends at the first `>` after its last attribute. One that ends with `/>` holds nothing.
+  const last = element.attributes.at(-1);
+  const close = text.indexOf('>', last === undefined ? element.start : last.valueStart + (last.value?.length ?? 0));
+  if (close === -1 || text.charCodeAt(close - 1) === 0x2f) return;
+  END_OF_OBJECT.lastIndex = close;
+  const end = END_OF_OBJECT.exec(text)?.index;
+  if (end === undefined) return;
+  const held = text.slice(close + 1, end);
+  const inside = texts.filter((one) => one.start > close && one.start < end && one.text.trim() !== '');
+  const [only] = inside;
+  const whole = !held.includes('<![CDATA[') && (next === undefined || next.start > end);
+  if (only !== undefined && inside.length === 1 && whole) {
+    const name = only.text.trim();
+    const at = context.nameAt(name, only.start + only.text.indexOf(name));
+    if (ONE_NAME.test(name)) {
+      context.references.push({ form: 'object', at, via: 'target' });
+      return;
+    }
+    const shown = `"${cut(name, LONGEST_TEXT_SHOWN)}"`;
+    context.issues.push(
+      notRead(
+        context.key,
+        context.file,
+        at,
+        `the object ${shown} of the design is not built like a name, and is not read.`,
+      ),
+    );
+  } else if (inside.length > 0 || !whole) {
+    const shown = `"${cut(held.trim(), LONGEST_TEXT_SHOWN)}"`;
+    context.issues.push(
+      notRead(
+        context.key,
+        context.file,
+        context.nameAt('', close + 1),
+        `the object ${shown} of the design is not written as one text between its tags, and is not read.`,
+      ),
+    );
+  }
 }
 
 /** The Apex controller the first element names, which it refers to, by its full name. */
@@ -380,18 +481,20 @@ function component(
 }
 
 /**
- * Reads the labels in the expressions of a text, `{!...}` and `{#...}`, which refer to them: `$Label.c.Name`, or
- * `$Label.ns.Name` of a namespace. A label of another form is not read, with a warning. A string in an expression is
- * no name, also where the markup writes its quotes as entities, and an expression that is not closed is not read.
+ * Reads the labels and the static resources in the expressions of a text, `{!...}` and `{#...}`, which refer to them:
+ * `$Label.c.Name`, or `$Label.ns.Name` of a namespace, and `$Resource.Name` (decision record 0195). One of another form
+ * is not read, with a warning. A string in an expression is no name, also where the markup writes its quotes as
+ * entities, and an expression that is not closed is not read.
  */
-function labelsIn(context: MarkupContext, value: string, start: number): void {
+function namesIn(context: MarkupContext, value: string, start: number): void {
   let index = 0;
   for (;;) {
     const open = value.slice(index).search(/\{[!#]/);
     if (open === -1) return;
     const from = index + open;
     const found: { at: number; namespace: string; name: string; nameStart: number }[] = [];
-    const unread: number[] = [];
+    const resources: { name: string; nameStart: number }[] = [];
+    const unread: { at: number; what: 'label' | 'resource' }[] = [];
     let quote = 0;
     let end = -1;
     for (let at = from + 2; at < value.length; at += 1) {
@@ -409,8 +512,13 @@ function labelsIn(context: MarkupContext, value: string, start: number): void {
         LABEL.lastIndex = at;
         const label = LABEL.exec(value);
         const [namespace, name] = [label?.[1], label?.[2]];
-        if (namespace === undefined || name === undefined) unread.push(at);
+        if (namespace === undefined || name === undefined) unread.push({ at, what: 'label' });
         else found.push({ at, namespace, name, nameStart: at + '$Label.'.length + namespace.length + 1 });
+      } else if (code === 0x24 && value.startsWith('$Resource', at) && !isNamePart(value.charCodeAt(at - 1))) {
+        RESOURCE.lastIndex = at;
+        const name = RESOURCE.exec(value)?.[1];
+        if (name === undefined) unread.push({ at, what: 'resource' });
+        else resources.push({ name, nameStart: at + '$Resource.'.length });
       }
     }
     if (end === -1) return;
@@ -423,14 +531,23 @@ function labelsIn(context: MarkupContext, value: string, start: number): void {
         via: 'merge-field',
       });
     }
-    for (const at of unread) {
+    for (const { name, nameStart } of resources) {
+      context.references.push({
+        form: 'component',
+        type: 'StaticResource',
+        at: context.nameAt(name, start + nameStart),
+        via: 'merge-field',
+      });
+    }
+    for (const { at, what } of unread) {
       const shown = `"${cut(value.slice(at, end), LONGEST_TEXT_SHOWN)}"`;
+      const kind = what === 'label' ? 'label' : 'static resource';
       context.issues.push(
         notRead(
           context.key,
           context.file,
           context.nameAt('', start + at),
-          `the expression ${shown} names no label in a form that is known here.`,
+          `the expression ${shown} names no ${kind} in a form that is known here.`,
         ),
       );
     }
@@ -442,10 +559,11 @@ function labelsIn(context: MarkupContext, value: string, start: number): void {
  * Reads the JavaScript of an Aura component: its controller, its helper or its renderer. A string `c.name` can name
  * a method of the Apex controller of the component, and refers to it once the methods are known
  * (`resolveAuraActions`), unless it is the action of the JavaScript that `getReference` takes. A string
- * `$Label.c.Name`, as `$A.get` takes it, refers to the label, a string `c:name`, as `$A.createComponent` takes it, to
- * the component of the project, and a string `e.c:name`, as `$A.get` takes it, to the event, all `probable`: the code
- * is not followed. A string of the labels or of a component of another form, or joined with what stands before or
- * after it, is not read, with a warning.
+ * `$Label.c.Name`, as `$A.get` takes it, refers to the label, a string `$Resource.Name` to the static resource
+ * (decision record 0195), a string `c:name`, as `$A.createComponent` takes it, to the component of the project, and a
+ * string `e.c:name`, as `$A.get` takes it, to the event, all `probable`: the code is not followed. A string of the
+ * labels, of the static resources or of a component of another form, or joined with what stands before or after it, is
+ * not read, with a warning. A label that a comment names refers to the label as well (decision record 0195).
  */
 export function readAuraScript(key: ComponentKey, file: string, document: TextDocument): AuraFileReading {
   const { text } = document;
@@ -484,6 +602,33 @@ export function readAuraScript(key: ComponentKey, file: string, document: TextDo
           tier: 'probable',
         });
       }
+    } else if ((value === '$Resource' && argumentOf === 'get') || value.startsWith('$Resource.')) {
+      // `$Resource` alone where `get` takes it is read as `$Label` alone is: the code builds the name after it.
+      RESOURCE.lastIndex = 0;
+      const resource = RESOURCE.exec(value);
+      const name = resource?.[1];
+      if (escaped) {
+        issues.push(
+          notRead(key, file, nameAt('', start), `the string ${shown} is written with an escape, and is not read.`),
+        );
+      } else if (name === undefined || resource?.[0] !== value || joined) {
+        issues.push(
+          notRead(
+            key,
+            file,
+            nameAt('', start),
+            `the string ${shown} names a static resource while the code runs, so which one it names is not known.`,
+          ),
+        );
+      } else {
+        references.push({
+          form: 'component',
+          type: 'StaticResource',
+          at: nameAt(name, start + '$Resource.'.length),
+          via: 'text',
+          tier: 'probable',
+        });
+      }
     } else if (ACTION.test(value) && !escaped && !joined && argumentOf !== 'getReference') {
       actions.push(nameAt(value.slice(2), start + 2));
     } else if (value.startsWith('c:') || value.startsWith('e.c:')) {
@@ -515,6 +660,29 @@ export function readAuraScript(key: ComponentKey, file: string, document: TextDo
           tier: 'probable',
         });
       }
+    }
+  }
+  // A label that a comment names refers to it too, `probable`, with the `via` `comment`: Salesforce documents such a
+  // comment as the way to make known a label whose name the code builds, and reported such a pair (decision record
+  // 0195). No line of the verdicts covers it. A label of another form in a comment gives nothing, and the point that
+  // ends a sentence is no part of the name.
+  for (const { start: from, end } of reading.comments) {
+    const comment = text.slice(from, end);
+    for (let index = comment.indexOf('$Label.'); index !== -1; index = comment.indexOf('$Label.', index + 1)) {
+      if (isNamePart(comment.charCodeAt(index - 1))) continue;
+      COMMENTED_LABEL.lastIndex = index;
+      const label = COMMENTED_LABEL.exec(comment);
+      const [namespace, name] = [label?.[1], label?.[2]];
+      if (namespace === undefined || name === undefined) continue;
+      const at = from + index;
+      references.push({
+        form: 'component',
+        type: 'CustomLabel',
+        at: nameAt(name, at + '$Label.'.length + namespace.length + 1),
+        fullName: labelName(namespace, name),
+        via: 'comment',
+        tier: 'probable',
+      });
     }
   }
   if (reading.stop !== null) issues.push(stopped(key, file, document, reading.stop.at, NOT_CLOSED[reading.stop.what]));

@@ -244,6 +244,24 @@ const FORMS_SINCE_THE_DRAW: readonly {
       'nebula-logger SharingReason confirmed resolved': 3,
     },
   },
+  // What the org of work package 5 of the gate showed missing from Aura components: the static resources of an
+  // expression and of a string, the class of a data source and the objects of a design, and the labels of comments.
+  // NPSP alone holds such forms: two static resources of one expression and one object of a design.
+  {
+    record: '0195',
+    form: 'a static resource, a class of a data source, an object of a design or a label of a comment of Aura',
+    is: (one) =>
+      (one.origin === 'parser:markup' &&
+        ((one.via === 'merge-field' && one.toType === 'StaticResource') ||
+          one.via === 'datasource' ||
+          one.via === 'target')) ||
+      (one.origin === 'parser:javascript' &&
+        ((one.via === 'text' && one.toType === 'StaticResource') || one.via === 'comment')),
+    counts: {
+      'npsp CustomObject confirmed resolved': 1,
+      'npsp StaticResource confirmed resolved': 2,
+    },
+  },
 ];
 
 /**

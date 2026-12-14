@@ -134,14 +134,20 @@ export type Via =
   | 'icon'
   /**
    * The Apex class that gives the values a property of a Lightning web component can take, as the file of metadata of
-   * the component names it (decision record 0183).
+   * the component names it (decision record 0183), or an attribute of the design of an Aura component (decision record
+   * 0195).
    */
   | 'datasource'
   /**
    * An object on whose pages or actions a Lightning web component can stand, as a target of its file of metadata
-   * names it (decision record 0191).
+   * names it (decision record 0191), or an Aura component, as its design names it (decision record 0195).
    */
-  | 'target';
+  | 'target'
+  /**
+   * A label that a comment of the JavaScript of an Aura component names, which the code may use by a name it builds,
+   * or not at all (decision record 0195).
+   */
+  | 'comment';
 
 /** What a record element of a flow does to the records of an object. `upsert` creates or updates them. */
 export type RecordOp = 'lookup' | 'create' | 'update' | 'upsert' | 'delete';

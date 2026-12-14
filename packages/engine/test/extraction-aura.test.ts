@@ -368,6 +368,159 @@ describe('the analysis of an Aura component', () => {
     ]);
   });
 
+  it('refers to the static resources of its expressions and of the strings of its JavaScript (decision record 0195)', () => {
+    const source = project();
+    const lantern = source.file(
+      'staticresources/Lantern.resource-meta.xml',
+      xml('StaticResource', '<cacheControl>Private</cacheControl>', '<contentType>text/css</contentType>'),
+    );
+    source.listed.push({ type: 'StaticResource', fullName: 'Lantern', files: [lantern] });
+    source.aura('panel', {
+      'panel.cmp': [
+        '<aura:component>',
+        '    <ltng:require styles="{!$Resource.Lantern}" scripts="{!$Resource.Wick + \'/js/wick.js\'}"/>',
+        '    <img src="{!$Resource.ns__Taper}"/>',
+        '    <p title="{!$Resource}">{!$Resource.Lantern.css} {!$Resource[v.name]} {!my$Resource.Wick}</p>',
+        "    <p>{! 'the $Resource.Glimmer'} $Resource.Glimmer</p>",
+        '    <p>{#$Resource.Glimmer}</p>',
+        '</aura:component>',
+        '',
+      ].join('\n'),
+      'panelHelper.js': [
+        '({',
+        '    resources: function () {',
+        "        var one = $A.get('$Resource.Lantern');",
+        "        var built = $A.get('$Resource.' + name);",
+        "        var path = $A.get('$Resource.Wick') + '/js/wick.js';",
+        "        var deeper = $A.get('$Resource.Wick.js');",
+        "        var escaped = $A.get('$Resource.\\x57ick');",
+        "        var every = $A.get('$Resource');",
+        "        var same = name === '$Resource';",
+        '    }',
+        '})',
+        '',
+      ].join('\n'),
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    expect(said(analysis)).toEqual([
+      'panel.cmp:2:39 references StaticResource:lantern [Lantern] confirmed resolved merge-field',
+      // A path after the name is no part of it.
+      'panel.cmp:2:70 references null [Wick] confirmed unresolved merge-field',
+      // A resource of a package holds the prefix of its package.
+      'panel.cmp:3:27 references StaticResource:ns__taper [ns__Taper] confirmed external merge-field',
+      'panel.cmp:6:20 references null [Glimmer] confirmed unresolved merge-field',
+      'panelHelper.js:3:37 references StaticResource:lantern [Lantern] probable resolved text',
+      'panelHelper.js:5:38 references null [Wick] probable unresolved text',
+    ]);
+    expect(warned(analysis)).toEqual([
+      'NAME_NOT_READ panel.cmp:4:17 the expression "$Resource" names no static resource in a form that is known here.',
+      'NAME_NOT_READ panel.cmp:4:31 the expression "$Resource.Lantern.css" names no static resource in a form that is known here.',
+      'NAME_NOT_READ panel.cmp:4:56 the expression "$Resource[v.name]" names no static resource in a form that is known here.',
+      'NAME_NOT_READ panelHelper.js:4:29 the string "$Resource." names a static resource while the code runs, so which one it names is not known.',
+      'NAME_NOT_READ panelHelper.js:6:30 the string "$Resource.Wick.js" names a static resource while the code runs, so which one it names is not known.',
+      'NAME_NOT_READ panelHelper.js:7:31 the string "$Resource.\\x57ick" is written with an escape, and is not read.',
+      // `$Resource` alone, where `get` takes it, is a static resource whose name the code builds. In a comparison it
+      // names nothing.
+      'NAME_NOT_READ panelHelper.js:8:29 the string "$Resource" names a static resource while the code runs, so which one it names is not known.',
+    ]);
+  });
+
+  it('refers to a label that a comment of its JavaScript names (decision record 0195)', () => {
+    const source = project();
+    source.aura('panel', {
+      'panelHelper.js': [
+        '({',
+        '    nudge: function (helper) {',
+        "        // helper.show($A.get('$Label.c.Chime'));",
+        '        /* $Label.ns.Nudge, $Label.c, my$Label.c.Chime',
+        "           and $Label.c.Chime.length */ var one = 'c.load';",
+        '        // Shows $Label.c.Glow. Then $Label.c.Spark.name, $Label.c.Spark.',
+        "        var url = '// $Label.c.Tinder'; var pattern = /\\/\\/ $Label.c.Tinder/;",
+        '    }',
+        '})',
+        '',
+      ].join('\n'),
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    expect(said(analysis)).toEqual([
+      'panelHelper.js:3:41 references null [Chime] probable unresolved comment',
+      'panelHelper.js:4:22 references CustomLabel:ns__nudge [Nudge] probable external comment',
+      // A point that ends a sentence is no part of the name, but one that a name follows is.
+      'panelHelper.js:6:27 references null [Glow] probable unresolved comment',
+      'panelHelper.js:6:68 references null [Spark] probable unresolved comment',
+    ]);
+    // A comment holds no form that is not known: nothing in it is a warning.
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('refers to the class of a data source and to the objects of its design (decision record 0195)', () => {
+    const source = project();
+    source.apexClass('Keeper', ['public with sharing class Keeper {', '}', ''].join('\n'));
+    source.aura('panel', {
+      'panel.cmp': '<aura:component implements="flexipage:availableForRecordHome"/>\n',
+      'panel.design': [
+        '<design:component label="Panel">',
+        '    <design:attribute name="one" datasource="apex://Keeper"/>',
+        '    <design:attribute name="two" datasource=" apex://ns.Pewter "/>',
+        '    <design:attribute name="three" datasource="Lamp,Wick"/>',
+        '    <design:attribute name="four" datasource="apex://Bramble"/>',
+        '    <design:attribute name="five" datasource="APEX://Keeper"/>',
+        '    <design:attribute name="six" datasource="apex://"/>',
+        '    <design:layout datasource="apex://Lamp"/>',
+        '    <sfdc:objects>',
+        '        <sfdc:object>Invoice__c</sfdc:object>',
+        '        <sfdc:object> Account </sfdc:object>',
+        '        <sfdc:object>Not one</sfdc:object>',
+        '        <sfdc:object/>',
+        '        <sfdc:object><!-- the first -->Hinged__c<!-- of them --></sfdc:object>',
+        '        <sfdc:object><![CDATA[Wick__c]]></sfdc:object>',
+        '        <sfdc:object>Taper__c<b/></sfdc:object>',
+        '        <sfdc:object>Glimmer__c',
+        '    </sfdc:objects>',
+        '</design:component>',
+        '',
+      ].join('\n'),
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    expect(said(analysis)).toEqual([
+      'panel.design:2:53 references ApexClass:keeper [Keeper] confirmed resolved datasource',
+      'panel.design:5:54 references null [Bramble] confirmed unresolved datasource',
+      // `apex://` is read in any case, as in the file of metadata of a Lightning web component.
+      'panel.design:6:54 references ApexClass:keeper [Keeper] confirmed resolved datasource',
+      'panel.design:10:22 references CustomObject:invoice__c [Invoice__c] confirmed resolved target',
+      'panel.design:11:23 references CustomObject:account [Account] confirmed external target',
+      // A comment beside the name is no part of it.
+      'panel.design:14:40 references null [Hinged__c] confirmed unresolved target',
+    ]);
+    // An element without its end tag gives nothing, and `datasource` of another element than an attribute neither.
+    expect(warned(analysis)).toEqual([
+      'NAME_NOT_READ panel.design:3:54 the data source "apex://ns.Pewter" names no Apex class in a form that is known here.',
+      'NAME_NOT_READ panel.design:7:53 the data source "apex://" names no Apex class in a form that is known here.',
+      'NAME_NOT_READ panel.design:12:22 the object "Not one" of the design is not built like a name, and is not read.',
+      'NAME_NOT_READ panel.design:15:22 the object "<![CDATA[Wick__c]]>" of the design is not written as one text between its tags, and is not read.',
+      'NAME_NOT_READ panel.design:16:22 the object "Taper__c<b/>" of the design is not written as one text between its tags, and is not read.',
+    ]);
+  });
+
+  it('reads a data source and the objects only of the file of its design (decision record 0195)', () => {
+    const source = project();
+    source.aura('panel', {
+      'panel.cmp': [
+        '<aura:component>',
+        '    <design:attribute name="one" datasource="apex://Keeper"/>',
+        '    <sfdc:objects><sfdc:object>Invoice__c</sfdc:object></sfdc:objects>',
+        '</aura:component>',
+        '',
+      ].join('\n'),
+    });
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(said(analysis)).toEqual([]);
+    expect(analysis.issues).toEqual([]);
+  });
+
   it('refers to the components and the events that the strings of its JavaScript name', () => {
     const source = project();
     source.aura('other', { 'other.cmp': '<aura:component/>\n' });
@@ -642,6 +795,8 @@ describe('the analysis of an Aura component', () => {
       'shell.app:2:16 references CustomLabel:greeting [Greeting] confirmed resolved merge-field',
       // The first element of a design names no controller: the methods of `Base` are not those of the component.
       'shell.design:1:37 references CustomLabel:greeting [Greeting] confirmed resolved merge-field',
+      // The objects of a design (decision record 0195).
+      'shell.design:2:32 references CustomObject:invoice__c [Invoice__c] confirmed resolved target',
       'shellRenderer.js:1:43 calls ApexClass:ctrl#method:one(id) [one] probable resolved text',
     ]);
     expect(analysis.issues).toEqual([]);
