@@ -421,7 +421,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   which that is not known, and then a path from it is not followed and a warning says so, unless only `Id` stands after
   it, which gives no reference anyway (decision record 0082). An element of a kind the reader does not know is kept,
   with a warning and its names as `probable`. A record variable and a transform that makes a record refer to the object
-  they declare (decision record 0196). A text that a condition compares `RecordType.DeveloperName` of a record
+  they declare (decision record 0196). The first row a user selected in a data table of a screen
+  (`flowruntime:datatable`), and all the rows a user selected, are records of the object its type stands for
+  (`GENERIC_OUTPUTS`, decision record 0197). A text that a condition compares `RecordType.DeveloperName` of a record
   with names the record type, also behind a relationship that says the kind of record it is taken as, such as
   `What:Account` (decision record 0158). The analysis has a row of its own for flows (`parser:flow`). A row of the
   Dependency API from a flow is compared where it is from the version the snapshot holds, and counted otherwise
@@ -431,11 +433,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   decision record 0102). An action of the type `outboundMessage`, `quickAction`, `component`, `lwcComponent` or
   `generatePromptResponse` refers to what it runs, as an email alert does: an outbound message and a quick action of an
   object by `Object.Name`, a global quick action and a prompt template by their names, an Aura or a Lightning web
-  component by `c:name`, and one of another namespace, or of none, is `NAME_NOT_READ` (`STARTS`, decision record
-  0164). The name of a screen action is a resource of its flow, which holds what the flow it runs gives back, of no
-  known object, and so are its first 60 characters where it is longer, as other elements of a flow of a large org held
-  it (decision record 0166). A flow whose file holds no element and no status, only settings, as Salesforce hands
-  out a flow of a managed package that does not show its content, is not analysed, with the warning `FLOW_NO_CONTENT`
+  component by `c:name`, and one of another namespace, or of none, is `NAME_NOT_READ` (`STARTS`, decision record 0164).
+  The name of a screen action is a resource of its flow, which holds what the flow it runs gives back, of no known
+  object, and so are its first 60 characters where it is longer, as other elements of a flow of a large org held it
+  (decision record 0166). A flow whose file holds no element and no status, only settings, as Salesforce hands out a
+  flow of a managed package that does not show its content, is not analysed, with the warning `FLOW_NO_CONTENT`
   (`holdsNoContent`, decision record 0144).
 - A file of workflow rules is read by `extraction/workflows.ts` (decision record 0063). The file is a component
   with the name of its object, and so is each rule, field update, email alert, outbound message and task in it,

@@ -217,11 +217,16 @@ export function usesOfName(name: string, own: string): readonly NameUse[] | null
  *   a path from a record of which nothing says the object: they are not followed.
  * - `{ object: null, notKnown: 'outputs', action }`: an Apex action of a flow. The name after it is a result of
  *   the action, which the analysis of its class can know, and so can it know the object of the record it holds.
+ * - `{ object: null, notKnown: 'outputs', holds }`: a component of a screen of a flow that gives back records of the
+ *   object its generic type stands for. A name after it that `holds` has, folded, is a record or a list of records of
+ *   that object, and the names after that are a path from the object. Any other name after it is as for `outputs`
+ *   (decision record 0197).
  */
 export interface MergeStart {
   readonly object: string | null;
   readonly notKnown?: 'record' | 'outputs';
   readonly action?: ApexAction;
+  readonly holds?: ReadonlyMap<string, string>;
   readonly oneOf?: readonly string[];
 }
 
@@ -249,9 +254,15 @@ export function usesOfMergeField(
   if (start !== undefined) {
     if (rest.length === 0) return [];
     if (start.object !== null) return plain(start.object, rest);
+    const [variable, ...after] = rest;
+    // A record that a component of a screen gives back is read as any record of a known object.
+    const held =
+      variable !== undefined && PLAIN_NAME.test(variable.text)
+        ? start.holds?.get(variable.text.toLowerCase())
+        : undefined;
+    if (held !== undefined) return after.length === 0 ? [] : plain(held, after);
     // What stands after a name that holds no record gives no reference, as long as it is built like names.
     if (!rest.every((segment) => PLAIN_NAME.test(segment.text))) return null;
-    const [variable, ...after] = rest;
     if (start.action !== undefined && variable !== undefined) {
       const part = (segment: { text: string; from: number }): NamePart => ({ name: segment.text, from: segment.from });
       return [

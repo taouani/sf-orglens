@@ -227,6 +227,35 @@ const OPENS = '{!';
  */
 const SCREEN_ACTION_CUT = 60;
 
+/**
+ * The outputs of a component of a screen of Salesforce that give back records of the object its generic type stands
+ * for: by the folded name of the component, the folded names of the outputs with the name of their type. The data
+ * table gives back the first row a user selected and all the rows a user selected (decision record 0197).
+ */
+const GENERIC_OUTPUTS: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
+  [
+    'flowruntime:datatable',
+    new Map([
+      ['firstselectedrow', 'T'],
+      ['selectedrows', 'T'],
+    ]),
+  ],
+]);
+
+/** The object of the records that the output `output` of a resource gives back, where a component of a screen says it. */
+const heldBy = (start: MergeStart | undefined, output: string | undefined): string | undefined =>
+  output === undefined ? undefined : start?.holds?.get(output.toLowerCase());
+
+/**
+ * The object of the records of a list that is named alone, or as an output of a component of a screen,
+ * `Table.selectedRows` (decision record 0197). `null` where it is not known.
+ */
+function objectOfList(startOf: StartOf, list: string): string | null {
+  const [head = '', output, ...beyond] = list.split('.');
+  if (output === undefined) return startOf(list)?.object ?? null;
+  return beyond.length === 0 ? (heldBy(startOf(head), output) ?? null) : null;
+}
+
 const HOLDS_NOTHING: MergeStart = { object: null };
 const SOME_RECORD: MergeStart = { object: null, notKnown: 'record' };
 const OUTPUTS: MergeStart = { object: null, notKnown: 'outputs' };
@@ -258,7 +287,8 @@ function outputObjects(element: XmlElement): Map<string, string> {
  * object it declares. A lookup holds what it reads. A loop holds one of the list it goes over, and so does a
  * step that filters or sorts a list. A step that makes records of another object out of a list holds those.
  * What an action, a screen action or a subflow gives back is of no known object, and neither is what a stage of an
- * orchestration, a step of it, a lookup of data or a filter of a list of the newer kinds holds.
+ * orchestration, a step of it, a lookup of data or a filter of a list of the newer kinds holds. The rows a data table
+ * of a screen gives back are records of the object of its type (decision record 0197).
  */
 function resourcesOf(root: XmlElement): StartOf {
   const resources = new Map<string, () => MergeStart>();
@@ -270,13 +300,22 @@ function resourcesOf(root: XmlElement): StartOf {
   const record = (object: string | null): MergeStart =>
     object === null || !NAME.test(object) ? SOME_RECORD : { object };
 
-  /** What the list holds that an element goes over. A list that is named with a path is of no known object. */
+  /**
+   * What the list holds that an element goes over. A list that is named with a path is of no known object, unless it is
+   * an output of a component of a screen that gives back records of an object (decision record 0197).
+   */
   const resolving = new Set<string>();
   const ofList = (element: XmlElement) => (): MergeStart => {
     const list = textOf(childOf(element, 'collectionReference'));
     if (list === null || resolving.has(fold(list))) return SOME_RECORD;
     resolving.add(fold(list));
     try {
+      const [head = '', output, ...beyond] = list.split('.');
+      if (output !== undefined) {
+        // A list that a component of a screen gives back, of the object of its generic type (decision record 0197).
+        const held = beyond.length === 0 ? heldBy(resources.get(fold(head))?.(), output) : undefined;
+        return held === undefined ? SOME_RECORD : { object: held };
+      }
       return resources.get(fold(list))?.() ?? SOME_RECORD;
     } finally {
       resolving.delete(fold(list));
@@ -297,13 +336,33 @@ function resourcesOf(root: XmlElement): StartOf {
     }
   };
 
+  /**
+   * A component of a screen gives values back under names of its own, and a plain field holds what was typed. An
+   * output of a component of Salesforce whose type is generic holds records of the object the field gives its type
+   * (`dataTypeMappings`, decision record 0197).
+   */
+  const ofComponent = (field: XmlElement): MergeStart => {
+    const component = textOf(childOf(field, 'extensionName'));
+    if (component === null) return HOLDS_NOTHING;
+    const outputs = GENERIC_OUTPUTS.get(fold(component));
+    if (outputs === undefined) return OUTPUTS;
+    const types = new Map<string, string>();
+    for (const mapping of childrenOf(field, 'dataTypeMappings')) {
+      const type = textOf(childOf(mapping, 'typeName'));
+      const object = textOf(childOf(mapping, 'typeValue'));
+      if (type !== null && object !== null && NAME.test(object) && !types.has(type)) types.set(type, object);
+    }
+    const holds = new Map<string, string>();
+    for (const [output, type] of outputs) {
+      const object = types.get(type);
+      if (object !== undefined) holds.set(output, object);
+    }
+    return holds.size === 0 ? OUTPUTS : { ...OUTPUTS, holds };
+  };
+
   const ofFields = (screen: XmlElement): void => {
     for (const field of childrenOf(screen, 'fields')) {
-      // A component of a screen gives values back under names of its own. A plain field holds what was typed.
-      set(
-        textOf(childOf(field, 'name')),
-        fixed(textOf(childOf(field, 'extensionName')) === null ? HOLDS_NOTHING : OUTPUTS),
-      );
+      set(textOf(childOf(field, 'name')), fixed(ofComponent(field)));
       ofFields(field);
     }
   };
@@ -547,6 +606,13 @@ class Reader {
       });
       return { action, after, variable, through };
     }
+    const held = heldBy(start, variable?.name);
+    if (held !== undefined && variable !== undefined) {
+      // A record that a component of a screen gives back, of the object of its generic type (decision record 0197).
+      const at = through.at(-1) ?? variable;
+      sink.references.push({ form: 'record', start: held, names: through, at, via: 'record', op, ...more });
+      return { start: held, through };
+    }
     if (start.object === null) {
       // Something that holds no record cannot be written as one. Of anything else, the object is not known.
       if (start.notKnown === undefined) this.#refuse(sink, element, value);
@@ -589,11 +655,16 @@ class Reader {
     if (first === undefined || rest.length < 2) return;
     if (fold(rest.at(-1) ?? '') !== 'developername' || fold(rest.at(-2) ?? '') !== 'recordtype') return;
     const start = this.#startOf(first);
-    if (start === undefined || start.object === null) return;
+    // The first name after a component of a screen that gives back records of an object is such a record (decision
+    // record 0197).
+    const held = heldBy(start, rest[0]);
+    const object = held ?? start?.object ?? null;
+    if (object === null) return;
+    const skipped = held === undefined ? [] : rest.slice(0, 1);
     const at = this.#places(left);
     const names: (NameAt & PathHint)[] = [];
-    let from = first.length + 1;
-    for (const part of rest.slice(0, -2)) {
+    let from = [first, ...skipped].reduce((length, part) => length + part.length + 1, 0);
+    for (const part of rest.slice(skipped.length, -2)) {
       // A polymorphic relationship says the kind of record it is taken as, which the walk believes (issue 86).
       const relationship = relationshipIn(part);
       if (relationship === null) return;
@@ -603,7 +674,7 @@ class Reader {
     }
     sink.references.push({
       form: 'record-type',
-      start: start.object,
+      start: object,
       names,
       at: this.#places(text)(0, text.value.length),
       via: 'text',
@@ -927,7 +998,7 @@ export function readFlow(document: XmlDocument): FlowReading {
       // The fields a step sorts a list by are fields of the records of that list. A step that makes records of
       // another object names it.
       const list = textOf(childOf(element, 'collectionReference'));
-      of = fieldsOf(list === null ? null : (startOf(list)?.object ?? null));
+      of = fieldsOf(list === null ? null : objectOfList(startOf, list));
       reader.object(sink, childOf(element, 'outputSObjectType'), {});
     } else if (group === 'transforms' && textOf(childOf(element, 'dataType')) === 'SObject') {
       // A transform that makes a record refers to the object it declares, and sets fields of it (decision record 0196).
