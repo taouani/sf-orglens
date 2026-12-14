@@ -68,11 +68,13 @@ import {
   namePlaces,
   objectKind,
   phaseLines,
+  notXmlLines,
   placeForm,
   readOrg,
   remarkForm,
   rowsByTypes,
   standardObjectLines,
+  textForm,
 } from './live/read-org.ts';
 import type { DependencyRow } from '../src/sources/dependency-api.ts';
 import { fixtureComponents, fixtureFiles } from './live/test-org.ts';
@@ -897,6 +899,131 @@ describe('the place of something that could not be read as metadata', () => {
     expect(placeForm(log, 'Takeover Plans/Budget.txt')).toBe(
       'a component of the type (not shown), with a name of the form a/a.a',
     );
+  });
+});
+
+describe('what the analysis could not read as XML', () => {
+  const bytes = (written: string): Uint8Array => new TextEncoder().encode(written);
+
+  it('says the form of a text, and nothing it holds', () => {
+    expect(textForm(null)).toBe('the snapshot holds no file at that path');
+    expect(textForm(bytes(''))).toBe('the file is empty');
+    expect(textForm(bytes(' \n'))).toBe('the file holds only white space (2 bytes, 2 lines)');
+    expect(textForm(bytes('\uFEFF'))).toBe('the file holds only a byte order mark (3 bytes, 1 line)');
+    expect(textForm(bytes('\uFEFF \r\n'))).toBe(
+      'the file holds only white space, after a byte order mark (6 bytes, 2 lines)',
+    );
+    expect(textForm(new Uint8Array([0xff, 0xfe, 0x3c, 0x00]))).toBe(
+      'the file starts with a byte order mark of UTF-16 or UTF-32 (4 bytes, 1 line)',
+    );
+    expect(textForm(bytes('(hidden)'))).toBe('the file holds only "(hidden)" (8 bytes, 1 line)');
+    expect(textForm(bytes('\uFEFF(hidden)\r\n'))).toBe(
+      'the file holds only "(hidden)", after a byte order mark (13 bytes, 2 lines)',
+    );
+    expect(textForm(bytes('<?xml version="1.0"?>\n<Hamper__c>'))).toBe(
+      'the file starts with the declaration of XML (33 bytes, 2 lines)',
+    );
+    // Where the reader of XML refuses a declaration that does not stand at the start, and an instruction that is none.
+    expect(textForm(bytes(' <?xml version="1.0"?><Hamper__c/>'))).toBe(
+      'the file starts with the declaration of XML, after white space (34 bytes, 1 line)',
+    );
+    expect(textForm(bytes('<?xml-stylesheet href="x"?><Hamper__c/>'))).toBe(
+      'the file starts with "<" (39 bytes, 1 line)',
+    );
+    expect(textForm(bytes('\uFEFF\uFEFF<Hamper__c/>'))).toBe(
+      'the file starts with a character that is not "<", which XML does not take for white space, and holds a "<", after a byte order mark (18 bytes, 1 line)',
+    );
+    expect(textForm(bytes('\u00A0<?xml version="1.0"?>'))).toBe(
+      'the file starts with a character that is not "<", which XML does not take for white space, and holds a "<" (23 bytes, 1 line)',
+    );
+    expect(textForm(bytes('<Hamper__c>'))).toBe('the file starts with "<" (11 bytes, 1 line)');
+    expect(textForm(bytes('Hamper__c <b>'))).toBe(
+      'the file starts with a character that is not "<", and holds a "<" (13 bytes, 1 line)',
+    );
+    expect(textForm(bytes('export default Hamper__c;'))).toBe(
+      'the file starts with a character that is not "<", and holds no "<" (25 bytes, 1 line)',
+    );
+  });
+
+  it('counts each file by where it lies, where the reader stopped, why in everyday words and its form', () => {
+    const { log, text } = collected();
+    const files = new Map([
+      ['lwc/satchelCard/satchelCard.js-meta.xml', bytes('(hidden)')],
+      ['lwc/satchelCase/satchelCase.js-meta.xml', bytes('(hidden)')],
+      ['objects/Hamper__c/Hamper__c.object-meta.xml', bytes('<?xml version="1.0"?>\n<CustomObject>')],
+    ]);
+    const refusal = (path: string, said: string, line: number | null, column: number | null) => ({
+      code: 'XML_MALFORMED',
+      message: `${path}: ${said}`,
+      details: { path, line, column },
+    });
+    const lines = notXmlLines(
+      log,
+      [
+        refusal('lwc/satchelCard/satchelCard.js-meta.xml', 'Text stands before the first element.', 1, 1),
+        refusal('lwc/satchelCase/satchelCase.js-meta.xml', 'Text stands before the first element.', 1, 1),
+        refusal(
+          'objects/Hamper__c/Hamper__c.object-meta.xml',
+          'The file ends before the element "CustomObject" is closed.',
+          2,
+          15,
+        ),
+        refusal('lwc/satchelGone/satchelGone.js-meta.xml', 'The file has no element.', null, null),
+      ],
+      (path) => files.get(path) ?? null,
+      new Set(['CustomObject']),
+    );
+    expect(lines).toEqual([
+      'What the analysis could not read as XML:',
+      '- 2 times: XML_MALFORMED in lwc, 2 levels deep, a name that ends in .js-meta.xml, line 1, column 1. In everyday words: … before the … element. Its text: the file holds only "(hidden)" (8 bytes, 1 line).',
+      '- 1 time: XML_MALFORMED in lwc, 2 levels deep, a name that ends in .js-meta.xml, no line. In everyday words: The file has no element. Its text: the snapshot holds no file at that path.',
+      '- 1 time: XML_MALFORMED in objects, 2 levels deep, a name that ends in .object-meta.xml, line 2, column 15. In everyday words: The file … before the element … is …. Its text: the file starts with the declaration of XML (36 bytes, 2 lines).',
+    ]);
+    for (const line of lines) log.say(line);
+    expect(text()).not.toMatch(/satchel|Hamper/i);
+    expect(notXmlLines(log, [], () => null, new Set())).toEqual([]);
+  });
+
+  it('shows each code of the reader, no name of a path with spaces, and a message that does not start with the path as none', () => {
+    const { log, text } = collected();
+    const path = 'objects/Hamper Satchel/Hamper Satchel.object-meta.xml';
+    const lines = notXmlLines(
+      log,
+      [
+        {
+          code: 'XML_NOT_UTF8',
+          message: `${path}: The file is not UTF-8 at the bytes after ${path}.`,
+          details: { path, line: 3, column: 7 },
+        },
+        {
+          code: 'XML_UNSUPPORTED',
+          message: 'A document type declaration of Hamper Satchel.',
+          details: { path, line: 1, column: 1 },
+        },
+      ],
+      () => bytes('<?xml version="1.0"?>\r\n<CustomObject>\r\n\u00FF'),
+      new Set(['CustomObject']),
+    );
+    expect(lines).toEqual([
+      'What the analysis could not read as XML:',
+      '- 1 time: XML_NOT_UTF8 in objects, 2 levels deep, a name that ends in .object-meta.xml, line 3, column 7. In everyday words: The file is not … at the … after …. Its text: the file starts with the declaration of XML (41 bytes, 3 lines).',
+      '- 1 time: XML_UNSUPPORTED in objects, 2 levels deep, a name that ends in .object-meta.xml, line 1, column 1. In everyday words: (none). Its text: the file starts with the declaration of XML (41 bytes, 3 lines).',
+    ]);
+    for (const line of lines) log.say(line);
+    expect(text()).not.toMatch(/satchel|Hamper/i);
+  });
+
+  it('shows at most as many forms as it shows missing components, and counts the files of the others', () => {
+    const { log } = collected();
+    const refusals = Array.from({ length: 23 }, (_, at) => ({
+      code: 'XML_MALFORMED',
+      message: `lwc/c${'c'.repeat(at)}/c${'c'.repeat(at)}.js-meta.xml: Text stands before the first element.`,
+      details: { path: `lwc/c${'c'.repeat(at)}/c${'c'.repeat(at)}.js-meta.xml`, line: 1, column: 1 },
+    }));
+    // Each file has a size of its own, so each is a form of its own.
+    const lines = notXmlLines(log, refusals, (path) => bytes('x'.repeat(path.length)), new Set());
+    expect(lines).toHaveLength(22);
+    expect(lines.at(-1)).toBe('- and 3 files more, in other forms.');
   });
 });
 
@@ -3714,6 +3841,20 @@ describe('reading the test org', { timeout: 60_000 }, () => {
       };
     };
   };
+
+  it('says of a file the analysis could not read as XML where it lies and the form of its text, and no name', async () => {
+    // The file of metadata of a Lightning web component that holds only `(hidden)`, which the analysis cannot read.
+    metadata.extraFiles.set('lwc/satchelCard/satchelCard.js-meta.xml', '(hidden)');
+    const { log, text } = collected();
+    await readOrg(log, { env: environment() });
+    const output = text();
+    expect(output).toContain('- error XML_MALFORMED: 1 observation\n');
+    expect(output).toContain(
+      '\nWhat the analysis could not read as XML:\n- 1 time: XML_MALFORMED in lwc, 2 levels deep, a name that ends in .js-meta.xml, line 1, column 1. In everyday words: … before the … element. Its text: the file holds only "(hidden)" (8 bytes, 1 line).\n',
+    );
+    expect(output).not.toMatch(/satchel/i);
+    expectNoSecret(output);
+  });
 
   it('takes a snapshot and says in numbers what it holds, with the fixture project found in it', async () => {
     const { log, text } = collected();
