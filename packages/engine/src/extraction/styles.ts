@@ -1,5 +1,6 @@
 /**
- * The reader of the style sheets of a Lightning web component (decision record 0194). Of a style sheet it reads the
+ * The reader of the style sheets of a Lightning web component (decision record 0194), and of where a style sheet of an
+ * Aura component uses a token (`readTokens`, decision record 0199). Of a style sheet it reads the
  * style sheets it imports, `@import 'c/name';`, and nothing else: the name of each, with the place of its first
  * character. It is no parser of CSS. An import stands before every rule of a style sheet, after `@charset` and
  * statements of `@layer` at most, and one after a rule imports nothing, so the reader reads the statements at the start
@@ -160,4 +161,69 @@ export function readStyle(text: string): StyleReading {
     return { imports, unread, stop: { at: error.at, what: error.what } };
   }
   return { imports, unread, stop: null };
+}
+
+/** Where a style sheet of an Aura component uses a token, and what of it is not read. */
+export interface TokenReading {
+  /** The index of the first character of each use, `token(` or `t(`, in the order of the file. */
+  readonly uses: readonly number[];
+  /** Where the reader stopped before the end of the file, and at what. `null`: it read the whole file. */
+  readonly stop: { readonly at: number; readonly what: 'string' | 'comment' } | null;
+}
+
+/**
+ * The index after the string that opens at `from`, or `null` where it is not closed before the end of its line or of
+ * the file. A backslash before a line end joins the lines.
+ */
+function stringEnd(text: string, from: number): number | null {
+  const quote = text.charCodeAt(from);
+  for (let at = from + 1; at < text.length; at += 1) {
+    const code = text.charCodeAt(at);
+    if (code === quote) return at + 1;
+    if (isLineEnd(code)) return null;
+    if (code === 0x5c) at += text.startsWith('\r\n', at + 1) ? 2 : 1;
+  }
+  return null;
+}
+
+/**
+ * Reads where a style sheet of an Aura component uses a token (decision record 0199): a function `token(...)` or its
+ * short form `t(...)`, which the framework replaces with the value of a token of the bundle of the tokens of the
+ * namespace. It is no parser of CSS: it steps over comments, strings and the text of `url(...)` without quotes, and
+ * takes every name that is `token` or `t`, in small letters and followed by a bracket at once, for a use. Where a
+ * comment or a string is not closed, it says where it stopped, and the uses before are kept.
+ */
+export function readTokens(text: string): TokenReading {
+  const uses: number[] = [];
+  let at = 0;
+  while (at < text.length) {
+    const code = text.charCodeAt(at);
+    if (text.startsWith('/*', at)) {
+      const end = text.indexOf('*/', at + 2);
+      if (end === -1) return { uses, stop: { at, what: 'comment' } };
+      at = end + 2;
+    } else if (code === 0x22 || code === 0x27) {
+      const end = stringEnd(text, at);
+      if (end === null) return { uses, stop: { at, what: 'string' } };
+      at = end;
+    } else if (isNamePart(code)) {
+      const start = at;
+      while (at < text.length && isNamePart(text.charCodeAt(at))) at += text.charCodeAt(at) === 0x5c ? 2 : 1;
+      const name = text.slice(start, at);
+      if (text.charCodeAt(at) !== 0x28) continue;
+      if (name === 't' || name === 'token') {
+        uses.push(start);
+      } else if (name.toLowerCase() === 'url') {
+        // The text of `url(...)` without quotes is no name, and may hold `/*`, as an address does.
+        let inside = at + 1;
+        while (inside < text.length && isSpace(text.charCodeAt(inside))) inside += 1;
+        const quoted = text.charCodeAt(inside) === 0x22 || text.charCodeAt(inside) === 0x27;
+        const close = text.indexOf(')', at);
+        if (!quoted && close !== -1) at = close + 1;
+      }
+    } else {
+      at += 1;
+    }
+  }
+  return { uses, stop: null };
 }

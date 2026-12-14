@@ -388,7 +388,7 @@ export const WHAT_IS_NOT_READ_CAN_NAME: ReadonlyMap<string, NotReadLine> = new M
         'QuickAction',
         'StaticResource',
       ],
-      why: 'Of an expression only the names of labels and static resources are read, of the design only the class of a data source and its objects, and of the JavaScript only the strings that name a method of the controller, a label, a static resource, a component or an event, and the labels its comments name. An expression names fields through the records of attributes, and assets. The JavaScript can build the name of a method of the controller, a label, a static resource or a component, and a text of it can name a field, an object, the flow that `lightning:flow` starts or the quick action that `lightning:quickActionAPI` opens. The type of an attribute can be an Apex class, and `lightning:messageChannel` names a message channel.',
+      why: 'Of an expression only the names of labels and static resources are read, of the design only the class of a data source and its objects, of the JavaScript only the strings that name a method of the controller, a label, a static resource, a component or an event, and the labels its comments name, and of a style sheet only whether it uses a token. An expression names fields through the records of attributes, and assets. The JavaScript can build the name of a method of the controller, a label, a static resource or a component, and a text of it can name a field, an object, the flow that `lightning:flow` starts or the quick action that `lightning:quickActionAPI` opens. The type of an attribute can be an Apex class, and `lightning:messageChannel` names a message channel.',
     },
   ],
   [

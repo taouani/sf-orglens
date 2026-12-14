@@ -274,6 +274,14 @@ const FORMS_SINCE_THE_DRAW: readonly {
       'volunteers-for-salesforce ApexClass confirmed resolved': 4,
     },
   },
+  // The bundle of the tokens that a style sheet of an Aura component uses, which the org of work package 5 showed
+  // missing. NPSP alone holds such a style sheet, which uses the bundle `defaultTokens` of the codebase.
+  {
+    record: '0199',
+    form: 'the bundle of the tokens that a style sheet of an Aura component uses',
+    is: (one) => one.origin === 'parser:javascript' && one.via === 'style',
+    counts: { 'npsp AuraDefinitionBundle confirmed resolved': 1 },
+  },
 ];
 
 /**

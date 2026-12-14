@@ -109,6 +109,14 @@ export interface CrossCheck {
    */
   readonly throughComponent: readonly CrossCheckPair[];
   /**
+   * Pairs Salesforce reports and the analysis lacks, from an Aura component to an Aura component or a Lightning web
+   * component that the analysis reaches from it through references between such components, in two steps or more,
+   * sorted: as far as is known, Salesforce reports for an Aura component what the components it holds, extends or
+   * names refer to. The analysis has every step, so an answer about what refers to the target holds the component
+   * behind them. They are no issue of the analysis (decision record 0199).
+   */
+  readonly throughBundle: readonly CrossCheckPair[];
+  /**
    * Pairs Salesforce reports and the analysis lacks, to a type that holds no metadata, named as an object, sorted:
    * `AggregateResult`, the type of the rows of a query with an aggregate function, and `Name`, the object of the record
    * a relationship of several objects leads to. The analysis gives nothing for them on purpose: they are no objects the
@@ -689,6 +697,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   const missed: CrossCheckPair[] = [];
   const notRead: CrossCheckPair[] = [];
   const throughComponent: CrossCheckPair[] = [];
+  const throughBundle: CrossCheckPair[] = [];
   const noMetadata: CrossCheckPair[] = [];
   const throughLookup: CrossCheckPair[] = [];
   const byApplication: CrossCheckPair[] = [];
@@ -751,6 +760,34 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     if (heldBy(from, targets).length === 0) return false;
     const name = to.slice(to.indexOf(':') + 1);
     return !input.names(from, type === 'CustomField' ? name.slice(name.lastIndexOf('.') + 1) : name);
+  };
+  /** The bundles the analysis reaches from an Aura component through references between bundles, by the component. */
+  const reachedBundles = new Map<string, ReadonlySet<string>>();
+  /**
+   * True where the pair is from an Aura component to an Aura component or a Lightning web component that the analysis
+   * reaches from it through references between such components (decision record 0199). The pair is not one the
+   * analysis has, so the target is two steps away or more.
+   */
+  const throughBundleOf = ({ from, to }: CrossCheckPair): boolean => {
+    if (typeOf(from) !== 'AuraDefinitionBundle' || !BUNDLES.has(typeOf(to))) return false;
+    let reached = reachedBundles.get(from);
+    if (reached === undefined) {
+      const seen = new Set<string>([from]);
+      for (let level = [from]; level.length > 0;) {
+        const next: string[] = [];
+        for (const one of level) {
+          for (const target of found.get(one)?.keys() ?? []) {
+            if (!BUNDLES.has(typeOf(target)) || seen.has(target)) continue;
+            seen.add(target);
+            next.push(target);
+          }
+        }
+        level = next;
+      }
+      reached = seen;
+      reachedBundles.set(from, reached);
+    }
+    return reached.has(to);
   };
   /** True where the flow of the pair names a field that leads to the object of the pair (decision record 0159). */
   const lookupOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean =>
@@ -820,6 +857,8 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       notRead.push(pair);
     } else if (throughComponentOf(pair, targets)) {
       throughComponent.push(pair);
+    } else if (throughBundleOf(pair)) {
+      throughBundle.push(pair);
     } else if (holdsNoMetadata(pair.to)) {
       noMetadata.push(pair);
     } else if (unreadOfTemplate(pair, targets)) {
@@ -873,6 +912,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     missed: missed.sort(byPair),
     notRead: notRead.sort(byPair),
     throughComponent: throughComponent.sort(byPair),
+    throughBundle: throughBundle.sort(byPair),
     noMetadata: noMetadata.sort(byPair),
     throughLookup: throughLookup.sort(byPair),
     byApplication: byApplication.sort(byPair),

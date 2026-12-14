@@ -47,6 +47,7 @@ import {
   controllersOf,
   readAuraMarkup,
   readAuraScript,
+  readAuraStyle,
   resolveAuraActions,
   type AuraFileReading,
   type AuraRoot,
@@ -157,7 +158,8 @@ const MARKUP_READERS = {
     files: /\.(?:cmp|app|evt|intf|design)$/,
     read: readAuraMarkup,
     script: readAuraScript,
-    style: null,
+    // A style sheet is read for the tokens it uses (decision record 0199).
+    style: readAuraStyle,
     meta: null,
   },
   ApexPage: { what: 'Visualforce page', files: /\.page$/, read: readPage, script: null, style: null, meta: null },
@@ -337,8 +339,8 @@ interface Entry {
     readonly origin: 'parser:javascript' | 'parser:markup' | 'parser:xml';
     readonly reading: BundleFileReading | AuraFileReading | PageFileReading;
     /**
-     * `false` for a style sheet of a bundle whose JavaScript or markup holds `(hidden)`: its references count, and it
-     * does not make the bundle read (decision record 0194).
+     * `false` for a style sheet of a bundle whose JavaScript or markup holds `(hidden)` (decision record 0194), and
+     * for one of an Aura component (decision record 0199): its references count, and it does not make the bundle read.
      */
     readonly counted?: false;
   }[];
@@ -863,7 +865,8 @@ export function analyseSource(
           return [];
         }
       }
-      // A style sheet is read with the origin of the JavaScript, and counts as a module does (decision record 0194).
+      // A style sheet is read with the origin of the JavaScript, and counts as a module does (decision record 0194), but
+      // for the tokens of one of an Aura component (decision record 0199).
       const style = readStyleOf !== null && file.endsWith('.css');
       const script = style || file.endsWith('.js');
       const read = style ? readStyleOf : script ? readScriptOf : files.test(file) ? readMarkupOf : null;
@@ -882,7 +885,10 @@ export function analyseSource(
       try {
         const reading = read(key, file, document);
         if (!reading.whole) notWhole.add(file);
-        return [{ file, origin: script ? 'parser:javascript' : 'parser:markup', reading }];
+        // A style sheet of an Aura component is read for the tokens it uses alone, and does not make the component read
+        // (decision record 0199): the coverage counts an Aura component by its markup and its JavaScript, as before.
+        const alone = style && type === 'AuraDefinitionBundle' ? { counted: false as const } : {};
+        return [{ file, origin: script ? 'parser:javascript' : 'parser:markup', reading, ...alone }];
       } catch (error) {
         failed(key, type, file, error);
         return [];
@@ -902,10 +908,13 @@ export function analyseSource(
         others === 0 ? `${first} holds` : `${first} and ${String(others)} file${others === 1 ? '' : 's'} more hold`;
       // The component is analysed where a file of its JavaScript or its markup was read, as the coverage counts it. Of
       // one whose file of metadata or style sheets alone are read, only the data sources of its properties and the
-      // imports of the style sheets are known.
+      // imports of the style sheets are known, or of an Aura component the tokens its style sheets use (decision record
+      // 0199).
       const read = [
         ...(kept.some(({ origin }) => origin === 'parser:xml') ? ['the data sources of its file of metadata'] : []),
-        ...(kept.some(({ counted }) => counted === false) ? ['the imports of its style sheets'] : []),
+        ...(kept.some(({ counted }) => counted === false)
+          ? [type === 'AuraDefinitionBundle' ? 'the tokens its style sheets use' : 'the imports of its style sheets']
+          : []),
       ];
       const known = kept.some(({ origin, counted }) => origin !== 'parser:xml' && counted !== false)
         ? `What ${others === 0 ? 'it names' : 'they name'} is not known, so what the ${what} refers to is known only in part.`

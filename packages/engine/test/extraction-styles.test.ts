@@ -1,9 +1,10 @@
 /**
  * The reader of the style sheets of a Lightning web component (decision record 0194): what a style sheet imports at its
- * start, how it steps over what holds no import, and where it ends.
+ * start, how it steps over what holds no import, and where it ends. And where a style sheet of an Aura component uses a
+ * token (decision record 0199).
  */
 import { describe, expect, it } from 'vitest';
-import { readStyle } from '../src/extraction/styles.ts';
+import { readStyle, readTokens } from '../src/extraction/styles.ts';
 
 /** The style sheets a text imports. The text between the two indexes of each is its name. */
 const imported = (text: string): string[] =>
@@ -77,6 +78,65 @@ describe('the reader of style sheets', () => {
     // A backslash before a line end, also `\r\n`, joins the lines.
     expect(readStyle("@import 'c/lantern\\\r\nStyles';\n")).toMatchObject({
       imports: [{ escaped: true }],
+      stop: null,
+    });
+  });
+});
+
+describe('the reader of the tokens of a style sheet of an Aura component', () => {
+  /** The text from each use of a token to its bracket. */
+  const used = (text: string): string[] => readTokens(text).uses.map((at) => text.slice(at, text.indexOf('(', at) + 1));
+
+  it('finds each use of a token, in the long and the short form, in any value', () => {
+    const text = [
+      '.THIS .lamp {',
+      '    color: token(wickColor);',
+      '    margin: t(taperSpace) t(taperSpace);',
+      "    border: 1px solid t(glowBorder + ' ' + glowColor);",
+      '}',
+      '',
+    ].join('\n');
+    expect(used(text)).toEqual(['token(', 't(', 't(', 't(']);
+    expect(readTokens(text)).toMatchObject({ uses: [25, 55, 69, 106], stop: null });
+  });
+
+  it('takes no other name, no name in capitals, no name apart from its bracket, and nothing in a comment or a string', () => {
+    const text = [
+      '.THIS:not(.wick) .lamp:nth-of-type(2) { width: calc(100% - 2px); }',
+      '.THIS .taper { color: T(wickColor); margin: token (taperSpace); }',
+      '.THIS .glow-t(x) { color: -t(wickColor); }',
+      '/* color: t(wickColor); */',
+      '.THIS .beacon::after { content: \'t(wickColor)\'; font-family: "token(glow)"; }',
+      '.THIS .lamp\\t(wick) { color: red; }',
+      '',
+    ].join('\n');
+    expect(readTokens(text)).toEqual({ uses: [], stop: null });
+  });
+
+  it('steps over the text of an address without quotes, and reads the one in quotes as a string', () => {
+    // An address may hold what opens a comment.
+    expect(readTokens('.THIS { background: url(//cdn/*.png); color: t(wickColor); }')).toEqual({
+      uses: [45],
+      stop: null,
+    });
+    expect(readTokens(".THIS { background: url( '/*.png' ); color: t(wickColor); }")).toEqual({
+      uses: [44],
+      stop: null,
+    });
+  });
+
+  it('says where it stopped in a comment or a string that is not closed, and keeps the uses before', () => {
+    expect(readTokens('.THIS { color: t(wickColor); }\n/* open')).toEqual({
+      uses: [15],
+      stop: { at: 31, what: 'comment' },
+    });
+    expect(readTokens(".THIS { content: 'open\n'; color: t(wickColor); }")).toEqual({
+      uses: [],
+      stop: { at: 17, what: 'string' },
+    });
+    // A backslash before a line end joins the lines of a string.
+    expect(readTokens(".THIS { content: 'one\\\ntwo'; color: t(wickColor); }")).toMatchObject({
+      uses: [36],
       stop: null,
     });
   });

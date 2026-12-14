@@ -293,18 +293,22 @@ packages/cli   the `orglens` binary                            imports only `@sf
   component (`holdsOnlyHidden`, decision record 0189), and a style sheet does not make a component read whose JavaScript
   or markup holds it (decision record 0194).
 - An Aura component is read by `extraction/aura.ts` (decision record 0095), with the readers of JavaScript and markup
-  and their origins: `markup.ts` also gives the texts between the tags, and `javascript.ts` the strings and the
-  comments of a file (`readStrings`). The markup (`.cmp`, `.app`, `.evt`, `.intf`, `.design`) refers to the Apex class of `controller`, to
-  the component it extends, the interfaces it implements and the events it handles and registers (`attribute`), to a
-  component of the project it holds as `<c:name>` (`tag`) or needs with `aura:dependency`, which is a Lightning web
-  component where the snapshot defines only that, to the object of the type of an attribute, to the fields
-  `force:recordData` lists, of the object of the attribute it fills, `probable`, to what base components name, as in a
-  template, and to each label and static resource of an expression, `{!$Label.c.Name}` and `{!$Resource.Name}`
+  and their origins: `markup.ts` also gives the texts between the tags, and `javascript.ts` the strings and the comments
+  of a file (`readStrings`). The markup (`.cmp`, `.app`, `.evt`, `.intf`, `.design`) refers to the Apex class of
+  `controller`, to the component it extends, the interfaces it implements and the events it handles and registers
+  (`attribute`), to a component of the project it holds as `<c:name>` (`tag`) or needs with `aura:dependency`, which is
+  a Lightning web component where the snapshot defines only that, to the object of the type of an attribute, to the
+  fields `force:recordData` lists, of the object of the attribute it fills, `probable`, to what base components name, as
+  in a template, and to each label and static resource of an expression, `{!$Label.c.Name}` and `{!$Resource.Name}`
   (`merge-field`). Nothing else of an expression is read. The design refers to the class of a data source,
   `datasource="apex://Name"` (`datasource`), and to each object of `sfdc:objects` (`target`), as the file of metadata of
-  a Lightning web component does (decision record 0195). In the JavaScript, a string `c.name` calls the `@AuraEnabled`
-  method of that name of the controller of the component, or of the nearest component it extends that has one, and any
-  other such string gives nothing. A string `$Label.c.Name` refers to the label, a string `$Resource.Name` to the static
+  a Lightning web component does (decision record 0195). A style sheet (`.css`) is read by `readTokens` of `styles.ts`,
+  and refers, at its first `token(...)` or `t(...)`, to the bundle of the tokens of its namespace, `defaultTokens`, or
+  `ns__defaultTokens` for a component of a package, from which the style sheets of a namespace take their tokens,
+  `confirmed`, with the origin `parser:javascript` and the `via` `style`, and nothing else of it is read: it does not
+  make the component read (decision record 0199). In the JavaScript, a string `c.name` calls the `@AuraEnabled` method
+  of that name of the controller of the component, or of the nearest component it extends that has one, and any other
+  such string gives nothing. A string `$Label.c.Name` refers to the label, a string `$Resource.Name` to the static
   resource, a string `c:name` to the component and a string `e.c:name` to the event. All are `probable` with the `via`
   `text`, and a label, a static resource or a component named while the code runs is `NAME_NOT_READ`. A label that a
   comment names, as Salesforce documents for a label whose name the code builds, refers to the label, `probable`, with
@@ -652,52 +656,56 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `notRead` and is no issue. A pair from an email template that holds a Visualforce component of the snapshot as a tag,
   to what the component or a class it names refers to, is counted in `throughComponent`, and one to another field or
   object whose name no file of the template holds as a word in `notRead`, and neither is an issue: Salesforce reports
-  for a template what its components name (decision record 0198). A pair to the object `AggregateResult`, the type of
-  the rows of a query with an aggregate function, or to the object `Name`, of the record that a relationship of several
-  objects such as `Owner` leads to, which hold no metadata, is counted in `noMetadata` and is no issue either (decision
-  records 0110 and 0166). A pair from a flow to an object that the analysis lacks, where the flow refers to a lookup or
-  master-detail field whose file says that it leads to the object, is counted in `throughLookup` and is no issue: an
-  answer about the object holds the flow behind the field (decision record 0159). A pair from an object to a page or a
-  component that the analysis lacks, where an application of the snapshot refers to both in its overrides of actions, is
-  counted in `byApplication` and is no issue: an answer about the page holds the application (decision record 0160). A
-  pair from a class or a trigger to a field of an object that the analysis lacks, where Salesforce reports a pair from
-  it to `AggregateResult` and the analysis has from it a query of the object, of a lookup field of it that leads to
-  another object and of a field of the same name of that object, is counted in `ofAggregate` and is no issue: Salesforce
-  reports such a field of the object of a query with an aggregate function that reads a field of that name through the
-  lookup, as run 58 showed (decision record 0172). A pair from a flow to an object that the analysis lacks, where the
-  flow refers to a lookup field that the description of the org gives more than one object, the object among them, and
-  no file of the flow holds the name of the object as a word, is counted in `polymorphic` and is no issue: Salesforce
-  reports one of the objects such a field, as `WhatId` of `Task`, can lead to, as the org of work package 5 showed, and
-  an answer about the object does not hold the flow. A pair from a knowledge article type (`__kav`) to a Lightning page
-  whose file says that it is its record page is counted in `recordPage` and is no issue: no file of the snapshot assigns
-  the page (`several`, `names` and `recordPageOf` of the input, decision record 0193). A pair from a class or a trigger
-  to an object that the analysis lacks, where the analysis of it left a `PATH_NOT_FOLLOWED` that names a relationship
-  and not a text, is counted in `notFollowed` and is a warning `REFERENCE_MISSED`, not an error: the object can be the
-  one at the end of the relationship, as run 69 showed (`relationshipsNotFollowed`, decision record 0183). A pair from
-  an application to a tab has the reason `application-tab`, as the test org reported none in run 48. A pair the API does
-  not report, as the test org showed, gets a reason and is not listed (`notReported`). An answer that Salesforce cut off
-  can hold fewer rows than the limit, so the query for every row never stands for the org: the rows are always asked for
-  per type, then whatever is of another type, and each type that shows there by name. An answer that holds half the
-  limit or more is asked for in parts, and so is a query for a type that fails, also per group of the components the org
-  listed where no pair of types splits it (decision record 0192). An answer of fewer rows, of which every page came, is
-  held against every row the reading holds in the end: a row of its query that another query gave and it lacks shows
-  that it was cut off (decision record 0069). A type near the limit is asked for per pair of types only with the types
-  of target that rows of that type showed (issue 79). The reading is `whole` only where no answer shows that a row is
-  missing, and it keeps which of its types it read to the end and which components and types an answer put in doubt
-  (`scope`, `snapshot_dependency_reading.scope`), and each query it counts as cut off, failed or not proven, with why,
-  what its condition names and the numbers of its answer, and no id (`cuts`, `snapshot_dependency_reading.cuts`,
-  decision record 0184). A row that the org gave to a query whose condition on the type of the target leaves it out is
-  filtered by another type than it writes, as rows from classes to `User` and other objects of the setup appear to be:
-  the query that names the type the row writes is not held against it, every other query is, and the reading counts such
-  rows per type (`notAsWritten`, `snapshot_dependency_reading.not_as_written`, decision record 0185). A refresh keeps
-  the rows of each component it took over whose type and itself the reading of the snapshot before read whole, where
-  every row of that type there is from a component the org listed with it and every row of the component is to a
-  standard object or to an id the org lists now as then (`keptDependencies` of `api/refresh.ts`), asks for every type as
-  a whole snapshot does, and where the rows of such a type are near the limit, per group of the components it does not
-  keep and the first one it keeps that has rows, whose rows have to come again, and then for the components the org does
-  not list. It holds the rows it keeps against the answers as one more answer, and keeps nothing where the org answers
-  no query, with an empty scope. The note `CROSS_CHECK_KEPT` says what it kept, or why nothing (decision record 0179).
-  The reading never fails a snapshot and never makes it partial: an org that does not answer leaves a warning.
+  for a template what its components name (decision record 0198). A pair from an Aura component to an Aura component or
+  a Lightning web component that the analysis reaches from it through references between such components, in two steps
+  or more, is counted in `throughBundle` and is no issue: as far as is known, Salesforce reports for an Aura component
+  what the components it holds, extends or names refer to, and an answer about the target holds the component behind
+  them (decision record 0199). A pair to the object `AggregateResult`, the type of the rows of a query with an aggregate
+  function, or to the object `Name`, of the record that a relationship of several objects such as `Owner` leads to,
+  which hold no metadata, is counted in `noMetadata` and is no issue either (decision records 0110 and 0166). A pair
+  from a flow to an object that the analysis lacks, where the flow refers to a lookup or master-detail field whose file
+  says that it leads to the object, is counted in `throughLookup` and is no issue: an answer about the object holds the
+  flow behind the field (decision record 0159). A pair from an object to a page or a component that the analysis lacks,
+  where an application of the snapshot refers to both in its overrides of actions, is counted in `byApplication` and is
+  no issue: an answer about the page holds the application (decision record 0160). A pair from a class or a trigger to a
+  field of an object that the analysis lacks, where Salesforce reports a pair from it to `AggregateResult` and the
+  analysis has from it a query of the object, of a lookup field of it that leads to another object and of a field of the
+  same name of that object, is counted in `ofAggregate` and is no issue: Salesforce reports such a field of the object
+  of a query with an aggregate function that reads a field of that name through the lookup, as run 58 showed (decision
+  record 0172). A pair from a flow to an object that the analysis lacks, where the flow refers to a lookup field that
+  the description of the org gives more than one object, the object among them, and no file of the flow holds the name
+  of the object as a word, is counted in `polymorphic` and is no issue: Salesforce reports one of the objects such a
+  field, as `WhatId` of `Task`, can lead to, as the org of work package 5 showed, and an answer about the object does
+  not hold the flow. A pair from a knowledge article type (`__kav`) to a Lightning page whose file says that it is its
+  record page is counted in `recordPage` and is no issue: no file of the snapshot assigns the page (`several`, `names`
+  and `recordPageOf` of the input, decision record 0193). A pair from a class or a trigger to an object that the
+  analysis lacks, where the analysis of it left a `PATH_NOT_FOLLOWED` that names a relationship and not a text, is
+  counted in `notFollowed` and is a warning `REFERENCE_MISSED`, not an error: the object can be the one at the end of
+  the relationship, as run 69 showed (`relationshipsNotFollowed`, decision record 0183). A pair from an application to a
+  tab has the reason `application-tab`, as the test org reported none in run 48. A pair the API does not report, as the
+  test org showed, gets a reason and is not listed (`notReported`). An answer that Salesforce cut off can hold fewer
+  rows than the limit, so the query for every row never stands for the org: the rows are always asked for per type, then
+  whatever is of another type, and each type that shows there by name. An answer that holds half the limit or more is
+  asked for in parts, and so is a query for a type that fails, also per group of the components the org listed where no
+  pair of types splits it (decision record 0192). An answer of fewer rows, of which every page came, is held against
+  every row the reading holds in the end: a row of its query that another query gave and it lacks shows that it was cut
+  off (decision record 0069). A type near the limit is asked for per pair of types only with the types of target that
+  rows of that type showed (issue 79). The reading is `whole` only where no answer shows that a row is missing, and it
+  keeps which of its types it read to the end and which components and types an answer put in doubt (`scope`,
+  `snapshot_dependency_reading.scope`), and each query it counts as cut off, failed or not proven, with why, what its
+  condition names and the numbers of its answer, and no id (`cuts`, `snapshot_dependency_reading.cuts`, decision record
+  0184). A row that the org gave to a query whose condition on the type of the target leaves it out is filtered by
+  another type than it writes, as rows from classes to `User` and other objects of the setup appear to be: the query
+  that names the type the row writes is not held against it, every other query is, and the reading counts such rows per
+  type (`notAsWritten`, `snapshot_dependency_reading.not_as_written`, decision record 0185). A refresh keeps the rows of
+  each component it took over whose type and itself the reading of the snapshot before read whole, where every row of
+  that type there is from a component the org listed with it and every row of the component is to a standard object or
+  to an id the org lists now as then (`keptDependencies` of `api/refresh.ts`), asks for every type as a whole snapshot
+  does, and where the rows of such a type are near the limit, per group of the components it does not keep and the first
+  one it keeps that has rows, whose rows have to come again, and then for the components the org does not list. It holds
+  the rows it keeps against the answers as one more answer, and keeps nothing where the org answers no query, with an
+  empty scope. The note `CROSS_CHECK_KEPT` says what it kept, or why nothing (decision record 0179). The reading never
+  fails a snapshot and never makes it partial: an org that does not answer leaves a warning.
 - A snapshot of an org asks the org to describe each object it holds a file of, after the cross-check and also without
   it (decision records 0080, 0085 and 0086). The objects are the components of the type `CustomObject` that came back,
   by the name the org listed them with, or the one they came back with where the org did not list them. A refusal that

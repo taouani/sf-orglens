@@ -9,6 +9,7 @@
 - Changed by: [0195](0195-an-aura-component-names-static-resources-and-what-its-design-names.md), in points 2,
   3, 4 and 7, as a choice of its author: an expression and a string name static resources, the design names the class
   of a data source and objects, and a label that a comment names is read
+- Changed by: [0199](0199-an-aura-component-uses-the-default-tokens.md), in point 7, as a choice of its author: a style sheet of a bundle is read for the tokens it uses, and refers to the bundle `defaultTokens`
 
 ## Context
 

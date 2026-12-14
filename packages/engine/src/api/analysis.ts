@@ -399,6 +399,7 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     missed,
     notRead,
     throughComponent,
+    throughBundle,
     noMetadata,
     throughLookup,
     byApplication,
@@ -436,6 +437,9 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
   // One stored before the pairs of an email template through a Visualforce component it holds were counted apart has no
   // `throughComponent`, and counted them in `missed`, as it is shown (decision record 0198).
   if (throughComponent !== undefined && !isPairs(throughComponent)) return null;
+  // One stored before the pairs of an Aura component through the components it holds, extends or names were counted
+  // apart has no `throughBundle`, and counted them in `missed`, as it is shown (decision record 0199).
+  if (throughBundle !== undefined && !isPairs(throughBundle)) return null;
   const isTally = (value: unknown, name: 'type' | 'reason', count: 'rows' | 'pairs'): boolean =>
     Array.isArray(value) &&
     value.every((one: unknown) => {
@@ -461,6 +465,7 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     missed: pairs(missed),
     notRead: pairs(notRead),
     throughComponent: throughComponent === undefined ? [] : pairs(throughComponent),
+    throughBundle: throughBundle === undefined ? [] : pairs(throughBundle),
     noMetadata: noMetadata === undefined ? [] : pairs(noMetadata),
     throughLookup: throughLookup === undefined ? [] : pairs(throughLookup),
     byApplication: byApplication === undefined ? [] : pairs(byApplication),
