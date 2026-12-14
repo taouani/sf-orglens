@@ -673,7 +673,10 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   then whatever is of another type, and each type that shows there is asked for by name as well. Where an answer
   holds 1,000 rows or more, half of what one gives at most, or says that it has as many, the rows are asked for in
   parts: per pair of types, with the types of target that rows of that type showed, and per group of components.
-  An answer of fewer rows, of which every page came, is
+  A query for a type that fails is asked for in the same parts, and per group of components where no pair of types
+  splits it, as where no row of the type is known (decision record
+  [0192](adr/0192-a-type-whose-query-fails-is-asked-for-per-group-of-components.md)). An answer of fewer rows, of which
+  every page came, is
   taken as whole, and is held against every row the reading holds in the end: a row that another query gave, and
   that its own query asked for as well, shows that it was cut off all the same. Rows are missing, or may be,
   where a part is still near the limit, where a query fails, and where an answer lacks such a row. The snapshot

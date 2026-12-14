@@ -1547,6 +1547,54 @@ describe('reading the Dependency API', () => {
     expect(dependencies.queries.filter((soql) => soql.includes("MetadataComponentType = 'ApexClass'"))).toHaveLength(1);
   });
 
+  it('asks for a type whose query fails per group of its components, where no row of it is known', async () => {
+    const rows = [...rowsOf('ApexPage', 'ApexClass', 5), ...rowsOf('ApexClass', 'CustomField', 3)];
+    const dependencies = mockDependencies(rows);
+    mock.dependencies = dependencies;
+    // The org fails the query for every row and the query for all rows of the pages, as a large org failed the
+    // second with UNKNOWN_EXCEPTION (decision record 0192). It answers the queries for groups of pages.
+    const whole = "MetadataComponentType = 'ApexPage'";
+    dependencies.refuse = (soql) =>
+      !soql.includes(' WHERE ') || soql.endsWith(whole) ? 'UNKNOWN_EXCEPTION' : undefined;
+    const ids = idsIn(rows, 'ApexPage');
+    const reading = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 8 }, idsOfType: () => ids });
+    // One query asks for the pages the org did not list, and the reading is whole.
+    expect(reading).toMatchObject({ state: 'whole', cutOff: 0, failed: 0, unproven: 0, code: null });
+    expect(pairs(reading)).toEqual(pairsOf(rows));
+    const where = (): string[] => dependencies.queries.map((soql) => soql.split(' WHERE ')[1] ?? '');
+    expect(where().filter((one) => one === whole)).toHaveLength(1);
+    expect(where().filter((one) => one.startsWith(`${whole} AND MetadataComponentId IN (`))).toHaveLength(1);
+    expect(where().filter((one) => one.startsWith(`${whole} AND MetadataComponentId NOT IN (`))).toHaveLength(1);
+
+    // More pages than one query can name: each group is answered, and nothing shows that a page the org did not list
+    // has no rows, which the reading says.
+    dependencies.queries.length = 0;
+    const groups = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 2 }, idsOfType: () => ids });
+    expect(groups).toMatchObject({ state: 'partial', cutOff: 0, failed: 0, unproven: 1 });
+    expect(pairs(groups)).toEqual(pairsOf(rows));
+    expect(where().filter((one) => one.startsWith(`${whole} AND MetadataComponentId IN (`))).toHaveLength(3);
+    expect(groups.cuts.map((one) => [one.why, one.query.from])).toEqual([['unproven', 'ApexPage']]);
+
+    // The org fails the groups as well: the first group that fails ends the asking, and one query counts as failed.
+    dependencies.queries.length = 0;
+    dependencies.refuse = (soql) =>
+      !soql.includes(' WHERE ') || soql.includes(whole) ? 'UNKNOWN_EXCEPTION' : undefined;
+    const refused = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 8 }, idsOfType: () => ids });
+    expect(refused).toMatchObject({ state: 'partial', cutOff: 0, failed: 1, code: 'UNKNOWN_EXCEPTION' });
+    expect(refused.rows.filter((row) => row.from.type === 'ApexPage')).toEqual([]);
+    expect(refused.rows.filter((row) => row.from.type === 'ApexClass')).toHaveLength(3);
+    expect(dependencies.queries.filter((soql) => soql.includes(whole))).toHaveLength(2);
+    expect(refused.cuts.map((one) => [one.why, one.query.from, one.code])).toEqual([
+      ['failed', 'ApexPage', 'UNKNOWN_EXCEPTION'],
+    ]);
+
+    // Without the ids of the pages there is no other way to ask, and the query that failed counts as before.
+    dependencies.queries.length = 0;
+    const blind = await read({ limits: { rowsPerQuery: 50, idsPerQuery: 8 } });
+    expect(blind).toMatchObject({ state: 'partial', cutOff: 0, failed: 1, code: 'UNKNOWN_EXCEPTION' });
+    expect(dependencies.queries.filter((soql) => soql.includes(whole))).toHaveLength(1);
+  });
+
   it('counts answers that do not agree also where a query failed, and where the reading stopped', async () => {
     // The query of one pair of types takes the org too long, which is counted. And the rest gave a row of a
     // lookup filter that the query of the lookup filters does not give again, which is counted beside it.

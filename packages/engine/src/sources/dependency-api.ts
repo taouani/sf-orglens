@@ -13,7 +13,9 @@
  *
  * An answer that holds half as many rows as the limit, or more, is near the limit, and its rows are asked for in
  * parts: per pair of types, with the rest of the types of target asked for in rounds as above, then per group of
- * components that refer, whose ids the caller knows from what the org listed. A standard object as the target
+ * components that refer, whose ids the caller knows from what the org listed. A query for a type that fails is asked
+ * for in the same parts, and per group of components where no pair of types could be asked for (decision record
+ * 0192). A standard object as the target
  * cannot be asked for by name, so its rows are asked for with the rest. A part that is still near the limit is
  * taken as cut off: rows are missing, and the reading says so. Where rows were asked for per component, the
  * reading is only as whole as the list of components: it asks for the rows of every other component in one more
@@ -773,6 +775,9 @@ export async function readDependencies(
     }
   };
 
+  /** Whether the org listed a component of the type with an id, by which its rows can be asked for in groups. */
+  const listsIds = (type: string): boolean => (options.idsOfType?.(type) ?? []).some((id) => ID.test(id));
+
   /**
    * Whether the org refused a query as it is written: it gave no row and no page, and not because it took too
    * long. Asking for the same rows in another way can be answered. A query that ran out of time is not one:
@@ -868,6 +873,11 @@ export async function readDependencies(
       } else {
         // The org does not take the list of types. The conditions on the id of a component need none.
         if (others !== ofType && refusedAsWritten(others)) {
+          await askPerComponent({ where: whole, fits: ofThisType }, ofType.rows, type);
+        } else if (others === ofType && listsIds(type)) {
+          // The query for the whole type failed, and no type of target split it: none of its rows is known, or the
+          // org refused each type its rows show by name. A group of its components can be answered where the whole
+          // is not, as the large org of decision record 0192 showed.
           await askPerComponent({ where: whole, fits: ofThisType }, ofType.rows, type);
         } else {
           failed += 1;

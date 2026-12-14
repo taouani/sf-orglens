@@ -658,7 +658,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   A pair the API does not report, as the test org showed, gets a reason and is not listed (`notReported`). An
   answer that Salesforce cut off can hold fewer rows than the limit, so the query for every row never stands for the
   org: the rows are always asked for per type, then whatever is of another type, and each type that shows there by name.
-  An answer that holds half the limit or more is asked for in parts. An answer of fewer rows, of which every page came,
+  An answer that holds half the limit or more is asked for in parts, and so is a query that fails, per group of the
+  components the org listed where no pair of types splits it (decision record 0192). An answer of fewer rows, of which
+  every page came,
   is held against every row the reading holds in the end: a row of its query that another query gave and it lacks shows
   that it was cut off (decision record 0069). A type near the limit is asked for per pair of types only with the types
   of target that rows of that type showed (issue 79). The reading is `whole` only where no answer shows that a row is

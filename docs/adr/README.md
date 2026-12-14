@@ -204,6 +204,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0189](0189-a-hidden-file-of-a-lightning-component-is-not-read.md)                  | A hidden file of a Lightning component is not read                                                                       | Accepted                                                               |            |
 | [0190](0190-the-output-is-read-once-more-before-0-1-0.md)                           | The output is read once more before 0.1.0                                                                                | Accepted                                                               |            |
 | [0191](0191-a-lightning-web-component-names-channels-assets-and-objects.md)         | A Lightning web component names channels, assets and objects                                                             | Accepted                                                               |            |
+| [0192](0192-a-type-whose-query-fails-is-asked-for-per-group-of-components.md)       | A type whose query fails is asked for per group of components                                                            | Accepted                                                               |            |
 
 ## Writing a record
 
