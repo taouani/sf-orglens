@@ -821,12 +821,13 @@ export function analyseSource(
   };
 
   /**
-   * What the JavaScript and the markup of a Lightning component name, and the markup of a Visualforce page: the
-   * modules and the templates of a Lightning web component, the markup and the JavaScript of an Aura component, and
-   * the file of a page. A file of the tests of a Lightning web component, below a folder `__tests__` of the bundle,
-   * is not part of the component in the org, and is not read. A file it would read that holds only `(hidden)`, as
-   * Salesforce hands out the files of a Lightning web component of a managed package, is not read either, and one
-   * warning of the component says so (decision record 0189).
+   * What the JavaScript and the markup of a Lightning component name, and the markup of a Visualforce page or
+   * component: the modules and the templates of a Lightning web component, the markup and the JavaScript of an Aura
+   * component, and the file of a page or of a Visualforce component (decision record 0198). A file of the tests of a
+   * Lightning web component, below a folder `__tests__` of the bundle, is not part of the component in the org, and is
+   * not read. A file it would read that holds only `(hidden)`, as Salesforce hands out the files of a Lightning web
+   * component of a managed package, is not read either, and one warning of the component says so (decision record
+   * 0189).
    */
   const bundleReadings = (
     key: ComponentKey,

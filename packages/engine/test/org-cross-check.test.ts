@@ -1178,6 +1178,32 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       }
     });
 
+    // A version before decision record 0198 counted a pair from an email template through a Visualforce component it
+    // holds in `missed`, and stored no `throughComponent`. Its comparison is shown with that list empty.
+    it('shows a comparison an earlier version stored without the pairs through a component, with none', async () => {
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.throughComponent).toEqual([]);
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(`UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.throughComponent')`);
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual(report.crossCheck);
+      // A list that is not one is not shown.
+      const broken = openStore({ path: databaseOf(dir), driver });
+      try {
+        broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.throughComponent', 1)`);
+      } finally {
+        broken.close();
+      }
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
+    });
+
     it('takes the snapshot of an org without the Dependency API all the same, and says that nothing was compared', async () => {
       mock.dependencies = null;
       const dir = workspaceDir();

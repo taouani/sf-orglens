@@ -237,13 +237,13 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'LightningComponentBundle:invoicesummary  CustomField:invoice__c.status__c',
       '',
       // What an expression names is no error.
-      'Salesforce reports these references, which expressions of Visualforce pages or components or of Aura components name, also of Visualforce components that email templates hold. This version does not read such expressions, and they are no error:',
+      'Salesforce reports these references, which expressions of Visualforce pages, Visualforce components or Aura components name, or of Visualforce components that email templates hold. This version does not read such expressions, and they are no error:',
       'FROM                               TO',
       'ApexPage:invoicelist               CustomField:invoice__c.amount__c',
       'AuraDefinitionBundle:invoicepanel  CustomField:invoice__c.status__c',
       '',
       // An email template holds a Visualforce component, which refers to the class (decision record 0198).
-      'Salesforce reports these references from email templates to what Visualforce components they hold refer to, or the controllers of the components. The analysis has the references from the templates to the components and from the components on, and they are no error:',
+      'Salesforce reports these references from email templates to what Visualforce components they hold refer to, or to what classes the components name refer to. The analysis has the references from the templates to the components and from the components on, and they are no error:',
       'FROM                                         TO',
       'EmailTemplate:billing/invoice_lines_summary  ApexClass:keeper',
       'EmailTemplate:billing/invoice_lines_summary  CustomField:invoice__c.amount__c',
@@ -434,7 +434,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       '1 row is from a version of a flow that the snapshot does not hold, such as a draft, and is not compared.',
       '3 rows were compared. They are 3 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, does not read 1, and gives nothing on purpose for 1 to an object that holds no metadata.',
       '',
-      'Salesforce reports this reference, which an expression of a Visualforce page or component or of an Aura component names, also of a Visualforce component that an email template holds. This version does not read such an expression, and it is no error:',
+      'Salesforce reports this reference, which an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds. This version does not read such an expression, and it is no error:',
       'FROM                  TO',
       'ApexPage:invoicelist  CustomObject:invoice__c',
       '',
@@ -476,7 +476,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     expect((await crossCheckLines(dir)).slice(4, 9)).toEqual([
       '3 rows were compared. They are 2 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, and has 1 from an email template through a Visualforce component it holds.',
       '',
-      'Salesforce reports this reference from an email template to what a Visualforce component it holds refers to, or the controller of the component. The analysis has the references from the template to the component and from the component on, and it is no error:',
+      'Salesforce reports this reference from an email template to what a Visualforce component it holds refers to, or to what a class the component names refers to. The analysis has the references from the template to the component and from the component on, and it is no error:',
       'FROM                                         TO',
       'EmailTemplate:billing/invoice_lines_summary  ApexClass:keeper',
     ]);

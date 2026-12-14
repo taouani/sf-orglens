@@ -813,14 +813,14 @@ function crossCheckLines(report: CoverageReport): string[] {
     ...pairLines(
       comparison.notRead,
       notRead === 1
-        ? 'Salesforce reports this reference, which an expression of a Visualforce page or component or of an Aura component names, also of a Visualforce component that an email template holds. This version does not read such an expression, and it is no error:'
-        : 'Salesforce reports these references, which expressions of Visualforce pages or components or of Aura components name, also of Visualforce components that email templates hold. This version does not read such expressions, and they are no error:',
+        ? 'Salesforce reports this reference, which an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds. This version does not read such an expression, and it is no error:'
+        : 'Salesforce reports these references, which expressions of Visualforce pages, Visualforce components or Aura components name, or of Visualforce components that email templates hold. This version does not read such expressions, and they are no error:',
     ),
     ...pairLines(
       comparison.throughComponent,
       throughComponent === 1
-        ? 'Salesforce reports this reference from an email template to what a Visualforce component it holds refers to, or the controller of the component. The analysis has the references from the template to the component and from the component on, and it is no error:'
-        : 'Salesforce reports these references from email templates to what Visualforce components they hold refer to, or the controllers of the components. The analysis has the references from the templates to the components and from the components on, and they are no error:',
+        ? 'Salesforce reports this reference from an email template to what a Visualforce component it holds refers to, or to what a class the component names refers to. The analysis has the references from the template to the component and from the component on, and it is no error:'
+        : 'Salesforce reports these references from email templates to what Visualforce components they hold refer to, or to what classes the components name refer to. The analysis has the references from the templates to the components and from the components on, and they are no error:',
     ),
     ...pairLines(
       comparison.noMetadata,

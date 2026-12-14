@@ -94,8 +94,10 @@ export interface CrossCheck {
   readonly missed: readonly CrossCheckPair[];
   /**
    * Pairs Salesforce reports and the analysis lacks, of a kind this version does not read, sorted: a field or an
-   * object that an expression of a Visualforce page names, and a field that an expression of an Aura component names
-   * (decision record 0100). They are no issue of the analysis.
+   * object that an expression of a Visualforce page or a Visualforce component names, a field that an expression of an
+   * Aura component names (decision records 0100 and 0198), and a field or an object of an email template that holds a
+   * Visualforce component of the snapshot, which an expression of the component can name (decision record 0198). They
+   * are no issue of the analysis.
    */
   readonly notRead: readonly CrossCheckPair[];
   /**
@@ -737,6 +739,19 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
         names(component, to) ||
         [...(found.get(component)?.keys() ?? [])].some((target) => typeOf(target) === 'ApexClass' && names(target, to)),
     );
+  /**
+   * True where the pair is from an email template that holds a Visualforce component of the snapshot as a tag, to a
+   * field or an object that an expression of the component can name, which is not read, as of a page, and no file of
+   * the template holds the name of the field or the object as a word: a name the template holds is one the reader of
+   * templates read, and stays missed (decision record 0198). Without `names`, none is.
+   */
+  const unreadOfTemplate = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean => {
+    const type = typeOf(to);
+    if ((type !== 'CustomField' && type !== 'CustomObject') || input.names === undefined) return false;
+    if (heldBy(from, targets).length === 0) return false;
+    const name = to.slice(to.indexOf(':') + 1);
+    return !input.names(from, type === 'CustomField' ? name.slice(name.lastIndexOf('.') + 1) : name);
+  };
   /** True where the flow of the pair names a field that leads to the object of the pair (decision record 0159). */
   const lookupOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean =>
     typeOf(from) === 'Flow' &&
@@ -805,15 +820,10 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       notRead.push(pair);
     } else if (throughComponentOf(pair, targets)) {
       throughComponent.push(pair);
-    } else if (
-      (typeOf(pair.to) === 'CustomField' || typeOf(pair.to) === 'CustomObject') &&
-      heldBy(pair.from, targets).length > 0
-    ) {
-      // A field or an object that an expression of a Visualforce component the template holds can name, which is not
-      // read, as of a page (decision record 0198).
-      notRead.push(pair);
     } else if (holdsNoMetadata(pair.to)) {
       noMetadata.push(pair);
+    } else if (unreadOfTemplate(pair, targets)) {
+      notRead.push(pair);
     } else if (lookupOf(pair, targets)) {
       throughLookup.push(pair);
     } else if (typeOf(pair.from) === 'CustomObject' && assigned.has(pairId(pair.from, pair.to))) {

@@ -53,28 +53,33 @@ The statements below are choices of the author of this record. The maintainer ca
 2. **`ApexComponent` joins the logic tier and the types read in part.** A type joins the tier in the version that
    analyses it (record [0068](0068-every-analysed-type-is-of-the-logic-tier.md)). That changes the answer of record 0079
    for this type: a Visualforce component the org lists and does not hand out is an error that makes a snapshot partial,
-   unless it is of a package, as for a page. The type is in `analysis.readInPart`, its rows of the Dependency API are
+   unless it is of a package, as for a page, and a configuration whose `exclude_types` names `ApexComponent` is refused,
+   as one that names any type of the tier. The type is in `analysis.readInPart`, its rows of the Dependency API are
    compared at the level of the component, and a pair missed from it is a warning (record
    [0101](0101-the-answers-read-apex-and-components-and-pages-in-part.md)). A pair from it to a field or an object that
    the analysis lacks is what an expression names, which is not read, and is counted in `notRead`, as of a page. The
    table of `engines/can-name.ts` has a line for it with what an expression or another element of a component can name,
-   as for a page.
+   as for a page. Whether Salesforce reports a pair from a Visualforce component to its controller was not measured: the
+   component of the fixture project names none.
 3. **A pair through a component the template holds is counted apart** (`throughComponent` of the cross-check). A pair
    Salesforce reports and the analysis lacks, from an email template to a component, is counted so where the template
    refers to a Visualforce component as a tag (`via` `tag`), the snapshot holds that component, and the references of
    the component name the target, or those of a class the component names do, its controller or one of its extensions,
    at any confidence. A reference to a part of an object, such as a field of it, names the object. Salesforce reports
-   for a template what the components it holds name. The analysis has the reference from the template to the
-   component and from the component on, so an answer about the target holds the template behind the component. Only
-   one step is taken: what a class that the controller calls names, or a component that the component holds, is not
-   looked at.
+   for a template what the components it holds name. The analysis has the reference from the template to the component
+   and from the component on, so an answer about the target holds the template behind the component. Only one step is
+   taken: what a class that the controller calls names, or a component that the component holds, is not looked at.
 4. **A field or an object of such a template is not read** (`notRead`). A pair from an email template that holds a
    Visualforce component of the snapshot as a tag, to a field or an object that the analysis lacks and that the third
-   point does not count, is what an expression of the component can name. The expressions of a page are counted so
-   (record 0100), and so are those of a component (point 2): the template is counted so too. That some of these pairs
-   stand in no expression of the component the script printed is a limit of the reason `[my reading]`: the analysis
-   cannot tell them apart, and an answer about the field names `ApexComponent` among the types read in part where the
-   table of point 2 says a component can name a field.
+   point does not count, is what an expression of the component can name, where no file of the template holds the name
+   of the field or of the object as a word (`names` of the input, as record
+   [0193](0193-two-kinds-of-pair-that-no-file-names-are-counted-with-a-reason.md) reads it). A name the template holds
+   is one the reader of templates should have read, and the pair stays missed, an error. The expressions of a page are
+   counted so (record 0100), and so are those of a component (point 2): the template is counted so too. A pair to
+   `AggregateResult` or `Name` is counted in `noMetadata` before, as from any component. That some of these pairs stand
+   in no expression of the component the script printed is a limit of the reason `[my reading]`: the analysis cannot
+   tell them apart, and an answer about the field names `ApexComponent` among the types read in part where the table of
+   point 2 says a component can name a field.
 5. **A comparison stored before this record** has no `throughComponent`, counted such a pair in `missed`, and is shown
    as it was stored with the list empty, until `analyse` compares again.
 
@@ -84,8 +89,10 @@ The statements below are choices of the author of this record. The maintainer ca
   email template that holds the component.
 - `InvoiceLinesTable`, the Visualforce component of the fixture project, names no controller: it is read and refers to
   nothing. The answers of the fixture project list `ApexComponent` among the types read in part, and no longer among
-  those not analysed: 20 golden files of the engine and 20 of the command line moved by that line alone. The reader of
-  markup counts 7 components, one more. Key v5 moves the component from its targets to what the gate reads.
+  those not analysed: 20 golden files of the engine and 20 of the command line moved by that, with the counts of the
+  types not analysed and read in part, and 17 answers of the command line gain the sentence of what is not read of a
+  Visualforce component. The reader of markup counts 7 components, one more. Key v5 moves the component from its targets
+  to what the gate reads.
 - Of the public codebases, NPSP holds 19 Visualforce components and Volunteers for Salesforce 6. 10 and 4 of them name a
   controller, no component names extensions, and each of the 14 classes is one the codebase defines and stands at the
   place of its reference. A script that searched the first tag of each file found the same. No component gives a
@@ -96,4 +103,6 @@ The statements below are choices of the author of this record. The maintainer ca
   counted apart, and the other fields and objects of templates that hold a component are not read, with no error
   `[my reading]`. An answer about such a class holds the component and the template.
 - Not done: the expressions of a component and of a page, the attributes a component declares, a component that a
-  component holds, and what a class that the controller calls names.
+  component holds, and what a class that the controller calls names. No line of the rules of `--change delete` covers
+  the reference from a component to its controller, so the delete of the class gives the component the verdict
+  `unknown`, as for a page.

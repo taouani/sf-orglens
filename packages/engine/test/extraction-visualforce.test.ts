@@ -411,7 +411,10 @@ describe('the analysis of a Visualforce page', () => {
 function componentProject(): ApexSource {
   const source = new ApexSource();
   source.object('Invoice__c', '<label>Invoice</label>');
-  source.apexClass('Keeper', 'public class Keeper {\n    public class Latch {}\n    public String glow { get; set; }\n}\n');
+  source.apexClass(
+    'Keeper',
+    'public class Keeper {\n    public class Latch {}\n    public String glow { get; set; }\n}\n',
+  );
   source.apexClass('Hinged', 'public class Hinged {\n    public Hinged(Keeper controller) {}\n}\n');
   source.apexClass('pkg__Tender', 'global class Tender {}\n');
   return source;
