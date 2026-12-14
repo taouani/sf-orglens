@@ -96,8 +96,9 @@ const sameFamily = (one: SubComponent['kind'], other: SubComponent['kind']): boo
  * - `by-name` where a reference points at a member of the class of the same kind and name: a method of the name, a
  *   constructor, or a variable or a property of the name;
  * - otherwise, for one that the second commit changes, `no-more` for a method or a constructor. For a variable or a
- *   property, of which a name the class does not declare leaves no reference, `no-more` where no file of the result
- *   holds the name as a word any more, and `cannot-tell` where one does. `still` for one that it leaves as it was.
+ *   property, of which a name the class does not declare leaves at most a reference to the class (record 0200), which
+ *   this does not read, `no-more` where no file of the result holds the name as a word any more, and `cannot-tell`
+ *   where one does. `still` for one that it leaves as it was.
  */
 function memberNaming(
   head: SnapshotGraph,

@@ -7,6 +7,7 @@
 - Changed by: [0152](0152-a-call-of-a-member-a-class-does-not-declare-is-kept-unresolved.md), in points 1 and 3, as a
   choice of its author: a call on a value of the class, and the class's own call, are kept as an `unresolved` reference
   that names the class, the method and the number of arguments
+- Changed by: [0200](0200-a-variable-a-class-does-not-declare-refers-to-the-class.md), in points 1 and 4, as a choice of its author: a variable or a property that code names by the name of a class of the snapshot that declares none of that name, nor a class it extends, refers to the class, as a call does, and neither refers to it where the name of the class, written alone, can be a variable that the code has from a class the snapshot does not hold or whose code is not read
 
 ## Context
 

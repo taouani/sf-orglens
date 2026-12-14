@@ -1743,6 +1743,26 @@ class Resolver implements ApexResolver {
   }
 
   /**
+   * Whether code that names a member the class `cls` does not declare, by the name of the class as `written` names it,
+   * is code that no longer compiles with the class (decision records 0143 and 0200): the class is not the one the code
+   * is of or one around it, the code can name it so, and a name alone is no variable that the class of the code, a
+   * class around it or a class one of them extends can have from a class the snapshot does not hold or whose code is
+   * not read, but `Exception`, as Apex reads a variable before a class.
+   */
+  private namesStale(written: Expr | undefined, cls: ClassInfo): boolean {
+    if (this.isAround(cls) || !this.canName(written, cls)) return false;
+    if (written?.kind !== 'name') return true;
+    for (let at: ClassInfo | undefined = this.context.cls; at !== undefined; at = at.outer) {
+      for (const one of this.supers(at)) {
+        const ref = one.extends;
+        if (ref === undefined || this.supertypeOf(ref, one) !== undefined) continue;
+        if (foldName(unsystem(ref.name)) !== 'exception') return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * Whether the code being read can name the class `cls` as `written` names it. Code of the org's own names a class of
    * a package only with the prefix of its namespace, `ns.Name` or `ns__Name`, and code of a package names no class of
    * the org's own. The resolver also knows a class of a package by the name its code declares, which code of the same
@@ -3210,9 +3230,9 @@ class Resolver implements ApexResolver {
   /**
    * Works out what an expression is, and reports what it refers to. `access` says what happens to the field or the
    * variable the expression ends in: an assignment writes it. `step` says that a name follows, so that a name of
-   * Salesforce is a relationship and not a field.
+   * Salesforce is a relationship and not a field, and `followed` that a name or a call follows.
    */
-  private ev(expr: Expr, access: Access = 'read', step = false): Value {
+  private ev(expr: Expr, access: Access = 'read', step = false, followed = step): Value {
     switch (expr.kind) {
       case 'name':
         return this.name(expr.name, access);
@@ -3247,7 +3267,7 @@ class Resolver implements ApexResolver {
         const value = expr.target.kind === 'soql' && target.type.k === 'list' ? { type: target.type.of } : target;
         // `rule.Field_Name__c` of a variable that is never assigned again: a field of the one record it holds.
         const subject = expr.target.kind === 'name' ? this.lookup(foldName(expr.target.name.text))?.subject : undefined;
-        return this.dot(value, expr.name, access, step, subject);
+        return this.dot(value, expr.name, access, step, subject, expr.target, followed);
       }
       case 'call':
         return this.invoke(expr);
@@ -3476,7 +3496,19 @@ class Resolver implements ApexResolver {
     return this.listsLetGo.has(folded) ? undefined : loosened(list, true);
   }
 
-  private dot(target: Value, name: Name, access: Access, step: boolean, subject?: number): Value {
+  /**
+   * What `target.name` gives. `written` is the code of the target, where it has one, and `followed` says that a name or
+   * a call follows.
+   */
+  private dot(
+    target: Value,
+    name: Name,
+    access: Access,
+    step: boolean,
+    subject?: number,
+    written?: Expr,
+    followed = false,
+  ): Value {
     const folded = foldName(name.text);
     const { type } = target;
     switch (type.k) {
@@ -3501,7 +3533,17 @@ class Resolver implements ApexResolver {
           return { type: { k: 'instance', cls: type.cls } };
         }
         const member = this.findVar(type.cls, folded, false);
-        return member === undefined ? VALUE : this.member(member, name, access);
+        if (member !== undefined) return this.member(member, name, access);
+        // A class of the snapshot that declares no variable or property of the name that code names by the class does
+        // not compile with the code, as when the class changed after the code was saved. The code reads or writes the
+        // class, as it does a class whose code is not read (decision records 0136 and 0200), unless the class is the
+        // one the code is of or one around it, the code cannot name it so, or the name of the class can stand for
+        // what Apex reads first. Where a name or a call follows, Apex reads the name of the class as a namespace, as
+        // `kiln.Tinder.flare` of an org that holds a class `kiln`. A value of the class is left as it is.
+        if (type.k === 'static' && !followed && this.namesStale(written, type.cls)) {
+          this.addOpaque(name, { ...Resolver.targetOf(type.cls), resolution: 'resolved' }, access);
+        }
+        return VALUE;
       }
       case 'opaque':
         // `Handler.bypass = true` of a class whose code is not read: what it holds is not known, so the code reads
@@ -3811,7 +3853,7 @@ class Resolver implements ApexResolver {
       for (const arg of args.slice(from)) this.ev(arg);
     };
     if (expr.target === undefined) return this.implicit(expr);
-    let target = this.ev(expr.target);
+    let target = this.ev(expr.target, 'read', false, true);
     const ofRecord = method === 'get' && args.length === 1 && args[0] !== undefined && this.textOrToken(args[0]);
     if ((LIST_METHODS.has(method) && !ofRecord) || OF_LISTS.has(method)) target = this.asList(target);
     const { type } = target;
@@ -3916,11 +3958,12 @@ class Resolver implements ApexResolver {
         // A class of the snapshot that declares no method of the name and the number of arguments a call of it names
         // does not compile with the call, as when the code of the class changed after the code that calls it. The call
         // refers to the class and names the method, as a call into a class whose code is not read (decision record
-        // 0143), unless the class is the one the code is of or one around it, or the code cannot name it so. A call on
-        // a value is left as it is: it can run a method of Salesforce, such as `getMessage` of an exception.
+        // 0143), unless the class is the one the code is of or one around it, the code cannot name it so, or the name
+        // of the class can be a variable the code has from what the snapshot does not show (decision record 0200). A
+        // call on a value is left as it is: it can run a method of Salesforce, such as `getMessage` of an exception.
         const declares = methods.some((one) => one.params.length === values.length);
         if (type.k === 'static' && !declares && !this.isAround(type.cls)) {
-          if (this.canName(expr.target, type.cls)) {
+          if (this.namesStale(expr.target, type.cls)) {
             this.addCall(expr.name, Resolver.targetOf(type.cls), 'confirmed', 'call', expr.name.text);
           }
           return VALUE;
