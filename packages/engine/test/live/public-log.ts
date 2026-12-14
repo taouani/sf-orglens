@@ -40,7 +40,12 @@
  * custom object of a kind, such as `__c` (`objectKind` in `read-org.ts`).
  * Of a file that could not be read as metadata, a tool may show the first
  * folder and the ending where they are words of the source format
- * (`placeForm`). Of a symbol
+ * (`placeForm`), and of a file the analysis could not read as XML also the
+ * line and the column where the reader stopped, its size in bytes and lines,
+ * and the form of its text: whether it is empty, only white space or only
+ * `(hidden)`, whether it starts with a byte order mark, white space, the
+ * declaration of XML or a `<`, and whether a `<` stands in it (`textForm`
+ * and `notXmlLines` in `read-org.ts`). Of a symbol
  * table of a class of the fixture project, a tool may show the names of
  * its fields, and a text whose every word is one of the fixture project
  * or of Apex (`probe-org.ts`). Of a query of the Dependency API that

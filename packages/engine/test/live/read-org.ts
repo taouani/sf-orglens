@@ -11,8 +11,8 @@
  *
  * - per metadata type: how many components the org listed and handed out,
  * - what was observed, by code, and of each file the analysis could not read as XML, where it lies, where the reader
- *   stopped and in everyday words why, and the form of its text: empty, `(hidden)`, what it starts with, how large
- *   it is, and nothing of what it holds,
+ *   stopped and in everyday words why, and the form of its text: empty, `(hidden)`, what it starts with, whether a
+ *   `<` stands in it, how many bytes and lines it has, and nothing else of what it holds,
  * - the retrieves: how many, how large, how long,
  * - the components the org listed and did not hand out, and the other way
  *   round: how many, and how their names are built, without a name,
@@ -987,33 +987,46 @@ export interface XmlRefusal {
   readonly details: Record<string, unknown>;
 }
 
+/** The white space of XML: space, tab, carriage return and line feed. Other white space of Unicode is no such. */
+const XML_SPACE = /^[ \t\r\n]+/;
+
 /**
- * The form of the text of a file, in words of the step: whether it is empty, only white space or `(hidden)`, which
- * Salesforce hands out for the code of a class of a managed package, what it starts with, whether a `<` stands in it,
- * and how many bytes and lines it has. Nothing of what it holds is shown.
+ * The form of the text of a file, in words of the step: whether it is empty, only a byte order mark, only white space
+ * or `(hidden)`, which Salesforce hands out for the code of a class of a managed package, what it starts with, after a
+ * byte order mark of UTF-8 or white space of XML, whether a `<` stands in it, and how many bytes and lines it has.
+ * Nothing of what it holds is shown.
  */
 export function textForm(bytes: Uint8Array | null): string {
   if (bytes === null) return 'the snapshot holds no file at that path';
   if (bytes.length === 0) return 'the file is empty';
   const written = Buffer.from(bytes).toString('utf8');
+  // Lines as the reader of XML counts them, so that they agree with the line it stopped at.
   const lines = written.split(/\r\n|\r|\n/).length;
   const size = `${String(bytes.length)} ${bytes.length === 1 ? 'byte' : 'bytes'}, ${String(lines)} ${lines === 1 ? 'line' : 'lines'}`;
-  const trimmed = written.replace(/^\uFEFF/, '').trim();
-  const mark = written.startsWith('\uFEFF') ? ', after a byte order mark' : '';
-  if (trimmed === '') return `the file holds only white space (${size})`;
-  if (trimmed === '(hidden)') return `the file holds only "(hidden)"${mark} (${size})`;
-  const start = trimmed.startsWith('<?xml')
+  if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) {
+    return `the file starts with a byte order mark of UTF-16 or UTF-32 (${size})`;
+  }
+  const marked = written.startsWith('\uFEFF');
+  const unmarked = marked ? written.slice(1) : written;
+  if (unmarked === '') return `the file holds only a byte order mark (${size})`;
+  const spaced = XML_SPACE.exec(unmarked) !== null;
+  const rest = unmarked.replace(XML_SPACE, '');
+  const after = [marked ? 'a byte order mark' : null, spaced ? 'white space' : null].filter((one) => one !== null);
+  const before = after.length === 0 ? '' : `, after ${after.join(' and ')}`;
+  if (rest === '') return `the file holds only white space${marked ? ', after a byte order mark' : ''} (${size})`;
+  if (rest.replace(/[ \t\r\n]+$/, '') === '(hidden)') return `the file holds only "(hidden)"${before} (${size})`;
+  const start = /^<\?xml[ \t\r\n]/.test(rest)
     ? 'starts with the declaration of XML'
-    : trimmed.startsWith('<')
+    : rest.startsWith('<')
       ? 'starts with "<"'
-      : `starts with a character that is not "<", and holds ${trimmed.includes('<') ? 'a' : 'no'} "<"`;
-  return `the file ${start}${mark} (${size})`;
+      : `starts with a character that is not "<"${/^\s/.test(rest) ? ', which XML does not take for white space' : ''}, and holds ${rest.includes('<') ? 'a' : 'no'} "<"`;
+  return `the file ${start}${before} (${size})`;
 }
 
 /**
  * Each file the analysis could not read as XML, counted by its code, its place, where the reader stopped, the words of
- * the reader that are everyday words, and the form of its text (`textForm`). Run 75 of "Live org" showed 7 such errors
- * that the log could not place.
+ * the reader that are everyday words, and the form of its text (`textForm`), the most frequent first and at most
+ * `MISSING_SHOWN` forms. Run 75 of "Live org" showed 7 such errors that the log could not place.
  *
  * `bytesOf`: the bytes of a file of the snapshot. `names`: the names of metadata types, which `everydayWords` keeps
  * after the word "type".
@@ -1031,16 +1044,18 @@ export function notXmlLines(
       typeof details['line'] === 'number' && typeof details['column'] === 'number'
         ? `line ${String(details['line'])}, column ${String(details['column'])}`
         : 'no line';
-    const said = message.startsWith(`${path}: `) ? message.slice(path.length + 2) : '';
-    const form = `${log.code(code) ?? 'UNKNOWN'} ${placeForm(log, path)}, ${at}. In everyday words: ${everydayWords(said, names).replace(/\.$/, '')}. Its text: ${textForm(bytesOf(path))}.`;
+    // The message starts with the path, which is left out. A message that does not is shown as none.
+    const said = message.startsWith(`${path}: `) ? everydayWords(message.slice(path.length + 2), names) : '';
+    const form = `${log.code(code) ?? 'UNKNOWN'} ${placeForm(log, path)}, ${at}. In everyday words: ${said.replace(/\.$/, '') || '(none)'}. Its text: ${textForm(bytesOf(path))}.`;
     forms.set(form, (forms.get(form) ?? 0) + 1);
   }
   if (forms.size === 0) return [];
+  const sorted = [...forms].sort(([a, timesA], [b, timesB]) => timesB - timesA || a.localeCompare(b));
+  const more = sorted.slice(MISSING_SHOWN).reduce((sum, [, times]) => sum + times, 0);
   return [
     'What the analysis could not read as XML:',
-    ...[...forms]
-      .sort(([a, timesA], [b, timesB]) => timesB - timesA || a.localeCompare(b))
-      .map(([form, times]) => `- ${plural(times, 'time', 'times')}: ${form}`),
+    ...sorted.slice(0, MISSING_SHOWN).map(([form, times]) => `- ${plural(times, 'time', 'times')}: ${form}`),
+    ...(more > 0 ? [`- and ${plural(more, 'file', 'files')} more, in other forms.`] : []),
   ];
 }
 
