@@ -327,6 +327,11 @@ interface Entry {
     readonly file: string;
     readonly origin: 'parser:javascript' | 'parser:markup' | 'parser:xml';
     readonly reading: BundleFileReading | AuraFileReading | PageFileReading;
+    /**
+     * `false` for a style sheet of a bundle whose JavaScript or markup holds `(hidden)`: its references count, and it
+     * does not make the bundle read (decision record 0194).
+     */
+    readonly counted?: false;
   }[];
 }
 
@@ -873,17 +878,29 @@ export function analyseSource(
         return [];
       }
     });
+    // A style sheet alone does not make a bundle read where a file of its JavaScript or its markup holds `(hidden)`
+    // (decision record 0194): the cross-check would compare rows of what is not read. A file of metadata that holds it
+    // plays no part, as for a module (decision record 0189).
+    const codeHidden = hidden.some((file) => file !== meta && !file.endsWith('.css'));
+    const kept: NonNullable<Entry['bundle']> = codeHidden
+      ? readings.map((one) => (one.file.endsWith('.css') ? { ...one, counted: false as const } : one))
+      : readings;
     const [first] = hidden;
     if (first !== undefined) {
       const others = hidden.length - 1;
       const which =
         others === 0 ? `${first} holds` : `${first} and ${String(others)} file${others === 1 ? '' : 's'} more hold`;
       // The component is analysed where a file of its JavaScript or its markup was read, as the coverage counts it. Of
-      // one whose file of metadata alone is read, only the data sources of its properties are known.
-      const known = readings.some(({ origin }) => origin !== 'parser:xml')
+      // one whose file of metadata or style sheets alone are read, only the data sources of its properties and the
+      // imports of the style sheets are known.
+      const read = [
+        ...(kept.some(({ origin }) => origin === 'parser:xml') ? ['the data sources of its file of metadata'] : []),
+        ...(kept.some(({ counted }) => counted === false) ? ['the imports of its style sheets'] : []),
+      ];
+      const known = kept.some(({ origin, counted }) => origin !== 'parser:xml' && counted !== false)
         ? `What ${others === 0 ? 'it names' : 'they name'} is not known, so what the ${what} refers to is known only in part.`
-        : readings.length > 0
-          ? `The ${what} is not analysed: only the data sources of its file of metadata are read, so what it refers to is known only in part.`
+        : read.length > 0
+          ? `The ${what} is not analysed: only ${read.join(' and ')} are read, so what it refers to is known only in part.`
           : `The ${what} is not analysed, so what it refers to is not known.`;
       issues.push({
         severity: 'warning',
@@ -894,7 +911,7 @@ export function analyseSource(
         details: { path: first, ...pathDetails(hidden) },
       });
     }
-    return readings;
+    return kept;
   };
 
   const add = (component: ResolvedComponent, key: ComponentKey): void => {
@@ -1233,7 +1250,7 @@ export function analyseSource(
         }
         for (const issue of found) issues.push(issue);
         // The file of metadata of a Lightning web component counts for neither (decision record 0183).
-        const counted = entry.bundle.filter((one) => one.origin !== 'parser:xml');
+        const counted = entry.bundle.filter((one) => one.origin !== 'parser:xml' && one.counted !== false);
         for (const origin of new Set(counted.map((one) => one.origin))) {
           analysed.set(origin, (analysed.get(origin) ?? 0) + 1);
         }

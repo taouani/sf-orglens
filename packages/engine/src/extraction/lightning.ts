@@ -271,12 +271,13 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
 }
 
 /**
- * Reads the imports of a style sheet of a Lightning web component (decision record 0194). An import of the style sheet
- * of another component of the project (`@import 'c/name'`) refers to that component, as an import of its module does,
- * with the origin of the reader of modules and the `via` `import`: the compiler of Lightning web components makes such
- * an import an import of a module. An import of a style sheet of the same bundle (`./name.css`) gives nothing. Any
- * other style sheet, a name that is not built like one and an import that names no style sheet by a string are not
- * read, and a warning says so.
+ * Reads the imports of a style sheet of a Lightning web component (decision record 0194), at the start of the file. An
+ * import of the style sheet of another component of the project (`@import 'c/name'`) refers to that component, as an
+ * import of its module does, with the origin of the reader of modules and the `via` `import`: the compiler of Lightning
+ * web components makes such an import an import of a module `[my reading]`. An import of a style sheet of the same
+ * bundle (`./name.css`) gives nothing. Any other style sheet, a name that is not built like one or is written with an
+ * escape, an import that names no style sheet by a string and one not written in small letters are not read, and a
+ * warning says so.
  */
 export function readLightningStyle(key: ComponentKey, file: string, document: TextDocument): BundleFileReading {
   const { text } = document;
@@ -284,15 +285,12 @@ export function readLightningStyle(key: ComponentKey, file: string, document: Te
   const references: RawReference[] = [];
   const issues: AnalysisIssue[] = [];
   const nameAt = (name: string, index: number): NameAt => ({ name, ...placeOf(document, index) });
-  for (const start of reading.unread) {
-    issues.push(
-      notRead(
-        key,
-        file,
-        nameAt('', start),
-        'an import names no style sheet by a string, so what it imports is not known.',
-      ),
-    );
+  for (const { what, start } of reading.unread) {
+    const said =
+      what === 'case'
+        ? 'an import is not written in small letters, which the compiler may not take for one, so it is not read.'
+        : 'an import names no style sheet by a string, so what it imports is not known.';
+    issues.push(notRead(key, file, nameAt('', start), said));
   }
   for (const { specifier, start, end, escaped } of reading.imports) {
     const at = nameAt(specifier, start);
