@@ -972,12 +972,14 @@ own code, or one on a value of the class or with nothing in front, and a `new`, 
 constructor the class declares fits by the number of arguments, is an `unresolved` reference `probable`, which names the
 class, the method and the number of arguments in its attributes, where no method of Salesforce can run for it and the
 class is of the namespace of the code. A type written with `System.` is never a class of the project (decision record
-0152). A variable or a property that code names by the name of a class of the project that declares none of that name
-reads or writes the class, where the code can name the class so and is not of it, as one of a class whose code is not
-read does (decision record [0200](adr/0200-a-variable-a-class-does-not-declare-refers-to-the-class.md)). It reads the
-names in the texts a member builds itself, with its constants and the texts that methods of the project give back, where
-a query or a search of `Database` or `Search`, `get`, `put` or `getSObject` of a record, the map of fields of a
-describe, `Schema.getGlobalDescribe()` or `Type.forName` takes them, with the `via` `text` (decision record 0090). It
+0152). A variable or a property that code names by the name of a class of the project that declares none of that name,
+nor a class of the project it extends, reads or writes the class, as in code that no longer compiles with the class,
+where nothing follows it, the code can name the class so and is not of it, and the name of the class can be no variable
+the code has from a class the project does not hold or whose code is `(hidden)` (decision record
+[0200](adr/0200-a-variable-a-class-does-not-declare-refers-to-the-class.md)). It reads the names in the texts a member
+builds itself, with its constants and the texts that methods of the project give back, where a query or a search of
+`Database` or `Search`, `get`, `put` or `getSObject` of a record, the map of fields of a describe,
+`Schema.getGlobalDescribe()` or `Type.forName` takes them, with the `via` `text` (decision record 0090). It
 reads again, at each call of a method of the project, what the method does with a text it is handed as
 a `String`, and the call reports the names its text makes (decision record 0091). Where a method takes a text it is
 handed, or builds, out of a map that a variable of a class keeps, and that code fills with `Schema.getGlobalDescribe()`,

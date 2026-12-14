@@ -8,6 +8,7 @@
   author: a call on a class that extends or implements what the snapshot does not hold is kept, with `attrs.outside`
   where that can give the class the method, and a `new` or a `super(...)` with more arguments than a class that declares
   no constructor takes is kept too
+- Changed by: [0200](0200-a-variable-a-class-does-not-declare-refers-to-the-class.md), in its Consequences, as a choice of its author: a variable or a property that code names by the name of a class of the snapshot that declares none of that name, nor a class it extends, reads or writes the class, where the code can name the class so and is not of it
 
 ## Context
 

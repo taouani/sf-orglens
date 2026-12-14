@@ -4,6 +4,7 @@
 - Date: 2026-12-10
 - Decisions: none (the second part of the second point of work package 1 of the plan of the correctness gate, with the
   choices the author made in it, which the maintainer can strike)
+- Changed by: [0200](0200-a-variable-a-class-does-not-declare-refers-to-the-class.md), in point 3, as a choice of its author: a variable or a property that code names by the name of a class that declares none of that name leaves a reference to the class, which the verdict does not read: the text decides as before
 
 ## Context
 

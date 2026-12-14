@@ -492,8 +492,9 @@ describe('a member that the second commit takes away from a class it keeps (deci
   });
 
   it('reads the text for a variable read no more, and cannot tell where the text or the class leaves it open', () => {
-    // A name of a variable a class does not declare leaves no reference. Where no file of the result holds the name as
-    // a word, nothing reads it. Where one does, as a local of the name, a read that remains cannot be told from none.
+    // A name of a variable a class does not declare leaves at most a reference to the class (decision record 0200),
+    // which the verdict does not read. Where no file of the result holds the name as a word, nothing reads it. Where
+    // one does, as a local of the name, a read that remains cannot be told from none.
     expect(judged('ApexClass:lamp#var:kindle')).toEqual({ 'ApexClass:tender#method:kindles()': NO_LONGER });
     expect(judged('ApexClass:lamp#var:wax')).toEqual({ 'ApexClass:tender#method:waxes()': CANNOT_TELL });
     // A name that is not of ASCII is read as any other.
