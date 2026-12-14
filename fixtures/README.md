@@ -854,7 +854,7 @@ analyser. It checks that:
   kind and name in the place of the member, or changes the component and the member is a method or a constructor. Every
   type of the project is added, removed and changed by some commit, apart from the file of labels, which no commit can
   add while the project has it;
-- the numbers this page quotes are the numbers of the key: 1,032 references (112 of Phase 1, 244 of Phase 2, 636 of
+- the numbers this page quotes are the numbers of the key: 1,037 references (112 of Phase 1, 249 of Phase 2, 636 of
   Phase 3 and 40 of Phase 4, of which 37 grants), 2 of them stretch, 127 negatives and 9 unknowns, in 174
   components, the sharing of 40 classes and the modes of 13 statements, and 13 commits with 131 verdicts;
 - versions 0 to 4 of the key still name places that exist and have nothing that version 5 has not, but for the
@@ -863,7 +863,9 @@ analyser. It checks that:
   than version 1 does, versions 3 to 5 say the same as version 2 about the entries of Phase 2 in the files that
   version 2 has, versions 4 and 5 say about every file of version 3 what version 3 says, entry for entry, and version
   5 says about every file of version 4 and about each of its 8 commits what version 4 says, but for the verdicts of
-  components that version 5 adds, which a commit of version 4 can take away from (decision record 0164);
+  components that version 5 adds, which a commit of version 4 can take away from (decision record 0164), and for the
+  five references to the object of a record variable that version 5 adds to files of Phase 2, which no older version
+  holds, since no reader of an older phase read them (decision record 0196);
 - the three flows of `flow-negative/` are what their `expected.yaml` says, as far as text can tell: the places
   exist, the XML reader of the engine reads two of them and refuses the third, every reference starts from the
   element its line stands in and follows the rules above for its element, its kind and its operation, and the

@@ -219,7 +219,7 @@ count every place.
 | Nebula Logger | 4 components of screens | `c:loggerLWCGetLoggerImportDemo`, `c:loggerLWCCreateLoggerImportDemo`, `c:loggerLWCEmbedDemo`, `c:loggerAuraEmbedDemo` in `extensionName` | the component of a screen is not read (record 0061) |
 | Coral Cloud | an action of `PersonalizedSchedule` | the prompt template `Generate_Personalized_Schedule`, of the action type `generatePromptResponse`, which `cc-employee-app` holds | an action that is no Apex class, no flow and no alert is not read (record 0061, choice 18). Read since 10 December 2026 (record 0164) |
 | Coral Cloud | 4 more actions | `routeWork` twice, `emailSimple`, `generateVerificationCode` | standard actions, which name no component |
-| Apex Recipes, Nebula Logger, PMM, Coral Cloud | 17 variables: 1, 5, 4 and 7 | the object a variable declares (`objectType`) | not read (record 0061) |
+| Apex Recipes, Nebula Logger, PMM, Coral Cloud | 17 variables: 1, 5, 4 and 7 | the object a variable declares (`objectType`) | not read (record 0061). Read since 14 December 2026 (record 0196) |
 | Nebula Logger | 2 variables of plugins | the Apex types `LoggerBatchableContext` and `LoggerTriggerableContext` (`apexClass`) | not read (record 0061) |
 | Apex Recipes, Nebula Logger, PMM, Coral Cloud | values of the builder | `processMetadataValues` | not read beyond the object of a process (record 0061) |
 | EDA | all 8 record types | the compact layout of a record type (`compactLayoutAssignment`) | not read (record 0065) |
@@ -258,6 +258,21 @@ printed before and after the change and compared, changed in one place and nowhe
 template `Generate_Personalized_Schedule`, which `cc-employee-app` holds, at line 10, column 21, where `actionName` holds
 its name. It is right. The second listing of Coral Cloud has 51 references, and its SHA-256 is
 `578a78f3c52214988b30b79ab7090c680a1a0e7274d50f4a75847ebb63e7c1e6`.
+
+**Since 14 December 2026.** A record variable refers to the object it declares (`objectType`), and so does a transform
+that makes a record (record [0196](../../adr/0196-a-record-variable-of-a-flow-names-its-object.md)). The digests of four
+codebases moved. Their listings, printed before and after the change and compared, changed in 17 lines and nowhere
+else, and those of the other four did not change. Each of 13
+record variables refers, `confirmed`, to its object, at line `n`, column 21, where `objectType` holds its name: 1 of Apex
+Recipes (`Account`), 5 of Nebula Logger (`Account` three times and the custom metadata type `LoggerPlugin__mdt` twice,
+both defined by the codebase) and 7 of Coral Cloud (`Booking__c`, `Contact` twice, `Experience__c`, `Session__c` and
+`Credit__c` twice). Each was held against its file, and each is right. The 4 record variables of PMM name their object
+with the token of its build tool, and give the warning `NAME_NOT_READ`, as its other names do. No codebase holds a
+transform. The new SHA-256 of the second listing: Apex Recipes
+`76e6f7c39704e1a20c0b0a3ee7b46d09f799554e48a9622d1a95c8c00281f0db`, Nebula Logger
+`d9a37990ff39fc2a117f2646396708e8a6ff7c372ab3e459d3525fb6fafde450`, PMM
+`4077ae33d606ddf3a1865802cf090e746af5812994dca6bcde1219d0a87ee2ac` and Coral Cloud
+`ddb4317c72d0483de699bb80cc0999847d370530c4d81443c4b649a04c2905c8`.
 
 **What the listing can hide, and the defect that was found.** The listing shows the references of a component under its
 entry, so a reference of a flow element cannot stand under another element. A test holds that the entries are exactly

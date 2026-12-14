@@ -56,6 +56,7 @@ files:
       - { from: "Flow:unknown_element#element:beam", line: 33, match: Amount__c, kind: reads, to: CustomField:invoice__c.amount__c, via: merge-field, tier: probable }
       - { from: "Flow:unknown_element#element:beam", line: 33, match: Account__r, kind: reads, to: CustomField:invoice__c.account__c, via: merge-field, tier: probable }
       - { from: "Flow:unknown_element#element:beam", line: 33, match: Name, kind: reads, to: CustomField:account.name, via: merge-field, tier: probable }
+      - { from: "Flow:unknown_element#element:inv", line: 49, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, note: "The object of the records the variable holds (decision record 0196)." }
     negatives:
       - { line: 27, match: Due_Date__c, not: CustomField:invoice__c.due_date__c, why: The label of an element is text. }
       - { line: 33, match: Paid_Date__c, not: CustomField:invoice__c.paid_date__c, why: Text outside a merge field. }

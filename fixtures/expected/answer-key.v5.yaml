@@ -989,6 +989,9 @@ references:
       - from: "Flow:invoice_after_save#element:recalculate"
         refs:
           - { line: 251, match: Invoice_Recalculate, kind: calls, to: Flow:invoice_recalculate, via: action }
+      - from: "Flow:invoice_after_save#element:lines_to_update"
+        refs:
+          - { line: 277, match: Invoice_Line__c, kind: references, to: CustomObject:invoice_line__c, via: object, note: "The object of the records the variable holds. Added in version 5 (decision record 0196)." }
 
   - file: force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml
     phase: 2
@@ -1118,6 +1121,9 @@ references:
       - from: "Flow:invoice_recalculate#element:save_invoice"
         refs:
           - { line: 272, match: invoice, kind: references, to: CustomObject:invoice__c, via: record, op: update }
+      - from: "Flow:invoice_recalculate#element:invoice"
+        refs:
+          - { line: 288, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, note: "The object of the records the variable holds. Added in version 5 (decision record 0196)." }
 
   - file: force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml
     phase: 2
@@ -1189,6 +1195,9 @@ references:
           - { line: 313, match: Name, kind: reads, to: CustomField:invoice__c.name, via: merge-field }
           - { line: 313, match: Amount__c, kind: reads, to: CustomField:invoice__c.amount__c, via: merge-field }
           - { line: 313, match: Overdue_Notice, kind: references, to: CustomLabel:overdue_notice, via: merge-field }
+      - from: "Flow:invoice_review_screen#element:varinvoice"
+        refs:
+          - { line: 328, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, note: "The object of the records the variable holds. Added in version 5 (decision record 0196)." }
 
   - file: force-app/main/default/flows/Invoice_Sent_Process.flow-meta.xml
     phase: 2
@@ -1205,6 +1214,12 @@ references:
         refs:
           - { line: 144, match: Sub_Status__c, kind: writes, to: CustomField:invoice__c.sub_status__c, via: assignment }
           - { line: 149, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, op: update }
+      - from: "Flow:invoice_sent_process#element:myvariable_current"
+        refs:
+          - { line: 159, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, note: "The object of the records the variable holds. Added in version 5 (decision record 0196)." }
+      - from: "Flow:invoice_sent_process#element:myvariable_old"
+        refs:
+          - { line: 167, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, note: "The object of the records the variable holds. Added in version 5 (decision record 0196)." }
 
   # ------------------------------------------------------------------ Phase 3: Apex
   - file: force-app/main/default/classes/InvoiceConstants.cls

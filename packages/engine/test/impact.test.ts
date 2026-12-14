@@ -433,9 +433,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // fields the queries read and the method they call (decision record 0173). The lists of texts that two queries
       // join, whose items the analysis follows since the gate, added 0 and 11: the two methods that run the queries, in
       // the answers about the five fields the items name and about the three that two of those fields lead to, and the
-      // class of one of the methods in three of those answers (decision record 0180).
-      expect(asked.size).toBe(409);
-      expect(results).toBe(2142);
+      // class of one of the methods in three of those answers (decision record 0180). The five record variables whose
+      // objects the analysis reads since the gate added 5 and 9: each in the answer about its object, and what refers
+      // to the flow of two of them, the flow that starts one and the permission set and the group that grant the
+      // other (decision record 0196).
+      expect(asked.size).toBe(414);
+      expect(results).toBe(2151);
       // Of them, 304 are reached through a call: callers of callers, the classes found beside them, the flows and
       // components that start a method that refers to the component, and, 5 times each, the permission set that
       // grants the screen flow whose Apex action calls such a method, and the group that holds the set.
