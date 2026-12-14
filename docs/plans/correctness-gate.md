@@ -220,8 +220,8 @@ Salesforce, `PersonAccounts`, `MultiCurrency`, `StateAndCountryPicklist`, `Conta
   tell me the forms of the names. The correction follows what it shows; where your org has none, the issue stays open
   with what is known. Run 77 of "Live org" showed part of it: the test org handed out as `(hidden)` the files of
   metadata of 7 Lightning web components that came back without the prefix of an installed package (record 0189, and
-  [test-org.md](../research/gate/test-org.md), section 18), and run 78 that it hands out 11 more of their files so,
-  of their JavaScript or their templates.
+  [test-org.md](../research/gate/test-org.md), section 18), and run 78 that it hands out at least 11 more of their
+  files so, of their JavaScript or their templates.
 - Issue 79: the requests of the cross-check on your org are counted in the test plan, from the report of the snapshot.
   The queries are changed where a reading comes near the 2,000 requests at which it stops (`REQUESTS_USED_UP`), or where
   you find its share of the daily limit of the org too high.
