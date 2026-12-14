@@ -673,9 +673,11 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   then whatever is of another type, and each type that shows there is asked for by name as well. Where an answer
   holds 1,000 rows or more, half of what one gives at most, or says that it has as many, the rows are asked for in
   parts: per pair of types, with the types of target that rows of that type showed, and per group of components.
-  An answer of fewer rows, of which every page came, is
-  taken as whole, and is held against every row the reading holds in the end: a row that another query gave, and
-  that its own query asked for as well, shows that it was cut off all the same. Rows are missing, or may be,
+  A query for a type that fails is asked for in the same parts, and per group of components where no pair of types
+  splits it, such as where no row of the type is known (decision record
+  [0192](adr/0192-a-type-whose-query-fails-is-asked-for-per-group-of-components.md)). An answer of fewer rows, of which
+  every page came, is taken as whole, and is held against every row the reading holds in the end: a row that another
+  query gave, and that its own query asked for as well, shows that it was cut off all the same. Rows are missing, or may be,
   where a part is still near the limit, where a query fails, and where an answer lacks such a row. The snapshot
   then has the warning `CROSS_CHECK_PARTIAL`, and the report says so. An org that is changed while it is read can
   make two answers disagree as well: a second snapshot tells.
@@ -1178,7 +1180,7 @@ this version, says that the API was not asked. A snapshot of a repository says n
 Where the reading is not whole, the first line says why in the place of "No answer shows that a row is missing.":
 
 ```
-Cross-check: the Dependency API of Salesforce reports 9,214 rows. Rows are missing, or may be: 2 queries were cut off or failed (TIMEOUT). Rows of a component the org did not list may be missing: 1 query near the limit of the API was asked again component by component.
+Cross-check: the Dependency API of Salesforce reports 9,214 rows. Rows are missing, or may be: 2 queries were cut off or failed (TIMEOUT). Rows of a component the org did not list may be missing: 1 query near the limit of the API, or that failed, was asked again component by component.
 ```
 
 The list of the references that only the analysis has then says that their rows can be among those that are
@@ -1186,14 +1188,14 @@ missing or not compared.
 
 In `--json`, `crossCheck` is `null` when the API was not asked. Otherwise it holds:
 
-| Field                            | Meaning                                                                                                                                                        |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `state`                          | `whole`: no answer shows that a row is missing. `partial`: rows are missing, or may be. `none`: the org answered no query, and nothing was compared.           |
-| `readAt`, `requests`, `rows`     | When the API was read, with how many requests, those for the versions of flows among them, and how many different rows the snapshot holds.                     |
-| `queriesCutOff`, `queriesFailed` | Queries near the limit with no smaller part to ask for or shown to be cut off by the others, and queries that failed and whose rows no other query gave.       |
-| `queriesNotProven`               | Queries near the limit that were asked again per component, for more components than one query names. Rows of a component the org did not list may be missing. |
-| `code`                           | The code of the first failure, such as `INVALID_TYPE`, `TIMEOUT` or `REQUESTS_USED_UP`, or `null`. The last is a code of OrgLens.                              |
-| `comparison`                     | What the comparison found, or `null` if nothing was compared: the API gave nothing, or the snapshot has no analysis with a comparison.                         |
+| Field                            | Meaning                                                                                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state`                          | `whole`: no answer shows that a row is missing. `partial`: rows are missing, or may be. `none`: the org answered no query, and nothing was compared.                            |
+| `readAt`, `requests`, `rows`     | When the API was read, with how many requests, those for the versions of flows among them, and how many different rows the snapshot holds.                                      |
+| `queriesCutOff`, `queriesFailed` | Queries near the limit with no smaller part to ask for or shown to be cut off by the others, and queries that failed and whose rows no other query gave.                        |
+| `queriesNotProven`               | Queries near the limit, or that failed, that were asked again per component, for more components than one query names. Rows of a component the org did not list may be missing. |
+| `code`                           | The code of the first failure, such as `INVALID_TYPE`, `TIMEOUT` or `REQUESTS_USED_UP`, or `null`. The last is a code of OrgLens.                                               |
+| `comparison`                     | What the comparison found, or `null` if nothing was compared: the API gave nothing, or the snapshot has no analysis with a comparison.                                          |
 
 `comparison` holds:
 

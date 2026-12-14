@@ -252,8 +252,9 @@ export interface CrossCheckReport {
   /** Queries that failed and whose rows no other query gave. */
   readonly queriesFailed: number;
   /**
-   * Queries near the limit whose rows were asked for per component, for more components than one query can name.
-   * Every row of a component the org listed was read. A row of a component it did not list would be missing.
+   * Queries near the limit, or that failed, whose rows were asked for per component, for more components than one
+   * query can name. Every row of a component the org listed was read. A row of a component it did not list would be
+   * missing.
    */
   readonly queriesNotProven: number;
   /** The code of the first failure, or `null`. */

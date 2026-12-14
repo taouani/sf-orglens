@@ -1234,7 +1234,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           stage: 'read',
           severity: 'warning',
           code: 'CROSS_CHECK_PARTIAL',
-          message: `${String(notProven)} ${notProven === 1 ? 'query' : 'queries'} near the limit of rows ${notProven === 1 ? 'was' : 'were'} asked again component by component. The rows of a component the org did not list may be missing. A reference that Salesforce knows and the analysis missed may go unseen.`,
+          message: `${String(notProven)} ${notProven === 1 ? 'query' : 'queries'} near the limit of rows, or that failed, ${notProven === 1 ? 'was' : 'were'} asked again component by component. The rows of a component the org did not list may be missing. A reference that Salesforce knows and the analysis missed may go unseen.`,
           component: null,
           details: { cutOff: 0, failed: 0, unproven: notProven, code: null, rows: all },
         },

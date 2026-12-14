@@ -13,9 +13,10 @@
  *
  * An answer that holds half as many rows as the limit, or more, is near the limit, and its rows are asked for in
  * parts: per pair of types, with the rest of the types of target asked for in rounds as above, then per group of
- * components that refer, whose ids the caller knows from what the org listed. A standard object as the target
- * cannot be asked for by name, so its rows are asked for with the rest. A part that is still near the limit is
- * taken as cut off: rows are missing, and the reading says so. Where rows were asked for per component, the
+ * components that refer, whose ids the caller knows from what the org listed. A query for a type that fails is asked
+ * for in the same parts, and per group of components where no pair of types splits it (decision record 0192). A
+ * standard object as the target cannot be asked for by name, so its rows are asked for with the rest. A part that is
+ * still near the limit is taken as cut off: rows are missing, and the reading says so. Where rows were asked for per component, the
  * reading is only as whole as the list of components: it asks for the rows of every other component in one more
  * query where the list is short enough for that, and says so where it is not.
  *
@@ -92,8 +93,8 @@ export interface DependencyReading {
   /** Queries that failed and whose rows no other query gave. */
   readonly failed: number;
   /**
-   * Queries near the limit whose rows were asked for per component, for more components than one query can name.
-   * Every row of a component the caller named was read. A row of a component it did not name, because the org
+   * Queries near the limit, or that failed, whose rows were asked for per component, for more components than one
+   * query can name. Every row of a component the caller named was read. A row of a component it did not name, because the org
    * did not list it, is missing, and nothing shows whether there is one.
    */
   readonly unproven: number;
@@ -305,8 +306,8 @@ export interface DependencyOptions {
   readonly apiVersion?: string | undefined;
   /**
    * The ids of the components of a type that the org listed, where the type is given as the Dependency API
-   * writes it. With them, a part of a type that is near the limit is asked for per group of components: a pair
-   * of types, or the rest of a type.
+   * writes it. With them, a part of a type that is near the limit, or the query of a type that failed, is asked for
+   * per group of components: a pair of types, the rest of a type, or the whole type.
    */
   readonly idsOfType?: ((type: string) => readonly string[]) | undefined;
   /** Called after every query, with the number of requests and of different rows so far. */
@@ -747,6 +748,9 @@ export async function readDependencies(
     if (ids.length > limits.idsPerQuery) {
       unproven += 1;
       unprovenTypes.add(type);
+      // Without a row that is known to be of the part, and with none from the groups, nothing shows that the ids are
+      // the ones the API uses: the type is in doubt, so that no refresh takes its rows as whole (decision record 0192).
+      if (sample.length === 0 && came.size === 0) typesInDoubt.add(type);
       cut('unproven', part.where, { rows: came.size });
       return;
     }
@@ -773,6 +777,9 @@ export async function readDependencies(
     }
   };
 
+  /** Whether the org listed a component of the type with an id, by which its rows can be asked for in groups. */
+  const listsIds = (type: string): boolean => (options.idsOfType?.(type) ?? []).some((id) => ID.test(id));
+
   /**
    * Whether the org refused a query as it is written: it gave no row and no page, and not because it took too
    * long. Asking for the same rows in another way can be answered. A query that ran out of time is not one:
@@ -787,11 +794,11 @@ export async function readDependencies(
    * A type of target that cannot be asked for by name is never left out of the rest, so its rows come with the
    * rest. That holds for a standard object, and for a type whose query the org refused as it is written.
    */
-  const askType = async (type: string, answered?: Asked): Promise<void> => {
+  const askType = async (type: string, already?: Asked): Promise<void> => {
     const whole = `MetadataComponentType = '${type}'`;
     const ofThisType = (row: DependencyRow): boolean => row.from.type === type;
     // The answer for the type where it was asked already, near the limit or failed (`askKept`).
-    const ofType = answered ?? (await ask(whole));
+    const ofType = already ?? (await ask(whole));
     if (!nearLimit(ofType) && ofType.failure === null) {
       take(ofType, ofThisType, type);
       return;
@@ -869,6 +876,13 @@ export async function readDependencies(
         // The org does not take the list of types. The conditions on the id of a component need none.
         if (others !== ofType && refusedAsWritten(others)) {
           await askPerComponent({ where: whole, fits: ofThisType }, ofType.rows, type);
+        } else if (others === ofType && answered > 0 && listsIds(type)) {
+          // The query for the whole type failed, and no type of target split it: none of its rows is known, or the
+          // org refused each type its rows show by name. A group of its components can be answered where the whole
+          // is not, as the large org of decision record 0192 showed. Not before the org answered a query: until then
+          // a group that it refuses is one more of the refusals at the start that end the reading. The rows of the type
+          // that other answers gave are known to be of it, and have to come again with the groups.
+          await askPerComponent({ where: whole, fits: ofThisType }, [...rows.values()].filter(ofThisType), type);
         } else {
           failed += 1;
           typesInDoubt.add(type);

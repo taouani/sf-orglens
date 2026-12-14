@@ -9,6 +9,8 @@
 - Changed by: [0185](0185-rows-the-org-filters-by-another-type-of-target.md), in one point: an answer whose query has a
   condition on the type of the target is not held against a row that the org gave to a query whose condition left the
   type of that row out
+- Changed by: [0192](0192-a-type-whose-query-fails-is-asked-for-per-group-of-components.md), in one point: the query
+  for a type that fails, where no pair of types could split it, is asked for per group of the components the org listed
 
 ## Context
 
