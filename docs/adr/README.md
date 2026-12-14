@@ -201,6 +201,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0186](0186-the-standard-model-is-taken-from-a-scratch-org.md)                      | The standard model is taken from a scratch org                                                                           | Accepted                                                               |            |
 | [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md)                    | The engine ships a model of the standard objects                                                                         | Accepted                                                               |            |
 | [0188](0188-what-the-standard-model-moves-is-read.md)                               | What the model of the standard objects moves is read, and the samples keep their draws                                   | Accepted                                                               |            |
+| [0189](0189-a-hidden-file-of-a-lightning-component-is-not-read.md)                  | A hidden file of a Lightning component is not read                                                                       | Accepted                                                               |            |
 
 ## Writing a record
 

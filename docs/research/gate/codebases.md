@@ -22,6 +22,7 @@ the public log of the run named.
 | 71 | `codebases` | `cbb5105` | 13 Dec 2026 09:06 | The same as run 70, with every number of the cross-checks as there. The step now names what a partial reading may miss: of the types of the rows of nebula-logger that were read, only the classes were not read to their end. |
 | 72 | `codebases` | `f25eb87` | 13 Dec 2026 11:03 | The same as run 71, with every number of the cross-checks as there. The step now says why each of the 9 queries of nebula-logger was counted (section 5). |
 | 73 | `codebases` | `8069cc8` | 13 Dec 2026 13:08 | The same as run 72, but that the reading of nebula-logger is whole: the step counted 90 rows that a query gave although its condition left the type of their target out, of the types and in the numbers of the rows the 9 queries lacked in run 72, and record [0185](../../adr/0185-rows-the-org-filters-by-another-type-of-target.md) no longer holds the query that names their type against them (section 5). |
+| 76 | `codebases` | `a7c3755` | 14 Dec 2026 06:56 | The first run with the model of the standard objects (records [0187](../../adr/0187-the-engine-ships-a-model-of-the-standard-objects.md) and [0188](../../adr/0188-what-the-standard-model-moves-is-read.md)): the cross-checks missed no pair of either, the 4 pairs of nebula-logger behind a relationship that was not followed are references to a part of the object, and the analyses have 44 and 90 warnings, where they had 64 and 247 (section 3). |
 
 Each scratch org was created through the signup the Salesforce library makes for its own command line
 (`PlatformCLI`), as record 0181 says, and was ready 15 to 27 seconds after the step logged in to the Dev Hub. It was
@@ -70,6 +71,7 @@ nebula-logger, which is whole (section 5). The times of each step, from the log 
 | 71 | 31 s, 211.4 s, 289.5 s | 171 s, 160.5 s, 384.1 s |
 | 72 | 38 s, 159.1 s, 238.8 s | 100 s, 572.1 s, 715.3 s |
 | 73 | 152 s, 404.8 s, 593.4 s | 99 s, 111.7 s, 258.4 s |
+| 76 | 33 s, 272.1 s, 359.0 s | 436 s, 152.5 s, 651.7 s |
 
 The time from the listing of the org to the Dependency API holds the retrieves: of the chunks, of the four types that
 give access, of the translations and the settings of the profiles, and of the active versions of flows
@@ -84,6 +86,18 @@ Lightning web components, which an answer reads in part. In run 70 those are gon
 behind a relationship are 4 new warnings. The log prints only totals, and they agree with that: 68 − 4 = 64 and
 245 − 2 + 4 = 247. Record 0183 can also add warnings of other kinds, such as `NAME_NOT_READ` for a name of a resource
 that is not built like one, which could offset each other `[unverified]`.
+
+Run 76, at `a7c3755`, is the first with the model of the standard objects. Between run 73 and it the engine gained
+records 0186 to 0188, which add the model, and newer Salesforce libraries (pull request 254). Every number of the table
+above is as in run 73, with the reading of nebula-logger whole, but the times and three numbers `[run 76]`: the
+references to a part of the object of nebula-logger, the pairs counted apart behind a relationship that was not
+followed, and the warnings. The 4 pairs of nebula-logger that run 73 counted apart, from classes to `EntityDefinition`
+and `LoginHistory`, are now references to a part of the object Salesforce names, 14 where run 73 had 10, and none is
+counted apart. The analyses have 44 and 90 warnings, where they had 64 and 247, and still no error. The log prints only
+totals: that the model follows the relationships it holds where the warnings said that nothing did is `[my reading]`. So
+with the model the cross-checks of the two codebases miss nothing more than before, as pass mark 7 of the plan asks of
+the step `codebases`. The deploy of nebula-logger took 436 seconds, where it took 87 to 171 before, with the same
+components and the same numbers. Salesforce made the deploy, and the log does not say why it took longer.
 
 ## 4. What run 69 missed
 
@@ -158,6 +172,7 @@ that measure leaves open. The maintainer decides at the close of the gate whethe
 - **Run 70 at `ebfa0cf` holds the corrections of record 0183, and no other change since run 69.** Run 71 at `cbb5105`
   holds this note and the lines of the step, and no change of the engine. Run 72 at `f25eb87` holds record 0184, which
   keeps why a query was counted and changes no answer. Run 73 at `8069cc8` holds record 0185, which changes how the
-  reading is judged and no answer. The time each step took varies by up to 359 seconds between the runs for
+  reading is judged and no answer. Run 76 at `a7c3755` holds records 0186 to 0188, the model of the standard objects,
+  and newer Salesforce libraries. The time each step took varies by up to 359 seconds between the runs for
   apex-recipes and 487 for nebula-logger, each time in 2 chunks and with the same numbers of requests, and the deploys
-  by 123 and 84 seconds (section 3); nothing here says why.
+  by 123 and 349 seconds (section 3); nothing here says why.
