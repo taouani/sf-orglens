@@ -10,6 +10,7 @@
 - Changed by: [0158](0158-two-names-the-analysis-dropped-are-read-or-warned.md), in point 19, as a choice of its author: a relationship of the path that says the kind of record it is taken as, such as `What:Account` or `Owner:Queue`, is read as a merge field reads it
 - Changed by: [0164](0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md), in point 18, as a choice of its author: an action of the type `outboundMessage`, `quickAction`, `component`, `lwcComponent` or `generatePromptResponse` refers to the outbound message, the quick action, the component or the prompt template it runs
 - Changed by: [0166](0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md), in point 8, as a choice of its author: the name of a screen action is a resource of its flow, also by its first 60 characters where it is longer
+- Changed by: [0196](0196-a-record-variable-of-a-flow-names-its-object.md), in points 10 and 12 and its consequences, as a choice of its author: a record variable and a transform that makes a record refer to the object they declare, and a variable that declares a value not built like a name gets the warning `NAME_NOT_READ`
 
 ## Context
 

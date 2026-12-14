@@ -151,18 +151,20 @@ interface CheckedMore {
   readonly digest: string;
 }
 const CHECKED_MORE: Readonly<Record<string, CheckedMore>> = {
+  // Since 14 December 2026 a record variable refers to the object it declares (decision record 0196): 1 of Apex
+  // Recipes, 5 of Nebula Logger and 7 of Coral Cloud, and 4 more warnings of PMM, of its token.
   'apex-recipes': {
     entries: { element: 3, flow: 1 },
-    references: 1,
+    references: 2,
     issues: {},
-    digest: 'a5d313650a283a363fa8c7ca1a31b7167592cf49f01dfeb983d1dd2c1d9fbe09',
+    digest: '76e6f7c39704e1a20c0b0a3ee7b46d09f799554e48a9622d1a95c8c00281f0db',
   },
   // Since 26 November 2026 six actions give the object of their generic Apex class (`dataTypeMappings`).
   'nebula-logger': {
     entries: { element: 42, 'field-set': 1, flow: 10 },
-    references: 44,
+    references: 49,
     issues: {},
-    digest: '80cb67cc3862fb54f00c9d26f948cdd104033e8120b6420a089b19974a03a373',
+    digest: 'd9a37990ff39fc2a117f2646396708e8a6ff7c372ab3e459d3525fb6fafde450',
   },
   npsp: {
     entries: { 'field-set': 18, workflow: 6 },
@@ -175,8 +177,8 @@ const CHECKED_MORE: Readonly<Record<string, CheckedMore>> = {
   pmm: {
     entries: { element: 21, 'field-set': 7, flow: 2 },
     references: 384,
-    issues: { NAME_NOT_READ: 78, PATH_NOT_FOLLOWED: 14 },
-    digest: 'e67d3eb294ea6856dddbab2fba7e49beb7c774f5730592fc259e3f3ec71749bc',
+    issues: { NAME_NOT_READ: 82, PATH_NOT_FOLLOWED: 14 },
+    digest: '4077ae33d606ddf3a1865802cf090e746af5812994dca6bcde1219d0a87ee2ac',
   },
   'volunteers-for-salesforce': {
     entries: { 'field-set': 15, 'record-type': 1, workflow: 17 },
@@ -194,9 +196,9 @@ const CHECKED_MORE: Readonly<Record<string, CheckedMore>> = {
   // 10 December 2026 one action gives the prompt template it runs (record 0164).
   'coral-cloud': {
     entries: { element: 85, flow: 10 },
-    references: 51,
+    references: 58,
     issues: {},
-    digest: '578a78f3c52214988b30b79ab7090c680a1a0e7274d50f4a75847ebb63e7c1e6',
+    digest: 'ddb4317c72d0483de699bb80cc0999847d370530c4d81443c4b649a04c2905c8',
   },
   eda: {
     entries: { 'record-type': 8 },

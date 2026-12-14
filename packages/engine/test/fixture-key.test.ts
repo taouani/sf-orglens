@@ -244,7 +244,7 @@ const PLACE_OF_VIA: Readonly<Record<string, { in: readonly string[]; within?: re
   'controlling-field': { in: ['controllingField', 'metadataRelationshipControllingField'] },
   'value-set': { in: ['valueSetName'] },
   object: {
-    in: ['object', 'stringValue', 'baseObject', 'targetObject', 'typeValue'],
+    in: ['object', 'stringValue', 'baseObject', 'targetObject', 'typeValue', 'objectType'],
     within: ['Flow', 'ReportType', 'QuickAction'],
   },
   record: { in: ['inputReference'] },
@@ -314,11 +314,13 @@ const PARENT_OF: Readonly<Record<string, Readonly<Record<string, readonly string
   action: { actionName: ['actionCalls'], flowName: ['subflows'], name: ['actions'] },
   // The object of a process stands in a value at the top of its file.
   // The object of a generic type of an Apex action stands in its mapping of types.
+  // Version 5: the object of a record variable or of a transform stands in its declaration (decision record 0196).
   object: {
     stringValue: ['value'],
     baseObject: ['ReportType'],
     targetObject: ['QuickAction'],
     typeValue: ['dataTypeMappings'],
+    objectType: ['variables', 'transforms'],
   },
   // A quick action sets a field of its predefined values, and the lookup to the record it runs on.
   assignment: {
@@ -1202,13 +1204,15 @@ describe('the answer key', () => {
       }
       // A DML statement writes an object and says how, and so does the publishing of a platform event. A record
       // element of a flow refers to an object and says what it does to its records. Nothing else carries an
-      // operation: the object of a generic type of an Apex action has none.
+      // operation: the object of a generic type of an Apex action has none, and that of a record variable neither.
       const isDml = reference.via === 'dml' && reference.kind === 'writes';
       const isRecordElement =
         reference.file.includes('/flows/') &&
         (reference.via === 'object' || reference.via === 'record') &&
         reference.kind === 'references' &&
-        metadataPlace(reference.file, reference.line, reference.column).elements.at(-1) !== 'typeValue';
+        !['typeValue', 'objectType'].includes(
+          metadataPlace(reference.file, reference.line, reference.column).elements.at(-1) ?? '',
+        );
       if ((isDml || isRecordElement) !== (reference.op !== undefined)) wrong.push(`${reference.id}: operation`);
       if (isDml && (target.type !== 'CustomObject' || reference.match !== reference.op)) {
         wrong.push(`${reference.id}: a DML statement is keyed at its keyword and writes an object`);
@@ -1486,7 +1490,7 @@ describe('the answer key', () => {
       version: 5,
       components: 174,
       phase1: 112,
-      phase2: 244,
+      phase2: 249,
       phase3: 636,
       phase4: 40,
       grants: 37,
@@ -1928,9 +1932,10 @@ describe('the flows that cannot be deployed', () => {
           wrong.push(...placeProblems(ref, refs));
         }
         if ((ref.tier ?? 'confirmed') !== (inUnknown ? 'probable' : 'confirmed')) wrong.push(`${ref.id}: tier`);
-        if ((ref.op !== undefined) !== ((ref.via === 'object' || ref.via === 'record') && ref.kind === 'references')) {
-          wrong.push(`${ref.id}: operation`);
-        }
+        // The object a record variable declares carries no operation (decision record 0196).
+        const declared = (lines[ref.line - 1] ?? '').includes('<objectType>');
+        const isRecordElement = (ref.via === 'object' || ref.via === 'record') && ref.kind === 'references';
+        if ((ref.op !== undefined) !== (isRecordElement && !declared)) wrong.push(`${ref.id}: operation`);
       }
       // Every place starts from the element its line stands in.
       for (const place of [...(one.refs ?? []), ...(one.unresolved ?? [])]) {
@@ -2080,6 +2085,40 @@ describe('the older versions of the answer key', () => {
     expect(about(key)).toEqual(about(first));
   });
 
+  /**
+   * The references that version 5 adds to files an older version keys, by the decision record that made the analysis
+   * read what they name. The files always held them, and no reader of an older phase read them: an older version stays
+   * as its phase was scored with it. Each says in its note that version 5 added it, by its record.
+   */
+  const ADDED_TO_OLDER_FILES: Readonly<Record<string, readonly string[]>> = {
+    // The object of a record variable.
+    '0196': [
+      'force-app/main/default/flows/Invoice_After_Save.flow-meta.xml:277:21:references:CustomObject:invoice_line__c',
+      'force-app/main/default/flows/Invoice_Recalculate.flow-meta.xml:288:21:references:CustomObject:invoice__c',
+      'force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml:328:21:references:CustomObject:invoice__c',
+      'force-app/main/default/flows/Invoice_Sent_Process.flow-meta.xml:159:21:references:CustomObject:invoice__c',
+      'force-app/main/default/flows/Invoice_Sent_Process.flow-meta.xml:167:21:references:CustomObject:invoice__c',
+    ],
+  };
+  const added = new Set(Object.values(ADDED_TO_OLDER_FILES).flat());
+  /** Version 5 without the references it adds to the files of older versions. */
+  const asOlder = (of: typeof key): typeof key => ({
+    ...of,
+    references: of.references.filter((reference) => !added.has(reference.id)),
+  });
+
+  it('say in version 5 of each reference it adds to the file of an older version which record added it', () => {
+    const notes = Object.entries(ADDED_TO_OLDER_FILES).flatMap(([record, ids]) => ids.map((id) => `${id} ${record}`));
+    expect(
+      key.references
+        .filter((reference) => added.has(reference.id))
+        .map((reference) => `${reference.id} ${/decision record (\d{4})/.exec(reference.note ?? '')?.[1] ?? 'none'}`)
+        .sort(),
+    ).toEqual(notes.sort());
+    for (const older of [old, first, second, third, fourth])
+      expect(older.references.filter((reference) => added.has(reference.id))).toEqual([]);
+  });
+
   it('say in version 3 what version 2 says about a file of Phase 2, and more only in its own entries', () => {
     // Version 3 adds to a file of Phase 2 the entries of Phase 3, as the method an Apex action calls, and the new
     // files of Phase 2. What Phase 2 must find in the files of version 2 is the same.
@@ -2090,7 +2129,7 @@ describe('the older versions of the answer key', () => {
         .map((reference) => reference.id);
     expect(ofPhase2(third)).toEqual(ofPhase2(second));
     expect(ofPhase2(fourth)).toEqual(ofPhase2(second));
-    expect(ofPhase2(key)).toEqual(ofPhase2(second));
+    expect(ofPhase2(asOlder(key))).toEqual(ofPhase2(second));
   });
 
   /**
@@ -2113,16 +2152,17 @@ describe('the older versions of the answer key', () => {
     const of = (from: typeof key): unknown[] =>
       [...from.references, ...from.negatives, ...from.unknowns].filter((one) => files.has(one.file));
     expect(of(fourth)).toEqual(of(third));
-    expect(withMarksOf(of(key), of(third))).toEqual(of(third));
+    expect(withMarksOf(of(asOlder(key)), of(third))).toEqual(of(third));
   });
 
   it('say in version 5 what version 4 says, entry for entry, and of each commit of version 4 what it says', () => {
-    // No file that version 4 keys changed in version 5. Version 5 keys one more commit of the history, and says of
-    // the commits of version 4 what version 4 says. Of the classes it adds, it says their sharing too.
+    // No file that version 4 keys changed in version 5, but for the references it adds to them by a record of the gate
+    // (`ADDED_TO_OLDER_FILES`). Version 5 keys one more commit of the history, and says of the commits of version 4
+    // what version 4 says. Of the classes it adds, it says their sharing too.
     const files = new Set([...fourth.references, ...fourth.negatives, ...fourth.unknowns].map((one) => one.file));
     const of = (from: typeof key): unknown[] =>
       [...from.references, ...from.negatives, ...from.unknowns].filter((one) => files.has(one.file));
-    expect(withMarksOf(of(key), of(fourth))).toEqual(of(fourth));
+    expect(withMarksOf(of(asOlder(key)), of(fourth))).toEqual(of(fourth));
     const classes = new Set(fourth.sharing.map((one) => one.file));
     expect(key.sharing.filter((one) => classes.has(one.file))).toEqual(fourth.sharing);
     expect(key.modes).toEqual(fourth.modes);

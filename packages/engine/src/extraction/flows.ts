@@ -930,8 +930,12 @@ export function readFlow(document: XmlDocument): FlowReading {
       of = fieldsOf(list === null ? null : (startOf(list)?.object ?? null));
       reader.object(sink, childOf(element, 'outputSObjectType'), {});
     } else if (group === 'transforms' && textOf(childOf(element, 'dataType')) === 'SObject') {
-      // A transform that makes a record sets fields of the object it declares.
-      of = fieldsOf(textOf(childOf(element, 'objectType')));
+      // A transform that makes a record refers to the object it declares, and sets fields of it (decision record 0196).
+      of = fieldsOf(reader.object(sink, childOf(element, 'objectType'), {}));
+    } else if (group === 'variables' && textOf(childOf(element, 'dataType')) === 'SObject') {
+      // A record variable refers to the object of the records it holds, also where nothing else of the flow names the
+      // object (decision record 0196).
+      reader.object(sink, childOf(element, 'objectType'), {});
     } else if (kind === undefined) {
       // The object an element of an unknown kind names is the one the names of fields in it are of.
       of = fieldsOf(reader.object(sink, childOf(element, 'object'), { tier: 'probable' }));

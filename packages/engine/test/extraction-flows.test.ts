@@ -60,7 +60,8 @@ describe('the flows of the fixture project', () => {
   });
 
   it('give every reference of the key, from the element and with the tier the key says, and no other', () => {
-    expect(keyed).toHaveLength(136);
+    // Five of them are the objects of record variables, which version 5 adds (decision record 0196).
+    expect(keyed).toHaveLength(141);
     expect(answers.references.filter((one) => one.file.startsWith(FLOWS) && one.phase !== 2)).toHaveLength(3);
     const found = references.map(idOf).sort();
     // A stretch entry may be missed. Nothing may be found that the key does not hold.
@@ -1364,6 +1365,8 @@ describe('small flows that are written here', () => {
     expect(ofFlows(analysis).flatMap((one) => one.references)).toEqual([]);
     expect(messages(analysis)).toEqual([
       `${FILE}, line 7: nothing says which object "Amount__c" is a field of, so it was not followed.`,
+      // The object of a record variable is read (decision record 0196).
+      `${FILE}, line 13: the element "objectType" holds "%%%NAMESPACE%%%Thing__c", which is not read as a name.`,
       `${FILE}, line 20: it is not known which object "Tok" holds, so "Amount__c" after it was not followed.`,
       `${FILE}, line 23: it is not known which object "Get_What" holds, so "Amount__c" after it was not followed.`,
       `${FILE}, line 28: the element "object" holds "%%%NAMESPACE%%%Thing__c", which is not read as a name.`,
@@ -1706,8 +1709,10 @@ describe('small flows that are written here', () => {
       '19:20 writes CustomField:invoice__c.amount__c [Amount__c] assignment confirmed',
       '22:32 reads CustomField:invoice__c.status__c [Status__c] filter confirmed',
     ]);
-    // No file here holds a transform. One that makes a value of an Apex type sets a property, which is no field.
+    // No file here holds a transform. One that makes a record refers to its object (decision record 0196), and one
+    // that makes a value of an Apex type sets a property, which is no field.
     expect(from(analysis, 'to_invoice')).toEqual([
+      '27:21 references CustomObject:invoice__c [Invoice__c] object confirmed',
       '30:37 writes CustomField:invoice__c.amount__c [Amount__c] assignment probable',
     ]);
     expect(from(analysis, 'to_apex')).toEqual([]);

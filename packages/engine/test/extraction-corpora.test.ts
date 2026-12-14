@@ -324,7 +324,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'listed-field': 19,
       lookup: 8,
       new: 408,
-      object: 1,
+      object: 2,
       permission: 148,
       'record-of': 11,
       soql: 420,
@@ -547,7 +547,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       logo: 1,
       lookup: 6,
       new: 45,
-      object: 12,
+      object: 19,
       output: 12,
       override: 1,
       path: 4,
@@ -646,6 +646,10 @@ const SCAN_DIFFERS: Readonly<Record<string, readonly string[]>> = {
  * one to `Organization`, which are `external`. A flow of Coral Cloud refers to the flow of a package that it
  * overrides (`overriddenFlow`), which is `external`. The field `Id` at the end of a path that is not followed gives
  * no warning any more: 10 of PMM.
+ *
+ * Since 14 December 2026 (decision record 0196), a record variable refers to the object it declares: 1 of Apex
+ * Recipes, 5 of Nebula Logger and 7 of Coral Cloud, each to an object of which the codebase holds a file, and the 4 of
+ * PMM give a warning for the token before their object.
  */
 interface ExpectedFlows {
   readonly flows: number;
@@ -655,13 +659,13 @@ interface ExpectedFlows {
   readonly issues: Readonly<Record<string, number>>;
 }
 const EXPECTED_FLOWS: Readonly<Record<string, ExpectedFlows>> = {
-  'apex-recipes': { flows: 1, processes: 0, elements: 3, references: { resolved: 1 }, issues: {} },
-  'coral-cloud': { flows: 10, processes: 0, elements: 85, references: { external: 20, resolved: 31 }, issues: {} },
+  'apex-recipes': { flows: 1, processes: 0, elements: 3, references: { resolved: 2 }, issues: {} },
+  'coral-cloud': { flows: 10, processes: 0, elements: 85, references: { external: 20, resolved: 38 }, issues: {} },
   'nebula-logger': {
     flows: 10,
     processes: 1,
     elements: 42,
-    references: { external: 19, resolved: 19 },
+    references: { external: 19, resolved: 24 },
     issues: {},
   },
   pmm: {
@@ -669,7 +673,7 @@ const EXPECTED_FLOWS: Readonly<Record<string, ExpectedFlows>> = {
     processes: 2,
     elements: 21,
     references: {},
-    issues: { NAME_NOT_READ: 78, PATH_NOT_FOLLOWED: 14 },
+    issues: { NAME_NOT_READ: 82, PATH_NOT_FOLLOWED: 14 },
   },
 };
 

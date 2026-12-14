@@ -569,7 +569,9 @@ with a path, in a formula or in a merge field of a text, and what an action runs
 message, a quick action, an Aura or a Lightning web component and a prompt template (decision record
 [0164](adr/0164-a-flow-action-of-another-kind-refers-to-what-it-runs.md)). The name of a screen action is a resource of
 its flow, which holds what the flow it runs gives back, also by its first 60 characters where it is longer (decision
-record [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)). It reads workflow rules:
+record [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)). A record variable and a
+transform that makes a record refer to the object they declare (decision record
+[0196](adr/0196-a-record-variable-of-a-flow-names-its-object.md)). It reads workflow rules:
 each rule, field update, email alert, outbound message and task of a file of workflow rules is a component that the file
 contains, with the fields in the criteria and the formula of a rule, the actions it starts and the date fields its time
 triggers count from, the field an update writes, also on the parent of the record, the fields in its formula, the fields

@@ -32,7 +32,9 @@
 # field of a record only with the object of the same record (decision record 0171). It keys one more class,
 # `InvoiceColumns`, whose helper `columnsOf` gives back the list of the fields of an invoice, or a whole query of them,
 # as a flag of its call chooses, so that a query that puts the list into a text of its own never reads the whole query
-# as a list of fields (decision record 0173).
+# as a list of fields (decision record 0173). In four flows of Phase 2 it keys the object each of their five record
+# variables declares, which no reader of an older phase read (decision record 0196): no older version holds these five,
+# and the tests of the older versions hold version 5 without them.
 # Everything of version 4 is here, entry for entry, and no file of the project that version 4 keys a reference of has
 # changed. The commit `delete-configuration` of version 4 has two verdicts more here, of the two flows of decision
 # record 0164, which version 5 adds. Of the 14 entries that version 4 marks as a stretch, version 5 takes the mark off
@@ -989,6 +991,9 @@ references:
       - from: "Flow:invoice_after_save#element:recalculate"
         refs:
           - { line: 251, match: Invoice_Recalculate, kind: calls, to: Flow:invoice_recalculate, via: action }
+      - from: "Flow:invoice_after_save#element:lines_to_update"
+        refs:
+          - { line: 277, match: Invoice_Line__c, kind: references, to: CustomObject:invoice_line__c, via: object, note: "The object of the records the variable holds. Added in version 5 (decision record 0196)." }
 
   - file: force-app/main/default/flows/Invoice_Before_Save.flow-meta.xml
     phase: 2
@@ -1118,6 +1123,9 @@ references:
       - from: "Flow:invoice_recalculate#element:save_invoice"
         refs:
           - { line: 272, match: invoice, kind: references, to: CustomObject:invoice__c, via: record, op: update }
+      - from: "Flow:invoice_recalculate#element:invoice"
+        refs:
+          - { line: 288, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, note: "The object of the records the variable holds. Added in version 5 (decision record 0196)." }
 
   - file: force-app/main/default/flows/Invoice_Review_Screen.flow-meta.xml
     phase: 2
@@ -1189,6 +1197,9 @@ references:
           - { line: 313, match: Name, kind: reads, to: CustomField:invoice__c.name, via: merge-field }
           - { line: 313, match: Amount__c, kind: reads, to: CustomField:invoice__c.amount__c, via: merge-field }
           - { line: 313, match: Overdue_Notice, kind: references, to: CustomLabel:overdue_notice, via: merge-field }
+      - from: "Flow:invoice_review_screen#element:varinvoice"
+        refs:
+          - { line: 328, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, note: "The object of the records the variable holds. Added in version 5 (decision record 0196)." }
 
   - file: force-app/main/default/flows/Invoice_Sent_Process.flow-meta.xml
     phase: 2
@@ -1205,6 +1216,12 @@ references:
         refs:
           - { line: 144, match: Sub_Status__c, kind: writes, to: CustomField:invoice__c.sub_status__c, via: assignment }
           - { line: 149, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, op: update }
+      - from: "Flow:invoice_sent_process#element:myvariable_current"
+        refs:
+          - { line: 159, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, note: "The object of the records the variable holds. Added in version 5 (decision record 0196)." }
+      - from: "Flow:invoice_sent_process#element:myvariable_old"
+        refs:
+          - { line: 167, match: Invoice__c, kind: references, to: CustomObject:invoice__c, via: object, note: "The object of the records the variable holds. Added in version 5 (decision record 0196)." }
 
   # ------------------------------------------------------------------ Phase 3: Apex
   - file: force-app/main/default/classes/InvoiceConstants.cls

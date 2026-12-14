@@ -731,7 +731,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           : one;
       expect(folder.references.filter((one) => checked(one) !== one)).toHaveLength(13);
       expect(org.references.map(withoutPlace).sort()).toEqual(folder.references.map(checked).map(withoutPlace).sort());
-      expect(org.references).toHaveLength(1030);
+      expect(org.references).toHaveLength(1035);
       // The classes and triggers among them: 39 with 169 members, and 603 references of them, which the answer key
       // holds, none of them a stretch since decision record 0180 (`extraction-apex-resolver.test.ts`), and one the
       // named credential of a callout (`extraction-credentials.test.ts`). Six are tests, and the store keeps the mark:
@@ -751,11 +751,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         'ApexClass:invoiceservicetest#method:setup()',
       ]);
       expect(tests(folder.components)).toEqual(tests(org.components));
-      // The flows among them: 10 flows with 66 elements, and the 139 references the answer key holds: 136 of Phase 2,
-      // and the two invocable methods and the one variable of Apex actions (decision record 0102).
+      // The flows among them: 10 flows with 66 elements, and the 144 references the answer key holds: 141 of Phase 2,
+      // 5 of them the objects of record variables (decision record 0196), and the two invocable methods and the one
+      // variable of Apex actions (decision record 0102).
       const ofFlow = (one: { key?: string; from?: string }): boolean => (one.key ?? one.from ?? '').startsWith('Flow:');
       expect(org.components.filter(ofFlow)).toHaveLength(76);
-      expect(org.references.filter(ofFlow)).toHaveLength(139);
+      expect(org.references.filter(ofFlow)).toHaveLength(144);
       // Every reference has its place in a file of its own snapshot.
       const orgFiles = new Set(stored(dir, 1));
       const folderFiles = new Set(stored(dir, 2));
@@ -799,7 +800,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       // application, with the page it assigns, the object of that page and its tab (decision record 0160).
       const xml = { failedFiles: 0, references: 166, unresolved: 0, pathsNotFollowed: 0, texts: null };
       // The formulas of 35 fields and rules, of 7 elements of flows, of 2 workflow rules and 2 field updates and of
-      // the quick action: 82 names, 19, 12 and 1. Of the 139 references of flows, the other 120 are of the reader
+      // the quick action: 82 names, 19, 12 and 1. Of the 144 references of flows, the other 125 are of the reader
       // of flows. One path of a flow is not followed.
       const formula = {
         components: 47,
@@ -809,7 +810,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         pathsNotFollowed: 0,
         texts: null,
       };
-      const flow = { components: 76, failedFiles: 0, references: 120, unresolved: 0, pathsNotFollowed: 1, texts: null };
+      const flow = { components: 76, failedFiles: 0, references: 125, unresolved: 0, pathsNotFollowed: 1, texts: null };
       // Of Apex, 157 references of declarations and types, 323 of fields, tokens, DML, queries and searches, 49 of
       // calls, 73 of names in texts and the named credential of a callout. The 8 places that the key calls unknown
       // are not followed: a write by DML of a list of `SObject`, and 7 texts the code does not know. Of the names in
@@ -831,7 +832,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         engineVersion: fromOrg.snapshot.engineVersion,
         analysedAt: expect.stringMatching(UTC) as string,
         components: 421,
-        references: 1030,
+        references: 1035,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 112, ...xml },
@@ -844,7 +845,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       });
       expect(fromFolder.analysis).toMatchObject({
         components: 411,
-        references: 1030,
+        references: 1035,
         complete: true,
         origins: [
           { origin: 'parser:xml', components: 110, ...xml },

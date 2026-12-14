@@ -420,7 +420,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `resourcesOf` says what each resource holds: a record of an object, something that holds no record, or something of
   which that is not known, and then a path from it is not followed and a warning says so, unless only `Id` stands after
   it, which gives no reference anyway (decision record 0082). An element of a kind the reader does not know is kept,
-  with a warning and its names as `probable`. A text that a condition compares `RecordType.DeveloperName` of a record
+  with a warning and its names as `probable`. A record variable and a transform that makes a record refer to the object
+  they declare (decision record 0196). A text that a condition compares `RecordType.DeveloperName` of a record
   with names the record type, also behind a relationship that says the kind of record it is taken as, such as
   `What:Account` (decision record 0158). The analysis has a row of its own for flows (`parser:flow`). A row of the
   Dependency API from a flow is compared where it is from the version the snapshot holds, and counted otherwise
@@ -827,8 +828,9 @@ Run `pnpm run check` before every push.
   to 2 is the same, every later version says about a file of fields or rules what version 1 says, versions 3 to 5 say
   about the files of Phase 2 what version 2 says, versions 4 and 5 say about every file of version 3 what version 3
   says, and version 5 says about every file and every commit of version 4 what version 4 says, but that it takes the
-  mark `stretch` off an entry the analysis finds (decision record 0180). The test fails when they differ: change such
-  an entry in every file that has it.
+  mark `stretch` off an entry the analysis finds (decision record 0180). Each comparison with version 5 leaves out the
+  references to the objects of record variables that version 5 adds to files of Phase 2 (decision record 0196). The
+  test fails when they differ: change such an entry in every file that has it.
 - The history of commits over the project, `fixtures/history/`, belongs to key v5 as well: its `changes` say what
   each commit changes, with the members a changed class loses (`removed`), and the verdicts of a commit follow from
   the references of the key, and for such a member from the second commit too, with the verdict of the change alone
