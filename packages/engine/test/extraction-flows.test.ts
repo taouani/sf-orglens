@@ -1070,6 +1070,93 @@ describe('small flows that are written here', () => {
     ]);
   });
 
+  it('read the rows a data table of a screen gives back as records of the object of its type', () => {
+    /** A field of a screen that shows the component `component`, whose generic type `T` stands for `object`. */
+    const table = (name: string, component: string, object?: string): string[] => [
+      '<fields>',
+      `    <name>${name}</name>`,
+      ...(object === undefined
+        ? []
+        : [
+            '    <dataTypeMappings>',
+            '        <typeName>T</typeName>',
+            `        <typeValue>${object}</typeValue>`,
+            '    </dataTypeMappings>',
+          ]),
+      `    <extensionName>${component}</extensionName>`,
+      '    <fieldType>ComponentInstance</fieldType>',
+      '    <storeOutputAutomatically>true</storeOutputAutomatically>',
+      '</fields>',
+    ];
+    const analysis = analysed([
+      ACTIVE,
+      ...ON_INVOICE,
+      ...group(
+        'screens',
+        'Beacon',
+        ...table('Lantern', 'flowruntime:datatable', 'Invoice_Line__c'),
+        ...table('Wick', 'flowruntime:datatable'),
+        ...table('Taper', 'c:picker', 'Invoice_Line__c'),
+        '<fieldText>{!Lantern.firstSelectedRow.Quantity__c}</fieldText>',
+      ),
+      ...group(
+        'decisions',
+        'Keeper',
+        '<rules>',
+        '    <name>Tender</name>',
+        ...condition('Lantern.firstSelectedRow.Invoice__r.Amount__c'),
+        ...condition('Lantern.selectedRows'),
+        ...condition('Lantern.outputEditedRows.Quantity__c'),
+        ...condition('Wick.firstSelectedRow.Quantity__c'),
+        ...condition('Taper.firstSelectedRow.Quantity__c'),
+        '</rules>',
+      ),
+      ...group('loops', 'Spark', '<collectionReference>Lantern.selectedRows</collectionReference>'),
+      ...group(
+        'decisions',
+        'Tinder',
+        '<rules>',
+        '    <name>Glow</name>',
+        ...condition('Spark.Quantity__c'),
+        '</rules>',
+      ),
+      ...group(
+        'recordUpdates',
+        'Candle',
+        '<inputReference>Lantern.firstSelectedRow</inputReference>',
+        '<inputAssignments>',
+        '    <field>Quantity__c</field>',
+        '</inputAssignments>',
+      ),
+    ]);
+    // The type of a table names its object, as it did before (decision record 0082), and the first row a user selected
+    // is a record of it, in a text as in a condition. So is each of the rows a loop goes over, and the record an update
+    // writes (decision record 0197).
+    expect(from(analysis, 'beacon')).toEqual([
+      '14:28 references CustomObject:invoice_line__c [Invoice_Line__c] object confirmed',
+      '30:28 references CustomObject:invoice_line__c [Invoice_Line__c] object confirmed',
+      '36:47 reads CustomField:invoice_line__c.quantity__c [Quantity__c] merge-field confirmed',
+    ]);
+    expect(from(analysis, 'keeper')).toEqual([
+      '43:58 reads CustomField:invoice_line__c.invoice__c [Invoice__r] path confirmed',
+      '43:69 reads CustomField:invoice__c.amount__c [Amount__c] path confirmed',
+    ]);
+    expect(from(analysis, 'tinder')).toEqual([
+      '68:39 reads CustomField:invoice_line__c.quantity__c [Quantity__c] path confirmed',
+    ]);
+    expect(from(analysis, 'candle')).toEqual([
+      '74:33 references CustomObject:invoice_line__c [firstSelectedRow] record update confirmed',
+      '76:20 writes CustomField:invoice_line__c.quantity__c [Quantity__c] assignment confirmed',
+    ]);
+    // An output that is not known to hold records, a table that gives its type no object and a component of the
+    // project, whose outputs its own file declares, are of no known object, as before.
+    expect(messages(analysis)).toEqual([
+      `${FILE}, line 49: it is not known which object "Lantern" holds, so "outputEditedRows.Quantity__c" after it was not followed.`,
+      `${FILE}, line 52: it is not known which object "Wick" holds, so "firstSelectedRow.Quantity__c" after it was not followed.`,
+      `${FILE}, line 55: it is not known which object "Taper" holds, so "firstSelectedRow.Quantity__c" after it was not followed.`,
+    ]);
+  });
+
   it('leave alone what names no field: an outcome, the next element, and a value that is no name', () => {
     const analysis = analysed([
       ACTIVE,

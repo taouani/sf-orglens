@@ -227,6 +227,21 @@ const OPENS = '{!';
  */
 const SCREEN_ACTION_CUT = 60;
 
+/**
+ * The outputs of a component of a screen of Salesforce that give back records of the object its generic type stands
+ * for: by the folded name of the component, the folded names of the outputs with the name of their type. The data
+ * table gives back the first row and the rows a user selected (decision record 0197).
+ */
+const GENERIC_OUTPUTS: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
+  [
+    'flowruntime:datatable',
+    new Map([
+      ['firstselectedrow', 'T'],
+      ['selectedrows', 'T'],
+    ]),
+  ],
+]);
+
 const HOLDS_NOTHING: MergeStart = { object: null };
 const SOME_RECORD: MergeStart = { object: null, notKnown: 'record' };
 const OUTPUTS: MergeStart = { object: null, notKnown: 'outputs' };
@@ -258,7 +273,8 @@ function outputObjects(element: XmlElement): Map<string, string> {
  * object it declares. A lookup holds what it reads. A loop holds one of the list it goes over, and so does a
  * step that filters or sorts a list. A step that makes records of another object out of a list holds those.
  * What an action, a screen action or a subflow gives back is of no known object, and neither is what a stage of an
- * orchestration, a step of it, a lookup of data or a filter of a list of the newer kinds holds.
+ * orchestration, a step of it, a lookup of data or a filter of a list of the newer kinds holds. The rows a data table
+ * of a screen gives back are records of the object of its type (decision record 0197).
  */
 function resourcesOf(root: XmlElement): StartOf {
   const resources = new Map<string, () => MergeStart>();
@@ -277,6 +293,12 @@ function resourcesOf(root: XmlElement): StartOf {
     if (list === null || resolving.has(fold(list))) return SOME_RECORD;
     resolving.add(fold(list));
     try {
+      const [head = '', output, ...beyond] = list.split('.');
+      if (output !== undefined) {
+        // A list that a component of a screen gives back, of the object of its generic type (decision record 0197).
+        const held = beyond.length === 0 ? resources.get(fold(head))?.().holds?.get(fold(output)) : undefined;
+        return held === undefined ? SOME_RECORD : { object: held };
+      }
       return resources.get(fold(list))?.() ?? SOME_RECORD;
     } finally {
       resolving.delete(fold(list));
@@ -297,13 +319,33 @@ function resourcesOf(root: XmlElement): StartOf {
     }
   };
 
+  /**
+   * A component of a screen gives values back under names of its own, and a plain field holds what was typed. An
+   * output of a component of Salesforce whose type is generic holds records of the object the field gives its type
+   * (`dataTypeMappings`, decision record 0197).
+   */
+  const ofComponent = (field: XmlElement): MergeStart => {
+    const component = textOf(childOf(field, 'extensionName'));
+    if (component === null) return HOLDS_NOTHING;
+    const outputs = GENERIC_OUTPUTS.get(fold(component));
+    if (outputs === undefined) return OUTPUTS;
+    const types = new Map<string, string>();
+    for (const mapping of childrenOf(field, 'dataTypeMappings')) {
+      const type = textOf(childOf(mapping, 'typeName'));
+      const object = textOf(childOf(mapping, 'typeValue'));
+      if (type !== null && object !== null && NAME.test(object) && !types.has(type)) types.set(type, object);
+    }
+    const holds = new Map<string, string>();
+    for (const [output, type] of outputs) {
+      const object = types.get(type);
+      if (object !== undefined) holds.set(output, object);
+    }
+    return holds.size === 0 ? OUTPUTS : { ...OUTPUTS, holds };
+  };
+
   const ofFields = (screen: XmlElement): void => {
     for (const field of childrenOf(screen, 'fields')) {
-      // A component of a screen gives values back under names of its own. A plain field holds what was typed.
-      set(
-        textOf(childOf(field, 'name')),
-        fixed(textOf(childOf(field, 'extensionName')) === null ? HOLDS_NOTHING : OUTPUTS),
-      );
+      set(textOf(childOf(field, 'name')), fixed(ofComponent(field)));
       ofFields(field);
     }
   };
@@ -546,6 +588,13 @@ class Reader {
         ...more,
       });
       return { action, after, variable, through };
+    }
+    const held = variable === undefined ? undefined : start.holds?.get(fold(variable.name));
+    if (held !== undefined) {
+      // A record that a component of a screen gives back, of the object of its generic type (decision record 0197).
+      const at = rest.at(-1) ?? first;
+      sink.references.push({ form: 'record', start: held, names: through, at, via: 'record', op, ...more });
+      return { start: held, through };
     }
     if (start.object === null) {
       // Something that holds no record cannot be written as one. Of anything else, the object is not known.

@@ -571,7 +571,9 @@ message, a quick action, an Aura or a Lightning web component and a prompt templ
 its flow, which holds what the flow it runs gives back, also by its first 60 characters where it is longer (decision
 record [0166](adr/0166-a-screen-action-the-object-name-and-the-icon-of-a-quick-action.md)). A record variable and a
 transform that makes a record refer to the object they declare (decision record
-[0196](adr/0196-a-record-variable-of-a-flow-names-its-object.md)). It reads workflow rules:
+[0196](adr/0196-a-record-variable-of-a-flow-names-its-object.md)), and the rows a user selected in a data table of a
+screen are records of the object of its type (decision record
+[0197](adr/0197-the-rows-a-data-table-of-a-screen-gives-back.md)). It reads workflow rules:
 each rule, field update, email alert, outbound message and task of a file of workflow rules is a component that the file
 contains, with the fields in the criteria and the formula of a rule, the actions it starts and the date fields its time
 triggers count from, the field an update writes, also on the parent of the record, the fields in its formula, the fields

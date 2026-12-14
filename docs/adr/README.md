@@ -209,6 +209,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0194](0194-a-style-sheet-of-a-lightning-web-component-imports-another.md)          | A style sheet of a Lightning web component imports another                                                               | Accepted                                                               |            |
 | [0195](0195-an-aura-component-names-static-resources-and-what-its-design-names.md)  | An Aura component names static resources, and its design a class and objects                                             | Accepted                                                               |            |
 | [0196](0196-a-record-variable-of-a-flow-names-its-object.md)                        | A record variable of a flow names its object                                                                             | Accepted                                                               |            |
+| [0197](0197-the-rows-a-data-table-of-a-screen-gives-back.md)                        | The rows a data table of a screen gives back are records of the object of its type                                       | Accepted                                                               |            |
 
 ## Writing a record
 
