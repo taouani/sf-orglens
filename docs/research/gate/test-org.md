@@ -770,3 +770,18 @@ without its prefix: that the 7 files are theirs is `[my reading]`. Record
 [0189](../../adr/0189-a-hidden-file-of-a-lightning-component-is-not-read.md) reads no file of such a component that
 holds only `(hidden)`, with the warning `CODE_HIDDEN`, and the step counts the files of that warning. The next run of
 the step `read` shows whether the 7 errors are gone, and how many files of the 7 components hold `(hidden)`.
+
+**Run 78** `[run 78]`. It ran the step `read` on 14 December 2026 at 09:43 UTC, at the commit of pull request 260
+(`38c860e`), which holds record 0189. The analysis of the test org had no error `XML_MALFORMED`, and 7 warnings
+`CODE_HIDDEN` in their place, about 18 files: the step writes "about" of every code, and this count is exact
+(`details.count`). The log gives no type of the 7 components. The folders `aura` and `pages` of the snapshot hold 7 and
+4 files, as many as the fixture project has there, and the snapshot holds every file of the project, and the org holds 7
+Lightning web components that are not of the project, so the 7 are those `[my reading]`. A component has one file of
+metadata, so at least 11 of the 18 files are of their JavaScript or their templates, exactly 11 where the 7 files of run
+77 are among them `[my reading]`. The log does not say which, nor whether any file of the JavaScript or the markup of a
+component was read. The folder `lwc` holds 30 files, 6 of them of the fixture project, so the 7 components have 24 files
+`[my reading]`, of which a reader reads at most those of JavaScript, markup and metadata. The step no longer says that
+the comparison is not complete because of the analysis, only because the snapshot is partial. Every number that the
+paragraphs *The snapshot*, *The cross-check* and *What moved* give for run 77 is the same in run 78, among them the 0
+pairs the cross-check missed, but the time of the snapshot, 282.4 seconds. The log counts 49 observations, as in run 77:
+7 warnings took the place of 7 errors.
