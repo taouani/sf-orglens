@@ -15,6 +15,7 @@ import type { CoverageReport } from '../src/api/snapshot.ts';
 import { openWorkspace } from '../src/api/workspace.ts';
 import type { OrgSource } from '../src/core/config/config.ts';
 import { DEPENDENCY_OBJECT, EVERY_VERSION_OBJECT, FLOW_VERSION_OBJECT } from '../src/sources/dependency-api.ts';
+import { REFERENCE_CODES } from '../src/store/analysis.ts';
 import { readDependencyRows, writeDependencies } from '../src/store/dependencies.ts';
 import { openStore } from '../src/store/open.ts';
 import { addIssue } from '../src/store/snapshots.ts';
@@ -371,7 +372,12 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       // The rows are kept as Salesforce wrote them, and none of them became a reference.
       expect(count(dir, 'SELECT count(*) AS n FROM snapshot_dependency')).toBe(rows);
-      expect(count(dir, `SELECT count(*) AS n FROM reference WHERE origin = 'dependency-api'`)).toBe(0);
+      // The store keeps the origin as a number: every reference is of a parser of the engine.
+      const parsers = Object.entries(REFERENCE_CODES.origin)
+        .filter(([name]) => name.startsWith('parser:'))
+        .map(([, code]) => code);
+      expect(count(dir, 'SELECT count(*) AS n FROM reference')).toBeGreaterThan(0);
+      expect(count(dir, `SELECT count(*) AS n FROM reference WHERE origin NOT IN (${parsers.join(', ')})`)).toBe(0);
       // The coverage of the snapshot says the same later.
       expect(await workspace.coverage('prod')).toEqual(report);
     });
