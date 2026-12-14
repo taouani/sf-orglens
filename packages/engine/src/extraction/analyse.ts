@@ -75,7 +75,7 @@ import { readQuickAction } from './quick-actions.ts';
 import { resolveReferences, type Unread } from './raw-references.ts';
 import { readReportType } from './report-types.ts';
 import { textOf } from './values.ts';
-import { readPage, resolvePage, type PageFileReading } from './visualforce.ts';
+import { readComponent, readPage, resolvePage, type PageFileReading } from './visualforce.ts';
 import { readWorkflow, readWorkflowPart, WORKFLOW_PARTS } from './workflows.ts';
 import {
   childOf,
@@ -141,7 +141,7 @@ const APEX_KINDS: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
  * The types whose files are markup and JavaScript, each with what a message calls a component of it, its files of markup
  * and the readers of the two, and the reader of the file of metadata of a Lightning web component. The markup of an Aura
  * component is the file of a component, an application, an event or an interface, and the file of its design. A
- * Visualforce page is one file of markup, and holds no file of JavaScript.
+ * Visualforce page and a Visualforce component are one file of markup each, and hold no file of JavaScript.
  */
 const MARKUP_READERS = {
   LightningComponentBundle: {
@@ -161,6 +161,15 @@ const MARKUP_READERS = {
     meta: null,
   },
   ApexPage: { what: 'Visualforce page', files: /\.page$/, read: readPage, script: null, style: null, meta: null },
+  // A Visualforce component is read as a page is, from its first element (decision record 0198).
+  ApexComponent: {
+    what: 'Visualforce component',
+    files: /\.component$/,
+    read: readComponent,
+    script: null,
+    style: null,
+    meta: null,
+  },
 } as const;
 
 /** Whether a type is one whose files are markup and JavaScript. */
@@ -812,12 +821,13 @@ export function analyseSource(
   };
 
   /**
-   * What the JavaScript and the markup of a Lightning component name, and the markup of a Visualforce page: the
-   * modules and the templates of a Lightning web component, the markup and the JavaScript of an Aura component, and
-   * the file of a page. A file of the tests of a Lightning web component, below a folder `__tests__` of the bundle,
-   * is not part of the component in the org, and is not read. A file it would read that holds only `(hidden)`, as
-   * Salesforce hands out the files of a Lightning web component of a managed package, is not read either, and one
-   * warning of the component says so (decision record 0189).
+   * What the JavaScript and the markup of a Lightning component name, and the markup of a Visualforce page or
+   * component: the modules and the templates of a Lightning web component, the markup and the JavaScript of an Aura
+   * component, and the file of a page or of a Visualforce component (decision record 0198). A file of the tests of a
+   * Lightning web component, below a folder `__tests__` of the bundle, is not part of the component in the org, and is
+   * not read. A file it would read that holds only `(hidden)`, as Salesforce hands out the files of a Lightning web
+   * component of a managed package, is not read either, and one warning of the component says so (decision record
+   * 0189).
    */
   const bundleReadings = (
     key: ComponentKey,

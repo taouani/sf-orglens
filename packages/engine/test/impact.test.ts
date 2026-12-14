@@ -68,7 +68,7 @@ const outline = (report: ImpactReport): (readonly [string, number, string])[] =>
  * 0101), with the number of components of each and whether it is read in part.
  */
 const NOT_ANALYSED: readonly (readonly [string, number, boolean])[] = [
-  ['ApexComponent', 1, false],
+  ['ApexComponent', 1, true],
   ['ApexPage', 2, true],
   ['AuraDefinitionBundle', 2, true],
   ['CustomLabel', 1, false],
@@ -1189,6 +1189,71 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const ends = await plain.impact('work', 'Payment__c.Invoice__c', { outgoing: true });
       expect(outline(ends)).toEqual([['CustomObject:invoice__c', 1, 'confirmed']]);
       expect(ends).toMatchObject({ complete: true, mayMiss: false, notCovered: NOTHING });
+    });
+
+    it('goes from a class to the Visualforce component it controls and on to the email template that holds it', async () => {
+      // A Visualforce component refers to its controller, as a page does, and a Visualforce email template to the
+      // component it holds as a tag (decision records 0163 and 0198). So an answer about the class holds both.
+      const root = temp.next();
+      const main = join(root, 'force-app', 'main', 'default');
+      for (const folder of ['classes', 'components', join('email', 'Billing')]) {
+        mkdirSync(join(main, folder), { recursive: true });
+      }
+      writeFileSync(join(root, 'orglens.toml'), 'schema_version = 1\n[sources.work]\nkind = "git"\n');
+      writeFileSync(join(root, 'sfdx-project.json'), '{ "packageDirectories": [{ "path": "force-app" }] }\n');
+      writeFileSync(
+        join(main, 'classes', 'Keeper.cls'),
+        'public class Keeper {\n    public String glow { get; set; }\n}\n',
+      );
+      writeFileSync(
+        join(main, 'classes', 'Keeper.cls-meta.xml'),
+        xml('ApexClass', '    <apiVersion>65.0</apiVersion>\n    <status>Active</status>\n'),
+      );
+      writeFileSync(
+        join(main, 'components', 'Lamp.component'),
+        '<apex:component controller="Keeper" access="global">\n    <p>{!glow}</p>\n</apex:component>\n',
+      );
+      writeFileSync(
+        join(main, 'components', 'Lamp.component-meta.xml'),
+        xml('ApexComponent', '    <apiVersion>65.0</apiVersion>\n    <label>Lamp</label>\n'),
+      );
+      writeFileSync(
+        join(main, 'email', 'Billing.emailFolder-meta.xml'),
+        xml('EmailFolder', '    <accessType>Public</accessType>\n    <name>Billing</name>\n'),
+      );
+      writeFileSync(
+        join(main, 'email', 'Billing', 'Lamp_Note.email'),
+        '<messaging:emailTemplate subject="A note" recipientType="Contact">\n    <messaging:htmlEmailBody>\n        <c:Lamp/>\n    </messaging:htmlEmailBody>\n</messaging:emailTemplate>\n',
+      );
+      writeFileSync(
+        join(main, 'email', 'Billing', 'Lamp_Note.email-meta.xml'),
+        xml(
+          'EmailTemplate',
+          '    <apiVersion>65.0</apiVersion>\n    <available>true</available>\n    <encodingKey>UTF-8</encodingKey>\n    <name>Lamp Note</name>\n    <subject>A note</subject>\n    <type>visualforce</type>\n',
+        ),
+      );
+      const workspace = await openWorkspace({ root, env });
+      await workspace.snapshot('work');
+      const keeper = await workspace.impact('work', 'Keeper');
+      expect(outline(keeper)).toEqual([
+        ['ApexComponent:lamp', 1, 'confirmed'],
+        ['EmailTemplate:billing/lamp_note', 2, 'confirmed'],
+      ]);
+      expect(keeper.results.map((result) => [result.reference.from, result.reference.to])).toEqual([
+        ['ApexComponent:lamp', 'ApexClass:keeper'],
+        ['EmailTemplate:billing/lamp_note', 'ApexComponent:lamp'],
+      ]);
+      // The other way round, from the template through the component to the class, beside the object of the recipient.
+      // What is not read of the component can name a class, so the answer names the type as read in part.
+      const note = await workspace.impact('work', 'Billing/Lamp_Note', { outgoing: true });
+      expect(outline(note)).toEqual([
+        ['ApexComponent:lamp', 1, 'confirmed'],
+        ['CustomObject:contact', 1, 'confirmed'],
+        ['ApexClass:keeper', 2, 'confirmed'],
+      ]);
+      expect(note.notCovered.notAnalysed).toContainEqual(
+        expect.objectContaining({ type: 'ApexComponent', readInPart: true }),
+      );
     });
 
     it('goes from an external credential to its named credential and to the method that calls through it', async () => {

@@ -108,7 +108,7 @@ describe('the table of what a type can name', () => {
 
   it('has a line of what is not read for each type an analysis reads in part, and for no other', () => {
     const registry = new RegistryAccess();
-    expect(READ_IN_PART).toEqual(['ApexPage', 'AuraDefinitionBundle', 'LightningComponentBundle']);
+    expect(READ_IN_PART).toEqual(['ApexComponent', 'ApexPage', 'AuraDefinitionBundle', 'LightningComponentBundle']);
     expect([...WHAT_IS_NOT_READ_CAN_NAME.keys()].sort(byCodeUnit)).toEqual(READ_IN_PART);
     for (const [type, line] of WHAT_IS_NOT_READ_CAN_NAME) {
       for (const named of line.names) expect(registry.getTypeByName(named).name).toBe(named);

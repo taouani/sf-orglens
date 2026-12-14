@@ -739,6 +739,7 @@ function crossCheckLines(report: CoverageReport): string[] {
   }
   const missed = comparison.missed.length;
   const notRead = comparison.notRead.length;
+  const throughComponent = comparison.throughComponent.length;
   const noMetadata = comparison.noMetadata.length;
   const throughLookup = comparison.throughLookup.length;
   const byApplication = comparison.byApplication.length;
@@ -765,6 +766,9 @@ function crossCheckLines(report: CoverageReport): string[] {
   const besides = [
     `missed ${String(missed)}`,
     ...(notRead > 0 ? [`does not read ${String(notRead)}`] : []),
+    ...(throughComponent > 0
+      ? [`has ${String(throughComponent)} from an email template through a Visualforce component it holds`]
+      : []),
     ...(noMetadata > 0
       ? [`gives nothing on purpose for ${String(noMetadata)} to an object that holds no metadata`]
       : []),
@@ -809,8 +813,14 @@ function crossCheckLines(report: CoverageReport): string[] {
     ...pairLines(
       comparison.notRead,
       notRead === 1
-        ? 'Salesforce reports this reference, which an expression of a Visualforce page or an Aura component names. This version does not read such an expression, and it is no error:'
-        : 'Salesforce reports these references, which expressions of Visualforce pages or Aura components name. This version does not read such expressions, and they are no error:',
+        ? 'Salesforce reports this reference, which an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds. This version does not read such an expression, and it is no error:'
+        : 'Salesforce reports these references, which expressions of Visualforce pages, Visualforce components or Aura components name, or of Visualforce components that email templates hold. This version does not read such expressions, and they are no error:',
+    ),
+    ...pairLines(
+      comparison.throughComponent,
+      throughComponent === 1
+        ? 'Salesforce reports this reference from an email template to what a Visualforce component it holds refers to, or to what a class the component names refers to. The analysis has the references from the template to the component and from the component on, and it is no error:'
+        : 'Salesforce reports these references from email templates to what Visualforce components they hold refer to, or to what classes the components name refer to. The analysis has the references from the templates to the components and from the components on, and they are no error:',
     ),
     ...pairLines(
       comparison.noMetadata,
@@ -1282,6 +1292,7 @@ const place = (step: { readonly file: string | null; readonly line: number | nul
 
 /** What is not read of each type an answer reads in part, as the line below the table of an answer says it. */
 const NOT_READ: ReadonlyMap<string, string> = new Map([
+  ['ApexComponent', 'Of a Visualforce component, the merge fields and every element after the first are not read.'],
   ['ApexPage', 'Of a Visualforce page, the merge fields and every element after the first are not read.'],
   [
     'AuraDefinitionBundle',

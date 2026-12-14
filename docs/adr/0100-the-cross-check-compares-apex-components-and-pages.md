@@ -5,6 +5,7 @@
 - Decisions: none (builds the cross-check of part C of work package 7 of the Phase 3 plan and the answer of the
   maintainer to pass mark 3 on 2026-11-26, with the choices the author made in it, which the maintainer can strike)
 - Changed by: [0101](0101-the-answers-read-apex-and-components-and-pages-in-part.md), in points 1, 7 and 9: the list of the types read in part is stored and takes the place of `compared`, a pair missed is a warning only from a Lightning web component, an Aura component or a page, and a pair taken out of a class of the mock org is an error
+- Changed by: [0198](0198-a-visualforce-component-is-read-as-a-page.md), in point 1, as a choice of its author: a row from a Visualforce component is compared, a pair from one to a field or an object is counted in `notRead`, and a pair from an email template through a component it holds in `throughComponent`
 
 ## Context
 

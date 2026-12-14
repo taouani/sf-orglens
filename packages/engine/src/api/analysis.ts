@@ -398,6 +398,7 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
   const {
     missed,
     notRead,
+    throughComponent,
     noMetadata,
     throughLookup,
     byApplication,
@@ -432,6 +433,9 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
   // 0193).
   if (polymorphic !== undefined && !isPairs(polymorphic)) return null;
   if (recordPage !== undefined && !isPairs(recordPage)) return null;
+  // One stored before the pairs of an email template through a Visualforce component it holds were counted apart has no
+  // `throughComponent`, and counted them in `missed`, as it is shown (decision record 0198).
+  if (throughComponent !== undefined && !isPairs(throughComponent)) return null;
   const isTally = (value: unknown, name: 'type' | 'reason', count: 'rows' | 'pairs'): boolean =>
     Array.isArray(value) &&
     value.every((one: unknown) => {
@@ -456,6 +460,7 @@ function storedComparison(stored: Readonly<Record<string, JsonValue>> | null): C
     coveredByPart: count('coveredByPart'),
     missed: pairs(missed),
     notRead: pairs(notRead),
+    throughComponent: throughComponent === undefined ? [] : pairs(throughComponent),
     noMetadata: noMetadata === undefined ? [] : pairs(noMetadata),
     throughLookup: throughLookup === undefined ? [] : pairs(throughLookup),
     byApplication: byApplication === undefined ? [] : pairs(byApplication),

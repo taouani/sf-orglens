@@ -278,6 +278,9 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
             { from: 'ApexClass:invoicetriggerhandler', to: 'CustomObject:aggregateresult' },
             { from: 'ApexClass:parsertorture', to: 'CustomObject:aggregateresult' },
           ],
+          // The Visualforce component of the fixture project names no controller, and the template that holds it names
+          // what the mock org reports of it (decision record 0198).
+          throughComponent: [],
           // The mock org does not report the object a lookup of a flow leads to: whether the test org reports it is
           // measured by "Live org" first (decision record 0159).
           throughLookup: [],
@@ -1173,6 +1176,32 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
         await workspace.analyse('prod');
       }
+    });
+
+    // A version before decision record 0198 counted a pair from an email template through a Visualforce component it
+    // holds in `missed`, and stored no `throughComponent`. Its comparison is shown with that list empty.
+    it('shows a comparison an earlier version stored without the pairs through a component, with none', async () => {
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.throughComponent).toEqual([]);
+      const store = openStore({ path: databaseOf(dir), driver });
+      try {
+        store.run(`UPDATE snapshot_analysis SET cross_check = json_remove(cross_check, '$.throughComponent')`);
+      } finally {
+        store.close();
+      }
+      const workspace = await openWorkspace({ root: dir, env });
+      expect((await workspace.coverage('prod')).crossCheck).toEqual(report.crossCheck);
+      // A list that is not one is not shown.
+      const broken = openStore({ path: databaseOf(dir), driver });
+      try {
+        broken.run(`UPDATE snapshot_analysis SET cross_check = json_set(cross_check, '$.throughComponent', 1)`);
+      } finally {
+        broken.close();
+      }
+      expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
     });
 
     it('takes the snapshot of an org without the Dependency API all the same, and says that nothing was compared', async () => {

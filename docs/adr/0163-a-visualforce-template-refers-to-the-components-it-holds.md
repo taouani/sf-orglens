@@ -4,6 +4,7 @@
 - Date: 2026-12-10
 - Decisions: none (a known gap that work package 2 of the plan of the correctness gate reads, with the choices the
   author made in it, which the maintainer can strike)
+- Changed by: [0198](0198-a-visualforce-component-is-read-as-a-page.md), in point 4, as a choice of its author: `ApexComponent` is read in part and of the logic tier, and the answers of the fixture project list it among the types read in part
 
 ## Context
 

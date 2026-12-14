@@ -2217,7 +2217,8 @@ export function crossCheckLines(
   log.say(
     `Rows compared: ${String(comparison.rowsCompared)}, which are ${plural(comparison.pairs, 'pair', 'pairs')} of components. ` +
       `The analysis has ${String(comparison.agreed)} of them, has ${String(comparison.coveredByPart)} as a reference to a part of the object Salesforce names, ` +
-      `does not read ${String(comparison.notRead.length)} that an expression of a Visualforce page or an Aura component names, ` +
+      `does not read ${String(comparison.notRead.length)} that an expression of a Visualforce page, a Visualforce component or an Aura component names, or of a Visualforce component that an email template holds, ` +
+      `has ${String(comparison.throughComponent.length)} from an email template through a Visualforce component it holds, ` +
       `gives nothing on purpose for ${String(comparison.noMetadata.length)} to a type of Apex that holds no metadata, ` +
       `has ${String(comparison.throughLookup.length)} from a flow through a lookup field that leads to the object, ` +
       `has ${String(comparison.byApplication.length)} from an object to a page through an application that assigns it, ` +
@@ -2248,6 +2249,8 @@ export function crossCheckLines(
     }
   };
   list(comparison.notRead, 'not read');
+  // A pair from an email template to what a Visualforce component it holds refers to (decision record 0198).
+  list(comparison.throughComponent, 'through a component');
   // A pair to a type of Apex that holds no metadata, such as the rows of a query with an aggregate function, ends at a
   // name of the short list of the engine, not at a component the org holds (decision record 0110). The step names the
   // component of the project it is from, and not the type.

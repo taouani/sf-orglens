@@ -386,7 +386,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       action: 6,
       'action-override': 12,
       assignment: 19,
-      attribute: 162,
+      attribute: 172,
       call: 35_613,
       'controlling-field': 5,
       declaration: 407,
@@ -468,7 +468,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       action: 10,
       'action-override': 2,
       assignment: 2,
-      attribute: 21,
+      attribute: 25,
       call: 1239,
       declaration: 9,
       'display-field': 7,
@@ -986,14 +986,28 @@ const AURA: Readonly<Record<string, ExpectedAura>> = {
  * (`npe03__Recurring_Donation__c` and `npo02__Household__c`, 3 references). Three pages name none of the three: two
  * of NPSP and one of Volunteers for Salesforce. A script that searched the first tag of each file for the three
  * attributes found the same names as the references of the analysis, in each of the 103 files. Apex Recipes, PMM and
- * Outbound Funds hold no page. The Visualforce components of NPSP (19) and of Volunteers for Salesforce (6) are not
- * read.
+ * Outbound Funds hold no page.
  */
 interface ExpectedPages {
   readonly pages: number;
   readonly references: Readonly<Record<string, number>>;
 }
 const NO_PAGES: ExpectedPages = { pages: 0, references: {} };
+
+/**
+ * What the Visualforce components of the package folders name in their first element, `apex:component`, read on 14
+ * December 2026 (decision record 0198): the class of `controller`. No component has `extensions`, every file starts
+ * with `apex:component` after its comments, and every class is one the codebase defines. A script that searched the
+ * first tag of each file for the two attributes found 10 controllers in the 19 components of NPSP and 4 in the 6 of
+ * Volunteers for Salesforce, the same as the references of the analysis. No other codebase holds a component.
+ */
+const COMPONENTS: Readonly<Record<string, ExpectedPages>> = {
+  npsp: { pages: 19, references: { 'parser:markup references ApexClass resolved confirmed': 10 } },
+  'volunteers-for-salesforce': {
+    pages: 6,
+    references: { 'parser:markup references ApexClass resolved confirmed': 4 },
+  },
+};
 const PAGES: Readonly<Record<string, ExpectedPages>> = {
   'coral-cloud': { pages: 1, references: { 'parser:markup references ApexClass resolved confirmed': 1 } },
   eda: { pages: 1, references: { 'parser:markup references ApexClass resolved confirmed': 1 } },
@@ -1559,6 +1573,7 @@ describe('the analysis of the public codebases', () => {
         const lightning = LIGHTNING[name] ?? NO_LIGHTNING;
         const aura = AURA[name] ?? NO_AURA;
         const pages = PAGES[name] ?? NO_PAGES;
+        const components = COMPONENTS[name] ?? NO_PAGES;
         const said = (type: string): { bundles: number; references: unknown; issues: unknown } => {
           const bundles = analysis.components.filter((one) => one.key.startsWith(`${type}:`));
           return {
@@ -1584,9 +1599,14 @@ describe('the analysis of the public codebases', () => {
           issues: aura.issues,
         });
         expect(said('ApexPage')).toEqual({ bundles: pages.pages, references: pages.references, issues: {} });
+        expect(said('ApexComponent')).toEqual({
+          bundles: components.pages,
+          references: components.references,
+          issues: {},
+        });
         expect([analysis.work[4]?.components, analysis.work[5]?.components]).toEqual([
           lightning.scripts + aura.scripts,
-          lightning.templates + aura.markup + pages.pages,
+          lightning.templates + aura.markup + pages.pages + components.pages,
         ]);
         // Every name of a formula was found or has a key: none is unresolved, and none is less than confirmed.
         const inFormulas = references.filter((one) => one.origin === 'parser:formula');

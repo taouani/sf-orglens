@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-26
 - Decisions: none (an answer of the maintainer to the Phase 3 plan)
+- Changed by: [0198](0198-a-visualforce-component-is-read-as-a-page.md), as a choice of its author under the rule of work package 5 of the correctness gate: a Visualforce component is read from its first element as a page is, and `ApexComponent` is of the logic tier and among the types read in part
 
 ## Context
 

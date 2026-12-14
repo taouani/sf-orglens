@@ -622,7 +622,7 @@
                 "minimum": 0
               },
               "analysed": {
-                "description": "How many components of the type the analysis read something of. 0 for a type that this version does not analyse, and for a snapshot that was not analysed. `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle` have a number while this version reads them only in part, and an impact answer names them in `notCovered.notAnalysed` where what is not read of them can name what it is about. It can be more than `retrieved`: the analysis also counts what it finds inside the files of other components, such as the fields in the file of an object.",
+                "description": "How many components of the type the analysis read something of. 0 for a type that this version does not analyse, and for a snapshot that was not analysed. `ApexComponent`, `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle` have a number while this version reads them only in part, and an impact answer names them in `notCovered.notAnalysed` where what is not read of them can name what it is about. It can be more than `retrieved`: the analysis also counts what it finds inside the files of other components, such as the fields in the file of an object.",
                 "type": "integer",
                 "minimum": 0
               },
@@ -1023,7 +1023,7 @@
           "additionalProperties": false,
           "properties": {
             "notAnalysed": {
-              "description": "The types of the snapshot that no analyser read, and those that the analysis reads only in part (`readInPart`), sorted by type: `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`, of which expressions and names in texts are not read (decision record 0101). A component of such a type may refer to the component that was asked about, and not be in the answer. For `incoming`: not a type whose components can name no type of the answer, of the component, of what it contains, of the results or of a type that stays, and not a type read in part where what is not read of it can name none of them (decision records 0073 and 0101). For `outgoing`: only the types of the component, of what it contains and of the results, because what a component refers to does not depend on other types.",
+              "description": "The types of the snapshot that no analyser read, and those that the analysis reads only in part (`readInPart`), sorted by type: `ApexComponent`, `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`, of which expressions and names in texts are not read (decision records 0101 and 0198). A component of such a type may refer to the component that was asked about, and not be in the answer. For `incoming`: not a type whose components can name no type of the answer, of the component, of what it contains, of the results or of a type that stays, and not a type read in part where what is not read of it can name none of them (decision records 0073 and 0101). For `outgoing`: only the types of the component, of what it contains and of the results, because what a component refers to does not depend on other types.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/impactGap"
@@ -1299,7 +1299,7 @@
           "enum": ["ok", "failed", "unlistable", "excluded"]
         },
         "readInPart": {
-          "description": "True for a type that the analysis reads in part (decision record 0101): `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`. What it read of a component of the type is in the answer, and what it did not read, such as an expression or a name in a text, is not. False for a type that no analyser reads, and for one that is read.",
+          "description": "True for a type that the analysis reads in part (decision records 0101 and 0198): `ApexComponent`, `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`. What it read of a component of the type is in the answer, and what it did not read, such as an expression or a name in a text, is not. False for a type that no analyser reads, and for one that is read.",
           "type": "boolean"
         }
       }
@@ -1965,7 +1965,7 @@
       }
     },
     "crossCheckComparison": {
-      "description": "A row names two components. It is matched to two components of the snapshot by the ids the org listed them with. A name is taken only where there is no id: for a standard object, which the API names in the place of an id, and for a component the org listed without one. A row from a flow carries the id of a version of the flow: it is matched by the ids the org named for the versions of each flow, the active, the latest and every other one, and else by the id it listed the flow with, which is that of its latest version. A row names a class, not a member of it, and the references of a member are compared as references of its class. `rows` is the sum of `rowsNotAnalysed`, `rowsNotMatched`, `rowsNotHeld`, `rowsOtherVersion` and `rowsCompared`. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead`, `noMetadata`, `throughLookup`, `byApplication`, `ofAggregate`, `polymorphic`, `recordPage` and `notFollowed`.",
+      "description": "A row names two components. It is matched to two components of the snapshot by the ids the org listed them with. A name is taken only where there is no id: for a standard object, which the API names in the place of an id, and for a component the org listed without one. A row from a flow carries the id of a version of the flow: it is matched by the ids the org named for the versions of each flow, the active, the latest and every other one, and else by the id it listed the flow with, which is that of its latest version. A row names a class, not a member of it, and the references of a member are compared as references of its class. `rows` is the sum of `rowsNotAnalysed`, `rowsNotMatched`, `rowsNotHeld`, `rowsOtherVersion` and `rowsCompared`. `pairs` is the sum of `agreed`, `coveredByPart` and the lengths of `missed`, `notRead`, `throughComponent`, `noMetadata`, `throughLookup`, `byApplication`, `ofAggregate`, `polymorphic`, `recordPage` and `notFollowed`.",
       "type": "object",
       "required": [
         "rows",
@@ -1980,6 +1980,7 @@
         "coveredByPart",
         "missed",
         "notRead",
+        "throughComponent",
         "noMetadata",
         "throughLookup",
         "byApplication",
@@ -1994,7 +1995,7 @@
       "properties": {
         "rows": { "description": "The rows of the API the snapshot holds.", "type": "integer", "minimum": 0 },
         "rowsNotAnalysed": {
-          "description": "The rows from a component of a type this analysis does not read. They are not compared. The rows of classes, triggers, Lightning web components, Aura components and pages are compared.",
+          "description": "The rows from a component of a type this analysis does not read. They are not compared. The rows of classes, triggers, Lightning web components, Aura components, Visualforce pages and Visualforce components are compared.",
           "type": "integer",
           "minimum": 0
         },
@@ -2036,12 +2037,17 @@
           "minimum": 0
         },
         "missed": {
-          "description": "The pairs Salesforce reports and the analysis lacks, sorted. Each is an issue of the stage `analysis` with the code REFERENCE_MISSED: with the severity `error` where the pair is from a type an answer reads, so the analysis is not complete, and with the severity `warning` where it is from a Lightning web component, an Aura component or a page, which an answer counts as read only in part (decision record 0101).",
+          "description": "The pairs Salesforce reports and the analysis lacks, sorted. Each is an issue of the stage `analysis` with the code REFERENCE_MISSED: with the severity `error` where the pair is from a type an answer reads, so the analysis is not complete, and with the severity `warning` where it is from a Lightning web component, an Aura component, a Visualforce page or a Visualforce component, which an answer counts as read only in part (decision records 0101 and 0198).",
           "type": "array",
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },
         "notRead": {
-          "description": "The pairs Salesforce reports and the analysis lacks, of a kind this version does not read, sorted: a field or an object that an expression of a Visualforce page names, and a field that an expression of an Aura component names. They are no issues.",
+          "description": "The pairs Salesforce reports and the analysis lacks, of a kind this version does not read, sorted: a field or an object that an expression of a Visualforce page or a Visualforce component names, a field that an expression of an Aura component names, and a field or an object of an email template that holds a Visualforce component of the snapshot, which an expression of the component can name and whose name no file of the template holds as a word (decision record 0198). They are no issues.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/crossCheckPair" }
+        },
+        "throughComponent": {
+          "description": "The pairs Salesforce reports and the analysis lacks, from an email template to what a Visualforce component of the snapshot that the template holds as a tag refers to, or what a class that the component names refers to, its controller or one of its extensions, also to an object of which such a reference names a part, sorted. Salesforce reports for a template what its components name. The analysis has the reference from the template to the component and from the component on, so an answer about the target holds the template behind the component. They are no issues (decision record 0198). A comparison that an earlier version stored has this field empty, and counted such a pair in `missed`.",
           "type": "array",
           "items": { "$ref": "#/$defs/crossCheckPair" }
         },

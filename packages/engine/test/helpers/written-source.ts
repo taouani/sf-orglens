@@ -162,6 +162,17 @@ export class Source {
     return path;
   }
 
+  /** A Visualforce component: its file of markup and its file of metadata (decision record 0198). */
+  component(name: string, markup: string): string {
+    const path = `components/${name}.component`;
+    const meta = this.file(
+      `${path}-meta.xml`,
+      xml('ApexComponent', '<apiVersion>65.0</apiVersion>', '<label>Component</label>'),
+    );
+    this.listed.push({ type: 'ApexComponent', fullName: name, files: [this.file(path, markup), meta] });
+    return path;
+  }
+
   /** The file of custom labels, with a label of each name. */
   labels(...names: string[]): string {
     const path = this.file(

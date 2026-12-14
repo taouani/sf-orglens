@@ -94,10 +94,20 @@ export interface CrossCheck {
   readonly missed: readonly CrossCheckPair[];
   /**
    * Pairs Salesforce reports and the analysis lacks, of a kind this version does not read, sorted: a field or an
-   * object that an expression of a Visualforce page names, and a field that an expression of an Aura component names
-   * (decision record 0100). They are no issue of the analysis.
+   * object that an expression of a Visualforce page or a Visualforce component names, a field that an expression of an
+   * Aura component names (decision records 0100 and 0198), and a field or an object of an email template that holds a
+   * Visualforce component of the snapshot, which an expression of the component can name (decision record 0198). They
+   * are no issue of the analysis.
    */
   readonly notRead: readonly CrossCheckPair[];
+  /**
+   * Pairs Salesforce reports and the analysis lacks, from an email template to what a Visualforce component it holds
+   * refers to, or what the controller of such a component refers to, sorted: Salesforce reports for a template what its
+   * components name. The analysis has the reference from the template to the component (`via` `tag`), and from the
+   * component on, so an answer about what refers to the target holds the template behind the component. They are no
+   * issue of the analysis (decision record 0198).
+   */
+  readonly throughComponent: readonly CrossCheckPair[];
   /**
    * Pairs Salesforce reports and the analysis lacks, to a type that holds no metadata, named as an object, sorted:
    * `AggregateResult`, the type of the rows of a query with an aggregate function, and `Name`, the object of the record
@@ -393,6 +403,8 @@ interface Classes {
 
 /** The types of a Lightning web component and of an Aura component. */
 const BUNDLES: ReadonlySet<string> = new Set(['LightningComponentBundle', 'AuraDefinitionBundle']);
+/** The types of Visualforce that are read from their first element: a page and a component (decision record 0198). */
+const VISUALFORCE: ReadonlySet<string> = new Set(['ApexPage', 'ApexComponent']);
 /** The types that give access to a component, whose references the Dependency API does not report. */
 const ACCESS_TYPES: ReadonlySet<string> = new Set([
   'Profile',
@@ -448,7 +460,7 @@ function notReported(
   if (BUNDLES.has(type)) {
     return typeOf(to) === 'CustomField' && only(found.vias, 'attribute') ? 'field-attribute' : null;
   }
-  if (type === 'ApexPage') return null;
+  if (VISUALFORCE.has(type)) return null;
   // Of a flow, the test org reports every custom field and custom object, whatever names it, and what an action
   // starts. It does not report a flow that the flow starts, a record type whose name a condition compares a text
   // with, and a field of a custom setting or a custom permission that only formulas of the flow name, through
@@ -529,10 +541,11 @@ const NOT_A_PAGE: ReadonlySet<string> = new Set(['CustomObject', 'RecordType']);
  * (decision records 0095 and 0096): from a page to a field, which only a merge field names, or to an object, which a
  * merge field names as well as the standard controller does; and from an Aura component to a field, which the path
  * of an attribute in an expression names. The object of an attribute of an Aura component is read. The test org
- * reports such pairs, and the maintainer chose that they are counted apart (decision record 0100).
+ * reports such pairs, and the maintainer chose that they are counted apart (decision record 0100). A Visualforce
+ * component is read as a page is, and its pairs to a field or an object are counted the same way (decision record 0198).
  */
 const expressionOf = ({ from, to }: CrossCheckPair): boolean =>
-  (typeOf(from) === 'ApexPage' && (typeOf(to) === 'CustomField' || typeOf(to) === 'CustomObject')) ||
+  (VISUALFORCE.has(typeOf(from)) && (typeOf(to) === 'CustomField' || typeOf(to) === 'CustomObject')) ||
   (typeOf(from) === 'AuraDefinitionBundle' && typeOf(to) === 'CustomField');
 
 /**
@@ -675,6 +688,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
   let coveredByPart = 0;
   const missed: CrossCheckPair[] = [];
   const notRead: CrossCheckPair[] = [];
+  const throughComponent: CrossCheckPair[] = [];
   const noMetadata: CrossCheckPair[] = [];
   const throughLookup: CrossCheckPair[] = [];
   const byApplication: CrossCheckPair[] = [];
@@ -696,6 +710,48 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     const pages = overriding.filter((to) => !NOT_A_PAGE.has(typeOf(to)));
     for (const object of objects) for (const page of pages) assigned.add(pairId(object, page));
   }
+  /**
+   * The Visualforce components that an email template holds as a tag and the snapshot holds, as keys (decision records
+   * 0163 and 0198).
+   */
+  const heldBy = (from: string, targets: ReadonlyMap<string, Found> | undefined): string[] =>
+    typeOf(from) !== 'EmailTemplate'
+      ? []
+      : [...(targets ?? [])]
+          .filter(([to, one]) => typeOf(to) === 'ApexComponent' && one.vias.has('tag') && components.has(to))
+          .map(([to]) => to);
+  /** True where the references of `from` name `to`, or a part of `to` where it is an object. */
+  const names = (from: string, to: string): boolean => {
+    const targets = found.get(from);
+    if (targets === undefined) return false;
+    if (targets.has(to)) return true;
+    return (
+      typeOf(to) === 'CustomObject' && [...targets.keys()].some((target) => parentKey(target as ComponentKey) === to)
+    );
+  };
+  /**
+   * True where the pair is from an email template to what a Visualforce component it holds names, or what a class that
+   * the component names, its controller or one of its extensions, names (decision record 0198).
+   */
+  const throughComponentOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean =>
+    heldBy(from, targets).some(
+      (component) =>
+        names(component, to) ||
+        [...(found.get(component)?.keys() ?? [])].some((target) => typeOf(target) === 'ApexClass' && names(target, to)),
+    );
+  /**
+   * True where the pair is from an email template that holds a Visualforce component of the snapshot as a tag, to a
+   * field or an object that an expression of the component can name, which is not read, as of a page, and no file of
+   * the template holds the name of the field or the object as a word: a name the template holds is one the reader of
+   * templates read, and stays missed (decision record 0198). Without `names`, none is.
+   */
+  const unreadOfTemplate = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean => {
+    const type = typeOf(to);
+    if ((type !== 'CustomField' && type !== 'CustomObject') || input.names === undefined) return false;
+    if (heldBy(from, targets).length === 0) return false;
+    const name = to.slice(to.indexOf(':') + 1);
+    return !input.names(from, type === 'CustomField' ? name.slice(name.lastIndexOf('.') + 1) : name);
+  };
   /** True where the flow of the pair names a field that leads to the object of the pair (decision record 0159). */
   const lookupOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean =>
     typeOf(from) === 'Flow' &&
@@ -762,8 +818,12 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       coveredByPart += 1;
     } else if (expressionOf(pair)) {
       notRead.push(pair);
+    } else if (throughComponentOf(pair, targets)) {
+      throughComponent.push(pair);
     } else if (holdsNoMetadata(pair.to)) {
       noMetadata.push(pair);
+    } else if (unreadOfTemplate(pair, targets)) {
+      notRead.push(pair);
     } else if (lookupOf(pair, targets)) {
       throughLookup.push(pair);
     } else if (typeOf(pair.from) === 'CustomObject' && assigned.has(pairId(pair.from, pair.to))) {
@@ -812,6 +872,7 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     coveredByPart,
     missed: missed.sort(byPair),
     notRead: notRead.sort(byPair),
+    throughComponent: throughComponent.sort(byPair),
     noMetadata: noMetadata.sort(byPair),
     throughLookup: throughLookup.sort(byPair),
     byApplication: byApplication.sort(byPair),
