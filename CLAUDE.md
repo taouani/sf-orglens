@@ -202,11 +202,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the method, a class that the class or one it extends extends, but `Exception`, or for an abstract class or an
   interface an interface too, the reference has `attrs.outside`, and a `new` or a `super(...)` of a class that declares
   no constructor, with more arguments than such a class takes, none or two for what may be an exception, is kept too
-  (decision record 0153). A variable or a constant that code reads or sets through a class whose
-  code is not read reads or writes the class, `Label.Name`, `Label.ns.Name` and `Page.Name` refer to the custom label
-  and the Visualforce page, with the `via` `token`, unless code of the name `Label` or `Page` hides the namespace, and
-  the file of a lookup field says where it leads only where it names the object or is a hierarchy field: otherwise the
-  description of the org does, and the short lists only where it does not name the relationship (decision record 0136).
+  (decision record 0153). A variable or a constant that code reads or sets through a class whose code is not read reads
+  or writes the class, and so does one that code names by the name of a class of the snapshot that declares no variable
+  or property of the name, where the code can name the class so and is not of it (decision record 0200). `Label.Name`,
+  `Label.ns.Name` and `Page.Name` refer to the custom label and the Visualforce page, with the `via` `token`, unless
+  code of the name `Label` or `Page` hides the namespace, and the file of a lookup field says where it leads only where
+  it names the object or is a hierarchy field: otherwise the description of the org does, and the short lists only where
+  it does not name the relationship (decision record 0136).
   A `new` of `DataWeaveScriptResource.Name` refers to the DataWeave resource, with the `via` `new`, and
   `Object__Share.RowCause.Reason__c` to the sharing reason `Object__c.Reason__c`, with the `via` `token` (decision record
   0183).

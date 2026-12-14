@@ -212,6 +212,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0197](0197-the-rows-a-data-table-of-a-screen-gives-back.md)                        | The rows a data table of a screen gives back are records of the object of its type                                       | Accepted                                                               |            |
 | [0198](0198-a-visualforce-component-is-read-as-a-page.md)                           | A Visualforce component is read as a page, and an email template is counted through the component it holds               | Accepted                                                               |            |
 | [0199](0199-an-aura-component-uses-the-default-tokens.md)                           | An Aura component uses the default tokens, and is counted through the components it holds                                | Accepted                                                               |            |
+| [0200](0200-a-variable-a-class-does-not-declare-refers-to-the-class.md)             | A variable a class does not declare refers to the class                                                                  | Accepted                                                               |            |
 
 ## Writing a record
 

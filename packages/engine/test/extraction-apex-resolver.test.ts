@@ -2510,6 +2510,58 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('reads and writes a class by its name where it declares no variable of the name the code names (decision record 0200)', () => {
+    const analysis = analysed((source) => {
+      source.apexClass(
+        'Hatch',
+        code(
+          'public virtual class Hatch {',
+          '    public static Boolean swung;',
+          '    public class Latch { public static Integer spins; }',
+          '    void x() { Hatch.hinges = true; Latch.creaks = 1; }',
+          '}',
+        ),
+      );
+      source.apexClass('Wicket', code('public class Wicket extends Hatch {', '}'));
+      source.apexClass('alpha__Tinder', code('global class Tinder {', '    global static Integer flare;', '}'));
+      source.apexClass(
+        'Ajar',
+        code(
+          '@IsTest',
+          'class Ajar {',
+          '    static void m(Hatch h) {',
+          '        Hatch.swung = true; Hatch.hinges = true; Wicket.swung = false; Wicket.hinges = false;',
+          '        Integer n = Hatch.Latch.spins + Hatch.Latch.creaks; Hatch.creaks++;',
+          '        Boolean b = h.hinges;',
+          '        Tinder.spark = 1; alpha.Tinder.spark = 1; alpha__Tinder.flare = 2;',
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(said(analysis)).toEqual([
+      '4:15 writes ApexClass:hatch#var:swung [swung] field confirmed resolved',
+      // The class changed after the code that names a variable of it, which does not compile: the code writes the
+      // class, as one whose code is not read.
+      '4:35 writes ApexClass:hatch [hinges] field confirmed resolved',
+      // A variable of the class it extends is the variable, and any other name is the class named.
+      '4:57 writes ApexClass:hatch#var:swung [swung] field confirmed resolved',
+      '4:79 writes ApexClass:wicket [hinges] field confirmed resolved',
+      '5:33 reads ApexClass:hatch#inner:latch/var:spins [spins] field confirmed resolved',
+      '5:53 reads ApexClass:hatch#inner:latch [creaks] field confirmed resolved',
+      '5:67 reads ApexClass:hatch [creaks] field confirmed resolved',
+      '5:67 writes ApexClass:hatch [creaks] field confirmed resolved',
+      // A value of the class can be of one that extends it, and gives nothing. Code of the org's own names a class of a
+      // package only with its prefix.
+      '7:40 writes ApexClass:alpha__tinder [spark] field confirmed resolved',
+      '7:65 writes ApexClass:alpha__tinder#var:flare [flare] field confirmed resolved',
+      // The class's own code gives nothing, and an inner class is no class around the code of the class it is in, as
+      // for a call (decision record 0143).
+      '4:43 writes ApexClass:hatch#inner:latch [creaks] field confirmed resolved',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
   it('reads an enum where code names a value of it, also in a switch on it', () => {
     const analysis = analysed((source) => {
       source.apexClass('Color', code('public enum Color {', '    RED, GREEN', '}'));

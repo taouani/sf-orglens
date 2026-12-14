@@ -3247,7 +3247,7 @@ class Resolver implements ApexResolver {
         const value = expr.target.kind === 'soql' && target.type.k === 'list' ? { type: target.type.of } : target;
         // `rule.Field_Name__c` of a variable that is never assigned again: a field of the one record it holds.
         const subject = expr.target.kind === 'name' ? this.lookup(foldName(expr.target.name.text))?.subject : undefined;
-        return this.dot(value, expr.name, access, step, subject);
+        return this.dot(value, expr.name, access, step, subject, expr.target);
       }
       case 'call':
         return this.invoke(expr);
@@ -3476,7 +3476,8 @@ class Resolver implements ApexResolver {
     return this.listsLetGo.has(folded) ? undefined : loosened(list, true);
   }
 
-  private dot(target: Value, name: Name, access: Access, step: boolean, subject?: number): Value {
+  /** What `target.name` gives. `written` is the code of the target, where it has one. */
+  private dot(target: Value, name: Name, access: Access, step: boolean, subject?: number, written?: Expr): Value {
     const folded = foldName(name.text);
     const { type } = target;
     switch (type.k) {
@@ -3501,7 +3502,15 @@ class Resolver implements ApexResolver {
           return { type: { k: 'instance', cls: type.cls } };
         }
         const member = this.findVar(type.cls, folded, false);
-        return member === undefined ? VALUE : this.member(member, name, access);
+        if (member !== undefined) return this.member(member, name, access);
+        // A class of the snapshot that declares no variable or property of the name that code names by the class does
+        // not compile with the code, as when the class changed after the code was saved. The code reads or writes the
+        // class, as it does a class whose code is not read (decision records 0136 and 0200), unless the class is the
+        // one the code is of or one around it, or the code cannot name it so. A value of the class is left as it is.
+        if (type.k === 'static' && !this.isAround(type.cls) && this.canName(written, type.cls)) {
+          this.addOpaque(name, { ...Resolver.targetOf(type.cls), resolution: 'resolved' }, access);
+        }
+        return VALUE;
       }
       case 'opaque':
         // `Handler.bypass = true` of a class whose code is not read: what it holds is not known, so the code reads
