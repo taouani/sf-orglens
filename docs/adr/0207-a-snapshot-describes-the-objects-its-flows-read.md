@@ -53,7 +53,9 @@ The statements below are choices of the author of this record. The maintainer ca
    which hold no metadata (record [0172](0172-a-field-of-the-object-of-an-aggregate-query.md)).
 4. **The files of the flows are those of the folder `flows`** of the snapshot, as the Metadata API hands them out,
    the active version of a flow among them (record
-   [0062](0062-the-active-version-of-a-flow-is-fetched-by-its-number.md)). They are read one at a time.
+   [0062](0062-the-active-version-of-a-flow-is-fetched-by-its-number.md)). The store finds them by the key of its
+   table (`snapshotTreeBelow`), and they are read one at a time. A file that holds no text `<object` names nothing and
+   is not parsed.
 5. **One reading, as before.** The objects are asked for after those the snapshot holds a file of, in the same
    reading, with the same limits. `asked` and `described` of the JSON count both, the step `describing` counts both,
    and the warning `DESCRIPTIONS_PARTIAL` and the line of the text say "the objects the snapshot holds a file of or its
@@ -64,6 +66,13 @@ The statements below are choices of the author of this record. The maintainer ca
    snapshot does not see it. Here the list of the org, which follows the same permissions, named the object, so the
    user sees it `[my reading]`. The snapshot does not keep which objects it asked for, so the analysis tells them
    apart only by the files it holds (`withFiles` of `api/standard-model.ts`).
+7. **A description does not change what the list makes of a name.** An object that only the list knows by a name
+   without a suffix, such as `ProcessInstance`, is `probable` in Apex, and a call of a method on its name gives
+   nothing, since Salesforce has classes of some such names, such as `Site` (record
+   [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md), point 6). A description says that the org
+   has the object, as the list did, and nothing of a class of its name, so it leaves both as they are
+   (`listedOnly` and `object` of `extraction/apex-schema.ts`). It checks the fields of the object, as any
+   description does.
 
 ## Consequences
 
@@ -78,11 +87,16 @@ The statements below are choices of the author of this record. The maintainer ca
 - A snapshot that an earlier version took holds no description of such an object, and its analysis is as it was. A
   new snapshot has them.
 - The fixture project holds no flow that reads an object of which it holds no file, so the test org is asked for no
-  more descriptions, and no count of "Live org" moves.
+  more descriptions for it. The step "read" of "Live org" takes a snapshot of every flow of the test org, and no count
+  of it moves only where the test org holds no other flow that reads such an object `[my reading]`. The flows the step
+  "codebases" deploys to scratch orgs name only `Account` and objects of their own projects, of which the snapshot
+  holds a file.
 - `flow-objects.test.ts` holds which names are taken and which are not. `org-descriptions.test.ts` holds a snapshot of
   the mock org with a flow that reads three such objects, of which the org describes one, lists one without
   describing it and does not list the third, and one where the org gives no list. `org-cross-check.test.ts` holds the
   pair of record 0193 through `TargetObjectId`, missed without the description and counted in `polymorphic` with it.
+  Another test of `org-descriptions.test.ts` holds point 6 with a flow that reads the contact, and
+  `extraction-apex-resolver.test.ts` holds point 7 with a described object that only the list knows.
   The test that holds every address of a snapshot is as it was, since no flow of the fixture project reads such an
   object.
 
@@ -92,3 +106,5 @@ The statements below are choices of the author of this record. The maintainer ca
   pair among the objects of their lookups is not verified.
 - An object that only Apex or another reader names, and of which the snapshot holds no file, is still not described,
   as record 0080 says.
+- How long the reading of the files of the flows of a large org takes is not measured. It comes after the list of the
+  objects and before the first line of the step `describing`, and has no line of its own.

@@ -19,6 +19,9 @@ const NAMING: ReadonlySet<string> = new Set(['object', 'objectType']);
 /** A text built like the name of an object, with the prefix of a package or without. */
 const OBJECT_NAME = /^[A-Za-z][A-Za-z0-9_]*$/u;
 
+/** What a file that names an object holds, as the start of an element `object` or `objectType`. */
+const OPENS = Buffer.from('<object', 'utf8');
+
 /**
  * The objects the files of the flows name, by the name the org lists them with, sorted: each text of an element
  * `object` or `objectType`, at any depth, that the list of the objects of the org names, without regard to case, and
@@ -46,6 +49,8 @@ export function objectsFlowsRead(
     for (const child of element.children) walk(child);
   };
   for (const bytes of flows) {
+    // A file that holds no such element names nothing, and is not parsed.
+    if (Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).indexOf(OPENS) === -1) continue;
     const { document } = readXml(bytes);
     if (document !== null) walk(document.root);
   }

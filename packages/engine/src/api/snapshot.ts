@@ -133,9 +133,9 @@ export interface CoverageReport {
    */
   readonly crossCheck: CrossCheckReport | null;
   /**
-   * How the org described the objects of which the snapshot holds a file (decision record 0085), and listed its
-   * objects (decision record 0168). `null`: it was not asked for this snapshot. It is never asked for a snapshot of a
-   * repository.
+   * How the org described the objects of which the snapshot holds a file (decision record 0085) and those its flows
+   * read (decision record 0207), and listed its objects (decision record 0168). `null`: it was not asked for this
+   * snapshot. It is never asked for a snapshot of a repository.
    */
   readonly descriptions: DescriptionsReport | null;
   /** Those of the reading first, then those of the analysis. */
@@ -158,7 +158,10 @@ export interface DescriptionsReport {
   readonly readAt: string;
   /** The requests that were sent, with those sent again. */
   readonly requests: number;
-  /** The objects that were asked for: those of which the snapshot holds a file. */
+  /**
+   * The objects that were asked for: those of which the snapshot holds a file, and those its flows read that the org
+   * lists (decision record 0207). A snapshot that an earlier version took asked only for the first.
+   */
   readonly asked: number;
   readonly described: number;
   /** The objects the org said it does not know. */

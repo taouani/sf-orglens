@@ -115,6 +115,7 @@ import {
   rewriteIssues,
   snapshotFilesBelow,
   snapshotTree,
+  snapshotTreeBelow,
   takeOverFiles,
 } from '../store/snapshots.ts';
 import { analyseStored } from './analysis.ts';
@@ -2279,10 +2280,10 @@ async function readObjectDescriptions(
 function flowObjectsOf(store: Store, snapshot: number, withFiles: readonly string[]): string[] {
   const list = readObjectList(store, snapshot);
   if (list?.state !== 'whole') return [];
-  const tree = snapshotTree(store, snapshot);
+  const tree = snapshotTreeBelow(store, snapshot, 'flows');
   // One file at a time, so that the files of the flows of a large org are not held at once.
   function* flows(): Generator<Uint8Array> {
-    for (const path of tree.files) if (path.startsWith('flows/')) yield tree.read(path);
+    for (const path of tree.files) yield tree.read(path);
   }
   return objectsFlowsRead(flows(), list.objects, withFiles);
 }

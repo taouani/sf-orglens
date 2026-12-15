@@ -104,8 +104,9 @@ export interface ApexSchema {
   /** Whether a name is that of an object (`ObjectModel.isObject`), or of one the org described. */
   isObject(name: string): boolean;
   /**
-   * Whether only the list of the org makes the name one of an object (`ObjectModel.listedOnly`), and the org did not
-   * describe it: Salesforce can have a class of the name (decision record 0168).
+   * Whether only the list of the org makes the name one of an object (`ObjectModel.listedOnly`): Salesforce can have a
+   * class of the name (decision record 0168). A description of the object does not change it, since the org describes
+   * an object the list names and says nothing of a class of its name (decision record 0207).
    */
   listedOnly(name: string): boolean;
   object(name: string): Checked;
@@ -235,7 +236,9 @@ export function buildApexSchema(
     if (target.resolution === 'resolved' || model.knowsObject(name)) {
       return { target, checked: true, known: true, notDescribed: false };
     }
-    const described = describedOf(name);
+    // A name that only the list knows by a name without a suffix stays as the list makes it, also where the org
+    // described the object: it can be a class of Salesforce (decision records 0168 and 0207).
+    const described = model.listedOnly(name) ? undefined : describedOf(name);
     if (described !== undefined) {
       const to = keyOf('CustomObject', name);
       if (to !== null) {
@@ -366,7 +369,8 @@ export function buildApexSchema(
       // The description of the parent names the field behind the relationship, so it checks the field also where
       // the org did not describe the child object. A description of the child object that lacks the field wins. The
       // model of the standard objects checks it only where it holds the child object for the analysis, as `field` does:
-      // an object the org was asked to describe, or does not list, it does not hold.
+      // an object the org was asked to describe because the snapshot holds a file of it, or that the org does not list,
+      // it does not hold (decision records 0187 and 0207).
       if (behind.checked || behind.notDescribed) return { field: behind, object: one.childSObject };
       if (fromOrg === undefined) return { field: { ...behind, known: true }, object: one.childSObject };
       const to = behind.target.to ?? keyOf('CustomField', `${one.childSObject}.${one.field}`);
@@ -390,7 +394,7 @@ export function buildApexSchema(
 
   return {
     isObject: (name) => model.isObject(name) || describedOf(name) !== undefined,
-    listedOnly: (name) => model.listedOnly(name) && describedOf(name) === undefined,
+    listedOnly: (name) => model.listedOnly(name),
     object,
     field,
     relationship,

@@ -395,6 +395,36 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       );
     });
 
+    it('gives the analysis the model of an object it asked for only because a flow reads it, which the org did not describe', async () => {
+      // A flow reads the contact, of which the snapshot holds no file and which the org lists and does not describe:
+      // its silence does not hide the object from the user, since the list named it (decision record 0207, point 6).
+      const copy = join(dirs.next(), 'force-app');
+      cpSync(WHOLE, copy, { recursive: true });
+      writeFileSync(
+        join(copy, 'main', 'default', 'flows', 'Lantern_Approval.flow-meta.xml'),
+        flowThatReads(['Contact']),
+      );
+      metadata = await metadataFromSource(copy);
+      mock.metadata = metadata;
+      mock.dependencies = mockDependencies(fixtureDependencyRows(metadata));
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      expect(report.descriptions).toMatchObject({ state: 'partial', asked: 9, described: 8, unknown: 1 });
+      expect(ofReading(report).filter((issue) => issue.code === 'DESCRIPTIONS_PARTIAL')).toEqual([
+        expect.objectContaining({
+          details: expect.objectContaining({ unknownObjects: ['Contact'] }) as unknown,
+        }),
+      ]);
+      const tiers = reading(dir, (store) =>
+        storedReferences(store, 1)
+          .filter((one) => one.origin === 'parser:apex' && one.attrs?.['via'] !== 'text')
+          .filter((one) => one.to === 'CustomField:contact.email')
+          .map((one) => `${String(one.to)} ${one.confidence}`),
+      );
+      // The model checks the field of the contact, as where the org was not asked about it.
+      expect(new Set(tiers)).toEqual(new Set(['CustomField:contact.email confirmed']));
+    });
+
     it('takes the snapshot all the same when the org gives no list of its objects, and says so', async () => {
       mock.intercept = (request) =>
         LIST.test(`${request.method} ${request.path}`)

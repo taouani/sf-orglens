@@ -562,15 +562,15 @@ is missing in it. A real org lists components that it does not hand out, so the 
 "partial" for reasons that have nothing to do with the fixture project. The step says so in a warning and does not
 fail for it.
 
-Before the cross-check, the same step shows how the org described the objects the snapshot holds a file of
-(decision record [0085](adr/0085-an-org-describes-its-objects-through-the-rest-api.md)): how many were asked for
-and described, and whether the descriptions of the objects of the fixture project hold its fields, those the mock
-org of the tests writes for every object of a kind and the standard fields of `Account` and `User` it writes. A
-field whose type, objects of a lookup or name of a relationship differ from what the mock org writes is named, and
-so is a child relationship of the mock org that is not in a description. A name that only the org has is counted
-and not shown. The step fails when the org described no object of the fixture project, and ends with a warning when
-a field of the fixture project that has a file is not in a description: the user the run logs in as may not see
-it.
+Before the cross-check, the same step shows how the org described the objects the snapshot holds a file of or its
+flows read (decision records [0085](adr/0085-an-org-describes-its-objects-through-the-rest-api.md) and
+[0207](adr/0207-a-snapshot-describes-the-objects-its-flows-read.md)): how many were asked for and described, and whether
+the descriptions of the objects of the fixture project hold its fields, those the mock org of the tests writes for every
+object of a kind and the standard fields of `Account` and `User` it writes. A field whose type, objects of a lookup or
+name of a relationship differ from what the mock org writes is named, and so is a child relationship of the mock org
+that is not in a description. A name that only the org has is counted and not shown. The step fails when the org
+described no object of the fixture project, and ends with a warning when a field of the fixture project that has a file
+is not in a description: the user the run logs in as may not see it.
 
 The same step shows the cross-check of the snapshot (decision record
 [0045](adr/0045-the-cross-check-of-a-snapshot.md)): how many rows the Dependency API gave, how many are from a

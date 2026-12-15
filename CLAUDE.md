@@ -180,8 +180,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   child object. Its objects count as ones the org lists. It never denies: a name it lacks is as it would be without it.
   A name it holds as a field of an object, and not as a relationship, is no relationship there, whatever the short lists
   say, as `LastModifiedBy` of a `FlowDefinitionView`, a text (decision record 0188).
-  A Git source gets every object of it, and a snapshot of an org only those the org was not asked to describe and, where
-  it gave its list, lists, never `AggregateResult` and `Name`. A `__r` name nothing defines is guessed as its lookup, with
+  A Git source gets every object of it, and a snapshot of an org only those the org was not asked to describe, or was
+  asked to describe only because a flow reads it and did not (decision record 0207), and, where it gave its list,
+  lists, never `AggregateResult` and `Name`. A `__r` name nothing defines is guessed as its lookup, with
   `RELATIONSHIP_GUESSED`, and a name the code uses as a list is a child relationship that is not
   followed. A relationship of no known end and DML on records of no known object leave `PATH_NOT_FOLLOWED`. A query
   in brackets reads its object and every field it names, also in a subquery through a child relationship, which refers
@@ -746,8 +747,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   the org has, also where the snapshot holds no file of it (`ModelInput.listed`), but `AggregateResult` and `Name`,
   which hold no metadata (`NO_METADATA_OBJECTS`, decision record 0172). Salesforce has classes of some names an org
   lists, such as `Site`, so in Apex a name without a suffix that only the list knows is `probable`, and a call of a
-  method on it gives nothing (`listedOnly`). A name the list lacks is as it was, and the list names no relationship. An
-  org that gives no list leaves the warning `OBJECT_LIST_NOT_READ`.
+  method on it gives nothing (`listedOnly`), also where the org described it (decision record 0207). A name the list
+  lacks is as it was, and the list names no relationship. An org that gives no list leaves the warning
+  `OBJECT_LIST_NOT_READ`.
 - A snapshot of an org reads every type and is judged over the logic tier (decision records 0038, 0046 and 0068).
   The tier is a list of names of the Metadata API in `core/tiers.ts`, and a type is of it by its own name. Every
   type an analyser reads is on it: a type joins in the pull request that analyses it, and a test fails until it

@@ -26,24 +26,29 @@ describe('the objects the flows of a snapshot read', () => {
       '<start>',
       '    <object>Invoice__c</object>',
       '</start>',
+      '<recordUpdates>',
+      '    <name>Snuff</name>',
+      '    <object>ACCOUNT</object>',
+      '</recordUpdates>',
     );
     const beacon = flow(
       '<variables>',
-      '    <name>links</name>',
+      '    <name>wickFiles</name>',
       '    <dataType>SObject</dataType>',
       // Written in other capitals, and with white space around it.
       '    <objectType> contentdocumentlink </objectType>',
       '</variables>',
       '<recordCreates>',
-      '    <name>Remind</name>',
+      '    <name>Kindle_Task</name>',
       '    <object>Task</object>',
       '</recordCreates>',
       '<recordLookups>',
-      '    <name>Again</name>',
+      '    <name>Relight</name>',
       '    <object>ProcessInstance</object>',
       '</recordLookups>',
     );
-    // The objects of which the snapshot holds a file are asked for as before, in other capitals too.
+    // The objects of which the snapshot holds a file are asked for as before, also where a flow writes their names in
+    // other capitals.
     expect(objectsFlowsRead([lantern, beacon], listed, ['account', 'Invoice__c', 'Task'])).toEqual([
       'ContentDocumentLink',
       'ProcessInstance',
@@ -54,28 +59,28 @@ describe('the objects the flows of a snapshot read', () => {
     const files = [
       flow(
         '<recordLookups>',
-        '    <name>Find</name>',
+        '    <name>Find_Instance</name>',
         '    <object>Glimmer__c</object>',
         '</recordLookups>',
         '<variables>',
-        '    <name>rows</name>',
+        '    <name>tallies</name>',
         '    <objectType>AggregateResult</objectType>',
         '</variables>',
         '<variables>',
-        '    <name>names</name>',
+        '    <name>Snuffed</name>',
         '    <objectType>Name</objectType>',
         '</variables>',
         '<variables>',
-        '    <name>owner</name>',
+        '    <name>ownerOf</name>',
         '    <objectType>Account.Owner</objectType>',
         '</variables>',
         '<variables>',
-        '    <name>empty</name>',
+        '    <name>blankType</name>',
         '    <objectType></objectType>',
         '</variables>',
         // An element of another name names nothing, also where its text is the name of an object.
         '<recordLookups>',
-        '    <name>Other</name>',
+        '    <name>Aside_Lookup</name>',
         '    <outputReference>ProcessInstance</outputReference>',
         '</recordLookups>',
       ),

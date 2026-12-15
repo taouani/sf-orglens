@@ -827,17 +827,20 @@ tests, which compares in the same way. How many requests a large org needs was n
 An org knows of each of its objects which fields it has, of which type, which objects a lookup points at, and which
 child relationships it has. Apex names fields, relationships and objects that no file of a snapshot defines, such
 as the standard fields of `Account`. So a snapshot of an org asks the org to describe each object it holds a file
-of, and keeps the descriptions with it, so that an analysis can check such names against the org without the org.
-Decision records [0080](adr/0080-an-org-describes-its-objects-to-a-snapshot.md),
-[0085](adr/0085-an-org-describes-its-objects-through-the-rest-api.md) and
-[0086](adr/0086-the-descriptions-of-objects-in-the-store.md) have the rules. This version keeps the descriptions
+of, and each object its flows read that the org lists, and keeps the descriptions with it, so that an analysis can
+check such names against the org without the org. Decision records
+[0080](adr/0080-an-org-describes-its-objects-to-a-snapshot.md),
+[0085](adr/0085-an-org-describes-its-objects-through-the-rest-api.md),
+[0086](adr/0086-the-descriptions-of-objects-in-the-store.md) and
+[0207](adr/0207-a-snapshot-describes-the-objects-its-flows-read.md) have the rules. This version keeps the descriptions
 and reports how they were read, and the analysis of what the code of a class or a trigger names checks names against
 them (decision record [0087](adr/0087-the-resolver-of-apex-and-the-tier-of-a-name-nothing-checks.md)): a name that a
 description defines keeps the tier of its syntax, and a field that a described object lacks and no file defines is
 `unresolved`, with the warning `FIELD_NOT_DESCRIBED`. An object the org did not describe, such as one the snapshot
 holds no file of, is checked as in a repository: against the files and, where the org was not asked to describe the
-object and lists it or gave no list, against the model of the standard objects that the engine ships (decision record
-[0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)). A name that neither defines is `probable`, and
+object, or was asked only because a flow reads it, and lists it or gave no list, against the model of the standard
+objects that the engine ships (decision records [0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)
+and [0207](adr/0207-a-snapshot-describes-the-objects-its-flows-read.md)). A name that neither defines is `probable`, and
 the model never makes a name `unresolved`. The other readers, of formulas, flows and the other files, walk a
 relationship that the description of its object, or the model, names with one object to that object, where no file says
 where it leads, such as `Parent` of an email message to its case (decision record
@@ -893,15 +896,17 @@ hold no metadata and are no object to a reader, also where the org lists them (d
 [0172](adr/0172-a-field-of-the-object-of-an-aggregate-query.md)): the test org lists `AggregateResult` `[my reading]`. A share object such as `Invoice__Share`, which no file
 defines, keeps the tier of its syntax. A name without a suffix that only the list knows is `probable`, since
 Salesforce has classes of some such names, such as `Site` and `Location`, and a call of a method on it, such as
-`Site.getBaseUrl()`, is one of that class and gives nothing. A name the list lacks is as it was, since the list follows
-the permissions of the user who logs in and says what is, not what is not. An org that gives no list leaves the warning
-`OBJECT_LIST_NOT_READ`, and the snapshot goes on, neither partial nor with an incomplete analysis. A snapshot that is
-continued asks again. A snapshot of a repository, and one that an earlier version took, holds no list, and its
-analysis reads as before, but that the objects of the model of the standard objects that the engine ships count as
-listed ones, `AggregateResult` and `Name` excepted (decision record
+`Site.getBaseUrl()`, is one of that class and gives nothing, also where the org described the object because a flow
+reads it (decision record [0207](adr/0207-a-snapshot-describes-the-objects-its-flows-read.md)). A name the list lacks is
+as it was, since the list follows the permissions of the user who logs in and says what is, not what is not. An org that
+gives no list leaves the warning `OBJECT_LIST_NOT_READ`, and the snapshot goes on, neither partial nor with an
+incomplete analysis. A snapshot that is continued asks again. A snapshot of a repository, and one that an earlier
+version took, holds no list, and its analysis reads as before, but that the objects of the model of the standard objects
+that the engine ships count as listed ones, `AggregateResult` and `Name` excepted (decision record
 [0187](adr/0187-the-engine-ships-a-model-of-the-standard-objects.md)): a repository gets every one of them, and a
-snapshot of an org those it was not asked to describe and, where it gave its list, lists. The test org answered the request in run 58 of "Live org": 1,752 objects in one request, in
-0.6 seconds. Not verified: how large the answer of a large org is.
+snapshot of an org those it was not asked to describe, or was asked to describe only because a flow reads them and did
+not describe, and, where it gave its list, lists. The test org answered the request in run 58 of "Live org": 1,752
+objects in one request, in 0.6 seconds. Not verified: how large the answer of a large org is.
 
 #### The report of a snapshot
 
@@ -1331,9 +1336,11 @@ Descriptions: the org described 609 of the 612 objects the snapshot holds a file
 ```
 
 Where it described every object, the line is `Descriptions: the org described the 612 objects the snapshot holds a file
-of.`, followed by the time. A snapshot of an org that an earlier version took says that the org was not asked to
-describe its objects. A snapshot of a repository says nothing, and a snapshot of an org that holds no object says
-nothing of descriptions.
+of or its flows read.`, followed by the time. A snapshot that a version before decision record
+[0207](adr/0207-a-snapshot-describes-the-objects-its-flows-read.md) took asked only for the objects it holds a file of,
+though its line names both. A snapshot of an org that a version before the descriptions took says that the org was not
+asked to describe its objects. A snapshot of a repository says nothing, and a snapshot of an org that holds no object
+says nothing of descriptions.
 
 After it comes how the org listed its objects:
 

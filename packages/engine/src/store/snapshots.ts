@@ -678,6 +678,23 @@ export function readAnalysisWarnings(store: Store, snapshotId: number): Analysis
 }
 
 /**
+ * The files of a snapshot below a folder as a tree, such as those of the folder `flows` (decision record 0207), found
+ * by the key of the table as `snapshotFilesBelow` finds them, and read as `snapshotTree` reads them.
+ */
+export function snapshotTreeBelow(store: Store, snapshotId: number, folder: string): SourceTree {
+  const name = folder.endsWith('/') ? folder.slice(0, -1) : folder;
+  const blobs = new Map<string, number>();
+  const rows = store.all(
+    'SELECT path, blob_id FROM snapshot_file WHERE snapshot_id = ? AND path >= ? AND path < ?',
+    snapshotId,
+    `${name}/`,
+    `${name}0`,
+  );
+  for (const row of rows) blobs.set(String(row['path']), Number(row['blob_id']));
+  return treeOf(store, blobs);
+}
+
+/**
  * The files of a snapshot as a tree: sorted by code unit, each read from its blob and checked against its hash
  * when it is asked for.
  */
@@ -686,6 +703,11 @@ export function snapshotTree(store: Store, snapshotId: number): SourceTree {
   for (const row of store.all('SELECT path, blob_id FROM snapshot_file WHERE snapshot_id = ?', snapshotId)) {
     blobs.set(String(row['path']), Number(row['blob_id']));
   }
+  return treeOf(store, blobs);
+}
+
+/** The tree of the files of `blobs`, by their paths. */
+function treeOf(store: Store, blobs: ReadonlyMap<string, number>): SourceTree {
   return {
     files: [...blobs.keys()].sort(byCodeUnit),
     read: (path) => {

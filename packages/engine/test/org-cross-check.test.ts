@@ -1198,7 +1198,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       dependencies.rows.push(dependencyRow(metadata, ['Flow', 'Lantern_Approval'], ['CustomObject', 'Tax_Code__c']));
       mock.dependencies = dependencies;
       const pair = { from: 'Flow:lantern_approval', to: 'CustomObject:tax_code__c' };
-      // Where the org does not describe the object, the pair is missed.
+      // Where the org neither lists nor describes the object, it is not asked for, and the pair is missed. An object it
+      // lists and does not describe is held in `org-descriptions.test.ts`.
       const missed = await snap(workspaceDir());
       expect(missed.crossCheck?.comparison?.missed).toContainEqual(pair);
       expect(missed.crossCheck?.comparison?.polymorphic).toEqual([]);
