@@ -7,6 +7,7 @@
   maintainer can strike)
 - Changes: [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md), in point 5 and in its consequence about
   `AggregateResult`: the list of the objects of an org makes neither `AggregateResult` nor `Name` an object
+- Changed by: [0201](0201-a-field-of-an-aggregate-query-is-counted-by-the-query.md), in point 2, as a choice of its author: one query in brackets that gives rows of `AggregateResult` must read the object, the lookup and the field of the same name, and the pair Salesforce reports from the class or the trigger to `AggregateResult` is neither needed nor enough
 
 ## Context
 

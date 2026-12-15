@@ -1111,6 +1111,11 @@ class Resolver implements ApexResolver {
   private textBinds = true;
   /** What gives the names of the text that is read their step (decision record 0093). */
   private textRead: TextRead = NO_TEXT_READ;
+  /**
+   * While the names of a query in brackets that gives rows of `AggregateResult` are read: the place of its object,
+   * `line:column`, which each reference of the query holds as `attrs.aggregate` (decision record 0201).
+   */
+  private aggregateQuery: string | undefined;
   /** How many variables were numbered, so that a condition on the record a variable holds names it (`Local.subject`). */
   private subjects = 0;
   /** While the fields a field set shows are read: they are names that metadata holds. */
@@ -1422,12 +1427,13 @@ class Resolver implements ApexResolver {
     };
     const outer = {
       ...{ ctx: this.ctx, named: this.named, holes: this.holes, met: this.met },
-      ...{ binds: this.textBinds, textRead: this.textRead },
+      ...{ binds: this.textBinds, textRead: this.textRead, aggregate: this.aggregateQuery },
     };
     this.named = 'field';
     this.holes = new Set();
     this.met = new Set();
     this.textBinds = true;
+    this.aggregateQuery = undefined;
     try {
       this.read(key, member, working);
     } finally {
@@ -1437,6 +1443,7 @@ class Resolver implements ApexResolver {
       this.met = outer.met;
       this.textBinds = outer.binds;
       this.textRead = outer.textRead;
+      this.aggregateQuery = outer.aggregate;
     }
     const { gives } = working;
     return {
@@ -2108,6 +2115,7 @@ class Resolver implements ApexResolver {
           ...(more.op === undefined ? {} : { op: more.op }),
           ...(target.to === null && more.object !== undefined ? { object: more.object } : {}),
           ...(more.method === undefined ? {} : { method: more.method }),
+          ...(via === 'soql' && this.aggregateQuery !== undefined ? { aggregate: this.aggregateQuery } : {}),
           ...(more.missing === undefined ? {} : { ...more.missing }),
           ...mode,
         },
@@ -5573,16 +5581,33 @@ class Resolver implements ApexResolver {
    * Gives the type of what it gives: a list of records of its object, a list of `AggregateResult`, or a number.
    */
   private soql(query: Query): Type {
-    const read = (): Type => this.owning(query.from[0], () => this.soqlOf(query));
+    const [from, ...more] = query.from;
+    // What a query in brackets with an aggregate function, or that groups its rows, reads holds the place of its
+    // object (decision record 0201). A query of a text is not marked: the texts it can be are not one query.
+    const aggregate =
+      from !== undefined && more.length === 0 && query.gives === 'aggregates' && this.named === 'soql'
+        ? `${String(from.at.line)}:${String(from.at.column)}`
+        : undefined;
+    const read = (): Type => this.owning(from, () => this.ofQuery(aggregate, () => this.soqlOf(query)));
     // A query in the filter of another is of its statement.
     if (this.statement !== undefined) return read();
-    const [from, ...more] = query.from;
     const object = from !== undefined && more.length === 0 && !this.holes.has(from.at) ? from.text : undefined;
     const mode =
       this.withMode(query.mode) ??
       this.givenMode ??
       (from === undefined ? undefined : this.checkedMode(object, from.at));
     return this.running(mode, read);
+  }
+
+  /** Reads what a query names with the place of the object of the query of aggregates it is of, or of none. */
+  private ofQuery<T>(aggregate: string | undefined, run: () => T): T {
+    const outer = this.aggregateQuery;
+    this.aggregateQuery = aggregate;
+    try {
+      return run();
+    } finally {
+      this.aggregateQuery = outer;
+    }
   }
 
   /**
@@ -5633,22 +5658,30 @@ class Resolver implements ApexResolver {
    * filter are read: the warning about its child relationship stands for the rest.
    */
   private queried(query: Query, object: string | undefined): void {
+    // What a query binds and its subqueries through child relationships are no names of a query of aggregates, and
+    // a subquery of its filter is a query of its own.
     if (this.textBinds) {
       this.keepingText(() => {
         this.outsideStatement(() => {
-          for (const bind of query.binds) this.ev(bind);
+          this.ofQuery(undefined, () => {
+            for (const bind of query.binds) this.ev(bind);
+          });
         });
       });
     }
     for (const nested of query.nested) this.soql(nested);
     if (object === undefined) {
-      for (const child of query.children) this.queried(child, undefined);
+      this.ofQuery(undefined, () => {
+        for (const child of query.children) this.queried(child, undefined);
+      });
       return;
     }
     const prefixes = [query.alias, foldName(object)];
     for (const path of query.fields) this.fieldPath(object, Resolver.unprefixed(path, prefixes));
     for (const every of query.everyField) this.everyField(object, every);
-    for (const child of query.children) this.childQuery(object, child, prefixes);
+    this.ofQuery(undefined, () => {
+      for (const child of query.children) this.childQuery(object, child, prefixes);
+    });
     for (const typeOf of query.typeOfs) this.typeOf(object, typeOf, prefixes);
   }
 

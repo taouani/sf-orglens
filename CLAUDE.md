@@ -672,11 +672,12 @@ packages/cli   the `orglens` binary                            imports only `@sf
   flow behind the field (decision record 0159). A pair from an object to a page or a component that the analysis lacks,
   where an application of the snapshot refers to both in its overrides of actions, is counted in `byApplication` and is
   no issue: an answer about the page holds the application (decision record 0160). A pair from a class or a trigger to a
-  field of an object that the analysis lacks, where Salesforce reports a pair from it to `AggregateResult` and the
-  analysis has from it a query of the object, of a lookup field of it that leads to another object and of a field of the
-  same name of that object, is counted in `ofAggregate` and is no issue: Salesforce reports such a field of the object
-  of a query with an aggregate function that reads a field of that name through the lookup, as run 58 showed (decision
-  record 0172). A pair from a flow to an object that the analysis lacks, where the flow refers to a lookup field that
+  field of an object that the analysis lacks, where one query in brackets of it that gives rows of `AggregateResult`
+  reads the object, a lookup field of it that leads to another object and a field of the same name of that other
+  object, which each reference of the query says by the place of its object (`attrs.aggregate`), is counted in
+  `ofAggregate` and is no issue: Salesforce reports such a field of the object of a query with an aggregate function
+  that reads a field of that name through the lookup, as run 58 showed (decision records 0172 and 0201).
+  A pair from a flow to an object that the analysis lacks, where the flow refers to a lookup field that
   the description of the org gives more than one object, the object among them, and no file of the flow holds the name
   of the object as a word, is counted in `polymorphic` and is no issue: Salesforce reports one of the objects such a
   field, as `WhatId` of `Task`, can lead to, as the org of work package 5 showed, and an answer about the object does

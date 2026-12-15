@@ -2640,6 +2640,64 @@ describe('the resolver of Apex', () => {
     ]);
   });
 
+  it('marks each name a query in brackets that gives rows of AggregateResult reads with its place (decision record 0201)', () => {
+    const analysis = analysed((source) => {
+      source.object('Invoice_Line__c', '<label>Invoice line</label>');
+      source.field('Invoice_Line__c', 'Invoice__c', ...lookup('Invoice__c', 'Lines'));
+      source.apexClass(
+        'Abacus',
+        code(
+          'public class Abacus {',
+          '    void x(Invoice__c wisp) {',
+          '        List<AggregateResult> a = [SELECT Status__c, COUNT(Id) FROM Invoice__c GROUP BY Status__c];',
+          '        List<AggregateResult> b = [SELECT MAX(Amount__c) FROM Invoice__c WHERE Amount__c > :wisp.Amount__c',
+          '            AND Id IN (SELECT Invoice__c FROM Invoice_Line__c)];',
+          '        List<AggregateResult> c = [SELECT Invoice__r.Status__c FROM Invoice_Line__c GROUP BY Invoice__r.Status__c];',
+          '        List<Invoice__c> d = [SELECT Status__c FROM Invoice__c];',
+          '        Integer e = [SELECT COUNT() FROM Invoice__c];',
+          "        List<AggregateResult> f = Database.query('SELECT Status__c, COUNT(Id) FROM Invoice__c GROUP BY Status__c');",
+          '    }',
+          '}',
+        ),
+      );
+    });
+    expect(
+      analysis.components
+        .flatMap((one) => one.references)
+        .filter((one) => one.kind === 'reads' && one.origin === 'parser:apex')
+        .map((one) => {
+          const aggregate = one.attrs?.['aggregate'];
+          return `${String(one.location?.line)}:${String(one.location?.column)} ${String(one.to)} ${viaOf(one)} ${typeof aggregate === 'string' ? aggregate : '-'}`;
+        }),
+    ).toEqual([
+      // An aggregate function and a group of rows: each name of the query holds the place of its object.
+      '3:43 CustomField:invoice__c.status__c soql 3:69',
+      '3:69 CustomObject:invoice__c soql 3:69',
+      '3:89 CustomField:invoice__c.status__c soql 3:69',
+      // An aggregate function alone. What the query binds and a subquery of its filter are not of it.
+      '4:47 CustomField:invoice__c.amount__c soql 4:63',
+      '4:63 CustomObject:invoice__c soql 4:63',
+      '4:80 CustomField:invoice__c.amount__c soql 4:63',
+      '4:98 CustomField:invoice__c.amount__c soql -',
+      '5:31 CustomField:invoice_line__c.invoice__c soql -',
+      '5:47 CustomObject:invoice_line__c soql -',
+      // A group of rows alone, through the lookup of the line: the lookup and the status of the invoice.
+      '6:43 CustomField:invoice_line__c.invoice__c soql 6:69',
+      '6:54 CustomField:invoice__c.status__c soql 6:69',
+      '6:69 CustomObject:invoice_line__c soql 6:69',
+      '6:94 CustomField:invoice_line__c.invoice__c soql 6:69',
+      '6:105 CustomField:invoice__c.status__c soql 6:69',
+      // Records, and the number of `COUNT()`, which is no row of `AggregateResult`.
+      '7:38 CustomField:invoice__c.status__c soql -',
+      '7:53 CustomObject:invoice__c soql -',
+      '8:42 CustomObject:invoice__c soql -',
+      // A query of a text is not marked: the texts it can be are not one query.
+      '9:58 CustomField:invoice__c.status__c text -',
+      '9:84 CustomObject:invoice__c text -',
+      '9:104 CustomField:invoice__c.status__c text -',
+    ]);
+  });
+
   it('reads an enum where code names a value of it, also in a switch on it', () => {
     const analysis = analysed((source) => {
       source.apexClass('Color', code('public enum Color {', '    RED, GREEN', '}'));

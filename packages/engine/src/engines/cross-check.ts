@@ -140,12 +140,12 @@ export interface CrossCheck {
    */
   readonly byApplication: readonly CrossCheckPair[];
   /**
-   * Pairs Salesforce reports and the analysis lacks, from a class or a trigger to a field of an object, where Salesforce
-   * reports a pair from the same class or trigger to `AggregateResult`, and the analysis has from it references of a
-   * query to that object, to a lookup field of it that leads to another object, and to a field of the same name of that
-   * other object, sorted. Salesforce reports a field of the object of a query with an aggregate function where the query
-   * names a field of that name through a relationship, such as `Invoice__r.Status__c` of a line, as run 58 of "Live org"
-   * showed, and the code does not read it. They are no issue of the analysis (decision record 0172).
+   * Pairs Salesforce reports and the analysis lacks, from a class or a trigger to a field of an object, where one query
+   * in brackets of it that gives rows of `AggregateResult` reads that object, a lookup field of it that leads to another
+   * object, and a field of the same name of that other object, sorted. Salesforce reports a field of the object of a
+   * query with an aggregate function where the query names a field of that name through a relationship, such as
+   * `Invoice__r.Status__c` of a line, as run 58 of "Live org" showed, and the code does not read it. They are no issue
+   * of the analysis (decision records 0172 and 0201).
    */
   readonly ofAggregate: readonly CrossCheckPair[];
   /**
@@ -399,6 +399,11 @@ export function flowsNotNamed(listed: readonly ListedId[], versions: readonly Fl
 interface Found {
   readonly vias: Set<string>;
   readonly origins: Set<string>;
+  /**
+   * The queries in brackets that give rows of `AggregateResult` whose references these are, by the place of the object
+   * of each (`attrs.aggregate`, decision record 0201).
+   */
+  readonly aggregates: Set<string>;
 }
 
 /** What the analysis knows of the classes of a snapshot, as far as a reason needs it. */
@@ -574,9 +579,6 @@ export const holdsNoMetadata = (key: string): boolean => NO_METADATA.has(key);
 /** The types whose code is Apex. */
 const APEX_TYPES: ReadonlySet<string> = new Set(['ApexClass', 'ApexTrigger']);
 
-/** The key of `AggregateResult`, the type of the rows of a query with an aggregate function. */
-const AGGREGATE = buildKey({ type: 'CustomObject', fullName: 'AggregateResult' });
-
 /** The name of a field without its object, from its key: `status__c` of `CustomField:invoice_line__c.status__c`. */
 const fieldOf = (key: string): string => key.slice(key.lastIndexOf('.') + 1);
 
@@ -627,9 +629,11 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
         parents.set(from, (parents.get(from) ?? new Set<string>()).add(to));
       }
       const targets = found.get(from) ?? new Map<string, Found>();
-      const one = targets.get(to) ?? { vias: new Set<string>(), origins: new Set<string>() };
+      const one = targets.get(to) ?? { vias: new Set<string>(), origins: new Set<string>(), aggregates: new Set() };
       const via = reference.attrs?.['via'];
       if (typeof via === 'string') one.vias.add(via);
+      const aggregate = reference.attrs?.['aggregate'];
+      if (via === 'soql' && typeof aggregate === 'string') one.aggregates.add(aggregate);
       one.origins.add(reference.origin);
       targets.set(to, one);
       found.set(from, targets);
@@ -797,30 +801,31 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       (target) => typeOf(target) === 'CustomField' && found.get(target)?.get(to)?.vias.has('lookup') === true,
     );
   /**
-   * True where Salesforce reports a pair from the class or the trigger of the pair to `AggregateResult`, which it does
-   * where the code names the type of the rows of a query with an aggregate function (decision record 0110), and the
-   * analysis has from it references of a query (`via` `soql`) to the object of the field of the pair, to a lookup or
-   * master-detail field of that object whose file says that it leads to another object, and to a field of that other
-   * object of the name of the field of the pair: `Invoice__r.Status__c` of a line (decision record 0172). Rows name a
-   * class, not a member, so the references need not be of one query.
+   * True where one query in brackets of the class or the trigger of the pair that gives rows of `AggregateResult`
+   * reads the object of the field of the pair, a lookup or master-detail field of that object whose file says that it
+   * leads to another object, and a field of that other object of the name of the field of the pair:
+   * `Invoice__r.Status__c` of a line (decision records 0172 and 0201).
    */
   const aggregateOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean => {
     const type = typeOf(from);
     if ((type !== 'ApexClass' && type !== 'ApexTrigger') || typeOf(to) !== 'CustomField') return false;
-    if (targets === undefined || !reported.has(pairId(from, AGGREGATE))) return false;
     const object = parentKey(to as ComponentKey);
-    if (object === undefined || targets.get(object)?.vias.has('soql') !== true) return false;
+    const queries = object === undefined ? undefined : targets?.get(object)?.aggregates;
+    if (targets === undefined || queries === undefined) return false;
     const field = fieldOf(to);
-    const queried = [...targets].filter(([target, one]) => typeOf(target) === 'CustomField' && one.vias.has('soql'));
-    // The objects the lookup fields of the object that the code reads in a query lead to.
-    const across = new Set<string>();
-    for (const [lookup] of queried) {
-      if (parentKey(lookup as ComponentKey) !== object) continue;
-      for (const [leadsTo, one] of found.get(lookup) ?? []) if (one.vias.has('lookup')) across.add(leadsTo);
-    }
-    return queried.some(([target]) => {
-      const of = parentKey(target as ComponentKey);
-      return of !== undefined && of !== object && across.has(of) && fieldOf(target) === field;
+    const fields = [...targets].filter(([target]) => typeOf(target) === 'CustomField');
+    return [...queries].some((query) => {
+      const read = fields.filter(([, one]) => one.aggregates.has(query)).map(([target]) => target);
+      // The objects the lookup fields of the object that the query reads lead to.
+      const across = new Set<string>();
+      for (const lookup of read) {
+        if (parentKey(lookup as ComponentKey) !== object) continue;
+        for (const [leadsTo, one] of found.get(lookup) ?? []) if (one.vias.has('lookup')) across.add(leadsTo);
+      }
+      return read.some((target) => {
+        const of = parentKey(target as ComponentKey);
+        return of !== undefined && of !== object && across.has(of) && fieldOf(target) === field;
+      });
     });
   };
   /**
