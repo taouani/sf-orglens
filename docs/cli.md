@@ -1000,7 +1000,10 @@ and not as a relationship, is that field, whatever the short lists say, as `Last
 a text (decision record [0188](adr/0188-what-the-standard-model-moves-is-read.md)). An answer takes classes and triggers in like every analysed type (decision record
 [0101](adr/0101-the-answers-read-apex-and-components-and-pages-in-part.md)). An Apex action of a flow calls the
 invocable method of its class, and a parameter of the action writes or reads the invocable variable of its name, with
-the `via` `parameter` (decision record [0102](adr/0102-an-apex-action-of-a-flow-calls-its-invocable-method.md)). Where
+the `via` `parameter` (decision record [0102](adr/0102-an-apex-action-of-a-flow-calls-its-invocable-method.md)). An
+action that names its class as Salesforce does where it gives no name, by the first 15 characters of its id and
+`NotFound`, names the class an org lists with that id, and in a snapshot of a repository no class (decision record
+[0202](adr/0202-a-class-an-apex-action-names-by-its-id-is-found-by-the-id.md)). Where
 the flow stores the results itself, a name after a result reads the result, and the names after it are followed from
 the object of the record it holds, where the class says it, also as the record of an element that writes or deletes
 it. Where the class does not say it, the warning `PATH_NOT_FOLLOWED` names the result. All of this needs the class in

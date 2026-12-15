@@ -115,6 +115,43 @@ describe('small flows with Apex actions', () => {
   const issuesOf = (analysis: SourceAnalysis): string[] =>
     analysis.issues.map((issue) => `${issue.severity} ${issue.code} ${issue.message}`);
 
+  it('finds a class that Salesforce names by the first 15 characters of its id and NotFound (decision record 0202)', () => {
+    const lines = [
+      ...action(
+        'Rate_It',
+        '01pxx0000000999NotFound',
+        ...parameter('inputParameters', 'invoice', '<value><elementReference>$Record</elementReference></value>'),
+        ...parameter('outputParameters', 'note', '<assignToReference>varNote</assignToReference>'),
+      ),
+      ...action('Other', '01pxx0000000998NotFound'),
+      ...action('Whole', '01pxx0000000999AAANotFound'),
+      '<variables><name>varNote</name><dataType>String</dataType></variables>',
+      '<start><object>Invoice__c</object><triggerType>RecordAfterSave</triggerType></start>',
+    ];
+    const source = project({ Rate: RATE });
+    source.flow('F', ...lines);
+    // The org lists the class `Rate` with the id `01pxx0000000999AAA`.
+    const classIds = new Map([['01pxx0000000999', 'Rate']]);
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader, classIds });
+    expect(from(analysis, 'Rate_It')).toEqual([
+      '5:21 calls ApexClass:rate [01pxx0000000999NotFound] action confirmed',
+      '5:21 calls ApexClass:rate#method:rate(list<rate.request>) [01pxx0000000999NotFound] action confirmed',
+      '8:19 writes ApexClass:rate#inner:request/var:invoice [invoice] parameter confirmed',
+      '12:19 reads ApexClass:rate#inner:result/var:note [note] parameter confirmed',
+    ]);
+    // An id the org does not list names no class, and a whole id of 18 characters, which Salesforce was not seen to
+    // write, is not read as a name.
+    expect(from(analysis, 'Other')).toEqual(['18:21 calls unresolved [01pxx0000000998NotFound] action confirmed']);
+    expect(from(analysis, 'Whole')).toEqual([]);
+    expect(issuesOf(analysis)).toEqual([
+      'warning NAME_NOT_READ flows/F.flow-meta.xml, line 23: the element "actionName" holds "01pxx0000000999AAANotFound", which is not read as a name.',
+    ]);
+    // Without the ids of the org, as for a repository, the name is that of no class.
+    expect(from(analyseSource(source.tree, source.listed, { apex: reader }), 'Rate_It')).toEqual([
+      '5:21 calls unresolved [01pxx0000000999NotFound] action confirmed',
+    ]);
+  });
+
   it('calls the invocable method beside the class, writes the requests it sets and reads the results it takes', () => {
     const analysis = analysed(
       { Rate: RATE },

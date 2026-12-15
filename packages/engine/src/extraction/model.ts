@@ -61,7 +61,11 @@ export interface ObjectModel {
    * one the short lists name.
    */
   fieldOn(object: string, name: string): FieldOn;
-  /** A component whose name has no suffix and no parent, such as a global value set. */
+  /**
+   * A component whose name has no suffix and no parent, such as a global value set. A class named as Salesforce names
+   * one it gives no name of, by the first 15 characters of its id and `NotFound`, is the class the org lists with that
+   * id (`classIds`, decision record 0202).
+   */
   component(type: string, name: string): Target;
   /**
    * A step through a relationship: the field behind it, and the name of the object it leads to. `leadsTo` is
@@ -113,7 +117,18 @@ export interface ModelInput {
    * object the org has, whether or not the snapshot holds a file of it. A name the list lacks is not said to be none.
    */
   readonly listed?: Iterable<string> | undefined;
+  /**
+   * The classes the org lists, by the first 15 characters of the id it lists each with, with the name each came back
+   * with, for a snapshot of an org (decision record 0202).
+   */
+  readonly classIds?: ReadonlyMap<string, string> | undefined;
 }
+
+/**
+ * The name of a class that Salesforce gives where it does not name the class, as in the name of an Apex action of a flow
+ * of an org: the first 15 characters of the id of the class, then `NotFound` (decision record 0202).
+ */
+export const CLASS_NOT_FOUND = /^(01p[0-9A-Za-z]{12})NotFound$/;
 
 /** A custom field of a contact as a person account shows it: `Level__pc` of the account is `Level__c` of the contact. */
 const PERSON_ACCOUNT_FIELD = /__pc$/i;
@@ -364,6 +379,9 @@ export function buildModel(input: ModelInput): ObjectModel {
     const key = keyOf(type, name);
     if (key === null) return unresolved(type);
     if (defined.has(key)) return resolved(key, type);
+    const id = type === 'ApexClass' ? CLASS_NOT_FOUND.exec(name)?.[1] : undefined;
+    const named = id === undefined ? undefined : input.classIds?.get(id);
+    if (named !== undefined) return component(type, named);
     return packageOf(type, name) === null ? unresolved(type) : external(key, type);
   };
 

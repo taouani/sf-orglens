@@ -133,6 +133,12 @@ export interface AnalysisOptions {
    * A name the model lacks is as it would be without it.
    */
   readonly standard?: readonly ObjectDescription[];
+  /**
+   * The classes the org lists, by the first 15 characters of the id it lists each with, with the name each came back
+   * with, of a snapshot of an org: a class that Salesforce names by its id and `NotFound` is the class of that id
+   * (decision record 0202).
+   */
+  readonly classIds?: ReadonlyMap<string, string>;
 }
 
 /** The types whose code is Apex. They are analysed where a reader of Apex is given. */
@@ -1076,6 +1082,7 @@ export function analyseSource(
     fields,
     // An object of the model of the standard objects counts as one the org lists (decision record 0187).
     listed: [...(options.objects ?? []), ...standard.map((one) => one.name)],
+    ...(options.classIds === undefined ? {} : { classIds: options.classIds }),
   });
   // Every class and trigger is a type a name can stand for, also one that did not parse.
   const apexTypes = buildApexTypes({

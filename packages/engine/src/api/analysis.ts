@@ -23,7 +23,13 @@ import type { ProjectLayout } from '../sources/project.ts';
 import { resolveComponents, type ResolvedComponent } from '../sources/resolve.ts';
 import { pathDetails, type SourceTree } from '../sources/tree.ts';
 import { readAnalysis, readOriginCoverage, writeAnalysis } from '../store/analysis.ts';
-import { readDependencyReading, readDependencyRows, readFlowVersionIds, readListedIds } from '../store/dependencies.ts';
+import {
+  readDependencyReading,
+  readDependencyRows,
+  readFlowVersionIds,
+  readListedIds,
+  type ListedId,
+} from '../store/dependencies.ts';
 import { objectsWithFiles, readDescriptions, readObjectList } from '../store/descriptions.ts';
 import type { Store } from '../store/open.ts';
 import { readIssuesOf, snapshotTree, type StoredIssue } from '../store/snapshots.ts';
@@ -125,11 +131,16 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
       ? undefined
       : { described: descriptions, withFiles: objectsWithFiles(store, snapshot.id), listed: objects },
   );
+  // The components the org listed, with their ids: a class that Salesforce names by its id is found by it (decision
+  // record 0202), and the cross-check matches the rows of the Dependency API by them.
+  const listedIds = readListedIds(store, snapshot.id);
+  const classIds = classIdsOf(listedIds);
   const analysis = analyseSource(tree, resolution.components, {
     ...(apex === undefined ? {} : { apex }),
     ...(descriptions.length === 0 ? {} : { descriptions }),
     ...(objects === undefined ? {} : { objects }),
     ...(standard.length === 0 ? {} : { standard }),
+    ...(classIds.size === 0 ? {} : { classIds }),
   });
 
   const issues: AnalysisIssue[] = [];
@@ -165,7 +176,7 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
   if (reading !== undefined && reading.state !== 'none') {
     compared = crossCheck({
       rows: readDependencyRows(store, snapshot.id),
-      listed: readListedIds(store, snapshot.id),
+      listed: listedIds,
       components: analysis.components,
       // The types an answer reads, and those it reads in part (decision records 0100 and 0101).
       analysedTypes: [...analysis.types, ...analysis.readInPart],
@@ -199,6 +210,21 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
     // record 0151).
     resolution,
   });
+}
+
+/**
+ * The classes an org listed, by the first 15 characters of the id it listed each with, which is the id Salesforce writes
+ * where it names a class by its id, with the name each came back with (decision record 0202). Two classes of one such
+ * id, which no org lists, name neither.
+ */
+export function classIdsOf(listed: readonly ListedId[]): Map<string, string> {
+  const byId = new Map<string, string | null>();
+  for (const { type, fullName, id } of listed) {
+    if (type !== 'ApexClass' || id === null || id.length < 15) continue;
+    const short = id.slice(0, 15);
+    byId.set(short, byId.has(short) && byId.get(short) !== fullName ? null : fullName);
+  }
+  return new Map([...byId].flatMap(([id, name]) => (name === null ? [] : [[id, name] as const])));
 }
 
 /**

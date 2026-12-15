@@ -42,6 +42,9 @@ const CONFIG = `schema_version = 1\n\n[sources.prod]\nkind = "org"\norg_id = "${
 /** The rule whose formula the second org of these tests hands out without one of its names. */
 const RULE = 'ValidationRule:invoice__c.tax_rate_matches_code';
 const RULE_FILE = 'main/default/objects/Invoice__c/validationRules/Tax_Rate_Matches_Code.validationRule-meta.xml';
+/** A flow of the project with an Apex action, and the name of its class as the flow holds it (decision record 0202). */
+const ACTION_FLOW_FILE = 'main/default/flows/Invoice_Object_Name.flow-meta.xml';
+const ACTION_NAME = '<actionName>RecordObjectAction</actionName>';
 const TAKEN_OUT = 'CustomField:invoice__c.tax_code_name__c';
 /** The flow whose file another org of these tests hands out without one of its fields, and that field. */
 const FLOW = 'Flow:invoice_before_save';
@@ -1127,6 +1130,35 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
     // Decision record 0193: Salesforce reports, from a flow that refers to a lookup field of several objects, one of
     // those objects, which no file of the flow names.
+    it('finds the class of an Apex action that Salesforce names by its id (decision record 0202)', async () => {
+      // The org hands out the flow with the name Salesforce writes where it gives no name of the class of an action:
+      // the first 15 characters of the id it lists the class with, and `NotFound`. Its Dependency API reports the pair
+      // to the class, as for the project.
+      const handOut = async (id: string): Promise<CoverageReport> => {
+        const copy = join(copies.next(), 'force-app');
+        cpSync(WHOLE, copy, { recursive: true });
+        const file = join(copy, ACTION_FLOW_FILE);
+        const text = readFileSync(file, 'utf8');
+        expect(text.split(ACTION_NAME)).toHaveLength(2);
+        writeFileSync(file, text.replace(ACTION_NAME, '<actionName>01pxx0000000998NotFound</actionName>'));
+        metadata = await metadataFromSource(copy);
+        metadata.ids.set('ApexClass:RecordObjectAction', id);
+        mock.metadata = metadata;
+        dependencies = mockDependencies(rowsOf(metadata));
+        mock.dependencies = dependencies;
+        return snap(workspaceDir());
+      };
+      const pair = { from: 'Flow:invoice_object_name', to: 'ApexClass:recordobjectaction' };
+      const report = await handOut('01pxx0000000998AAA');
+      expect(report.crossCheck?.comparison?.missed).toEqual([]);
+      expect(report.analysis?.complete).toBe(true);
+      expect(ofAnalysis(report)).toEqual([]);
+      // Where the org lists the class with another id, the name is that of no class, and the pair is missed.
+      const other = await handOut('01pxx0000000997AAA');
+      expect(other.crossCheck?.comparison?.missed).toEqual([pair]);
+      expect(other.analysis?.complete).toBe(false);
+    });
+
     it('counts apart a pair from a flow to an object that a lookup field of several objects it refers to can lead to', async () => {
       // The flow of the gate names the lookup field of the line to its invoice. Here the org describes the field with a
       // second object, which no file of the flow names, and reports the pair to it.

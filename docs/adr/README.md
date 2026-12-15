@@ -214,6 +214,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0199](0199-an-aura-component-uses-the-default-tokens.md)                           | An Aura component uses the default tokens, and is counted through the components it holds                                | Accepted                                                               |            |
 | [0200](0200-a-variable-a-class-does-not-declare-refers-to-the-class.md)             | A variable a class does not declare refers to the class                                                                  | Accepted                                                               |            |
 | [0201](0201-a-field-of-an-aggregate-query-is-counted-by-the-query.md)               | A field of an aggregate query is counted by the query                                                                    | Accepted                                                               |            |
+| [0202](0202-a-class-an-apex-action-names-by-its-id-is-found-by-the-id.md)           | A class an Apex action names by its id is found by the id                                                                | Accepted                                                               |            |
 
 ## Writing a record
 

@@ -1,10 +1,11 @@
 /**
  * What the analysis of a snapshot hands the cross-check for the two reasons of decision record 0193: the lookups of the
  * descriptions of an org that lead to more than one object, whether the files of a component name an object, and
- * which object a Lightning page is the record page of (`api/analysis.ts`).
+ * which object a Lightning page is the record page of (`api/analysis.ts`). And what it hands the readers of the ids
+ * the org listed its classes with (decision record 0202).
  */
 import { describe, expect, it } from 'vitest';
-import { filesForTheCrossCheck, severalOf } from '../src/api/analysis.ts';
+import { classIdsOf, filesForTheCrossCheck, severalOf } from '../src/api/analysis.ts';
 import type { DescribedField, ObjectDescription } from '../src/sources/describe.ts';
 import { key, Source, xml } from './helpers/written-source.ts';
 
@@ -100,5 +101,31 @@ describe('what the cross-check reads beside the analysis', () => {
     expect(
       filesForTheCrossCheck(source.tree, source.listed).recordPageOf(key('FlexiPage', 'Almanac_Record_Page')),
     ).toBeNull();
+  });
+});
+
+describe('the ids of the classes an org lists (decision record 0202)', () => {
+  it('names each class by the first 15 characters of its id, with the name the snapshot holds it under', () => {
+    expect([
+      ...classIdsOf([
+        { type: 'ApexClass', fullName: 'Taper', id: '01pxx0000000999AAA' },
+        // A class of a package that came back without its prefix is held under that name.
+        { type: 'ApexClass', fullName: 'Lamp', listedAs: 'kiln__Lamp', id: '01pxx0000000998AAA' },
+        // Another type, a class listed without an id, and an id too short to be one.
+        { type: 'ApexPage', fullName: 'Lantern', id: '066xx0000000999AAA' },
+        { type: 'ApexClass', fullName: 'Wick', id: null },
+        { type: 'ApexClass', fullName: 'Glow', id: '01pxx' },
+      ]),
+    ]).toEqual([
+      ['01pxx0000000999', 'Taper'],
+      ['01pxx0000000998', 'Lamp'],
+    ]);
+    // Two classes of one such id, which no org lists, name neither.
+    expect(
+      classIdsOf([
+        { type: 'ApexClass', fullName: 'Taper', id: '01pxx0000000999AAA' },
+        { type: 'ApexClass', fullName: 'Lamp', id: '01pxx0000000999AAB' },
+      ]).size,
+    ).toBe(0);
   });
 });
