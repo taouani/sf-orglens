@@ -8,6 +8,8 @@
   [0183](0183-five-readings-that-the-two-codebases-showed-missing.md), point 1: an import of
   `@salesforce/messageChannel` and of `@salesforce/contentAssetUrl` no longer gives nothing; 0183, point 2: of the file
   of metadata, the objects of the targets are read too
+- Changed by: [0204](0204-a-message-channel-of-salesforce-gives-nothing.md), point 1: an import of a message channel of
+  Salesforce, `lightning__Name`, is no warning and gives nothing
 
 ## Context
 

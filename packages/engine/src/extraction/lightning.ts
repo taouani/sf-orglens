@@ -61,6 +61,11 @@ const CHANNEL = '@salesforce/messageChannel/';
 const ASSET = '@salesforce/contentAssetUrl/';
 /** The suffix that an import gives the name of a message channel, which the channel itself does not have. */
 const CHANNEL_SUFFIX = '__c';
+/**
+ * A message channel of Salesforce, such as `lightning__tabClosed` of the tabs of a console, which an import names
+ * without a suffix and which no snapshot holds (decision record 0204).
+ */
+const SALESFORCE_CHANNEL = /^lightning__[A-Za-z][A-Za-z0-9]*$/;
 
 /** The parts of a name between dots, each with its index in the text. */
 export function partsOf(text: string, start: number): { name: string; start: number }[] {
@@ -215,6 +220,8 @@ export function readLightningScript(key: ComponentKey, file: string, document: T
           via: 'import',
         });
       }
+    } else if (specifier.startsWith(CHANNEL) && SALESFORCE_CHANNEL.test(specifier.slice(CHANNEL.length))) {
+      // A message channel of Salesforce gives nothing, as a module of Salesforce does.
     } else if (specifier.startsWith(CHANNEL)) {
       // `Name__c` of the import is the channel `Name`, and `ns__Name__c` the channel `ns__Name` of a package.
       const name = specifier.slice(CHANNEL.length);

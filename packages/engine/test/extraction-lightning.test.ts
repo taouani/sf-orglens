@@ -242,6 +242,8 @@ describe('the analysis of a Lightning web component', () => {
         "import ICONS from '@salesforce/resourceUrl/ns__icons';",
         "import CHIME from '@salesforce/messageChannel/ns__Chime__c';",
         "import LANTERN from '@salesforce/contentAssetUrl/Lantern';",
+        // A message channel of Salesforce gives nothing (decision record 0204).
+        "import SHUTTER from '@salesforce/messageChannel/lightning__tabClosed';",
         '',
       ].join('\n'),
       'local.js': "export const local = 1; // import X from '@salesforce/schema/Invoice__c.Status__c';\n",
@@ -312,6 +314,9 @@ describe('the analysis of a Lightning web component', () => {
         "import BARE from '@salesforce/messageChannel/Invoices';",
         "import SUFFIX from '@salesforce/messageChannel/__c';",
         "import PATH from '@salesforce/contentAssetUrl/Lantern/x';",
+        "import TABBY from '@salesforce/messageChannel/Lightning__tabClosed';",
+        "import HOLLOW from '@salesforce/messageChannel/lightning__';",
+        "import VACANT from '@salesforce/messageChannel/lightning__tab_Closed';",
         '',
       ].join('\n'),
     });
@@ -335,6 +340,9 @@ describe('the analysis of a Lightning web component', () => {
       `NAME_NOT_READ ${file}:13:19`,
       `NAME_NOT_READ ${file}:14:21`,
       `NAME_NOT_READ ${file}:15:19`,
+      `NAME_NOT_READ ${file}:16:20`,
+      `NAME_NOT_READ ${file}:17:21`,
+      `NAME_NOT_READ ${file}:18:21`,
     ]);
     expect(analysis.issues.map((one) => one.message)).toEqual([
       `${file}, line 6: a module is imported while the code runs, which is not read, so what it names is not known.`,
@@ -351,6 +359,9 @@ describe('the analysis of a Lightning web component', () => {
       `${file}, line 13: "@salesforce/messageChannel/Invoices" names no message channel in a form that is known here.`,
       `${file}, line 14: "@salesforce/messageChannel/__c" names no message channel in a form that is known here.`,
       `${file}, line 15: "@salesforce/contentAssetUrl/Lantern/x" names no asset file in a form that is known here.`,
+      `${file}, line 16: "@salesforce/messageChannel/Lightning__tabClosed" names no message channel in a form that is known here.`,
+      `${file}, line 17: "@salesforce/messageChannel/lightning__" names no message channel in a form that is known here.`,
+      `${file}, line 18: "@salesforce/messageChannel/lightning__tab_Closed" names no message channel in a form that is known here.`,
     ]);
     expect(analysis.issues.every((one) => one.severity === 'warning')).toBe(true);
     expect(analysis.work.slice(4)).toEqual([
