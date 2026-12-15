@@ -14,7 +14,15 @@ import { validateReference, type Reference, type ReferenceOrigin } from '../core
 import { cut, type AnalysisIssue } from './analysed.ts';
 import { namesTakenFor } from './formula-names.ts';
 import type { InvocableAction, InvocableActions, InvocableVariable } from './invocable.ts';
-import { holdsText, walkPath, type FieldFacts, type ObjectModel, type PathHint, type Target } from './model.ts';
+import {
+  CLASS_BY_ID,
+  holdsText,
+  walkPath,
+  type FieldFacts,
+  type ObjectModel,
+  type PathHint,
+  type Target,
+} from './model.ts';
 import { geolocationField } from './names.ts';
 import type { NameAt } from './values.ts';
 
@@ -523,6 +531,20 @@ export function resolveReferences(
     });
   };
 
+  /**
+   * Says that Salesforce names a class by its id, as it names the class of an Apex action it gives no name of, and that
+   * the snapshot lists no class with that id, as a snapshot of a repository lists none (decision record 0202).
+   */
+  const byIdNotFound = (at: NameAt, name: string): void => {
+    issues.push({
+      severity: 'warning',
+      code: 'NAME_NOT_READ',
+      message: `${owner.file}, line ${String(at.line)}: "${cut(name, LONGEST_TEXT_SHOWN)}" names a class by its id, and the snapshot lists no class with that id. It is not read.`,
+      componentKey: owner.key,
+      details: { path: owner.file, line: at.line, column: at.column },
+    });
+  };
+
   /** Says that nothing says which object the names are a field of, so that they were not followed. */
   const nothingSays = (names: readonly NameAt[], endsAt: EndsAt): void => {
     const [first] = names;
@@ -798,6 +820,10 @@ export function resolveReferences(
     } else if (one.form === 'component') {
       const name = one.fullName ?? one.at.name;
       const target = model.component(one.type, name);
+      if (one.type === 'ApexClass' && target.resolution === 'unresolved' && CLASS_BY_ID.test(name)) {
+        byIdNotFound(one.at, name);
+        continue;
+      }
       const other =
         one.orType === undefined || target.resolution === 'resolved' ? null : model.component(one.orType, name);
       add(one.at, other?.resolution === 'resolved' ? other : target, one.kind ?? 'references', one);

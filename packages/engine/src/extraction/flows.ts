@@ -21,7 +21,7 @@ import {
   type MergeFieldsReading,
   type StartOf,
 } from './names-in-text.ts';
-import { CLASS_NOT_FOUND, type PathHint } from './model.ts';
+import { CLASS_BY_ID, type PathHint } from './model.ts';
 import type { ElementReading } from './objects.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference, type RecordOp, type Unread, type Via } from './raw-references.ts';
 import { placesIn, textOf, valueOf, type NameAt, type PlaceOf, type Value } from './values.ts';
@@ -860,7 +860,7 @@ class Reader {
     const readable =
       named === 'of-namespace' ||
       /^[A-Za-z][A-Za-z0-9_.]*$/.test(written) ||
-      (type === 'ApexClass' && CLASS_NOT_FOUND.test(written));
+      (type === 'ApexClass' && CLASS_BY_ID.test(written));
     if (!readable || at.name === '') this.#refuse(sink, holder, value);
     else {
       const more = sure === undefined ? {} : { tier: sure };

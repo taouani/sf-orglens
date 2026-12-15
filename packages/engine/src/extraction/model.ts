@@ -128,7 +128,7 @@ export interface ModelInput {
  * The name of a class that Salesforce gives where it does not name the class, as in the name of an Apex action of a flow
  * of an org: the first 15 characters of the id of the class, then `NotFound` (decision record 0202).
  */
-export const CLASS_NOT_FOUND = /^(01p[0-9A-Za-z]{12})NotFound$/;
+export const CLASS_BY_ID = /^(01p[0-9A-Za-z]{12})NotFound$/;
 
 /** A custom field of a contact as a person account shows it: `Level__pc` of the account is `Level__c` of the contact. */
 const PERSON_ACCOUNT_FIELD = /__pc$/i;
@@ -379,7 +379,7 @@ export function buildModel(input: ModelInput): ObjectModel {
     const key = keyOf(type, name);
     if (key === null) return unresolved(type);
     if (defined.has(key)) return resolved(key, type);
-    const id = type === 'ApexClass' ? CLASS_NOT_FOUND.exec(name)?.[1] : undefined;
+    const id = type === 'ApexClass' ? CLASS_BY_ID.exec(name)?.[1] : undefined;
     const named = id === undefined ? undefined : input.classIds?.get(id);
     if (named !== undefined) return component(type, named);
     return packageOf(type, name) === null ? unresolved(type) : external(key, type);

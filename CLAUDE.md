@@ -441,8 +441,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   of it writes or reads the invocable variable of its name (`parameter`), and a name after a result the action stores is
   followed from the object the result holds, where the analysis of Apex knows the class (`extraction/invocable.ts`,
   decision record 0102). An Apex action that names its class as Salesforce does where it gives no name, by the first 15
-  characters of its id and `NotFound`, names the class the org lists with that id (`CLASS_NOT_FOUND` and `classIds` of
-  the model, decision record 0202).
+  characters of its id and `NotFound`, names the class the org lists with that id, and so does a call of an Apex
+  plugin. Where the org lists no class with that id, and in a repository, it names none, with `NAME_NOT_READ`
+  (`CLASS_BY_ID` and `classIds` of the model, decision record 0202).
   An action of the type `outboundMessage`, `quickAction`, `component`, `lwcComponent` or
   `generatePromptResponse` refers to what it runs, as an email alert does: an outbound message and a quick action of an
   object by `Object.Name`, a global quick action and a prompt template by their names, an Aura or a Lightning web

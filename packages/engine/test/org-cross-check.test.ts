@@ -1128,8 +1128,6 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect((await workspace.coverage('prod')).crossCheck).toEqual({ ...report.crossCheck, comparison: null });
     });
 
-    // Decision record 0193: Salesforce reports, from a flow that refers to a lookup field of several objects, one of
-    // those objects, which no file of the flow names.
     it('finds the class of an Apex action that Salesforce names by its id (decision record 0202)', async () => {
       // The org hands out the flow with the name Salesforce writes where it gives no name of the class of an action:
       // the first 15 characters of the id it lists the class with, and `NotFound`. Its Dependency API reports the pair
@@ -1157,8 +1155,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       const other = await handOut('01pxx0000000997AAA');
       expect(other.crossCheck?.comparison?.missed).toEqual([pair]);
       expect(other.analysis?.complete).toBe(false);
+      expect(ofAnalysis(other)).toEqual(['warning NAME_NOT_READ', 'error REFERENCE_MISSED']);
     });
 
+    // Decision record 0193: Salesforce reports, from a flow that refers to a lookup field of several objects, one of
+    // those objects, which no file of the flow names.
     it('counts apart a pair from a flow to an object that a lookup field of several objects it refers to can lead to', async () => {
       // The flow of the gate names the lookup field of the line to its invoice. Here the org describes the field with a
       // second object, which no file of the flow names, and reports the pair to it.
