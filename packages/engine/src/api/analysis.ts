@@ -256,16 +256,27 @@ const keyOrNull = (type: string, fullName: string): string | null => {
 };
 
 /**
+ * The list of the objects that a field a process sets can lead to, which Process Builder writes into the file of a
+ * flow beside the field and its label, separated by `;`, as `Account;Case;...` for the field `WhatId` of a task: it
+ * refers to none of them. A value of one object, or of none, is kept (decision record 0206).
+ */
+const PROCESS_BUILDER_TARGETS =
+  /<processMetadataValues>\s*<name>leftHandSideReferenceTo<\/name>\s*<value>\s*<stringValue>[^<;]*;[^<]*<\/stringValue>\s*<\/value>\s*<\/processMetadataValues>/gu;
+
+/**
  * What the cross-check reads of the files of a component, for the two reasons of decision record 0193: whether a file
  * of a component holds a name as a word, and which object a Lightning page is the record page of. A file is read when
  * a pair asks for it, once. A file that cannot be read as text holds every name and is the record page of nothing, and so
- * is a component of which no file is known.
+ * is a component of which no file is known. Of the files of a flow, the lists of objects that Process Builder writes
+ * for a field a process sets hold no word (decision record 0206).
  */
 export function filesForTheCrossCheck(
   tree: SourceTree,
   components: readonly ResolvedComponent[],
 ): { names: (key: string, name: string) => boolean; recordPageOf: (key: string) => string | null } {
   let byKey: Map<string, readonly string[]> | null = null;
+  /** The files of the flows, in which the lists of Process Builder hold no word (decision record 0206). */
+  const ofFlows = new Set<string>();
   const filesOf = (key: string): readonly string[] | undefined => {
     if (byKey === null) {
       byKey = new Map();
@@ -273,15 +284,18 @@ export function filesForTheCrossCheck(
       for (const component of components) {
         const own = keyOrNull(component.type, component.fullName);
         if (own !== null) byKey.set(own, [...(byKey.get(own) ?? []), ...component.files]);
+        if (component.type === 'Flow') for (const path of component.files) ofFlows.add(path);
       }
     }
     return byKey.get(key);
   };
   const texts = new Map<string, string | null>();
+  /** The text of a file in which a name is looked for as a word. */
   const textOfFile = (path: string): string | null => {
     if (!texts.has(path)) {
       try {
-        texts.set(path, new TextDecoder('utf-8', { fatal: true }).decode(tree.read(path)));
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(tree.read(path));
+        texts.set(path, ofFlows.has(path) ? text.replace(PROCESS_BUILDER_TARGETS, '') : text);
       } catch {
         texts.set(path, null);
       }

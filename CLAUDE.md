@@ -690,7 +690,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   that reads a field of that name through the lookup, as run 58 showed (decision records 0172 and 0201).
   A pair from a flow to an object that the analysis lacks, where the flow refers to a lookup field that
   the description of the org gives more than one object, the object among them, and no file of the flow holds the name
-  of the object as a word, is counted in `polymorphic` and is no issue: Salesforce reports one of the objects such a
+  of the object as a word outside a list of the objects that Process Builder writes for a field a process sets
+  (decision record 0206), is counted in `polymorphic` and is no issue: Salesforce reports one of the objects such a
   field, as `WhatId` of `Task`, can lead to, as the org of work package 5 showed, and an answer about the object does
   not hold the flow. A pair from a knowledge article type (`__kav`) to a Lightning page whose file says that it is its
   record page is counted in `recordPage` and is no issue: no file of the snapshot assigns the page (`several`, `names`

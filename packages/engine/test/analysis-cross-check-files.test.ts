@@ -1,8 +1,9 @@
 /**
  * What the analysis of a snapshot hands the cross-check for the two reasons of decision record 0193: the lookups of the
- * descriptions of an org that lead to more than one object, whether the files of a component name an object, and
- * which object a Lightning page is the record page of (`api/analysis.ts`). And what it hands the readers of the ids
- * the org listed its classes with (decision record 0202).
+ * descriptions of an org that lead to more than one object, whether the files of a component name an object, without
+ * the lists of objects Process Builder writes into a flow (decision record 0206), and which object a Lightning page is
+ * the record page of (`api/analysis.ts`). And what it hands the readers of the ids the org listed its classes with
+ * (decision record 0202).
  */
 import { describe, expect, it } from 'vitest';
 import { classIdsOf, filesForTheCrossCheck, severalOf } from '../src/api/analysis.ts';
@@ -74,6 +75,87 @@ describe('what the cross-check reads beside the analysis', () => {
     source.listed.pop();
     source.file('flows/Ledger_Reminder.flow-meta.xml', new Uint8Array([0xff, 0xfe, 0x00]));
     expect(filesForTheCrossCheck(source.tree, source.listed).names(reminder, 'invoice__c')).toBe(true);
+  });
+
+  it('finds no word in a list of objects of Process Builder for a field a process sets (decision record 0206)', () => {
+    const source = new Source();
+    /** What Process Builder writes beside a field a process sets, under the name given and with the value given. */
+    const list = (name: string, value = 'Account;Invoice__c;Opportunity'): string[] => [
+      '<processMetadataValues>',
+      `    <name>${name}</name>`,
+      '    <value>',
+      `        <stringValue>${value}</stringValue>`,
+      '    </value>',
+      '</processMetadataValues>',
+    ];
+    /** A flow that creates a task and sets its field `WhatId`, beside which the lines given stand. */
+    const flow = (name: string, path: string, ...lines: string[]): string => {
+      const file = source.file(
+        path,
+        xml(
+          'Flow',
+          '<recordCreates>',
+          '    <inputAssignments>',
+          ...lines.map((line) => `        ${line}`),
+          '        <field>WhatId</field>',
+          '    </inputAssignments>',
+          '    <object>Task</object>',
+          '</recordCreates>',
+          '<status>Active</status>',
+        ),
+      );
+      source.listed.push({ type: 'Flow', fullName: name, files: [file] });
+      return key('Flow', name);
+    };
+    const reminder = flow(
+      'Ledger_Reminder',
+      'flows/Ledger_Reminder.flow-meta.xml',
+      ...list('leftHandSideReferenceTo'),
+      ...list('leftHandSideReferenceTo'),
+    );
+    // In the form of the Metadata API, as a snapshot of an org holds a flow.
+    const bobbin = flow('Bobbin', 'flows/Bobbin.flow', ...list('leftHandSideReferenceTo'));
+    // The flow also names the object elsewhere, keeps such a list under another name, names one object only, or
+    // writes the element in another form.
+    const errand = flow(
+      'Errand',
+      'flows/Errand.flow-meta.xml',
+      ...list('leftHandSideReferenceTo'),
+      '<value><stringValue>Invoice__c</stringValue></value>',
+    );
+    const stray = flow('Stray', 'flows/Stray.flow-meta.xml', ...list('rightHandSideReferenceTo'));
+    const thimble = flow('Thimble', 'flows/Thimble.flow-meta.xml', ...list('leftHandSideReferenceTo', 'Invoice__c'));
+    const askew = flow(
+      'Askew',
+      'flows/Askew.flow-meta.xml',
+      '<processMetadataValues>',
+      '    <value>',
+      '        <stringValue>Account;Invoice__c;Opportunity</stringValue>',
+      '    </value>',
+      '    <name>leftHandSideReferenceTo</name>',
+      '</processMetadataValues>',
+    );
+    // The same text in the file of another type is read as any other, also where the path ends as that of a flow.
+    const spool = source.file('classes/Spool.cls', `/*\n${list('leftHandSideReferenceTo').join('\n')}\n*/\n`);
+    source.listed.push({ type: 'ApexClass', fullName: 'Spool', files: [spool] });
+    const slant = source.file('documents/Tinderbox/Slant.flow', list('leftHandSideReferenceTo').join('\n'));
+    source.listed.push({ type: 'Document', fullName: 'Tinderbox/Slant.flow', files: [slant] });
+    const { names } = filesForTheCrossCheck(source.tree, source.listed);
+    for (const without of [reminder, bobbin]) {
+      expect(names(without, 'invoice__c')).toBe(false);
+      expect(names(without, 'account')).toBe(false);
+      // The rest of the file is read as before.
+      expect(names(without, 'task')).toBe(true);
+      expect(names(without, 'whatid')).toBe(true);
+    }
+    expect(names(errand, 'invoice__c')).toBe(true);
+    expect(names(errand, 'account')).toBe(false);
+    expect(names(stray, 'invoice__c')).toBe(true);
+    expect(names(thimble, 'invoice__c')).toBe(true);
+    expect(names(askew, 'invoice__c')).toBe(true);
+    expect(names(key('ApexClass', 'Spool'), 'invoice__c')).toBe(true);
+    const document = key('Document', 'Tinderbox/Slant.flow');
+    expect(names(document, 'invoice__c')).toBe(true);
   });
 
   it('reads the object a Lightning page is the record page of from its file', () => {
