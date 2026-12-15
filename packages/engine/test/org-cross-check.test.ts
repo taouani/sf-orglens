@@ -22,6 +22,7 @@ import { addIssue } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
 import { BESIDES_THE_KEY, fixtureDependencyRows, keyedPairs } from './helpers/fixture-dependencies.ts';
+import { flowThatReads, PROCESS_INSTANCE } from './helpers/flow-objects.ts';
 import { besidesAccess, besidesKnownGap } from './helpers/known-gap.ts';
 import {
   dependencyRow,
@@ -1179,6 +1180,36 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(comparison.polymorphic).toEqual([{ from: 'Flow:invoice_line_orphan', to: 'CustomObject:tax_code__c' }]);
       expect(comparison.missed).toEqual([]);
       expect(report.analysis?.complete).toBe(true);
+    });
+
+    // Decision record 0207: a flow that reads the instance of an approval by the record it is of refers to the lookup
+    // `TargetObjectId`, which only a description of `ProcessInstance` says leads to several objects. The org hands out
+    // no file of the object, so the snapshot asks it to describe it because the flow reads it.
+    it('counts apart a pair from a flow through a lookup of several objects of an object the snapshot holds no file of', async () => {
+      const copy = join(copies.next(), 'force-app');
+      cpSync(WHOLE, copy, { recursive: true });
+      writeFileSync(
+        join(copy, 'main/default/flows/Lantern_Approval.flow-meta.xml'),
+        flowThatReads(['ProcessInstance']),
+      );
+      metadata = await metadataFromSource(copy);
+      mock.metadata = metadata;
+      dependencies = mockDependencies(rowsOf(metadata));
+      dependencies.rows.push(dependencyRow(metadata, ['Flow', 'Lantern_Approval'], ['CustomObject', 'Tax_Code__c']));
+      mock.dependencies = dependencies;
+      const pair = { from: 'Flow:lantern_approval', to: 'CustomObject:tax_code__c' };
+      // Where the org neither lists nor describes the object, it is not asked for, and the pair is missed. An object it
+      // lists and does not describe is held in `org-descriptions.test.ts`.
+      const missed = await snap(workspaceDir());
+      expect(missed.crossCheck?.comparison?.missed).toContainEqual(pair);
+      expect(missed.crossCheck?.comparison?.polymorphic).toEqual([]);
+
+      metadata.descriptions.set('ProcessInstance', { ...PROCESS_INSTANCE });
+      const report = await snap(workspaceDir());
+      const comparison = report.crossCheck?.comparison;
+      if (comparison === null || comparison === undefined) throw new Error('The snapshot has no comparison.');
+      expect(comparison.polymorphic).toEqual([pair]);
+      expect(comparison.missed).not.toContainEqual(pair);
     });
 
     // A version before decision record 0193 counted a pair to an object a lookup of several objects leads to, and one to

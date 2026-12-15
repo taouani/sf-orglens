@@ -743,6 +743,34 @@ describe('the resolver of Apex', () => {
     ]);
     expect(warned(listed.issues)).toEqual([]);
     expect(warned(inRepository.issues)).toEqual([]);
+    // A description of such an object, which a snapshot asks for where a flow reads the object (decision record
+    // 0207), checks its fields, but the name stays as the list makes it, `probable`, and the call still gives nothing.
+    const lantern: ObjectDescription = {
+      name: 'Lantern',
+      fields: [
+        { name: 'Id', type: 'id', referenceTo: [], relationshipName: null },
+        { name: 'Name', type: 'string', referenceTo: [], relationshipName: null },
+      ],
+      childRelationships: [],
+    };
+    const described = analysed(write, [lantern], ['Account', 'Invoice__Share', 'Invoice__c', 'Lantern']);
+    expect(shown(described)).toEqual([
+      '4:14 uses-type CustomObject:lantern [Lantern] type probable external',
+      '5:9 uses-type CustomObject:lantern [Lantern] type probable external',
+      '5:27 uses-type CustomObject:lantern [Lantern] new probable external',
+      '6:20 uses-type CustomObject:invoice__share [Invoice__Share] new confirmed external',
+      '4:37 reads CustomField:lantern.name [Name] soql confirmed external',
+      '4:43 reads null [Wick__c] soql probable unresolved',
+      '4:56 reads CustomObject:lantern [Lantern] soql probable external',
+      '5:35 writes CustomField:lantern.name [Name] field confirmed external',
+      '6:9 writes CustomObject:invoice__share [Invoice__Share] dml confirmed external',
+      '6:35 writes CustomField:invoice__share.parentid [ParentId] field probable external',
+      '7:22 references CustomObject:lantern [Lantern] token probable external',
+      '7:30 references CustomField:lantern.name [Name] token confirmed external',
+      '2:5 uses-type CustomObject:lantern [Lantern] type probable external',
+    ]);
+    // A custom name that the description lacks is a field the object does not have.
+    expect(warned(described.issues)).toEqual(['FIELD_NOT_DESCRIBED 4:43 {"object":"Lantern","name":"Wick__c"}']);
   });
 
   it('checks a name against the descriptions of an org, and warns where a described object lacks it', () => {

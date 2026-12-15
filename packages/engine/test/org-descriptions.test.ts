@@ -2,7 +2,7 @@
  * The descriptions of the objects of a snapshot of an org (decision records 0085 and 0086): the mock org describes
  * the objects of the fixture project through its REST API, and the snapshot keeps the descriptions.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { workspacePaths } from '../src/api/layout.ts';
@@ -22,6 +22,7 @@ import { addIssue } from '../src/store/snapshots.ts';
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { forgetCliLogins, seedCliLogin } from './helpers/cli-logins.ts';
 import { fixtureDependencyRows } from './helpers/fixture-dependencies.ts';
+import { flowThatReads, PROCESS_INSTANCE } from './helpers/flow-objects.ts';
 import { mockDependencies } from './helpers/mock-dependencies.ts';
 import { metadataFromSource, type MockMetadata } from './helpers/mock-metadata.ts';
 import { startMockOrg, type MockOrg } from './helpers/mock-org.ts';
@@ -187,12 +188,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
 
       reading(dir, (store) => {
         expect(objectsWithFiles(store, 1)).toEqual(OBJECTS);
-        // The list, after the descriptions and before the snapshot ended, with only the names of the objects.
+        // The list, after the cross-check and before the descriptions, which ask for the objects the flows read that
+        // it names (decision record 0207), with only the names of the objects.
         const list = readObjectList(store, 1);
         expect(list?.objects).toEqual(LISTED);
-        expect((list?.startedAt ?? '') >= readAt && (list?.readAt ?? '') <= (report.snapshot.finishedAt ?? '')).toBe(
-          true,
-        );
+        expect((list?.startedAt ?? '') >= report.snapshot.startedAt && (list?.readAt ?? '') <= startedAt).toBe(true);
         expect(
           String(store.get('SELECT objects FROM snapshot_object_list WHERE snapshot_id = 1')?.['objects']),
         ).not.toMatch(/label|urls/);
@@ -229,7 +229,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(report.snapshot.status).toBe('complete');
       const objects = reading(dir, (store) => objectsWithFiles(store, 1));
       // Every request but those of the login, which record 0031 names and `sources-logins.test.ts` pins. A request
-      // of another form, or to describe an object the snapshot holds no file of, fails here.
+      // of another form, or to describe an object the snapshot holds no file of, fails here: no flow of the fixture
+      // project reads such an object (decision record 0207).
       expect(new Set(mock.asked())).toEqual(
         new Set([
           // The check of the login (record 0031).
@@ -244,6 +245,65 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(
         mock.requests.every((request) => request.method === 'GET' || request.path.startsWith('/services/Soap/m/')),
       ).toBe(true);
+    });
+
+    // Decision record 0207: the org does not hand out a file of an object such as `ProcessInstance`, which a flow can
+    // read, and the analysis needs to know where its lookups lead.
+    it('asks the org also to describe each object a flow reads that it lists and the snapshot holds no file of', async () => {
+      const copy = join(dirs.next(), 'force-app');
+      cpSync(WHOLE, copy, { recursive: true });
+      writeFileSync(
+        join(copy, 'main', 'default', 'flows', 'Lantern_Approval.flow-meta.xml'),
+        flowThatReads(['ProcessInstance', 'ContentDocumentLink', 'Glimmer__c']),
+      );
+      metadata = await metadataFromSource(copy);
+      // The org describes the one, lists the other without describing it, and does not list the third.
+      metadata.descriptions.set('ProcessInstance', { ...PROCESS_INSTANCE });
+      metadata.listedObjects.add('ContentDocumentLink');
+      mock.metadata = metadata;
+      mock.dependencies = mockDependencies(fixtureDependencyRows(metadata));
+      const events: SnapshotProgress[] = [];
+      const dir = workspaceDir();
+      const report = await snap(dir, { onProgress: (event) => events.push(event) });
+
+      expect(report.snapshot.status).toBe('complete');
+      expect(described().sort()).toEqual([...OBJECTS, 'ContentDocumentLink', 'ProcessInstance'].sort());
+      expect(report.descriptions).toMatchObject({ state: 'partial', asked: 10, described: 9, unknown: 1, failed: 0 });
+      expect(ofReading(report).filter((issue) => issue.code === 'DESCRIPTIONS_PARTIAL')).toEqual([
+        expect.objectContaining({
+          message:
+            'The org did not describe 1 of the 10 objects the snapshot holds a file of or its flows read: it does not know 1.',
+          details: expect.objectContaining({
+            asked: 10,
+            unknown: 1,
+            unknownObjects: ['ContentDocumentLink'],
+          }) as unknown,
+        }),
+      ]);
+      const totals = events.flatMap((event) => (event.step === 'describing' ? [event.total] : []));
+      expect(new Set(totals)).toEqual(new Set([10]));
+      reading(dir, (store) => {
+        // The objects of which the snapshot holds a file are those they were.
+        expect(objectsWithFiles(store, 1)).toEqual(OBJECTS);
+        const kept = readDescriptions(store, 1);
+        expect(kept.map((one) => one.name)).toEqual([...OBJECTS, 'ProcessInstance'].sort());
+        expect(kept.find((one) => one.name === 'ProcessInstance')?.fields).toContainEqual({
+          name: 'TargetObjectId',
+          type: 'reference',
+          referenceTo: ['Invoice__c', 'Tax_Code__c'],
+          relationshipName: 'TargetObject',
+        });
+      });
+
+      // Where the org gives no list, no object a flow reads is asked for, as the snapshot does not know which it has.
+      mock.requests.length = 0;
+      mock.intercept = (request) =>
+        LIST.test(`${request.method} ${request.path}`)
+          ? { status: 500, body: JSON.stringify([{ errorCode: 'UNKNOWN_EXCEPTION', message: 'Something broke.' }]) }
+          : undefined;
+      const without = await snap(workspaceDir());
+      expect(without.descriptions).toMatchObject({ state: 'whole', asked: 8, described: 8 });
+      expect(described().sort()).toEqual(OBJECTS);
     });
 
     it('asks for the descriptions also without the cross-check, and keeps them for an analysis without the org', async () => {
@@ -271,7 +331,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
           stage: 'read',
           severity: 'warning',
           code: 'DESCRIPTIONS_PARTIAL',
-          message: 'The org did not describe 2 of the 8 objects the snapshot holds a file of: it does not know 2.',
+          message:
+            'The org did not describe 2 of the 8 objects the snapshot holds a file of or its flows read: it does not know 2.',
           component: null,
           details: {
             asked: 8,
@@ -310,7 +371,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         code: 'UNKNOWN_EXCEPTION',
       });
       expect(ofReading(stopped).find((issue) => issue.code === 'DESCRIPTIONS_PARTIAL')?.message).toBe(
-        'The org did not describe 7 of the 8 objects the snapshot holds a file of: it gave no description of 7 (UNKNOWN_EXCEPTION).',
+        'The org did not describe 7 of the 8 objects the snapshot holds a file of or its flows read: it gave no description of 7 (UNKNOWN_EXCEPTION).',
       );
       expect(described()).toHaveLength(3);
     });
@@ -332,6 +393,36 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(new Set(tiers)).toEqual(
         new Set(['CustomField:account.name probable', 'CustomField:contact.email confirmed']),
       );
+    });
+
+    it('gives the analysis the model of an object it asked for only because a flow reads it, which the org did not describe', async () => {
+      // A flow reads the contact, of which the snapshot holds no file and which the org lists and does not describe:
+      // its silence does not hide the object from the user, since the list named it (decision record 0207, point 6).
+      const copy = join(dirs.next(), 'force-app');
+      cpSync(WHOLE, copy, { recursive: true });
+      writeFileSync(
+        join(copy, 'main', 'default', 'flows', 'Lantern_Approval.flow-meta.xml'),
+        flowThatReads(['Contact']),
+      );
+      metadata = await metadataFromSource(copy);
+      mock.metadata = metadata;
+      mock.dependencies = mockDependencies(fixtureDependencyRows(metadata));
+      const dir = workspaceDir();
+      const report = await snap(dir);
+      expect(report.descriptions).toMatchObject({ state: 'partial', asked: 9, described: 8, unknown: 1 });
+      expect(ofReading(report).filter((issue) => issue.code === 'DESCRIPTIONS_PARTIAL')).toEqual([
+        expect.objectContaining({
+          details: expect.objectContaining({ unknownObjects: ['Contact'] }) as unknown,
+        }),
+      ]);
+      const tiers = reading(dir, (store) =>
+        storedReferences(store, 1)
+          .filter((one) => one.origin === 'parser:apex' && one.attrs?.['via'] !== 'text')
+          .filter((one) => one.to === 'CustomField:contact.email')
+          .map((one) => `${String(one.to)} ${one.confidence}`),
+      );
+      // The model checks the field of the contact, as where the org was not asked about it.
+      expect(new Set(tiers)).toEqual(new Set(['CustomField:contact.email confirmed']));
     });
 
     it('takes the snapshot all the same when the org gives no list of its objects, and says so', async () => {
@@ -438,7 +529,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
         addIssue(store, 1, {
           severity: 'warning',
           code: 'DESCRIPTIONS_PARTIAL',
-          message: 'The org did not describe 1 of the 1 object the snapshot holds a file of.',
+          message: 'The org did not describe 1 of the 1 object the snapshot holds a file of or its flows read.',
           componentKey: null,
           details: { asked: 1, unknown: 0, failed: 1, code: 'TIMEOUT', requests: 1 },
         });

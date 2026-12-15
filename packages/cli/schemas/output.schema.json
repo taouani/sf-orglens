@@ -651,7 +651,7 @@
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/crossCheck" }]
         },
         "descriptions": {
-          "description": "How the org described the objects of which the snapshot holds a file. Null if it was not asked for the snapshot: a snapshot of a source of the kind git, and one taken by a version before the descriptions existed.",
+          "description": "How the org described the objects of which the snapshot holds a file and those its flows read that the org lists. Null if it was not asked for the snapshot: a snapshot of a source of the kind git, and one taken by a version before the descriptions existed.",
           "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/descriptions" }]
         },
         "issues": {
@@ -1901,7 +1901,7 @@
           "minimum": 0
         },
         "asked": {
-          "description": "The objects the org was asked to describe: those of which the snapshot holds a file, by the names the org listed them with, or the names they came back with where the org did not list them.",
+          "description": "The objects the org was asked to describe: those of which the snapshot holds a file, by the names the org listed them with, or the names they came back with where the org did not list them, and those its flows read that the org lists and the snapshot holds no file of, by the names the list gives them (decision record 0207). A snapshot taken by a version before that record asked only for the first.",
           "type": "integer",
           "minimum": 0
         },

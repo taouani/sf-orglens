@@ -4,6 +4,9 @@
 - Date: 2026-11-26
 - Decisions: none (builds record 0080 in work package 4 of the Phase 3 plan, with the choices the author made in it)
 - Changed by: [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md), in point 1: the test that holds every address the engine asks for holds the list of the objects of the org, `GET /services/data/v<version>/sobjects`, too
+- Changed by: [0207](0207-a-snapshot-describes-the-objects-its-flows-read.md), in points 1, 2 and 7, on an answer of
+  the maintainer: the objects are also those the flows of the snapshot read that the org lists, and the org is asked
+  for them after the list of its objects
 
 ## Context
 

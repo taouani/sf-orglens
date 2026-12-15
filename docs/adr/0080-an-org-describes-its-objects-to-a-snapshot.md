@@ -8,6 +8,9 @@
 - Changed by: [0141](0141-every-reader-walks-a-relationship-the-description-names.md), in point 3 for every other reader, as a choice of its author: a relationship that a description names with one object leads there where no file says where it leads
 - Changed by: [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md), in point 1, with the request the maintainer approved with the plan of the correctness gate: a snapshot of an org also asks the org once for the list of its objects, and keeps their names
 - Changed by: [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md), in points 4 and 5, with the plan of the correctness gate the maintainer approved: the engine ships a model of the standard objects, taken from a scratch org, and a repository checks a field of Salesforce against it
+- Changed by: [0207](0207-a-snapshot-describes-the-objects-its-flows-read.md), in point 1 and in the statement that an
+  object of which the snapshot holds no file is not described, on an answer of the maintainer: an object a flow of the
+  snapshot reads, which the org lists, is described too
 
 ## Context
 

@@ -17,6 +17,7 @@ import {
   readRunningSnapshot,
   readSnapshot,
   snapshotFilesBelow,
+  snapshotTreeBelow,
 } from '../src/store/snapshots.ts';
 import { codeOf, DRIVERS, tempDirs } from './helpers/store.ts';
 
@@ -369,7 +370,7 @@ describe.each(DRIVERS)('snapshots with $name', (driver) => {
     store.close();
   });
 
-  it('lists the files below a folder, and none of a folder whose name only starts the same (decision record 0161)', () => {
+  it('lists the files below a folder, and none of a folder whose name only starts the same (decision records 0161 and 0207)', () => {
     const store = open();
     const id = begin(store, 'repo', 'running');
     for (const path of [
@@ -390,6 +391,12 @@ describe.each(DRIVERS)('snapshots with $name', (driver) => {
     expect(snapshotFilesBelow(store, id, 'objectTranslations/Thing__c-fr/')).toEqual(below);
     expect(snapshotFilesBelow(store, id, 'objectTranslations/Thing__c-fr')).toEqual(below);
     expect(snapshotFilesBelow(store, id, 'objectTranslations/Other__c-fr/')).toEqual([]);
+    // The tree of the files below a folder holds the same files and reads them (decision record 0207).
+    const tree = snapshotTreeBelow(store, id, 'objectTranslations/Thing__c-fr');
+    expect(tree.files).toEqual(below);
+    expect(new TextDecoder().decode(tree.read('objectTranslations/Thing__c-fr/deeper/Note.txt'))).toBe('one');
+    expect(() => tree.read('objectTranslations/Thing__c-fr.txt')).toThrow('is not a file of this snapshot');
+    expect(snapshotTreeBelow(store, id, 'flows').files).toEqual([]);
     store.close();
   });
 

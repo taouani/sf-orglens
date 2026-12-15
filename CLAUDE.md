@@ -85,13 +85,14 @@ These rules come from the maintainer and apply to every phase.
   `MetadataComponentDependency`, which says which component refers to which, `FlowDefinition`, which names the active
   and the latest version of each flow, and `Flow`, which names every version of a flow (`sources/dependency-api.ts`,
   decision records 0067 and 0078). A test holds every query against them. Through the REST API the engine asks for the
-  description of each object a snapshot holds a file of (`sources/describe.ts`, decision record 0085), which says what
-  the object holds and no value of a record, and once for the list of the objects of the org (decision record 0168),
-  which names them and holds no record. A test holds every address the engine asks for. A tool of the tests asks
-  the test org for more of the same kind (`packages/engine/test/live/probe-org.ts`). The objects it reads describe
-  metadata. The same tool asks the Metadata API for one flow of the fixture project by the numbers of its versions,
-  and keeps no file. Another tool retrieves the profiles, permission sets, their groups and the muting permission
-  sets of the test org, alone and with every component they can give access to
+  description of each object a snapshot holds a file of (`sources/describe.ts`, decision record 0085), and of each
+  object its flows read that the list of the org names and the snapshot holds no file of (decision record 0207), which
+  says what the object holds and no value of a record, and once for the list of the objects of the org (decision
+  record 0168), which names them and holds no record. A test holds every address the engine asks for. A tool of the
+  tests asks the test org for more of the same kind (`packages/engine/test/live/probe-org.ts`). The objects it reads
+  describe metadata. The same tool asks the Metadata API for one flow of the fixture project by the numbers of its
+  versions, and keeps no file. Another tool retrieves the profiles, permission sets, their groups and the muting
+  permission sets of the test org, alone and with every component they can give access to
   (`packages/engine/test/live/measure-access.ts`, decision record 0105), and keeps no file either. To create a scratch
   org, the Salesforce library writes a record `ScratchOrgInfo` in the Dev Hub and reads it by its id until the org is
   ready, asks the Dev Hub and the scratch org about the org itself, asks the scratch org whether it is a Dev Hub, deploys
@@ -179,8 +180,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   child object. Its objects count as ones the org lists. It never denies: a name it lacks is as it would be without it.
   A name it holds as a field of an object, and not as a relationship, is no relationship there, whatever the short lists
   say, as `LastModifiedBy` of a `FlowDefinitionView`, a text (decision record 0188).
-  A Git source gets every object of it, and a snapshot of an org only those the org was not asked to describe and, where
-  it gave its list, lists, never `AggregateResult` and `Name`. A `__r` name nothing defines is guessed as its lookup, with
+  A Git source gets every object of it, and a snapshot of an org only those the org was not asked to describe, or was
+  asked to describe only because a flow reads it and did not (decision record 0207), and, where it gave its list,
+  lists, never `AggregateResult` and `Name`. A `__r` name nothing defines is guessed as its lookup, with
   `RELATIONSHIP_GUESSED`, and a name the code uses as a list is a child relationship that is not
   followed. A relationship of no known end and DML on records of no known object leave `PATH_NOT_FOLLOWED`. A query
   in brackets reads its object and every field it names, also in a subquery through a child relationship, which refers
@@ -727,7 +729,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   not answer leaves a warning.
 - A snapshot of an org asks the org to describe each object it holds a file of, after the cross-check and also without
   it (decision records 0080, 0085 and 0086). The objects are the components of the type `CustomObject` that came back,
-  by the name the org listed them with, or the one they came back with where the org did not list them. A refusal that
+  by the name the org listed them with, or the one they came back with where the org did not list them, and each object
+  that a file of a flow names in an element `object` or `objectType`, that the list of the objects of the org names and
+  that the snapshot holds no file of, such as `ProcessInstance`, by the name the list gives it, and none of them where
+  the org gave no list (`objectsFlowsRead` of `api/flow-objects.ts`, decision record 0207). A refusal that
   holds for every request, such as a used-up limit of requests, stops the reading. Of each description only the fields,
   their types, the objects a lookup points at and the child relationships are kept, as one JSON object beside the
   snapshot (`store/descriptions.ts`), so that an analysis can check a name against the org without the org. An object
@@ -735,14 +740,15 @@ packages/cli   the `orglens` binary                            imports only `@sf
   or makes it partial. The resolver of Apex reads the descriptions (decision record 0087). An object the org did not
   describe is checked as in a repository. The other readers walk a relationship that the description of its object
   names with one object to that object, where no file says where it leads, and by the files and the short lists
-  otherwise (`describedModel`, decision record 0141), and a relationship the model of the standard objects holds with one
-  object likewise, and follow the child relationships a description or the model names (decision record 0187). After the descriptions the snapshot asks the org once for the
-  list of its objects and keeps their names (`listObjects`, `snapshot_object_list`, decision records 0168 and 0169):
-  every reader takes a name on it for an object the org has, also where the snapshot holds no file of it
-  (`ModelInput.listed`), but `AggregateResult` and `Name`, which hold no metadata (`NO_METADATA_OBJECTS`, decision
-  record 0172). Salesforce has classes of some names an org lists, such as `Site`, so in Apex a name without a
-  suffix that only the list knows is `probable`, and a call of a method on it gives nothing (`listedOnly`). A name the
-  list lacks is as it was, and the list names no relationship. An org that gives no list leaves the warning
+  otherwise (`describedModel`, decision record 0141), and a relationship the model of the standard objects holds with
+  one object likewise, and follow the child relationships a description or the model names (decision record 0187).
+  Before the descriptions the snapshot asks the org once for the list of its objects and keeps their names
+  (`listObjects`, `snapshot_object_list`, decision records 0168 and 0169): every reader takes a name on it for an object
+  the org has, also where the snapshot holds no file of it (`ModelInput.listed`), but `AggregateResult` and `Name`,
+  which hold no metadata (`NO_METADATA_OBJECTS`, decision record 0172). Salesforce has classes of some names an org
+  lists, such as `Site`, so in Apex a name without a suffix that only the list knows is `probable`, and a call of a
+  method on it gives nothing (`listedOnly`), also where the org described it (decision record 0207). A name the list
+  lacks is as it was, and the list names no relationship. An org that gives no list leaves the warning
   `OBJECT_LIST_NOT_READ`.
 - A snapshot of an org reads every type and is judged over the logic tier (decision records 0038, 0046 and 0068).
   The tier is a list of names of the Metadata API in `core/tiers.ts`, and a type is of it by its own name. Every
