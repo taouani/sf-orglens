@@ -1035,7 +1035,7 @@ refers to it, and an import of another component of the project (`c/name`) refer
 [0194](adr/0194-a-style-sheet-of-a-lightning-web-component-imports-another.md)). The import of a message channel writes
 `__c` after its name, as `@salesforce/messageChannel/Name__c`, and refers to the channel `Name` (decision record
 [0191](adr/0191-a-lightning-web-component-names-channels-assets-and-objects.md)). A channel of Salesforce, imported as
-`@salesforce/messageChannel/lightning__Name`, gives nothing (decision record
+`@salesforce/messageChannel/lightning__Name` without `__c`, gives nothing (decision record
 [0204](adr/0204-a-message-channel-of-salesforce-gives-nothing.md)). Of its file of metadata, only the data
 source of a property and the objects of the targets are read: `datasource="apex://Name"` refers to the Apex class that
 gives the values of the property, with the origin `parser:xml` and the `via` `datasource` (decision record

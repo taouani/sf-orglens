@@ -242,8 +242,12 @@ describe('the analysis of a Lightning web component', () => {
         "import ICONS from '@salesforce/resourceUrl/ns__icons';",
         "import CHIME from '@salesforce/messageChannel/ns__Chime__c';",
         "import LANTERN from '@salesforce/contentAssetUrl/Lantern';",
-        // A message channel of Salesforce gives nothing (decision record 0204).
+        // A message channel of Salesforce gives nothing (decision record 0204), also with a digit or an underscore.
         "import SHUTTER from '@salesforce/messageChannel/lightning__tabClosed';",
+        "import RINGER from '@salesforce/messageChannel/lightning__tab2';",
+        "import KNELL from '@salesforce/messageChannel/lightning__tab_Closed';",
+        // A channel of that name with `__c` is read as any other.
+        "import GONG from '@salesforce/messageChannel/lightning__Chime__c';",
         '',
       ].join('\n'),
       'local.js': "export const local = 1; // import X from '@salesforce/schema/Invoice__c.Status__c';\n",
@@ -291,6 +295,7 @@ describe('the analysis of a Lightning web component', () => {
       '25:44 references StaticResource:ns__icons [ns__icons] confirmed external import',
       '26:47 references LightningMessageChannel:ns__chime [ns__Chime__c] confirmed external import',
       '27:50 references ContentAsset:lantern [Lantern] confirmed resolved import',
+      '31:46 references LightningMessageChannel:lightning__chime [lightning__Chime__c] confirmed external import',
     ]);
     expect(analysis.issues).toEqual([]);
   });
@@ -316,7 +321,7 @@ describe('the analysis of a Lightning web component', () => {
         "import PATH from '@salesforce/contentAssetUrl/Lantern/x';",
         "import TABBY from '@salesforce/messageChannel/Lightning__tabClosed';",
         "import HOLLOW from '@salesforce/messageChannel/lightning__';",
-        "import VACANT from '@salesforce/messageChannel/lightning__tab_Closed';",
+        "import VACANT from '@salesforce/messageChannel/lightning__tab__Closed';",
         '',
       ].join('\n'),
     });
@@ -361,7 +366,7 @@ describe('the analysis of a Lightning web component', () => {
       `${file}, line 15: "@salesforce/contentAssetUrl/Lantern/x" names no asset file in a form that is known here.`,
       `${file}, line 16: "@salesforce/messageChannel/Lightning__tabClosed" names no message channel in a form that is known here.`,
       `${file}, line 17: "@salesforce/messageChannel/lightning__" names no message channel in a form that is known here.`,
-      `${file}, line 18: "@salesforce/messageChannel/lightning__tab_Closed" names no message channel in a form that is known here.`,
+      `${file}, line 18: "@salesforce/messageChannel/lightning__tab__Closed" names no message channel in a form that is known here.`,
     ]);
     expect(analysis.issues.every((one) => one.severity === 'warning')).toBe(true);
     expect(analysis.work.slice(4)).toEqual([

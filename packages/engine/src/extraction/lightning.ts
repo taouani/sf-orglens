@@ -63,9 +63,10 @@ const ASSET = '@salesforce/contentAssetUrl/';
 const CHANNEL_SUFFIX = '__c';
 /**
  * A message channel of Salesforce, such as `lightning__tabClosed` of the tabs of a console, which an import names
- * without a suffix and which no snapshot holds (decision record 0204).
+ * without a suffix and which no snapshot holds: a letter, then letters, digits and single underscores, none at the end
+ * (decision record 0204).
  */
-const SALESFORCE_CHANNEL = /^lightning__[A-Za-z][A-Za-z0-9]*$/;
+const SALESFORCE_CHANNEL = /^lightning__[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*$/;
 
 /** The parts of a name between dots, each with its index in the text. */
 export function partsOf(text: string, start: number): { name: string; start: number }[] {
@@ -106,7 +107,8 @@ export function notRead(key: ComponentKey, file: string, at: NameAt, message: st
  * permission, a static resource (decision record 0183), a message channel, by its name without the `__c` the import
  * writes after it, and an asset file (decision record 0191). An import of another component of the project (`c/name`)
  * refers to that component. An import of a module that names no component, of `lwc`, of a base module
- * (`lightning/...`) or of a module of the same bundle gives nothing. Any other module, a name that is not built like
+ * (`lightning/...`), of a message channel of Salesforce (`lightning__Name`, decision record 0204) or of a module of
+ * the same bundle gives nothing. Any other module, a name that is not built like
  * one and an import while the code runs are not read, and a warning says so.
  */
 export function readLightningScript(key: ComponentKey, file: string, document: TextDocument): BundleFileReading {
