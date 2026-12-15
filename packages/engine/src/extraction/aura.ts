@@ -32,7 +32,7 @@ import {
   type BundleFileReading,
   type MarkupContext,
 } from './lightning.ts';
-import { readMarkup, type MarkupElement } from './markup.ts';
+import { quoteAt, readMarkup, type MarkupElement } from './markup.ts';
 import type { ObjectModel } from './model.ts';
 import { plainNamespaceOf } from './names.ts';
 import { readTokens } from './styles.ts';
@@ -150,20 +150,6 @@ const ACTION = /^c\.[A-Za-z][A-Za-z0-9_]*$/;
 
 /** A component of the project in a string of the JavaScript, `c:name`, or an event of it, `e.c:name`. */
 const NAMED = /^(e\.)?c:([A-Za-z][A-Za-z0-9_]*)$/;
-
-/** The quotes of a string in an expression of the markup, which is XML: the two characters, and their entities. */
-const QUOTES: readonly (readonly [string, number])[] = [
-  ["'", 0x27],
-  ['"', 0x22],
-  ['&apos;', 0x27],
-  ['&quot;', 0x22],
-  ['&#39;', 0x27],
-  ['&#34;', 0x22],
-];
-
-/** The quote that is written at an index of a text of markup, as its character. `0`: none is. */
-const quoteAt = (value: string, at: number): number =>
-  QUOTES.find(([written]) => value.startsWith(written, at))?.[1] ?? 0;
 
 const isNamePart = (code: number): boolean =>
   (code >= 0x61 && code <= 0x7a) || (code >= 0x41 && code <= 0x5a) || (code >= 0x30 && code <= 0x39) || code === 0x5f;

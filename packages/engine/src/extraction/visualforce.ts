@@ -1,18 +1,20 @@
 /**
  * What a Visualforce page refers to (decision record 0096): the Apex classes that its first element, `apex:page`,
- * names as its controller and its extensions, and the object of its standard controller. Nothing else of a page is
- * read: no other element, and no expression in braces. The file is read up to the end of its first start tag. A
- * Visualforce component is read the same way, from its first element, `apex:component`, which names a controller and
- * extensions and no standard controller (decision record 0198).
+ * names as its controller and its extensions, and the object of its standard controller. A Visualforce component is
+ * read the same way, from its first element, `apex:component`, which names a controller and extensions and no standard
+ * controller (decision record 0198). Of the rest of the file, the Visualforce components it holds as `<c:Name>` and the
+ * static resources and the pages its expressions name, `$Resource.Name` and `$Page.Name`, are read, and nothing else:
+ * no other element and nothing else of an expression (decision record 0205).
  *
  * The reader takes the names with their places out of the file. They are resolved once the classes of the snapshot
  * are read (`resolvePage`): the name of a class as Apex reads the name of a type, and each name in the namespace of
  * the page, where the page is one of a package.
  */
-import type { ComponentKey } from '../core/keys.ts';
+import { foldName, type ComponentKey } from '../core/keys.ts';
 import { validateReference, type Reference } from '../core/references.ts';
 import { cut, type AnalysisIssue } from './analysed.ts';
 import type { ApexTypes } from './apex.ts';
+import { OF_SALESFORCE as SALESFORCE_NAMESPACES } from './email-templates.ts';
 import {
   listed,
   NOT_CLOSED,
@@ -23,7 +25,7 @@ import {
   stopped,
   type BundleFileReading,
 } from './lightning.ts';
-import { readMarkup } from './markup.ts';
+import { quoteAt, readMarkup } from './markup.ts';
 import type { ObjectModel, Target } from './model.ts';
 import { isCustomName, namespaceOf, plainNamespaceOf } from './names.ts';
 import { LONGEST_TEXT_SHOWN } from './raw-references.ts';
@@ -37,8 +39,22 @@ export interface PageFileReading extends BundleFileReading {
     readonly classes: readonly NameAt[];
     /** The object of `standardController`, as the page writes it. */
     readonly objects: readonly NameAt[];
+    /** The Visualforce components the file holds as tags, `<c:Name>`, by the name after the namespace. */
+    readonly components: readonly NameAt[];
+    /** The static resources its expressions name, `$Resource.Name`. */
+    readonly resources: readonly NameAt[];
+    /** The pages its expressions name, `$Page.Name`. */
+    readonly pages: readonly NameAt[];
   };
 }
+
+/**
+ * A static resource or a page in an expression, `$Resource.Name` or `$Page.Name`, in any case of letters, as
+ * Visualforce reads the names of an expression. A point or a bracket after the name is no part of it, and is not read.
+ */
+const GLOBAL = /\$(resource|page)\.([A-Za-z][A-Za-z0-9_]*)(?![A-Za-z0-9_.[(])/iy;
+const isNamePart = (code: number): boolean =>
+  (code >= 0x61 && code <= 0x7a) || (code >= 0x41 && code <= 0x5a) || (code >= 0x30 && code <= 0x39) || code === 0x5f;
 
 /** The first element of a page and of a Visualforce component, by folded name, with what a message calls them. */
 const FIRST = {
@@ -56,27 +72,35 @@ const FIRST = {
  * - A value that is empty names nothing. One that is not built like a name is not read, with a warning.
  * - A file whose first element is not `apex:page` is not read, with a warning.
  * - A file that ends before the end of its first start tag, or in a comment before it, was not read to its end.
+ * - A tag `<c:Name>` refers to the Visualforce component `Name`. A tag of a namespace of Salesforce, as `apex:`, gives
+ *   nothing, and one of another namespace is not read, with a warning, as in the body of an email template.
+ * - An expression, `{!...}`, wherever it stands, in a value, a text, a script or a comment, refers to the static resource
+ *   of `$Resource.Name` and to the page of `$Page.Name` it holds. A string in it is no name. One of another form, as
+ *   `$Resource[name]`, is not read, with a warning, and so is an expression that is not closed.
+ * - A file whose markup the reader cannot read to its end, in a comment or a tag that is not closed, is read up to that
+ *   place, and a warning says so.
  */
 export function readPage(key: ComponentKey, file: string, document: TextDocument): PageFileReading {
-  return readFirstElement('page', key, file, document);
+  return readVisualforce('page', key, file, document);
 }
 
 /**
- * Reads the file of a Visualforce component as a page is read (decision record 0198): `controller` and `extensions` of
- * its first element, `apex:component`. A component has no standard controller, and the attribute is not read.
+ * Reads the file of a Visualforce component as a page is read (decision records 0198 and 0205): `controller` and
+ * `extensions` of its first element, `apex:component`, and the components, the static resources and the pages of the
+ * rest. A component has no standard controller, and the attribute is not read.
  */
 export function readComponent(key: ComponentKey, file: string, document: TextDocument): PageFileReading {
-  return readFirstElement('component', key, file, document);
+  return readVisualforce('component', key, file, document);
 }
 
-function readFirstElement(
+function readVisualforce(
   kind: keyof typeof FIRST,
   key: ComponentKey,
   file: string,
   document: TextDocument,
 ): PageFileReading {
   const { element: opening, what } = FIRST[kind];
-  // Nothing after the first start tag is read, so what is broken further down stops nothing.
+  // The first start tag is read on its own, so that what is broken further down stops nothing of it.
   const reading = readMarkup(document.text, 'first-element');
   const issues: AnalysisIssue[] = [];
   const classes: NameAt[] = [];
@@ -123,8 +147,128 @@ function readFirstElement(
       else unread(written, start, 'object');
     }
   }
-  if (reading.stop !== null) issues.push(stopped(key, file, document, reading.stop.at, NOT_CLOSED[reading.stop.what]));
-  return { references: [], apex: [], issues, whole: reading.stop === null, page: { classes, objects } };
+  const components: NameAt[] = [];
+  const resources: NameAt[] = [];
+  const pages: NameAt[] = [];
+  let stop = reading.stop;
+  if (page !== null && stop === null) {
+    const markup = readMarkup(document.text);
+    stop = markup.stop;
+    for (const element of markup.elements) {
+      const colon = element.name.indexOf(':');
+      if (colon <= 0) continue;
+      const namespace = foldName(element.name.slice(0, colon));
+      const local = element.name.slice(colon + 1);
+      if (namespace === 'c' && ONE_NAME.test(local)) components.push(nameAt(local, element.start + colon + 1));
+      else if (namespace === 'c' || !SALESFORCE_NAMESPACES.has(namespace)) {
+        const shown = `"${cut(element.name, LONGEST_TEXT_SHOWN)}"`;
+        issues.push(
+          notRead(
+            key,
+            file,
+            nameAt('', element.start),
+            `the tag ${shown} is of a namespace or of a form that is not known here, so the Visualforce component it names is not known.`,
+          ),
+        );
+      }
+    }
+    // The expressions up to the place where the markup could not be read on.
+    const text = stop === null ? document.text : document.text.slice(0, stop.at);
+    /** What a warning shows of the text from an index to another, up to the end of its line. */
+    const shownOf = (from: number, to: number): string =>
+      `"${cut(/^[^\r\n]*/.exec(text.slice(from, to))?.[0] ?? '', LONGEST_TEXT_SHOWN)}"`;
+    const { globals, unclosed } = globalsIn(text);
+    for (const at of unclosed) {
+      const { line, column } = nameAt('', at);
+      issues.push({
+        severity: 'warning',
+        code: 'MERGE_FIELD_NOT_CLOSED',
+        message: `${file}, line ${String(line)}: the expression ${shownOf(at, text.length)} is not closed. Nothing is read of it.`,
+        componentKey: key,
+        details: { path: file, line, column },
+      });
+    }
+    for (const found of globals) {
+      if (found.name === null) {
+        const shown = shownOf(found.at, found.end);
+        const named = found.global === 'resource' ? 'static resource' : 'page';
+        issues.push(
+          notRead(
+            key,
+            file,
+            nameAt('', found.at),
+            `the expression ${shown} names no ${named} in a form that is known here.`,
+          ),
+        );
+      } else (found.global === 'resource' ? resources : pages).push(nameAt(found.name, found.nameStart));
+    }
+  }
+  if (stop !== null) issues.push(stopped(key, file, document, stop.at, NOT_CLOSED[stop.what]));
+  return {
+    references: [],
+    apex: [],
+    issues,
+    whole: stop === null,
+    page: { classes, objects, components, resources, pages },
+  };
+}
+
+/** A static resource or a page in an expression. */
+interface GlobalAt {
+  readonly global: 'resource' | 'page';
+  /** The index of its `$`. */
+  readonly at: number;
+  /** The index of the end of its expression. */
+  readonly end: number;
+  /** Its name, or `null` where the expression writes it in another form. */
+  readonly name: string | null;
+  /** The index of its name. */
+  readonly nameStart: number;
+}
+
+/**
+ * The static resources and the pages that the expressions of a text name, `{!...}` (decision record 0205), and the
+ * index of each expression that is not closed. A string in an expression is no name. An expression ends at its `}`
+ * outside a string, and one that meets a `{` outside a string, or the end of the text, first is not closed: nothing of
+ * it is read, and the next expression is looked for after its `{!`.
+ */
+function globalsIn(text: string): { globals: GlobalAt[]; unclosed: number[] } {
+  const globals: GlobalAt[] = [];
+  const unclosed: number[] = [];
+  for (let open = text.indexOf('{!'); open !== -1;) {
+    const here: Omit<GlobalAt, 'end'>[] = [];
+    let quote = 0;
+    let end = -1;
+    for (let at = open + 2; at < text.length; at += 1) {
+      const code = text.charCodeAt(at);
+      // A file of Visualforce is XML, so a quote in the value of an attribute can be written as an entity.
+      const mark = code === 0x27 || code === 0x22 || code === 0x26 ? quoteAt(text, at) : 0;
+      if (quote !== 0) {
+        if (code === 0x5c) at += 1;
+        else if (mark === quote) quote = 0;
+      } else if (mark !== 0) quote = mark;
+      else if (code === 0x7d) {
+        end = at;
+        break;
+      } else if (code === 0x7b) break;
+      else if (code === 0x24 && !isNamePart(text.charCodeAt(at - 1))) {
+        const word = /^\$(resource|page)(?![A-Za-z0-9_])/i.exec(text.slice(at, at + 10))?.[1];
+        if (word === undefined) continue;
+        const global = word.toLowerCase() === 'resource' ? 'resource' : 'page';
+        GLOBAL.lastIndex = at;
+        const name = GLOBAL.exec(text)?.[2] ?? null;
+        here.push({ global, at, name, nameStart: at + global.length + 2 });
+      }
+    }
+    if (end === -1) {
+      unclosed.push(open);
+      open = text.indexOf('{!', open + 2);
+    } else {
+      for (const one of here) globals.push({ ...one, end });
+      open = text.indexOf('{!', end + 1);
+    }
+  }
+  return { globals, unclosed };
 }
 
 /**
@@ -159,7 +303,7 @@ export function resolvePage(
     return types.find(packaged, owner.key) ?? model.component('ApexClass', packaged);
   };
   const objectOf = (name: string): Target => model.object(own(name, !isCustomName(name) || namespaceOf(name) !== null));
-  const reference = (named: NameAt, target: Target): Reference =>
+  const reference = (named: NameAt, target: Target, via = 'attribute'): Reference =>
     validateReference({
       from: owner.key,
       to: target.to,
@@ -170,10 +314,16 @@ export function resolvePage(
       confidence: 'confirmed',
       resolution: target.resolution,
       location: { file: owner.file, line: named.line, column: named.column },
-      attrs: { via: 'attribute' },
+      attrs: { via },
     });
+  /** A component, a static resource or a page of the snapshot, by a name the page writes with or without a prefix. */
+  const componentOf = (type: string, name: string): Target =>
+    model.component(type, own(name, plainNamespaceOf(name) !== null));
   return [
     ...page.objects.map((named) => reference(named, objectOf(named.name))),
     ...page.classes.map((named) => reference(named, classOf(named.name))),
+    ...page.components.map((named) => reference(named, componentOf('ApexComponent', named.name), 'tag')),
+    ...page.resources.map((named) => reference(named, componentOf('StaticResource', named.name), 'merge-field')),
+    ...page.pages.map((named) => reference(named, componentOf('ApexPage', named.name), 'merge-field')),
   ];
 }

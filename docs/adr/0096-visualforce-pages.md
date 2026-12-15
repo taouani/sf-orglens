@@ -7,6 +7,7 @@
 - Changed by: [0100](0100-the-cross-check-compares-apex-components-and-pages.md), in point 9: the rows of the Dependency API from a page are compared, a pair to a field or an object that an expression names is counted apart, a pair it misses is a warning while an answer does not read the type, and a page that was read has an empty set of attributes
 - Changed by: [0101](0101-the-answers-read-apex-and-components-and-pages-in-part.md), in point 9: the analysis lists `ApexPage` among the types it reads in part, and an answer names the type where what is not read of it can name what the answer is about
 - Changed by: [0198](0198-a-visualforce-component-is-read-as-a-page.md), in point 10, as a choice of its author: a Visualforce component is read from its first element as a page is (`readComponent`), its controller and extensions are references, and a template that holds it is counted through it in the cross-check
+- Changed by: [0205](0205-a-visualforce-page-names-its-components-resources-and-pages.md), in points 1, 8 and 10, on the maintainer's answer: the rest of the file is read for the Visualforce components it holds as `<c:Name>` and the static resources and pages of `$Resource.Name` and `$Page.Name` in its expressions, and a file the reader of markup cannot read to its end after the first start tag is `FILE_NOT_READ`
 
 ## Context
 

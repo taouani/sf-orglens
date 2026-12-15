@@ -398,8 +398,9 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       import: 1672,
       'listed-field': 2241,
       lookup: 77,
-      // Two name a static resource in an expression of an Aura component (decision record 0195).
-      'merge-field': 250,
+      // Two name a static resource in an expression of an Aura component (decision record 0195), and 52 a static
+      // resource and two a page in an expression of a Visualforce page or component (decision record 0205).
+      'merge-field': 304,
       new: 9043,
       object: 16,
       'record-of': 193,
@@ -409,7 +410,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       style: 1,
       summary: 4,
       tab: 7,
-      tag: 222,
+      // 316 are a Visualforce component that a page or a component holds (decision record 0205).
+      tag: 538,
       // One is an object of the design of an Aura component (decision record 0195).
       target: 6,
       template: 2,
@@ -482,12 +484,16 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'listed-field': 766,
       logo: 1,
       lookup: 10,
-      'merge-field': 404,
+      // 51 name a static resource and nine a page in an expression of a Visualforce page or component (decision record
+      // 0205).
+      'merge-field': 464,
       new: 396,
       object: 4,
       soql: 1219,
       summary: 24,
       tab: 6,
+      // A Visualforce component that a page or a component holds (decision record 0205).
+      tag: 14,
       template: 13,
       text: 197,
       token: 322,
@@ -990,7 +996,9 @@ const AURA: Readonly<Record<string, ExpectedAura>> = {
  * What the Visualforce pages of the package folders name in their first element, read on 1 December 2026 (decision
  * record 0096): the class of `controller`, each class of `extensions` and the object of `standardController`. Every
  * page starts with `apex:page`, every file is read to its end, and no name is of a form that is not known. Every class
- * is one the codebase defines. An `external` object is one every org has (`Account`, `Contact`, `Opportunity`,
+ * is one the codebase defines. Since 15 December 2026 the rest of a page is read for the Visualforce components it holds
+ * and the static resources and pages of its expressions (decision record 0205): each is one the codebase defines, and a
+ * script found the same at the place of each. None of them stands in a comment or a string. An `external` object is one every org has (`Account`, `Contact`, `Opportunity`,
  * `Campaign` and `Lead`, 14 references of NPSP) or one of a package that NPSP builds on
  * (`npe03__Recurring_Donation__c` and `npo02__Household__c`, 3 references). Three pages name none of the three: two
  * of NPSP and one of Volunteers for Salesforce. A script that searched the first tag of each file for the three
@@ -1008,13 +1016,24 @@ const NO_PAGES: ExpectedPages = { pages: 0, references: {} };
  * December 2026 (decision record 0198): the class of `controller`. No component has `extensions`, every file starts
  * with `apex:component` after its comments, and every class is one the codebase defines. A script that searched the
  * first tag of each file for the two attributes found 10 controllers in the 19 components of NPSP and 4 in the 6 of
- * Volunteers for Salesforce, the same as the references of the analysis. No other codebase holds a component.
+ * Volunteers for Salesforce, the same as the references of the analysis. No other codebase holds a component. The
+ * components they hold and the static resources of their expressions are read as of a page (decision record 0205).
  */
 const COMPONENTS: Readonly<Record<string, ExpectedPages>> = {
-  npsp: { pages: 19, references: { 'parser:markup references ApexClass resolved confirmed': 10 } },
+  npsp: {
+    pages: 19,
+    references: {
+      'parser:markup references ApexClass resolved confirmed': 10,
+      'parser:markup references ApexComponent resolved confirmed': 22,
+      'parser:markup references StaticResource resolved confirmed': 12,
+    },
+  },
   'volunteers-for-salesforce': {
     pages: 6,
-    references: { 'parser:markup references ApexClass resolved confirmed': 4 },
+    references: {
+      'parser:markup references ApexClass resolved confirmed': 4,
+      'parser:markup references StaticResource resolved confirmed': 5,
+    },
   },
 };
 const PAGES: Readonly<Record<string, ExpectedPages>> = {
@@ -1031,15 +1050,21 @@ const PAGES: Readonly<Record<string, ExpectedPages>> = {
     pages: 79,
     references: {
       'parser:markup references ApexClass resolved confirmed': 76,
+      'parser:markup references ApexComponent resolved confirmed': 294,
+      'parser:markup references ApexPage resolved confirmed': 2,
       'parser:markup references CustomObject external confirmed': 17,
       'parser:markup references CustomObject resolved confirmed': 8,
+      'parser:markup references StaticResource resolved confirmed': 40,
     },
   },
   'volunteers-for-salesforce': {
     pages: 21,
     references: {
       'parser:markup references ApexClass resolved confirmed': 20,
+      'parser:markup references ApexComponent resolved confirmed': 14,
+      'parser:markup references ApexPage resolved confirmed': 9,
       'parser:markup references CustomObject resolved confirmed': 1,
+      'parser:markup references StaticResource resolved confirmed': 46,
     },
   },
 };
