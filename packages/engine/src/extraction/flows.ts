@@ -21,7 +21,7 @@ import {
   type MergeFieldsReading,
   type StartOf,
 } from './names-in-text.ts';
-import type { PathHint } from './model.ts';
+import { CLASS_BY_ID, type PathHint } from './model.ts';
 import type { ElementReading } from './objects.ts';
 import { LONGEST_TEXT_SHOWN, type RawReference, type RecordOp, type Unread, type Via } from './raw-references.ts';
 import { placesIn, textOf, valueOf, type NameAt, type PlaceOf, type Value } from './values.ts';
@@ -856,7 +856,11 @@ class Reader {
       from = written.lastIndexOf('.') + 1;
     }
     const at = this.#places(value)(from, written.length);
-    const readable = named === 'of-namespace' || /^[A-Za-z][A-Za-z0-9_.]*$/.test(written);
+    // Salesforce names the class of an Apex action it gives no name of by its id (decision record 0202).
+    const readable =
+      named === 'of-namespace' ||
+      /^[A-Za-z][A-Za-z0-9_.]*$/.test(written) ||
+      (type === 'ApexClass' && CLASS_BY_ID.test(written));
     if (!readable || at.name === '') this.#refuse(sink, holder, value);
     else {
       const more = sure === undefined ? {} : { tier: sure };

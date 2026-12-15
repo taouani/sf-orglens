@@ -4,6 +4,7 @@
 - Date: 2026-12-01
 - Decisions: none (builds work package 8 of the Phase 3 plan, with the choices the author made in it, which the
   maintainer can strike)
+- Changed by: [0202](0202-a-class-an-apex-action-names-by-its-id-is-found-by-the-id.md), in its decision, as a choice of its author: an action can name its class by the first 15 characters of the id the org lists it with, and `NotFound`
 
 ## Context
 

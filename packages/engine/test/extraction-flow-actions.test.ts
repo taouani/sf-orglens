@@ -115,6 +115,92 @@ describe('small flows with Apex actions', () => {
   const issuesOf = (analysis: SourceAnalysis): string[] =>
     analysis.issues.map((issue) => `${issue.severity} ${issue.code} ${issue.message}`);
 
+  it('finds a class that Salesforce names by the first 15 characters of its id and NotFound (decision record 0202)', () => {
+    const lines = [
+      ...action(
+        'Rate_It',
+        '01pxx0000000999NotFound',
+        ...parameter('inputParameters', 'invoice', '<value><elementReference>$Record</elementReference></value>'),
+        ...parameter('outputParameters', 'note', '<assignToReference>varNote</assignToReference>'),
+      ),
+      ...action('Stray', '01pxx0000000998NotFound'),
+      ...action('Spool', '01pxx0000000999AAANotFound'),
+      ...action('Askew', '01pXX0000000999NotFound'),
+      '<apexPluginCalls>',
+      '    <name>Bobbin</name>',
+      '    <apexClass>01pxx0000000999NotFound</apexClass>',
+      '</apexPluginCalls>',
+      '<variables><name>varNote</name><dataType>String</dataType></variables>',
+      '<start><object>Invoice__c</object><triggerType>RecordAfterSave</triggerType></start>',
+    ];
+    const source = project({ Rate: RATE });
+    source.flow('F', ...lines);
+    // The org lists the class `Rate` with the id `01pxx0000000999AAA`.
+    const classIds = new Map([['01pxx0000000999', 'Rate']]);
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader, classIds });
+    expect(from(analysis, 'Rate_It')).toEqual([
+      '5:21 calls ApexClass:rate [01pxx0000000999NotFound] action confirmed',
+      '5:21 calls ApexClass:rate#method:rate(list<rate.request>) [01pxx0000000999NotFound] action confirmed',
+      '8:19 writes ApexClass:rate#inner:request/var:invoice [invoice] parameter confirmed',
+      '12:19 reads ApexClass:rate#inner:result/var:note [note] parameter confirmed',
+    ]);
+    // A plug-in names its class so too, as far as the reader goes, and calls no method of it.
+    expect(from(analysis, 'Bobbin')).toEqual(['33:20 calls ApexClass:rate [01pxx0000000999NotFound] action confirmed']);
+    // An id the org does not list names no class, also one that differs only in case, as an id of Salesforce is read
+    // with its case. A whole id of 18 characters, which Salesforce was not seen to write, is not read as a name.
+    expect(from(analysis, 'Stray')).toEqual([]);
+    expect(from(analysis, 'Spool')).toEqual([]);
+    expect(from(analysis, 'Askew')).toEqual([]);
+    expect(issuesOf(analysis)).toEqual([
+      'warning NAME_NOT_READ flows/F.flow-meta.xml, line 18: "01pxx0000000998NotFound" names a class by its id, and the snapshot lists no class with that id. It is not read.',
+      'warning NAME_NOT_READ flows/F.flow-meta.xml, line 23: the element "actionName" holds "01pxx0000000999AAANotFound", which is not read as a name.',
+      'warning NAME_NOT_READ flows/F.flow-meta.xml, line 28: "01pXX0000000999NotFound" names a class by its id, and the snapshot lists no class with that id. It is not read.',
+    ]);
+    // Without the ids of the org, as for a repository, the name is that of no class.
+    const repository = analyseSource(source.tree, source.listed, { apex: reader });
+    expect(from(repository, 'Rate_It')).toEqual([]);
+    expect(issuesOf(repository)).toContain(
+      'warning NAME_NOT_READ flows/F.flow-meta.xml, line 5: "01pxx0000000999NotFound" names a class by its id, and the snapshot lists no class with that id. It is not read.',
+    );
+  });
+
+  it('follows what the flow stores of the results of a class it names by its id (decision record 0202)', () => {
+    const source = project({ Rate: RATE });
+    source.flow(
+      'F',
+      ...action(
+        'Rate_It',
+        '01pxx0000000999NotFound',
+        '<dataTypeMappings>',
+        '    <typeName>U__record</typeName>',
+        '    <typeValue>Invoice__c</typeValue>',
+        '</dataTypeMappings>',
+        '<storeOutputAutomatically>true</storeOutputAutomatically>',
+      ),
+      '<assignments>',
+      '    <name>Take</name>',
+      '    <assignmentItems>',
+      '        <assignToReference>varAmount</assignToReference>',
+      '        <operator>Assign</operator>',
+      '        <value><elementReference>Rate_It.invoice.Amount__c</elementReference></value>',
+      '    </assignmentItems>',
+      '</assignments>',
+      '<variables><name>varAmount</name><dataType>Number</dataType></variables>',
+    );
+    const classIds = new Map([['01pxx0000000999', 'Rate']]);
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader, classIds });
+    expect(from(analysis, 'Rate_It')).toEqual([
+      '5:21 calls ApexClass:rate [01pxx0000000999NotFound] action confirmed',
+      '5:21 calls ApexClass:rate#method:rate(list<rate.request>) [01pxx0000000999NotFound] action confirmed',
+      '9:24 references CustomObject:invoice__c [Invoice__c] object confirmed',
+    ]);
+    expect(from(analysis, 'Take')).toEqual([
+      '18:46 reads ApexClass:rate#inner:result/var:invoice [invoice] path confirmed',
+      '18:54 reads CustomField:invoice__c.amount__c [Amount__c] path confirmed',
+    ]);
+    expect(issuesOf(analysis)).toEqual([]);
+  });
+
   it('calls the invocable method beside the class, writes the requests it sets and reads the results it takes', () => {
     const analysis = analysed(
       { Rate: RATE },
