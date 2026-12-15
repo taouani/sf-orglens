@@ -151,10 +151,11 @@ export interface CrossCheck {
   /**
    * Pairs Salesforce reports and the analysis lacks, from a flow to an object, where the analysis has from the flow a
    * reference to a lookup field that the description of the org gives more than one object, the object of the pair
-   * among them, and no file of the flow holds the name of the object as a word, sorted: `WhatId` of `Task`, which can
-   * hold the id of a record of many objects. Salesforce reports
-   * one of the objects such a field can lead to. An answer about the object does not hold the flow, which names no field
-   * that leads to it alone. They are no issue of the analysis (decision record 0193).
+   * among them, and no file of the flow holds the name of the object as a word outside a list of the objects that
+   * Process Builder writes for a field a process sets, sorted: `WhatId` of `Task`, which can hold the id of a record of
+   * many objects. Salesforce reports one of the objects such a field can lead to. An answer about the object does not
+   * hold the flow, which names no field that leads to it alone. They are no issue of the analysis (decision records
+   * 0193 and 0206).
    */
   readonly polymorphic: readonly CrossCheckPair[];
   /**
@@ -219,7 +220,8 @@ export interface CrossCheckInput {
   readonly several?: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   /**
    * Whether a file of a component of the snapshot, by its key, holds a name as a word, without regard to case: `true`
-   * also where a file of it cannot be read as text. Without it, no pair is counted in `polymorphic`.
+   * also where a file of it cannot be read as text. A list of the objects that Process Builder writes into a flow for a
+   * field a process sets holds no word (decision record 0206). Without it, no pair is counted in `polymorphic`.
    */
   readonly names?: ((key: string, name: string) => boolean) | undefined;
   /**

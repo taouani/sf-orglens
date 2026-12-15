@@ -5,6 +5,8 @@
 - Decisions: none (a choice the maintainer made on 14 December 2026 in work package 5 of the correctness gate: to count
   the pairs of both kinds with a reason, under strict conditions, with the evidence in a record. The conditions are
   choices of the author of this record, which the maintainer can strike)
+- Changed by: [0206](0206-a-list-of-objects-of-process-builder-names-no-object.md), point 1: of the file of a flow,
+  the list of objects that Process Builder writes for a field a process sets holds no word
 
 ## Context
 
