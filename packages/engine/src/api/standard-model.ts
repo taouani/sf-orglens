@@ -136,7 +136,10 @@ export function shippedStandardModel(): StandardModel {
 export interface OrgObjects {
   /** The objects the org described. */
   readonly described: readonly ObjectDescription[];
-  /** The objects of which the snapshot holds a file: those the org was asked to describe. */
+  /**
+   * The objects of which the snapshot holds a file, which the org was asked to describe. An object it was asked to
+   * describe only because a flow reads it is not among them (decision record 0207).
+   */
   readonly withFiles: readonly string[];
   /** The objects the org lists, where it gave its whole list. */
   readonly listed: readonly string[] | undefined;
@@ -145,7 +148,8 @@ export interface OrgObjects {
 /**
  * The objects of a model that an analysis is given: every one for a snapshot of a repository (`org` is `undefined`).
  * For a snapshot of an org, none that the org described or was asked to describe, since the word of the org comes
- * first, also where it said that it does not know an object or gave no description of it, and, where the org gave its
+ * first, also where it said that it does not know an object or gave no description of it, but for an object it was
+ * asked to describe only because a flow reads it, which it lists (decision record 0207), and, where the org gave its
  * list, none the list lacks. Never `AggregateResult` and `Name`, which hold no metadata and which the list of an org
  * does not make objects either (decision records 0172 and 0187).
  */

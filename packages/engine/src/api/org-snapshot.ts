@@ -59,7 +59,7 @@ import { connectToOrg, type OrgSession } from '../sources/org.ts';
 import { foldersUnderName, pathUnderName, unpackRetrieve, type Unpacked } from '../sources/retrieved.ts';
 import { byCodeUnit } from '../sources/tree.ts';
 import { readListedIds, writeDependencies, writeFlowVersions } from '../store/dependencies.ts';
-import { objectsWithFiles, writeDescriptions, writeObjectList } from '../store/descriptions.ts';
+import { objectsWithFiles, readObjectList, writeDescriptions, writeObjectList } from '../store/descriptions.ts';
 import {
   addChunk,
   addChunks,
@@ -118,6 +118,7 @@ import {
   takeOverFiles,
 } from '../store/snapshots.ts';
 import { analyseStored } from './analysis.ts';
+import { objectsFlowsRead } from './flow-objects.ts';
 import { activeVersionIn, flowPath, flowsNotActive, versionName, type FlowToFetch } from './flow-versions.ts';
 import type { WorkspacePaths } from './layout.ts';
 import {
@@ -154,8 +155,9 @@ type Environment = Readonly<Record<string, string | undefined>>;
  * - `cross-checking`: every chunk is done. The org is asked what its Dependency API knows about references.
  *   It comes once before the first request, and then after every query, with the requests sent and the
  *   different rows read so far.
- * - `describing`: the org is asked to describe the objects of which the snapshot holds a file. `done` of `total`
- *   objects are done. It comes once before the first request, and then after every object.
+ * - `describing`: the org is asked to describe the objects of which the snapshot holds a file, and those its flows
+ *   read that the org lists (decision record 0207). `done` of `total` objects are done. It comes once before the first
+ *   request, and then after every object.
  * - `analysing`: the snapshot has ended. Its files are analysed now.
  */
 export type SnapshotProgress =
@@ -1006,8 +1008,9 @@ export async function takeOrgSnapshot(job: OrgSnapshotJob): Promise<CoverageRepo
         progress({ step: 'cross-checking', snapshot, requests, rows });
       });
     }
-    await readObjectDescriptions(store, snapshotId, session, api.apiVersion, tuning, progress);
+    // The list first: the objects the flows read are asked for where the org lists them (decision record 0207).
     await askForObjectList(store, snapshotId, session, api.apiVersion, tuning);
+    await readObjectDescriptions(store, snapshotId, session, api.apiVersion, tuning, progress);
     finish(store, snapshotId);
     finished = true;
     // A snapshot is a large write. The log is moved into the database file now, not by a later reader.
@@ -2210,11 +2213,12 @@ function notActiveSaid(
 }
 
 /**
- * Asks the org to describe every object of which the snapshot holds a file, and stores the descriptions with the
- * snapshot (decision record 0085), so that every analysis of the snapshot checks names against the org without the
- * org. The snapshot does not depend on them: an org that does not describe an object leaves a warning, and the
- * snapshot goes on. It comes after the cross-check and before the snapshot ends, so that a snapshot that is
- * interrupted here asks again.
+ * Asks the org to describe every object of which the snapshot holds a file, and every object its flows read that the
+ * list of the objects of the org names and the snapshot holds no file of (decision record 0207), and stores the
+ * descriptions with the snapshot (decision record 0085), so that every analysis of the snapshot checks names against
+ * the org without the org. The snapshot does not depend on them: an org that does not describe an object leaves a
+ * warning, and the snapshot goes on. It comes after the list of the objects and before the snapshot ends, so that a
+ * snapshot that is interrupted here asks again.
  */
 async function readObjectDescriptions(
   store: Store,
@@ -2224,7 +2228,8 @@ async function readObjectDescriptions(
   tuning: OrgSnapshotTuning,
   progress: (event: SnapshotProgress) => void,
 ): Promise<void> {
-  const objects = objectsWithFiles(store, snapshot);
+  const withFiles = objectsWithFiles(store, snapshot);
+  const objects = [...withFiles, ...flowObjectsOf(store, snapshot, withFiles)];
   progress({ step: 'describing', snapshot, done: 0, total: objects.length });
   const startedAt = now();
   const reading = await describeObjects(session, objects, {
@@ -2251,7 +2256,7 @@ async function readObjectDescriptions(
       snapshot,
       'warning',
       'DESCRIPTIONS_PARTIAL',
-      `The org did not describe ${String(unknown + failed)} of the ${plural(objects.length, 'object', 'objects')} the snapshot holds a file of: ${parts.join(', and ')}.`,
+      `The org did not describe ${String(unknown + failed)} of the ${plural(objects.length, 'object', 'objects')} the snapshot holds a file of or its flows read: ${parts.join(', and ')}.`,
       {
         asked: objects.length,
         unknown: reading.unknown.length,
@@ -2267,11 +2272,28 @@ async function readObjectDescriptions(
 }
 
 /**
+ * The objects the flows of a snapshot of an org read that the list of the objects of the org names and the snapshot
+ * holds no file of (decision record 0207). The files of the flows are those of the folder `flows`, as the Metadata API
+ * hands them out. None where the org gave no list.
+ */
+function flowObjectsOf(store: Store, snapshot: number, withFiles: readonly string[]): string[] {
+  const list = readObjectList(store, snapshot);
+  if (list?.state !== 'whole') return [];
+  const tree = snapshotTree(store, snapshot);
+  // One file at a time, so that the files of the flows of a large org are not held at once.
+  function* flows(): Generator<Uint8Array> {
+    for (const path of tree.files) if (path.startsWith('flows/')) yield tree.read(path);
+  }
+  return objectsFlowsRead(flows(), list.objects, withFiles);
+}
+
+/**
  * Asks the org once for the list of its objects, and stores their names with the snapshot (decision records 0168 and
  * 0169), so that every analysis of the snapshot knows an object of Salesforce of which the snapshot holds no file,
  * without the org. The snapshot does not depend on it: an org that gives no list leaves a warning, and the snapshot
- * goes on. It comes after the descriptions and before the snapshot ends, so that a snapshot that is interrupted here
- * asks again.
+ * goes on. It comes after the cross-check and before the descriptions, which ask for the objects the flows read that
+ * it names (decision record 0207), and before the snapshot ends, so that a snapshot that is interrupted here asks
+ * again.
  */
 async function askForObjectList(
   store: Store,

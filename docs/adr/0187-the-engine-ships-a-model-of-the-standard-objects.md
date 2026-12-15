@@ -11,6 +11,8 @@
   [0168](0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md), as below; and the first rule of the data of
   `CLAUDE.md`, which gets one exception
 - Changed by: [0188](0188-what-the-standard-model-moves-is-read.md), in point 5, as a choice of its author: a name the model holds as a field of an object, and not as a relationship, is no relationship there, whatever the short lists say
+- Changed by: [0207](0207-a-snapshot-describes-the-objects-its-flows-read.md), in point 2, as a choice of its author:
+  an object asked for only because a flow reads it, which the org lists and did not describe, gets the model
 
 ## Context
 

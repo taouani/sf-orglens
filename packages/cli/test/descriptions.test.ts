@@ -127,16 +127,16 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
 
     engineState.descriptions = WHOLE;
     expect(await lastLine(dir)).toBe(
-      'Descriptions: the org described the 12 objects the snapshot holds a file of. It took 42 seconds.',
+      'Descriptions: the org described the 12 objects the snapshot holds a file of or its flows read. It took 42 seconds.',
     );
     engineState.descriptions = { ...WHOLE, asked: 1, described: 1, requests: 1, startedAt: WHOLE.readAt };
     expect(await lastLine(dir)).toBe(
-      'Descriptions: the org described the object the snapshot holds a file of. It took less than a second.',
+      'Descriptions: the org described the object the snapshot holds a file of or its flows read. It took less than a second.',
     );
 
     engineState.descriptions = { ...WHOLE, state: 'partial', described: 9, unknown: 1, failed: 2, code: 'TIMEOUT' };
     expect(await lastLine(dir)).toBe(
-      'Descriptions: the org described 9 of the 12 objects the snapshot holds a file of: it does not know 1, and gave no description of 2 (TIMEOUT). It took 42 seconds.',
+      'Descriptions: the org described 9 of the 12 objects the snapshot holds a file of or its flows read: it does not know 1, and gave no description of 2 (TIMEOUT). It took 42 seconds.',
     );
     engineState.descriptions = {
       ...WHOLE,
@@ -146,7 +146,7 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
       startedAt: '2026-02-01T08:27:48.000Z',
     };
     expect(await lastLine(dir)).toBe(
-      'Descriptions: the org described 0 of the 12 objects the snapshot holds a file of: it does not know 12. It took 2 minutes and 12 seconds.',
+      'Descriptions: the org described 0 of the 12 objects the snapshot holds a file of or its flows read: it does not know 12. It took 2 minutes and 12 seconds.',
     );
     engineState.descriptions = {
       ...WHOLE,
@@ -157,7 +157,7 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
       startedAt: '2026-02-01T08:29:00.000Z',
     };
     expect(await lastLine(dir)).toBe(
-      'Descriptions: the org described 11 of the 12 objects the snapshot holds a file of: it gave no description of 1 (INVALID_SESSION_ID). It took 1 minute.',
+      'Descriptions: the org described 11 of the 12 objects the snapshot holds a file of or its flows read: it gave no description of 1 (INVALID_SESSION_ID). It took 1 minute.',
     );
 
     // A snapshot that an earlier version took was not described. One that holds no object asked for nothing.
@@ -178,7 +178,7 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
     expect(await orglens(dir, ['snapshot', 'work'])).toMatchObject({ code: 0 });
     engineState.descriptions = WHOLE;
     expect(await lastLines(dir)).toEqual([
-      'Descriptions: the org described the 12 objects the snapshot holds a file of. It took 42 seconds.',
+      'Descriptions: the org described the 12 objects the snapshot holds a file of or its flows read. It took 42 seconds.',
       'Objects: the org listed 1204 objects. It took 1 second.',
     ]);
     engineState.descriptions = { ...WHOLE, list: { ...LISTED, objects: 1, readAt: LISTED.startedAt } };
@@ -199,7 +199,7 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
     for (const status of ['running', 'failed'] as const) {
       engineState.status = status;
       expect(await lastLines(dir)).toEqual([
-        'Descriptions: the org described the 12 objects the snapshot holds a file of. It took 42 seconds.',
+        'Descriptions: the org described the 12 objects the snapshot holds a file of or its flows read. It took 42 seconds.',
       ]);
     }
   });
@@ -220,7 +220,7 @@ describe('the descriptions of the objects of a snapshot, as the command line sho
     const run = await orglens(dir, ['snapshot', 'work']);
     expect(run.code).toBe(0);
     expect(run.stderr.split('\n').filter((line) => line.includes('describ'))).toEqual([
-      'Snapshot #1: asking the org to describe the 12 objects the snapshot holds a file of.',
+      'Snapshot #1: asking the org to describe the 12 objects the snapshot holds a file of or its flows read.',
       'Snapshot #1: 3 of 12 objects are described.',
     ]);
 

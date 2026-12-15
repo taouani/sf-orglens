@@ -9,6 +9,8 @@
   `AggregateResult`, as a choice of its author: the test org lists `AggregateResult` `[my reading]`, as what run 58 of
   "Live org" printed suggests, and neither it nor `Name` is an object to a reader where the org lists it
 - Changed by: [0187](0187-the-engine-ships-a-model-of-the-standard-objects.md), with the plan of the correctness gate the maintainer approved: an object of the model of the standard objects counts as one the org lists
+- Changed by: [0207](0207-a-snapshot-describes-the-objects-its-flows-read.md), in point 3, as a choice of its author:
+  the org is asked for the list of its objects before the descriptions, which the list chooses some of
 
 ## Context
 

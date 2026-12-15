@@ -640,7 +640,7 @@ function describedLine(descriptions: NonNullable<CoverageReport['descriptions']>
   const took = tookLine(descriptions.startedAt, descriptions.readAt);
   if (described === asked) {
     return [
-      `Descriptions: the org described ${asked === 1 ? 'the object' : `the ${String(asked)} objects`} the snapshot holds a file of. ${took}`,
+      `Descriptions: the org described ${asked === 1 ? 'the object' : `the ${String(asked)} objects`} the snapshot holds a file of or its flows read. ${took}`,
     ];
   }
   const lacks = [
@@ -650,7 +650,7 @@ function describedLine(descriptions: NonNullable<CoverageReport['descriptions']>
       : [`${unknown === 0 ? 'it ' : ''}gave no description of ${String(failed)} (${code ?? 'no code'})`]),
   ];
   return [
-    `Descriptions: the org described ${String(described)} of the ${count(asked, 'object', 'objects')} the snapshot holds a file of: ${lacks.join(', and ')}. ${took}`,
+    `Descriptions: the org described ${String(described)} of the ${count(asked, 'object', 'objects')} the snapshot holds a file of or its flows read: ${lacks.join(', and ')}. ${took}`,
   ];
 }
 
@@ -989,7 +989,7 @@ function progressLines(source: string, write: (line: string) => void): (event: S
         // A snapshot that holds no object asks nothing.
         if (event.total > 0) {
           write(
-            `Snapshot #${String(event.snapshot)}: asking the org to describe ${event.total === 1 ? 'the object' : `the ${String(event.total)} objects`} the snapshot holds a file of.`,
+            `Snapshot #${String(event.snapshot)}: asking the org to describe ${event.total === 1 ? 'the object' : `the ${String(event.total)} objects`} the snapshot holds a file of or its flows read.`,
           );
         }
         describeSaid = Date.now();

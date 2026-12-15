@@ -124,7 +124,8 @@ async function analyseSnapshot(store: Store, snapshot: Analysable): Promise<void
   const listed = readObjectList(store, snapshot.id);
   const objects = listed?.state === 'whole' ? listed.objects : undefined;
   // The model of the standard objects that the engine ships: every object of it for a snapshot of a repository, and
-  // for a snapshot of an org only those the org was not asked to describe and lists (decision record 0187).
+  // for a snapshot of an org only those the org did not describe, of which the snapshot holds no file and which the
+  // org lists (decision records 0187 and 0207).
   const standard = standardObjectsFor(
     shippedStandardModel(),
     snapshot.kind === 'git'

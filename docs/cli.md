@@ -507,12 +507,13 @@ they have below a package directory, such as `classes/Foo.cls`.
 - Only metadata is read. OrgLens makes no request for a record. Through the Tooling API it queries three objects:
   `MetadataComponentDependency`, which says which component refers to which, `FlowDefinition`, which names the active
   and the latest version of each flow (decision record 0067), and `Flow`, which names every version of a flow (decision
-  record 0078). Through the REST API it asks for the description of each object the snapshot holds a file of
-  (`/services/data/v<version>/sobjects/<object>/describe`, decision record 0085): its fields, their types, the objects a
-  lookup points at and the child relationships. A description says what an object holds and no value of a record.
-  It also asks once for the list of the objects of the org (`/services/data/v<version>/sobjects`, decision record
-  0168), which names them and holds no record. One thing is not in its hands: when the session of a Salesforce CLI
-  login expires while a snapshot is taken, the Salesforce library renews it and asks the org about the org itself
+  record 0078). Through the REST API it asks for the description of each object the snapshot holds a file of, and of
+  each object its flows read that the org lists and the snapshot holds no file of
+  (`/services/data/v<version>/sobjects/<object>/describe`, decision records 0085 and 0207): its fields, their types, the
+  objects a lookup points at and the child relationships. A description says what an object holds and no value of a
+  record. It also asks once for the list of the objects of the org (`/services/data/v<version>/sobjects`, decision
+  record 0168), which names them and holds no record. One thing is not in its hands: when the session of a Salesforce
+  CLI login expires while a snapshot is taken, the Salesforce library renews it and asks the org about the org itself
   (decision record 0031 names the requests).
 - What stops the command, with the snapshot left to be continued: `LOGIN_FAILED` with the reason
   `SESSION_EXPIRED` or `ORG_UNREACHABLE`, `WORKSPACE_IO` when the work folder cannot be written, and
@@ -539,7 +540,7 @@ Snapshot #4: 1 of 9 chunks is stored.
 Snapshot #4: every chunk is stored. Retrieving 318 profiles, permission sets and groups again, with 4207 components they can give access to.
 Snapshot #4: every chunk is done. Asking the Dependency API of Salesforce which references it knows.
 Snapshot #4: the Dependency API gave 5412 rows so far, in 38 requests.
-Snapshot #4: asking the org to describe the 612 objects the snapshot holds a file of.
+Snapshot #4: asking the org to describe the 612 objects the snapshot holds a file of or its flows read.
 Snapshot #4: 240 of 612 objects are described.
 Snapshot #4: its files are stored. Analysing them.
 ```
@@ -843,13 +844,18 @@ where it leads, such as `Parent` of an email message to its case (decision recor
 [0141](adr/0141-every-reader-walks-a-relationship-the-description-names.md)), and follow the child relationships that a
 description or the model names.
 
-- `orglens snapshot` of an org or a sandbox asks after the cross-check and before the snapshot ends, also with
-  `--no-cross-check`. A source of the kind `git` is not described.
+- `orglens snapshot` of an org or a sandbox asks after the cross-check and the list of the objects of the org, and
+  before the snapshot ends, also with `--no-cross-check`. A source of the kind `git` is not described.
 - The objects are the components of the type `CustomObject` that the snapshot holds a file of, each by the name the
   org listed it with, or by the name it came back with where the org did not list it: an object of a package that
   came back without its prefix is asked for with it. An org lists
   its standard objects as well, so a real org has hundreds of them. An object that the snapshot holds no file of,
-  such as `Organization` or `RecordType`, is not asked for.
+  such as `Organization` or `RecordType`, is not asked for, unless a flow of the snapshot reads it: each object that a
+  file of a flow names as the object of an element that reads or writes records, of its start or of a variable (an
+  element `object` or `objectType`), that the list of the objects of the org names and that the snapshot holds no file
+  of, such as `ProcessInstance` or `ContentDocumentLink`, is asked for too, by the name the list gives it (decision
+  record [0207](adr/0207-a-snapshot-describes-the-objects-its-flows-read.md)). Where the org gives no list, no such
+  object is asked for.
 - There is one request for each object, `GET /services/data/v<version>/sobjects/<object>/describe`, with the API
   version of the snapshot. Four are under way at once, each gives up after 60 seconds, and one that got no answer
   is made twice more. They count against the requests a day the org allows, and not against the 2,000 requests of
@@ -874,7 +880,8 @@ four requests at once, how much the descriptions add to the size of the workspac
 permissions of the user who logs in leave fields out of a description.
 
 An org has objects that the Metadata API does not list and of which a snapshot holds no file, and Apex names them as
-types. So after the descriptions a snapshot of an org asks the org once for the list of its objects,
+types. So after the cross-check and before the descriptions a snapshot of an org asks the org once for the list of its
+objects,
 `GET /services/data/v<version>/sobjects`, with the API version of the snapshot, the same time limit and the same
 repetitions, and keeps the names of the objects with it (decision records
 [0168](adr/0168-a-snapshot-of-an-org-asks-for-the-list-of-its-objects.md) and
@@ -1320,7 +1327,7 @@ first two, from any component but those of `permission`. A later version can add
 Last comes how the org described the objects of a snapshot of an org:
 
 ```
-Descriptions: the org described 609 of the 612 objects the snapshot holds a file of: it does not know 1, and gave no description of 2 (TIMEOUT). It took 3 minutes and 12 seconds.
+Descriptions: the org described 609 of the 612 objects the snapshot holds a file of or its flows read: it does not know 1, and gave no description of 2 (TIMEOUT). It took 3 minutes and 12 seconds.
 ```
 
 Where it described every object, the line is `Descriptions: the org described the 612 objects the snapshot holds a file
@@ -1345,7 +1352,7 @@ In `--json`, `descriptions` is `null` for a snapshot the org was not asked for. 
 | `state`               | `whole`: the org described every object it was asked for. `partial`: it described some. `none`: it described none.                              |
 | `startedAt`, `readAt` | When the first request was sent and when the reading ended. The difference is the time it took.                                                 |
 | `requests`            | How many requests were sent, the repetitions among them.                                                                                        |
-| `asked`, `described`  | The objects the snapshot holds a file of, which the org was asked to describe, and those it described.                                          |
+| `asked`, `described`  | The objects the snapshot holds a file of or its flows read, which the org was asked to describe, and those it described.                        |
 | `unknown`, `failed`   | The objects the org does not know, and those of which no description came.                                                                      |
 | `code`                | The code of the first failure, such as `TIMEOUT` or `INVALID_SESSION_ID`, or `null`.                                                            |
 | `list`                | How the org listed its objects, below, or `null` where it was not asked: a version before the list took it, or the snapshot has not got so far. |
