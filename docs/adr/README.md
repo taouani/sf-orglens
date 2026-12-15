@@ -217,6 +217,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0202](0202-a-class-an-apex-action-names-by-its-id-is-found-by-the-id.md)           | A class an Apex action names by its id is found by the id                                                                | Accepted                                                               |            |
 | [0203](0203-a-group-whose-query-fails-is-asked-for-in-halves.md)                    | A group whose query fails is asked for in halves                                                                         | Accepted                                                               |            |
 | [0204](0204-a-message-channel-of-salesforce-gives-nothing.md)                       | A message channel of Salesforce gives nothing                                                                            | Accepted                                                               |            |
+| [0205](0205-a-visualforce-page-names-its-components-resources-and-pages.md)         | A Visualforce page names the components it holds and the static resources and pages of its expressions                   | Accepted                                                               |            |
 
 ## Writing a record
 

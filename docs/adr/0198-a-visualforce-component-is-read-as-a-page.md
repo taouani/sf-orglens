@@ -9,6 +9,8 @@
   Visualforce component is read as a page is; [0100](0100-the-cross-check-compares-apex-components-and-pages.md), its
   point 1: the rows from a Visualforce component are compared, and no longer counted in `rowsNotAnalysed`;
   [0163](0163-a-visualforce-template-refers-to-the-components-it-holds.md), its point 4: `ApexComponent` is read in part
+- Changed by: [0205](0205-a-visualforce-page-names-its-components-resources-and-pages.md), point 1: the rest of the file
+  of a component is read for the Visualforce components it holds and the static resources and pages of its expressions
 
 ## Context
 

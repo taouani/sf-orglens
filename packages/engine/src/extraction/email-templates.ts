@@ -88,7 +88,7 @@ const OWNER_FIELDS: ReadonlySet<string> = new Set(
  * The namespaces of the components of Visualforce that Salesforce provides, by folded name: a tag of them names
  * nothing of the project (decision record 0163).
  */
-const OF_SALESFORCE: ReadonlySet<string> = new Set([
+export const OF_SALESFORCE: ReadonlySet<string> = new Set([
   'analytics',
   'apex',
   'chatter',

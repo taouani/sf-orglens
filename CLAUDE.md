@@ -325,11 +325,17 @@ packages/cli   the `orglens` binary                            imports only `@sf
   read as Apex reads the name of a type, so `Outer.Inner` is the inner class where the snapshot holds a class `Outer`
   and the class `Outer__Inner` of a package otherwise, and the class `Outer` where no `Inner` is known in it. A page of
   a package (`ns__Page`) names what is of its package without the prefix (`resolvePage`). A value that is not built like
-  a name and a page that does not start with `apex:page` are `NAME_NOT_READ`. The reader of markup ends after the first
-  start tag (`readMarkup` with `first-element`). Nothing else of a page is read: no expression in braces and no other
-  element. A Visualforce component (`ApexComponent`) is read the same way from its first element, `apex:component`,
-  which names a controller and extensions and no standard controller (`readComponent`, decision record 0198). `ApexPage`
-  and `ApexComponent` are of the logic tier, are in `analysis.readInPart`, and their rows are compared.
+  a name and a page that does not start with `apex:page` are `NAME_NOT_READ`. The first start tag is read on its own
+  (`readMarkup` with `first-element`), and the rest of the file for three forms (decision record 0205): a tag `<c:Name>`
+  refers to the Visualforce component (`tag`), and `$Resource.Name` and `$Page.Name` in an expression, also in a script
+  or a comment and not in a string, to the static resource and the page (`merge-field`), in any case of letters. A tag
+  of a namespace of Salesforce gives nothing, one of another namespace or with a name of another form and `$Resource` or
+  `$Page` of another form are `NAME_NOT_READ`, an expression that is not closed is `MERGE_FIELD_NOT_CLOSED`, and a stop
+  of the reader of markup after the first start tag is `FILE_NOT_READ`. Nothing else of a page is read: no other
+  expression and no other element. A Visualforce component (`ApexComponent`) is read the same way from its first
+  element, `apex:component`, which names a controller and extensions and no standard controller (`readComponent`,
+  decision record 0198). `ApexPage` and `ApexComponent` are of the logic tier, are in `analysis.readInPart`, and their
+  rows are compared.
 - The types a reader reads in part, `ApexComponent`, `ApexPage`, `AuraDefinitionBundle` and `LightningComponentBundle`,
   are the list `analysis.readInPart`, stored as `snapshot_analysis.read_in_part` (decision record 0101). The cross-check
   compares the types of `types` and `readInPart`, and a pair it misses from one read in part is a warning. An impact

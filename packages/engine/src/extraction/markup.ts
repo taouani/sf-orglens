@@ -72,6 +72,27 @@ const isLetter = (code: number): boolean => (code >= 0x61 && code <= 0x7a) || (c
 const endsName = (code: number): boolean =>
   isSpace(code) || code === 0x3e || code === 0x2f || code === 0x3d || code === 0x22 || code === 0x27;
 
+/** The quotes of a string in an expression of the markup, which is XML: the two characters, and their entities. */
+const QUOTES: readonly (readonly [string, number])[] = [
+  ["'", 0x27],
+  ['"', 0x22],
+  ['&apos;', 0x27],
+  ['&quot;', 0x22],
+  ['&#39;', 0x27],
+  ['&#34;', 0x22],
+  ['&#x27;', 0x27],
+  ['&#x22;', 0x22],
+  ['&#X27;', 0x27],
+  ['&#X22;', 0x22],
+];
+
+/**
+ * The quote that is written at an index of a text of markup, as its character, for a reader of the strings of its
+ * expressions (decision records 0195 and 0205). `0`: none is.
+ */
+export const quoteAt = (value: string, at: number): number =>
+  QUOTES.find(([written]) => value.startsWith(written, at))?.[1] ?? 0;
+
 /**
  * Reads the elements of a text of markup: all of them, or `first-element` only, where the reader ends after the
  * start tag of the first element and reads nothing of what follows it.

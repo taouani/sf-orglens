@@ -183,6 +183,10 @@ const ADDED_SINCE_THE_DRAW: readonly { record: string; identity: string }[] = [
   ),
 ];
 
+/** Whether a reference is of a Visualforce page or a Visualforce component. */
+const isVisualforce = (one: Drawn): boolean =>
+  one.from.startsWith('ApexPage:') || one.from.startsWith('ApexComponent:');
+
 /**
  * The forms of references that work after the draw added, by the decision record that added them. Every reference of
  * such a form is new since the draw, and none is drawn: there are too many to list one by one. Each reference of such a
@@ -252,7 +256,7 @@ const FORMS_SINCE_THE_DRAW: readonly {
     form: 'a static resource, a class of a data source, an object of a design or a label of a comment of Aura',
     is: (one) =>
       (one.origin === 'parser:markup' &&
-        ((one.via === 'merge-field' && one.toType === 'StaticResource') ||
+        ((one.via === 'merge-field' && one.toType === 'StaticResource' && !isVisualforce(one)) ||
           one.via === 'datasource' ||
           one.via === 'target')) ||
       (one.origin === 'parser:javascript' &&
@@ -268,7 +272,7 @@ const FORMS_SINCE_THE_DRAW: readonly {
   {
     record: '0198',
     form: 'a class that a Visualforce component names as its controller',
-    is: (one) => one.origin === 'parser:markup' && one.from.startsWith('ApexComponent:'),
+    is: (one) => one.origin === 'parser:markup' && one.from.startsWith('ApexComponent:') && one.via === 'attribute',
     counts: {
       'npsp ApexClass confirmed resolved': 10,
       'volunteers-for-salesforce ApexClass confirmed resolved': 4,
@@ -281,6 +285,24 @@ const FORMS_SINCE_THE_DRAW: readonly {
     form: 'the bundle of the tokens that a style sheet of an Aura component uses',
     is: (one) => one.origin === 'parser:javascript' && one.via === 'style',
     counts: { 'npsp AuraDefinitionBundle confirmed resolved': 1 },
+  },
+  // The Visualforce components that a page or a component holds as tags, and the static resources and the pages its
+  // expressions name, which the org of work package 5 showed missing. NPSP and Volunteers for Salesforce alone hold such
+  // forms, each in its package folders: every tag `<c:Name>` and every `$Resource` and `$Page` there, of a component, a
+  // resource or a page the codebase defines. None of them stands in a comment or a string.
+  {
+    record: '0205',
+    form: 'a Visualforce component, a static resource or a page that a page or a component names',
+    is: (one) =>
+      one.origin === 'parser:markup' && isVisualforce(one) && (one.via === 'tag' || one.via === 'merge-field'),
+    counts: {
+      'npsp ApexComponent confirmed resolved': 316,
+      'npsp ApexPage confirmed resolved': 2,
+      'npsp StaticResource confirmed resolved': 52,
+      'volunteers-for-salesforce ApexComponent confirmed resolved': 14,
+      'volunteers-for-salesforce ApexPage confirmed resolved': 9,
+      'volunteers-for-salesforce StaticResource confirmed resolved': 51,
+    },
   },
 ];
 

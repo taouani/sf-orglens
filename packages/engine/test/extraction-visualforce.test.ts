@@ -1,6 +1,7 @@
 /**
- * What a Visualforce page refers to (decision record 0096): the classes and the object that its first element names.
- * A Visualforce component is read the same way (decision record 0198). The reader of markup is held by
+ * What a Visualforce page refers to (decision record 0096): the classes and the object that its first element names,
+ * and the Visualforce components, the static resources and the pages of the rest of its file (decision record 0205). A
+ * Visualforce component is read the same way (decision record 0198). The reader of markup is held by
  * `extraction-markup.test.ts`.
  *
  * The first part runs on the fixture project and is measured with its answer key. The second runs on small pages
@@ -15,7 +16,7 @@ import type { ApexReader } from '../src/extraction/apex-syntax.ts';
 import { readFolders } from '../src/sources/folder.ts';
 import { resolveComponents } from '../src/sources/resolve.ts';
 import { FIXTURES_DIR, loadAnswerKey } from './helpers/answer-key.ts';
-import { ApexSource, codes, key, viaOf } from './helpers/written-source.ts';
+import { ApexSource, codes, key, viaOf, xml } from './helpers/written-source.ts';
 
 const isPage = (key: string): boolean => key.startsWith('ApexPage:');
 const isComponent = (key: string): boolean => key.startsWith('ApexComponent:');
@@ -304,7 +305,7 @@ describe('the analysis of a Visualforce page', () => {
     ]);
   });
 
-  it('reads the first element and nothing else of a page', () => {
+  it('reads of the rest of a page only the components it holds, and nothing else of an element or an expression', () => {
     const source = project();
     source.object('Other__c', '<label>Other</label>');
     source.page(
@@ -324,7 +325,160 @@ describe('the analysis of a Visualforce page', () => {
     );
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expectNamesAtTheirPlaces(source, analysis);
-    expect(said(analysis)).toEqual(['One.page:3:24 references ApexClass:ctrl [Ctrl] confirmed resolved attribute']);
+    // The tag of a component the snapshot does not hold refers to it, unresolved, and what the tag names is not read.
+    expect(said(analysis)).toEqual([
+      'One.page:3:24 references ApexClass:ctrl [Ctrl] confirmed resolved attribute',
+      'One.page:6:8 references null [panel] confirmed unresolved tag',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('refers to the Visualforce components it holds and to the static resources and the pages its expressions name', () => {
+    const source = project();
+    const candle = source.file(
+      'staticresources/Candle.resource-meta.xml',
+      xml('StaticResource', '<cacheControl>Private</cacheControl>', '<contentType>text/css</contentType>'),
+    );
+    source.listed.push({ type: 'StaticResource', fullName: 'Candle', files: [candle] });
+    source.component('Lantern', '<apex:component/>\n');
+    source.page('Taper', '<apex:page/>\n');
+    source.page(
+      'One',
+      [
+        '<apex:page controller="Ctrl">',
+        '    <apex:stylesheet value="{!URLFOR($Resource.Candle, \'css/wax.css\')}"/>',
+        '    <c:Lantern title="{!$Page.Taper}"/>',
+        '    <C:lantern>{!$RESOURCE.ns__Shade} {!$page.taper} {!$Page.Beacon}</C:lantern>',
+        '    <apex:outputText value="{!IF(true, \'$Resource.Glimmer\', $Resource.Candle)}"/>',
+        '    <apex:outputText value="{!&quot;$Page.Taper&quot; + $Resource.Candle}"/>',
+        '    <script>var wick = "{!$Resource.Candle}";</script>',
+        '    <!-- {!$Page.Taper} <c:Glimmer/> -->',
+        '    $Resource.Glimmer {!wick$Resource.Glimmer} <c:Lantern/>',
+        '</apex:page>',
+        '',
+      ].join('\n'),
+    );
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    expect(said(analysis).filter((one) => one.startsWith('One.'))).toEqual([
+      'One.page:1:24 references ApexClass:ctrl [Ctrl] confirmed resolved attribute',
+      // A tag is read in any case of letters, and not in a comment.
+      'One.page:3:8 references ApexComponent:lantern [Lantern] confirmed resolved tag',
+      'One.page:4:8 references ApexComponent:lantern [lantern] confirmed resolved tag',
+      'One.page:9:51 references ApexComponent:lantern [Lantern] confirmed resolved tag',
+      // An expression is read wherever it stands, also in a script and in a comment, and a string in it names nothing.
+      'One.page:2:48 references StaticResource:candle [Candle] confirmed resolved merge-field',
+      // A resource of a package holds the prefix of its package.
+      'One.page:4:28 references StaticResource:ns__shade [ns__Shade] confirmed external merge-field',
+      'One.page:5:71 references StaticResource:candle [Candle] confirmed resolved merge-field',
+      'One.page:6:67 references StaticResource:candle [Candle] confirmed resolved merge-field',
+      'One.page:7:37 references StaticResource:candle [Candle] confirmed resolved merge-field',
+      'One.page:3:31 references ApexPage:taper [Taper] confirmed resolved merge-field',
+      'One.page:4:47 references ApexPage:taper [taper] confirmed resolved merge-field',
+      'One.page:4:62 references null [Beacon] confirmed unresolved merge-field',
+      'One.page:8:18 references ApexPage:taper [Taper] confirmed resolved merge-field',
+    ]);
+    expect(analysis.issues).toEqual([]);
+  });
+
+  it('warns about a tag of another namespace and an expression of another form, and reads nothing after a stop', () => {
+    const source = project();
+    source.page('Taper', '<apex:page/>\n');
+    source.page(
+      'One',
+      [
+        '<apex:page controller="Ctrl">',
+        '    <kiln:Lamp/> <c:Lamp.Wick/> <apex:outputText/> <Chatter:feed/> <flow:interview/>',
+        '    <apex:image url="{!$Resource}" alt="{!$Resource.Candle.css}" title="{!$Resource[\'Candle\']}"/>',
+        '    <apex:outputLink value="{!$Page[\'Taper\']}">{!$Page.Taper.Name} {!$Pages.Taper} {!$ResourceX.Candle}</apex:outputLink>',
+        '    {!$Page.Taper',
+        '    <!-- open',
+        '    <c:Lamp/> {!$Page.Taper}',
+        '',
+      ].join('\n'),
+    );
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    // Neither the expression that is not closed nor what stands after the comment is read.
+    expect(said(analysis).filter((one) => one.startsWith('One.'))).toEqual([
+      'One.page:1:24 references ApexClass:ctrl [Ctrl] confirmed resolved attribute',
+    ]);
+    expect(warned(analysis)).toEqual([
+      'NAME_NOT_READ One.page:2:6 the tag "kiln:Lamp" is of a namespace or of a form that is not known here, so the Visualforce component it names is not known.',
+      'NAME_NOT_READ One.page:2:19 the tag "c:Lamp.Wick" is of a namespace or of a form that is not known here, so the Visualforce component it names is not known.',
+      'MERGE_FIELD_NOT_CLOSED One.page:5:5 the expression "{!$Page.Taper" is not closed. Nothing is read of it.',
+      'NAME_NOT_READ One.page:3:24 the expression "$Resource" names no static resource in a form that is known here.',
+      'NAME_NOT_READ One.page:3:43 the expression "$Resource.Candle.css" names no static resource in a form that is known here.',
+      'NAME_NOT_READ One.page:3:75 the expression "$Resource[\'Candle\']" names no static resource in a form that is known here.',
+      'NAME_NOT_READ One.page:4:31 the expression "$Page[\'Taper\']" names no page in a form that is known here.',
+      'NAME_NOT_READ One.page:4:50 the expression "$Page.Taper.Name" names no page in a form that is known here.',
+      'FILE_NOT_READ One.page:6:5 a comment is not closed, so the file was not read beyond it. What it names after that is not known.',
+    ]);
+  });
+
+  it('steps over strings, reads the first start tag too, and warns about an expression that is not closed', () => {
+    const source = project();
+    source.component('Lantern', '<apex:component/>\n');
+    source.page('Taper', '<apex:page/>\n');
+    source.page(
+      'One',
+      [
+        '<apex:page controller="Ctrl" title="{!$Page.Taper}">',
+        "    <apex:outputText value=\"{!IF(true, 'a}\\'b', $Page.Taper)}\"/>",
+        '    <apex:outputText value="{!&apos;$Page.Lamp&apos; + &#x22;$Page.Wick&#X22; + $Page.Taper}"/>',
+        '    <script>var lamp = "<c:Lantern/>";</script>',
+        '    <apex:outputText value="{!IF(true, \'a)}"/> {!$Page.Taper {!$Page.Taper}',
+        '    <c:Lantern/>',
+        '    <apex:outputText value="open',
+        '    <c:Lantern/> {!$Page.Taper}',
+        '',
+      ].join('\n'),
+    );
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    // A tag in a script and what stands after the tag that is not closed are not read.
+    expect(said(analysis).filter((one) => one.startsWith('One.'))).toEqual([
+      'One.page:1:24 references ApexClass:ctrl [Ctrl] confirmed resolved attribute',
+      'One.page:6:8 references ApexComponent:lantern [Lantern] confirmed resolved tag',
+      'One.page:1:45 references ApexPage:taper [Taper] confirmed resolved merge-field',
+      'One.page:2:55 references ApexPage:taper [Taper] confirmed resolved merge-field',
+      'One.page:3:87 references ApexPage:taper [Taper] confirmed resolved merge-field',
+      'One.page:5:70 references ApexPage:taper [Taper] confirmed resolved merge-field',
+    ]);
+    // A string whose quote is not closed runs to the end of what is read, and a brace outside a string ends an
+    // expression: neither expression is read, and the next one is looked for after the start of each.
+    expect(warned(analysis)).toEqual([
+      'MERGE_FIELD_NOT_CLOSED One.page:5:29 the expression "{!IF(true, \'a)}"/> {!$Page.Taper {!$Page.Taper}" is not closed. Nothing is read of it.',
+      'MERGE_FIELD_NOT_CLOSED One.page:5:48 the expression "{!$Page.Taper {!$Page.Taper}" is not closed. Nothing is read of it.',
+      'FILE_NOT_READ One.page:7:5 a tag is not closed, so the file was not read beyond it. What it names after that is not known.',
+    ]);
+  });
+
+  it('reads the components, the static resources and the pages that a page of a package names in its namespace', () => {
+    const source = project();
+    source.component('kiln__Glow', '<apex:component/>\n');
+    source.page('kiln__Taper', '<apex:page/>\n');
+    source.page(
+      'kiln__Beacon',
+      [
+        '<apex:page>',
+        '    <c:Glow/> <c:Lantern/>',
+        '    {!$Resource.Wick} {!$Resource.ns__Shade} {!$Page.kiln__Taper} {!$Page.Taper}',
+        '</apex:page>',
+        '',
+      ].join('\n'),
+    );
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    expect(said(analysis).filter((one) => one.startsWith('kiln__Beacon.'))).toEqual([
+      'kiln__Beacon.page:2:8 references ApexComponent:kiln__glow [Glow] confirmed resolved tag',
+      'kiln__Beacon.page:2:18 references ApexComponent:kiln__lantern [Lantern] confirmed external tag',
+      'kiln__Beacon.page:3:17 references StaticResource:kiln__wick [Wick] confirmed external merge-field',
+      // A name with a prefix of its own is taken as written.
+      'kiln__Beacon.page:3:35 references StaticResource:ns__shade [ns__Shade] confirmed external merge-field',
+      'kiln__Beacon.page:3:54 references ApexPage:kiln__taper [kiln__Taper] confirmed resolved merge-field',
+      'kiln__Beacon.page:3:75 references ApexPage:kiln__taper [Taper] confirmed resolved merge-field',
+    ]);
     expect(analysis.issues).toEqual([]);
   });
 
@@ -367,9 +521,9 @@ describe('the analysis of a Visualforce page', () => {
     expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 0, failedFiles: 0 });
   });
 
-  it('reads a file up to the end of its first start tag, and says where it could not', () => {
+  it('reads the first start tag of a file whatever follows it, and says where it could not read on', () => {
     const source = project();
-    // What is not closed after the first start tag is not read, and stops nothing.
+    // What is not closed after the first start tag stops the reading of the rest, and nothing of the first start tag.
     source.page('One', '<apex:page controller="Ctrl" extensions="Ext">\n    <!-- open\n</apex:page>\n');
     source.page('Three', '<div/>\n<!-- open\n');
     // The reader stops before the end of the first start tag: its own warning says that nothing was read.
@@ -388,10 +542,12 @@ describe('the analysis of a Visualforce page', () => {
       'error FILE_UNREADABLE',
       'error XML_NOT_UTF8',
       'warning FILE_NOT_READ',
+      'warning FILE_NOT_READ',
       'warning NAME_NOT_READ',
       'warning FILE_NOT_READ',
     ]);
     expect(warned(analysis).slice(2)).toEqual([
+      'FILE_NOT_READ One.page:2:5 a comment is not closed, so the file was not read beyond it. What it names after that is not known.',
       'FILE_NOT_READ Six.page:2:3 a tag is not closed, so the file was not read beyond it. What it names after that is not known.',
       'NAME_NOT_READ Three.page:1:2 the first element of the page is "div" and not "apex:page", so the controllers it names are not known. Nothing is read of it.',
       'FILE_NOT_READ Two.page:1:1 a comment is not closed, so the file was not read beyond it. What it names after that is not known.',
@@ -401,8 +557,8 @@ describe('the analysis of a Visualforce page', () => {
       'pages/Five.page',
       'pages/Four.page',
     ]);
-    // Four pages were read, two of them in part, and two files could not be read at all.
-    expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 4, failedFiles: 4 });
+    // Four pages were read, three of them in part, and two files could not be read at all.
+    expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 4, failedFiles: 5 });
     expect(analysis.work[0]?.failedFiles).toBe(0);
   });
 });
@@ -451,6 +607,30 @@ describe('the analysis of a Visualforce component', () => {
     expect(analysis.work[5]).toEqual({ origin: 'parser:markup', components: 4, failedFiles: 0 });
     expect(analysis.types).not.toContain('ApexComponent');
     expect(analysis.readInPart).toContain('ApexComponent');
+  });
+
+  it('refers to the components it holds and to the resources and the pages its expressions name, as a page does', () => {
+    const source = componentProject();
+    source.component(
+      'Lantern',
+      [
+        '<apex:component controller="Keeper">',
+        '    <c:Wick/>',
+        '    <apex:image url="{!$Resource.Glimmer}"/> <apex:outputLink value="{!$Page.Taper}"/>',
+        '</apex:component>',
+        '',
+      ].join('\n'),
+    );
+    source.component('Wick', '<apex:component/>\n');
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis, isComponent);
+    expect(said(analysis, isComponent)).toEqual([
+      'Lantern.component:1:29 references ApexClass:keeper [Keeper] confirmed resolved attribute',
+      'Lantern.component:2:8 references ApexComponent:wick [Wick] confirmed resolved tag',
+      'Lantern.component:3:34 references null [Glimmer] confirmed unresolved merge-field',
+      'Lantern.component:3:78 references null [Taper] confirmed unresolved merge-field',
+    ]);
+    expect(analysis.issues).toEqual([]);
   });
 
   it('warns about a component that does not start with apex:component or names no class, and about one hidden', () => {
