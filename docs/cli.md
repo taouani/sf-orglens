@@ -680,9 +680,12 @@ and [0069](adr/0069-an-answer-below-the-limit-can-be-cut-off.md) have the rules.
   parts: per pair of types, with the types of target that rows of that type showed, and per group of components.
   A query for a type that fails is asked for in the same parts, and per group of components where no pair of types
   splits it, such as where no row of the type is known (decision record
-  [0192](adr/0192-a-type-whose-query-fails-is-asked-for-per-group-of-components.md)). An answer of fewer rows, of which
-  every page came, is taken as whole, and is held against every row the reading holds in the end: a row that another
-  query gave, and that its own query asked for as well, shows that it was cut off all the same. Rows are missing, or may be,
+  [0192](adr/0192-a-type-whose-query-fails-is-asked-for-per-group-of-components.md)). A group whose query the org
+  refuses is asked for in halves, down to one component, since one component can make the org fail every query that
+  names it, and one whose query runs out of time is not (decision record
+  [0203](adr/0203-a-group-whose-query-fails-is-asked-for-in-halves.md)). An answer of fewer rows, of which every
+  page came, is taken as whole, and is held against every row the reading holds in the end: a row that another query
+  gave, and that its own query asked for as well, shows that it was cut off all the same. Rows are missing, or may be,
   where a part is still near the limit, where a query fails, and where an answer lacks such a row. The snapshot
   then has the warning `CROSS_CHECK_PARTIAL`, and the report says so. An org that is changed while it is read can
   make two answers disagree as well: a second snapshot tells.

@@ -215,6 +215,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0200](0200-a-variable-a-class-does-not-declare-refers-to-the-class.md)             | A variable a class does not declare refers to the class                                                                  | Accepted                                                               |            |
 | [0201](0201-a-field-of-an-aggregate-query-is-counted-by-the-query.md)               | A field of an aggregate query is counted by the query                                                                    | Accepted                                                               |            |
 | [0202](0202-a-class-an-apex-action-names-by-its-id-is-found-by-the-id.md)           | A class an Apex action names by its id is found by the id                                                                | Accepted                                                               |            |
+| [0203](0203-a-group-whose-query-fails-is-asked-for-in-halves.md)                    | A group whose query fails is asked for in halves                                                                         | Accepted                                                               |            |
 
 ## Writing a record
 

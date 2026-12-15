@@ -232,7 +232,10 @@ function targetCondition(where: string): ((type: string) => boolean) | null {
 export interface DependencyScope {
   /** The types whose rows were asked for to the end, with no answer that leaves rows of the type as a whole in doubt. */
   readonly wholeTypes: readonly string[];
-  /** Components whose rows may be missing: an answer for them alone was cut off or failed. Sorted. */
+  /**
+   * Components whose rows may be missing: the last answer that asked for them was cut off, failed or lacked a row.
+   * Sorted.
+   */
   readonly doubtful: readonly string[];
   /** Types whose rows of a component the org did not list may be missing. Sorted. */
   readonly unproven: readonly string[];
@@ -279,6 +282,16 @@ export interface DependencyLimits extends RequestLimits {
   readonly timeoutsInARow: number;
   /** After this many requests the reading stops with what it has. They count against the daily limit of the org. */
   readonly requestsInAll: number;
+  /**
+   * After this many groups of components of a part failed before the org answered one, the part is given up: the
+   * org is taken to refuse the way of asking (decision record 0203).
+   */
+  readonly failedAtStart: number;
+  /**
+   * After this many components of a part whose query failed alone, a group of the part that fails is not asked again
+   * in halves (decision record 0203).
+   */
+  readonly failedAlone: number;
 }
 
 const DEFAULT_DEPENDENCY_LIMITS: DependencyLimits = {
@@ -293,6 +306,8 @@ const DEFAULT_DEPENDENCY_LIMITS: DependencyLimits = {
   refusalsAtStart: 3,
   timeoutsInARow: 3,
   requestsInAll: 2_000,
+  failedAtStart: 5,
+  failedAlone: 8,
 };
 
 /** The limits a reading keeps to: the defaults, and what `limits` changes of them. */
@@ -651,8 +666,11 @@ export async function readDependencies(
   /**
    * The rows of one part of a type that is near the limit, per group of the components that refer. A part is a
    * pair of types, the rest of a type, or the whole type. A group near the limit is asked for in two halves, down
-   * to one component. `sample`: rows that are known to be of the part. `only`: the components the org lists, and of
-   * them those to ask for, where that is not every one, as for a type of which a refresh keeps rows (`askKept`).
+   * to one component, and so is a group that fails (decision record 0203): one component can make the org fail the
+   * query of every group that names it. Before the org answered a group of the part, the group after the first that
+   * fails and the halves of the groups that fail are asked, and the part is given up after `failedAtStart` of them.
+   * A query that ran out of time is not halved. `sample`: rows that are known to be of the part. `only`: the components the org lists, and of them those to ask for, where that is not
+   * every one, as for a type of which a refresh keeps rows (`askKept`).
    */
   const askPerComponent = async (
     part: Part,
@@ -692,8 +710,33 @@ export async function readDependencies(
     /** The answers of the groups that were not near the limit and did not fail, each with its components. */
     const answers: [Asked, ReadonlySet<string>][] = [];
     let groupsAnswered = 0;
-    /** Whether a group left rows out, which is counted where it happens. */
-    let lacking = false;
+    /** The components of the groups that left rows out, which is counted where it happens. */
+    const lacking = new Set<string>();
+    /**
+     * Before the org answered a group of the part: the first group that failed, how many failed, the groups asked
+     * first, which are the group after the first that failed and the halves of each that failed, level by level, and
+     * those of one component that failed, which are counted once a group is answered (decision record 0203).
+     */
+    let firstFailed: { readonly group: readonly string[]; readonly asked: Asked } | null = null;
+    let failedAtStart = 0;
+    const probes: string[][] = [];
+    const aloneAtStart: [readonly string[], Asked][] = [];
+    /** The components whose query failed alone. */
+    let alone = 0;
+    const halves = (group: readonly string[]): string[][] => {
+      const half = Math.ceil(group.length / 2);
+      return [group.slice(0, half), group.slice(half)];
+    };
+    /** Counts a group whose query failed, which is not asked again: its components are in doubt. */
+    const failedGroup = (group: readonly string[], asked: Asked): void => {
+      failed += 1;
+      if (group.length === 1) alone += 1;
+      for (const id of group) {
+        lacking.add(id.slice(0, 15));
+        doubtful.add(id.slice(0, 15));
+      }
+      cut('failed', asked.where, of(asked));
+    };
     /** Takes the answers of the groups as whole, each for the rows of the part that its components have. */
     const takeGroups = (): void => {
       for (const [asked, group] of answers) {
@@ -701,30 +744,58 @@ export async function readDependencies(
       }
     };
     try {
-      for (let group = groups.shift(); group !== undefined; group = groups.shift()) {
+      for (
+        let group = probes.shift() ?? groups.shift();
+        group !== undefined;
+        group = probes.shift() ?? groups.shift()
+      ) {
         const asked = await ask(`${part.where} AND MetadataComponentId IN (${quoted(group)})`);
         for (const row of asked.rows) came.add(row);
         if (nearLimit(asked)) {
           if (group.length === 1) {
             cutOff += 1;
-            lacking = true;
-            for (const id of group) doubtful.add(id.slice(0, 15));
+            for (const id of group) {
+              lacking.add(id.slice(0, 15));
+              doubtful.add(id.slice(0, 15));
+            }
             cut('near-limit', asked.where, of(asked));
           } else {
-            groups.unshift(group.slice(0, Math.ceil(group.length / 2)), group.slice(Math.ceil(group.length / 2)));
+            groups.unshift(...halves(group));
           }
         } else if (asked.failure !== null) {
-          failed += 1;
-          lacking = true;
-          for (const id of group) doubtful.add(id.slice(0, 15));
-          cut('failed', asked.where, of(asked));
-          // An org that refuses the first group refuses the way of asking, and every other group with it.
+          // A query that ran out of time is not halved: the queries on the way to a component that takes too long
+          // would run out of time in a row, and the third would end the reading.
+          const refused = asked.failure.kind === 'refused';
           if (groupsAnswered === 0) {
-            typesInDoubt.add(type);
-            return;
-          }
+            // Before a group is answered, a group that fails may hold what the org fails on, or the org refuses the
+            // way of asking. After the first that fails, the group after it is asked, and then the halves of each
+            // that failed, level by level. After a few that fail, the org is taken to refuse every group.
+            if (firstFailed === null) {
+              firstFailed = { group, asked };
+              const next = groups.shift();
+              if (next !== undefined) probes.push(next);
+            }
+            failedAtStart += 1;
+            if (!refused || failedAtStart >= limits.failedAtStart) break;
+            if (group.length > 1) probes.push(...halves(group));
+            else aloneAtStart.push([group, asked]);
+          } else if (refused && group.length > 1 && alone < limits.failedAlone) {
+            // One component can make the org fail the query of every group that names it: the halves find it.
+            groups.unshift(...halves(group));
+          } else failedGroup(group, asked);
         } else answers.push([asked, new Set(group.map((id) => id.slice(0, 15)))]);
-        if (asked.failure === null) groupsAnswered += 1;
+        if (asked.failure === null && groupsAnswered++ === 0) {
+          // The org answers a group of the part: what failed before is held as after it.
+          groups.unshift(...probes.splice(0));
+          for (const [one, its] of aloneAtStart.splice(0)) failedGroup(one, its);
+        }
+      }
+      // Where no group was answered and one failed, the way of asking is refused, or more than one of its components
+      // makes the org fail: one query counts as failed, as the first group, and the type is in doubt.
+      if (groupsAnswered === 0 && firstFailed !== null) {
+        failedGroup(firstFailed.group, firstFailed.asked);
+        typesInDoubt.add(type);
+        return;
       }
     } catch (error) {
       // The reading stops among the groups, so the rows the part gave cannot be looked for in all of them. What
@@ -732,14 +803,15 @@ export async function readDependencies(
       if (error instanceof Stopped) takeGroups();
       throw error;
     }
-    // The rows that are known to be of the part have to come again. Where one does not, the org does not read
-    // a condition the way it is meant here, and the groups say nothing about what is there: their queries are
-    // counted as one, and no group is taken as whole.
-    if (!lacking && sample.some((row) => !came.has(row))) {
+    // The rows that are known to be of the part have to come again, but those of a component whose group left rows
+    // out. Where one does not, the org does not read a condition the way it is meant here, and the groups say nothing
+    // about what is there: their queries are counted as one, and no group is taken as whole.
+    const missing = new Set(sample.filter((row) => !came.has(row) && !lacking.has(component(row))));
+    if (missing.size > 0) {
       cutOff += 1;
       disagreed += 1;
       typesInDoubt.add(type);
-      cut('not-again', part.where, { rows: came.size, lacking: new Set(sample.filter((row) => !came.has(row))).size });
+      cut('not-again', part.where, { rows: came.size, lacking: missing.size });
       return;
     }
     takeGroups();
