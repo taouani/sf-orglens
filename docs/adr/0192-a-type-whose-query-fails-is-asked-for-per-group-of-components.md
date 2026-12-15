@@ -6,6 +6,9 @@
   which the maintainer can strike)
 - Changes: [0069](0069-an-answer-below-the-limit-can-be-cut-off.md), in one point: the query for a type that fails,
   where no pair of types could split it, is asked for per group of the components the org listed
+- Changed by: [0203](0203-a-group-whose-query-fails-is-asked-for-in-halves.md), in point 3: the first group that fails
+  no longer ends the asking, a group that fails is asked for in halves, down to one component, and a known row of a
+  component whose group was answered has to come again also where another group failed
 
 ## Context
 

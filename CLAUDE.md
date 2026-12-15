@@ -696,25 +696,27 @@ packages/cli   the `orglens` binary                            imports only `@sf
   rows than the limit, so the query for every row never stands for the org: the rows are always asked for per type, then
   whatever is of another type, and each type that shows there by name. An answer that holds half the limit or more is
   asked for in parts, and so is a query for a type that fails, also per group of the components the org listed where no
-  pair of types splits it (decision record 0192). An answer of fewer rows, of which every page came, is held against
-  every row the reading holds in the end: a row of its query that another query gave and it lacks shows that it was cut
-  off (decision record 0069). A type near the limit is asked for per pair of types only with the types of target that
-  rows of that type showed (issue 79). The reading is `whole` only where no answer shows that a row is missing, and it
-  keeps which of its types it read to the end and which components and types an answer put in doubt (`scope`,
-  `snapshot_dependency_reading.scope`), and each query it counts as cut off, failed or not proven, with why, what its
-  condition names and the numbers of its answer, and no id (`cuts`, `snapshot_dependency_reading.cuts`, decision record
-  0184). A row that the org gave to a query whose condition on the type of the target leaves it out is filtered by
-  another type than it writes, as rows from classes to `User` and other objects of the setup appear to be: the query
-  that names the type the row writes is not held against it, every other query is, and the reading counts such rows per
-  type (`notAsWritten`, `snapshot_dependency_reading.not_as_written`, decision record 0185). A refresh keeps the rows of
-  each component it took over whose type and itself the reading of the snapshot before read whole, where every row of
-  that type there is from a component the org listed with it and every row of the component is to a standard object or
-  to an id the org lists now as then (`keptDependencies` of `api/refresh.ts`), asks for every type as a whole snapshot
-  does, and where the rows of such a type are near the limit, per group of the components it does not keep and the first
-  one it keeps that has rows, whose rows have to come again, and then for the components the org does not list. It holds
-  the rows it keeps against the answers as one more answer, and keeps nothing where the org answers no query, with an
-  empty scope. The note `CROSS_CHECK_KEPT` says what it kept, or why nothing (decision record 0179). The reading never
-  fails a snapshot and never makes it partial: an org that does not answer leaves a warning.
+  pair of types splits it (decision record 0192). A group whose query the org refuses is asked for in halves, down to
+  one component, since one component can make the org fail every query that names it (decision record 0203). An answer
+  of fewer rows, of which every page came, is held against every row the reading holds in the end: a row of its query
+  that another query gave and it lacks shows that it was cut off (decision record 0069). A type near the limit is asked
+  for per pair of types only with the types of target that rows of that type showed (issue 79). The reading is `whole`
+  only where no answer shows that a row is missing, and it keeps which of its types it read to the end and which
+  components and types an answer put in doubt (`scope`, `snapshot_dependency_reading.scope`), and each query it counts
+  as cut off, failed or not proven, with why, what its condition names and the numbers of its answer, and no id (`cuts`,
+  `snapshot_dependency_reading.cuts`, decision record 0184). A row that the org gave to a query whose condition on the
+  type of the target leaves it out is filtered by another type than it writes, as rows from classes to `User` and other
+  objects of the setup appear to be: the query that names the type the row writes is not held against it, every other
+  query is, and the reading counts such rows per type (`notAsWritten`, `snapshot_dependency_reading.not_as_written`,
+  decision record 0185). A refresh keeps the rows of each component it took over whose type and itself the reading of
+  the snapshot before read whole, where every row of that type there is from a component the org listed with it and
+  every row of the component is to a standard object or to an id the org lists now as then (`keptDependencies` of
+  `api/refresh.ts`), asks for every type as a whole snapshot does, and where the rows of such a type are near the limit,
+  per group of the components it does not keep and the first one it keeps that has rows, whose rows have to come again,
+  and then for the components the org does not list. It holds the rows it keeps against the answers as one more answer,
+  and keeps nothing where the org answers no query, with an empty scope. The note `CROSS_CHECK_KEPT` says what it kept,
+  or why nothing (decision record 0179). The reading never fails a snapshot and never makes it partial: an org that does
+  not answer leaves a warning.
 - A snapshot of an org asks the org to describe each object it holds a file of, after the cross-check and also without
   it (decision records 0080, 0085 and 0086). The objects are the components of the type `CustomObject` that came back,
   by the name the org listed them with, or the one they came back with where the org did not list them. A refusal that
