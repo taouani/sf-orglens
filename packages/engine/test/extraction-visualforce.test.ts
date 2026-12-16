@@ -1,8 +1,8 @@
 /**
  * What a Visualforce page refers to (decision record 0096): the classes and the object that its first element names,
- * and the Visualforce components, the static resources and the pages of the rest of its file (decision record 0205). A
- * Visualforce component is read the same way (decision record 0198). The reader of markup is held by
- * `extraction-markup.test.ts`.
+ * and the Visualforce components, the static resources and the pages of the rest of its file (decision record 0205),
+ * with its labels and the pages it includes (decision record 0208). A Visualforce component is read the same way
+ * (decision record 0198). The reader of markup is held by `extraction-markup.test.ts`.
  *
  * The first part runs on the fixture project and is measured with its answer key. The second runs on small pages
  * that are written here, for what the fixture does not have.
@@ -305,7 +305,7 @@ describe('the analysis of a Visualforce page', () => {
     ]);
   });
 
-  it('reads of the rest of a page only the components it holds, and nothing else of an element or an expression', () => {
+  it('reads of the rest of a page only the components, the pages and the labels it names, and nothing else', () => {
     const source = project();
     source.object('Other__c', '<label>Other</label>');
     source.page(
@@ -326,9 +326,12 @@ describe('the analysis of a Visualforce page', () => {
     const analysis = analyseSource(source.tree, source.listed, { apex: reader });
     expectNamesAtTheirPlaces(source, analysis);
     // The tag of a component the snapshot does not hold refers to it, unresolved, and what the tag names is not read.
+    // So do the page it includes and the label of its title (decision record 0208).
     expect(said(analysis)).toEqual([
       'One.page:3:24 references ApexClass:ctrl [Ctrl] confirmed resolved attribute',
       'One.page:6:8 references null [panel] confirmed unresolved tag',
+      'One.page:5:29 references null [Two] confirmed unresolved attribute',
+      'One.page:3:62 references null [Greeting] confirmed unresolved merge-field',
     ]);
     expect(analysis.issues).toEqual([]);
   });
@@ -482,6 +485,131 @@ describe('the analysis of a Visualforce page', () => {
     expect(analysis.issues).toEqual([]);
   });
 
+  it('refers to the labels its expressions name, and to no label of Salesforce (decision record 0208)', () => {
+    const source = project();
+    source.labels('Lantern_Hint', 'Taper_Help');
+    source.page(
+      'One',
+      [
+        '<apex:page controller="Ctrl" title="{!$Label.Lantern_Hint}">',
+        '    <apex:outputText value="{!$LABEL.taper_help} {!$Label.c.Lantern_Hint} {!$Label.kiln.Wick_Hint}"/>',
+        '    <apex:outputText value="{!$Label.kiln__Wick_Hint} {!$Label.site.site_login} {!$Label.Site.Glow_Note}"/>',
+        "    <script>var hint = '{!JSENCODE($Label.Lantern_Hint)}';</script>",
+        "    {!IF(true, '$Label.Glow_Note', $Label.Beacon_Text)} {!wick$Label.Glow_Note}",
+        "    {!$Label} {!$Label['Taper_Help']} {!$Label.kiln.Wick_Hint.Glow} {!$Label.Taper_Help[0]}",
+        '</apex:page>',
+        '',
+      ].join('\n'),
+    );
+    // A page of a package names a label of its package without the prefix, also with the namespace `c`.
+    source.page(
+      'kiln__Beacon',
+      '<apex:page>\n    {!$Label.Wick_Hint} {!$Label.c.Wick_Hint} {!$Label.Lantern_Hint} {!$Label.ns.Glow_Note}\n</apex:page>\n',
+    );
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    expect(said(analysis)).toEqual([
+      'kiln__Beacon.page:2:14 references CustomLabel:kiln__wick_hint [Wick_Hint] confirmed external merge-field',
+      'kiln__Beacon.page:2:34 references CustomLabel:kiln__wick_hint [c.Wick_Hint] confirmed external merge-field',
+      'kiln__Beacon.page:2:56 references CustomLabel:kiln__lantern_hint [Lantern_Hint] confirmed external merge-field',
+      'kiln__Beacon.page:2:79 references CustomLabel:ns__glow_note [ns.Glow_Note] confirmed external merge-field',
+      'One.page:1:24 references ApexClass:ctrl [Ctrl] confirmed resolved attribute',
+      'One.page:1:46 references CustomLabel:lantern_hint [Lantern_Hint] confirmed resolved merge-field',
+      // A label is read in any case of letters, and `c` is the namespace of the org.
+      'One.page:2:38 references CustomLabel:taper_help [taper_help] confirmed resolved merge-field',
+      'One.page:2:59 references CustomLabel:lantern_hint [c.Lantern_Hint] confirmed resolved merge-field',
+      // A label of a package, by its namespace or by its prefix.
+      'One.page:2:84 references CustomLabel:kiln__wick_hint [kiln.Wick_Hint] confirmed external merge-field',
+      'One.page:3:38 references CustomLabel:kiln__wick_hint [kiln__Wick_Hint] confirmed external merge-field',
+      // An expression in a script is read, and a string in an expression names nothing.
+      'One.page:4:43 references CustomLabel:lantern_hint [Lantern_Hint] confirmed resolved merge-field',
+      'One.page:5:43 references null [Beacon_Text] confirmed unresolved merge-field',
+    ]);
+    expect(warned(analysis)).toEqual([
+      'NAME_NOT_READ One.page:6:7 the expression "$Label" names no label in a form that is known here.',
+      'NAME_NOT_READ One.page:6:17 the expression "$Label[\'Taper_Help\']" names no label in a form that is known here.',
+      'NAME_NOT_READ One.page:6:41 the expression "$Label.kiln.Wick_Hint.Glow" names no label in a form that is known here.',
+      'NAME_NOT_READ One.page:6:71 the expression "$Label.Taper_Help[0]" names no label in a form that is known here.',
+    ]);
+  });
+
+  it('refers to the page that apex:include includes and to the template of apex:composition (decision record 0208)', () => {
+    const source = project();
+    source.page('Taper', '<apex:page/>\n');
+    source.page('kiln__Glow', '<apex:page/>\n');
+    source.page(
+      'One',
+      [
+        '<apex:page controller="Ctrl">',
+        '    <apex:composition template="Taper">',
+        '        <apex:include pageName=" Taper "/> <APEX:INCLUDE PAGENAME="kiln__Glow"/> <apex:include pageName="Beacon"/>',
+        '        <apex:include pageName="{!$Page.Taper}"/> <apex:include pageName="{!wick}"/> <apex:include pageName=""/>',
+        '    </apex:composition>',
+        '    <apex:composition template="{!$Site.Template}"/> <apex:composition template="/apex/Taper"/>',
+        '    <apex:include pageName="kiln.Glow"/> <c:panel pageName="Taper"/> <apex:outputLink template="Taper"/>',
+        '    <!-- <apex:include pageName="Taper"/> -->',
+        '    <apex:include pageName="Taper" rendered="{!$Page.Wick}"/> <apex:outputLink value="{!$Page.Taper}"/>',
+        '</apex:page>',
+        '',
+      ].join('\n'),
+    );
+    // A page of a package includes a page of its package by the name without the prefix.
+    source.page('kiln__Beacon', '<apex:page>\n    <apex:include pageName="Glow"/>\n</apex:page>\n');
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    // Only `pageName` of `apex:include` and `template` of `apex:composition` name a page. An expression there is read
+    // as any other, and a page it names is included, also by `$Page`.
+    expect(said(analysis)).toEqual([
+      'kiln__Beacon.page:2:29 references ApexPage:kiln__glow [Glow] confirmed resolved attribute',
+      'One.page:1:24 references ApexClass:ctrl [Ctrl] confirmed resolved attribute',
+      'One.page:7:45 references null [panel] confirmed unresolved tag',
+      'One.page:9:54 references null [Wick] confirmed unresolved merge-field',
+      'One.page:9:95 references ApexPage:taper [Taper] confirmed resolved merge-field',
+      'One.page:2:33 references ApexPage:taper [Taper] confirmed resolved attribute',
+      'One.page:3:34 references ApexPage:taper [Taper] confirmed resolved attribute',
+      'One.page:3:68 references ApexPage:kiln__glow [kiln__Glow] confirmed resolved attribute',
+      'One.page:3:106 references null [Beacon] confirmed unresolved attribute',
+      'One.page:9:29 references ApexPage:taper [Taper] confirmed resolved attribute',
+      'One.page:4:41 references ApexPage:taper [Taper] confirmed resolved attribute',
+    ]);
+    expect(warned(analysis)).toEqual([
+      'NAME_NOT_READ One.page:6:82 "/apex/Taper" names no page in a form that is known here.',
+      'NAME_NOT_READ One.page:7:29 "kiln.Glow" names no page in a form that is known here.',
+    ]);
+  });
+
+  it('reads an expression in an expression as a part of it (decision record 0208)', () => {
+    const source = project();
+    source.labels('Lantern_Hint');
+    source.page('Taper', '<apex:page/>\n');
+    source.page(
+      'One',
+      [
+        '<apex:page controller="Ctrl">',
+        '    <apex:outputText value="{!IF({!Lamp} != null, {!Lamp}, $Label.Lantern_Hint)}"/>',
+        "    {!IF({!$Page.Taper} != null, {!$Resource.Candle}, '{!$Page.Wick}')} {!$Page.Taper}",
+        '    {!IF({!Lamp}, {a}, $Page.Wick)} {!$Page.Taper}',
+        '</apex:page>',
+        '',
+      ].join('\n'),
+    );
+    const analysis = analyseSource(source.tree, source.listed, { apex: reader });
+    expectNamesAtTheirPlaces(source, analysis);
+    // An expression in a string of an expression names nothing, and a brace that opens no expression ends the
+    // expression around it, which is not read: the next one is looked for after its start.
+    expect(said(analysis)).toEqual([
+      'One.page:1:24 references ApexClass:ctrl [Ctrl] confirmed resolved attribute',
+      'One.page:3:46 references null [Candle] confirmed unresolved merge-field',
+      'One.page:3:18 references ApexPage:taper [Taper] confirmed resolved merge-field',
+      'One.page:3:81 references ApexPage:taper [Taper] confirmed resolved merge-field',
+      'One.page:4:45 references ApexPage:taper [Taper] confirmed resolved merge-field',
+      'One.page:2:67 references CustomLabel:lantern_hint [Lantern_Hint] confirmed resolved merge-field',
+    ]);
+    expect(warned(analysis)).toEqual([
+      'MERGE_FIELD_NOT_CLOSED One.page:4:5 the expression "{!IF({!Lamp}, {a}, $Page.Wick)} {!$Page.Taper}" is not closed. Nothing is read of it.',
+    ]);
+  });
+
   it('warns about a page that does not start with apex:page, and reads nothing of it', () => {
     const source = project();
     source.page(
@@ -609,7 +737,7 @@ describe('the analysis of a Visualforce component', () => {
     expect(analysis.readInPart).toContain('ApexComponent');
   });
 
-  it('refers to the components it holds and to the resources and the pages its expressions name, as a page does', () => {
+  it('refers to the components, the resources, the pages and the labels it names, as a page does', () => {
     const source = componentProject();
     source.component(
       'Lantern',
@@ -617,6 +745,7 @@ describe('the analysis of a Visualforce component', () => {
         '<apex:component controller="Keeper">',
         '    <c:Wick/>',
         '    <apex:image url="{!$Resource.Glimmer}"/> <apex:outputLink value="{!$Page.Taper}"/>',
+        '    <apex:outputText value="{!$Label.Lantern_Hint}"/> <apex:include pageName="Taper"/>',
         '</apex:component>',
         '',
       ].join('\n'),
@@ -629,6 +758,8 @@ describe('the analysis of a Visualforce component', () => {
       'Lantern.component:2:8 references ApexComponent:wick [Wick] confirmed resolved tag',
       'Lantern.component:3:34 references null [Glimmer] confirmed unresolved merge-field',
       'Lantern.component:3:78 references null [Taper] confirmed unresolved merge-field',
+      'Lantern.component:4:79 references null [Taper] confirmed unresolved attribute',
+      'Lantern.component:4:38 references null [Lantern_Hint] confirmed unresolved merge-field',
     ]);
     expect(analysis.issues).toEqual([]);
   });

@@ -3,8 +3,9 @@
  * names as its controller and its extensions, and the object of its standard controller. A Visualforce component is
  * read the same way, from its first element, `apex:component`, which names a controller and extensions and no standard
  * controller (decision record 0198). Of the rest of the file, the Visualforce components it holds as `<c:Name>` and the
- * static resources and the pages its expressions name, `$Resource.Name` and `$Page.Name`, are read, and nothing else:
- * no other element and nothing else of an expression (decision record 0205).
+ * static resources and the pages its expressions name, `$Resource.Name` and `$Page.Name`, are read (decision record
+ * 0205), and the labels its expressions name, `$Label.Name`, and the page that `apex:include` includes and the template
+ * of `apex:composition` (decision record 0208), and nothing else: no other element and nothing else of an expression.
  *
  * The reader takes the names with their places out of the file. They are resolved once the classes of the snapshot
  * are read (`resolvePage`): the name of a class as Apex reads the name of a type, and each name in the namespace of
@@ -43,8 +44,15 @@ export interface PageFileReading extends BundleFileReading {
     readonly components: readonly NameAt[];
     /** The static resources its expressions name, `$Resource.Name`. */
     readonly resources: readonly NameAt[];
-    /** The pages its expressions name, `$Page.Name`. */
+    /** The pages its expressions name, `$Page.Name`, but in the pages it includes. */
     readonly pages: readonly NameAt[];
+    /** The labels its expressions name, as written: `Name`, or `ns.Name` of a namespace that is not of Salesforce. */
+    readonly labels: readonly NameAt[];
+    /**
+     * The pages that `pageName` of `apex:include` and `template` of `apex:composition` name, as written or as
+     * `$Page.Name` in an expression.
+     */
+    readonly included: readonly NameAt[];
   };
 }
 
@@ -53,6 +61,23 @@ export interface PageFileReading extends BundleFileReading {
  * Visualforce reads the names of an expression. A point or a bracket after the name is no part of it, and is not read.
  */
 const GLOBAL = /\$(resource|page)\.([A-Za-z][A-Za-z0-9_]*)(?![A-Za-z0-9_.[(])/iy;
+
+/**
+ * A label in an expression, `$Label.Name`, or `$Label.ns.Name` of a namespace, in any case of letters (decision record
+ * 0208). A third name, a point or a bracket after it is no part of it, and is not read.
+ */
+const LABEL = /\$label\.([A-Za-z][A-Za-z0-9_]*)(?:\.([A-Za-z][A-Za-z0-9_]*))?(?![A-Za-z0-9_.[(])/iy;
+
+/** The global variables of an expression that are read, by the word after the `$`, in any case of letters. */
+const GLOBAL_WORD = /^\$(resource|page|label)(?![A-Za-z0-9_])/i;
+
+/**
+ * The elements that include a page, by folded name, with the attribute, folded, that names it (decision record 0208).
+ */
+const INCLUDING: ReadonlyMap<string, string> = new Map([
+  ['apex:include', 'pagename'],
+  ['apex:composition', 'template'],
+]);
 const isNamePart = (code: number): boolean =>
   (code >= 0x61 && code <= 0x7a) || (code >= 0x41 && code <= 0x5a) || (code >= 0x30 && code <= 0x39) || code === 0x5f;
 
@@ -74,9 +99,15 @@ const FIRST = {
  * - A file that ends before the end of its first start tag, or in a comment before it, was not read to its end.
  * - A tag `<c:Name>` refers to the Visualforce component `Name`. A tag of a namespace of Salesforce, as `apex:`, gives
  *   nothing, and one of another namespace is not read, with a warning, as in the body of an email template.
- * - An expression, `{!...}`, wherever it stands, in a value, a text, a script or a comment, refers to the static resource
- *   of `$Resource.Name` and to the page of `$Page.Name` it holds. A string in it is no name. One of another form, as
- *   `$Resource[name]`, is not read, with a warning, and so is an expression that is not closed.
+ * - An expression, `{!...}`, wherever it stands, in a value, a text, a script or a comment, refers to the static
+ *   resource of `$Resource.Name`, to the page of `$Page.Name` and to the label of `$Label.Name` it holds, and of
+ *   `$Label.ns.Name` to the label `ns__Name` of a package, or `Name` for the namespace `c`: one of a namespace of
+ *   Salesforce, as `$Label.site.Name`, gives nothing. A string in it is no name. One of another form, as
+ *   `$Resource[name]`, is not read, with a warning, and so is an expression that is not closed. An expression in an
+ *   expression is a part of it.
+ * - `pageName` of `apex:include` and `template` of `apex:composition` refer to the page they name, where they name one
+ *   by a name. An expression there is read as any other, and the page of each `$Page.Name` in it is included. A value
+ *   of another form is not read, with a warning.
  * - A file whose markup the reader cannot read to its end, in a comment or a tag that is not closed, is read up to that
  *   place, and a warning says so.
  */
@@ -85,9 +116,9 @@ export function readPage(key: ComponentKey, file: string, document: TextDocument
 }
 
 /**
- * Reads the file of a Visualforce component as a page is read (decision records 0198 and 0205): `controller` and
- * `extensions` of its first element, `apex:component`, and the components, the static resources and the pages of the
- * rest. A component has no standard controller, and the attribute is not read.
+ * Reads the file of a Visualforce component as a page is read (decision records 0198, 0205 and 0208): `controller` and
+ * `extensions` of its first element, `apex:component`, and the components, the static resources, the pages and the
+ * labels of the rest. A component has no standard controller, and the attribute is not read.
  */
 export function readComponent(key: ComponentKey, file: string, document: TextDocument): PageFileReading {
   return readVisualforce('component', key, file, document);
@@ -150,11 +181,29 @@ function readVisualforce(
   const components: NameAt[] = [];
   const resources: NameAt[] = [];
   const pages: NameAt[] = [];
+  const labels: NameAt[] = [];
+  const included: NameAt[] = [];
+  /** Where the values of `pageName` and `template` that hold an expression stand: a `$Page.Name` there is included. */
+  const including: (readonly [number, number])[] = [];
   let stop = reading.stop;
   if (page !== null && stop === null) {
     const markup = readMarkup(document.text);
     stop = markup.stop;
     for (const element of markup.elements) {
+      const includes = INCLUDING.get(element.name.toLowerCase());
+      for (const { name, value, valueStart } of includes === undefined ? [] : element.attributes) {
+        const written = value?.trim() ?? '';
+        // An empty value names nothing.
+        if (value === null || name.toLowerCase() !== includes || written === '') continue;
+        // An expression is read with the others, and a page it names is included.
+        if (written.includes('{!')) {
+          including.push([valueStart, valueStart + value.length]);
+          continue;
+        }
+        const start = valueStart + value.indexOf(written);
+        if (ONE_NAME.test(written)) included.push(nameAt(written, start));
+        else unread(written, start, 'page');
+      }
       const colon = element.name.indexOf(':');
       if (colon <= 0) continue;
       const namespace = foldName(element.name.slice(0, colon));
@@ -191,7 +240,7 @@ function readVisualforce(
     for (const found of globals) {
       if (found.name === null) {
         const shown = shownOf(found.at, found.end);
-        const named = found.global === 'resource' ? 'static resource' : 'page';
+        const named = found.global === 'resource' ? 'static resource' : found.global;
         issues.push(
           notRead(
             key,
@@ -200,7 +249,17 @@ function readVisualforce(
             `the expression ${shown} names no ${named} in a form that is known here.`,
           ),
         );
-      } else (found.global === 'resource' ? resources : pages).push(nameAt(found.name, found.nameStart));
+      } else {
+        const into =
+          found.global === 'resource'
+            ? resources
+            : found.global === 'label'
+              ? labels
+              : including.some(([from, to]) => from <= found.at && found.at < to)
+                ? included
+                : pages;
+        into.push(nameAt(found.name, found.nameStart));
+      }
     }
   }
   if (stop !== null) issues.push(stopped(key, file, document, stop.at, NOT_CLOSED[stop.what]));
@@ -209,28 +268,30 @@ function readVisualforce(
     apex: [],
     issues,
     whole: stop === null,
-    page: { classes, objects, components, resources, pages },
+    page: { classes, objects, components, resources, pages, labels, included },
   };
 }
 
-/** A static resource or a page in an expression. */
+/** A static resource, a page or a label in an expression. */
 interface GlobalAt {
-  readonly global: 'resource' | 'page';
+  readonly global: 'resource' | 'page' | 'label';
   /** The index of its `$`. */
   readonly at: number;
   /** The index of the end of its expression. */
   readonly end: number;
-  /** Its name, or `null` where the expression writes it in another form. */
+  /** Its name, `ns.Name` for a label of a namespace, or `null` where the expression writes it in another form. */
   readonly name: string | null;
   /** The index of its name. */
   readonly nameStart: number;
 }
 
 /**
- * The static resources and the pages that the expressions of a text name, `{!...}` (decision record 0205), and the
- * index of each expression that is not closed. A string in an expression is no name. An expression ends at its `}`
- * outside a string, and one that meets a `{` outside a string, or the end of the text, first is not closed: nothing of
- * it is read, and the next expression is looked for after its `{!`.
+ * The static resources, the pages and the labels that the expressions of a text name, `{!...}` (decision records 0205
+ * and 0208), and the index of each expression that is not closed. A string in an expression is no name. An expression
+ * ends at its `}` outside a string, and an expression in it, `{!...}`, is a part of it, as Salesforce saves a page that
+ * writes `{!IF({!a} != null, {!a}, '')}`. One that meets another `{` outside a string, or the end of the text, before
+ * its end is not closed: nothing of it is read, and the next expression is looked for after its `{!`. A label of a
+ * namespace of Salesforce gives nothing.
  */
 function globalsIn(text: string): { globals: GlobalAt[]; unclosed: number[] } {
   const globals: GlobalAt[] = [];
@@ -239,6 +300,8 @@ function globalsIn(text: string): { globals: GlobalAt[]; unclosed: number[] } {
     const here: Omit<GlobalAt, 'end'>[] = [];
     let quote = 0;
     let end = -1;
+    // How many expressions in the expression are open.
+    let inner = 0;
     for (let at = open + 2; at < text.length; at += 1) {
       const code = text.charCodeAt(at);
       // A file of Visualforce is XML, so a quote in the value of an attribute can be written as an entity.
@@ -248,16 +311,31 @@ function globalsIn(text: string): { globals: GlobalAt[]; unclosed: number[] } {
         else if (mark === quote) quote = 0;
       } else if (mark !== 0) quote = mark;
       else if (code === 0x7d) {
-        end = at;
-        break;
-      } else if (code === 0x7b) break;
-      else if (code === 0x24 && !isNamePart(text.charCodeAt(at - 1))) {
-        const word = /^\$(resource|page)(?![A-Za-z0-9_])/i.exec(text.slice(at, at + 10))?.[1];
+        if (inner === 0) {
+          end = at;
+          break;
+        }
+        inner -= 1;
+      } else if (code === 0x7b) {
+        if (text.charCodeAt(at + 1) !== 0x21) break;
+        inner += 1;
+        at += 1;
+      } else if (code === 0x24 && !isNamePart(text.charCodeAt(at - 1))) {
+        const word = GLOBAL_WORD.exec(text.slice(at, at + 10))?.[1]?.toLowerCase();
         if (word === undefined) continue;
-        const global = word.toLowerCase() === 'resource' ? 'resource' : 'page';
-        GLOBAL.lastIndex = at;
-        const name = GLOBAL.exec(text)?.[2] ?? null;
-        here.push({ global, at, name, nameStart: at + global.length + 2 });
+        const nameStart = at + word.length + 2;
+        if (word === 'label') {
+          LABEL.lastIndex = at;
+          const [, first, second] = LABEL.exec(text) ?? [];
+          // A label of a namespace of Salesforce, as `$Label.site.Name` of the pages of a site, is no custom label.
+          if (first !== undefined && second !== undefined && SALESFORCE_NAMESPACES.has(foldName(first))) continue;
+          const name = first === undefined ? null : second === undefined ? first : `${first}.${second}`;
+          here.push({ global: 'label', at, name, nameStart });
+        } else {
+          GLOBAL.lastIndex = at;
+          const name = GLOBAL.exec(text)?.[2] ?? null;
+          here.push({ global: word === 'resource' ? 'resource' : 'page', at, name, nameStart });
+        }
       }
     }
     if (end === -1) {
@@ -282,6 +360,8 @@ function globalsIn(text: string): { globals: GlobalAt[]; unclosed: number[] } {
  * - A page of a package (`ns__Page`) names what is of its package without the prefix: there `Name` is the class
  *   `ns__Name`, `First.Second` is looked for in the class `ns__First`, and `Thing__c` is the object `ns__Thing__c`.
  *   A name with a prefix of its own and the name of a standard object are taken as written.
+ * - A label `ns.Name` is the label `ns__Name` of the package `ns`, and `c.Name` the label `Name`, as a label of an Aura
+ *   component (decision record 0208).
  */
 export function resolvePage(
   model: ObjectModel,
@@ -319,11 +399,21 @@ export function resolvePage(
   /** A component, a static resource or a page of the snapshot, by a name the page writes with or without a prefix. */
   const componentOf = (type: string, name: string): Target =>
     model.component(type, own(name, plainNamespaceOf(name) !== null));
+  /** A label, by `Name` or by `ns.Name`. */
+  const labelOf = (name: string): Target => {
+    const [first = '', second] = name.split('.');
+    if (second === undefined) return componentOf('CustomLabel', first);
+    return foldName(first) === 'c'
+      ? componentOf('CustomLabel', second)
+      : model.component('CustomLabel', `${first}__${second}`);
+  };
   return [
     ...page.objects.map((named) => reference(named, objectOf(named.name))),
     ...page.classes.map((named) => reference(named, classOf(named.name))),
     ...page.components.map((named) => reference(named, componentOf('ApexComponent', named.name), 'tag')),
     ...page.resources.map((named) => reference(named, componentOf('StaticResource', named.name), 'merge-field')),
     ...page.pages.map((named) => reference(named, componentOf('ApexPage', named.name), 'merge-field')),
+    ...page.included.map((named) => reference(named, componentOf('ApexPage', named.name))),
+    ...page.labels.map((named) => reference(named, labelOf(named.name), 'merge-field')),
   ];
 }

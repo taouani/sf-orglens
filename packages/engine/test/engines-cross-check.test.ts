@@ -1547,15 +1547,17 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
             row(template, end('CustomField', 'Invoice__c.Amount__c')),
             // A field that the files of the template name, which the reader of templates read: it stays missed.
             row(template, end('CustomField', 'Invoice__c.Wick__c', { id: '00Nxx0000000099AAA' })),
-            // A class that only a component the component holds names: only one step is taken.
+            // A class that only a component the component holds names: the steps go on (decision record 0208).
             row(template, end('ApexClass', 'Handler')),
             // An object that holds no metadata is counted as such, also from such a template.
             row(template, end('CustomObject', 'AggregateResult')),
             // A template that holds only a component the snapshot does not hold.
             row(glimmer, end('CustomField', 'Invoice__c.Amount__c')),
-            // A page that holds the component: only a template is reported for what its components name.
+            // A page that holds the component, which is reported for what its components name too (decision record
+            // 0208).
             row(end('ApexPage', 'InvoiceList'), end('ApexClass', 'InvoiceService')),
-            // The rows of the component are compared, as those of a page.
+            // The rows of the component are compared, as those of a page, and what a component it holds names is
+            // counted as for a template (decision record 0208).
             row(lamp, end('ApexClass', 'InvoiceService')),
             row(lamp, end('CustomField', 'Invoice__c.Status__c')),
             row(lamp, end('ApexClass', 'Handler')),
@@ -1579,6 +1581,9 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         pairs: 13,
         agreed: 2,
         throughComponent: [
+          { from: LAMP, to: HANDLER },
+          { from: PAGE, to: SERVICE },
+          { from: TEMPLATE, to: HANDLER },
           { from: TEMPLATE, to: SERVICE },
           { from: TEMPLATE, to: TOTAL },
           { from: TEMPLATE, to: PAYMENT },
@@ -1588,15 +1593,12 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           { from: TEMPLATE, to: AMOUNT },
         ],
         missed: [
-          { from: LAMP, to: HANDLER },
-          { from: PAGE, to: SERVICE },
           { from: GLIMMER, to: AMOUNT },
-          { from: TEMPLATE, to: HANDLER },
           { from: TEMPLATE, to: WICK },
         ],
         noMetadata: [{ from: TEMPLATE, to: AGGREGATE }],
       });
-      // A pair missed from a template is an error, and one from the component or the page a warning.
+      // A pair missed from a template is an error.
       expect(
         crossCheckIssues(result, [...TYPES, 'ApexClass', 'EmailTemplate']).map(({ severity, details }) => [
           severity,
@@ -1604,10 +1606,7 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
           details?.['to'],
         ]),
       ).toEqual([
-        ['warning', LAMP, HANDLER],
-        ['warning', PAGE, SERVICE],
         ['error', GLIMMER, AMOUNT],
-        ['error', TEMPLATE, HANDLER],
         ['error', TEMPLATE, WICK],
       ]);
       // A component held other than as a tag is not held.
@@ -1644,6 +1643,109 @@ describe('the comparison of the rows of the Dependency API with an analysis', ()
         analysedTypes: [...TYPES, 'ApexClass', 'ApexComponent', 'EmailTemplate'],
       });
       expect(unknown).toMatchObject({ notRead: [], missed: [{ from: TEMPLATE, to: AMOUNT }] });
+    });
+
+    it('counts apart what a page or a Visualforce component reaches through the pages it includes and the components it holds (decision record 0208)', () => {
+      const LAMP = key('ApexComponent', 'Lamp');
+      const WICK = key('ApexComponent', 'Wick');
+      const TAPER = key('ApexPage', 'Taper');
+      const BEACON = key('ApexPage', 'Beacon');
+      const GLOW = key('ApexPage', 'Glow');
+      const HINT = key('CustomLabel', 'Lantern_Hint');
+      const NOTE = key('CustomLabel', 'Glow_Note');
+      const CANDLE = key('StaticResource', 'Candle');
+      const TEMPLATE = key('EmailTemplate', 'Billing/Overdue');
+      const listed: ListedId[] = [
+        ...LISTED,
+        { type: 'ApexComponent', fullName: 'Lamp', id: '099xx0000000001AAA' },
+        { type: 'ApexComponent', fullName: 'Wick', id: '099xx0000000002AAA' },
+        { type: 'ApexPage', fullName: 'Taper', id: '066xx0000000102AAA' },
+        { type: 'ApexPage', fullName: 'Beacon', id: '066xx0000000103AAA' },
+        { type: 'ApexPage', fullName: 'Glow', id: '066xx0000000104AAA' },
+        { type: 'CustomLabel', fullName: 'Lantern_Hint', id: '101xx0000000001AAA' },
+        { type: 'CustomLabel', fullName: 'Glow_Note', id: '101xx0000000002AAA' },
+        { type: 'StaticResource', fullName: 'Candle', id: '081xx0000000001AAA' },
+        { type: 'EmailTemplate', fullName: 'Billing/Overdue', id: '00Xxx0000000001AAA' },
+      ];
+      const ends = new Map(listed.map((one) => [`${one.type}:${one.fullName}`, one.id]));
+      const at = (type: string, name: string): DependencyEnd =>
+        end(type, name, { id: ends.get(`${type}:${name}`) ?? '0Zzxx0000000000AAA' });
+      const result = crossCheck({
+        ...input(
+          [
+            // The page includes Taper, which names the label and holds Lamp, whose controller is InvoiceService and
+            // which holds Wick, which names the resource.
+            row(at('ApexPage', 'InvoiceList'), at('ApexPage', 'Taper')),
+            row(at('ApexPage', 'InvoiceList'), at('CustomLabel', 'Lantern_Hint')),
+            row(at('ApexPage', 'InvoiceList'), at('ApexClass', 'InvoiceService')),
+            row(at('ApexPage', 'InvoiceList'), at('StaticResource', 'Candle')),
+            // A page that the page links to with `$Page` is not included: what it names stays missed.
+            row(at('ApexPage', 'InvoiceList'), at('CustomLabel', 'Glow_Note')),
+            // A component reaches what the components it holds name.
+            row(at('ApexComponent', 'Lamp'), at('StaticResource', 'Candle')),
+            // A page that only holds what the snapshot does not hold.
+            row(at('ApexPage', 'Beacon'), at('CustomLabel', 'Lantern_Hint')),
+            // Two components that hold each other and two pages that include each other: the steps end, and what is
+            // found on the way back counts.
+            row(at('ApexComponent', 'Wick'), at('ApexClass', 'InvoiceService')),
+            row(at('ApexPage', 'Taper'), at('ApexPage', 'Glow')),
+            // A template reaches a label and a resource through the components it holds.
+            row(at('EmailTemplate', 'Billing/Overdue'), at('CustomLabel', 'Lantern_Hint')),
+            row(at('EmailTemplate', 'Billing/Overdue'), at('StaticResource', 'Candle')),
+          ],
+          [
+            component(PAGE, {}, [markup(PAGE, TAPER, 'attribute'), markup(PAGE, GLOW, 'merge-field')]),
+            component(TAPER, {}, [
+              markup(TAPER, HINT, 'merge-field'),
+              markup(TAPER, LAMP, 'tag'),
+              markup(TAPER, PAGE, 'attribute'),
+            ]),
+            component(LAMP, {}, [
+              markup(LAMP, SERVICE, 'attribute'),
+              markup(LAMP, WICK, 'tag'),
+              markup(LAMP, HINT, 'merge-field'),
+            ]),
+            component(WICK, {}, [markup(WICK, CANDLE, 'merge-field'), markup(WICK, LAMP, 'tag')]),
+            component(TEMPLATE, {}, [markup(TEMPLATE, LAMP, 'tag')]),
+            component(GLOW, {}, [markup(GLOW, NOTE, 'merge-field')]),
+            component(BEACON, {}, [markup(BEACON, key('ApexPage', 'Snuff'), 'attribute')]),
+            component(SERVICE, {}),
+            component(HINT, {}),
+            component(NOTE, {}),
+            component(CANDLE, {}),
+          ],
+        ),
+        listed,
+        analysedTypes: [...TYPES, 'ApexClass', 'ApexComponent', 'ApexPage', 'EmailTemplate'],
+      });
+      expect(result).toMatchObject({
+        rowsCompared: 11,
+        agreed: 1,
+        throughComponent: [
+          { from: LAMP, to: CANDLE },
+          { from: WICK, to: SERVICE },
+          { from: PAGE, to: SERVICE },
+          { from: PAGE, to: HINT },
+          { from: PAGE, to: CANDLE },
+          { from: TAPER, to: GLOW },
+          { from: TEMPLATE, to: HINT },
+          { from: TEMPLATE, to: CANDLE },
+        ],
+        missed: [
+          { from: BEACON, to: HINT },
+          { from: PAGE, to: NOTE },
+        ],
+      });
+      expect(
+        crossCheckIssues(result, [...TYPES, 'ApexClass', 'EmailTemplate']).map(({ severity, details }) => [
+          severity,
+          details?.['from'],
+          details?.['to'],
+        ]),
+      ).toEqual([
+        ['warning', BEACON, HINT],
+        ['warning', PAGE, NOTE],
+      ]);
     });
 
     it('counts apart what an Aura component reaches through the components it holds, extends or names (decision record 0199)', () => {

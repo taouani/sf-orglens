@@ -9,6 +9,9 @@
   point 10: a Visualforce component a page holds and the static resources and pages of its expressions are read;
   [0198](0198-a-visualforce-component-is-read-as-a-page.md), point 1: a Visualforce component is read for the same
   three forms
+- Changed by: [0208](0208-a-visualforce-page-names-its-labels-and-the-pages-it-includes.md), in point 3 and in what is
+  not done, on the maintainer's answer: an expression in an expression is a part of it, since Salesforce saves such a
+  page, and `$Label`, the page of `apex:include` and the template of `apex:composition` are read
 
 ## Context
 

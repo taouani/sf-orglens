@@ -768,7 +768,9 @@ function crossCheckLines(report: CoverageReport): string[] {
     `missed ${String(missed)}`,
     ...(notRead > 0 ? [`does not read ${String(notRead)}`] : []),
     ...(throughComponent > 0
-      ? [`has ${String(throughComponent)} from an email template through a Visualforce component it holds`]
+      ? [
+          `has ${String(throughComponent)} from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes`,
+        ]
       : []),
     ...(throughBundle > 0
       ? [`has ${String(throughBundle)} from an Aura component through the components it holds, extends or names`]
@@ -823,14 +825,14 @@ function crossCheckLines(report: CoverageReport): string[] {
     ...pairLines(
       comparison.throughComponent,
       throughComponent === 1
-        ? 'Salesforce reports this reference from an email template to what a Visualforce component it holds refers to, or to what a class the component names refers to. The analysis has the references from the template to the component and from the component on, and it is no error:'
-        : 'Salesforce reports these references from email templates to what Visualforce components they hold refer to, or to what classes the components name refer to. The analysis has the references from the templates to the components and from the components on, and they are no error:',
+        ? 'Salesforce reports this reference from an email template, a page or a Visualforce component to what a Visualforce component it holds or a page it includes refers to, also through others, or to what a class such a component or page names refers to. The analysis has each step on the way, and it is no error:'
+        : 'Salesforce reports these references from email templates, pages or Visualforce components to what Visualforce components they hold or pages they include refer to, also through others, or to what classes such components or pages name refer to. The analysis has each step on the way, and they are no error:',
     ),
     ...pairLines(
       comparison.throughBundle,
       throughBundle === 1
-        ? 'Salesforce reports this reference from an Aura component to a component that the components it holds, extends or names refer to, also through others. The analysis has each of these references, and it is no error:'
-        : 'Salesforce reports these references from Aura components to components that the components they hold, extend or name refer to, also through others. The analysis has each of these references, and they are no error:',
+        ? 'Salesforce reports this reference from an Aura component to a component that the components it holds, extends or names refer to, also through others. The analysis has each step on the way, and it is no error:'
+        : 'Salesforce reports these references from Aura components to components that the components they hold, extend or name refer to, also through others. The analysis has each step on the way, and they are no error:',
     ),
     ...pairLines(
       comparison.noMetadata,

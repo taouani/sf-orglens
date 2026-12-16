@@ -227,7 +227,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       '1 row names a component the org did not list, and is not compared.',
       '2 rows are from a component the snapshot does not hold or that was not analysed, and are not compared.',
       '16 rows are from a version of a flow that the snapshot does not hold, such as a draft, and are not compared.',
-      '59 rows were compared. They are 58 pairs of components: the analysis has 40 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, has 2 from an email template through a Visualforce component it holds, has 1 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 1 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 1 from a flow to an object that a lookup of several objects can lead to, counts apart 1 from a knowledge article type to its record page, and counts apart 1 to an object behind a relationship that it did not follow.',
+      '59 rows were compared. They are 58 pairs of components: the analysis has 40 of them, has 2 as a reference to a part of the object Salesforce names, missed 3, does not read 2, has 2 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes, has 1 from an Aura component through the components it holds, extends or names, gives nothing on purpose for 2 to an object that holds no metadata, has 1 from a flow through a lookup field that leads to the object, has 1 from an object to a page through an application that assigns it, counts apart 1 to a field of the object of an aggregate query, which the code does not read, counts apart 1 from a flow to an object that a lookup of several objects can lead to, counts apart 1 from a knowledge article type to its record page, and counts apart 1 to an object behind a relationship that it did not follow.',
       '',
       'Salesforce reports these references, and the analysis has none. Each is an error of the analysis:',
       'FROM                                       TO',
@@ -245,13 +245,13 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       'AuraDefinitionBundle:invoicepanel  CustomField:invoice__c.status__c',
       '',
       // An email template holds a Visualforce component, which refers to the class (decision record 0198).
-      'Salesforce reports these references from email templates to what Visualforce components they hold refer to, or to what classes the components name refer to. The analysis has the references from the templates to the components and from the components on, and they are no error:',
+      'Salesforce reports these references from email templates, pages or Visualforce components to what Visualforce components they hold or pages they include refer to, also through others, or to what classes such components or pages name refer to. The analysis has each step on the way, and they are no error:',
       'FROM                                         TO',
       'EmailTemplate:billing/invoice_lines_summary  ApexClass:keeper',
       'EmailTemplate:billing/invoice_lines_summary  CustomField:invoice__c.amount__c',
       '',
       // An Aura component holds a component, which refers to another (decision record 0199).
-      'Salesforce reports this reference from an Aura component to a component that the components it holds, extends or names refer to, also through others. The analysis has each of these references, and it is no error:',
+      'Salesforce reports this reference from an Aura component to a component that the components it holds, extends or names refer to, also through others. The analysis has each step on the way, and it is no error:',
       'FROM                               TO',
       'AuraDefinitionBundle:invoicepanel  LightningComponentBundle:invoicesummary',
       '',
@@ -482,9 +482,9 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
       },
     };
     expect((await crossCheckLines(dir)).slice(4, 9)).toEqual([
-      '3 rows were compared. They are 2 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, and has 1 from an email template through a Visualforce component it holds.',
+      '3 rows were compared. They are 2 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, and has 1 from an email template, a page or a Visualforce component through a Visualforce component it holds or a page it includes.',
       '',
-      'Salesforce reports this reference from an email template to what a Visualforce component it holds refers to, or to what a class the component names refers to. The analysis has the references from the template to the component and from the component on, and it is no error:',
+      'Salesforce reports this reference from an email template, a page or a Visualforce component to what a Visualforce component it holds or a page it includes refers to, also through others, or to what a class such a component or page names refers to. The analysis has each step on the way, and it is no error:',
       'FROM                                         TO',
       'EmailTemplate:billing/invoice_lines_summary  ApexClass:keeper',
     ]);
@@ -505,7 +505,7 @@ describe('the cross-check of a snapshot, as the coverage shows it', () => {
     expect((await crossCheckLines(dir)).slice(4, 10)).toEqual([
       '3 rows were compared. They are 3 pairs of components: the analysis has 1 of them, has 0 as a reference to a part of the object Salesforce names, missed 0, and has 2 from an Aura component through the components it holds, extends or names.',
       '',
-      'Salesforce reports these references from Aura components to components that the components they hold, extend or name refer to, also through others. The analysis has each of these references, and they are no error:',
+      'Salesforce reports these references from Aura components to components that the components they hold, extend or name refer to, also through others. The analysis has each step on the way, and they are no error:',
       'FROM                               TO',
       'AuraDefinitionBundle:invoicenudge  LightningComponentBundle:invoicesummary',
       'AuraDefinitionBundle:invoicepanel  LightningComponentBundle:invoicesummary',

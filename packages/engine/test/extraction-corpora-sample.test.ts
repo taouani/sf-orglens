@@ -272,7 +272,11 @@ const FORMS_SINCE_THE_DRAW: readonly {
   {
     record: '0198',
     form: 'a class that a Visualforce component names as its controller',
-    is: (one) => one.origin === 'parser:markup' && one.from.startsWith('ApexComponent:') && one.via === 'attribute',
+    is: (one) =>
+      one.origin === 'parser:markup' &&
+      one.from.startsWith('ApexComponent:') &&
+      one.via === 'attribute' &&
+      one.toType === 'ApexClass',
     counts: {
       'npsp ApexClass confirmed resolved': 10,
       'volunteers-for-salesforce ApexClass confirmed resolved': 4,
@@ -294,7 +298,9 @@ const FORMS_SINCE_THE_DRAW: readonly {
     record: '0205',
     form: 'a Visualforce component, a static resource or a page that a page or a component names',
     is: (one) =>
-      one.origin === 'parser:markup' && isVisualforce(one) && (one.via === 'tag' || one.via === 'merge-field'),
+      one.origin === 'parser:markup' &&
+      isVisualforce(one) &&
+      (one.via === 'tag' || (one.via === 'merge-field' && one.toType !== 'CustomLabel')),
     counts: {
       'npsp ApexComponent confirmed resolved': 316,
       'npsp ApexPage confirmed resolved': 2,
@@ -302,6 +308,31 @@ const FORMS_SINCE_THE_DRAW: readonly {
       'volunteers-for-salesforce ApexComponent confirmed resolved': 14,
       'volunteers-for-salesforce ApexPage confirmed resolved': 9,
       'volunteers-for-salesforce StaticResource confirmed resolved': 51,
+    },
+  },
+  // The labels that the expressions of a page or a component name, and the pages that `apex:include` and
+  // `apex:composition` name, which the org of work package 5 showed missing. NPSP, Volunteers for Salesforce and EDA
+  // alone hold such forms in their package folders, and a script that searched them found as many. The labels that are
+  // `external` are those of the packages NPSP builds on, as `$Label.npe01__Name`, and the one that is `unresolved`
+  // stands in a comment of a page of Volunteers for Salesforce, which names a label the codebase does not define. None
+  // of them stands in a string. Every page is one the codebase defines. The one label of a namespace of Salesforce, of
+  // Coral Cloud, gives nothing.
+  {
+    record: '0208',
+    form: 'a label that a page or a component names, or a page it includes',
+    is: (one) =>
+      one.origin === 'parser:markup' &&
+      isVisualforce(one) &&
+      ((one.via === 'merge-field' && one.toType === 'CustomLabel') ||
+        (one.via === 'attribute' && one.toType === 'ApexPage')),
+    counts: {
+      'eda CustomLabel confirmed resolved': 1,
+      'npsp ApexPage confirmed resolved': 45,
+      'npsp CustomLabel confirmed external': 15,
+      'npsp CustomLabel confirmed resolved': 829,
+      'volunteers-for-salesforce ApexPage confirmed resolved': 3,
+      'volunteers-for-salesforce CustomLabel confirmed resolved': 169,
+      'volunteers-for-salesforce CustomLabel confirmed unresolved': 1,
     },
   },
 ];

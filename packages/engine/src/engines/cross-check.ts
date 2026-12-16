@@ -101,11 +101,13 @@ export interface CrossCheck {
    */
   readonly notRead: readonly CrossCheckPair[];
   /**
-   * Pairs Salesforce reports and the analysis lacks, from an email template to what a Visualforce component it holds
-   * refers to, or what the controller of such a component refers to, sorted: Salesforce reports for a template what its
-   * components name. The analysis has the reference from the template to the component (`via` `tag`), and from the
-   * component on, so an answer about what refers to the target holds the template behind the component. They are no
-   * issue of the analysis (decision record 0198).
+   * Pairs Salesforce reports and the analysis lacks, from an email template, a page or a Visualforce component to what
+   * a Visualforce component it holds or a page it includes refers to, also further, or what the controller of such a
+   * component or page refers to, sorted: Salesforce reports for a template what its components name, and as far as is
+   * known for a page or a component what the components it holds and the pages it includes name. The analysis has the
+   * reference to the component (`via` `tag`) or the page (`via` `attribute`), and from it on, so an answer about what
+   * refers to the target holds the template, the page or the component behind it. They are no issue of the analysis
+   * (decision records 0198 and 0208).
    */
   readonly throughComponent: readonly CrossCheckPair[];
   /**
@@ -725,16 +727,38 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     const pages = overriding.filter((to) => !NOT_A_PAGE.has(typeOf(to)));
     for (const object of objects) for (const page of pages) assigned.add(pairId(object, page));
   }
+  /** What `heldBy` found, by the template, the page or the component it was asked for. */
+  const held = new Map<string, readonly string[]>();
   /**
-   * The Visualforce components that an email template holds as a tag and the snapshot holds, as keys (decision records
-   * 0163 and 0198).
+   * The Visualforce components of the snapshot that an email template, a page or a Visualforce component holds as a
+   * tag, and the pages of the snapshot that a page or a Visualforce component includes, with `apex:include` or
+   * `apex:composition` (the `via` `attribute`), also through the components and pages it holds or includes, as keys
+   * (decision records 0163, 0198 and 0208).
    */
-  const heldBy = (from: string, targets: ReadonlyMap<string, Found> | undefined): string[] =>
-    typeOf(from) !== 'EmailTemplate'
-      ? []
-      : [...(targets ?? [])]
-          .filter(([to, one]) => typeOf(to) === 'ApexComponent' && one.vias.has('tag') && components.has(to))
-          .map(([to]) => to);
+  const heldBy = (from: string): readonly string[] => {
+    if (typeOf(from) !== 'EmailTemplate' && !VISUALFORCE.has(typeOf(from))) return [];
+    const known = held.get(from);
+    if (known !== undefined) return known;
+    const seen = new Set<string>([from]);
+    const all: string[] = [];
+    for (let level = [from]; level.length > 0;) {
+      const next: string[] = [];
+      for (const one of level) {
+        for (const [to, how] of found.get(one) ?? []) {
+          const type = typeOf(to);
+          const holds =
+            (type === 'ApexComponent' && how.vias.has('tag')) || (type === 'ApexPage' && how.vias.has('attribute'));
+          if (!holds || seen.has(to) || !components.has(to)) continue;
+          seen.add(to);
+          all.push(to);
+          next.push(to);
+        }
+      }
+      level = next;
+    }
+    held.set(from, all);
+    return all;
+  };
   /** True where the references of `from` name `to`, or a part of `to` where it is an object. */
   const names = (from: string, to: string): boolean => {
     const targets = found.get(from);
@@ -745,11 +769,12 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
     );
   };
   /**
-   * True where the pair is from an email template to what a Visualforce component it holds names, or what a class that
-   * the component names, its controller or one of its extensions, names (decision record 0198).
+   * True where the pair is from an email template, a page or a Visualforce component to what a Visualforce component it
+   * holds or a page it includes names, also further, or what a class that such a component or page names, as its
+   * controller or one of its extensions, names (decision records 0198 and 0208).
    */
-  const throughComponentOf = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean =>
-    heldBy(from, targets).some(
+  const throughComponentOf = ({ from, to }: CrossCheckPair): boolean =>
+    heldBy(from).some(
       (component) =>
         names(component, to) ||
         [...(found.get(component)?.keys() ?? [])].some((target) => typeOf(target) === 'ApexClass' && names(target, to)),
@@ -760,10 +785,10 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
    * the template holds the name of the field or the object as a word: a name the template holds is one the reader of
    * templates read, and stays missed (decision record 0198). Without `names`, none is.
    */
-  const unreadOfTemplate = ({ from, to }: CrossCheckPair, targets: ReadonlyMap<string, Found> | undefined): boolean => {
+  const unreadOfTemplate = ({ from, to }: CrossCheckPair): boolean => {
     const type = typeOf(to);
     if ((type !== 'CustomField' && type !== 'CustomObject') || input.names === undefined) return false;
-    if (heldBy(from, targets).length === 0) return false;
+    if (typeOf(from) !== 'EmailTemplate' || heldBy(from).length === 0) return false;
     const name = to.slice(to.indexOf(':') + 1);
     return !input.names(from, type === 'CustomField' ? name.slice(name.lastIndexOf('.') + 1) : name);
   };
@@ -862,13 +887,13 @@ export function crossCheck(input: CrossCheckInput): CrossCheck {
       coveredByPart += 1;
     } else if (expressionOf(pair)) {
       notRead.push(pair);
-    } else if (throughComponentOf(pair, targets)) {
+    } else if (throughComponentOf(pair)) {
       throughComponent.push(pair);
     } else if (throughBundleOf(pair)) {
       throughBundle.push(pair);
     } else if (holdsNoMetadata(pair.to)) {
       noMetadata.push(pair);
-    } else if (unreadOfTemplate(pair, targets)) {
+    } else if (unreadOfTemplate(pair)) {
       notRead.push(pair);
     } else if (lookupOf(pair, targets)) {
       throughLookup.push(pair);
